@@ -315,6 +315,13 @@ error, with the build's own exception. A spec that mixes reads and writes splits
   Bearer request touches `api_token.last_used_at`, an OAuth sign-in its `user_identity`, and the
   image proxy's 404 path stores Commons' answer ([GET audit](../plans/2026-12-16-get-writes-audit.md)).
   A refused POST that writes nothing is a read here.
+- **Pages loaded once:** where a spec's examples load the same pages (the same address, session
+  and headers), its fixture keeps a `testkit.PageLoads` and they GET through it: the first load
+  routes the request and keeps its whole answer, and the same GET again, in that example or
+  another, gets that answer. The write check keeps it true; a fixture built again starts with
+  none. A spec whose examples each load other pages gains nothing from it. Example:
+  `RoundMenuParitySpec`, whose examples load the tabs of the same 14 rounds for the same ten
+  accounts: 2,439 page loads before, 1,023 after.
 
 *Why:* the cleanup costs about 5 ms since §2.1a, but a spec's fixture costs 20–230 ms an example;
 built once, the examples that share it skip it. Sized by a one-fork run (test-levels

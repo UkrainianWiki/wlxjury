@@ -8,11 +8,10 @@ import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
-import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{PageLoads, ReadOnlyFixtureSpec, RoundPhaseFixtures}
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -38,8 +37,21 @@ import scala.jdk.CollectionConverters._
   * The header is read for the user as the page's `Secured` builder passes them, with a series grant's derived role
   * (`Secured.withDerivedRoles`: each tab's page opts in to it). Read for the session's user without it, a series admin
   * gets no menu on pages that open for them.
+  *
+  * Its examples only read: the contest, its viewers and a round of each phase, each round with a list version and a
+  * preview, are built once ([[testkit.ReadOnlyFixtureSpec]]), and each page is loaded once ([[testkit.PageLoads]]).
   */
-class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
+class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixture] with RoundPhaseFixtures {
+
+  override protected def buildFixture(app: Application): RoundMenuParityPages.Fixture = {
+    val c = phaseContest()
+    val a = viewers(c)
+    val made = Phase.all.map(phase => phase -> roundIn(c, phase))
+    val versions = made.map { case (_, r) => r.getId -> listVersion(c, r) }.toMap
+    val previews = made.map { case (_, r) => r.getId -> previewJob(c, r) }.toMap
+    RoundMenuParityPages.Fixture(c, a, made.map { case (phase, r) => phase -> roundDao.findById(r.getId).get }.toMap,
+      versions, previews, new PageLoads)
+  }
 
   private def en(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
@@ -61,7 +73,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     val base = FakeRequest(GET, path)
     val signed = who.user.fold(base)(u =>
       base.withSession((Seq(Secured.UserName -> u.email) ++ who.current.map(Secured.CurrentContestId -> _.toString)): _*))
-    route(app, signed.withCSRFToken).get
+    fixture.pages(app, signed)
   }
 
   /** A tab's page, as an address: File rules at one address for everyone since design D's step 5. */
@@ -99,7 +111,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     *  - an organizer, and a series admin reaching the contest as its organizer: 403 from "Jurors and voting" (its
     *    admins only).
     */
-  private def refusal(who: Who, a: Viewers): String = if (who == a.signedOut) "sign-in" else "403"
+  private def refusal(who: Who, a: RoundPhaseFixtures#Viewers): String = if (who == a.signedOut) "sign-in" else "403"
 
   /** "Jurors and voting" before the round's files are checked, today: the page with its own "not yet" content, by
     * phase. Matching: its files being selected; no files: the form with its "no files" warning; a re-apply that did
@@ -167,13 +179,13 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
   "the round's menu" should {
 
     "show a tab as a link exactly where its page opens, for a round of every phase and each kind of account; a hidden tab's page refuses as today" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c)
+      readApp { app =>
+        val f = fixture
+        val (c, a) = (f.c, f.a)
         val organizers = Set(a.organizer, a.seriesOrganizer)
         val seen = for {
           phase <- Phase.all
-          round = roundIn(c, phase)
+          round = f.rounds(phase)
           who <- a.all
         } yield {
           val r = roundDao.findById(round.getId).get
@@ -246,19 +258,19 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "leave what the pages of a tab answer as it was, and render on each, where it opens, the tabs RoundMenuRule gives the viewer, the page's tab marked: Round info, Disqualified files (now Matching files' Disqualified tab, step 4), a list's lines (now its lines tab, step 4, part 3), Edit source and filters, a preview [design D, step 3, part 2]" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c)
+      readApp { app =>
+        val f = fixture
+        val (c, a) = (f.c, f.a)
         val seen = for {
           phase <- Phase.all
-          round = roundIn(c, phase)
+          round = f.rounds(phase)
           r = roundDao.findById(round.getId).get
           id = r.getId
           (page, path, here) <- Seq(
             ("rules", s"/admin/rounds/$id/rules", MenuTab.Rules),
             ("dq", s"/admin/rounds/$id/files?tab=dq", MenuTab.Files),
-            ("lines", s"/admin/rounds/$id/files?tab=lines&version=${listVersion(c, r)}", MenuTab.Files),
-            ("preview", s"/admin/rounds/$id/source/preview/${previewJob(c, r)}", MenuTab.Files))
+            ("lines", s"/admin/rounds/$id/files?tab=lines&version=${f.versions(id)}", MenuTab.Files),
+            ("preview", s"/admin/rounds/$id/source/preview/${f.previews(r.getId)}", MenuTab.Files))
           who <- a.all
         } yield {
           val result = get(app, who, path)
@@ -293,11 +305,10 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "give each round of the Rounds page the frame's own tabs in its row's menu and a name that leads to its current step or Statistics, each link opening, for a round of every phase and each account that opens the page [design D, step 6]" in {
-      testDbApp { app =>
+      readApp { app =>
         val messages = en(app)
-        val c = phaseContest()
-        val a = viewers(c)
-        Phase.all.foreach(roundIn(c, _))
+        val f = fixture
+        val (c, a) = (f.c, f.a)
         // every round of the contest, the next round a frozen one's job creates included
         val rounds = Round.findByContest(c.id)
         // where the name leads (question C1 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): while the round
@@ -373,10 +384,10 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "carry the Rounds page's whole filter on every tab, Matching files with its Status too [design D, step 4], and each tab so opens" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c)
-        val r = roundDao.findById(roundIn(c, Phase.Open).getId).get
+      readApp { app =>
+        val f = fixture
+        val (c, a) = (f.c, f.a)
+        val r = f.rounds(Phase.Open)
         val query = Map("status" -> "active", "type" -> "binary", "track" -> "category:Quality", "order" -> "newest")
         val filter = RoundsFilter.of(query.get)
         def params(url: String): Map[String, String] =
@@ -406,9 +417,9 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
   "the top bar's Pages menu on a round's pages" should {
 
     "lead Statistics to that round's statistics on each tab and the preview, for each account that may see them; marked current on Statistics only" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c)
+      readApp { app =>
+        val f = fixture
+        val (c, a) = (f.c, f.a)
         // what the item leads to: this round's statistics, the contest's current round's (its redirect), none, or another
         def kind(href: Option[String], id: Long): String = href match {
           case None                                                  => "none"
@@ -419,16 +430,16 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
         val mayStat = scala.collection.mutable.Map.empty[(Long, String), Boolean]
         val seen = for {
           phase <- Phase.all
-          r = roundDao.findById(roundIn(c, phase).getId).get
+          r = f.rounds(phase)
           id = r.getId
           (page, path) <- Seq(
             "rules" -> address(Rules, r),
             "files" -> address(Review, r),
             "dq" -> s"/admin/rounds/$id/files?tab=dq",
-            "lines" -> s"/admin/rounds/$id/files?tab=lines&version=${listVersion(c, r)}",
+            "lines" -> s"/admin/rounds/$id/files?tab=lines&version=${f.versions(id)}",
             "jurors" -> address(Jurors, r),
             "stat" -> address(Stat, r),
-            "preview" -> s"/admin/rounds/$id/source/preview/${previewJob(c, r)}")
+            "preview" -> s"/admin/rounds/$id/source/preview/${f.previews(r.getId)}")
           who <- a.all
           result = get(app, who, path)
           if status(result) == OK
@@ -461,10 +472,10 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "keep the Rounds page's filter on the Statistics item of each tab and the preview, which leads to the round's statistics: on the preview the header's Statistics tab's filter" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c)
-        val r = roundDao.findById(roundIn(c, Phase.Open).getId).get
+      readApp { app =>
+        val f = fixture
+        val (c, a) = (f.c, f.a)
+        val r = f.rounds(Phase.Open)
         // the whole filter: the round's own track (one the contest has: the bar of rounds drops any other), and the grouping
         val track = services.RoundLineage.of(Round.findByContest(c.id), c.contest).keys(r.getId)
         val query =
@@ -475,7 +486,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
             val Array(k, v) = kv.split("=", 2)
             k -> URLDecoder.decode(v, StandardCharsets.UTF_8)
           }.toMap
-        val preview = filter.addTo(s"/admin/rounds/${r.getId}/source/preview/${previewJob(c, r)}")
+        val preview = filter.addTo(s"/admin/rounds/${r.getId}/source/preview/${f.previews(r.getId)}")
         val seen = for {
           who <- Seq(a.admin, a.organizer)
           (page, path) <- Seq(RoundOrigin.Rules, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat)
@@ -495,4 +506,12 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
       }
     }
   }
+}
+
+/** [[RoundMenuParitySpec]]'s fixture: the contest, its viewers, its round of each phase (as stored once all are made),
+  * each round's list version and preview (by the round's id), and the pages its examples load.
+  */
+private[header] object RoundMenuParityPages {
+  final case class Fixture(c: RoundPhaseFixtures#PhaseContest, a: RoundPhaseFixtures#Viewers, rounds: Map[Phase, Round],
+      versions: Map[Long, Long], previews: Map[Long, Long], pages: PageLoads)
 }
