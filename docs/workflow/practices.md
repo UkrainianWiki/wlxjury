@@ -569,7 +569,7 @@ it.
 | 4.6 cleanup after a failed agent | the orchestrator | manual |
 | 4.3 no credentials in CI | `TestConfigAnonymousSpec` (workflows) | enforced |
 | 5.3 trailers | review | planned: none |
-| 5.5 formatted commits | `sbt fmtCheck`; the optional `pre-commit` hook; CI's `scalafmt` job (`format.yml`) | the check runs locally; the CI job is planned with the one-off reformat |
+| 5.5 formatted commits | `sbt fmtCheck`; the optional `pre-commit` hook; CI's `scalafmt` job (`format.yml`) | enforced (CI); the hook is opt-in |
 | 6.1, 6.2 PR required, linear history, no force push or deletion on master | the `master` ruleset | enforced |
 | 6.2 squash as the only merge method; head branches deleted after the merge | the repository's merge settings | planned (pending maintainer settings) |
 | 6.4, 6.5 merges, no rebase or force push on PR branches | review | by convention only |

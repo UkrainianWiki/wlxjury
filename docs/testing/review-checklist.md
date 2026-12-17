@@ -78,7 +78,7 @@ For every change with tests, and every change that should have them. Each line p
 
 ## Before merge
 
-- [ ] The PR's Scala and sbt files are formatted (`sbt fmtCheck`); a change to `.scalafmt.conf`
+- [ ] The PR's Scala and sbt files are formatted (`sbt fmtCheck`, CI's `scalafmt` job); a change to `.scalafmt.conf`
   comes with its reformat ([workflow](../workflow/practices.md) §5.5).
 - [ ] Every review thread (CodeRabbit's or a person's) has a reply on the thread (the fixing
   commit, or a reply per [workflow](../workflow/practices.md) §3.1) and is resolved; the `master`
