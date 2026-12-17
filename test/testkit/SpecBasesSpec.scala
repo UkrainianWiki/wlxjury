@@ -97,7 +97,8 @@ object SpecBasesSpec {
   }
 
   private final case class Hit(path: String, line: Int, name: String, why: String) {
-    override def toString: String = s"$path:$line: $name $why: extend testkit's DbSpec, RollbackDbSpec, AppDbSpec or ReadOnlyFixtureSpec"
+    override def toString: String =
+      s"$path:$line: $name $why: extend testkit's DbSpec, RollbackDbSpec, AppDbSpec or ReadOnlyFixtureSpec"
   }
 
   private val RawParents = Set(
