@@ -1,0 +1,36 @@
+# Proposed .scalafmt.conf (docs/plans/2026-12-17-scalafmt-check.md, §6). Not live: the repository's
+# .scalafmt.conf is unchanged until the maintainer decides. Under this config the one-off reformat
+# changes 722 of 892 files, 18,355 lines removed and 27,694 added (scalafmt 3.11.5).
+version = 3.11.5
+runner.dialect = scala213
+
+# The code's width: 96 % of its lines fit in 120 (question line-width).
+maxColumn = 120
+
+# Keep the author's line breaks where they are legal.
+newlines.source = keep
+# A line over only because of a string literal, a trailing `)` or `,`, or an end-of-line comment stays.
+newlines.avoidForSimpleOverflow = [tooLong, punct, slc]
+# No breaks inside ${...}.
+newlines.inInterpolation = avoid
+
+# Argument and parameter lists are binpacked, the closing paren tucked after the last one
+# (question argument-lists); a break after `(` does not force one argument per line.
+newlines.configStyle.callSite.prefer = false
+newlines.configStyle.defnSite.prefer = false
+danglingParentheses.preset = false
+binPack.callSite = oneline
+binPack.defnSite = oneline
+
+# A continued infix expression is always indented.
+indent.infix = []
+
+# No alignment of case arrows, `=`, `<-` or `->` (question case-arrows).
+align.preset = none
+
+# ScalaDoc style (`/** text`, then `  * text`); the prose is never rewrapped.
+docstrings.style = SpaceAsterisk
+docstrings.wrap = keep
+
+# The story-coverage self-test's sample spec is data.
+project.excludePaths = ["glob:**/scripts/testdata/**"]
