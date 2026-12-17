@@ -285,7 +285,7 @@ on a local Unix socket, the container's address on Docker's network and port 330
 has connected there and found that container's server (its `@@hostname`); else Testcontainers'
 `localhost:<mapped port>`. Each fork prints which, once: `[test-db] the test database at the
 container's own address (172.17.0.3:3306; probed)` or `… at the mapped port (localhost:32768; <why>)`
-(CI's `sbt test` log shows it). `-Dwlxjury.test.db-direct` on sbt's command line (forwarded to the
+(CI's `sbt test` job lists the lines in its step "Test database address" and its summary). `-Dwlxjury.test.db-direct` on sbt's command line (forwarded to the
 forks and to Gatling's JVM): `auto`, the default, as above; `false` the mapped port always; `true`
 the direct address or a failed start that says why, to check that a host takes it. Docker Desktop
 (macOS, Windows, Linux), rootless Docker, Podman and a remote `DOCKER_HOST` or Testcontainers Cloud
