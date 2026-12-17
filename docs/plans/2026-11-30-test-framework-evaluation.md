@@ -2431,7 +2431,9 @@ Branch `docs/test-run-levers`, on master `3b49be1c` (#440). The isolation plan's
 `PerForkGb` 1.35, `SbtGb` 2.5, recycled forks when memory is short, targeted truncation, the shared
 pool kept, precomputed hashes, no fixed waits, the Gatling fixture built in batches). Trial flags
 and a trial patch in the worktree only, never committed: nothing in the build or the app changes
-here.
+here. Master moved on while the runs went (#441 took database-only examples out of the Play app,
+#443 fakes the shared app's Commons per example): both change the base, so a PR that adopts a lever
+measures it again on its own base.
 
 **How it was measured.** As in "Recycled forks at 384m": the full suite (with `flow`'s and Jest)
 after a warm `Test/compile`, each run alone on the lock (`--lock --exclusive --timeout 2400`),
