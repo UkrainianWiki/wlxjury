@@ -1,0 +1,44 @@
+# The decided .scalafmt.conf (docs/plans/2026-12-17-scalafmt-check.md, §6; decided by the maintainer
+# 2026-12-17). The tooling PR (cleanup/scalafmt-tooling) makes it live. On master at 7b14762c the
+# one-off reformat under it changes 735 of 911 files, 17,108 lines removed and 25,529 added.
+version = 3.11.5
+runner.dialect = scala213
+
+# The code's width: 96 % of its lines fit in 120.
+maxColumn = 120
+
+# Keep the author's line breaks where they are legal.
+newlines.source = keep
+# A line over only because of a string literal, a trailing `)` or `,`, or an end-of-line comment stays.
+newlines.avoidForSimpleOverflow = [tooLong, punct, slc]
+# No breaks inside ${...}.
+newlines.inInterpolation = avoid
+# Breaks around infix operators (specs2's `and` chains) are kept exactly as written.
+newlines.infix.termSite.style = none
+
+# Argument and parameter lists are binpacked, the closing paren tucked after the last one; a
+# multi-line argument gets a line of its own; a break after `(` does not force one argument per line.
+newlines.configStyle.callSite.prefer = false
+newlines.configStyle.defnSite.prefer = false
+danglingParentheses.preset = false
+binPack.callSite = oneline
+binPack.defnSite = oneline
+
+# A continued infix expression is always indented.
+indent.infix = []
+
+# Alignment: scalafmt's default (`some`: case arrows).
+
+# ScalaDoc style (`/** text`, then `  * text`); the prose is never rewrapped.
+docstrings.style = SpaceAsterisk
+docstrings.wrap = keep
+
+# Imports sorted, in two groups: other packages, a blank line, then java, javax and scala.
+rewrite.rules = [Imports]
+rewrite.imports.sort = ascii
+rewrite.imports.groups = [[".*"], ["java\\..*", "javax\\..*", "scala\\..*"]]
+# Not in sbt files: the ascii sort puts a `*` wildcard selector first, which sbt refuses to load.
+fileOverride { "glob:**.sbt" { rewrite.rules = [] } }
+
+# The story-coverage self-test's sample spec is data.
+project.excludePaths = ["glob:**/scripts/testdata/**"]
