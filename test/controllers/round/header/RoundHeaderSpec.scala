@@ -1,11 +1,10 @@
 package controllers
 package round.header
 
-import controllers.round.header.RoundHeaderFixture.{StartStopPhases, builderUser, failedChange, filter, stored}
+import controllers.round.header.RoundHeaderFixture.{builderUser, failedChange, filter, stored}
 import db.scalikejdbc._
-import flow.{Availability, MenuTab, Phase, RoundActions, RoundMenuRule, TabState, Viewer}
+import flow.{Availability, MenuTab, Phase}
 import org.jsoup.Jsoup
-import org.jsoup.nodes.{Document, Element}
 import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
@@ -18,170 +17,27 @@ import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
-import scala.jdk.CollectionConverters._
 
-/** The header of a round's pages and its menu (design D, step 3, task 2; docs/plans/2026-12-04-round-pages-d.md §1):
-  *  - `RoundHeader.load` for a round of every phase and an admin, root, an organizer, a juror and an admin who judges
-  *    the round: the tabs of `flow.RoundMenuRule`, a state whose text exists, the three buttons as `flow.RoundActions`
-  *    answers; none for a juror;
-  *  - the template `round/menu`: one `h1`, the current tab marked, a form with the CSRF field exactly for each offered
-  *    button, the reason in the place of a refused one; the tabs' addresses with the Rounds page's filter; the steps
-  *    while the round is set up; the new-round form's three steps;
-  *  - the buttons' landing: Start and Stop, root's release of a round left frozen and root's abandon of a failed change
-  *    land on the page named by the request's origin (`from`), done or refused, with the message they give today;
-  *    without one, as before; refused as before to those who may not press them; the session's contest unchanged.
+/** The buttons of a round's header against the app (design D, step 3, task 2; docs/plans/2026-12-04-round-pages-d.md
+  * §1): Start and Stop, root's release of a round left frozen and root's abandon of a failed change land on the page
+  * named by the request's origin (`from`), done or refused, with the message they give today; without one, as before;
+  * refused as before to those who may not press them; the session's contest unchanged. With the header's reads for a
+  * page no origin names and the browser's title of the statistics.
   *
-  * The examples without the Play app are in [[RoundHeaderDbSpec]].
+  * What the header shows, for a round of every phase and each viewer, is `views.RoundHeaderViewSpec`'s (from values);
+  * what it reads, and its buttons against the full facts, [[RoundHeaderDbSpec]]'s; each page's header, the pages' specs'
+  * (`RoundActionsPagesSpec`).
   */
 class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def en(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
-  private def render(app: Application, header: RoundHeader): Document =
-    Jsoup.parse(views.html.round.menu(header)(en(app), FakeRequest(GET, "/").withCSRFToken).body)
-
-  /** The forms of the element `id` (a form itself, or forms in it). */
-  private def formsOf(doc: Document, id: String): Seq[Element] =
-    Option(doc.getElementById(id)).toSeq.flatMap(e =>
-      if (e.tagName == "form") Seq(e) else e.select("form").asScala.toSeq)
-
-  /** What the page shows of a button: a form, posted with the CSRF field and the page as its origin, where it is
-    * offered; the reason, no form, where it is refused; nothing where it is hidden. A problem, if not so.
-    */
-  private def shown(doc: Document, id: String, availability: Availability, origin: RoundOrigin, reason: String => String)
-      : Option[String] = {
-    val forms = formsOf(doc, id)
-    val element = Option(doc.getElementById(id))
-    availability match {
-      case Availability.Offered =>
-        Option.when(!(forms.size == 1 && forms.head.attr("method").equalsIgnoreCase("post") &&
-          forms.head.select("input[name=csrfToken]").size == 1 &&
-          forms.head.select(s"input[type=hidden][name=from][value=${origin.name}]").size == 1))(
-          s"$id offered: ${element.map(_.outerHtml.take(300))}")
-      case Availability.Refused(key) =>
-        Option.when(!(forms.isEmpty && element.exists(_.text.contains(reason(key)))))(
-          s"$id refused ($key): ${element.map(_.outerHtml.take(300))}")
-      case Availability.Hidden =>
-        element.map(e => s"$id hidden: ${e.outerHtml.take(300)}")
-    }
-  }
-
   "the header" should {
 
-    "have the menu's tabs, a state with its text and the buttons as flow.RoundActions has them (Start and Stop only where the design's menu has them), for a round of every phase and each kind of account; rendered so" in {
-      testDbApp { app =>
+    "read no fact for a page no origin names, and give it no button: only the viewer and the phase's reading" in {
+      testDbApp { _ =>
         val c = phaseContest()
-        val messages = en(app)
-        val (seriesAdmin, seriesOrganizer) = seriesAccounts(c)
-        val accounts = Seq(c.admin, c.root, c.organizer, c.jurors.head, c.adminJuror, seriesAdmin, seriesOrganizer)
-        val seen = for {
-          phase <- Phase.all
-          round = roundIn(c, phase)
-          account <- accounts
-        } yield {
-          val user = builderUser(account, c.id)
-          val r = stored(round)
-          val viewer = RoundViewers.of(user, r)
-          val header = RoundHeader.load(r, user, MenuTab.Files, Some(RoundOrigin.Review), filter)
-          val label = views.RoundLabel.of(r)(messages)
-          val problems: Seq[String] = (viewer.flatMap(RoundMenuRule.of(phase, _)), header) match {
-            case (None, None)          => Nil
-            case (None, Some(_))       => Seq("a header for a viewer with no menu")
-            case (Some(_), None)       => Seq("no header")
-            case (Some(menu), Some(h)) =>
-              val actions = RoundActions.of(phase, viewer.get, RoundActionFacts.read(user, r))
-              val tabs = h.tabs.map(t =>
-                t.tab -> t.url.fold[TabState](TabState.NotYet(t.notYetKey.getOrElse("")))(_ => TabState.Open))
-              val doc = render(app, h)
-              val current = doc.select("#round-header-menu [aria-current]").asScala.toSeq
-              Seq(
-                Option.when(RoundPhases.read(r) != phase)(s"phase ${RoundPhases.read(r).id}"),
-                // a tab shown as text, not open yet or not this viewer's (question B8), is text with its reason alike
-                Option.when(tabs != menu.filter(_._2 != TabState.Hidden).map {
-                  case (t, TabState.Text(key)) => t -> TabState.NotYet(key)
-                  case other                   => other
-                })(s"tabs $tabs"),
-                Option.when(!h.state.exists(s => messages.isDefinedAt(s.key) && s.afterKey.forall(messages.isDefinedAt)))(
-                  s"state ${h.state}"),
-                // before the round is given out, the refusals are the Rounds page's texts ("its row"): the state line
-                // says why there is no Start
-                Option.when(h.startStop != (if (StartStopPhases(phase)) actions("round-start-stop")
-                                            else Availability.Hidden))(
-                  s"start/stop ${h.startStop}"),
-                Option.when(h.release != actions("round-release-freeze"))(s"release ${h.release}"),
-                Option.when(h.abandon != actions("round-job-abandon"))(s"abandon ${h.abandon}"),
-                Option.when(doc.select("h1").size != 1 || doc.select("h1").text != messages("round.links.round", label))(
-                  s"h1 ${doc.select("h1")}"),
-                // the current tab is text, not a link to the page's own address (following it would drop the page's
-                // `from`, with no question asked)
-                Option.when(current.map(_.id) != Seq("round-header-tab-files") || current.head.tagName == "a" ||
-                  current.head.hasAttr("href") ||
-                  current.head.attr("aria-current") != (if (Phase.setup(phase)) "step" else "page"))(
-                  s"current $current"),
-                Option.when(doc.getElementById("round-header-state") == null)("no state line"),
-                Option.when(doc.select("#round-header-menu a").size != h.tabs.count(t => t.url.isDefined && !t.own))(
-                  "the tabs' links"),
-                shown(doc, "round-header-start-stop", h.startStop, RoundOrigin.Review, messages(_, label)),
-                shown(doc, "round-header-release", h.release, RoundOrigin.Review, messages(_, label)),
-                shown(doc, "round-header-abandon", h.abandon, RoundOrigin.Review,
-                  messages(_, label))
-              ).flatten
-          }
-          (phase, account, viewer, header, problems.map(p => s"${phase.id}, ${account.email}: $p"))
-        }
-        def headers(account: User) = seen.collect { case (_, `account`, _, h, _) => h }
-        def phasesWhere(account: User)(p: RoundHeader => Boolean) =
-          seen.collect { case (phase, `account`, _, Some(h), _) if p(h) => phase }.toSet
-        // what an account's header shows in each phase, its links apart
-        def shows(account: User) = headers(account).map(_.map(h =>
-          (h.tabs.map(t => (t.tab, t.url.isDefined, t.notYetKey)),
-            h.state, h.startStop, h.release, h.abandon)))
-        // not by seeing nothing: Start/Stop offered in the given-out phases, nothing in its place before (none refused:
-        // no retired contest here); root's release where left frozen; a header for every phase but none for the juror,
-        // who is a juror of the round once it has jurors; the series admin's as an admin's, the series organizer's as
-        // an organizer's
-        (seen.flatMap(_._5) must beEmpty) and
-          (phasesWhere(c.admin)(_.startStop == Availability.Offered) must_== StartStopPhases) and
-          (phasesWhere(c.admin)(_.startStop == Availability.Hidden) must_== (Phase.setup ++ Phase.creating)) and
-          (seen.collect {
-            case (phase, _, _, Some(h), _) if h.startStop.isInstanceOf[Availability.Refused] => phase
-          } must beEmpty) and
-          (seen.collect {
-            case (phase, a, _, Some(h), _) if h.release == Availability.Offered => phase -> a.email
-          } must_==
-            Seq(Phase.LeftFrozen -> c.root.email)) and
-          (headers(c.jurors.head).flatten must beEmpty) and
-          (seen.collect { case (phase, a, Some(Viewer.Juror), _, _) if a == c.jurors.head => phase }.toSet must_==
-            (StartStopPhases + Phase.Distributing)) and
-          (headers(c.organizer).flatten.size must_== Phase.all.size) and
-          (headers(c.adminJuror).flatten.map(_.tabs.map(_.tab)) must contain(be_==(MenuTab.all)).forall) and
-          (shows(seriesAdmin) must_== shows(c.admin)) and (shows(seriesOrganizer) must_== shows(c.organizer)) and
-          (seen.collect { case (_, a, v, _, _) if a == seriesAdmin => v }.toSet must_== Set(Some(Viewer.Admin))) and
-          (seen.collect { case (_, a, v, _, _) if a == seriesOrganizer => v }.toSet must_== Set(Some(Viewer.Organizer)))
-      }
-    }
-
-    "on a page of a tab that is not the tab's own, make the tab a link to the tab's page, marked; give a page no origin names no button and read no fact for it; on File rules, the form's or Round info's content, the tab as text and the buttons landing there [design D, step 3, part 2; step 5]" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val messages = en(app)
         val open = stored(roundIn(c, Phase.Open))
-        val ready = stored(roundIn(c, Phase.Ready))
-        val id = open.getId
-        val q = "status=active&type=rated"
-        val form = s"/admin/rounds/$id/rules"
-        def at(r: Round, account: User, here: MenuTab, origin: Option[RoundOrigin]) =
-          RoundHeader.load(r, builderUser(account, c.id), here, origin, filter).get
-        def marked(doc: Document) = doc.select("#round-header-menu [aria-current]").asScala.toSeq
-          .map(e => (e.id, e.tagName, e.attr("aria-current"), e.attr("href")))
-        // File rules at one address (design D, step 5): its own tab as text for an admin (the form) and an organizer
-        // (Round info's content)
-        val infoAdmin = at(open, c.admin, MenuTab.Rules, Some(RoundOrigin.Rules))
-        val infoOrganizer = at(open, c.organizer, MenuTab.Rules, Some(RoundOrigin.Rules))
-        // a page no origin names, of Matching files (a preview opened from it, its origin not passed here)
-        val unnamed = at(open, c.admin, MenuTab.Files, None)
-        val unnamedReady = at(ready, c.admin, MenuTab.Files, None)
-        val unnamedRoot = at(open, c.root, MenuTab.Files, None)
         val user = builderUser(c.admin, c.id)
         def statements(run: => Any): Set[String] = {
           val seen = scala.collection.mutable.ListBuffer.empty[String]
@@ -195,217 +51,25 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         }
         val base = statements { RoundViewers.of(user, open); RoundPhases.reading(open) }
         val load = statements(RoundHeader.load(open, user, MenuTab.Files, None, filter))
-        val label = views.RoundLabel.of(open)(messages)
-        (marked(render(app, infoAdmin)) === Seq(("round-header-tab-rules", "span", "page", ""))) and
-          (marked(render(app, infoOrganizer)) === Seq(("round-header-tab-rules", "span", "page", ""))) and
-          // File rules' buttons as on the tabs' pages, posting File rules as their origin
-          (infoAdmin.startStop === Availability.Offered) and
-          (infoAdmin.origin must beSome[RoundOrigin](RoundOrigin.Rules)) and
-          (shown(render(app, infoAdmin), "round-header-start-stop", infoAdmin.startStop, RoundOrigin.Rules,
-            messages(_, label)) must beNone) and
-          // no origin: Matching files a link to the review page, marked; File rules the form, with no way back passed
-          // (since a list's lines are a tab of Matching files, design D step 4 task 8, no page passes its tab's page)
-          (marked(render(app, unnamed)) === Seq(
-            ("round-header-tab-files", "a", "true", s"/admin/rounds/$id/files?$q"))) and
-          (unnamed.tabs.find(_.tab == MenuTab.Rules).flatMap(_.url) must beSome(s"$form?$q")) and
-          // set up: the step's tab marked the same way, as a link
-          (marked(render(app, unnamedReady)) === Seq(
-            ("round-header-tab-files", "a", "true", s"/admin/rounds/${ready.getId}/files?$q"))) and
-          // no button and no form, the state kept; and no fact read for it
-          (Seq(unnamed, unnamedRoot).flatMap(h => Seq(h.startStop, h.release, h.abandon)).toSet === Set[Availability](
-            Availability.Hidden)) and
-          (render(app, unnamed).select("#round-header form, #round-header-start-stop").size === 0) and
-          (render(app, unnamed).getElementById("round-header-state") must not(beNull)) and
-          ((load -- base) must beEmpty) and
-          // the title of such a page: its own name and the round (and the round, for the Pages menu's Statistics)
-          (infoAdmin.titleOf("round.source.edit.link")(messages) === views.PageTitle("round.source.edit.link",
-            Some(s"Edit source and filters…: round $label"), infoAdmin.round,
-            infoAdmin.filter)) and (infoAdmin.round must beSome) and
-          // a preview's tab: the one its Back leads to, the page that opened it; Matching files without one, as its Back
-          (Seq(Some(RoundOrigin.Review), Some(RoundOrigin.Rules), None).map(RoundHeader.tabOf) ===
-            Seq(MenuTab.Files, MenuTab.Rules, MenuTab.Files))
+        val unnamed = Seq(c.admin, c.root).flatMap(u =>
+          RoundHeader.load(open, builderUser(u, c.id), MenuTab.Files, None,
+            filter))
+        ((load -- base) must beEmpty) and (unnamed.size === 2) and
+          (unnamed.flatMap(h => Seq(h.startStop, h.release, h.abandon)).toSet === Set[Availability](Availability.Hidden))
       }
     }
 
-    "number the first three tabs while the round is set up, the steps behind it done, and make Jurors and voting text with its reason until the files are checked" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val messages = en(app)
-        val matching = stored(roundIn(c, Phase.Matching))
-        val ready = stored(roundIn(c, Phase.Ready))
-        def header(r: Round, here: MenuTab = MenuTab.Rules) =
-          RoundHeader.load(r, sessionOf(c.admin, c.id), here, Some(RoundHeader.originOf(here, administers = true)),
-            filter).get
-        def steps(h: RoundHeader) = h.tabs.map(t => (t.tab.id, t.step, t.done, t.url.isDefined, t.notYetKey))
-        val doc = render(app, header(matching))
-        val jurors = doc.getElementById("round-header-tab-jurors")
-        val open = render(app, header(stored(roundIn(c, Phase.Open)), MenuTab.Statistics))
-        (steps(header(matching)) === Seq(("rules", Some(1), true, true, None), ("files", Some(2), false, true, None),
-          ("jurors", Some(3), false, false, Some(RoundMenuRule.JurorsNotYetKey)),
-          ("stat", None, false, true, None))) and
-          (steps(header(ready)) === Seq(("rules", Some(1), true, true, None), ("files", Some(2), true, true, None),
-            ("jurors", Some(3), false, true, None), ("stat", None, false, true, None))) and
-          (header(matching).state.map(_.key) must beSome("round.setup.state.2")) and
-          (header(ready).state.map(_.key) must beSome("round.setup.state.3")) and
-          // the reason read once, by a screen reader (no title to read it twice); the steps' numbers
-          (jurors.tagName must_!= "a") and (jurors.hasAttr("title") must beFalse) and
-          (doc.select("#round-header-menu .wlx-round-header-menu-why").text must contain(
-            messages(RoundMenuRule.JurorsNotYetKey))) and
-          (doc.select("#round-header-menu .wlx-setup-num").asScala.map(_.text).toSeq === Seq("1", "2", "3")) and
-          (doc.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq(
-            "round-header-tab-rules")) and
-          (doc.getElementById("round-header-menu").attr("aria-label") === messages("round.menu.label")) and
-          // given out: no numbers, the current tab a page
-          (open.select("#round-header-menu .wlx-setup-num").size === 0) and
-          (open.select("#round-header-menu [aria-current=page]").asScala.map(e => e.id -> e.tagName).toSeq ===
-            Seq("round-header-tab-stat" -> "span")) and
-          // as text, every tab current on its page: the others are links
-          (open.select("#round-header-menu a").asScala.map(_.id).toSeq ===
-            Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-jurors"))
-      }
-    }
-
-    "show the new-round form three numbered steps, the first current, no link, no state and no form" in {
-      testDbApp { app =>
-        val doc = render(app, RoundHeader.forNewRound(filter))
-        (doc.select("h1").asScala.map(_.text).toSeq === Seq("Add round")) and
-          (doc.select("#round-header-menu li[data-tab]").size === 3) and
-          (doc.select("#round-header-menu .wlx-setup-num").asScala.map(_.text).toSeq === Seq("1", "2", "3")) and
-          (doc.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq(
-            "round-header-tab-rules")) and
-          // no link that needs a round: the links are the menu's help after the name and the setup's steps' after the
-          // steps (no state line to carry it), to the guide
-          (doc.select("a:not(.help-link)").size === 0) and
-          (doc.select("a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq("round-menu",
-            "setup-steps")) and
-          // right after the steps' list, inside the nav, not a fourth item of the list
-          (doc.select("#round-header-menu > ol + .wlx-round-header-menu-help a.help-link").asScala.map(
-            _.attr("data-help-topic")).toSeq === Seq("setup-steps")) and
-          (doc.select("#round-header-menu li").size === 3) and
-          (doc.select("form").size === 0) and
-          (doc.getElementById("round-header-state") must beNull)
-      }
-    }
-
-    "be a section labelled by its h1, not a header element (outside sectioning content that is the page's banner), on a round's page and the new-round form" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val r = stored(roundIn(c, Phase.Open))
-        val headers =
-          Seq(RoundHeader.load(r, builderUser(c.admin, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter).get,
-            RoundHeader.forNewRound(filter))
-        forall(headers.map(render(app, _))) { doc =>
-          val top = doc.getElementById("round-header")
-          (top.tagName === "section") and (top.attr("aria-labelledby") === "round-header-name") and
-            (doc.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
-            (doc.select("header").size === 0)
-        }
-      }
-    }
-
-    "list the tabs in an ordered list while they are numbered steps, else in a plain one" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val open = render(app,
-          RoundHeader.load(stored(roundIn(c, Phase.Open)), sessionOf(c.admin, c.id), MenuTab.Statistics,
-            Some(RoundOrigin.Stat), filter).get)
-        val ready = render(app,
-          RoundHeader.load(stored(roundIn(c, Phase.Ready)), sessionOf(c.admin, c.id), MenuTab.Statistics,
-            Some(RoundOrigin.Stat), filter).get)
-        val added = render(app, RoundHeader.forNewRound(filter))
-        Seq(open, ready, added).map(d =>
-          d.select("#round-header-menu > ol, #round-header-menu > ul").asScala.map(_.tagName).toSeq) ===
-          Seq(Seq("ul"), Seq("ol"), Seq("ol"))
-      }
-    }
-
-    "name the round in the left-frozen state as its h1 does (its name in quotes), not by its number" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val messages = en(app)
-        val frozen = stored(roundIn(c, Phase.LeftFrozen))
-        Round.updateRound(frozen.getId, frozen.copy(name = Some("Final")))
-        val named = stored(frozen)
-        val doc = render(app,
-          RoundHeader.load(named, sessionOf(c.root, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter).get)
-        // with Active or Inactive beside it (Round info's line before design D's step 5, task B3)
-        (doc.getElementById("round-header-state").text === messages("round.freeze.left",
-          views.RoundLabel.of(named)(messages)) +
-          " · " + messages(if (named.active) "round.badge.active" else "round.badge.inactive")) and
-          (doc.getElementById("round-header-state").text must startWith("Round “Final”"))
-      }
-    }
-
-    "show root the release of a round left frozen and the abandon of a failed change, each a form to its route; neither to an admin" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val frozen = stored(roundIn(c, Phase.LeftFrozen))
-        val open = stored(roundIn(c, Phase.Open))
-        val job = failedChange(c, open)
-        def header(r: Round, u: User) =
-          RoundHeader.load(r, sessionOf(u, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter).get
-        def doc(r: Round, u: User) = render(app, header(r, u))
-        val release = formsOf(doc(frozen, c.root), "round-header-release")
-        val abandon = formsOf(doc(open, c.root), "round-header-abandon")
-        (release.map(_.attr("action")) === Seq(s"/admin/rounds/${frozen.getId}/release-freeze")) and
-          // its name says what, the state line which round and why ("Round N is held inactive with no job holding it.")
-          (release.head.select("button").attr("aria-describedby") === "round-header-state") and
-          // the job from the one read of the round's latest job, the button as flow.RoundActions answers
-          (header(open, c.root).abandon === Availability.Offered) and
-          (header(open, c.root).abandonJob.map(_.id) must beSome(job)) and
-          (abandon.map(_.attr("action")) === Seq(s"/admin/jobs/$job/abandon")) and
-          (abandon.head.select("input[name=reason][required]").size === 1) and
-          (abandon.head.select("input[type=hidden][name=from][value=stat]").size === 1) and
-          (abandon.head.select("input[type=hidden][name=status][value=active]").size === 1) and
-          (formsOf(doc(frozen, c.admin), "round-header-release") must beEmpty) and
-          (formsOf(doc(open, c.admin), "round-header-abandon") must beEmpty)
-      }
-    }
-
-    "name Start or Stop of a round a job holds as the Rounds page does: for when its job ends, with what the job does" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val messages = en(app)
-        val held = stored(roundIn(c, Phase.HeldOpen))
-        val h = RoundHeader.load(held, sessionOf(c.admin, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter).get
-        val doc = render(app, h)
-        val label = views.RoundLabel.of(held)(messages)
-        (h.whenJobEnds must beTrue) and (h.active must beTrue) and
-          // the button says its action in words (the header names the round), beside the state line
-          (doc.select("#round-header-start-stop button").text === messages("round.stop.when.job.ends")) and
-          (doc.select(
-            "#round-header-start-stop button[aria-label], #round-header-start-stop button[title]").size === 0) and
-          (doc.select(
-            "#round-header-status #round-header-state, #round-header-status #round-header-start-stop").size === 2) and
-          (label must not(beEmpty)) and
-          (doc.getElementById("round-header-state").text must contain(
-            messages("round.held.paused", messages("round.held.add")))) and
-          (doc.getElementById("round-header-state").text must contain(messages("round.held.after.open"))) and
-          // its form's own ids, apart from a juror's Pause/Resume form on the same page (snippets/startStop's prefix);
-          // round-header-start-stop is the button's place: the form's wrapper where it is offered
-          (doc.select("#round-header-start-stop > form").asScala.map(_.id).toSeq === Seq(
-            s"round-header-set-active-form-${held.getId}")) and
-          (Seq("current", "parent", "setActive").map(f =>
-            doc.getElementById(s"round-header-$f-${held.getId}") != null) ===
-            Seq(true, true, true)) and
-          (doc.getElementById(s"set-active-form-${held.getId}") must beNull)
-      }
-    }
-
-    "show a refused Start or Stop's reason in its place where the button can be shown: a retired contest's, which speaks of no row; a POST of it lands on its page with that reason" in {
+    "land a refused Start of a retired contest's round on its page, with the reason its header shows in the button's place" in {
       testDbApp { app =>
         val c = phaseContest()
         val messages = en(app)
         val r = stored(roundIn(c, Phase.Stopped))
         DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
         val h = RoundHeader.load(r, sessionOf(c.root, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter).get
-        val reason = Option(render(app, h).getElementById("round-header-start-stop")).map(_.text)
         val label = views.RoundLabel.of(r)(messages)
         // a start refused under the round's lock (Round.setActiveOutcome): back on the page, with the reason
         val result = post(app, Some(c.root), "/admin/setround", startStop(r, active = true, Some("stat")))
         (h.startStop === Availability.Refused("round.start.refused.retired")) and
-          (reason must beSome(messages("round.start.refused.retired", label))) and
-          (reason.get must not(contain("row"))) and
           (redirectLocation(result) must beSome(page("stat", r))) and
           (flash(result).get("error") must beSome(messages("round.start.refused.retired", label))) and
           (stored(r).active must beFalse)

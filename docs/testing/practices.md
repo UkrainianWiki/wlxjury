@@ -508,6 +508,10 @@ account that opens no page it may. A page rebuilt on `RoundActions` gets its row
 has no O1 finding. A rebuilt page's own spec loops over the phases too: `RoundJurorsPageSpec` opens "Jurors and
 voting" for a round of every phase from `RoundPhaseFixtures`, as its admin and root, checks which sections and
 buttons each phase shows and the reason in a refused button's place, and posts its save as every account.
+The round's header, on every page of the round's menu, is a component (§1.5): `views.RoundHeaderViewSpec` renders
+it from values, with no app and no database, for every phase, viewer, page and the facts its buttons read, its
+expectations taken from `flow.RoundMenuRule` and `flow.RoundActions`; a page's spec checks that its `#round-header`
+is the rendering of `RoundHeader.load` for the page's user (`RoundActionsPagesSpec`), not the header's cases again.
 
 ## 5. Wikimedia, live and high-load tests
 

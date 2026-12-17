@@ -534,19 +534,6 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         seen must beEmpty
       }
     }
-
-    "say Active or Inactive in the header's state of a round frozen for another round's job or left frozen, which the state's words do not say" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val seen = for {
-          phase <- Seq(Phase.FrozenForOther, Phase.LeftFrozen, Phase.Open, Phase.Stopped)
-          r = roundDao.findById(roundIn(c, phase).getId).get
-          d = doc(app, Who("organizer", Some(c.organizer), Some(c.id)), rules(r))
-        } yield phase.id -> Option(d.getElementById("round-header-state-badge")).map(_.text)
-        seen === Seq("frozen_for_other" -> Some("Inactive"), "left_frozen" -> Some("Inactive"), "open" -> None,
-          "stopped" -> None)
-      }
-    }
   }
 
   "the fix round after the whole-branch review [R2 to R6]" should {

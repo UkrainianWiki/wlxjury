@@ -168,7 +168,6 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
 
     "show a tab as a link exactly where its page opens, for a round of every phase and each kind of account; a hidden tab's page refuses as today" in {
       testDbApp { app =>
-        val messages = en(app)
         val c = phaseContest()
         val a = viewers(c)
         val organizers = Set(a.organizer, a.seriesOrganizer)
@@ -190,33 +189,23 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
                 val opened = got == "200" && ofRound(pageOf(url), r, Jsoup.parse(contentAsString(result)), who)
                 Seq("open" -> Option.when(!opened)(s"$where: ${tab.id} is a link to $url, which answers $got"))
               case Some(t) if stateOf(who, r, phase, tab).exists(_.isInstanceOf[flow.TabState.Text]) =>
-                // text, not this viewer's (question B8: an organizer's step 3 while the round is set up): its reason in
-                // the header, and its page refuses them as today
+                // text, not this viewer's (question B8: an organizer's step 3 while the round is set up): its page
+                // refuses them as today (the header shows it as text with its reason: views.RoundHeaderViewSpec)
                 val key = t.notYetKey.getOrElse("")
-                val doc =
-                  Jsoup.parse(views.html.round.menu(header.get)(messages, FakeRequest(GET, "/").withCSRFToken).body)
-                val shown = Option(doc.getElementById(s"round-header-tab-${tab.id}"))
                 val expected = refusal(who, a)
                 val got = answer(get(app, who, address(addresses(tab, organizers(who), menu = true).head, r)))
-                Seq("text" -> Option.when(!(
-                  key == RoundMenuRule.JurorsAdminsKey && shown.exists(e => e.tagName != "a" && !e.hasAttr("title")) &&
-                    doc.select("#round-header-menu .wlx-round-header-menu-why").text.contains(messages(key)) &&
-                    got == expected && got != "200"))(
-                  s"$where: ${tab.id} as text ($key): shown ${shown.map(_.outerHtml.take(200))}, its page answers $got, today's refusal is $expected"))
+                Seq("text" -> Option.when(!(key == RoundMenuRule.JurorsAdminsKey && got == expected && got != "200"))(
+                  s"$where: ${tab.id} as text ($key): its page answers $got, today's refusal is $expected"))
               case Some(t) =>
-                // not yet: text with its reason in the header; the page as it answers in that phase today
+                // not yet: the page as it answers in that phase today, with its own "not yet" content (the header shows
+                // the tab as text with its reason: views.RoundHeaderViewSpec)
                 val key = t.notYetKey.getOrElse("")
-                val doc =
-                  Jsoup.parse(views.html.round.menu(header.get)(messages, FakeRequest(GET, "/").withCSRFToken).body)
-                val shown = Option(doc.getElementById(s"round-header-tab-${tab.id}"))
                 val result = get(app, who, address(addresses(tab, organizer = false, menu = true).head, r))
                 val got = answer(result)
                 val content = NotYetContent.get(phase)
-                Seq("not yet" -> Option.when(!(
-                  shown.exists(e => e.tagName != "a" && !e.hasAttr("title")) &&
-                    doc.select("#round-header-menu .wlx-round-header-menu-why").text.contains(messages(key)) &&
-                    got == "200" && content.exists(sel => !Jsoup.parse(contentAsString(result)).select(sel).isEmpty)))(
-                  s"$where: ${tab.id} not yet ($key): shown ${shown.map(_.outerHtml.take(200))}, its page answers $got"))
+                Seq("not yet" -> Option.when(!(key == RoundMenuRule.JurorsNotYetKey && got == "200" &&
+                  content.exists(sel => !Jsoup.parse(contentAsString(result)).select(sel).isEmpty)))(
+                  s"$where: ${tab.id} not yet ($key): its page answers $got"))
               case None =>
                 val expected = refusal(who, a)
                 addresses(tab, organizers(who), header.isDefined).map { page =>
