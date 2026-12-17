@@ -17,6 +17,7 @@ import services.RoundService
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, CsrfTestApp}
 
 import scala.jdk.CollectionConverters._
@@ -32,7 +33,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "be saved with the one button and take exactly its 12 listed files of a contest of 340 [A-31]" in {
       val contestFiles = (1L to 340L).map(id => Image(id, s"File:Contest $id.jpg", None, None, 1000, 800))
       val listed = (1 to 12).map(i => contestFiles(i * 27))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(contestFiles.map(FakeFile(_))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(contestFiles.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(contestFiles)
         val saved = postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, listed.map(_.title).mkString("\n")))
         val savedStatus = status(saved)
@@ -49,7 +50,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
         FakeFile(Image(103L, "File:New three.jpg", None, None, 1000, 800)))
       val commons = new FakeCommonsSource(files, renamed = Map("File:Old two.jpg" -> "File:New two.jpg",
         "File:Old three.jpg" -> "File:New three.jpg"))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val list = Seq("File:One.jpg", "File:One.jpg", "https://example.org/x", "File:Old two.jpg", "File:Old three.jpg",
           "File:New two.jpg", "File:Missing.jpg").mkString("\n")
@@ -70,7 +71,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
         FakeFile(Image(102L, "File:Two.jpg", None, None, 2000, 1500)),
         // not eligible (under 2 Mpx): no shared row, its facts kept in the version only
         FakeFile(Image(103L, "File:Small.jpg", None, None, 500, 400), firstUpload = Some(CommonsSource.FirstUpload(Some(small), None))))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val fields = listFields(contest.getId, files.map(_.image.title).mkString("\n")).map {
           case ("minMpx", _) => "minMpx" -> "2"; case p => p
@@ -95,7 +96,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
       val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
       val image = Image(101L, "File:One.jpg", None, None, 2000, 1500)
       val commons = new FakeCommonsSource(Seq(FakeFile(image, firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         // 101 stored with the contest's files, and in a round of another contest
         val (contest, admin) = contestWithFiles(Seq(image))
         val other = contestDao.create(None, "WLM", 2025, "Armenia")
@@ -119,7 +120,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
         // Commons gives a file without saying which title it answers
         override def titleTargets(titles: Seq[String]): Map[String, String] = Map.empty
       }
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:Asked.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -130,7 +131,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "look the list up in the job, not on the save: Commons down fails the fill, and its Retry finishes it" in {
       val commons = new FlakyCommons(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         commons.down = true
         val saved = status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg")))
@@ -147,7 +148,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "take a new list on a re-apply after its creation's fill failed [S2]" in {
       val commons = new FlakyCommons(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)),
         FakeFile(Image(102L, "File:Two.jpg", None, None, 1000, 800))))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         commons.down = true
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
@@ -163,7 +164,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "check an edited list again on a re-apply in review, reconsidering the files it took as not eligible" in {
       val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)),
         FakeFile(Image(102L, "File:Two.jpg", None, None, 1200, 900)))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val strict = listFields(contest.getId, "File:One.jpg\r\nFile:Two.jpg").map {
           case ("minMpx", _) => "minMpx" -> "1"; case p => p
@@ -181,7 +182,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "show its lines in step 2 on Matching files' lines tab, eligible, not eligible and not found, to the contest's admins and organizers only [S7]" in {
       val files = Seq(FakeFile(Image(101L, "File:One.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/One.jpg"),
         None, 2000, 1600)), FakeFile(Image(102L, "File:Small.jpg", None, None, 100, 80)))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, other) = twoContests()
         TestDb.setSource(contest.getId, Some("Category:Contest"))
         val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
@@ -228,7 +229,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     }
 
     "not be saved empty, with no file name, or over its limits [S5]" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         def save(list: String) = postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, list))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
@@ -248,7 +249,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     }
 
     "stay in review with no file when no line names a file, and not be distributed" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:Missing.jpg"))) must_== SEE_OTHER
@@ -267,7 +268,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "count, fill and its eligible lines agree for a filtered list [R1]" in {
       val images = (1L to 6L).map(id => Image(id, s"File:F$id.jpg", None, None,
         if (id <= 4) 2000 else 500, if (id <= 4) 1500 else 400))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         val fields = listFields(contest.getId, images.map(_.title).mkString("\n")).map {
           case ("minMpx", _) => "minMpx" -> "2"; case p => p
@@ -289,7 +290,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "make one round and no second assignment when submitted twice [R1]" in {
       val images = (1L to 4L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         val fields = listFields(contest.getId, images.map(_.title).mkString("\n")) :+
           ("submitToken" -> "0b9a1a52-4bd4-4d5e-9a57-1f1f4f7d2a10")
@@ -305,7 +306,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "leave out and list the checked files deleted on Commons since, on Distribute new files" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, Some(admin.email), "/admin/rounds/save",
           listFields(contest.getId, images.map(_.title).mkString("\n")))) must_== SEE_OTHER
@@ -322,7 +323,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "show its source on the review and rounds pages and its list in the form" in {
       val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg\n\nhttps://example.org/x"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -338,7 +339,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     }
 
     "not be saved by an organizer, another contest's admin or an inactive member, nor on another contest's round [S7]" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, other) = twoContests()
         val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
         val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
@@ -359,7 +360,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "not drop a pasted list when another source is chosen, on a new round or a re-apply" in {
       val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)))
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         val message = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.list.unused")
         val allWithList = postAs(app, Some(admin.email), "/admin/rounds/save",
@@ -380,7 +381,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
       val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)),
         FakeFile(Image(102L, "File:Two.jpg", None, None, 1000, 800)))
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg\n\n  File:Two.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -399,7 +400,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "not save a new round with no source chosen, nor all contest files with a category it takes files from" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val plain = listFields(contest.getId, "").filterNot(p => Set("sourceMode", "sourceControlsShown", "sourceFileList")(p._1))
@@ -415,7 +416,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "say at the previous rounds that they don't go with another source, and show them" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         val earlier = roundDao.create(Round(None, 1, Some("Earlier"), contest.getId, active = true))
         val message = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.previous.unused")
@@ -441,7 +442,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     }
 
     "mark the source's radio buttons invalid, and describe the group by its error" in {
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val fields = listFields(contest.getId, "").filterNot(p => Set("sourceMode", "sourceFileList")(p._1))
         val page = Jsoup.parse(contentAsString(postAs(app, Some(admin.email), "/admin/rounds/save", fields)))
@@ -455,7 +456,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "keep the files left out by a distributed round's Distribute new files on its review page" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
         status(postAs(app, Some(admin.email), "/admin/rounds/save",
@@ -482,7 +483,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "show an older round's source as its settings establish it: previous rounds, else all contest files" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         val service = app.injector.instanceOf[RoundService]
         val first = service.submit(Round(None, 0, Some("Old one"), contest.getId, active = true), Nil, review = true).round
@@ -503,7 +504,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "mark a listed file the tool holds as deleted on Commons, so that count and fill agree" in {
       val one = Image(101L, "File:One.jpg", None, None, 1000, 800)
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(one))))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(one))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         imageDao.batchInsert(Seq(one))
         DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 101".update())
@@ -521,7 +522,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "store no shared file row for a listed file that is not eligible" in {
       val files = Seq(FakeFile(Image(101L, "File:Big.jpg", None, None, 2000, 1600)),
         FakeFile(Image(102L, "File:Small.jpg", None, None, 100, 80)))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val fields = listFields(contest.getId, "File:Big.jpg\nFile:Small.jpg").map {
           case ("minMpx", _) => "minMpx" -> "1"; case p => p
@@ -536,7 +537,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
     "keep only a round's latest source versions when it is re-applied again and again" in {
       val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head

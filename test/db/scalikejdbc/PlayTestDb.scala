@@ -41,6 +41,17 @@ trait PlayTestDb extends TestDb {
     } else perTestApp(additionalConfig, Nil)(body)
   }
 
+  /** Run `body` with the shared app (truncated first, as [[testDbApp]]) whose Commons, monument lists
+    * and category files answer from `fakes` for this example ([[testkit.SharedWikimedia]], testing
+    * practices §2.6): set after the cleanup, which resets them before the next example.
+    */
+  def testDbAppFaking[T](fakes: testkit.SharedWikimedia.Fakes)(body: Application => T): T = {
+    SharedPlayApp.init()
+    SharedPlayApp.truncateAll()
+    testkit.SharedWikimedia.set(fakes)
+    body(SharedPlayApp.app)
+  }
+
   /** Run `body` with a fresh Play application whose bindings `overrides` replace (e.g. a
     * fake [[services.imports.CommonsSource]]), on [[SharedTestDb]]'s container, truncated
     * first.

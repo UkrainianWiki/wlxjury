@@ -1,18 +1,17 @@
 package controllers
 package round.source
 
-import db.scalikejdbc.{ImageJdbc, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
+import db.scalikejdbc.{Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
 import org.intracer.wmua.Image
-import org.intracer.wmua.cmd.DistributeImages
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
-import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.imports.{FakeCommonsSource, FakeFile}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, CsrfTestApp}
 
 import scala.jdk.CollectionConverters._
@@ -46,14 +45,12 @@ class CommonsCategorySourceSpec extends AppDbSpec {
   private lazy val Empty = "Category:Empty"
 
   /** The category filter's files, from the same members. */
-  private val distributeImages = new DistributeImages(ImageJdbc) {
-    override def categoryFileIds(category: Option[String]): Iterable[Long] =
-      category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(1L, 101L))
-  }
+  private def categoryFiles(category: Option[String]): Iterable[Long] =
+    category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(1L, 101L))
 
   private def app[T](body: Application => T): T = {
     commons.intakeEmptied = false
-    testDbAppWith(bind[CommonsSource].toInstance(commons), bind[DistributeImages].toInstance(distributeImages))(body)
+    testDbAppFaking(Fakes.commons(commons).withCategoryFiles(categoryFiles))(body)
   }
 
   "a Commons category source" should {

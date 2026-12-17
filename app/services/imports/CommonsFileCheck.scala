@@ -155,6 +155,11 @@ class CommonsFileCheck(
 
   private[imports] def answerCount: Int = answers.size
 
+  /** Forgets the answers kept: for the tests' shared app, whose examples each fake Commons their own
+    * way (testing practices §2.6). A check being asked still completes.
+    */
+  def forget(): Unit = answers.clear()
+
   private def waitAtMost(result: Future[FileCheck], within: FiniteDuration): Future[FileCheck] = {
     val promise = Promise[FileCheck]()
     try {

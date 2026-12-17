@@ -115,6 +115,8 @@ object SharedTestDb {
     // ids a spec chooses (contest 10) come again: drop what the caches hold for them
     RoundImageCounts.clear()
     RegionCountCache.clear()
+    // the shared app's Commons as the app's own again, and its caches of the fakes' answers cleared
+    SharedPlayApp.resetWikimedia()
   }
 
   // Exposed so that the test apps (SharedDbApp) can reuse this container (one container per JVM).
