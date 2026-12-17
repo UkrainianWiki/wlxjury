@@ -277,6 +277,25 @@ containers"). *Why:* `TRUNCATE` re-creates table files:
 0.5–1 s per `truncateAll` on disk, 30–40 ms on tmpfs (before §2.1a's cleanup); the suite went from 21:25 to 6:57
 (`2d5d0ef4`). It is fast, not durable: never a benchmark (performance §4.6).
 
+**2.2a The tests connect to the container's own address on Linux.** `db.TestDbAddress` picks the
+JDBC URL of every container the tests start (the shared test database, and through it the
+migration specs' scratch databases and every app on it; the Gatling fixture, so the fixture
+server and the browser tests; `QueryPlanSpec`'s and `SchemaBaselineSpec`'s): on Linux with Docker
+on a local Unix socket, the container's address on Docker's network and port 3306, once a probe
+has connected there and found that container's server (its `@@hostname`); else Testcontainers'
+`localhost:<mapped port>`. Each fork prints which, once: `[test-db] the test database at the
+container's own address (172.17.0.3:3306; probed)` or `… at the mapped port (localhost:32768; <why>)`
+(CI's `sbt test` job lists the lines in its step "Test database address" and its summary). `-Dwlxjury.test.db-direct` on sbt's command line (forwarded to the
+forks and to Gatling's JVM): `auto`, the default, as above; `false` the mapped port always; `true`
+the direct address or a failed start that says why, to check that a host takes it. Docker Desktop
+(macOS, Windows, Linux), rootless Docker, Podman and a remote `DOCKER_HOST` or Testcontainers Cloud
+keep their containers out of the host's reach: no probe (not Linux, not a Unix socket) or a failed
+one (it waits 2 s for a connection), and the mapped port. `TestDbAddressSpec` checks the choice with the probe faked.
+*Why:* through the mapped port every statement goes through Docker's userland proxy
+(`docker-proxy`): the direct address saved about 25 s of a 3-fork full run (8 %) and the proxy's
+90–130 CPU s ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "Run levers
+(2026-12-17)", (a)).
+
 **2.3 Lock timeouts fail fast.** The test server runs `--innodb-lock-wait-timeout=10` (row
 locks, MariaDB's default 50 s) and `--lock-wait-timeout=60` (metadata locks, default a day). *Why:* a leaked lock or an open transaction now fails the spec with an error naming
 it instead of hanging the suite (one `CoiRoundSpec` statement once waited 26 minutes; CI plan,
@@ -668,7 +687,7 @@ the process's exit code decide. Full logs stay under `target/checks/`.
 
 **8.5 The suite runs in forks.** `Test / testGrouping` (`build.sbt`; the rules in
 `project/TestForks.scala`, checked by `deployment.TestForksSpec`) splits the specs into N groups, each
-a forked JVM with its own MariaDB container (§2.2), and runs the N at once. The forks' heap is set
+a forked JVM with its own MariaDB container (§2.2; at its own address on Linux, §2.2a), and runs the N at once. The forks' heap is set
 by the build (`TestForks.ForkHeapMb`, 384m), so a plain `sbt test` is bounded too (without it a fork
 gets the JVM's default, a quarter of the memory available to it); a `-Xmx` in `Test / javaOptions`
 (a benchmark's, a measurement's) comes after it and wins. 384m is 1.6× the largest heap in use after

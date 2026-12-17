@@ -238,7 +238,8 @@ object SharedTestDb {
 
   private def configure(container: MariaDBContainer): Boolean = {
     _container = container
-    _url = container.jdbcUrl
+    // the container's own address where the host reaches it, else the mapped port
+    _url = db.TestDbAddress.jdbcUrl("the test database", container)
     _user = container.username
     _password = container.password
     _driverClassName = container.driverClassName
@@ -246,13 +247,13 @@ object SharedTestDb {
     Class.forName(container.driverClassName)
     registerPools()
 
-    MariaDbProfile.status("start", container.jdbcUrl, container.password)
-    db.Migrations.migrate(container.jdbcUrl, container.username, container.password)
-    MariaDbProfile.status("migrated", container.jdbcUrl, container.password)
+    MariaDbProfile.status("start", _url, container.password)
+    db.Migrations.migrate(_url, container.username, container.password)
+    MariaDbProfile.status("migrated", _url, container.password)
     _schema = readSchema()
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
-      MariaDbProfile.finish(container.jdbcUrl, container.password)
+      MariaDbProfile.finish(_url, container.password)
       // a Play DataSourceConnectionPool left as the default throws on close (ScalikeJDBC's
       // DefaultDataSourceCloser; a HikariTestPool closes): stop the container anyway
       scala.util.Try(ConnectionPool.closeAll())

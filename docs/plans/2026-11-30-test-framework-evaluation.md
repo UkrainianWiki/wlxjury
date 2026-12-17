@@ -3,7 +3,7 @@
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
 base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
-`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions decided by the maintainer on 2026-12-17 as recommended (5 forks for a run alone on the lock, the container's own address on Linux: each its own PR). **Decided
+`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions decided by the maintainer on 2026-12-17 as recommended (5 forks for a run alone on the lock, the container's own address on Linux: each its own PR; the container's address done in #449). **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -2568,6 +2568,29 @@ tried: it is a daemon-wide setting that needs Docker restarted under the other b
   container has a bridge address, try a TCP connect to it with a short timeout and use it, else the
   mapped port; `-Dwlxjury.test.db-direct=off` to force the mapped port; the same for the Gatling
   fixture's container; one line in testing §2.2. `TestDocker` and the rest stay.
+- **Done 2026-12-17 in #449** (`db-direct`, decided as recommended): `db.TestDbAddress` picks the
+  URL of every container the tests start (the shared test database, the Gatling fixture,
+  `QueryPlanSpec`'s and `SchemaBaselineSpec`'s); on Linux with Docker on a local Unix socket, a
+  JDBC probe (2 s connect timeout) of the bridge address that must find the container's own
+  server (`@@hostname`), else the mapped port; `-Dwlxjury.test.db-direct=auto|false|true` (`true`
+  fails the start where `auto` falls back); one `[test-db]` line per container, which CI's `sbt
+  test` job lists (testing §2.2a). Measured again on its base (master `0ef93ec9`, after #441 and
+  #443), alternating, each run alone on the lock (`--exclusive --timeout 2400`), 3 forks,
+  `-Dwlxjury.test.recycle=off`, `data/cache` deleted before each; "at a quiet host" as above:
+
+  | Run (others, CPU s) | Path | `sbt test` | At a quiet host | CPU: sbt and children | `docker-proxy` |
+  |---|---|---:|---:|---:|---:|
+  | auto1 (99) | direct | 272 s | 272 s | 912 s | 0 s |
+  | off1 (158) | mapped port (`=false`) | 303 s | 302 s | 932 s | 91 s |
+  | auto2 (349) | direct | 279 s | 268 s | 913 s | 0 s |
+  | off2 (486) | mapped port (`=false`) | 317 s | 300 s | 941 s | 95 s |
+
+  About −31 s (−10 %) of a 3-fork full run (270 s against 301 s at a quiet host; −31 and −38 s
+  pair by pair), the proxy's 91–95 CPU s gone, 5,627 tests passing on both paths. CI's runners
+  take the direct path in every fork and for the Gatling fixture: the PR's two `sbt test (10.6)`
+  runs took `test` 302 and 277 s (jobs 9:31 and 9:07), against 401–512 s (jobs 11:16–14:13) for
+  five other PRs' runs that afternoon (master's pushes, with `QueryPlanSpec`: 439–465 s); CI's
+  times vary by run, so that is two runs, not a measurement.
 
 #### (c) AppCDS of the library jars: no saving
 
