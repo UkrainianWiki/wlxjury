@@ -616,8 +616,9 @@ A job of its own, `scalafmt`, in a new `.github/workflows/format.yml` (on `pull_
 pushes to `master`; a stable job name the ruleset can require): `actions/checkout`,
 `actions/setup-java` (17, `cache: sbt`) and `sbt/setup-sbt` at the SHAs `ci.yml` pins, then
 `python3 scripts/agent-check.py --timeout 600 -- sbt fmtCheck`. It needs no scalawiki and no
-database: formatting reads only the sources, not the classpath (to confirm in the first run; if
-sbt resolves dependencies on load, the job adds the scalawiki step). About 2 minutes with a warm
+database: formatting reads only the sources, not the classpath. That was confirmed on
+2026-12-17: `sbt fmtCheck` passed in a fresh checkout with an empty ivy home, where scalawiki can't
+be resolved. About 2 minutes with a warm
 cache. A job of its own rather than a step in `ci.yml`'s test job: a format failure then never
 hides or delays the suite's result, and the check reports in a couple of minutes, not 15.
 
