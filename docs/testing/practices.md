@@ -626,7 +626,8 @@ master pushes and weekly), about 10 minutes with the cold compile (16 in one for
 manual runs, `release/*` PRs and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
 tests; `coverage.yml`: the same suite instrumented (§9); `integration.yml`: the live group
 weekly. The check to require on `master` is `CI / sbt test (mariadb:10.6.22)` (CI plan, U8);
-coverage is never required.
+coverage is never required. Planned with the one-off reformat: `format.yml`'s `scalafmt` job,
+`sbt fmtCheck` alone, without a database (workflow §5.5).
 
 **8.4 Read results by totals and exit code.** A failure-path test may log `[error]`; the totals and
 the process's exit code decide. Full logs stay under `target/checks/`.
@@ -1083,6 +1084,7 @@ accumulate until `target/browser-test/` is deleted.
 | 6.1 no CSS-class assertions | review | planned: a scan of `test/` and `javascript-test/` for class selectors, with an allowlist of classes that are the behaviour (`is-invalid`, `active`; Jest's `show`, `collapsed`, `tomselected`, `loading`) |
 | 6.2 no assertion on a missing element | review; `one()` in `browser-test/lib/actions.js` | review; the browser tests' helper requires exactly one match |
 | 6.4 messages in all four files | `views.MessagesCompletenessSpec` | enforced |
+| 8.3 formatted sources (workflow §5.5) | `sbt fmtCheck`; CI's `scalafmt` job | planned with the one-off reformat |
 | 9 coverage | `coverage.yml` (report only) | enforced as a report; no minimum (planned after a stable baseline) |
 | 9.5 the PR comment reads its artifact as validated data, never the PR's code | `scripts/test_coverage_reports.py` (a step of `coverage.yml`); review of `coverage-comment.yml` | enforced for the parser; the workflow by review |
 | 9.4 story IDs known, guide anchors exist | `scripts/story-coverage.py` in `ci.yml` (with its `--self-test`); the `storyLabels` fixture in each browser test | enforced |
