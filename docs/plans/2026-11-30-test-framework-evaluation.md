@@ -2420,6 +2420,9 @@ wall time and 60 % more CPU (above). Where that matters, `-Dwlxjury.test.recycle
 plain fork back; a rule that recycled only above the default slot would keep targeted runs as they
 were and lose the full suite's 2 forks in 5 GB.
 
+*Decided 2026-12-17 (the maintainer):* the rule stays as built. A targeted `testOnly` in the
+default slot recycles too, and `-Dwlxjury.test.recycle=off` is the way back to one plain fork.
+
 ## Sources (accessed 2026-11-30)
 
 - Artima, "How the Use of Scala's Features Affects Compile Time", 2013-02-12:
