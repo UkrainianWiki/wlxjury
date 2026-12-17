@@ -78,6 +78,7 @@ object GatlingTestFixture {
       "--skip-name-resolve"
     )
     db.TestDocker.start("the Gatling fixture database", container)
+    val url = db.TestDbAddress.jdbcUrl("the Gatling fixture database", container)
 
     val port = freePort()
     val app = new GuiceApplicationBuilder()
@@ -85,7 +86,7 @@ object GatlingTestFixture {
         "db.default.driver" -> container.driverClassName,
         "db.default.username" -> container.username,
         "db.default.password" -> container.password,
-        "db.default.url" -> container.jdbcUrl,
+        "db.default.url" -> url,
         "play.filters.disabled" -> Seq.empty[String],
         "play.http.session.secure" -> false,
         // the test config runs jobs inline; the benchmark runs them as production does

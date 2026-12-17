@@ -51,7 +51,10 @@ The dump holds every round's `round_image` counts complete: `load` recounts them
 recompute (`RoundCountsTask`'s, so its timer waits), a dump with a round not fully counted is not
 saved, and `GatlingSmokeSpec` checks the rounds as dumped or restored (`GatlingDbSetup.uncountedRounds`).
 Its container has a 512 MiB buffer pool (`GatlingTestFixture`, §4.6). *Why:* a stale dump
-measures yesterday's schema. Never copy `data/cache` between worktrees.
+measures yesterday's schema. Never copy `data/cache` between worktrees. On Linux the app connects
+to the container's own address, not the mapped port behind `docker-proxy` (testing §2.2a, from
+2026-12-17): a run before that, or with `-Dwlxjury.test.db-direct=false`, paid the proxy's latency
+on every statement, so compare runs on the same path (its `[test-db]` line says which).
 
 **1.3 Organizers think; stress is opt-in.** The organizer flows model a few organizers with
 think time; `-Dgatling.roundMgmt.stress=true` / `gatling.aggRatings.stress` run the old

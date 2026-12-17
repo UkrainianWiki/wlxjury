@@ -15,9 +15,13 @@ import scala.util.Using
   * start, so no write queues a recalculation that overwrites the injected statistics. Durability
   * is moot (the container is thrown away): no doublewrite, no flush at each commit.
   */
-final class PlanDb private (val container: MariaDBContainer, val startSeconds: Double, val migrateSeconds: Double) {
+final class PlanDb private (
+    val container: MariaDBContainer,
+    val url: String,
+    val startSeconds: Double,
+    val migrateSeconds: Double
+) {
 
-  val url: String = container.jdbcUrl
   val password: String = container.password
 
   /** A root connection, outside ScalikeJDBC (never captured). */
@@ -86,11 +90,12 @@ object PlanDb {
     val started = (System.nanoTime() - t0) / 1e9
     try {
       Class.forName(container.driverClassName)
-      ConnectionPool.singleton(HikariTestPool(container.jdbcUrl, container.username, container.password,
+      val url = db.TestDbAddress.jdbcUrl("the query plan database", container)
+      ConnectionPool.singleton(HikariTestPool(url, container.username, container.password,
         name = "query-plans", minimumIdle = 1, maximumPoolSize = 4))
       val t1 = System.nanoTime()
-      db.Migrations.migrate(container.jdbcUrl, container.username, container.password)
-      new PlanDb(container, started, (System.nanoTime() - t1) / 1e9)
+      db.Migrations.migrate(url, container.username, container.password)
+      new PlanDb(container, url, started, (System.nanoTime() - t1) / 1e9)
     } catch { case e: Throwable => scala.util.Try(container.stop()); throw e }
   }
 
