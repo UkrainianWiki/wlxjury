@@ -1945,6 +1945,11 @@ class RoundDistributionHandler @Inject() (
     * [[RoundDistributionHandler.CategoryIdsMaxTotal]] ids in all (8 bytes each: about 4 MB).
     */
   private val categoryIdsCache = TrieMap.empty[String, (Long, Array[Long])]
+
+  /** Forgets the cached category files: for the tests' shared app, whose examples each fake a
+    * category's files their own way (testing practices §2.6).
+    */
+  def forgetCategoryIds(): Unit = categoryIdsCache.clear()
 }
 
 object RoundDistributionHandler {

@@ -18,11 +18,12 @@ import scala.util.Try
  */
 object SharedPlayApp {
 
-  private var _app: Application = _
+  @volatile private var _app: Application = _
 
   lazy val initialized: Boolean = {
-    // the shared DB container is up and its pool is the default (SharedDbApp.builder)
-    _app = SharedDbApp.builder().build()
+    // the shared DB container is up and its pool is the default (SharedDbApp.builder); its Commons,
+    // monument lists and category files are those each example sets (testkit.SharedWikimedia)
+    _app = SharedDbApp.builder().overrides(testkit.SharedWikimedia.bindings: _*).build()
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       Try(Await.result(_app.stop(), 30.seconds))
@@ -36,6 +37,20 @@ object SharedPlayApp {
   def app: Application = {
     require(initialized, "SharedPlayApp must be initialized before accessing app")
     _app
+  }
+
+  /** Before each example ([[SharedTestDb.truncateAll]]): the example's Wikimedia reset to the app's own
+    * ([[testkit.SharedWikimedia]], testing practices §2.6), and, once the app is built, what its singletons
+    * kept of the last example's answers forgotten: the category files of the cut picker and "Count new files"
+    * and the file checks' answers.
+    */
+  private[scalikejdbc] def resetWikimedia(): Unit = {
+    testkit.SharedWikimedia.reset()
+    val app = _app
+    if (app != null) {
+      app.injector.instanceOf[services.distribution.RoundDistributionHandler].forgetCategoryIds()
+      app.injector.instanceOf[services.imports.CommonsFileCheck].forget()
+    }
   }
 
   /** Cleans the tables so each test starts with an empty database: [[SharedTestDb.truncateAll]]. */

@@ -21,6 +21,8 @@ For every change with tests, and every change that should have them. Each line p
   app truncates (§2.1).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).
 - [ ] The spec seeds what it reads; a raw `INSERT INTO vote` keeps `round_image` (§2.5).
+- [ ] A new example that fakes only Commons, the monument lists or a category's files does it on
+  the shared app (`testDbAppFaking`), not on an app of its own (§2.6).
 - [ ] The spec is fork-safe: no fixed path another spec reads, no fixed port, nothing another spec
   must have done first in its JVM. It sets up the state it needs itself (a group of its own is
   another JVM and doesn't help) and takes unique resources; a spec that must have a shared

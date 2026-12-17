@@ -15,6 +15,7 @@ import services.diagnostics.HealthFixtures
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler,
   ImportState, MonumentImportState, MonumentListImportHandler, MonumentListSource, NameProbe}
 import services.jobs.{JobJdbc, JobStatus, Progress}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, CsrfTestApp, LogCapture}
 
 import scala.concurrent.Future
@@ -37,11 +38,10 @@ class ImportSourceCheckSpec extends AppDbSpec {
 
   private val file = FakeFile(Image(9001L, "File:Nepal 1.jpg", None, None, 640, 480, None))
 
-  /** `body` with an app whose Commons is `commons` (the form's check and the import job's), and
+  /** `body` with the shared app, its Commons `commons` (the form's check and the import job's), and
     * no Wikipedia (the monument lists of "Update monuments"). */
   private def withCommons[T](commons: FakeCommonsSource)(body: Application => T): T =
-    testDbAppWith(bind[CommonsSource].toInstance(commons),
-      bind[MonumentListSource].toInstance(new FakeMonumentListSource()))(body)
+    testDbAppFaking(Fakes.commons(commons).withMonumentLists(new FakeMonumentListSource()))(body)
 
   private def fixture(name: String = "Wiki Loves Earth", country: String = "Nepal"): (ContestJury, User) = {
     val contest = contestDao.create(None, name, 2026, country)
