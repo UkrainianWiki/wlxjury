@@ -155,6 +155,9 @@ class CommonsFileCheck(
 
   private[imports] def answerCount: Int = answers.size
 
+  /** The checks waiting for their batch. */
+  private[imports] def pendingCount: Int = pending.size
+
   /** Forgets the answers kept, and answers the checks still waiting for their batch Unknown, unasked:
     * for the tests' shared app, whose examples each fake Commons their own way (testing practices §2.6),
     * so that no check of one example asks the next one's Commons or writes to its files. A batch being

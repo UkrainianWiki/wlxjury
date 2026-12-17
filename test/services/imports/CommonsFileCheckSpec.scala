@@ -112,6 +112,22 @@ class CommonsFileCheckSpec extends DbSpec {
       await(check.check(same)) === FileCheck.Unknown
     }
 
+    "answer the checks still waiting for their batch Unknown, unasked, when it forgets its answers" in {
+      val one = stored(1L, "One")
+      setUp(one)
+      // Commons has it at another size: a check that asked would store that
+      val source = new FakeCommonsSource(Seq(FakeFile(one.copy(width = 2000))))
+      // a batch window no example outlasts: the check stays queued until forget, whatever the pauses
+      val check = new CommonsFileCheck(source, batchWindow = 1.hour)
+      try {
+        val waiting = check.check(one, within = 1.minute)
+        val queued = check.pendingCount
+        check.forget()
+        (queued === 1) and (check.pendingCount === 0) and (await(waiting) === FileCheck.Unknown) and
+          (source.detailCalls.get === 0) and (check.answerCount === 0)
+      } finally check.stop()
+    }
+
     "keep no more answers than its limit" in {
       val images = (1L to 3L).map(id => stored(id, s"File$id"))
       setUp(images: _*)
