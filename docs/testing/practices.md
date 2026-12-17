@@ -327,17 +327,27 @@ spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundIma
 anonymous source (§5.3). A spec sets its fakes with
 `testDbAppFaking(SharedWikimedia.Fakes.commons(fake)) { implicit app => }`, adding
 `.withMonumentLists(lists)` and `.withCategoryFiles(category => ids)` as needed; `Fakes.offline` is
-`services.NoLiveWikimedia`'s empty Wikimedia. The fakes are set after the example's cleanup, and
-the cleanup before every example (`SharedTestDb.truncateAll`, which `testDbApp`, `DbSpec` and
-`AutoRollbackDb` run) resets them. It also clears what the shared app's singletons keep of their
-answers: the category files that the cut picker and "Count new files" cache
-(`RoundDistributionHandler.forgetCategoryIds`) and the file checks' answers
-(`CommonsFileCheck.forget`). So one example's answers never reach the next. The setting is
-JVM-wide: a fork runs its specs one after another, and each fork has its own shared app. Only the
-shared app has these bindings: a per-test app and `ProductionFilters`' apps keep the app's own
-sources or their overrides. `testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, and the
-reset. A spec that needs another config key, or binds something else, keeps
-`testDbAppWith(bind[CommonsSource].toInstance(fake), …)` and its own app.
+`services.NoLiveWikimedia`'s empty Wikimedia.
+- **When they hold:** `testDbAppFaking` truncates first (`SharedPlayApp.truncateAll`, as
+  `testDbApp` does), then sets the fakes for its body, and resets them when the body ends, also on a
+  failure: nothing outlives its example, so a spec that uses `SharedPlayApp.app` without a truncate
+  (`ReadinessDatabaseSpec`) still gets the app's own sources.
+- **The reset:** every cleanup (`SharedTestDb.cleanTables`, under `SharedPlayApp.truncateAll`,
+  `SharedTestDb.truncateAll`, `DbSpec`'s and `AutoRollbackDb`'s) resets them too, and clears what the
+  shared app's singletons keep of their answers: the category files that the cut picker and "Count
+  new files" cache (`RoundDistributionHandler.forgetCategoryIds`), and the file checks' answers and
+  the checks still waiting for their batch (`CommonsFileCheck.forget`). So one example's answers
+  never reach the next. A truncate inside a faked body (`SharedTestDb.truncateAll()` or a nested
+  `testDbApp`) resets the fakes as well: set them again after it (`SharedWikimedia.set`).
+- **Sequential specs only:** the setting is JVM-wide, so `testDbAppFaking` is for a `sequential`
+  spec (`AppDbSpec` is); a fork runs its specs one after another, and each fork has its own shared
+  app.
+- **Only the shared app:** a per-test app and `ProductionFilters`' apps keep the app's own sources or
+  their overrides. A spec that needs another config key, or binds something else, keeps
+  `testDbAppWith(bind[CommonsSource].toInstance(fake), …)` and its own app.
+
+`testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, and the
+reset.
 *Why:* an app built only to swap Commons cost about 0.2 s, and the suite built 235 of them
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "For `swappable-commons-source`").
 On the shared app the examples cost what a `testDbApp` example does.

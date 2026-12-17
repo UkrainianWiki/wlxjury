@@ -20,10 +20,12 @@ import scala.concurrent.duration.FiniteDuration
   * spec of the default suite reaches them, testing practices §5.3).
   *
   * A spec sets them with `testDbAppFaking(fakes) { implicit app => }` ([[db.scalikejdbc.PlayTestDb]]),
-  * after the example's cleanup. The cleanup before every example ([[db.scalikejdbc.SharedTestDb.truncateAll]],
-  * which `testDbApp`, `DbSpec` and `AutoRollbackDb` run) resets them, and the shared app's caches of
-  * their answers, so that no example's answers reach the next. One JVM-wide setting: a fork runs its
-  * specs one after another, and each fork has its own shared app.
+  * after the example's cleanup, for its body: they are reset when the body ends. Every cleanup
+  * (`SharedTestDb.cleanTables`, under `SharedPlayApp.truncateAll`, `SharedTestDb.truncateAll`, `DbSpec`
+  * and `AutoRollbackDb`) resets them too, with the shared app's caches of their answers, so that no
+  * example's answers reach the next; a truncate inside the body resets them as well. One JVM-wide
+  * setting, for `sequential` specs: a fork runs its specs one after another, and each fork has its
+  * own shared app.
   */
 object SharedWikimedia {
 

@@ -43,13 +43,16 @@ trait PlayTestDb extends TestDb {
 
   /** Run `body` with the shared app (truncated first, as [[testDbApp]]) whose Commons, monument lists
     * and category files answer from `fakes` for this example ([[testkit.SharedWikimedia]], testing
-    * practices §2.6): set after the cleanup, which resets them before the next example.
+    * practices §2.6): set after the cleanup, and reset when `body` ends (also on a failure), with
+    * the app's caches of their answers, so that nothing outlives the example. For a `sequential`
+    * spec only: the setting is JVM-wide.
     */
   def testDbAppFaking[T](fakes: testkit.SharedWikimedia.Fakes)(body: Application => T): T = {
     SharedPlayApp.init()
     SharedPlayApp.truncateAll()
     testkit.SharedWikimedia.set(fakes)
-    body(SharedPlayApp.app)
+    try body(SharedPlayApp.app)
+    finally SharedPlayApp.resetWikimedia()
   }
 
   /** Run `body` with a fresh Play application whose bindings `overrides` replace (e.g. a
