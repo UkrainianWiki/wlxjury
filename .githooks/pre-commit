@@ -1,9 +1,33 @@
 #!/bin/sh
-# Refuse staged files with this project's private strings (CONTRIBUTING.md, "Private strings").
+# Refuse staged files with this project's private strings (CONTRIBUTING.md, "Private strings"),
+# and, opt-in, staged Scala and sbt files that scalafmt would change (workflow practices §5.5).
 # Enable once per clone: git config core.hooksPath .githooks
 py=
 for c in python3 python; do
   if command -v "$c" >/dev/null 2>&1 && "$c" -c '' >/dev/null 2>&1; then py=$c; break; fi
 done
 [ -n "$py" ] || { echo "pre-commit: no working python3 or python found" >&2; exit 1; }
-exec "$py" "$(git rev-parse --show-toplevel)/scripts/check-private-strings.py" --staged
+root=$(git rev-parse --show-toplevel) || exit 1
+"$py" "$root/scripts/check-private-strings.py" --staged || exit $?
+
+# The scalafmt part runs only where a native `scalafmt` of .scalafmt.conf's version is on PATH
+# (CONTRIBUTING.md, "Formatting"); without one it says nothing, and CI's check is the gate. It
+# checks each staged file's staged content (`--test --stdin`), so a partly staged file is checked
+# as it will be committed.
+command -v scalafmt >/dev/null 2>&1 || exit 0
+want=$(sed -n 's/^version *= *"\{0,1\}\([0-9.]*\)"\{0,1\} *$/\1/p' "$root/.scalafmt.conf")
+have=$(scalafmt --version 2>/dev/null | sed -n 's/^scalafmt *\([0-9.]*\).*$/\1/p')
+[ -n "$want" ] && [ "$have" = "$want" ] || exit 0
+cd "$root" || exit 1
+tmp=$(mktemp) || exit 1
+trap 'rm -f "$tmp"' EXIT
+bad=$(git diff --cached --name-only --diff-filter=ACMR -- '*.scala' '*.sbt' | grep -v '^scripts/testdata/' |
+  while IFS= read -r f; do
+    git show ":$f" > "$tmp" || { echo "$f"; continue; }
+    scalafmt --non-interactive --quiet --test --stdin --assume-filename "$f" < "$tmp" > /dev/null 2>&1 ||
+      echo "$f"
+  done)
+[ -z "$bad" ] && exit 0
+echo "pre-commit: scalafmt would change these staged files; run \`sbt fmt\` (or scalafmt on them) and stage again:" >&2
+echo "$bad" | sed 's/^/  /' >&2
+exit 1

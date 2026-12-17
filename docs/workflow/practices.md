@@ -350,6 +350,14 @@ work and when, not when it was rearranged.
 **5.4 Never amend or force.** New commits for fixes; no `--amend`, rebase or force push on a
 pushed branch; no `--no-verify`.
 
+**5.5 Commits are formatted.** Scala and sbt files are formatted by scalafmt with
+`.scalafmt.conf`: `sbt fmt` before committing, `sbt fmtCheck` to check (people's IDE setting and
+the optional hook: CONTRIBUTING.md, "Formatting"). A change to `.scalafmt.conf` or to scalafmt's
+`version` comes with its reformat in the same PR, and a reformat is a commit of its own (only
+`sbt fmt`'s output), so it can be listed in `.git-blame-ignore-revs`. *Why:* a diff then holds the
+change, not the formatting; the code drifted from a config that nothing ran
+([plan](../plans/2026-12-17-scalafmt-check.md)).
+
 ## 6. Branches, PRs and merging
 
 Since 2026-11-20 every change is a PR to `master`, merged as one squash commit. The short version
@@ -533,7 +541,8 @@ takes a slot of the shared sbt lock, `--lock --exclusive` the whole lock for a r
 alone (§4.2); `--timeout` stops a stalled run (testing §8.1a). Compile
 changed Scala/tests before a costly run; on Windows use the direct sbt launcher from Git Bash,
 on Linux and macOS `sbt` (§4.4), with `-Xmx3g` and about 5 GB free for a fresh worktree's first
-test compile (§4.7).
+test compile (§4.7). After editing Scala, format it in the same sbt run as the compile:
+`agent-check.py --lock -- sbt fmt Test/compile …` (§5.5); `fmt` needs no test forks.
 
 **9.5 Long runs and waits.** The Bash tool's foreground limit is 600 s (10 min): run a check
 expected to take longer (a cold compile, the full suite, a Gatling or stress run) with
@@ -560,6 +569,7 @@ it.
 | 4.6 cleanup after a failed agent | the orchestrator | manual |
 | 4.3 no credentials in CI | `TestConfigAnonymousSpec` (workflows) | enforced |
 | 5.3 trailers | review | planned: none |
+| 5.5 formatted commits | `sbt fmtCheck`; the optional `pre-commit` hook; CI's `scalafmt` job (`format.yml`) | the check runs locally; the CI job is planned with the one-off reformat |
 | 6.1, 6.2 PR required, linear history, no force push or deletion on master | the `master` ruleset | enforced |
 | 6.2 squash as the only merge method; head branches deleted after the merge | the repository's merge settings | planned (pending maintainer settings) |
 | 6.4, 6.5 merges, no rebase or force push on PR branches | review | by convention only |
