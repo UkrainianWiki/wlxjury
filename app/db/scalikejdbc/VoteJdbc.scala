@@ -1,9 +1,10 @@
 package db.scalikejdbc
 
-import java.time.{ZoneOffset, ZonedDateTime}
 import org.intracer.wmua.Vote
 import scalikejdbc._
 import scalikejdbc.orm.CRUDMapper
+
+import java.time.{ZoneOffset, ZonedDateTime}
 
 object VoteJdbc extends CRUDMapper[Vote] {
 
@@ -41,28 +42,28 @@ object VoteJdbc extends CRUDMapper[Vote] {
     rs.bigDecimalOpt(c.votedAt.value + "_ms").map(seconds => DbTime.fromEpochSeconds(seconds).atZone(ZoneOffset.UTC))
 
   override def extract(rs: WrappedResultSet, c: ResultName[Vote]): Vote = Vote(
-    pageId     = rs.long(c.pageId),
-    juryId     = rs.long(c.juryId),
-    roundId    = rs.long(c.roundId),
-    rate       = rs.int(c.rate),
-    id         = rs.longOpt(c.id),
-    createdAt  = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
-    deletedAt  = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
+    pageId = rs.long(c.pageId),
+    juryId = rs.long(c.juryId),
+    roundId = rs.long(c.roundId),
+    rate = rs.int(c.rate),
+    id = rs.longOpt(c.id),
+    createdAt = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
+    deletedAt = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
     monumentId = rs.stringOpt(c.monumentId),
-    votedAt    = votedAt(rs, c)
+    votedAt = votedAt(rs, c)
   )
 
   def apply(c: ResultName[Vote])(rs: WrappedResultSet): Vote =
     Vote(
-      pageId     = rs.long(c.pageId),
-      juryId     = rs.long(c.juryId),
-      roundId    = rs.long(c.roundId),
-      rate       = rs.int(c.rate),
-      id         = rs.longOpt(c.id),
-      createdAt  = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
-      deletedAt  = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
+      pageId = rs.long(c.pageId),
+      juryId = rs.long(c.juryId),
+      roundId = rs.long(c.roundId),
+      rate = rs.int(c.rate),
+      id = rs.longOpt(c.id),
+      createdAt = rs.timestampOpt(c.createdAt).map(_.toZonedDateTime),
+      deletedAt = rs.timestampOpt(c.deletedAt).map(_.toZonedDateTime),
       monumentId = rs.stringOpt(c.monumentId),
-      votedAt    = votedAt(rs, c)
+      votedAt = votedAt(rs, c)
     )
 
   def create(
@@ -81,13 +82,13 @@ object VoteJdbc extends CRUDMapper[Vote] {
         insert
           .into(VoteJdbc)
           .namedValues(
-            column.pageId     -> pageId,
-            column.rate       -> rate,
-            column.juryId     -> juryId,
-            column.roundId    -> roundId,
+            column.pageId -> pageId,
+            column.rate -> rate,
+            column.juryId -> juryId,
+            column.roundId -> roundId,
             column.monumentId -> monumentId,
             // a vote inserted rated was rated now (V97); an unrated one has no time
-            column.votedAt    -> (if (Vote.isVoted(rate)) sqls"NOW(3)" else sqls"NULL")
+            column.votedAt -> (if (Vote.isVoted(rate)) sqls"NOW(3)" else sqls"NULL")
           )
       }.updateAndReturnGeneratedKey()
       RoundImageJdbc.addVoted(Seq(roundId -> pageId), RoundImageJdbc.Origin.Manual)
@@ -95,12 +96,12 @@ object VoteJdbc extends CRUDMapper[Vote] {
     }
 
     Vote(
-      pageId     = pageId,
-      juryId     = juryId,
-      roundId    = roundId,
-      rate       = rate,
-      id         = Some(id),
-      createdAt  = createdAt,
+      pageId = pageId,
+      juryId = juryId,
+      roundId = roundId,
+      rate = rate,
+      id = Some(id),
+      createdAt = createdAt,
       monumentId = monumentId
     )
   }
@@ -126,14 +127,14 @@ object VoteJdbc extends CRUDMapper[Vote] {
       insert
         .into(VoteJdbc)
         .namedValues(
-          column.pageId     -> sqls.?,
-          column.rate       -> sqls.?,
-          column.juryId     -> sqls.?,
-          column.roundId    -> sqls.?,
+          column.pageId -> sqls.?,
+          column.rate -> sqls.?,
+          column.juryId -> sqls.?,
+          column.roundId -> sqls.?,
           column.monumentId -> sqls.?,
           // a given time as seconds since the epoch, not a JDBC timestamp (zone-dependent:
           // votedAtEpoch)
-          column.votedAt    -> sqls"IF(? <> 0, COALESCE(FROM_UNIXTIME(?), NOW(3)), NULL)"
+          column.votedAt -> sqls"IF(? <> 0, COALESCE(FROM_UNIXTIME(?), NOW(3)), NULL)"
         )
     }.batch(batchParams: _*).apply()
     RoundImageJdbc.addVoted(selections.map(v => v.roundId -> v.pageId), origin)
@@ -185,7 +186,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     */
   def inRound(roundId: Long, pageId: Long, juryId: Option[Long]): Boolean =
     juryId match {
-      case None => RoundImageJdbc.isIn(roundId, pageId)
+      case None     => RoundImageJdbc.isIn(roundId, pageId)
       case Some(id) =>
         sql"""SELECT EXISTS(SELECT 1 FROM vote WHERE round_id = $roundId AND page_id = $pageId AND jury_id = $id)"""
           .map(_.boolean(1)).single().getOrElse(false)
@@ -263,15 +264,17 @@ object VoteJdbc extends CRUDMapper[Vote] {
       session: DBSession
   ): Option[Int] = {
     // the vote's file and its rate before, read as it is locked
-    val locked = sql"SELECT page_id, rate FROM vote WHERE id = $id AND jury_id = $juryId AND round_id = $roundId FOR UPDATE"
-      .map(rs => rs.long(1) -> rs.int(2)).single()
+    val locked =
+      sql"SELECT page_id, rate FROM vote WHERE id = $id AND jury_id = $juryId AND round_id = $roundId FOR UPDATE"
+        .map(rs => rs.long(1) -> rs.int(2)).single()
     def stopped = sql"""SELECT 1 FROM round_user WHERE round_id = $roundId AND user_id = $juryId AND active = FALSE
                         LOCK IN SHARE MODE""".map(_ => ()).single().isDefined
     def criteria = sql"SELECT 1 FROM round_criterion WHERE round_id = $roundId LIMIT 1 LOCK IN SHARE MODE"
       .map(_ => ()).single().isDefined
     locked.map {
       case (pageId, before) if !stopped && !criteria =>
-        val updated = sql"UPDATE vote SET rate = $rate, voted_at = ${VoteSql.votedAt(before, rate)} WHERE id = $id".update()
+        val updated =
+          sql"UPDATE vote SET rate = $rate, voted_at = ${VoteSql.votedAt(before, rate)} WHERE id = $id".update()
         if (rate != before) RoundCounts.markFile(roundId, pageId)
         updated
       case _ => 0
@@ -299,14 +302,16 @@ object VoteJdbc extends CRUDMapper[Vote] {
   def workRecorded(roundId: Long, pageIds: Seq[Long], criteria: Boolean)(implicit session: DBSession): Set[Long] =
     if (pageIds.isEmpty) Set.empty
     else {
-      val cast = sql"""SELECT DISTINCT page_id FROM vote WHERE round_id = $roundId AND page_id IN ($pageIds) AND rate <> 0"""
-        .map(_.long(1)).list()
-      val aside = sql"""SELECT DISTINCT page_id FROM vote_aside WHERE round_id = $roundId AND page_id IN ($pageIds) AND rate <> 0"""
-        .map(_.long(1)).list()
-      val marked = if (!criteria) Nil
-        else sql"""SELECT DISTINCT v.page_id FROM vote v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
-                   WHERE v.round_id = $roundId AND v.page_id IN ($pageIds) AND v.rate = 0 AND cr.rate > 0"""
+      val cast =
+        sql"""SELECT DISTINCT page_id FROM vote WHERE round_id = $roundId AND page_id IN ($pageIds) AND rate <> 0"""
           .map(_.long(1)).list()
+      val aside =
+        sql"""SELECT DISTINCT page_id FROM vote_aside WHERE round_id = $roundId AND page_id IN ($pageIds) AND rate <> 0"""
+          .map(_.long(1)).list()
+      val marked = if (!criteria) Nil
+      else sql"""SELECT DISTINCT v.page_id FROM vote v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
+                   WHERE v.round_id = $roundId AND v.page_id IN ($pageIds) AND v.rate = 0 AND cr.rate > 0"""
+        .map(_.long(1)).list()
       (cast ++ aside ++ marked).toSet
     }
 
@@ -323,7 +328,8 @@ object VoteJdbc extends CRUDMapper[Vote] {
     Seq(sqls"vote", sqls"vote_aside").exists { table =>
       sql"SELECT 1 FROM $table WHERE round_id = $roundId AND rate <> 0 LIMIT 1".map(_.int(1)).single().isDefined ||
         criteria && sql"""SELECT 1 FROM $table v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
-                          WHERE v.round_id = $roundId AND v.rate = 0 AND cr.rate > 0 LIMIT 1""".map(_.int(1)).single().isDefined
+                          WHERE v.round_id = $roundId AND v.rate = 0 AND cr.rate > 0 LIMIT 1""".map(
+          _.int(1)).single().isDefined
     }
 
   /** Whether the juror has a cast vote in the round, as [[castIn]] means it (a rate other than 0 in `vote` or
@@ -356,9 +362,10 @@ object VoteJdbc extends CRUDMapper[Vote] {
     */
   def taskCounts(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, (Int, Int)] =
     if (pageIds.isEmpty) Map.empty
-    else sql"""SELECT page_id, SUM(rate = 0), SUM(rate <> 0) FROM vote WHERE round_id = $roundId AND page_id IN ($pageIds)
+    else
+      sql"""SELECT page_id, SUM(rate = 0), SUM(rate <> 0) FROM vote WHERE round_id = $roundId AND page_id IN ($pageIds)
                GROUP BY page_id"""
-      .map(rs => rs.long(1) -> (rs.int(2), rs.int(3))).list().toMap
+        .map(rs => rs.long(1) -> (rs.int(2), rs.int(3))).list().toMap
 
   /** Whether the round has a vote below 0 (a yes/no round's no, a rated round's ✗): one read of
     * the (round_id, rate) index. The CSV's legend of a rated round whose option was turned off.

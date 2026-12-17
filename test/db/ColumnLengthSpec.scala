@@ -1,7 +1,7 @@
 package db
 
-import db.scalikejdbc.{ContestJuryJdbc, Round, User}
 import _root_.scalikejdbc._
+import db.scalikejdbc.{ContestJuryJdbc, Round, User}
 import testkit.RollbackDbSpec
 
 /** The limits the forms check a text against (controllers.ColumnLength) are the columns' lengths as migrated, in

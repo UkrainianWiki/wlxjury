@@ -1,20 +1,20 @@
 package flow
 
-import java.nio.file.Paths
-
-import org.specs2.mutable.Specification
 import Fixtures._
+import org.specs2.mutable.Specification
+
+import java.nio.file.Paths
 
 class StatsSpec extends Specification {
 
   private val texts = new Texts(Texts.parse(read("conf/messages.en")))
-  private val scan  = ViewScan.scan(Paths.get("app/views"))
+  private val scan = ViewScan.scan(Paths.get("app/views"))
 
   private def stats(model: FlowModel) =
     Stats.of(model, texts, Rules.check(model, texts) ++ ViewScan.check(model, scan))
 
   private val today = stats(models.AsBuilt.model)
-  private val d     = stats(models.DesignD.model)
+  private val d = stats(models.DesignD.model)
 
   "the counts" should {
     "be the pilot's for today's pages, with the two buttons of the phases it left out and Jurors and voting's sections" in {
@@ -61,7 +61,8 @@ class StatsSpec extends Specification {
       // Jurors and voting) out; its name (four rows, one per page it leads to), the button of its menu of tabs (a Stay)
       // and the menu's four links in; its fix round: the Job column's "Matching files: N" text, its link out; its clean-up
       // (task C3, D2): Matching files' "Edit source and filters…" out
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((7, 7, 95, 41, 31, 18))
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((7, 7, 95, 41, 31,
+        18))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
@@ -169,7 +170,7 @@ class StatsSpec extends Specification {
       (d.links, d.buttons, d.actions) must_== ((24, 25, 18))
       val menu = small.menu.get
       val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
-      val all  = Stats.of(small, Fixtures.texts, Nil)
+      val all = Stats.of(small, Fixtures.texts, Nil)
       (all.links - none.links, all.buttons - none.buttons, all.controls - none.controls) must_==
         ((menu.items.size, menu.buttons.size, menu.items.size + menu.buttons.size))
       all.actions must_== none.actions + 1
@@ -185,13 +186,15 @@ class StatsSpec extends Specification {
     "take the fewest clicks where a page is reached first by a longer way (a link after a menu's button)" in {
       // Disqualify on Matching files: the round's source line opens it in one click; the row's menu, listed before it,
       // in two
-      (today.clicks.toMap.apply("Disqualify files") must beSome(2)) and (d.clicks.toMap.apply("Disqualify files") must beSome(2))
+      (today.clicks.toMap.apply("Disqualify files") must beSome(2)) and (d.clicks.toMap.apply(
+        "Disqualify files") must beSome(2))
     }
     "be none for a button the model lacks" in {
       Stats.of(small, Fixtures.texts, Nil).clicks.map(_._2).distinct must_== Seq(None)
     }
     "be for the pilot's eight tasks" in {
-      Stats.tasks.map(_._3) must_== Seq("round-jurors-form", "round-form-save", "round-juror-pause", "round-juror-add-form",
+      Stats.tasks.map(_._3) must_== Seq("round-jurors-form", "round-form-save", "round-juror-pause",
+        "round-juror-add-form",
         "round-juror-reassign-form", "round-quorum-form", "round-source-apply-submit", "coi-disqualify")
     }
   }

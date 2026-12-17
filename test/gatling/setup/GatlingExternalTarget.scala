@@ -25,9 +25,9 @@ object GatlingExternalTarget {
     implicit val session: DBSession = AutoSession
 
     val contestId = cfg.contestId
-    val binaryId  = cfg.binaryRoundId
-    val ratedId   = cfg.ratedRoundId
-    val rounds    = Seq(binaryId, ratedId)
+    val binaryId = cfg.binaryRoundId
+    val ratedId = cfg.ratedRoundId
+    val rounds = Seq(binaryId, ratedId)
 
     val roundContests = sql"SELECT id, contest_id FROM round WHERE id IN ($rounds)"
       .map(rs => rs.long(1) -> rs.long(2)).list().toMap

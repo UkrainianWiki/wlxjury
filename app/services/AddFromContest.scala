@@ -100,21 +100,22 @@ object AddFromContest {
         Row(f, roleOf.getOrElse(f.account.getId, User.NO_ROLE), blocked)
       }
       .sortBy(r => (r.found.name.toLowerCase, r.id))
-    accountLogger.info(s"add_from_list byAccountId=${actor.getId} contestId=$contestId sourceContestId=${source.getId} " +
-      s"rows=${rows.size}")
+    accountLogger.info(
+      s"add_from_list byAccountId=${actor.getId} contestId=$contestId sourceContestId=${source.getId} " +
+        s"rows=${rows.size}")
     rows
   }
 
   /** Why a ticked person was not added. */
   sealed abstract class Skip(val key: String, val logKey: String)
   object Skip {
-    case object Member      extends Skip("users.add.from.skipped.member", "already_member")
-    case object Invited     extends Skip("users.add.from.skipped.invited", "already_invited")
-    case object NoEmail     extends Skip("users.add.from.skipped.no.email", "no_email")
+    case object Member extends Skip("users.add.from.skipped.member", "already_member")
+    case object Invited extends Skip("users.add.from.skipped.invited", "already_invited")
+    case object NoEmail extends Skip("users.add.from.skipped.no.email", "no_email")
     case object NotPossible extends Skip("users.add.from.skipped.not.possible", "not_possible")
-    case object InJoin      extends Skip("users.add.from.skipped.joining", "in_join")
-    case object Retired     extends Skip("users.add.from.skipped.retired", "retired")
-    case object Failed      extends Skip("users.add.from.skipped.failed", "failed")
+    case object InJoin extends Skip("users.add.from.skipped.joining", "in_join")
+    case object Retired extends Skip("users.add.from.skipped.retired", "retired")
+    case object Failed extends Skip("users.add.from.skipped.failed", "failed")
     val All: Seq[Skip] = Seq(Member, Invited, NoEmail, NotPossible, InJoin, Retired, Failed)
   }
 
@@ -136,9 +137,10 @@ object AddFromContest {
 
     /** The users page's message: the counts, the reasons, the mails, and the owners' notice. */
     def message(implicit messages: Messages): String = {
-      val reasons = Skip.All.flatMap(s => skipped.get(s).filter(_ > 0).map { n =>
-        if (s == Skip.Failed) messages(s.key, n, reference.getOrElse("")) else messages(s.key, n)
-      })
+      val reasons = Skip.All.flatMap(s =>
+        skipped.get(s).filter(_ > 0).map { n =>
+          if (s == Skip.Failed) messages(s.key, n, reference.getOrElse("")) else messages(s.key, n)
+        })
       (Seq(messages("users.add.from.result", joined, invited, skippedCount)) ++
         Option.when(noPassword > 0)(messages("users.joined.no.password", noPassword)) ++
         // invited, not joined: no access role in the source, and an address its owner hasn't proved
@@ -198,8 +200,10 @@ object AddFromContest {
 
     def logFailure(id: Long, e: Throwable, step: String): Unit = {
       failed = true
-      accountLogger.error(s"add_from_contest_failed ref=$reference accountId=$id byAccountId=${actor.getId} " +
-        s"contestId=$cId step=$step error=${e.getClass.getName}" + LogSafe.causesField(e), LogSafe.withoutMessages(e))
+      accountLogger.error(
+        s"add_from_contest_failed ref=$reference accountId=$id byAccountId=${actor.getId} " +
+          s"contestId=$cId step=$step error=${e.getClass.getName}" + LogSafe.causesField(e),
+        LogSafe.withoutMessages(e))
     }
 
     /** What the summary counts of an add that returned `added`: `member`, whether the account is a
@@ -252,29 +256,32 @@ object AddFromContest {
       checked.getOrElse {
         val added =
           try Right(userService.addAccountToContest(actor, id, contest, role, sendInvitation, tellOwner = false,
-            comment = comment, keepLiveInvitation = true, fromSource = source.id).added)
+              comment = comment, keepLiveInvitation = true, fromSource = source.id).added)
           catch {
             // retired (or deleted) since the list was read
             case _: UserService.AccountNotFound => Left(Done(Some(Skip.Retired)))
             case NonFatal(e)                    => logFailure(id, e, "add"); Left(Done(Some(Skip.Failed)))
           }
-        added.fold(identity, { a =>
-          try {
-            val done = counted(a, role, member = UserContestJdbc.find(a.user.getId, cId).nonEmpty)
-            if (!done.joined) done
-            else {
-              // no email and no password: nobody signs in until someone shares a link
-              val account = seen(id)
-              val needLink = !wikimediaSignIn && UserService.isPlaceholder(account)
-              done.copy(needLink = needLink, rootLink = needLink &&
-                ShareLinkService.refusal(actor, account, db.scalikejdbc.AccountTokenJdbc.Invitation, contest.id).nonEmpty)
+        added.fold(identity,
+          { a =>
+            try {
+              val done = counted(a, role, member = UserContestJdbc.find(a.user.getId, cId).nonEmpty)
+              if (!done.joined) done
+              else {
+                // no email and no password: nobody signs in until someone shares a link
+                val account = seen(id)
+                val needLink = !wikimediaSignIn && UserService.isPlaceholder(account)
+                done.copy(needLink = needLink,
+                  rootLink = needLink &&
+                    ShareLinkService.refusal(actor, account, db.scalikejdbc.AccountTokenJdbc.Invitation,
+                      contest.id).nonEmpty)
+              }
+            } catch {
+              case NonFatal(e) =>
+                logFailure(id, e, "summary")
+                counted(a, role, member = a.isInstanceOf[UserService.JoinedContest])
             }
-          } catch {
-            case NonFatal(e) =>
-              logFailure(id, e, "summary")
-              counted(a, role, member = a.isInstanceOf[UserService.JoinedContest])
-          }
-        })
+          })
       }
     }
 

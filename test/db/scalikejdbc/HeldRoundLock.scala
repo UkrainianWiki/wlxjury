@@ -5,8 +5,8 @@ import scalikejdbc._
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit, TimeoutException}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
-import scala.util.{Failure, Success, Try}
 import scala.util.control.NonFatal
+import scala.util.{Failure, Success, Try}
 
 /** A lock spec's competing transaction: `op` runs while another transaction holds a round `FOR UPDATE`
   * (testing practices §3, db practices §7.6). Both run on a pool of their own (two threads: the holder
@@ -25,8 +25,9 @@ object HeldRoundLock {
 
   /** Refuses to go on (a truncation of the shared tables) while a lock spec's operation may still write. */
   def requireNoStuckOperation(): Unit =
-    stuckOperation.foreach(what => throw new IllegalStateException(
-      s"not truncating the test tables: $what never finished and may still write to them"))
+    stuckOperation.foreach(what =>
+      throw new IllegalStateException(
+        s"not truncating the test tables: $what never finished and may still write to them"))
 
   /** `op`'s outcome within `within` while `roundId` is held: its result, or the failure it ended with
     * (a timeout: it waited on the held lock), kept as the outcome even when `op` finishes after the

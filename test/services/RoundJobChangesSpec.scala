@@ -52,7 +52,7 @@ class RoundJobChangesSpec extends DbSpec {
 
   /** A distribution handler whose distribute steps crash while `crash` is set. */
   private class Crashing extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(100),
-      TestRoundServices.emptyCommons) {
+        TestRoundServices.emptyCommons) {
     @volatile var crash = false
     override def step(job: Job, ctx: StepContext): StepResult =
       if (crash && RoundDistributionHandler.distributeMode(job)) throw new IllegalStateException("simulated crash")
@@ -62,14 +62,16 @@ class RoundJobChangesSpec extends DbSpec {
   /** A distribution handler whose distribute fails its end check once at "complete", as a file left to give would
     * (`verifyFailed`): its Retry rescans with fresh counts.
     */
-  private class FailingCount extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(100),
-      TestRoundServices.emptyCommons) {
+  private class FailingCount
+      extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(100),
+        TestRoundServices.emptyCommons) {
     @volatile var once = true
     override def step(job: Job, ctx: StepContext): StepResult = {
       val st = RoundDistributionHandler.stateOf(job)
       if (once && RoundDistributionHandler.distributeMode(job) && st.phase == RoundDistributionHandler.Phase.Complete) {
         once = false
-        StepResult.Failed(JobError(JobError.DistributeLeftKey, Seq("1", "1")), Json.toJsObject(st.copy(verifyFailed = true)),
+        StepResult.Failed(JobError(JobError.DistributeLeftKey, Seq("1", "1")),
+          Json.toJsObject(st.copy(verifyFailed = true)),
           Progress())
       } else super.step(job, ctx)
     }
@@ -101,34 +103,36 @@ class RoundJobChangesSpec extends DbSpec {
 
     "write one end when its job fails: the reference of its error, by who pressed Distribute; a Retry is the same " +
       "distribution (no new start), its end written again" in {
-      val (contest, jurors, admin, other) = setUp()
-      val h = new Crashing
-      val scheduler = TestRoundServices.inlineScheduler(h)
-      val service = new RoundService(Round, scheduler, h)
-      val r = service.submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
-      h.crash = true
-      val job = jobOf(service.distributeReviewed(r, Some(admin.getId)))
-      val failed = JobJdbc.findById(job.id).get
-      val atFailure = entries(r, contest.getId)
-      h.crash = false
-      val retried = scheduler.retry(job.id, by = Some(other.getId))
-      val logged = entries(r, contest.getId)
-      (failed.status === JobStatus.Failed) and (failed.failure.flatMap(_.reference) must beSome) and
-        (atFailure.map(e => (path(e), e.actorId)) === Seq(RoundChanges.Path.Jurors -> admin.getId,
-          RoundChanges.Path.DistributionEnd -> admin.getId)) and
-        (ended(atFailure(1)) === Json.obj("outcome" -> "failed", "reference" -> failed.failure.flatMap(_.reference).get)) and
-        (views.RoundChangeText.headKey(atFailure(1)) === "round.change.distribution.failed") and
-        (retried.map(_.status) must beRight(JobStatus.Done)) and
-        (logged.map(e => (path(e), outcome(e, default = "")) ) === Seq(RoundChanges.Path.Jurors -> "",
-          RoundChanges.Path.DistributionEnd -> "failed", RoundChanges.Path.DistributionEnd -> "finished"))
-    }
+        val (contest, jurors, admin, other) = setUp()
+        val h = new Crashing
+        val scheduler = TestRoundServices.inlineScheduler(h)
+        val service = new RoundService(Round, scheduler, h)
+        val r = service.submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
+        h.crash = true
+        val job = jobOf(service.distributeReviewed(r, Some(admin.getId)))
+        val failed = JobJdbc.findById(job.id).get
+        val atFailure = entries(r, contest.getId)
+        h.crash = false
+        val retried = scheduler.retry(job.id, by = Some(other.getId))
+        val logged = entries(r, contest.getId)
+        (failed.status === JobStatus.Failed) and (failed.failure.flatMap(_.reference) must beSome) and
+          (atFailure.map(e => (path(e), e.actorId)) === Seq(RoundChanges.Path.Jurors -> admin.getId,
+            RoundChanges.Path.DistributionEnd -> admin.getId)) and
+          (ended(atFailure(1)) === Json.obj("outcome" -> "failed",
+            "reference" -> failed.failure.flatMap(_.reference).get)) and
+          (views.RoundChangeText.headKey(atFailure(1)) === "round.change.distribution.failed") and
+          (retried.map(_.status) must beRight(JobStatus.Done)) and
+          (logged.map(e => (path(e), outcome(e, default = ""))) === Seq(RoundChanges.Path.Jurors -> "",
+            RoundChanges.Path.DistributionEnd -> "failed", RoundChanges.Path.DistributionEnd -> "finished"))
+      }
 
     "write one end when its job is cancelled, by who pressed Cancel" in {
       val (contest, jurors, admin, other) = setUp()
       val h = TestRoundServices.handler()
       val scheduler = idle(h)
       val service = new RoundService(Round, scheduler, h)
-      val r = TestRoundServices.roundService().submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
+      val r =
+        TestRoundServices.roundService().submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
       val job = jobOf(service.distributeReviewed(r, Some(admin.getId)))
       val cancelled = scheduler.cancel(job.id, Some(other.getId))
       val logged = entries(r, contest.getId)
@@ -149,8 +153,10 @@ class RoundJobChangesSpec extends DbSpec {
       val failed = JobJdbc.findById(job.id).get
       val retried = scheduler.retry(job.id, by = Some(admin.getId))
       val logged = entries(r, contest.getId)
-      (failed.failure.map(_.key) must beSome(JobError.DistributeLeftKey)) and (retried.map(_.status) must beRight(JobStatus.Done)) and
-        (logged.map(path) === Seq(RoundChanges.Path.Jurors, RoundChanges.Path.DistributionEnd, RoundChanges.Path.DistributionEnd)) and
+      (failed.failure.map(_.key) must beSome(JobError.DistributeLeftKey)) and (retried.map(_.status) must beRight(
+        JobStatus.Done)) and
+        (logged.map(path) === Seq(RoundChanges.Path.Jurors, RoundChanges.Path.DistributionEnd,
+          RoundChanges.Path.DistributionEnd)) and
         // a count check's failure carries no reference
         (ended(logged(1)) === Json.obj("outcome" -> "failed")) and
         (ended(logged(2)) === Json.obj("outcome" -> "finished", "jurors" -> 3))
@@ -161,7 +167,8 @@ class RoundJobChangesSpec extends DbSpec {
       val h = TestRoundServices.handler()
       val scheduler = idle(h)
       val service = new RoundService(Round, scheduler, h)
-      val r = TestRoundServices.roundService().submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
+      val r =
+        TestRoundServices.roundService().submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
       val job = jobOf(service.distributeReviewed(r, Some(admin.getId)))
       scheduler.cancel(job.id)
       entries(r, contest.getId).map(path) === Seq(RoundChanges.Path.Jurors)
@@ -188,7 +195,8 @@ class RoundJobChangesSpec extends DbSpec {
     "write the top-up alone as such: its start asks for the waiting files, its end (nothing waiting) gives none" in {
       val (contest, jurors, admin, _) = setUp()
       val service = TestRoundServices.roundService()
-      val r = service.submit(newRound(contest).copy(distribution = 2), jurors.map(_.getId), None, review = false).round.getId
+      val r =
+        service.submit(newRound(contest).copy(distribution = 2), jurors.map(_.getId), None, review = false).round.getId
       val started = service.distributeNewFiles(r, Some(admin.getId), newFiles = false, topUpWaiting = true)
       val logged = entries(r, contest.getId).filter(e => Distribution(path(e)))
       (started must beAnInstanceOf[RoundService.Started]) and
@@ -202,8 +210,9 @@ class RoundJobChangesSpec extends DbSpec {
       val h = TestRoundServices.handler()
       val scheduler = idle(h)
       // a setup to be given out after its fill, from a list whose file Commons doesn't have, cancelled before it ran
-      val r = new RoundService(Round, scheduler, h).submit(newRound(contest), jurors.map(_.getId), None, Some(admin.getId),
-        review = false, explicitSource = Some("list"), sourceList = Some("File:Missing1.jpg")).round.getId
+      val r =
+        new RoundService(Round, scheduler, h).submit(newRound(contest), jurors.map(_.getId), None, Some(admin.getId),
+          review = false, explicitSource = Some("list"), sourceList = Some("File:Missing1.jpg")).round.getId
       RoundService.latestJob(round(r)).foreach(j => scheduler.cancel(j.id, Some(admin.getId)))
       val again = TestRoundServices.roundService().distributeNewFiles(r, Some(admin.getId))
       val logged = entries(r, contest.getId).filter(e => Distribution(path(e)))
@@ -228,7 +237,8 @@ class RoundJobChangesSpec extends DbSpec {
       val scheduler = idle(h)
       val service = new RoundService(Round, scheduler, h)
       // a creation distributed after its fill, cancelled; reinstated by "Distribute new files", cancelled again
-      val r = service.submit(newRound(contest), jurors.map(_.getId), None, Some(admin.getId), review = false).round.getId
+      val r =
+        service.submit(newRound(contest), jurors.map(_.getId), None, Some(admin.getId), review = false).round.getId
       RoundService.latestJob(round(r)).foreach(j => scheduler.cancel(j.id, Some(admin.getId)))
       val again = service.distributeNewFiles(r, Some(admin.getId))
       val job = again match { case s: RoundService.Started => s.job; case o => throw new IllegalStateException(s"$o") }

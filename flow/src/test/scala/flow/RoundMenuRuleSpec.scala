@@ -33,9 +33,9 @@ class RoundMenuRuleSpec extends Specification {
 
     "list each of the four tabs once, in their order, where a viewer gets the menu" in {
       val orders = for {
-        phase  <- Phase.all
+        phase <- Phase.all
         viewer <- Viewer.all
-        menu   <- RoundMenuRule.of(phase, viewer).toSeq
+        menu <- RoundMenuRule.of(phase, viewer).toSeq
       } yield menu.map(_._1)
       orders must contain(be_==(MenuTab.all)).forall
     }
@@ -46,11 +46,11 @@ class RoundMenuRuleSpec extends Specification {
 
     "give those who administer the round all four tabs, the jurors' text with its reason until the files are checked" in {
       val wrong = for {
-        phase  <- Phase.all
+        phase <- Phase.all
         viewer <- Seq(Viewer.Admin, Viewer.Root)
-        jurors  = if (jurorsNotYet(phase)) NotYet(NotYetKey) else Open
-        want    = Map[MenuTab, TabState](Rules -> Open, Files -> Open, Jurors -> jurors, Statistics -> Open)
-        got     = tabs(phase, viewer) if !got.contains(want)
+        jurors = if (jurorsNotYet(phase)) NotYet(NotYetKey) else Open
+        want = Map[MenuTab, TabState](Rules -> Open, Files -> Open, Jurors -> jurors, Statistics -> Open)
+        got = tabs(phase, viewer) if !got.contains(want)
       } yield s"${phase.id}, ${viewer.id}: $got"
       wrong must beEmpty
     }
@@ -59,15 +59,17 @@ class RoundMenuRuleSpec extends Specification {
       val wrong = for {
         phase <- Phase.all
         jurors = if (Phase.setup(phase)) Text("round.menu.jurors.admins") else Hidden
-        want   = Map[MenuTab, TabState](Rules -> Open, Files -> Open, Jurors -> jurors, Statistics -> Open)
-        got    = tabs(phase, Viewer.Organizer) if !got.contains(want)
+        want = Map[MenuTab, TabState](Rules -> Open, Files -> Open, Jurors -> jurors, Statistics -> Open)
+        got = tabs(phase, Viewer.Organizer) if !got.contains(want)
       } yield s"${phase.id}: $got"
       (wrong must beEmpty) and (RoundMenuRule.JurorsAdminsKey === "round.menu.jurors.admins")
     }
 
     "keep a tab shown as text apart from a tab not open yet: the one's page refuses its viewer, the other's opens with its own \"not yet\" content" in {
       (Text("k") must not(beEqualTo(NotYet("k")))) and
-        (Phase.all.flatMap(p => RoundMenuRule.of(p, Viewer.Organizer).toSeq.flatten).collect { case (_, n: NotYet) => n } must beEmpty)
+        (Phase.all.flatMap(p => RoundMenuRule.of(p, Viewer.Organizer).toSeq.flatten).collect { case (_, n: NotYet) =>
+          n
+        } must beEmpty)
     }
   }
 
@@ -81,7 +83,7 @@ class RoundMenuRuleSpec extends Specification {
     "number nothing in any other phase" in {
       val numbered = for {
         phase <- Phase.all.filterNot(Phase.setup)
-        tab   <- MenuTab.all if RoundMenuRule.step(tab, phase).isDefined
+        tab <- MenuTab.all if RoundMenuRule.step(tab, phase).isDefined
       } yield s"${phase.id}: ${tab.id}"
       numbered must beEmpty
     }
@@ -91,8 +93,10 @@ class RoundMenuRuleSpec extends Specification {
 
     "lead, while the round is set up, to the tab of its next step as both models have it, and to none otherwise" in {
       // the models' `next`, their pages as the tabs
-      val asBuilt = Map[PageId, MenuTab](models.AsBuilt.Review -> Files, models.AsBuilt.Rules -> Rules, models.AsBuilt.Jurors -> Jurors)
-      val designD = Map[PageId, MenuTab](models.DesignD.Files -> Files, models.DesignD.Info -> Rules, models.DesignD.Jurors -> Jurors)
+      val asBuilt = Map[PageId, MenuTab](models.AsBuilt.Review -> Files, models.AsBuilt.Rules -> Rules,
+        models.AsBuilt.Jurors -> Jurors)
+      val designD = Map[PageId, MenuTab](models.DesignD.Files -> Files, models.DesignD.Info -> Rules,
+        models.DesignD.Jurors -> Jurors)
       val wrong = for {
         phase <- Phase.all
         (model, tabOf) <- Seq(models.AsBuilt.model -> asBuilt, models.DesignD.model -> designD)
@@ -104,10 +108,11 @@ class RoundMenuRuleSpec extends Specification {
 
     "lead to its next step's tab where that tab is a link for the viewer, else to Statistics; nowhere for a juror" in {
       val wrong = for {
-        phase  <- Phase.all
+        phase <- Phase.all
         viewer <- Viewer.all
-        open    = RoundMenuRule.of(phase, viewer).toSeq.flatten.collect { case (tab, Open) => tab }
-        want    = RoundMenuRule.of(phase, viewer).map(_ => RoundMenuRule.next(phase).filter(open.contains).getOrElse(Statistics))
+        open = RoundMenuRule.of(phase, viewer).toSeq.flatten.collect { case (tab, Open) => tab }
+        want =
+          RoundMenuRule.of(phase, viewer).map(_ => RoundMenuRule.next(phase).filter(open.contains).getOrElse(Statistics))
         if RoundMenuRule.nameTab(phase, viewer) != want
       } yield s"${phase.id}, ${viewer.id}: ${RoundMenuRule.nameTab(phase, viewer)}"
       (wrong must beEmpty) and
@@ -115,7 +120,7 @@ class RoundMenuRuleSpec extends Specification {
         // jurors (Jurors and voting is not theirs)
         (Seq(Phase.Matching, Phase.NoFiles, Phase.Unfinished, Phase.Ready, Phase.Open, Phase.CreationFailed)
           .map(RoundMenuRule.nameTab(_, Viewer.Admin)) must_== Seq(Some(Files), Some(Files), Some(Rules), Some(Jurors),
-            Some(Statistics), Some(Statistics))) and
+          Some(Statistics), Some(Statistics))) and
         (RoundMenuRule.nameTab(Phase.Ready, Viewer.Organizer) must_== Some(Statistics)) and
         (RoundMenuRule.nameTab(Phase.Matching, Viewer.Organizer) must_== Some(Files)) and
         (Phase.all.flatMap(RoundMenuRule.nameTab(_, Viewer.Juror)) must beEmpty) and

@@ -9,15 +9,15 @@ lazy val extractDepSources = taskKey[File]("Extract dependency source jars to ta
 extractDepSources := {
   val report = (Test / updateClassifiers).value
   val outDir = target.value / "dep-sources"
-  val log    = streams.value.log
+  val log = streams.value.log
   IO.createDirectory(outDir)
   for {
-    config      <- report.configurations
-    module      <- config.modules
+    config <- report.configurations
+    module <- config.modules
     (art, file) <- module.artifacts
     if art.classifier.contains("sources") && file.exists()
   } {
-    val m    = module.module
+    val m = module.module
     val dest = outDir / m.organization / s"${m.name}-${m.revision}"
     if (!dest.exists()) {
       IO.createDirectory(dest)
@@ -77,19 +77,19 @@ coverageFailOnMinimum := false
 lazy val flow =
   (project in file("flow"))
     .settings(
-      name         := "wlxjury-flow",
+      name := "wlxjury-flow",
       // the application's own: its jar is in the release beside wlxjury's (Docker's layer of our jars, by this prefix)
       organization := (LocalRootProject / organization).value,
-      version      := (LocalRootProject / version).value,
+      version := (LocalRootProject / version).value,
       scalaVersion := (LocalRootProject / scalaVersion).value,
       // a `match` that misses a case is an error here: RoundActions names every phase for every action, so a phase
       // added later does not compile until each action says what it is there
       scalacOptions += "-Wconf:cat=other-match-analysis:error",
       libraryDependencies += "org.specs2" %% "specs2-core" % "4.20.9" % Test,
-      Test / fork          := true,
+      Test / fork := true,
       Test / baseDirectory := (LocalRootProject / baseDirectory).value,
-      run / fork           := true,
-      run / baseDirectory  := (LocalRootProject / baseDirectory).value
+      run / fork := true,
+      run / baseDirectory := (LocalRootProject / baseDirectory).value
     )
 
 lazy val root =
@@ -110,8 +110,8 @@ lazy val root =
       GatlingPlugin
     )
     .settings(
-      Jmh / sourceDirectory     := (Test / sourceDirectory).value,
-      Jmh / classDirectory      := (Test / classDirectory).value,
+      Jmh / sourceDirectory := (Test / sourceDirectory).value,
+      Jmh / classDirectory := (Test / classDirectory).value,
       Jmh / dependencyClasspath := (Test / dependencyClasspath).value,
       // sbt-jmh adds jmh-core and its generators (with commons-math3 and jopt-simple) to Compile,
       // which shipped them in the release (runtime jars investigation, 2026-11-04, decision 2).
@@ -126,16 +126,16 @@ lazy val root =
       // gatling-sbt's Gatling configuration extends Test but has only test tasks, so its compile was Test's: it gets
       // a compile of its own here, and Test's sources exclude the simulations.
       inConfig(Gatling)(Defaults.configSettings),
-      Gatling / scalaSource                  := (Test / sourceDirectory).value / "gatling" / "simulations",
-      Gatling / unmanagedSourceDirectories   := Seq((Gatling / scalaSource).value),
+      Gatling / scalaSource := (Test / sourceDirectory).value / "gatling" / "simulations",
+      Gatling / unmanagedSourceDirectories := Seq((Gatling / scalaSource).value),
       Gatling / unmanagedResourceDirectories := Nil,
       Test / unmanagedSources := {
         val simulations = (Gatling / scalaSource).value.toPath
         (Test / unmanagedSources).value.filterNot(_.toPath.startsWith(simulations))
       },
-      Gatling / javaOptions     += "-Dconfig.file=test/resources/application.conf",
+      Gatling / javaOptions += "-Dconfig.file=test/resources/application.conf",
       // Forward -Dgatling.* overrides to Gatling JVM
-      Gatling / javaOptions     ++= sys.props.toSeq.collect {
+      Gatling / javaOptions ++= sys.props.toSeq.collect {
         case (k, v) if k.startsWith("gatling.") || k == "wlxjury.test.mariadb-image" => s"-D$k=$v"
       },
       // gatling-sbt wires GatlingIt/enterprisePackage into the project's
@@ -143,7 +143,7 @@ lazy val root =
       // pulls it in and fails with "Couldn't locate Gatling libraries in the
       // classpath" (GatlingIt has no gatling deps; they're `% Test`). We don't
       // publish Gatling bundles, so opt both configs out.
-      Gatling / publishArtifact   := false,
+      Gatling / publishArtifact := false,
       GatlingIt / publishArtifact := false
     )
     .disablePlugins(PlayPekkoHttpServer)
@@ -172,7 +172,8 @@ deploymentManifest := {
     .forall(BuildIdentity.isDirty)
   val id = BuildIdentity.buildId(version.value, commit, dirty, sys.props.get("wlxjury.buildId"))
     .fold(message => sys.error(message), identity)
-  val latest = BuildIdentity.latestMigration((base / "conf" / "db" / "migration" / "default").listFiles().map(_.getName).toSeq)
+  val latest =
+    BuildIdentity.latestMigration((base / "conf" / "db" / "migration" / "default").listFiles().map(_.getName).toSeq)
   val out = (Compile / resourceManaged).value / "wlxjury-build.json"
   val content = BuildIdentity.manifest(id, version.value, latest)
   if (!out.exists || IO.read(out) != content) IO.write(out, content)
@@ -208,9 +209,11 @@ Universal / mappings ~= (_.filterNot { case (_, path) =>
 Universal / mappings := {
   val packaged = (Universal / mappings).value
   if (coverageEnabled.value)
-    throw new MessageOnlyException("Coverage instrumentation is on: run `coverageOff`, or start a new sbt session, before packaging")
+    throw new MessageOnlyException(
+      "Coverage instrumentation is on: run `coverageOff`, or start a new sbt session, before packaging")
   if (!packaged.exists { case (_, path) => path.replace('\\', '/') == "conf/logback-production.xml" })
-    throw new MessageOnlyException("The release must contain conf/logback-production.xml (the systemd unit's -Dlogger.file)")
+    throw new MessageOnlyException(
+      "The release must contain conf/logback-production.xml (the systemd unit's -Dlogger.file)")
   if (!packaged.exists { case (_, path) => path.replace('\\', '/') == "scripts/diagnostics/wlxjury-diag.py" })
     throw new MessageOnlyException("The release must contain scripts/diagnostics/wlxjury-diag.py (operations §5.5)")
   packaged
@@ -439,7 +442,8 @@ Gatling / scalacOptions ~= (_.filterNot(testUnusedPrivates.contains))
 // Forward -Dintegration, -Ddocker.tests, -Dgenerate.baseline, -Dimport.* (ImportScaleSpec) and
 // -Dwlxjury.test.mariadb-image (SharedTestDb.Image) and -Dwlxjury.test.mariadb-args (db.scalikejdbc.MariaDbProfile)
 // to the forked test JVM
-Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "import.scale", "import.latencyMs", "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args").flatMap { key =>
+Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "import.scale", "import.latencyMs",
+  "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args").flatMap { key =>
   sys.props.get(key).map(v => s"-D$key=$v")
 }
 
@@ -472,7 +476,8 @@ testDurations := {
   if (reports.isEmpty) throw new MessageOnlyException("No target/test-reports/TEST-*.xml: run `sbt test` first")
   val durations = reports.flatMap { file =>
     val source = scala.io.Source.fromFile(file, "UTF-8")
-    try wlxjury.build.TestForks.reportDuration(source.take(4096).mkString) finally source.close()
+    try wlxjury.build.TestForks.reportDuration(source.take(4096).mkString)
+    finally source.close()
   }.groupBy(_._1).map { case (spec, times) => spec -> times.map(_._2).sum }
   val out = baseDirectory.value / wlxjury.build.TestForks.DurationsFile
   IO.write(out, wlxjury.build.TestForks.render(durations))
@@ -531,11 +536,13 @@ Test / testGrouping := {
       val groups = wlxjury.build.TestForks.balance(others.map(_.name), durations, testForks.groups)
       val expected = wlxjury.build.TestForks.groupSeconds(groups, durations).map(s => math.round(s)).mkString(" s, ")
       val recycled =
-        if (testForks.recycled) s", recycled: ${testForks.forks} at a time (-D${wlxjury.build.TestForks.RecycleProperty})"
+        if (testForks.recycled)
+          s", recycled: ${testForks.forks} at a time (-D${wlxjury.build.TestForks.RecycleProperty})"
         else ""
-      log.info(s"Test forks: ${groups.size} groups (-D${wlxjury.build.TestForks.Property})$recycled of all ${others.size} specs, " +
-        s"before testOnly's filter, expected $expected s by ${wlxjury.build.TestForks.DurationsFile}; " +
-        "testOnly starts only the forks whose group holds a spec it selects")
+      log.info(
+        s"Test forks: ${groups.size} groups (-D${wlxjury.build.TestForks.Property})$recycled of all ${others.size} specs, " +
+          s"before testOnly's filter, expected $expected s by ${wlxjury.build.TestForks.DurationsFile}; " +
+          "testOnly starts only the forks whose group holds a spec it selects")
       groups.zipWithIndex.map { case (names, i) =>
         val members = names.toSet
         new Tests.Group(s"fork-${i + 1}", others.filter(t => members(t.name)),

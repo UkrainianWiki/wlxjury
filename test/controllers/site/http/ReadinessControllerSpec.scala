@@ -4,10 +4,10 @@ package site.http
 import com.typesafe.config.ConfigFactory
 import modules.BlockingExecutionContext
 import org.apache.pekko.actor.ActorSystem
-import org.specs2.mock.Mockito
-import org.specs2.specification.AfterAll
 import org.intracer.wmua.JuryTestHelpers
 import org.scalawiki.MwBot
+import org.specs2.mock.Mockito
+import org.specs2.specification.AfterAll
 import play.api.libs.json.{JsObject, JsString, Json}
 import play.api.mvc.request.RemoteConnection
 import play.api.test.FakeRequest
@@ -17,13 +17,13 @@ import services.imports.CommonsLogin
 import testkit.AppSpec
 
 import java.time.Instant
-
-import scala.concurrent.{Await, Future, Promise}
 import scala.concurrent.duration._
+import scala.concurrent.{Await, Future, Promise}
 
 class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers with AfterAll {
   sequential
-  private val system = ActorSystem("readiness-test", ConfigFactory.parseString("""
+  private val system = ActorSystem("readiness-test",
+    ConfigFactory.parseString("""
     blocking-dispatcher {
       type = Dispatcher
       executor = "thread-pool-executor"
@@ -33,19 +33,21 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
   private val ec = new BlockingExecutionContext(system)
   private val identity = {
     val stream = getClass.getClassLoader.getResourceAsStream("wlxjury-build.json")
-    try Json.parse(stream) finally stream.close()
+    try Json.parse(stream)
+    finally stream.close()
   }
   private val noAccount = CommonsLogin.anonymous(mock[MwBot])
   private val credentials = Some(CommonsLogin.Credentials("ExampleBot@jury", "secret"))
   private val anonymousInfo = """{"batchcomplete":"","query":{"userinfo":{"id":0,"name":"203.0.113.7","anon":""}}}"""
-  private val botInfo = """{"batchcomplete":"","query":{"userinfo":{"id":678,"name":"ExampleBot","rights":["read","bot","apihighlimits"]}}}"""
+  private val botInfo =
+    """{"batchcomplete":"","query":{"userinfo":{"id":678,"name":"ExampleBot","rights":["read","bot","apihighlimits"]}}}"""
   private val start = Instant.parse("2026-11-26T08:49:00.250Z")
 
   private def readyCheck() = {
     val check = mock[ReadinessCheck]
     check.schemaVersion() returns Some((identity \ "schemaVersion").as[String])
     check.isolation() returns "READ-COMMITTED"
-      check.missingMoveIndexes() returns Nil
+    check.missingMoveIndexes() returns Nil
     check
   }
 
@@ -108,7 +110,8 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
       val check = mock[ReadinessCheck]
       val controller = new ReadinessController(stubControllerComponents(), check, noAccount, ec)
       for (remote <- Seq("203.0.113.5", "2001:db8::5", "localhost.example.org")) {
-        val request = FakeRequest().withConnection(RemoteConnection(remote, secure = false, clientCertificateChain = None))
+        val request =
+          FakeRequest().withConnection(RemoteConnection(remote, secure = false, clientCertificateChain = None))
         val result = controller.ready.apply(request)
         status(result) mustEqual NOT_FOUND
         contentAsString(result) must not(contain("schemaVersion"))
@@ -140,7 +143,8 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
       val result = ready(login)
       status(result) mustEqual OK
       val json = contentAsJson(result)
-      (json \ "commons").as[String] mustEqual "refused at 2026-11-26T08:49:00Z, next try at 2026-11-26T08:54:00Z at the earliest"
+      (json \ "commons").as[
+        String] mustEqual "refused at 2026-11-26T08:49:00Z, next try at 2026-11-26T08:54:00Z at the earliest"
       (json \ "build").as[String] mustEqual (identity \ "build").as[String]
       (json \ "schemaVersion").as[String] mustEqual (identity \ "schemaVersion").as[String]
       contentAsString(result) must (not(contain("ExampleBot")) and not(contain("secret")))
@@ -151,7 +155,8 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
       mw.post(CommonsLogin.UserInfoParams) returns answer.future
       val login = new CommonsLogin(mw, credentials)
       // on another pool: the spec's blocking pool has one thread, which readiness needs
-      val checkEc = scala.concurrent.ExecutionContext.fromExecutorService(java.util.concurrent.Executors.newSingleThreadExecutor())
+      val checkEc =
+        scala.concurrent.ExecutionContext.fromExecutorService(java.util.concurrent.Executors.newSingleThreadExecutor())
       try {
         val started = System.nanoTime()
         val done = modules.CommonsLoginStartupCheck.start(() => login.ensure())(checkEc)
@@ -185,7 +190,8 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
     }
     "answer anonymous when the start-up check fails" in {
       val ec = scala.concurrent.ExecutionContext.global
-      Await.result(modules.CommonsLoginStartupCheck.start(() => throw new IllegalStateException("boom"))(ec), 5.seconds) mustEqual
+      Await.result(modules.CommonsLoginStartupCheck.start(() => throw new IllegalStateException("boom"))(ec),
+        5.seconds) mustEqual
         CommonsLogin.Status.Anonymous
     }
     "treat IPv4 and IPv6 loopback as local" in {

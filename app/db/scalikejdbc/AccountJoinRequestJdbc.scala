@@ -64,7 +64,8 @@ object AccountJoinRequestJdbc {
     */
   def wikiAccounts(withRoot: Boolean)(implicit session: DBSession = AutoSession): Seq[(Long, String)] = {
     // root's only, as root accounts: the series admins (contest series plan §3.3, protected targets)
-    val rootShown = if (withRoot) sqls"TRUE" else sqls"is_root = FALSE AND NOT ${AccountJoinRequestJdbc.liveGrant(sqls"users.id")}"
+    val rootShown =
+      if (withRoot) sqls"TRUE" else sqls"is_root = FALSE AND NOT ${AccountJoinRequestJdbc.liveGrant(sqls"users.id")}"
     sql"""SELECT id, wiki_account FROM users
           WHERE deleted_at IS NULL AND wiki_account IS NOT NULL AND TRIM(wiki_account) <> '' AND $rootShown"""
       .map(rs => rs.long(1) -> rs.string(2)).list.apply()

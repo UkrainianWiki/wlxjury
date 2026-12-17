@@ -1,8 +1,8 @@
 package controllers
 package gallery.votes
 
-import db.scalikejdbc._
 import db.scalikejdbc.RoundCounts.Counts
+import db.scalikejdbc._
 import org.intracer.wmua._
 import play.api.Application
 import play.api.mvc.Result
@@ -46,11 +46,13 @@ class RoundCountsVoteSpec extends AppDbSpec {
   }
 
   private def post(app: Application, f: Fixture, juror: User, path: String, form: (String, String)*): Future[Result] =
-    route(app, FakeRequest(POST, path)
-      .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> f.contest.getId.toString)
-      .withHeaders("X-Requested-With" -> "XMLHttpRequest")
-      .withFormUrlEncodedBody(form: _*)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, path)
+        .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> f.contest.getId.toString)
+        .withHeaders("X-Requested-With" -> "XMLHttpRequest")
+        .withFormUrlEncodedBody(form: _*)
+        .withCSRFToken)
+      .get
 
   /** The gallery's vote (tile-votes.js), and the large view's vote form, each naming the page's rating, the round's
     * (every vote names it: the query's `rates`, the form's field).
@@ -58,13 +60,17 @@ class RoundCountsVoteSpec extends AppDbSpec {
   private def gallery(app: Application, f: Fixture, juror: User, pageId: Long, rate: Int) =
     post(app, f, juror, s"/rate/round/${f.round.getId}/pageid/$pageId/select/$rate?rates=${f.round.rates.id}")
 
-  private def large(app: Application, f: Fixture, juror: User, pageId: Long, rate: Int, criterion: Option[Long] = None) =
-    post(app, f, juror, s"/large/round/${f.round.getId}/pageid/$pageId/select/$rate" +
-      criterion.fold("?rate=0")(c => s"?criteria=$c"), LargeViewController.RatesField -> f.round.rates.id.toString)
+  private def large(app: Application, f: Fixture, juror: User, pageId: Long, rate: Int,
+      criterion: Option[Long] = None) =
+    post(app, f, juror,
+      s"/large/round/${f.round.getId}/pageid/$pageId/select/$rate" +
+        criterion.fold("?rate=0")(c => s"?criteria=$c"),
+      LargeViewController.RatesField -> f.round.rates.id.toString)
 
   private def entries(roundId: Long): Seq[Long] =
-    DB.readOnly(implicit s => sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
-      .map(_.long(1)).list())
+    DB.readOnly(implicit s =>
+      sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
+        .map(_.long(1)).list())
 
   private def counts(f: Fixture): Seq[Counts] = f.pages.map(p => RoundCounts.of(f.round.getId, p).get)
 
@@ -147,7 +153,8 @@ class RoundCountsVoteSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture(Round.ratesById(5), worstMark = true)
         val Seq(j1, j2) = f.jurors
-        val statuses = Seq(gallery(app, f, j1, 1L, -1), large(app, f, j2, 1L, 4), large(app, f, j1, 2L, -1)).map(status(_))
+        val statuses =
+          Seq(gallery(app, f, j1, 1L, -1), large(app, f, j2, 1L, 4), large(app, f, j1, 2L, -1)).map(status(_))
         val marked = entries(f.round.getId)
         (statuses === Seq(OK, SEE_OTHER, SEE_OTHER)) and (marked === Seq(1L, 2L)) and
           (Seq(rate(f, j1, 1L), rate(f, j2, 1L), rate(f, j1, 2L)) === Seq(-1, 4, -1)) and recounted(f) and
@@ -220,7 +227,8 @@ class RoundCountsVoteSpec extends AppDbSpec {
           val view = large(app, f, j1, 2L, 1)
           val (tileStatus, tileBody) = (status(tile), contentAsString(tile))
           val tileMs = (System.nanoTime() - t0) / 1000000L
-          val (viewStatus, viewTo, viewFlash) = (status(view), redirectLocation(view), flash(view).get(LargeViewController.VoteBusy))
+          val (viewStatus, viewTo, viewFlash) =
+            (status(view), redirectLocation(view), flash(view).get(LargeViewController.VoteBusy))
           go.countDown()
           holder.get(30, java.util.concurrent.TimeUnit.SECONDS)
           (tileStatus === CONFLICT) and (tileBody must contain("round_paused")) and

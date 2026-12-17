@@ -38,14 +38,14 @@ object Stats {
 
   /** The numbers of `model` as written, with the findings of its rules (the accepted ones among them). */
   def of(model: FlowModel, texts: Texts, findings: Seq[Finding]): Stats = {
-    val m    = model.resolved
+    val m = model.resolved
     val real = m.pages.filterNot(_.external)
-    val own  = real.flatMap(_.controls).filterNot(_.shown.fromMenu)
+    val own = real.flatMap(_.controls).filterNot(_.shown.fromMenu)
     // the round menu's links and its buttons are on each of its pages: counted once (a link only where some page of the
     // menu has it: not one to the only page that shows the menu)
-    val menuLinks   = model.menu.fold(0)(_.linked.size)
+    val menuLinks = model.menu.fold(0)(_.linked.size)
     val menuButtons = model.menu.toSeq.flatMap(_.buttons)
-    val buttons     = own.collect { case b: Button => b } ++ menuButtons
+    val buttons = own.collect { case b: Button => b } ++ menuButtons
     def seen(c: Control, phase: Phase) = c.shown.viewers.exists(_(Viewer.Admin)) && c.shown.phases.exists(_(phase))
     val shown = real.map(p => Phase.all.map(phase => p.controls.filter(seen(_, phase)).map(_.id).distinct.size).max)
     val busiest = real(shown.indexOf(shown.max))
@@ -78,8 +78,8 @@ object Stats {
     */
   private def clicks(resolved: FlowModel, phase: Phase, button: String): Option[Int] = {
     val viewer = Viewer.Admin
-    val byId   = resolved.pages.map(p => p.id -> p).toMap
-    var best   = Option.empty[Int]
+    val byId = resolved.pages.map(p => p.id -> p).toMap
+    var best = Option.empty[Int]
     resolved.entry.get(viewer).foreach { start =>
       val seen = mutable.LinkedHashMap(start -> 0)
       val todo = mutable.Queue(start)
@@ -112,17 +112,17 @@ object Stats {
     val stats = models.map(_._2)
     def row(title: String, cells: Seq[String]) = s"| $title | " + cells.mkString(" | ") + " |"
     val counts = Seq[(String, Stats => String)](
-      "Pages"                                            -> (_.pages.toString),
-      "Views (a page's tabs counted each)"               -> (_.views.toString),
-      "Controls (a round menu's counted once)"           -> (_.controls.toString),
-      "of them links"                                    -> (_.links.toString),
-      "of them buttons"                                  -> (_.buttons.toString),
-      "Different actions behind the buttons"             -> (_.actions.toString),
-      "Pages with a Back to the page that opened them"   -> (_.originPages.toString),
-      "Links that must carry the way back"               -> (_.originLinks.toString),
-      "Most controls an admin sees on one page"          -> (s => s"${s.busiest} (${s.busiestPage})"),
-      "Findings"                                         -> (_.findings.toString),
-      "Findings accepted with a reason"                  -> (_.accepted.toString)
+      "Pages" -> (_.pages.toString),
+      "Views (a page's tabs counted each)" -> (_.views.toString),
+      "Controls (a round menu's counted once)" -> (_.controls.toString),
+      "of them links" -> (_.links.toString),
+      "of them buttons" -> (_.buttons.toString),
+      "Different actions behind the buttons" -> (_.actions.toString),
+      "Pages with a Back to the page that opened them" -> (_.originPages.toString),
+      "Links that must carry the way back" -> (_.originLinks.toString),
+      "Most controls an admin sees on one page" -> (s => s"${s.busiest} (${s.busiestPage})"),
+      "Findings" -> (_.findings.toString),
+      "Findings accepted with a reason" -> (_.accepted.toString)
     )
     val head = Seq("| | " + models.map(_._1.title).mkString(" | ") + " |", "|---|" + "---|" * models.size)
     val body = counts.map { case (title, cell) => row(title, stats.map(cell)) }

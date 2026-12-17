@@ -43,7 +43,7 @@ final case class StatsSnapshot(
   def injected(index: String): Map[String, Long] =
     indexes(index).map {
       case (stat @ ("size" | "n_leaf_pages"), v) => stat -> scaled(v)
-      case other => other
+      case other                                 => other
     }
 
   /** Problems of the values as stored; empty if plausible. */
@@ -79,7 +79,7 @@ object StatsSnapshot {
     })
     val fields = Json.toJson(snapshot).as[JsObject].fields.map {
       case ("indexes", _) => "indexes" -> indexes
-      case field => field
+      case field          => field
     }
     Files.write(path, (Json.prettyPrint(JsObject(fields)) + "\n").getBytes(UTF_8))
   }
@@ -88,11 +88,14 @@ object StatsSnapshot {
   def indexStats(c: Connection): Map[String, Map[String, Long]] =
     rows(c, """SELECT index_name, stat_name, stat_value FROM mysql.innodb_index_stats
                WHERE database_name = DATABASE() AND table_name = 'vote'""")(rs =>
-      (rs.getString(1), rs.getString(2), rs.getLong(3))).groupBy(_._1).map { case (i, s) => i -> s.map(r => r._2 -> r._3).toMap }
+      (rs.getString(1), rs.getString(2), rs.getLong(3))).groupBy(_._1).map { case (i, s) =>
+      i -> s.map(r => r._2 -> r._3).toMap
+    }
 
   def tableStats(c: Connection): (Long, Long, Long) =
     rows(c, """SELECT n_rows, clustered_index_size, sum_of_other_index_sizes FROM mysql.innodb_table_stats
-               WHERE database_name = DATABASE() AND table_name = 'vote'""")(rs => (rs.getLong(1), rs.getLong(2), rs.getLong(3))).head
+               WHERE database_name = DATABASE() AND table_name = 'vote'""")(rs =>
+      (rs.getLong(1), rs.getLong(2), rs.getLong(3))).head
 
   def implausible(nRows: Long, indexes: Map[String, Map[String, Long]]): Seq[String] =
     indexes.toSeq.sortBy(_._1).flatMap { case (index, stats) =>
@@ -101,11 +104,13 @@ object StatsSnapshot {
       val diffs = stats.toSeq.filter(_._1.startsWith("n_diff_pfx")).sortBy(_._1).map(_._2)
       Seq(
         Option.when(size.isEmpty || leaves.isEmpty)(s"$index: no size or n_leaf_pages"),
-        Option.when(leaves.exists(_ <= 1) && nRows > 0)(s"$index: n_leaf_pages ${leaves.getOrElse(0)} for a non-empty index"),
+        Option.when(leaves.exists(_ <= 1) && nRows > 0)(
+          s"$index: n_leaf_pages ${leaves.getOrElse(0)} for a non-empty index"),
         Option.when(leaves.exists(l => size.exists(l > _)))(s"$index: n_leaf_pages ${leaves.get} > size ${size.get}"),
         Option.when(diffs.isEmpty)(s"$index: no n_diff_pfx"),
         Option.when(diffs.exists(_ > nRows))(s"$index: an n_diff_pfx above n_rows $nRows"),
-        Option.when(diffs.zip(diffs.drop(1)).exists { case (a, b) => b < a })(s"$index: n_diff_pfx decreasing: ${diffs.mkString(", ")}")
+        Option.when(diffs.zip(diffs.drop(1)).exists { case (a, b) => b < a })(
+          s"$index: n_diff_pfx decreasing: ${diffs.mkString(", ")}")
       ).flatten
     }
 
@@ -119,7 +124,8 @@ object StatsSnapshot {
     * Then the sample size put back and V100 run again. With the snapshot's coverage and
     * plausibility problems (none in one to commit).
     */
-  def take(c: Connection, server: String, serverVersion: String, seedKey: String = PlanSeed.key()): (StatsSnapshot, Seq[String]) = {
+  def take(c: Connection, server: String, serverVersion: String, seedKey: String = PlanSeed.key())
+      : (StatsSnapshot, Seq[String]) = {
     PlanSeed.addCanaryIndexes(c)
     PlanSeed.analyze(c)
     val leaves = indexStats(c).map { case (i, s) => i -> s.filter(_._1 == "n_leaf_pages") }
@@ -145,11 +151,12 @@ object StatsSnapshot {
     val names = snapshot.indexes.keySet
     Seq(
       Option.when(names != expected)(
-        s"the snapshot's indexes ${names.toSeq.sorted.mkString(", ")} are not vote's with the canary's: ${expected.toSeq.sorted.mkString(", ")}"),
+        s"the snapshot's indexes ${names.toSeq.sorted.mkString(", ")} are not vote's with the canary's: ${expected.toSeq.sorted.mkString(", ")}")
     ).flatten ++ present.toSeq.sorted.flatMap { index =>
       val ours = snapshot.indexes.getOrElse(index, Map.empty).keySet
       val theirs = live.getOrElse(index, Map.empty).keySet
-      Option.when(ours != theirs)(s"$index: the snapshot has ${ours.toSeq.sorted.mkString(",")}, the server ${theirs.toSeq.sorted.mkString(",")}")
+      Option.when(ours != theirs)(
+        s"$index: the snapshot has ${ours.toSeq.sorted.mkString(",")}, the server ${theirs.toSeq.sorted.mkString(",")}")
     }
   }
 
@@ -172,13 +179,15 @@ object StatsSnapshot {
 
     val others = present.filterNot(_ == "PRIMARY").toSeq.map(i => snapshot.injected(i)("size")).sum
     val nRows = snapshot.scaled(snapshot.seededRows)
-    val updated = update(c, s"""UPDATE mysql.innodb_table_stats SET n_rows = $nRows,
+    val updated = update(c,
+      s"""UPDATE mysql.innodb_table_stats SET n_rows = $nRows,
         clustered_index_size = ${snapshot.scaled(snapshot.clusteredIndexSize)}, sum_of_other_index_sizes = $others
         WHERE database_name = DATABASE() AND table_name = 'vote'""")
     require(updated <= 1, s"$updated table statistics rows")
     val misses = present.toSeq.sorted.flatMap { index =>
       snapshot.injected(index).toSeq.sorted.flatMap { case (stat, value) =>
-        val n = update(c, s"""UPDATE mysql.innodb_index_stats SET stat_value = $value
+        val n = update(c,
+          s"""UPDATE mysql.innodb_index_stats SET stat_value = $value
             WHERE database_name = DATABASE() AND table_name = 'vote' AND index_name = '$index' AND stat_name = '$stat'""")
         Option.when(n != 1 && live(index)(stat) != value)(s"$index.$stat: $n rows updated")
       }
@@ -191,12 +200,14 @@ object StatsSnapshot {
   def readBack(c: Connection, snapshot: StatsSnapshot, present: Set[String], nRows: Long): Seq[String] = {
     val stored = indexStats(c)
     val (storedRows, _, _) = tableStats(c)
-    val loaded = rows(c, "SELECT TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vote'")(
-      _.getLong(1)).head
+    val loaded =
+      rows(c, "SELECT TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vote'")(
+        _.getLong(1)).head
     // the loaded cardinality of each index's columns: n_rows over the rows per value the server
     // derives from n_diff_pfxNN, which a reload of other statistics would not give
     val cardinality = rows(c, """SELECT INDEX_NAME, SEQ_IN_INDEX, CARDINALITY FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vote'""")(rs => (rs.getString(1), rs.getInt(2)) -> rs.getLong(3)).toMap
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vote'""")(rs =>
+      (rs.getString(1), rs.getInt(2)) -> rs.getLong(3)).toMap
     // engine-independent statistics (mysql.*_stats) would be used beside InnoDB's: none for vote
     val eits = Seq("table_stats", "index_stats", "column_stats").flatMap { t =>
       val n = PlanDb.long(c, s"SELECT COUNT(*) FROM mysql.$t WHERE db_name = DATABASE() AND table_name = 'vote'")
@@ -204,11 +215,14 @@ object StatsSnapshot {
     }
     Seq(
       Option.when(storedRows != nRows)(s"innodb_table_stats.n_rows $storedRows, injected $nRows"),
-      Option.when(loaded != nRows)(s"the server's loaded row count $loaded, injected $nRows: the statistics were not reloaded")
+      Option.when(loaded != nRows)(
+        s"the server's loaded row count $loaded, injected $nRows: the statistics were not reloaded")
     ).flatten ++ eits ++ present.toSeq.sorted.flatMap { index =>
       val want = snapshot.injected(index)
       val have = stored.getOrElse(index, Map.empty)
-      val stats = want.toSeq.sorted.collect { case (stat, v) if !have.get(stat).contains(v) => s"$index.$stat: ${have.get(stat)} stored, $v injected" }
+      val stats = want.toSeq.sorted.collect {
+        case (stat, v) if !have.get(stat).contains(v) => s"$index.$stat: ${have.get(stat)} stored, $v injected"
+      }
       val columns = cardinality.keys.collect { case (`index`, seq) => seq }.toSeq.sorted
       val cards = columns.flatMap { seq =>
         val diff = want.getOrElse(f"n_diff_pfx$seq%02d", -1L)

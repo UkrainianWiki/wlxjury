@@ -30,7 +30,8 @@ class ImageProxyFileCheckSpec
   private def controller(commons: Seq[Image]): (ImageProxyController, FakeCommonsSource, CommonsFileCheck) = {
     val source = new FakeCommonsSource(commons.map(FakeFile(_)))
     val check = new CommonsFileCheck(source, batchWindow = 20.millis)
-    val proxy = new ImageProxyController(stubControllerComponents(), new LocalImageCacheService(thumbsConfig(), system, Some(check)))
+    val proxy =
+      new ImageProxyController(stubControllerComponents(), new LocalImageCacheService(thumbsConfig(), system, Some(check)))
     (proxy, source, check)
   }
 
@@ -70,7 +71,8 @@ class ImageProxyFileCheckSpec
       val lookups = new java.util.concurrent.atomic.AtomicInteger()
       val asked = new java.util.concurrent.CountDownLatch(1)
       val proxy = new ImageProxyController(stubControllerComponents(), new LocalImageCacheService(thumbsConfig(), system),
-        () => System.currentTimeMillis(), { _ =>
+        () => System.currentTimeMillis(),
+        { _ =>
           lookups.incrementAndGet(); asked.await(10, java.util.concurrent.TimeUnit.SECONDS); true
         })
 
@@ -131,7 +133,8 @@ class ImageProxyFileCheckSpec
       status(result) === SEE_OTHER
       check.stop()
       // 333 wide is not one of Wikimedia's sizes, which it only serves
-      redirectLocation(result) must beSome(endWith("/wikipedia/commons/thumb/c/cd/Error_new_name.jpg/500px-Error_new_name.jpg"))
+      redirectLocation(result) must beSome(
+        endWith("/wikipedia/commons/thumb/c/cd/Error_new_name.jpg/500px-Error_new_name.jpg"))
     }
 
     "redirect to a renamed file's large view size on Wikimedia, without fetching it" in {
@@ -252,7 +255,8 @@ class ImageProxyFileCheckSpec
       status(result) === SEE_OTHER
       again.stop()
       // to the file as now stored, under its new name
-      redirectLocation(result) must beSome(endWith("/wikipedia/commons/thumb/c/cd/Error_new_name.jpg/500px-Error_new_name.jpg"))
+      redirectLocation(result) must beSome(
+        endWith("/wikipedia/commons/thumb/c/cd/Error_new_name.jpg/500px-Error_new_name.jpg"))
       source.detailCalls.get === 0
     }
 
@@ -267,7 +271,8 @@ class ImageProxyFileCheckSpec
 
       val (restarted, _, again) = controller(Nil)
       // 280 as a page might ask: not served, so redirected to a served width first
-      val locations = (widths :+ 280).map(px => redirectLocation(restarted.serve(s"a/ab/Old_small.jpg/${px}px-Old_small.jpg")(signedIn)))
+      val locations =
+        (widths :+ 280).map(px => redirectLocation(restarted.serve(s"a/ab/Old_small.jpg/${px}px-Old_small.jpg")(signedIn)))
       again.stop()
       forall(locations.flatten.filterNot(_.startsWith("/"))) { url =>
         FakeWikimedia.thumbnailWidth(url) match {

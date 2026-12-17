@@ -1,12 +1,12 @@
 package api
 
-import testkit.LogCapture
 import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, User}
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
 import testkit.AppDbSpec
+import testkit.LogCapture
 
 /** An account an account join retires (J-2) is refused on the API as it is on the session path:
   * its tokens, of either scope, get 401 on a REST endpoint and on `/api/graphql`, the refusal is
@@ -46,9 +46,12 @@ class ApiTokenRetiringSpec extends AppDbSpec {
         val full = tokenOf(retiringEmail)
         val local = tokenOf(retiringEmail, ApiTokenScope.LocalRead)
         val normal = tokenOf(rootEmail)
-        def rest(t: String) = route(app, FakeRequest(GET, "/api/contests").withHeaders(AUTHORIZATION -> s"Bearer $t")).get
-        def gql(t: String) = route(app, FakeRequest(POST, "/api/graphql").withHeaders(AUTHORIZATION -> s"Bearer $t")
-          .withJsonBody(Json.obj("query" -> "{ me { id } }"))).get
+        def rest(t: String) =
+          route(app, FakeRequest(GET, "/api/contests").withHeaders(AUTHORIZATION -> s"Bearer $t")).get
+        def gql(t: String) = route(app,
+          FakeRequest(POST, "/api/graphql").withHeaders(AUTHORIZATION -> s"Bearer $t")
+            .withJsonBody(Json.obj("query" -> "{ me { id } }")))
+          .get
         status(rest(full)) === OK
         status(gql(full)) === OK
 

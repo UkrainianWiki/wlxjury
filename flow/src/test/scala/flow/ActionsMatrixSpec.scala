@@ -1,7 +1,7 @@
 package flow
 
-import org.specs2.mutable.Specification
 import Fixtures._
+import org.specs2.mutable.Specification
 
 /** The two models' buttons against `RoundActions` (docs/plans/2026-12-04-round-actions-core.md, task 4). The rules O1
   * and O2 compare every button's viewers and phases with where its action would be done; here: that every button is

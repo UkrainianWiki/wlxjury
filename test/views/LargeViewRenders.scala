@@ -27,13 +27,16 @@ object LargeViewRenders {
     Round(id = Some(1), number = 1, contestId = 1, active = true, rates = Round.binaryRound)
   val ratedRound: Round =
     Round(id = Some(1), number = 1, contestId = 1, active = true, rates = Round.ratesById(5))
+
   /** Rated 1..10 in half stars: five stars, a rate of 7 drawn as 3.5. */
   val halfStarRound: Round = ratedRound.copy(rates = Round.ratesById(10), halfStar = true)
   val criteriaRound: Round = ratedRound.copy(hasCriteria = true)
+
   /** [[criteriaRound]]'s criteria: keys without a message, so shown by their fallback names. */
   val roundCriteria: Seq[org.intracer.wmua.Criterion] = Seq(
     org.intracer.wmua.Criterion(1, "criterion.test.quality", "Quality"),
     org.intracer.wmua.Criterion(2, "criterion.test.composition", "Composition"))
+
   /** [[criteriaRound]] in half stars, rated 1..10 per criterion. */
   val halfStarCriteriaRound: Round = criteriaRound.copy(rates = Round.ratesById(10), halfStar = true)
 
@@ -70,7 +73,8 @@ object LargeViewRenders {
             height = sizes.get(i).fold(0)(_._2)
           ),
         // a juror's view has the juror's row for each file, rated or not
-        votes = Seq(Vote(pageId, juror.getId, 1, rated.getOrElse(i, 0)))
+        votes = Seq(Vote(pageId, juror.getId, 1,
+          rated.getOrElse(i, 0)))
       )
     }
 
@@ -119,14 +123,14 @@ object LargeViewRenders {
     val list = RoundList(round, asUserId, filter = rate.fold[VoteFilter](VoteFilter.All)(VoteFilter.ofRate),
       view = GalleryView.parse(module).get)
     views.html.large.large(
-        user = user,
-        list = list,
-        hood = Neighbourhood(fs, index, index),
-        monument = None,
-        comments = Nil,
-        votes = Nil,
-        criteria = criteria
-      ).body
+      user = user,
+      list = list,
+      hood = Neighbourhood(fs, index, index),
+      monument = None,
+      comments = Nil,
+      votes = Nil,
+      criteria = criteria
+    ).body
   }
 
   val contest: ContestJury =
@@ -138,7 +142,8 @@ object LargeViewRenders {
       deleted: Set[Int] = Set.empty, sizes: Map[Int, (Int, Int)] = Map.empty): String = {
     val view = ContestFilesView(contest, deletedOnly = false, round = None)
     val stored = files(videos = videos, sizes = sizes).zipWithIndex.map { case (f, i) =>
-      ImageJdbc.StoredFile(f.image, deletedAt = Option.when(deleted(i))(java.time.ZonedDateTime.parse("2026-11-01T00:00:00Z")))
+      ImageJdbc.StoredFile(f.image,
+        deletedAt = Option.when(deleted(i))(java.time.ZonedDateTime.parse("2026-11-01T00:00:00Z")))
     }
     implicit val req: Request[AnyContentAsEmpty.type] = request(view.largeUrl(stored(index).image.pageId), cookies)
     implicit val msgs: Messages = messages

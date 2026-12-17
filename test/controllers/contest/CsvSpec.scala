@@ -1,10 +1,10 @@
 package controllers
 package contest
 
-import testkit.CsvRows
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua._
 import org.specs2.mutable.Specification
+import testkit.CsvRows
 
 class CsvSpec extends Specification {
 
@@ -51,12 +51,13 @@ class CsvSpec extends Specification {
         Seq(Vote(0, 1, 0, rate = 1), Vote(0, 2, 0, rate = -1), Vote(0, 3, 0, rate = 0)))
       val rows = Csv.exportRates(Seq(file), jurors, binaryRound)
       (rows(1) === Seq("1", "File:a.jpg", "1", "1", "-1", "0", "")) and
-        (rows.last === Seq("", "Overall: approvals. Jurors: 1 selected, -1 rejected, 0 not voted yet, empty not assigned"))
+        (rows.last === Seq("",
+          "Overall: approvals. Jurors: 1 selected, -1 rejected, 0 not voted yet, empty not assigned"))
     }
 
     "export 1 file, 1 juror, rated round" in {
       val files = Seq(ImageWithRating(Image(0, "File:a.jpg"), Seq(Vote(0, 9, 0, rate = 5))))
-      Csv.exportRates(files, Seq(User("Juror1", "", Some(9))), ratedRound(10)) should_===  Seq(
+      Csv.exportRates(files, Seq(User("Juror1", "", Some(9))), ratedRound(10)) should_=== Seq(
         Seq("Rank", "File", "Overall", "Juror1"),
         Seq("1", "File:a.jpg", "5", "5")
       )
@@ -148,9 +149,11 @@ class CsvSpec extends Specification {
     "guard a text that starts with ' in an export for upload, so that removing one guard reads it back (#258)" in {
       val texts = Seq("'@Beach.jpg", "'=x", "''", "'", "'s-Hertogenbosch.jpg", "=x", "@x", " =x", "a'b")
       (texts.map(Csv.uploadText) === Seq("''@Beach.jpg", "''=x", "'''", "''", "''s-Hertogenbosch.jpg", "'=x", "'@x",
-        "' =x", "a'b")) and (texts.map(t => services.distribution.RoundListCsv.unguard(Csv.uploadText(t))) === texts) and
+        "' =x", "a'b")) and (texts.map(t =>
+        services.distribution.RoundListCsv.unguard(Csv.uploadText(t))) === texts) and
         // the other exports write it as it is, as before
-        (texts.map(Csv.text) === Seq("'@Beach.jpg", "'=x", "''", "'", "'s-Hertogenbosch.jpg", "'=x", "'@x", "' =x", "a'b"))
+        (texts.map(Csv.text) === Seq("'@Beach.jpg", "'=x", "''", "'", "'s-Hertogenbosch.jpg", "'=x", "'@x", "' =x",
+          "a'b"))
     }
   }
 

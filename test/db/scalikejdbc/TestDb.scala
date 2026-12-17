@@ -6,21 +6,21 @@ import scalikejdbc.{AutoSession, DBSession, scalikejdbcSQLInterpolationImplicitD
 import java.time.ZonedDateTime
 
 /** Shared DAO accessors and test-data helpers.
- *  DB lifecycle is handled by AutoRollbackDb / AutoRollbackMunitDb
- *  (which call SharedTestDb.init() before tests run).
- *
- *  Helpers accept implicit DBSession (default: AutoSession) so that
- *  when called inside a transaction context (AutoRollback test) all
- *  inserts participate in the transaction and are rolled back.
- */
+  *  DB lifecycle is handled by AutoRollbackDb / AutoRollbackMunitDb
+  *  (which call SharedTestDb.init() before tests run).
+  *
+  *  Helpers accept implicit DBSession (default: AutoSession) so that
+  *  when called inside a transaction context (AutoRollback test) all
+  *  inserts participate in the transaction and are rolled back.
+  */
 trait TestDb {
 
   val contestDao: ContestJuryJdbc.type = ContestJuryJdbc
-  val imageDao: ImageJdbc.type         = ImageJdbc
-  val monumentDao: MonumentJdbc.type   = MonumentJdbc
-  val roundDao: Round.type             = Round
+  val imageDao: ImageJdbc.type = ImageJdbc
+  val monumentDao: MonumentJdbc.type = MonumentJdbc
+  val roundDao: Round.type = Round
   val selectionDao: VoteJdbc.type = VoteJdbc
-  val userDao: User.type               = User
+  val userDao: User.type = User
   val userContestDao: UserContestJdbc.type = UserContestJdbc
 
   def now: ZonedDateTime = TestDb.now
@@ -52,27 +52,32 @@ trait TestDb {
   def contestUser(i: Long, role: String = "jury")(implicit contest: ContestJury): User =
     User(
       s"fullname$i", s"email$i", None, Set(role),
-      Some("password hash"), contest.id, Some("en"), Some(TestDb.now)
+      Some("password hash"), contest.id, Some("en"),
+      Some(TestDb.now)
     )
 
-  def createUsers(userIndexes: Seq[Int])(implicit
+  def createUsers(userIndexes: Seq[Int])(
+      implicit
       contest: ContestJury,
       session: DBSession,
       d: DummyImplicit
   ): Seq[User] = createUsers(userIndexes: _*)
 
-  def createUsers(userIndexes: Int*)(implicit
+  def createUsers(userIndexes: Int*)(
+      implicit
       contest: ContestJury,
       session: DBSession
   ): Seq[User] = createUsers("jury", userIndexes: _*)
 
-  def createUsers(role: String, userIndexes: Seq[Int])(implicit
+  def createUsers(role: String, userIndexes: Seq[Int])(
+      implicit
       contest: ContestJury,
       session: DBSession,
       d: DummyImplicit
   ): Seq[User] = createUsers(role, userIndexes: _*)
 
-  def createUsers(role: String, userIndexes: Int*)(implicit
+  def createUsers(role: String, userIndexes: Int*)(
+      implicit
       contest: ContestJury,
       session: DBSession = AutoSession
   ): Seq[User] =

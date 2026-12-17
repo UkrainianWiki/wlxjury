@@ -36,7 +36,8 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
   )))
 
   private def oauth(implicit app: Application) =
-    new OAuthController(settings, new OAuthProviders(Seq(FakeWikimedia)), app.injector.instanceOf[BlockingExecutionContext],
+    new OAuthController(settings, new OAuthProviders(Seq(FakeWikimedia)),
+      app.injector.instanceOf[BlockingExecutionContext],
       app.injector.instanceOf[ControllerComponents], ThemeCookies.default)
 
   private def chooser(mail: RecordingMail)(implicit app: Application) =
@@ -47,7 +48,8 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
     FakeRequest(GET, path).withHeaders(HOST -> Host).withSession(session.data.toSeq: _*)
 
   private def post(path: String, session: Session, form: (String, String)*) =
-    FakeRequest(POST, path).withHeaders(HOST -> Host).withSession(session.data.toSeq: _*).withFormUrlEncodedBody(form: _*)
+    FakeRequest(POST, path).withHeaders(HOST -> Host).withSession(session.data.toSeq: _*).withFormUrlEncodedBody(
+      form: _*)
 
   /** Signs in with Wikimedia as `username`: the callback's result. */
   private def signIn(username: String, subject: String = "wm-1")(implicit app: Application): Future[Result] = {
@@ -65,7 +67,8 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       case Array(o, id) if id == user.getId.toString => o
     }.get
 
-  private def actsAs(s: Session): Option[Long] = Secured.sessionUserOf(FakeRequest().withSession(s.data.toSeq: _*)).flatMap(_.id)
+  private def actsAs(
+      s: Session): Option[Long] = Secured.sessionUserOf(FakeRequest().withSession(s.data.toSeq: _*)).flatMap(_.id)
 
   /** Two accounts with the wiki account "Twin Name", as S2 stores both: a placeholder (no
     * password, no email) and a juror who signs in with a password and has a verified email.
@@ -79,25 +82,26 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
   }
 
   "a Wikimedia sign-in matching several accounts [J-05]" should {
-    "list them by option tokens, with masked emails, and contests only for one chosen directly" in testDbApp { implicit app =>
-      val (placeholder, juror) = twins()
+    "list them by option tokens, with masked emails, and contests only for one chosen directly" in testDbApp {
+      implicit app =>
+        val (placeholder, juror) = twins()
 
-      val result = signIn("Twin Name")
+        val result = signIn("Twin Name")
 
-      redirectLocation(result).get must startWith("/oauth/choose?flow=")
-      val s = session(result)
-      s.get(Secured.AccountId) must beNone
-      val page = contentAsString(chooser(new RecordingMail).page(flowOf(result))(get("/oauth/choose", s).withCSRFToken))
-      page must contain("j***@e***.com")
-      page must not(contain("juror@example.com"))
-      page must not(contain("example.com"))
-      // F3: the account that needs a proof shows no contests or roles
-      page must not(contain("contest10"))
-      // the placeholder can't be chosen (F1): no form names its option
-      page must not(contain(optionOf(s, placeholder)))
-      page must contain(optionOf(s, juror))
-      page must not(contain(s"""value="${juror.getId}""""))
-      UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+        redirectLocation(result).get must startWith("/oauth/choose?flow=")
+        val s = session(result)
+        s.get(Secured.AccountId) must beNone
+        val page = contentAsString(chooser(new RecordingMail).page(flowOf(result))(get("/oauth/choose", s).withCSRFToken))
+        page must contain("j***@e***.com")
+        page must not(contain("juror@example.com"))
+        page must not(contain("example.com"))
+        // F3: the account that needs a proof shows no contests or roles
+        page must not(contain("contest10"))
+        // the placeholder can't be chosen (F1): no form names its option
+        page must not(contain(optionOf(s, placeholder)))
+        page must contain(optionOf(s, juror))
+        page must not(contain(s"""value="${juror.getId}""""))
+        UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
     }
 
     "not link an account without a login name of its own, nor list it as choosable (F1)" in testDbApp { implicit app =>
@@ -123,8 +127,9 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       val claimed = account("claimed@example.com", Some(10L), "jury", verified = false, wikiAccount = Some("Twin Name"))
       val s = session(signIn("Twin Name"))
 
-      val tried = chooser(new RecordingMail).choose()(post("/oauth/choose", s, "flow" -> s.get(OAuthChooserController.Flow).get,
-        "option" -> optionOf(s, claimed), "proof" -> "password", "password" -> "secret"))
+      val tried =
+        chooser(new RecordingMail).choose()(post("/oauth/choose", s, "flow" -> s.get(OAuthChooserController.Flow).get,
+          "option" -> optionOf(s, claimed), "proof" -> "password", "password" -> "secret"))
 
       flash(tried).get(OAuthController.FlashError) === Some("oauth.choose.proof.needed")
       UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
@@ -135,7 +140,8 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       val s = session(signIn("Twin Name", subject = "wm-cap"))
       val flow = s.get(OAuthChooserController.Flow).get
       def wrong() = flash(chooser(new RecordingMail).choose()(post("/oauth/choose", s, "flow" -> flow,
-        "option" -> optionOf(s, juror), "proof" -> "password", "password" -> "not-it"))).get(OAuthController.FlashError)
+        "option" -> optionOf(s, juror), "proof" -> "password", "password" -> "not-it")))
+        .get(OAuthController.FlashError)
 
       forall(1 to OAuthChooserController.MaxPasswordFailures)(_ => wrong() === Some("oauth.choose.password.wrong"))
       wrong() === Some("oauth.choose.too.many")
@@ -169,29 +175,31 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       actsAs(session(signIn("Twin Name"))) === Some(juror.getId)
     }
 
-    "prove an account by a link mailed to its verified address, opened in the same browser" in testDbApp { implicit app =>
-      val (_, juror) = twins()
-      val mail = new RecordingMail
-      val s = session(signIn("Twin Name"))
-      val flow = s.get(OAuthChooserController.Flow).get
+    "prove an account by a link mailed to its verified address, opened in the same browser" in testDbApp {
+      implicit app =>
+        val (_, juror) = twins()
+        val mail = new RecordingMail
+        val s = session(signIn("Twin Name"))
+        val flow = s.get(OAuthChooserController.Flow).get
 
-      val sent = chooser(mail).choose()(post("/oauth/choose", s, "flow" -> flow, "option" -> optionOf(s, juror), "proof" -> "mail"))
-      flash(sent).get(OAuthController.FlashSuccess) === Some("oauth.choose.mail.sent")
-      mail.recipients === Seq("juror@example.com")
-      mail.sent.last._4 must contain("Twin Name")
-      UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
-      val token = """/oauth/choose/confirm/([A-Za-z0-9_-]{43})""".r.findFirstMatchIn(mail.sent.last._4).get.group(1)
+        val sent = chooser(mail).choose()(
+          post("/oauth/choose", s, "flow" -> flow, "option" -> optionOf(s, juror), "proof" -> "mail"))
+        flash(sent).get(OAuthController.FlashSuccess) === Some("oauth.choose.mail.sent")
+        mail.recipients === Seq("juror@example.com")
+        mail.sent.last._4 must contain("Twin Name")
+        UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+        val token = """/oauth/choose/confirm/([A-Za-z0-9_-]{43})""".r.findFirstMatchIn(mail.sent.last._4).get.group(1)
 
-      // another browser (no choice in its session) gets nothing
-      val elsewhere = chooser(mail).confirm()(post("/oauth/choose/confirm", Session(), "token" -> token))
-      flash(elsewhere).get(OAuthController.FlashError) === Some("oauth.choose.expired")
+        // another browser (no choice in its session) gets nothing
+        val elsewhere = chooser(mail).confirm()(post("/oauth/choose/confirm", Session(), "token" -> token))
+        flash(elsewhere).get(OAuthController.FlashError) === Some("oauth.choose.expired")
 
-      val confirmed = chooser(mail).confirm()(post("/oauth/choose/confirm", s, "token" -> token))
-      actsAs(session(confirmed)) === Some(juror.getId)
-      UserIdentityJdbc.find("wikimedia", "wm-1").map(_.userId) === Some(juror.getId)
-      // single use
-      val again = chooser(mail).confirm()(post("/oauth/choose/confirm", s, "token" -> token))
-      session(again).get(Secured.AccountId) must beNone
+        val confirmed = chooser(mail).confirm()(post("/oauth/choose/confirm", s, "token" -> token))
+        actsAs(session(confirmed)) === Some(juror.getId)
+        UserIdentityJdbc.find("wikimedia", "wm-1").map(_.userId) === Some(juror.getId)
+        // single use
+        val again = chooser(mail).confirm()(post("/oauth/choose/confirm", s, "token" -> token))
+        session(again).get(Secured.AccountId) must beNone
     }
 
     "refuse a tampered or expired flow, and an option not of the session's choice" in testDbApp { implicit app =>
@@ -201,13 +209,17 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       val c = chooser(new RecordingMail)
 
       flash(c.page("forged")(get("/oauth/choose", s))).get(OAuthController.FlashError) === Some("oauth.choose.expired")
-      val forgedFlow = c.choose()(post("/oauth/choose", s, "flow" -> "forged", "option" -> optionOf(s, placeholder), "proof" -> "direct"))
+      val forgedFlow = c.choose()(
+        post("/oauth/choose", s, "flow" -> "forged", "option" -> optionOf(s, placeholder), "proof" -> "direct"))
       flash(forgedFlow).get(OAuthController.FlashError) === Some("oauth.choose.expired")
-      val forgedOption = c.choose()(post("/oauth/choose", s, "flow" -> flow, "option" -> placeholder.getId.toString, "proof" -> "direct"))
+      val forgedOption =
+        c.choose()(post("/oauth/choose", s, "flow" -> flow, "option" -> placeholder.getId.toString, "proof" -> "direct"))
       flash(forgedOption).get(OAuthController.FlashError) === Some("oauth.choose.expired")
-      val old = s + (OAuthChooserController.At -> (System.currentTimeMillis - OAuthChooserController.ValidMillis - 1000).toString)
-      val expired = c.choose()(post("/oauth/choose", old, "flow" -> flow, "option" -> optionOf(s, placeholder), "proof" -> "password",
-        "password" -> "secret"))
+      val old =
+        s + (OAuthChooserController.At -> (System.currentTimeMillis - OAuthChooserController.ValidMillis - 1000).toString)
+      val expired = c.choose()(
+        post("/oauth/choose", old, "flow" -> flow, "option" -> optionOf(s, placeholder), "proof" -> "password",
+          "password" -> "secret"))
       flash(expired).get(OAuthController.FlashError) === Some("oauth.choose.expired")
       UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
     }
@@ -219,7 +231,8 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
 
       s.get(OAuthChooserController.Options).get.split(",").map(_.split(":")(1)).toSet ===
         Set(placeholder.getId.toString, juror.getId.toString)
-      val page = contentAsString(chooser(new RecordingMail).page(s.get(OAuthChooserController.Flow).get)(get("/oauth/choose", s).withCSRFToken))
+      val page = contentAsString(
+        chooser(new RecordingMail).page(s.get(OAuthChooserController.Flow).get)(get("/oauth/choose", s).withCSRFToken))
       page must not(contain("r***@e***.com"))
       root.id must beSome
     }

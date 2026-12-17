@@ -4,8 +4,8 @@ package account.members
 import db.scalikejdbc.AccountChangeJdbc
 import scalikejdbc._
 import services.AccountNotices
-import testkit.{AccountTestSupport, DbSpec}
 import testkit.Fixtures.adminContest
+import testkit.{AccountTestSupport, DbSpec}
 
 /** "Add people from another of your contests" on the database alone, without the Play app: a comment typed in the
   * edit form never reads as the source's, nor makes a notice for the owner ([[AccountNotices]]). The page, the add

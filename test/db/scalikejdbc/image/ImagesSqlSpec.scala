@@ -207,7 +207,8 @@ class ImagesSqlSpec extends FunSuite with AutoRollbackMunitDb {
     check(
       SelectionQuery(
         roundId = Some(3L),
-        limit = Some(Limit(pageSize = Some(5), offset = Some(10)))
+        limit = Some(Limit(pageSize = Some(5),
+          offset = Some(10)))
       ),
       s"""select  $allFields from (select s.id from vote s
           where s.round_id = ? and s.page_id is not null LIMIT 5 OFFSET 10) k
@@ -222,7 +223,8 @@ class ImagesSqlSpec extends FunSuite with AutoRollbackMunitDb {
       SelectionQuery(
         roundId = Some(3L),
         grouped = true,
-        limit = Some(Limit(pageSize = Some(5), offset = Some(10)))
+        limit = Some(Limit(pageSize = Some(5),
+          offset = Some(10)))
       ),
       s"""select k.rate, k.rate_count, $imageFields from (select s.page_id as pid, sum(s.rate) as rate,
           count(*) as rate_count from vote s where s.round_id = ? and s.page_id is not null
@@ -237,10 +239,10 @@ class ImagesSqlSpec extends FunSuite with AutoRollbackMunitDb {
       roundId = Some(3L),
       limit = Some(Limit(pageSize = Some(5), offset = Some(10)))
     )
-    val withLimit    = foldSpace(q.query().value)
+    val withLimit = foldSpace(q.query().value)
     val withoutLimit = foldSpace(q.query(noLimit = true).value)
     assert(withLimit.contains("LIMIT 5 OFFSET 10"), s"expected LIMIT, got: $withLimit")
-    assert(!withoutLimit.contains("LIMIT"),          s"expected no LIMIT, got: $withoutLimit")
+    assert(!withoutLimit.contains("LIMIT"), s"expected no LIMIT, got: $withoutLimit")
   }
 
   dbTest("multi-region list includes monument JOIN and adm0 IN clause") { implicit session =>

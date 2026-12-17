@@ -9,7 +9,7 @@ import scala.concurrent.duration._
 class VotingSimulation extends Simulation {
 
   private val baseUrl = GatlingTestFixture.baseUrl
-  private val cfg     = gatling.setup.GatlingConfig
+  private val cfg = gatling.setup.GatlingConfig
 
   private val jurorFeeder = Iterator.continually(GatlingTestFixture.jurorsIn(None)).flatten.map {
     case (id, email, pass) =>
@@ -19,7 +19,8 @@ class VotingSimulation extends Simulation {
   // A vote on one of the juror's own images, in one of the juror's rounds, naming the rating its page shows
   private val nextVote = exec { session =>
     val (pageId, roundId, rate) = GatlingTestFixture.nextVote(session("userId").as[String].toLong)
-    session.set("pageId", pageId).set("roundId", roundId).set("rate", rate).set("rates", GatlingTestFixture.ratesOf(roundId))
+    session.set("pageId", pageId).set("roundId", roundId).set("rate", rate).set("rates",
+      GatlingTestFixture.ratesOf(roundId))
   }
 
   private val scn = scenario("Voting")

@@ -58,10 +58,12 @@ object PoolWatcher {
           poolName = s"${other.getClass.getSimpleName} max ${cp.maxActive}"
           () => (cp.numActive, cp.numIdle, -1)
       }
-      scheduler.scheduleAtFixedRate(() => {
-        val (a, i, w) = sample()
-        PoolWatcher.synchronized(samples += ((System.currentTimeMillis(), a, i, w)))
-      }, 0, 100, TimeUnit.MILLISECONDS)
+      scheduler.scheduleAtFixedRate(
+        () => {
+          val (a, i, w) = sample()
+          PoolWatcher.synchronized(samples += ((System.currentTimeMillis(), a, i, w)))
+        },
+        0, 100, TimeUnit.MILLISECONDS)
     }
   }
 

@@ -1,20 +1,20 @@
 package controllers
 package account.members
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
-import play.api.{Application, Configuration}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.{AccountTokenService, LinkHost, UserService}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
-import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** The fixes of S2's independent review (H1, H2, M1, M2, L1-L5, nits) and the user's later
   * decisions (old address notified; links on the request's host when it is a configured one).
@@ -33,7 +33,8 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
   private def add(mail: RecordingMail, admin: User, contestId: Long, email: String, role: String = "jury")(implicit
       app: Application
   ): Future[Result] =
-    save(mail, admin, contestId, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person", "email" -> email, "roles" -> role)
+    save(mail, admin, contestId, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person", "email" -> email,
+      "roles" -> role)
 
   private def importUsers(mail: RecordingMail, admin: User, contestId: Long, lines: String, role: String = "jury")(
       implicit app: Application
@@ -64,7 +65,8 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         val result = importUsers(mail, admin, 10, "User:Wiki one\nUser:Wiki_two")
         status(result) === SEE_OTHER
         // by an import: not added, to be confirmed in the add row one by one (A-3)
-        flash(result).get("users-added") must beSome(contain("Not added yet, as the wiki account is on an account that has not verified it: 2."))
+        flash(result).get("users-added") must beSome(
+          contain("Not added yet, as the wiki account is on an account that has not verified it: 2."))
         roles(verified.getId) must beEmpty
         roles(passwordless.getId) must beEmpty
         mail.sent must beEmpty
@@ -84,7 +86,8 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         created.authVersion !== 0
         // the claimer's cookie: a name only, no version, no account id
         Secured.sessionUser("victim@example.com", None, None, None) must beNone
-        status(route(app, FakeRequest(GET, "/").withSession(Secured.UserName -> "victim@example.com")).get) === SEE_OTHER
+        status(
+          route(app, FakeRequest(GET, "/").withSession(Secured.UserName -> "victim@example.com")).get) === SEE_OTHER
       }
     }
 
@@ -93,7 +96,8 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val a = account("a@example.com", None, "no", password = Some("pw-a"), verified = true, root = true)
         val signedIn = call(loginController(new RecordingMail).auth(),
-          FakeRequest(POST, "/auth").withFormUrlEncodedBody("login" -> "a@example.com", "password" -> "pw-a").withCSRFToken)
+          FakeRequest(POST, "/auth").withFormUrlEncodedBody("login" -> "a@example.com",
+            "password" -> "pw-a").withCSRFToken)
         val s = session(signedIn)
         s.get(Secured.AccountId) === a.id.map(_.toString)
         User.setEmail(a.getId, "a2@example.com", verified = true)
@@ -111,7 +115,8 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val admin = adminContest().admin
         val claimed = account("victim@example.com", None, "no", password = Some("claimer"))
-        val (_, emailLink) = AccountTokenService.create(claimed.getId, AccountTokenJdbc.EmailChange, "claimer@example.com")
+        val (_, emailLink) =
+          AccountTokenService.create(claimed.getId, AccountTokenJdbc.EmailChange, "claimer@example.com")
         val mail = new RecordingMail
 
         status(add(mail, admin, 10, "victim@example.com")) === SEE_OTHER
@@ -127,7 +132,8 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
     "keep the link out of the admin's text, in the app's own paragraph after it" in {
       testDbApp { implicit app =>
         val Seq(contest) = createContests(10)
-        ContestJuryJdbc.updateGreeting(10, Greeting(Some("Hi {{RecipientName}}! Password: {{Password}} <a href=\"{{Password}}\">x</a>"), use = true))
+        ContestJuryJdbc.updateGreeting(10,
+          Greeting(Some("Hi {{RecipientName}}! Password: {{Password}} <a href=\"{{Password}}\">x</a>"), use = true))
         val admin = account("admin@example.com", Some(10), "admin", verified = true)
         val mail = new RecordingMail
 
@@ -191,10 +197,13 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
           Some(10L), Some("jury"), admin10.id)
         val sessionToken = csrfToken(app)
         def cancel(as: User, contestId: Long, withToken: Boolean) =
-          route(app, FakeRequest(POST, s"/users/${invitee.getId}/invitation/cancel?contestId=10")
-            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> contestId.toString, "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody((if (withToken) Seq("csrfToken" -> sessionToken) else Nil): _*)).get
+          route(app,
+            FakeRequest(POST, s"/users/${invitee.getId}/invitation/cancel?contestId=10")
+              .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> contestId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody((if (withToken) Seq("csrfToken" -> sessionToken) else Nil): _*))
+            .get
 
         status(cancel(admin10, 10, withToken = false)) === FORBIDDEN
         status(cancel(admin20, 20, withToken = true)) === FORBIDDEN
@@ -290,7 +299,8 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         def addVia(host: String, email: String) =
           status(call(userController(mail).saveUser(),
             FakeRequest(POST, "/users/save").withHeaders(HOST -> host).signedInAs(admin, Some(10))
-              .withFormUrlEncodedBody("contest" -> "10", "id" -> "0", "sendInvitation" -> "true", "fullname" -> "P", "email" -> email, "roles" -> "jury")
+              .withFormUrlEncodedBody("contest" -> "10", "id" -> "0", "sendInvitation" -> "true", "fullname" -> "P",
+                "email" -> email, "roles" -> "jury")
               .withCSRFToken))
         addVia("jury.wlm.org.ua", "wlm@example.com") === SEE_OTHER
         RecordingMail.Link.findFirstMatchIn(mail.sent.last._4).get.matched must startWith("https://jury.wlm.org.ua/")
@@ -308,7 +318,8 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         val member = account("member@example.com", Some(10), "jury", password = None, verified = true)
         val mail = new RecordingMail
         status(call(userController(mail).reinvite(member.getId, 10),
-          FakeRequest(POST, s"/users/${member.getId}/invite?contestId=10").signedInAs(admin, Some(10)).withCSRFToken)) === SEE_OTHER
+          FakeRequest(POST, s"/users/${member.getId}/invite?contestId=10").signedInAs(admin,
+            Some(10)).withCSRFToken)) === SEE_OTHER
         mail.recipients === Seq("member@example.com")
       }
     }

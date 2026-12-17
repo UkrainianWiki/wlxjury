@@ -91,7 +91,7 @@ class OAuthProviders(val all: Seq[OAuthProvider], maxConcurrent: Int) {
 }
 
 object OAuthProviders {
-  val Google    = "google"
+  val Google = "google"
   val Wikimedia = "wikimedia"
 
   /** In the order the login page shows them. */

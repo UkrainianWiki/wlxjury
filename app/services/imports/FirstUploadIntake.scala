@@ -27,7 +27,8 @@ object FirstUploadIntake extends Logging {
       catch {
         case NonFatal(e) =>
           val reference = controllers.Secured.newReference()
-          logger.warn(s"first_upload_lookup_failed files=${pending.size} error=${e.getClass.getSimpleName} ref=$reference")
+          logger.warn(
+            s"first_upload_lookup_failed files=${pending.size} error=${e.getClass.getSimpleName} ref=$reference")
           val batches = pending.grouped(CommonsSource.AuthorBatch).size
           CommonsSource.FirstUploads(asked = pending.size, batches = batches, failedBatches = batches,
             reference = Some(reference))

@@ -48,7 +48,8 @@ class PerImageFiltersSpec extends Specification {
         // each file alone too
         (rows(files).forall(r => f(Seq(r)).nonEmpty == f.failed(r).isEmpty) must beTrue) and
         // each reason occurs in the set
-        (rows(files).flatMap(f.failed).distinct.sorted === Seq("category", "coi", "media_type", "monument", "mpx", "region",
+        (rows(files).flatMap(f.failed).distinct.sorted === Seq("category", "coi", "media_type", "monument", "mpx",
+          "region",
           "size").sorted)
     }
 
@@ -67,28 +68,30 @@ class PerImageFiltersSpec extends Specification {
 
     "give the first reason in the documented order: conflict of interest, a round left out, the category rule, " +
       "region, monument, special nomination, media type, size, megapixels, previous rounds" in {
-      val f = filters()
-      // 1: small, light, region 14, not by a member, in the category: size before megapixels
-      // 4: by a member, light (4 % 3 == 1), large: conflict of interest first
-      // 5: a video, small, out of the category (5 % 3 == 2): the category rule first
-      // 7: region 80, small, light (7 % 3 == 1): region first
-      // 22: its monument not listed, light: monument first
-      // 6: passes every filter
-      def first(i: Long) = FilterReason.first(f.failed(ImageWithRating(file(i), Nil)))
-      val nomination = filters(round.copy(specialNomination = Some("No such nomination")))
-      (FilterReason.Order === Seq("coi", "excluded_round", "category", "region", "monument", "nomination", "media_type",
-        "size", "mpx", "previous", "other")) and
-        (first(1) === Some("size")) and (first(4) === Some("coi")) and (first(5) === Some("category")) and
-        (first(7) === Some("region")) and (first(22) === Some("monument")) and
-        (first(6) must beNone) and
-        (nomination.failed(ImageWithRating(file(6), Nil)) === Seq("nomination")) and
-        (FilterReason.first(Seq("mpx", "excluded_round", "coi")) === Some("coi")) and
-        (FilterReason.first(Seq("previous", "excluded_round")) === Some("excluded_round")) and
-        (FilterReason.first(Nil) must beNone)
-    }
+        val f = filters()
+        // 1: small, light, region 14, not by a member, in the category: size before megapixels
+        // 4: by a member, light (4 % 3 == 1), large: conflict of interest first
+        // 5: a video, small, out of the category (5 % 3 == 2): the category rule first
+        // 7: region 80, small, light (7 % 3 == 1): region first
+        // 22: its monument not listed, light: monument first
+        // 6: passes every filter
+        def first(i: Long) = FilterReason.first(f.failed(ImageWithRating(file(i), Nil)))
+        val nomination = filters(round.copy(specialNomination = Some("No such nomination")))
+        (FilterReason.Order === Seq("coi", "excluded_round", "category", "region", "monument", "nomination",
+          "media_type",
+          "size", "mpx", "previous", "other")) and
+          (first(1) === Some("size")) and (first(4) === Some("coi")) and (first(5) === Some("category")) and
+          (first(7) === Some("region")) and (first(22) === Some("monument")) and
+          (first(6) must beNone) and
+          (nomination.failed(ImageWithRating(file(6), Nil)) === Seq("nomination")) and
+          (FilterReason.first(Seq("mpx", "excluded_round", "coi")) === Some("coi")) and
+          (FilterReason.first(Seq("previous", "excluded_round")) === Some("excluded_round")) and
+          (FilterReason.first(Nil) must beNone)
+      }
 
     "be the values V124's check allows, no more and no fewer" in {
-      val sql = new String(Files.readAllBytes(Paths.get("conf/db/migration/default/V124__Round_source_file_reason.sql")), UTF_8)
+      val sql =
+        new String(Files.readAllBytes(Paths.get("conf/db/migration/default/V124__Round_source_file_reason.sql")), UTF_8)
       val allowed = """(?s)CHECK \(BINARY reason IN \(([^)]*)\)\)""".r.findFirstMatchIn(sql).map(_.group(1)).toSeq
         .flatMap(_.split(",").map(_.trim.stripPrefix("'").stripSuffix("'")))
       allowed === FilterReason.Order

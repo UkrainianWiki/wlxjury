@@ -24,7 +24,8 @@ class BsFormHelpersSpec extends Specification {
   private implicit val messages: Messages = MessagesImpl(
     Lang("en"),
     Helpers.stubMessagesApi(
-      Map("en" -> Map("error.required" -> "This field is required", "name.label" -> "Your name", "field.locked.none" -> "None"))
+      Map("en" -> Map("error.required" -> "This field is required", "name.label" -> "Your name",
+        "field.locked.none" -> "None"))
     )
   )
 
@@ -273,16 +274,19 @@ class BsFormHelpersSpec extends Specification {
       classes(text) === Set("form-control", "wlx-locked")
       text.hasAttr("readonly") must beTrue
       text.hasAttr("_locked") must beFalse
-      val select = one(doc(bs.select(filled("choice"), options, Symbol("readonly") -> true, Symbol("_locked") -> true)), "select")
+      val select =
+        one(doc(bs.select(filled("choice"), options, Symbol("readonly") -> true, Symbol("_locked") -> true)), "select")
       (classes(select) === Set("form-select", "wlx-locked")) and (select.hasAttr("disabled") must beTrue)
-      val box = one(doc(bs.checkbox(filled("flag"), Symbol("readonly") -> true, Symbol("_locked") -> true)), "input[type=checkbox]")
+      val box = one(doc(bs.checkbox(filled("flag"), Symbol("readonly") -> true, Symbol("_locked") -> true)),
+        "input[type=checkbox]")
       classes(box) === Set("form-check-input", "wlx-locked")
       classes(one(doc(bs.text(filled("name"), Symbol("_locked") -> false)), "input")) === Set("form-control")
     }
 
     "show a multiple select as its selected options' texts, in the options' order, the select hidden and disabled" in {
       val d = doc(bs.select(filled("many"), options, Symbol("_label") -> "Many", Symbol("multiple") -> true,
-        Symbol("disabled") -> true, Symbol("_locked") -> true, Symbol("_help") -> "Why", Symbol("aria-describedby") -> "reason"))
+        Symbol("disabled") -> true, Symbol("_locked") -> true, Symbol("_help") -> "Why",
+        Symbol("aria-describedby") -> "reason"))
       val select = one(d, "select")
       (select.hasAttr("hidden") must beTrue) and (select.hasAttr("disabled") must beTrue) and
         (select.hasAttr("data-wlx-locked") must beTrue) and (select.hasAttr("aria-describedby") must beFalse)

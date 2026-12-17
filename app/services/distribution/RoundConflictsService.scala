@@ -39,12 +39,13 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
     *
     * @return the job, or why not: a refusal, no file to do ([[staleKey]]), a requalify's reason missing
     */
-  def queueIn(user: User, round: Round, action: String, selection: Selection, reason: Option[String], source: String)(implicit
+  def queueIn(user: User, round: Round, action: String, selection: Selection, reason: Option[String], source: String)(
+      implicit
       session: DBSession): Either[JobError, Job] = {
     val roundId = round.getId
     val n = round.number.toString
     RoundRebalanceHandler.lockRun(roundId) match {
-      case None => Left(JobError("error.round.not.found"))
+      case None      => Left(JobError("error.round.not.found"))
       case Some(run) =>
         val now = Round.findById(roundId).getOrElse(round)
         val requalify = action == RoundConflictsHandler.Action.Requalify
@@ -53,13 +54,14 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
           Left(JobError("coi.requalify.reason.missing"))
         else RoundConflictsHandler.refusal(now, run, frozenByUs = false).map(pressed) match {
           case Some(refused) => Left(refused)
-          case None =>
+          case None          =>
             filesOf(now, action, selection) match {
-              case None                         => Left(JobError("error.invalid"))
-              case Some(ids) if ids.isEmpty     => Left(JobError(staleKey(action, selection), Seq(n)))
-              case Some(ids) =>
+              case None                     => Left(JobError("error.invalid"))
+              case Some(ids) if ids.isEmpty => Left(JobError(staleKey(action, selection), Seq(n)))
+              case Some(ids)                =>
                 jobs.enqueue(RoundConflictsHandler.newJob(now, action, ids, reason.filter(_ => requalify), source,
-                  user.getId)).left.map(_ => JobError("coi.action.busy", Seq(n)))
+                  user.getId))
+                  .left.map(_ => JobError("coi.action.busy", Seq(n)))
             }
         }
     }
@@ -124,8 +126,8 @@ object RoundConflictsService {
     * parity spec holds it to `flow.RoundActions`. A change half applied keeps its own key.
     */
   val TabKeys: Map[String, String] = Map(
-    RoundConflictsHandler.SetupKey  -> "coi.action.setup",
-    RoundConflictsHandler.BusyKey   -> "coi.action.busy",
+    RoundConflictsHandler.SetupKey -> "coi.action.setup",
+    RoundConflictsHandler.BusyKey -> "coi.action.busy",
     RoundConflictsHandler.FrozenKey -> "coi.disqualify.frozen")
 
   /** The refusals after which the round form's tick sets no flag ([[RoundConflictsService.leaveOutIn]]): a job of the
@@ -137,7 +139,9 @@ object RoundConflictsService {
     * paused for them while the job runs. Empty for any other round.
     */
   def pausedNote(round: Round)(implicit messages: play.api.i18n.Messages): String =
-    if (round.active && !round.distributing && round.freezeCount == 0) " " + messages(PausedKey, views.RoundLabel.of(round)) else ""
+    if (round.active && !round.distributing && round.freezeCount == 0)
+      " " + messages(PausedKey, views.RoundLabel.of(round))
+    else ""
 
   /** [[pausedNote]]'s words. */
   val PausedKey: String = "coi.paused.meanwhile"
@@ -162,24 +166,26 @@ object RoundConflictsService {
     * (stored with the job): the people are matched among the contest's own in memory, and only their accounts, as
     * stored, are read by.
     */
-  private[distribution] def filesOf(round: Round, action: String, selection: Selection)(implicit session: DBSession): Option[Seq[Long]] = {
+  private[distribution] def filesOf(round: Round, action: String, selection: Selection)(
+      implicit session: DBSession): Option[Seq[Long]] = {
     val roundId = round.getId
     lazy val members = CoiMembers.forContest(round.contestId)
-    def conflicts(of: Map[String, CoiMembers.Member], only: Option[Seq[Long]]) = CoiMembers.roundFiles(roundId, of, only = only)
+    def conflicts(of: Map[String, CoiMembers.Member], only: Option[Seq[Long]]) =
+      CoiMembers.roundFiles(roundId, of, only = only)
     if (action == RoundConflictsHandler.Action.Requalify) selection match {
-      case Selection.All         => Some(RoundImageJdbc.disqualified(roundId).map(_.pageId))
-      case Selection.Pages(ids)  =>
+      case Selection.All        => Some(RoundImageJdbc.disqualified(roundId).map(_.pageId))
+      case Selection.Pages(ids) =>
         Some(RoundImageJdbc.statuses(roundId, ids).collect { case (p, RoundImageJdbc.Status.Dq) => p }.toSeq.sorted)
-      case Selection.Ended       => Some(RoundConflicts.endedFiles(roundId, members))
-      case Selection.People(_)   => None
+      case Selection.Ended     => Some(RoundConflicts.endedFiles(roundId, members))
+      case Selection.People(_) => None
     }
     else selection match {
-      case Selection.All          => Some(conflicts(members, None).map(_._1))
-      case Selection.People(ids)  =>
+      case Selection.All         => Some(conflicts(members, None).map(_._1))
+      case Selection.People(ids) =>
         val wanted = ids.toSet
         Some(conflicts(members.filter { case (_, m) => wanted(m.userId) }, None).map(_._1))
-      case Selection.Pages(ids)   => Some(if (ids.isEmpty) Nil else conflicts(members, Some(ids)).map(_._1))
-      case Selection.Ended        => None
+      case Selection.Pages(ids) => Some(if (ids.isEmpty) Nil else conflicts(members, Some(ids)).map(_._1))
+      case Selection.Ended      => None
     }
   }
 }

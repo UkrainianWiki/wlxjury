@@ -123,8 +123,10 @@ object DiagnosticsJson {
   final case class ReuseScan(jobId: Long, status: String, phase: String, done: Long, total: Long, createdAt: String,
       finishedAt: Option[String])
 
-  final case class ReuseTotals(scanned: Int, clean: Int, verdicts: Map[String, Int], r4Hosts: Int, kinds: Map[String, Int],
-      actions: Map[String, Int], mixed: Int, empty: Int, moves: Int, activeToMove: Int, filesToLink: Long, jurorsToAdd: Int,
+  final case class ReuseTotals(scanned: Int, clean: Int, verdicts: Map[String, Int], r4Hosts: Int,
+      kinds: Map[String, Int],
+      actions: Map[String, Int], mixed: Int, empty: Int, moves: Int, activeToMove: Int, filesToLink: Long,
+      jurorsToAdd: Int,
       onlyMovedJurors: Int, unusedInSource: Long, rowsToMove: Long)
 
   /** The latest scan (its progress; none yet: all empty), and the latest finished scan's id
@@ -133,7 +135,8 @@ object DiagnosticsJson {
   final case class Reuse(scan: Option[ReuseScan], resultsOf: Option[Long], totals: Option[ReuseTotals],
       contests: List[ReuseReport.Summary])
 
-  final case class ReuseRound(id: Long, number: Long, status: String, active: Boolean, category: Option[String], files: Long,
+  final case class ReuseRound(id: Long, number: Long, status: String, active: Boolean, category: Option[String],
+      files: Long,
       jurors: Int, votes: Long, comments: Long, jobs: Long)
   final case class ReuseNamed(identity: String, files: Long)
   final case class ReuseRoundSource(round: Long, source: String, identity: String)
@@ -154,12 +157,14 @@ object DiagnosticsJson {
   /** Who ran the cluster's rounds (CA23): how many, and how many are Admins of the host. */
   final case class ReuseRunners(total: Int, hostAdmins: Int)
 
-  final case class ReuseCluster(index: Int, identity: String, kind: String, action: String, mixed: Boolean, empty: Boolean,
+  final case class ReuseCluster(index: Int, identity: String, kind: String, action: String, mixed: Boolean,
+      empty: Boolean,
       disagreements: List[String], activeRounds: List[Long], target: Option[ReuseTarget], buckets: ReuseBuckets,
       signals: ReuseSignals, jurors: ReuseJurors, runners: ReuseRunners, votes: Long, comments: Long, jobs: Long,
       rounds: List[ReuseRound])
 
-  final case class ReuseContest(contest: ContestRef, verdict: String, identity: String, national: Boolean, r4Host: Boolean,
+  final case class ReuseContest(contest: ContestRef, verdict: String, identity: String, national: Boolean,
+      r4Host: Boolean,
       signs: List[String], eras: Boolean, moves: Int, jurorsToAdd: Int, onlyMovedJurors: Int, unusedInSource: Long,
       clusters: List[ReuseCluster])
 
@@ -170,16 +175,17 @@ object DiagnosticsJson {
       ReuseScan(job.id, job.status, st.phase, read, total, time(job.createdAt), job.finishedAt.map(time))
     }
     done match {
-    case None => Reuse(progress, None, None, Nil)
-    case Some(job) =>
-      val st = ReuseScanHandler.stateOf(job)
-      val cs = st.contests
-      def sum(f: ReuseReport.Summary => Map[String, Int]) = cs.flatMap(f(_).toSeq).groupMapReduce(_._1)(_._2)(_ + _)
-      val totals = ReuseTotals(st.scanned, st.clean, cs.groupMapReduce(_.verdict)(_ => 1)(_ + _), cs.count(_.r4Host),
-        sum(_.kinds), sum(_.actions), cs.map(_.mixed).sum, cs.map(_.empty).sum, cs.map(_.moves).sum,
-        cs.map(_.activeToMove.size).sum, cs.map(_.filesToLink).sum, cs.map(_.jurorsToAdd).sum, cs.map(_.onlyMovedJurors).sum,
-        cs.map(_.unusedInSource).sum, cs.map(_.rowsToMove).sum)
-      Reuse(progress, Some(job.id), Some(totals), cs.toList)
+      case None      => Reuse(progress, None, None, Nil)
+      case Some(job) =>
+        val st = ReuseScanHandler.stateOf(job)
+        val cs = st.contests
+        def sum(f: ReuseReport.Summary => Map[String, Int]) = cs.flatMap(f(_).toSeq).groupMapReduce(_._1)(_._2)(_ + _)
+        val totals = ReuseTotals(st.scanned, st.clean, cs.groupMapReduce(_.verdict)(_ => 1)(_ + _), cs.count(_.r4Host),
+          sum(_.kinds), sum(_.actions), cs.map(_.mixed).sum, cs.map(_.empty).sum, cs.map(_.moves).sum,
+          cs.map(_.activeToMove.size).sum, cs.map(_.filesToLink).sum, cs.map(_.jurorsToAdd).sum,
+          cs.map(_.onlyMovedJurors).sum,
+          cs.map(_.unusedInSource).sum, cs.map(_.rowsToMove).sum)
+        Reuse(progress, Some(job.id), Some(totals), cs.toList)
     }
   }
 
@@ -199,22 +205,27 @@ object DiagnosticsJson {
       clusters = r.clusters.toList.map { c =>
         val sig = c.signals
         ReuseCluster(
-          index = c.index, identity = c.identity.describe, kind = c.kind, action = c.action, mixed = c.mixed, empty = c.empty,
+          index = c.index, identity = c.identity.describe, kind = c.kind, action = c.action, mixed = c.mixed,
+          empty = c.empty,
           disagreements = c.disagreements.toList.map(d => s"${d.signal}:${d.part}"),
           activeRounds = c.activeRounds.toList,
-          target = c.target.map(t => ReuseTarget(t.seriesId, t.seriesName, t.seriesType.code, t.place.key, t.year, t.contests.toList)),
+          target = c.target.map(t =>
+            ReuseTarget(t.seriesId, t.seriesName, t.seriesType.code, t.place.key, t.year, t.contests.toList)),
           buckets = ReuseBuckets(c.buckets.matching, c.buckets.foreign, c.buckets.unclassified),
-          signals = ReuseSignals(sig.s1Year, sig.s2.toList.map { case (id, n) => ReuseNamed(id.describe, n) }, sig.s2ManyCountries,
+          signals = ReuseSignals(sig.s1Year, sig.s2.toList.map { case (id, n) => ReuseNamed(id.describe, n) },
+            sig.s2ManyCountries,
             sig.s3Year, sig.s4Years.map(_._1), sig.s4Years.map(_._2), sig.s5.toList,
             sig.s5r.toList.map { case (round, source, id) => ReuseRoundSource(round, source, id.describe) },
             sig.s6.toList.map { case (i, n) => ReuseShared(i, n) }),
           jurors = ReuseJurors(c.jurors.size, c.jurors.count(_.skip.isEmpty), c.jurors.count(_.skip.contains("deleted")),
             c.jurors.count(_.skip.contains("protected")), c.jurors.count(_.skip.contains("conflict")),
-            c.jurors.count(_.skip.contains("already")), c.jurors.count(_.hostRole.isEmpty), c.jurors.count(_.otherClusters.nonEmpty)),
+            c.jurors.count(_.skip.contains("already")), c.jurors.count(_.hostRole.isEmpty),
+            c.jurors.count(_.otherClusters.nonEmpty)),
           runners = ReuseRunners(c.runners.size, c.runners.count(_.hostRole.contains(db.scalikejdbc.User.ADMIN_ROLE))),
           votes = c.votes, comments = c.comments, jobs = c.jobs,
-          rounds = c.rounds.toList.map(l => ReuseRound(l.id, l.number, l.status, l.active, l.category, l.files, l.jurors, l.votes,
-            l.comments, l.jobs))
+          rounds = c.rounds.toList.map(l =>
+            ReuseRound(l.id, l.number, l.status, l.active, l.category, l.files, l.jurors, l.votes,
+              l.comments, l.jobs))
         )
       }
     )

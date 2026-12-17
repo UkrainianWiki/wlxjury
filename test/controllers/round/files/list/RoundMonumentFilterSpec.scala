@@ -43,19 +43,23 @@ class RoundMonumentFilterSpec extends AppDbSpec {
       sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
       MonumentJdbc.batchInsert(Seq(Monument(page = "Lists", id = M, name = "Castle")))
     }
-    val monuments = Map(1L -> M, 2L -> M, 3L -> M, 7L -> M, 4L -> "07-101-0002", 5L -> "07-101-9999", 6L -> "07-101-9999")
-    val images = (1L to 7L).map(id => id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id))).toMap
+    val monuments =
+      Map(1L -> M, 2L -> M, 3L -> M, 7L -> M, 4L -> "07-101-0002", 5L -> "07-101-9999", 6L -> "07-101-9999")
+    val images =
+      (1L to 7L).map(id => id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id))).toMap
     imageDao.batchInsert(images.values.toSeq.sortBy(_.pageId))
     val round = roundDao.create(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
     round.addUsers(Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     // each vote with its file's monument id, as the distribution writes it (vote.monument_id, V48)
     selectionDao.batchInsert(Seq(1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0).map { case (p, r) =>
-      Vote(images(p), juror, round, r) } ++ Seq(Vote(images(1L), juror2, round, 0), Vote(images(7L), juror2, round, 0)))
+      Vote(images(p), juror, round, r)
+    } ++ Seq(Vote(images(1L), juror2, round, 0), Vote(images(7L), juror2, round, 0)))
     Fixture(contest, round, juror, juror2, organizer)
   }
 
   private def get(path: String, user: User)(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email).withHeaders(ACCEPT -> "text/html")).get
+    route(app,
+      FakeRequest(GET, path).withSession(Secured.UserName -> user.email).withHeaders(ACCEPT -> "text/html")).get
 
   private def page(path: String, user: User)(implicit app: Application): String = {
     val result = get(path, user)
@@ -81,13 +85,15 @@ class RoundMonumentFilterSpec extends AppDbSpec {
         // the navigation proposal v3: the pager and the Votes menu have it), then the order group
         val doc = org.jsoup.Jsoup.parse(body)
         doc.select(".wlx-nav-filters #monument-filter .wlx-chip-text").text === "Monument: 07-101-0001"
-        doc.select(".wlx-nav-groups > ul").eachAttr("class").toArray.toSeq.map(_.toString.split(" ").find(_.startsWith("wlx-nav-")).get) ===
+        doc.select(".wlx-nav-groups > ul").eachAttr("class").toArray.toSeq.map(
+          _.toString.split(" ").find(_.startsWith("wlx-nav-")).get) ===
           Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-help") // the jurors' Help last (HelpLinks)
         doc.select(".wlx-nav-order").hasClass("border-start") must beTrue
         doc.select("#monument-page-link").attr("aria-label") === "The monument's page"
         doc.select("#monument-filter-remove").attr("aria-label") === "Show the files of all monuments"
         href(body, "monument-filter-remove") must beSome(f.gallery(f.juror.getId, "?sort=file"))
-        href(body, "monument-page-link") must beSome(s"/monuments/id/$M?contest=${f.contest.getId}&round=${f.round.getId}")
+        href(body, "monument-page-link") must beSome(
+          s"/monuments/id/$M?contest=${f.contest.getId}&round=${f.round.getId}")
         body must contain("""All <span class="wlx-menu-count">3</span>""")
         body must contain("""Unrated <span class="wlx-menu-count">2</span>""")
         body must contain("""Selected <span class="wlx-menu-count">1</span>""")
@@ -132,7 +138,8 @@ class RoundMonumentFilterSpec extends AppDbSpec {
         val f = fixture()
         val body = page(f.gallery(0, s"?monument=$M"), f.organizer)
         tiles(body).sorted === List(1L, 2L, 3L, 7L)
-        org.jsoup.Jsoup.parse(body).select(".wlx-nav-filters #monument-filter .wlx-chip-text").text === "Monument: 07-101-0001"
+        org.jsoup.Jsoup.parse(body).select(
+          ".wlx-nav-filters #monument-filter .wlx-chip-text").text === "Monument: 07-101-0001"
         tiles(page(f.gallery(f.juror.getId, s"?monument=$M"), f.organizer)).sorted === List(1L, 2L, 3L)
         status(get(f.gallery(f.organizer.getId, s"?monument=$M"), f.organizer)) ===
           status(get(f.gallery(f.organizer.getId), f.organizer))
@@ -154,8 +161,10 @@ class RoundMonumentFilterSpec extends AppDbSpec {
         body must contain(s"""<span id="monument-id">$M</span> &middot; <a id="monument-page"""")
         body must contain(s"""data-nav="down" href="${f.large(f.juror.getId, 2L, s"?monument=$M&amp;sort=file")}"""")
         // a vote for the monument's last file goes on to the one before it, by a path
-        val vote = route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/3/select/1?monument=$M&sort=file")
-          .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody(pageRates(f)).withCSRFToken).get
+        val vote = route(app,
+          FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/3/select/1?monument=$M&sort=file")
+            .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody(pageRates(f)).withCSRFToken)
+          .get
         redirectLocation(vote) must beSome(f.large(f.juror.getId, 2L, s"?monument=$M&sort=file"))
         // a file of another monument: the filtered list's first page
         val outside = get(f.large(f.juror.getId, 4L, s"?monument=$M&sort=file"), f.juror)
@@ -169,8 +178,10 @@ class RoundMonumentFilterSpec extends AppDbSpec {
         val f = fixture()
         DB.autoCommit { implicit s => sql"UPDATE round SET active = 0 WHERE id = ${f.round.getId}".update() }
         val vote = route(app,
-          FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/1/select/1?filter=unrated&monument=$M&sort=latest-vote")
-            .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody(pageRates(f)).withCSRFToken).get
+          FakeRequest(POST,
+            s"/large/round/${f.round.getId}/pageid/1/select/1?filter=unrated&monument=$M&sort=latest-vote")
+            .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody(pageRates(f)).withCSRFToken)
+          .get
         status(vote) === SEE_OTHER
         redirectLocation(vote) must beSome(f.gallery(f.juror.getId, s"?filter=unrated&monument=$M&sort=latest-vote"))
         // nothing voted
@@ -189,7 +200,8 @@ class RoundMonumentFilterSpec extends AppDbSpec {
         body must not contain "/contest/"
         // the tab is kept: on the unrated tab, 2 (selected) is off it
         val unrated = page(f.large(f.juror.getId, 1L, "?filter=unrated&sort=file"), f.juror)
-        href(unrated, "monument-round-list") must beSome(f.gallery(f.juror.getId, s"?filter=unrated&monument=$M&sort=file"))
+        href(unrated, "monument-round-list") must beSome(
+          f.gallery(f.juror.getId, s"?filter=unrated&monument=$M&sort=file"))
         unrated must contain("""Gallery<span class="wlx-count"> 2</span></a>""")
         // without a monument row: the id and the gallery, no monument page
         val bare = page(f.large(f.juror.getId, 5L, "?sort=file"), f.juror)

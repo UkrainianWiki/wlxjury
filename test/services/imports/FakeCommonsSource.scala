@@ -66,7 +66,7 @@ class FakeCommonsSource(
   /** The page ids `source` lists: a category's of `members`, else all the files'. */
   private def listedIds(source: ImportSource): Seq[Long] = source match {
     case ImportSource.Category(t) if members.contains(t) => members(t)
-    case _                                              => sorted.map(_.image.pageId)
+    case _                                               => sorted.map(_.image.pageId)
   }
 
   /** As [[listFiles]], with each file's title (a listed id Commons has no file of: `File:Gone <id>.jpg`). */
@@ -108,7 +108,8 @@ class FakeCommonsSource(
   /** Counts a details request, refusing one larger than the account allows, as the API does. */
   private def detail(n: Int): Unit = {
     detailCalls.incrementAndGet()
-    if (n > maxIdsPerRequest) throw new IllegalArgumentException(s"$n files in one request, the limit is $maxIdsPerRequest")
+    if (n > maxIdsPerRequest)
+      throw new IllegalArgumentException(s"$n files in one request, the limit is $maxIdsPerRequest")
   }
 
   def categoryFileCount(category: String): Option[Long] =

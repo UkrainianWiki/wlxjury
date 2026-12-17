@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import RoleAssignmentFixture.{member, root, setRootRaw, state}
 import db.RoleAllowlistMigration
 import db.scalikejdbc.{User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
@@ -14,7 +15,6 @@ import play.api.test._
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.Fixtures.adminContest
-import RoleAssignmentFixture.{member, root, setRootRaw, state}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -66,8 +66,9 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
   private def page(as: User, action: EssentialAction, path: String)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(action, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> "10").withCSRFToken)
+    call(action,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> "10").withCSRFToken)
   }
 
   private def editPage(as: User, id: Long, contestId: Long)(implicit app: Application): String =
@@ -164,8 +165,8 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         // their own profile is saved (303) with the role field ignored: only an admin's form
         // sets a role, so neither becomes admin
         (status(save(org, 10, form(org.getId, org.email, 10, "admin"): _*)),
-         status(save(jury, 10, form(jury.getId, jury.email, 10, "admin"): _*))) === ((SEE_OTHER, SEE_OTHER)) and
-        (UserContestJdbc.find(org.getId, 10).map(_.role) === Some("organizer")) and
+          status(save(jury, 10, form(jury.getId, jury.email, 10, "admin"): _*))) === ((SEE_OTHER, SEE_OTHER)) and
+          (UserContestJdbc.find(org.getId, 10).map(_.role) === Some("organizer")) and
           (UserContestJdbc.find(jury.getId, 10).map(_.role) === Some("jury"))
       }
     }
@@ -268,14 +269,17 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         // boss's page showed chief as root and bob as not; another root then changed both
         setRootRaw(chief.getId, root = false)
         setRootRaw(bob.getId, root = true)
-        (status(save(boss, 10, form(chief.getId, chief.email, 10, "jury") ++ rootTicked :+ ("rootWas" -> "true"): _*)) ===
+        (status(
+          save(boss, 10, form(chief.getId, chief.email, 10, "jury") ++ rootTicked :+ ("rootWas" -> "true"): _*)) ===
           SEE_OTHER) and
-          (status(save(boss, 10, form(bob.getId, bob.email, 10, "jury") ++ rootUnticked :+ ("rootWas" -> "false"): _*)) ===
+          (status(
+            save(boss, 10, form(bob.getId, bob.email, 10, "jury") ++ rootUnticked :+ ("rootWas" -> "false"): _*)) ===
             SEE_OTHER) and
           (User.findById(chief.getId).map(_.isRoot) === Some(false)) and
           (User.findById(bob.getId).map(_.isRoot) === Some(true)) and
           // a real toggle of the shown state is saved
-          (status(save(boss, 10, form(bob.getId, bob.email, 10, "jury") ++ rootUnticked :+ ("rootWas" -> "true"): _*)) ===
+          (status(
+            save(boss, 10, form(bob.getId, bob.email, 10, "jury") ++ rootUnticked :+ ("rootWas" -> "true"): _*)) ===
             SEE_OTHER) and
           (User.findById(bob.getId).map(_.isRoot) === Some(false))
       }
@@ -289,8 +293,9 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         UserContestJdbc.createMembership(chief.getId, 10, "jury")
         // boss's page showed chief as root; another root then took it away; boss's save is refused
         setRootRaw(chief.getId, root = false)
-        val result = save(boss, 10, form(chief.getId, chief.email, 10, "jury") ++
-          Seq("wikiAccount" -> "Bad|Name", "root" -> "true", "root" -> "false", "rootWas" -> "true"): _*)
+        val result = save(boss, 10,
+          form(chief.getId, chief.email, 10, "jury") ++
+            Seq("wikiAccount" -> "Bad|Name", "root" -> "true", "root" -> "false", "rootWas" -> "true"): _*)
         val page = Jsoup.parse(contentAsString(result))
         (status(result) === BAD_REQUEST) and
           (page.select("input[type=hidden][name=rootWas]").attr("value") === "true") and
@@ -343,10 +348,12 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
           save(admin, 10, form(boss.getId, boss.email, 10, "jury") ++ rootUnticked: _*),
           save(admin, 10, form(admin.getId, admin.email, 10, "admin") ++ rootTicked: _*),
           // the same gate whatever the body's encoding: the bound form's value
-          call(controller.saveUser(), FakeRequest(POST, "/users/save")
-            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
-            .withJsonBody(play.api.libs.json.Json.toJson((form(bob.getId, bob.email, 10, "jury") :+ ("root" -> "true")).toMap))
-            .withCSRFToken))
+          call(controller.saveUser(),
+            FakeRequest(POST, "/users/save")
+              .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
+              .withJsonBody(
+                play.api.libs.json.Json.toJson((form(bob.getId, bob.email, 10, "jury") :+ ("root" -> "true")).toMap))
+              .withCSRFToken))
         val statuses = denied.map(status(_))
         (statuses.filterNot(_ == FORBIDDEN) === Nil) and
           (status(save(admin, 10, form(0, "new@example.com", 10, "jury") ++ rootTicked: _*)) === BAD_REQUEST) and
@@ -429,8 +436,9 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         val admin = adminContest(unusablePassword = true).admin
         val failing = new UserService(mailer, app.configuration) {
-          override def createNewUser(user: User, formUser: User, sendInvitation: Boolean)(implicit messages: play.api.i18n.Messages,
-                                                                linkHost: services.LinkHost) =
+          override def createNewUser(user: User, formUser: User, sendInvitation: Boolean)(
+              implicit messages: play.api.i18n.Messages,
+              linkHost: services.LinkHost) =
             throw new IllegalArgumentException("something else")
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,

@@ -67,7 +67,8 @@ class BuildIdentitySpec extends Specification {
     }
     "be the version build.sbt sets, in the packaged manifest" in {
       val stream = getClass.getClassLoader.getResourceAsStream("wlxjury-build.json")
-      val manifest = try Json.parse(stream) finally stream.close()
+      val manifest = try Json.parse(stream)
+      finally stream.close()
       (manifest \ "version").as[String] must beMatching(CalendarVersion)
     }
   }
@@ -91,7 +92,8 @@ class BuildIdentitySpec extends Specification {
     "match the repository's migrations in the packaged manifest" in {
       val names = new File("conf/db/migration/default").listFiles().map(_.getName).toSeq
       val stream = getClass.getClassLoader.getResourceAsStream("wlxjury-build.json")
-      val manifest = try Json.parse(stream) finally stream.close()
+      val manifest = try Json.parse(stream)
+      finally stream.close()
       (manifest \ "schemaVersion").as[String] mustEqual BuildIdentity.latestMigration(names)
     }
   }

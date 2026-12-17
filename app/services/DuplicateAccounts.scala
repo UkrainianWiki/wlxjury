@@ -33,8 +33,10 @@ object DuplicateAccounts {
   private val accountLogger = Logger("security.account")
 
   sealed abstract class Criterion(val key: String)
+
   /** The same wiki account, normalised, in any letter case. */
   case object SameWikiAccount extends Criterion("wiki")
+
   /** One account's verified address on another's sign-in. */
   case object SameEmail extends Criterion("email")
 
@@ -84,9 +86,10 @@ object DuplicateAccounts {
       .map { case (id, name) => (wikiKey(name), id, name) }
       .filter(_._1.nonEmpty)
       .groupBy(_._1).values.toSeq
-      .collect { case rows if rows.map(_._2).distinct.size > 1 =>
-        val sorted = rows.sortBy(_._2)
-        (SameWikiAccount: Criterion, CoiMembers.normalize(sorted.head._3), sorted.map(_._2).distinct)
+      .collect {
+        case rows if rows.map(_._2).distinct.size > 1 =>
+          val sorted = rows.sortBy(_._2)
+          (SameWikiAccount: Criterion, CoiMembers.normalize(sorted.head._3), sorted.map(_._2).distinct)
       }
     val byEmail = (if (withEmail) AccountJoinRequestJdbc.sharedVerifiedEmails(withRoot) else Nil)
       .groupBy(_._1.toLowerCase(Locale.ROOT)).values.toSeq
@@ -94,8 +97,9 @@ object DuplicateAccounts {
     val candidates = byWiki ++ byEmail
     val kept = AccountJoinRequestJdbc.keptApartAmong(candidates.flatMap(_._3).distinct)
     candidates.flatMap { case (criterion, shared, ids) =>
-      linked(ids, kept).map(component => Found(criterion, shared, component,
-        kept.filter { case (a, b) => component.contains(a) && component.contains(b) }))
+      linked(ids, kept).map(component =>
+        Found(criterion, shared, component,
+          kept.filter { case (a, b) => component.contains(a) && component.contains(b) }))
     }.sortBy(f => (f.criterion.key == SameEmail.key, f.shared.toLowerCase(Locale.ROOT), f.ids.head))
   }
 
@@ -134,9 +138,10 @@ object DuplicateAccounts {
     */
   private def mayDecide(actor: User, accounts: Seq[User], contests: Map[Long, Set[Long]]): Boolean =
     AccountSearch.administered(actor) match {
-      case None => true
+      case None          => true
       case Some(adminOf) =>
-        accounts.forall(a => !User.isProtectedTarget(a) && contests.getOrElse(a.getId, Set.empty).forall(adminOf.contains))
+        accounts.forall(a =>
+          !User.isProtectedTarget(a) && contests.getOrElse(a.getId, Set.empty).forall(adminOf.contains))
     }
 
   /** The report `actor` sees: for `contestId`, the groups with an account that is a member of it
@@ -190,7 +195,7 @@ object DuplicateAccounts {
         val full = root || f.ids.forall(within)
         val shared = f.criterion match {
           // root's only: the address in full (also when its owner is kept apart from the others)
-          case SameEmail => if (root) f.shared else UserService.maskEmail(f.shared)
+          case SameEmail       => if (root) f.shared else UserService.maskEmail(f.shared)
           case SameWikiAccount => if (full) f.shared else AccountSearch.maskEmailsIn(f.shared)
         }
         val decide = mayDecide(actor, accounts.map(_.account), contests)
@@ -203,12 +208,15 @@ object DuplicateAccounts {
   }
 
   sealed trait Outcome
+
   /** Recorded: `pairs` new pairs kept apart (0: they were already). */
   final case class KeptApart(pairs: Int) extends Outcome
+
   /** The accounts are no longer one group of the actor's report (a pair kept apart meanwhile, an
     * account retired, a membership changed): nothing recorded, the report is shown again.
     */
   case object Changed extends Outcome
+
   /** The actor may not keep these accounts apart ([[mayDecide]]). */
   case object NotAllowed extends Outcome
 
@@ -227,9 +235,9 @@ object DuplicateAccounts {
     else {
       val group = build(actor, contestId)(AutoSession).groups.find(g => posted.forall(g.found.ids.contains))
       group match {
-        case None                            => Changed
-        case Some(g) if !g.mayKeepSeparate   => NotAllowed
-        case Some(g) =>
+        case None                          => Changed
+        case Some(g) if !g.mayKeepSeparate => NotAllowed
+        case Some(g)                       =>
           val pairs = (apartFrom match {
             case Some(one) => posted.filter(_ != one).map(AccountJoinRequestJdbc.pair(one, _))
             case None      => posted.combinations(2).map { case Seq(a, b) => AccountJoinRequestJdbc.pair(a, b) }.toSeq
@@ -243,11 +251,12 @@ object DuplicateAccounts {
             else if (!mayDecide(actor, locked, contestsOf(posted, UserContestJdbc.findByUsers(posted)))) Left(NotAllowed)
             else Right(pairs.filter { case (a, b) => AccountJoinRequestJdbc.keepApart(a, b, actor.getId, contestId) })
           }
-          outcome.fold[Outcome](identity, { written =>
-            accountLogger.info(s"accounts_kept_apart byAccountId=${actor.getId} " +
-              s"contestId=${contestId.getOrElse("none")} pairs=${written.map { case (a, b) => s"$a:$b" }.mkString(",")}")
-            KeptApart(written.size)
-          })
+          outcome.fold[Outcome](identity,
+            { written =>
+              accountLogger.info(s"accounts_kept_apart byAccountId=${actor.getId} " +
+                s"contestId=${contestId.getOrElse("none")} pairs=${written.map { case (a, b) => s"$a:$b" }.mkString(",")}")
+              KeptApart(written.size)
+            })
       }
     }
   }

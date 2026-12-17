@@ -45,8 +45,10 @@ final case class UploadWindow(mode: String, start: Instant, end: Instant, zone: 
 }
 
 object UploadWindow {
+
   /** The contest's upload dates. */
   val Contest = "contest"
+
   /** The round's own upload days. */
   val Custom = "custom"
   val Modes: Seq[String] = Seq(Contest, Custom)
@@ -77,14 +79,19 @@ object UploadWindow {
 
   /** A file's decision under a rule. */
   sealed abstract class Decision(val disposition: String)
+
   /** Uploaded within the window: taken. */
   case object InWindow extends Decision("eligible")
+
   /** First uploaded before the window. */
   case object Early extends Decision("early")
+
   /** First uploaded at or after the window's end. */
   case object Late extends Decision("late")
+
   /** The first upload is not checked yet: not taken, looked up again by the next fill of the round's source. */
   case object Unknown extends Decision("unknown")
+
   /** Commons answered the file's history with no upload time: not taken, not counted as late, never asked
     * again (a hard block, as the others).
     */
@@ -98,7 +105,8 @@ object UploadWindow {
     UploadWindow(mode, firstDay.atStartOfDay(zone).toInstant, lastDay.plusDays(1).atStartOfDay(zone).toInstant, zone)
 
   /** A stored window (V121's columns): all three values, a known mode and a valid zone; else None. */
-  def stored(mode: Option[String], startMs: Option[Long], endMs: Option[Long], zone: Option[String]): Option[UploadWindow] =
+  def stored(mode: Option[String], startMs: Option[Long], endMs: Option[Long], zone: Option[String])
+      : Option[UploadWindow] =
     for {
       m <- mode.filter(Modes.contains)
       s <- startMs

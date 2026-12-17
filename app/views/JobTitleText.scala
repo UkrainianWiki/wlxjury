@@ -14,7 +14,7 @@ object JobTitleText {
     * many jobs reads none), else read; [[GoneRound]] for a round that no longer exists.
     */
   def apply(title: JobTitle, rounds: Seq[Round] = Nil)(implicit messages: Messages): String = title match {
-    case JobTitle.Plain(key, args) => messages(key, args: _*)
+    case JobTitle.Plain(key, args)          => messages(key, args: _*)
     case JobTitle.OfRound(key, round, args) =>
       val label = round
         .flatMap(id => rounds.find(_.id.contains(id)).orElse(Round.findById(id)))

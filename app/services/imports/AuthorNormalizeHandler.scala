@@ -112,7 +112,8 @@ class AuthorNormalizeHandler(source: CommonsSource, scanRows: Int, chunkRows: In
 
   import AuthorNormalizeHandler._
 
-  @Inject() def this(source: CommonsSource) = this(source, AuthorNormalizeHandler.ScanRows, AuthorNormalizeHandler.ChunkRows)
+  @Inject() def this(source: CommonsSource) =
+    this(source, AuthorNormalizeHandler.ScanRows, AuthorNormalizeHandler.ChunkRows)
 
   require(scanRows > 0 && chunkRows > 0, "scanRows and chunkRows must be positive")
 
@@ -130,7 +131,8 @@ class AuthorNormalizeHandler(source: CommonsSource, scanRows: Int, chunkRows: In
     val st = stateOf(job)
     val (rows, windowEnd, total) = DB.readOnly { implicit session =>
       val total = st.total.orElse(Some(
-        sql"SELECT COUNT(*) FROM images WHERE ${StoredAuthors.markupSql(sqls"author")}".map(_.long(1)).single().getOrElse(0L)))
+        sql"SELECT COUNT(*) FROM images WHERE ${StoredAuthors.markupSql(sqls"author")}".map(
+          _.long(1)).single().getOrElse(0L)))
       // the window: the next scanRows files by the primary key, None if fewer are left
       val windowEnd = sql"""SELECT page_id FROM images WHERE page_id > ${st.cursor}
                             ORDER BY page_id LIMIT 1 OFFSET ${scanRows - 1}"""
@@ -168,10 +170,12 @@ class AuthorNormalizeHandler(source: CommonsSource, scanRows: Int, chunkRows: In
         }
       else Some(Image(pageId, "", author = author) -> Some(ref))
     }
-    val resolved = ImageText.resolvedAuthors(inputs, source).map { case (image, how) => image.pageId -> (image.author, how) }.toMap
+    val resolved = ImageText.resolvedAuthors(inputs, source).map { case (image, how) =>
+      image.pageId -> (image.author, how)
+    }.toMap
     val fixes = parsed.map { case (pageId, stored, _, _) =>
       resolved.get(pageId) match {
-        case Some((author, how)) if !mangledSet(pageId) => AuthorFix(pageId, stored, author, how)
+        case Some((author, how)) if !mangledSet(pageId)                    => AuthorFix(pageId, stored, author, how)
         case Some((Some(author), how)) if !StoredAuthors.isMangled(author) =>
           AuthorFix(pageId, stored, Some(author), how, AuthorFix.Restored)
         case other =>
@@ -214,7 +218,8 @@ class AuthorNormalizeHandler(source: CommonsSource, scanRows: Int, chunkRows: In
       total = st.total.orElse(chunk.total),
       read = st.read + chunk.fixes.size,
       changed = st.changed + written.size,
-      fromUploader = st.fromUploader + written.count(f => f.author.isDefined && f.how.isInstanceOf[ImageText.Resolved.Uploader]),
+      fromUploader =
+        st.fromUploader + written.count(f => f.author.isDefined && f.how.isInstanceOf[ImageText.Resolved.Uploader]),
       unresolved = st.unresolved + written.count(_.author.isEmpty),
       skipped = st.skipped + (toWrite.size - written.size),
       templates = (st.templates ++ unresolvedTemplates).distinct.take(MaxTemplates),
@@ -227,7 +232,8 @@ class AuthorNormalizeHandler(source: CommonsSource, scanRows: Int, chunkRows: In
         s"(${next.fromUploader} to the uploader, ${next.unresolved} to none, ${next.restored} restored from Commons), " +
         s"${next.notRestored} mangled ones Commons gave no author for, ${next.unchanged} unchanged, " +
         s"${next.skipped} changed by an import meanwhile" +
-        (if (next.templates.nonEmpty) s"; credit templates that link to nobody: ${next.templates.mkString(", ")}" else ""))
+        (if (next.templates.nonEmpty) s"; credit templates that link to nobody: ${next.templates.mkString(", ")}"
+         else ""))
       StepResult.Done(Json.toJsObject(next), progress(next))
     } else StepResult.Continue(Json.toJsObject(next), progress(next))
   }

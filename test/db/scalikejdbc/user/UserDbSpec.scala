@@ -12,22 +12,22 @@ class UserDbSpec extends RollbackDbSpec {
 
     "create and reload user without contest" in new AutoRollbackDb {
       val user = User(
-        fullname  = "fullname",
-        email     = "email",
-        roles     = Set.empty,
-        password  = Some("password hash"),
-        lang      = Some("en"),
+        fullname = "fullname",
+        email = "email",
+        roles = Set.empty,
+        password = Some("password hash"),
+        lang = Some("en"),
         createdAt = Some(now)
       )
       val created = userDao.create(user)
       val id = created.id.get
 
       val found = userDao.findById(id)
-      found.map(_.fullname)  === Some("fullname")
-      found.map(_.email)     === Some("email")
-      found.map(_.isRoot)    === Some(false)
+      found.map(_.fullname) === Some("fullname")
+      found.map(_.email) === Some("email")
+      found.map(_.isRoot) === Some(false)
       // roles from DB only contains USER_ID_xxx (contest role added by userFromRequest)
-      found.map(_.roles)     === Some(Set("USER_ID_" + id))
+      found.map(_.roles) === Some(Set("USER_ID_" + id))
       found.map(_.contestId) === Some(None)
     }
 
@@ -70,7 +70,7 @@ class UserDbSpec extends RollbackDbSpec {
       )
       val found = userDao.findById(root.getId)
       found.map(_.isRoot) === Some(true)
-      found.map(_.roles)  === Some(Set(User.ROOT_ROLE, "USER_ID_" + root.getId))
+      found.map(_.roles) === Some(Set(User.ROOT_ROLE, "USER_ID_" + root.getId))
     }
   }
 }

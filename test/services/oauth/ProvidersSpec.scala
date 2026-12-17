@@ -27,7 +27,7 @@ class ProvidersSpec extends Specification {
   sequential
 
   private val key: RSAKey = new RSAKeyGenerator(2048).keyID("test-key").generate()
-  private val client      = OAuthClient("client-1", "secret-1")
+  private val client = OAuthClient("client-1", "secret-1")
   private val redirectUri = URI.create("https://jury.example.org/oauth/google/callback")
 
   /** The token request the fake provider got last. */
@@ -83,12 +83,12 @@ class ProvidersSpec extends Specification {
             val base = s"http://${request.host}"
             Ok(
               Json.obj(
-                "issuer"                                -> base,
-                "authorization_endpoint"                -> s"$base/authorize",
-                "token_endpoint"                        -> s"$base/token",
-                "jwks_uri"                              -> s"$base/jwks",
-                "response_types_supported"              -> Seq("code"),
-                "subject_types_supported"               -> Seq("public"),
+                "issuer" -> base,
+                "authorization_endpoint" -> s"$base/authorize",
+                "token_endpoint" -> s"$base/token",
+                "jwks_uri" -> s"$base/jwks",
+                "response_types_supported" -> Seq("code"),
+                "subject_types_supported" -> Seq("public"),
                 "id_token_signing_alg_values_supported" -> Seq("RS256")
               )
             )
@@ -103,7 +103,8 @@ class ProvidersSpec extends Specification {
               BadRequest(Json.obj("error" -> "invalid_grant"))
             else {
               val idToken = signer.get()(idTokenClaims.get()(s"http://${request.host}", nonce.get()))
-              Ok(Json.obj("access_token" -> "g-token", "token_type" -> "Bearer", "expires_in" -> 3600, "id_token" -> idToken))
+              Ok(Json.obj("access_token" -> "g-token", "token_type" -> "Bearer", "expires_in" -> 3600,
+                "id_token" -> idToken))
             }
           }
         case POST(p"/w/rest.php/oauth2/access_token") =>
@@ -120,12 +121,12 @@ class ProvidersSpec extends Specification {
             else
               Ok(
                 Json.obj(
-                  "sub"             -> "12345",
-                  "username"        -> "Jane Doe",
-                  "editcount"       -> 100,
+                  "sub" -> "12345",
+                  "username" -> "Jane Doe",
+                  "editcount" -> 100,
                   "confirmed_email" -> true,
-                  "email"           -> "jane@example.org",
-                  "realname"        -> "Jane"
+                  "email" -> "jane@example.org",
+                  "realname" -> "Jane"
                 )
               )
           }
@@ -140,9 +141,9 @@ class ProvidersSpec extends Specification {
       val settings = new OAuthSettings(
         Configuration.from(
           Map(
-            "oauth.google.issuer"     -> base,
+            "oauth.google.issuer" -> base,
             "oauth.wikimedia.baseUrl" -> s"$base/w/rest.php",
-            "oauth.readTimeout"       -> "1s"
+            "oauth.readTimeout" -> "1s"
           )
         )
       )
@@ -161,8 +162,8 @@ class ProvidersSpec extends Specification {
   "GoogleProvider" should {
     "send the user to the discovered authorization endpoint with state, nonce and PKCE" in withProvider {
       (base, settings) =>
-        val flow   = OAuthFlow.random()
-        val uri    = new GoogleProvider(settings).authorizationUri(client, redirectUri, flow)
+        val flow = OAuthFlow.random()
+        val uri = new GoogleProvider(settings).authorizationUri(client, redirectUri, flow)
         val params = query(uri)
 
         uri.toString must startWith(s"$base/authorize?")
@@ -184,7 +185,8 @@ class ProvidersSpec extends Specification {
 
       val profile = new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow)
 
-      profile === ExternalProfile("google", "google-sub-1", Some("Alice@Example.com"), emailVerified = true, None, Some("Alice"),
+      profile === ExternalProfile("google", "google-sub-1", Some("Alice@Example.com"), emailVerified = true, None,
+        Some("Alice"),
         Some("example.com"))
       profile.verifiedEmail === Some("alice@example.com")
       tokenForm.get().get("code_verifier") === Some(Seq(flow.verifier.getValue))
@@ -194,7 +196,7 @@ class ProvidersSpec extends Specification {
 
     "refuse an ID token for another sign-in, client or issuer" in withProvider { (_, settings) =>
       val provider = new GoogleProvider(settings)
-      val flow     = OAuthFlow.random()
+      val flow = OAuthFlow.random()
 
       nonce.set("another-nonce")
       idTokenClaims.set(validClaims)
@@ -208,35 +210,40 @@ class ProvidersSpec extends Specification {
       provider.exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
     }
 
-    "refuse an ID token signed with another key, an unknown key id, alg none or HS256" in withProvider { (_, settings) =>
-      val flow = OAuthFlow.random()
-      nonce.set(flow.nonce.getValue)
-      idTokenClaims.set(validClaims)
-      def refused(sign: JWTClaimsSet => String) = {
-        signer.set(sign)
-        try new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
-        finally signer.set(signed)
-      }
-      refused(signedWith(new RSAKeyGenerator(2048).keyID("test-key").generate()))
-      refused(signedWith(new RSAKeyGenerator(2048).keyID("unknown-kid").generate()))
-      refused(claims => new PlainJWT(claims).serialize())
-      refused { claims =>
-        val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims)
-        // the client secret as the HMAC key, the classic confusion: padded to HS256's 256 bits
-        jwt.sign(new MACSigner((client.clientSecret * 8).getBytes(UTF_8)))
-        jwt.serialize()
-      }
+    "refuse an ID token signed with another key, an unknown key id, alg none or HS256" in withProvider {
+      (_, settings) =>
+        val flow = OAuthFlow.random()
+        nonce.set(flow.nonce.getValue)
+        idTokenClaims.set(validClaims)
+        def refused(sign: JWTClaimsSet => String) = {
+          signer.set(sign)
+          try new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
+          finally signer.set(signed)
+        }
+        refused(signedWith(new RSAKeyGenerator(2048).keyID("test-key").generate()))
+        refused(signedWith(new RSAKeyGenerator(2048).keyID("unknown-kid").generate()))
+        refused(claims => new PlainJWT(claims).serialize())
+        refused { claims =>
+          val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims)
+          // the client secret as the HMAC key, the classic confusion: padded to HS256's 256 bits
+          jwt.sign(new MACSigner((client.clientSecret * 8).getBytes(UTF_8)))
+          jwt.serialize()
+        }
     }
 
     "refuse an expired ID token and one issued in the future" in withProvider { (_, settings) =>
       val flow = OAuthFlow.random()
       nonce.set(flow.nonce.getValue)
       val hour = 3600000L
-      idTokenClaims.set((iss, n) => new JWTClaimsSet.Builder(validClaims(iss, n))
-        .issueTime(new Date(System.currentTimeMillis - 2 * hour)).expirationTime(new Date(System.currentTimeMillis - hour)).build())
+      idTokenClaims.set((iss, n) =>
+        new JWTClaimsSet.Builder(validClaims(iss, n))
+          .issueTime(new Date(System.currentTimeMillis - 2 * hour)).expirationTime(
+            new Date(System.currentTimeMillis - hour)).build())
       new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
-      idTokenClaims.set((iss, n) => new JWTClaimsSet.Builder(validClaims(iss, n))
-        .issueTime(new Date(System.currentTimeMillis + hour)).expirationTime(new Date(System.currentTimeMillis + 2 * hour)).build())
+      idTokenClaims.set((iss, n) =>
+        new JWTClaimsSet.Builder(validClaims(iss, n))
+          .issueTime(new Date(System.currentTimeMillis + hour)).expirationTime(
+            new Date(System.currentTimeMillis + 2 * hour)).build())
       try new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
       finally idTokenClaims.set(validClaims)
     }
@@ -263,8 +270,8 @@ class ProvidersSpec extends Specification {
 
   "WikimediaProvider" should {
     "send the user to the authorization endpoint with state and PKCE" in withProvider { (base, settings) =>
-      val flow   = OAuthFlow.random()
-      val uri    = new WikimediaProvider(settings).authorizationUri(client, redirectUri, flow)
+      val flow = OAuthFlow.random()
+      val uri = new WikimediaProvider(settings).authorizationUri(client, redirectUri, flow)
       val params = query(uri)
 
       uri.toString must startWith(s"$base/w/rest.php/oauth2/authorize?")
@@ -276,10 +283,11 @@ class ProvidersSpec extends Specification {
     }
 
     "trade the code for the profile's user" in withProvider { (_, settings) =>
-      val flow    = OAuthFlow.random()
+      val flow = OAuthFlow.random()
       val profile = new WikimediaProvider(settings).exchange(client, redirectUri, "good-code", flow)
 
-      profile === ExternalProfile("wikimedia", "12345", Some("jane@example.org"), emailVerified = true, Some("Jane Doe"), Some("Jane"))
+      profile === ExternalProfile("wikimedia", "12345", Some("jane@example.org"), emailVerified = true, Some("Jane Doe"),
+        Some("Jane"))
       tokenForm.get().get("client_id") === Some(Seq(client.clientId))
       tokenForm.get().get("client_secret") === Some(Seq(client.clientSecret))
       tokenForm.get().get("code_verifier") === Some(Seq(flow.verifier.getValue))

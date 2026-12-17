@@ -1,8 +1,8 @@
 package org.intracer.wmua
 
-import org.intracer.wmua.cmd.InMemoryDistribution._
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
+import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.specs2.mock.Mockito
 import services.RoundService
 import testkit.DbSpec
@@ -292,10 +292,8 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val selection = selectionDao.findAll()
         val byJuror = selection.groupBy(_.juryId)
 
-        val selectedPageIds = (for (
-          (juryId, numSelected) <- juryIds.zipWithIndex;
-          i <- 0 until numSelected
-        ) yield {
+        val selectedPageIds = (for ((juryId, numSelected) <- juryIds.zipWithIndex;
+          i <- 0 until numSelected) yield {
           val pageId = byJuror(juryId)(i).pageId
           VoteJdbc.rate(pageId, juryId, dbRound.getId, 1)
           pageId
@@ -352,7 +350,8 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val created = roundService.createNewRound(
           Round(
             None, 3, Some("R3"), contest1, Set("jury"), 1, Round.ratesById(10),
-            active = true, previous = Some(s"${r1.getId},${r2.getId}"), prevSelectedBy = Some(1)
+            active = true, previous = Some(s"${r1.getId},${r2.getId}"),
+            prevSelectedBy = Some(1)
           ),
           juryIds
         )
@@ -386,7 +385,8 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val created = roundService.createNewRound(
           Round(
             None, 2, Some("R2"), contest1, Set("jury"), 1, Round.ratesById(10),
-            active = true, previous = Some(s"${r1.getId}"), prevSelectedBy = Some(1)
+            active = true, previous = Some(s"${r1.getId}"),
+            prevSelectedBy = Some(1)
           ),
           juryIds
         )

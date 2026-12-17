@@ -54,7 +54,8 @@ class SessionLifetimeSpec extends Specification {
   "a new sign-in" should {
     "be issued and seen now, kept only if asked" in {
       SessionLifetime.signedIn(keep = true, now).toMap ===
-        Map(SessionLifetime.IssuedAt -> now.toString, SessionLifetime.LastSeen -> now.toString, SessionLifetime.Keep -> "1")
+        Map(SessionLifetime.IssuedAt -> now.toString, SessionLifetime.LastSeen -> now.toString,
+          SessionLifetime.Keep -> "1")
       SessionLifetime.signedIn(keep = false, now).toMap.get(SessionLifetime.Keep) must beNone
     }
   }

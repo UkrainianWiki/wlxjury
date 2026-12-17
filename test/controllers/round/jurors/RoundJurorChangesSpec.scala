@@ -24,14 +24,18 @@ import scala.jdk.CollectionConverters._
 class RoundJurorChangesSpec extends AppDbSpec {
 
   private def setRound(app: Application, by: User, round: Round, active: Boolean): Future[Result] =
-    route(app, FakeRequest(POST, "/admin/setround")
-      .withFormUrlEncodedBody("currentId" -> round.getId.toString, "setActive" -> active.toString)
-      .withSession(Secured.UserName -> by.email)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, "/admin/setround")
+        .withFormUrlEncodedBody("currentId" -> round.getId.toString, "setActive" -> active.toString)
+        .withSession(Secured.UserName -> by.email)
+        .withCSRFToken)
+      .get
 
   private def statPage(app: Application, viewer: User, round: Round) =
-    Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/roundstat/${round.getId}")
-      .withSession(Secured.UserName -> viewer.email).withCSRFToken).get))
+    Jsoup.parse(contentAsString(route(app,
+      FakeRequest(GET, s"/roundstat/${round.getId}")
+        .withSession(Secured.UserName -> viewer.email).withCSRFToken)
+      .get))
 
   "a round's open state changed by a juror of it" should {
 

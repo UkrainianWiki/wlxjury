@@ -29,14 +29,14 @@ import scala.concurrent.duration._
   */
 class RoundDistributionSimulation extends Simulation {
 
-  private val baseUrl   = GatlingTestFixture.baseUrl
-  private val cfg       = GatlingConfig.Distribution
+  private val baseUrl = GatlingTestFixture.baseUrl
+  private val cfg = GatlingConfig.Distribution
   private val contestId = GatlingTestFixture.contestId
-  private val binaryId  = GatlingTestFixture.roundBinaryId
-  private val ratedId   = GatlingTestFixture.roundRatingId
+  private val binaryId = GatlingTestFixture.roundBinaryId
+  private val ratedId = GatlingTestFixture.roundRatingId
   // the binary round's jurors (in the fixture: every juror)
-  private val jurorIds  = GatlingTestFixture.jurorsIn(Some(binaryId)).map(_._1)
-  private val timeout   = cfg.timeoutMinutes.minutes
+  private val jurorIds = GatlingTestFixture.jurorsIn(Some(binaryId)).map(_._1)
+  private val timeout = cfg.timeoutMinutes.minutes
   private val (_, orgEmail, orgPassword) = GatlingTestFixture.organizer
 
   private implicit val session: DBSession = AutoSession
@@ -113,13 +113,14 @@ class RoundDistributionSimulation extends Simulation {
         .check(status.is(303), header("Location").saveAs("location")))
       .exec { s =>
         val roundId = roundIdByName(roundName)
-        val jobId   = roundId.flatMap(latestJobId)
+        val jobId = roundId.flatMap(latestJobId)
         val withIds = roundId.fold(s)(id => s.set("roundId", id))
         if (roundId.isEmpty) withIds.markAsFailed
         else jobId.fold(withIds.set("jobStatus", "done").set("jobId", -1L))(id => withIds.set("jobId", id)) // -1: in the request
       }
       .exitHereIfFailed
-      .asLongAs(s => activeStatuses.contains(s("jobStatus").as[String]) &&
+      .asLongAs(s =>
+        activeStatuses.contains(s("jobStatus").as[String]) &&
           System.currentTimeMillis() - s("t0").as[Long] < timeout.toMillis) {
         pause(cfg.pollMillis.millis)
           .exec(http("job status").get("/admin/jobs/#{jobId}")
@@ -128,13 +129,13 @@ class RoundDistributionSimulation extends Simulation {
       // a new round waits in review after its fill: its jurors form distributes it
       .exec(ReviewDistribute.chain(title, jurorIds, cfg.jurorsPerImage, timeout, cfg.pollMillis))
       .exec { s =>
-        val mem       = HeapWatcher.end()
-        val millis    = System.currentTimeMillis() - s("t0").as[Long]
-        val roundId   = s("roundId").as[Long]
+        val mem = HeapWatcher.end()
+        val millis = System.currentTimeMillis() - s("t0").as[Long]
+        val roundId = s("roundId").as[Long]
         val jobStatus = s("jobStatus").as[String]
         val (expImages, expRows) = expected
-        val images    = imageCount(roundId)
-        val rows      = rowCount(roundId)
+        val images = imageCount(roundId)
+        val rows = rowCount(roundId)
         val ok = jobStatus == "done" && images == expImages && rows == expRows
         HeapWatcher.report(
           s"step='$title' round=$roundId job=${s("jobId").as[Long]} status=$jobStatus ok=$ok " +

@@ -34,7 +34,8 @@ object SourceScan {
     */
   def stripComments(text: String): String = {
     def blank(s: String) = s.map(c => if (c == '\n') '\n' else ' ')
-    val noBlocks = """(?s)@\*.*?\*@|/\*.*?\*/""".r.replaceAllIn(text, m => java.util.regex.Matcher.quoteReplacement(blank(m.matched)))
+    val noBlocks =
+      """(?s)@\*.*?\*@|/\*.*?\*/""".r.replaceAllIn(text, m => java.util.regex.Matcher.quoteReplacement(blank(m.matched)))
     """(?m)(?<![:"'\\])//.*$""".r.replaceAllIn(noBlocks, m => java.util.regex.Matcher.quoteReplacement(blank(m.matched)))
   }
 

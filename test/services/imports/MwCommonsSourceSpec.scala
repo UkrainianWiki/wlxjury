@@ -116,7 +116,8 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
     "not retry an API error" in {
       val bot = mockBot()
       bot.post(any[Map[String, String]]) returns
-        Future.successful("""{"error":{"code":"invalidcategory","info":"The category name you entered is not valid."}}""")
+        Future.successful(
+          """{"error":{"code":"invalidcategory","info":"The category name you entered is not valid."}}""")
       source(bot).listFiles(ImportSource("Category:"), Json.obj(), 50) must throwA[MwException]
       postedParams(bot, 1).size === 1
     }
@@ -124,7 +125,8 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
     "retry a lagged API" in {
       val bot = mockBot()
       bot.post(any[Map[String, String]]) returns
-        Future.successful("""{"error":{"code":"maxlag","info":"Waiting for a database server: 6 seconds lagged."}}""") thenReturns
+        Future.successful(
+          """{"error":{"code":"maxlag","info":"Waiting for a database server: 6 seconds lagged."}}""") thenReturns
         Future.successful(lastPage)
       source(bot).listFiles(ImportSource("Category:X"), Json.obj(), 50) === FilePage(Seq(13L), None)
       postedParams(bot, 2).size === 2
@@ -169,7 +171,8 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
 
     "retry a lagged API" in {
       val bot = mockBot()
-      run(bot) returns Future.failed(MwException("maxlag", "Waiting for a database server: 6 seconds lagged.")) thenReturns
+      run(bot) returns Future.failed(
+        MwException("maxlag", "Waiting for a database server: 6 seconds lagged.")) thenReturns
         Future.successful(file)
       source(bot).files(Seq(13L), info = true, text = false) === file
     }
@@ -185,19 +188,22 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       val bot = mockBot()
       run(bot) returns Future.failed(MwException("toomanyvalues", "Too many values supplied for parameter \"pageids\"."))
       source(bot).files(Seq(13L), info = true, text = false) must throwA[MwException]
-      org.mockito.Mockito.verify(bot, org.mockito.Mockito.times(1)).run(any[Action], any[Map[String, String]], any[Option[Long]])
+      org.mockito.Mockito.verify(bot, org.mockito.Mockito.times(1)).run(any[Action], any[Map[String, String]],
+        any[Option[Long]])
       ok
     }
 
     "fetch a batch the API refuses as too large 50 at a time, and check the account again" in {
       val bot = mockBot()
       bot.post(any[Map[String, String]]) returns Future.successful(loggedIn)
-      run(bot) returns Future.failed(MwException("toomanyvalues", "Too many values supplied for parameter \"pageids\".")) thenReturns
+      run(bot) returns Future.failed(
+        MwException("toomanyvalues", "Too many values supplied for parameter \"pageids\".")) thenReturns
         Future.successful(file)
       val commons = source(bot, withAccount)
       commons.maxIdsPerRequest === 500
       commons.files((1L to 500L), info = true, text = false) === Seq.fill(10)(file).flatten
-      org.mockito.Mockito.verify(bot, org.mockito.Mockito.times(11)).run(any[Action], any[Map[String, String]], any[Option[Long]])
+      org.mockito.Mockito.verify(bot, org.mockito.Mockito.times(11)).run(any[Action], any[Map[String, String]],
+        any[Option[Long]])
       commons.maxIdsPerRequest === 500
       postedParams(bot, 2).map(_("meta")) === Seq("userinfo", "userinfo")
     }
@@ -238,7 +244,8 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       def upload(when: Option[java.time.ZonedDateTime], user: Option[String]) =
         org.scalawiki.dto.Image.basic("File:A.jpg", when, user, None, None, None, None, None, Some(13L))
       val history = Seq(
-        Page(Some(13L), Some(6), "File:A.jpg", images = Seq(upload(Some(latest), Some("Retoucher")), upload(Some(first), Some("Original")))),
+        Page(Some(13L), Some(6), "File:A.jpg",
+          images = Seq(upload(Some(latest), Some("Retoucher")), upload(Some(first), Some("Original")))),
         // a history whose oldest version has no time and a hidden user: answered, its facts unknown
         Page(Some(14L), Some(6), "File:B.jpg", images = Seq(upload(None, None))),
         // no image info: not answered
@@ -296,7 +303,8 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
           new org.scalawiki.query.DslQuery(inv.getArgument[Action](0), bot).run()
             .map(_.allPages)(scala.concurrent.ExecutionContext.global))
       org.mockito.Mockito.when(bot.post(any[Map[String, String]])).thenAnswer(
-        (inv: org.mockito.invocation.InvocationOnMock) => Future.successful(answer(inv.getArgument[Map[String, String]](0))))
+        (inv: org.mockito.invocation.InvocationOnMock) =>
+          Future.successful(answer(inv.getArgument[Map[String, String]](0))))
       bot
     }
 
@@ -363,10 +371,12 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
   "probeName (DG11)" should {
     val name = "Wiki Loves Monuments 2026 in Nepal"
 
-    def answer(pages: String*) = Future.successful(s"""{"batchcomplete":true,"query":{"pages":[${pages.mkString(",")}]}}""")
+    def answer(
+        pages: String*) = Future.successful(s"""{"batchcomplete":true,"query":{"pages":[${pages.mkString(",")}]}}""")
     val page = s"""{"pageid":5,"ns":0,"title":"$name"}"""
     val noPage = s"""{"ns":0,"title":"$name","missing":true}"""
-    val category = s"""{"pageid":6,"ns":14,"title":"Category:$name","categoryinfo":{"size":40,"pages":0,"files":37,"subcats":3}}"""
+    val category =
+      s"""{"pageid":6,"ns":14,"title":"Category:$name","categoryinfo":{"size":40,"pages":0,"files":37,"subcats":3}}"""
     // a category with members but without a page of its own
     val categoryWithoutPage =
       s"""{"ns":14,"title":"Category:$name","missing":true,"categoryinfo":{"size":2,"pages":0,"files":2,"subcats":0}}"""
@@ -374,7 +384,8 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
 
     "ask once for the page and the category, and read which exists" in {
       val bot = mockBot()
-      bot.post(any[Map[String, String]]) returns answer(page, noCategory) thenReturns answer(noPage, category) thenReturns
+      bot.post(any[Map[String, String]]) returns answer(page, noCategory) thenReturns answer(noPage,
+        category) thenReturns
         answer(noPage, categoryWithoutPage) thenReturns answer(noPage, noCategory)
       val commons = source(bot)
       commons.probeName(name, 5.seconds) === NameProbe(page = true, category = false)
@@ -413,7 +424,8 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       slow.post(any[Map[String, String]]) returns scala.concurrent.Promise[String]().future
       source(slow).probeName(name, 50.millis) must throwA[java.util.concurrent.TimeoutException]
       val failing = mockBot()
-      failing.post(any[Map[String, String]]) returns Future.successful("""{"error":{"code":"maxlag","info":"Waiting"}}""")
+      failing.post(any[Map[String, String]]) returns Future.successful(
+        """{"error":{"code":"maxlag","info":"Waiting"}}""")
       source(failing).probeName(name, 5.seconds) must throwA[MwException]
       val unused = mockBot()
       source(unused).probeName("A|B", 5.seconds) === NameProbe(page = false, category = false)
@@ -431,7 +443,8 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
         SourceName.prefixless(title) must beFalse
       }
       SourceName.category(" Images from X ") === "Category:Images from X"
-      SourceName.commonsUrl("Category:Images from X & Y") === "https://commons.wikimedia.org/wiki/Category%3AImages_from_X_%26_Y"
+      SourceName.commonsUrl(
+        "Category:Images from X & Y") === "https://commons.wikimedia.org/wiki/Category%3AImages_from_X_%26_Y"
     }
   }
 }

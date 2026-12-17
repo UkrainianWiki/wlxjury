@@ -37,7 +37,8 @@ class RoundQuorumPlanSpec extends Specification {
       RoundQuorum.perFile(f(1, departed = 1, held = 0), 3, eligible = 3) === FilePlan(added = 2)
     }
     "leave a file short when its author is the only juror left: reason author" in {
-      RoundQuorum.perFile(f(1, held = 1, blocked = true), 3, eligible = 3) === FilePlan(added = 1, short = Some(Reason.Author))
+      RoundQuorum.perFile(f(1, held = 1, blocked = true), 3, eligible = 3) === FilePlan(added = 1,
+        short = Some(Reason.Author))
     }
     "count every juror account of the author as blocked: one person with two juror accounts" in {
       // four eligible, one holds it, the author has two juror accounts: one taker left, two needed
@@ -45,7 +46,8 @@ class RoundQuorumPlanSpec extends Specification {
         FilePlan(added = 1, short = Some(Reason.Author))
     }
     "leave a file short for too few jurors when the author's block isn't what stops it" in {
-      RoundQuorum.perFile(f(0, held = 0, blocked = true), 4, eligible = 2) === FilePlan(added = 1, short = Some(Reason.Jurors))
+      RoundQuorum.perFile(f(0, held = 0, blocked = true), 4, eligible = 2) === FilePlan(added = 1,
+        short = Some(Reason.Jurors))
     }
     "give every missing eligible juror to N = 0, nothing removed" in {
       (RoundQuorum.perFile(f(2, held = 1), 0, eligible = 4) === FilePlan(added = 3)) and
@@ -87,7 +89,8 @@ class RoundQuorumPlanSpec extends Specification {
       // three eligible jurors: 6 files reach all three, 2 authored by one of them stay at two
       val authored = RoundQuorum.plan(Seq(Bucket(f(1, held = 1), 6), Bucket(f(1, held = 1, blocked = true), 2)),
         from = 1, to = 0, eligible = 3)
-      val even = RoundQuorum.plan(Seq(Bucket(f(1, held = 1), 6), Bucket(f(2, held = 2), 2)), from = 1, to = 0, eligible = 3)
+      val even =
+        RoundQuorum.plan(Seq(Bucket(f(1, held = 1), 6), Bucket(f(2, held = 2), 2)), from = 1, to = 0, eligible = 3)
       (authored.after === Map(3 -> 6L, 2 -> 2L)) and (authored.uneven === 2L) and
         (even.after === Map(3 -> 8L)) and (even.uneven === 0L)
     }

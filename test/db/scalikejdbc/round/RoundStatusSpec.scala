@@ -49,7 +49,8 @@ class RoundStatusSpec extends DbSpec {
       val creating = roundDao.create(Round(None, 2, None, contest.getId, distributing = true)).getId
       val cancelled = roundDao.create(Round(None, 3, None, contest.getId, active = true)).getId
       exec(sqls"UPDATE round SET status = 'cancelled', active = 0 WHERE id = $cancelled")
-      (Round.setActiveGuarded(r, active = true, by = Some(7L)) must beTrue) and (stored(r) === ((Some("active"), Some(7L), true))) and
+      (Round.setActiveGuarded(r, active = true, by = Some(7L)) must beTrue) and (stored(r) === ((Some("active"), Some(7L),
+        true))) and
         { Round.setActiveGuarded(r, active = false); status(r) === Some("paused") } and
         // refused start, and a stop of a round being created (setCurrentRound's): still draft
         (Round.setActiveGuarded(creating, active = true) must beFalse) and
@@ -82,8 +83,10 @@ class RoundStatusSpec extends DbSpec {
       imageDao.batchInsert(images)
       CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
       val seen = scala.collection.mutable.Buffer.empty[Option[String]]
-      val handler = new services.distribution.RoundDistributionHandler(new org.intracer.wmua.cmd.DistributeImages(ImageJdbc),
-        TestRoundServices.config(services.distribution.RoundDistributionHandler.DefaultChunkRows), TestRoundServices.emptyCommons) {
+      val handler = new services.distribution.RoundDistributionHandler(
+        new org.intracer.wmua.cmd.DistributeImages(ImageJdbc),
+        TestRoundServices.config(services.distribution.RoundDistributionHandler.DefaultChunkRows),
+        TestRoundServices.emptyCommons) {
         // the round's status as each chunk sees it, in its transaction
         override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit =
           seen += sql"SELECT status FROM round WHERE id = ${round.getId}".map(_.stringOpt(1)).single().flatten: Unit

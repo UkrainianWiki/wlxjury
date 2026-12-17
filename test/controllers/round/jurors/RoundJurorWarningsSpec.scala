@@ -9,9 +9,9 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.TestData.member
 
 import scala.concurrent.Future
-import testkit.TestData.member
 
 /** The warnings of a round nobody can vote in (DG10: warned, never refused), through the router:
   * a juror's voting resumed in a stopped round, and an open round with no juror who can vote (its
@@ -75,8 +75,10 @@ class RoundJurorWarningsSpec extends AppDbSpec {
     post(app, by, "/round/setrounduser",
       "currentId" -> juror.getId.toString, "parentId" -> round.getId.toString, "setActive" -> active.toString)
 
-  private def setRound(app: Application, round: Round, active: Boolean, by: String = Admin, extra: Seq[(String, String)] = Nil) =
-    post(app, by, "/admin/setround", Seq("currentId" -> round.getId.toString, "setActive" -> active.toString) ++ extra: _*)
+  private def setRound(app: Application, round: Round, active: Boolean, by: String = Admin,
+      extra: Seq[(String, String)] = Nil) =
+    post(app, by, "/admin/setround",
+      Seq("currentId" -> round.getId.toString, "setActive" -> active.toString) ++ extra: _*)
 
   private def stat(app: Application, email: String, r: Round): Future[Result] = get(app, email, s"/roundstat/${r.getId}")
 
@@ -163,9 +165,11 @@ class RoundJurorWarningsSpec extends AppDbSpec {
       testDbApp { app =>
         val (_, stopped, _) = setUp()
         val result = setRound(app, stopped, active = true, extra = Seq("from" -> "review", "tab" -> "dq"))
-        val page = route(app, FakeRequest(GET, s"/admin/rounds/${stopped.getId}/files?tab=dq")
-          .withSession(Secured.UserName -> Admin, Secured.CurrentContestId -> contestId.toString)
-          .withFlash(flash(result).data.toSeq: _*).withCSRFToken).get
+        val page = route(app,
+          FakeRequest(GET, s"/admin/rounds/${stopped.getId}/files?tab=dq")
+            .withSession(Secured.UserName -> Admin, Secured.CurrentContestId -> contestId.toString)
+            .withFlash(flash(result).data.toSeq: _*).withCSRFToken)
+          .get
         (redirectLocation(result) must beSome(s"/admin/rounds/${stopped.getId}/files?tab=dq")) and
           (warning(result) must beSome(contain(Act))) and
           (status(page) === OK) and (contentAsString(page) must contain("flash-warning"))

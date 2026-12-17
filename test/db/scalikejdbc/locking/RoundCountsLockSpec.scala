@@ -41,8 +41,9 @@ class RoundCountsLockSpec extends DbSpec {
   }
 
   private def entries(roundId: Long): Seq[Long] =
-    DB.readOnly(implicit s => sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
-      .map(_.long(1)).list())
+    DB.readOnly(implicit s =>
+      sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
+        .map(_.long(1)).list())
 
   /** A binary round of files 1 and 2, each with an unrated vote of each juror, its counts clean. */
   private def setUp(jurorCount: Int)(implicit contest: ContestJury): (Long, Seq[User]) = {
@@ -97,10 +98,12 @@ class RoundCountsLockSpec extends DbSpec {
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
         // the full recount takes the round for update without waiting (NOWAIT): busy now, it runs at a later tick
-        val busy = WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, RoundDistributionHandler.dedupeKey(r)))
+        val busy =
+          WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, RoundDistributionHandler.dedupeKey(r)))
         go.countDown()
         val voted = Await.result(vote, 30.seconds)
-        val later = WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, RoundDistributionHandler.dedupeKey(r)))
+        val later =
+          WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, RoundDistributionHandler.dedupeKey(r)))
         (busy === RecountStep.Busy) and (voted === 1) and
           (later must beLike { case RecountStep.Ran(w, _) => w.cleared === 1 }) and
           (RoundCounts.of(r, 2L) === Some(Counts(1, 1, 1, 0, 1))) and (RoundCounts.isClean(r) must beTrue) and
@@ -191,52 +194,53 @@ class RoundCountsLockSpec extends DbSpec {
   "a full recount left part-way by a busy round" should {
     "end at the generation it started from: a bulk write since leaves the round not clean, with stale counts, until " +
       "the next pass recounts it from its first window" in withPool(3) { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(_)) = setUp(1) // files 1 and 2: a recount of two windows (the two rows, then none)
-      DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
-      val genAtStart = RoundCounts.state(r).map(_.gen)
-      // file 1's row held: the recount's first window takes the round, then waits for the row
-      val rowHeld = new CountDownLatch(1)
-      val releaseRow = new CountDownLatch(1)
-      val rowHolder = Future(DB.localTx { implicit s =>
-        sql"SELECT page_id FROM round_image WHERE round_id = $r AND page_id = 1 FOR UPDATE".map(_.long(1)).single()
-        rowHeld.countDown()
-        releaseRow.await(60, TimeUnit.SECONDS)
-        ()
-      })
-      rowHeld.await(30, TimeUnit.SECONDS) must beTrue
-      // without a budget: how long the row is held decides nothing (a tick's 2 s would end it after its first window)
-      val tick = Future(recompute.runOnce(budget = None))
-      val firstWindowWaits = LockWaits.lockWait(tick)
-      // a bulk writer of the round (a file's votes removed, the round's generation bumped) queues on the round behind
-      // that window, and keeps the round until the tick has ended: the recount's second window finds it busy
-      val tickEnded = new CountDownLatch(1)
-      val writer = Future(DB.localTx { implicit s =>
-        RoundWrites.lock(Seq(r))
-        val removed = VoteJdbc.deleteVotes(sqls"v.round_id = $r AND v.page_id = 1", byRoundAndFile = true)
-        tickEnded.await(60, TimeUnit.SECONDS)
-        removed
-      })
-      val writerWaits = LockWaits.lockWaits(2, writer)
-      releaseRow.countDown()
-      Await.result(rowHolder, 30.seconds)
-      val partWay = Await.result(tick, 30.seconds)
-      tickEnded.countDown()
-      val removed = Await.result(writer, 30.seconds)
-      // the same recompute's next pass ends the recount it had begun, at its old generation
-      val ended = recompute.untilClean()
-      val afterEnd = (RoundCounts.state(r).map(st => st.genDone -> st.gen), RoundCounts.isClean(r),
-        RoundCounts.cleanGeneration(r), RoundCounts.drift(r).map(d => (d.pageId, d.stored.assigned, d.actual.assigned)))
-      // the pass after it starts anew
-      val again = recompute.untilClean()
-      (firstWindowWaits === "LOCK WAIT") and (writerWaits === "LOCK WAIT") and (removed === 1) and
-        (partWay.windows === 1) and (partWay.busy === 1) and (partWay.roundsRecounted === 0) and
-        (ended.roundsRecounted === 1) and
-        // not clean, so the lists read the votes (no clean generation) and invariant 5 doesn't apply yet
-        (afterEnd === ((genAtStart.map(g => g -> (g + 1)), false, None, Seq((1L, 1, 0))))) and
-        (again.roundsRecounted === 1) and (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
-        (RoundImageInvariants.violations(r) must beEmpty)
-    }
+        implicit val contest: ContestJury = createContests(10).head
+        val (r, Seq(_)) = setUp(1) // files 1 and 2: a recount of two windows (the two rows, then none)
+        DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
+        val genAtStart = RoundCounts.state(r).map(_.gen)
+        // file 1's row held: the recount's first window takes the round, then waits for the row
+        val rowHeld = new CountDownLatch(1)
+        val releaseRow = new CountDownLatch(1)
+        val rowHolder = Future(DB.localTx { implicit s =>
+          sql"SELECT page_id FROM round_image WHERE round_id = $r AND page_id = 1 FOR UPDATE".map(_.long(1)).single()
+          rowHeld.countDown()
+          releaseRow.await(60, TimeUnit.SECONDS)
+          ()
+        })
+        rowHeld.await(30, TimeUnit.SECONDS) must beTrue
+        // without a budget: how long the row is held decides nothing (a tick's 2 s would end it after its first window)
+        val tick = Future(recompute.runOnce(budget = None))
+        val firstWindowWaits = LockWaits.lockWait(tick)
+        // a bulk writer of the round (a file's votes removed, the round's generation bumped) queues on the round behind
+        // that window, and keeps the round until the tick has ended: the recount's second window finds it busy
+        val tickEnded = new CountDownLatch(1)
+        val writer = Future(DB.localTx { implicit s =>
+          RoundWrites.lock(Seq(r))
+          val removed = VoteJdbc.deleteVotes(sqls"v.round_id = $r AND v.page_id = 1", byRoundAndFile = true)
+          tickEnded.await(60, TimeUnit.SECONDS)
+          removed
+        })
+        val writerWaits = LockWaits.lockWaits(2, writer)
+        releaseRow.countDown()
+        Await.result(rowHolder, 30.seconds)
+        val partWay = Await.result(tick, 30.seconds)
+        tickEnded.countDown()
+        val removed = Await.result(writer, 30.seconds)
+        // the same recompute's next pass ends the recount it had begun, at its old generation
+        val ended = recompute.untilClean()
+        val afterEnd = (RoundCounts.state(r).map(st => st.genDone -> st.gen), RoundCounts.isClean(r),
+          RoundCounts.cleanGeneration(r), RoundCounts.drift(r).map(d => (d.pageId, d.stored.assigned, d.actual.assigned)))
+        // the pass after it starts anew
+        val again = recompute.untilClean()
+        (firstWindowWaits === "LOCK WAIT") and (writerWaits === "LOCK WAIT") and (removed === 1) and
+          (partWay.windows === 1) and (partWay.busy === 1) and (partWay.roundsRecounted === 0) and
+          (ended.roundsRecounted === 1) and
+          // not clean, so the lists read the votes (no clean generation) and invariant 5 doesn't apply yet
+          (afterEnd === ((genAtStart.map(g => g -> (g + 1)), false, None, Seq((1L, 1, 0))))) and
+          (again.roundsRecounted === 1) and (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(
+            r) must beEmpty) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }
   }
 
   "a file window" should {
@@ -258,27 +262,27 @@ class RoundCountsLockSpec extends DbSpec {
   "the recompute, while a dump holds LOCK TABLES round READ," should {
     "never wait on it: the file window shares the round and counts the marks (it writes round_image only)" in
       withPool() { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1)) = setUp(1)
-      VoteJdbc.rate(1L, j1.getId, r, 1)
-      val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-      val dump = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-      try {
-        dump.createStatement().execute("LOCK TABLES round READ")
-        val started = System.nanoTime()
-        // in a Future: a statement that did not give up would hang here, not the run
-        val held = Await.result(Future(recompute.untilClean()), 60.seconds)
-        val tookMs = (System.nanoTime() - started) / 1000000
-        val kept = entries(r)
-        dump.createStatement().execute("UNLOCK TABLES")
-        val free = recompute.untilClean()
-        println(s"[RoundCountsLockSpec] LOCK TABLES round READ: tick took $tookMs ms, busy=${held.busy}")
-        // since the airtight pause the file window takes the round LOCK IN SHARE MODE NOWAIT, which a table READ
-        // lock allows: it counts the marks at once instead of finding the round busy
-        (tookMs must beLessThan(5000L)) and (held.busy === 0) and (kept must beEmpty) and
-          (free.busy === 0) and (entries(r) must beEmpty) and (RoundCounts.of(r, 1L) === Some(Counts(1, 1, 1, 0, 1)))
-      } finally { scala.util.Try(dump.createStatement().execute("UNLOCK TABLES")); dump.close() }
-    }
+        implicit val contest: ContestJury = createContests(10).head
+        val (r, Seq(j1)) = setUp(1)
+        VoteJdbc.rate(1L, j1.getId, r, 1)
+        val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
+        val dump = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
+        try {
+          dump.createStatement().execute("LOCK TABLES round READ")
+          val started = System.nanoTime()
+          // in a Future: a statement that did not give up would hang here, not the run
+          val held = Await.result(Future(recompute.untilClean()), 60.seconds)
+          val tookMs = (System.nanoTime() - started) / 1000000
+          val kept = entries(r)
+          dump.createStatement().execute("UNLOCK TABLES")
+          val free = recompute.untilClean()
+          println(s"[RoundCountsLockSpec] LOCK TABLES round READ: tick took $tookMs ms, busy=${held.busy}")
+          // since the airtight pause the file window takes the round LOCK IN SHARE MODE NOWAIT, which a table READ
+          // lock allows: it counts the marks at once instead of finding the round busy
+          (tookMs must beLessThan(5000L)) and (held.busy === 0) and (kept must beEmpty) and
+            (free.busy === 0) and (entries(r) must beEmpty) and (RoundCounts.of(r, 1L) === Some(Counts(1, 1, 1, 0, 1)))
+        } finally { scala.util.Try(dump.createStatement().execute("UNLOCK TABLES")); dump.close() }
+      }
   }
 
   /** Server deadlocks so far (the status counter, global). */
@@ -292,65 +296,69 @@ class RoundCountsLockSpec extends DbSpec {
       ConnectionPool.singleton(HikariTestPool(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,
         name = "counts-concurrency", minimumIdle = 2, maximumPoolSize = 24))
       try withPool(22) { implicit ec =>
-        val (binary, jurors) = setUp(20)
-        val criteriaRound = roundDao.create(Round(None, 2, None, contest.getId, rates = Round.ratesById(10),
-          criterionIds = Seq(1L, 2L), active = true)).getId
-        VoteJdbc.batchInsert(jurors.map(j => Vote(1L, j.getId, criteriaRound, 0)))
-        recompute.untilClean()
-        val criteriaVotes = jurors.map(j => VoteJdbc.findBy(1L, j.getId, criteriaRound).get.getId)
-        val before = deadlocks()
-        val failures = new ConcurrentLinkedQueue[String]()
-        val votesCast = new AtomicInteger()
-        val stop = new AtomicBoolean(false)
-        val ticks = new AtomicInteger()
-        // the recompute's progress beside the votes: windows run, and rounds found busy (the file window shares the
-        // round with the votes since the airtight pause, so it isn't starved)
-        val windows = new AtomicInteger()
-        val busyRounds = new AtomicInteger()
-        val background = Future {
-          while (!stop.get()) {
-            val summary = recompute.runOnce()
-            windows.addAndGet(summary.windows); busyRounds.addAndGet(summary.busy); ticks.incrementAndGet()
-          }
-        }
-        // each vote's time, cast as the gallery casts it (rateIfOpen / rateCriterionIfOpen: the round shared first)
-        val slowest = new java.util.concurrent.atomic.AtomicLong()
-        val voters = jurors.zip(criteriaVotes).zipWithIndex.map { case ((j, criteriaVote), i) =>
-          Future {
-            val rnd = new Random(1000 + i)
-            (1 to 40).foreach { _ =>
-              try {
-                val t0 = System.nanoTime()
-                val written =
-                  if (rnd.nextBoolean()) VoteJdbc.rateIfOpen(1L, j.getId, binary, rnd.nextInt(3) - 1, PageRates).isRight
-                  else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2), rnd.nextInt(11), Round.ratesById(10).id).isRight
-                val ms = (System.nanoTime() - t0) / 1000000L
-                slowest.accumulateAndGet(ms, (a: Long, b: Long) => math.max(a, b))
-                if (written) votesCast.incrementAndGet() else failures.add("refused by the gate")
-              } catch { case e: Throwable => failures.add(s"${e.getClass.getSimpleName}: ${e.getMessage}") }
+          val (binary, jurors) = setUp(20)
+          val criteriaRound = roundDao.create(Round(None, 2, None, contest.getId, rates = Round.ratesById(10),
+            criterionIds = Seq(1L, 2L), active = true))
+            .getId
+          VoteJdbc.batchInsert(jurors.map(j => Vote(1L, j.getId, criteriaRound, 0)))
+          recompute.untilClean()
+          val criteriaVotes = jurors.map(j => VoteJdbc.findBy(1L, j.getId, criteriaRound).get.getId)
+          val before = deadlocks()
+          val failures = new ConcurrentLinkedQueue[String]()
+          val votesCast = new AtomicInteger()
+          val stop = new AtomicBoolean(false)
+          val ticks = new AtomicInteger()
+          // the recompute's progress beside the votes: windows run, and rounds found busy (the file window shares the
+          // round with the votes since the airtight pause, so it isn't starved)
+          val windows = new AtomicInteger()
+          val busyRounds = new AtomicInteger()
+          val background = Future {
+            while (!stop.get()) {
+              val summary = recompute.runOnce()
+              windows.addAndGet(summary.windows); busyRounds.addAndGet(summary.busy); ticks.incrementAndGet()
             }
           }
+          // each vote's time, cast as the gallery casts it (rateIfOpen / rateCriterionIfOpen: the round shared first)
+          val slowest = new java.util.concurrent.atomic.AtomicLong()
+          val voters = jurors.zip(criteriaVotes).zipWithIndex.map { case ((j, criteriaVote), i) =>
+            Future {
+              val rnd = new Random(1000 + i)
+              (1 to 40).foreach { _ =>
+                try {
+                  val t0 = System.nanoTime()
+                  val written =
+                    if (rnd.nextBoolean())
+                      VoteJdbc.rateIfOpen(1L, j.getId, binary, rnd.nextInt(3) - 1, PageRates).isRight
+                    else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2),
+                      rnd.nextInt(11), Round.ratesById(10).id).isRight
+                  val ms = (System.nanoTime() - t0) / 1000000L
+                  slowest.accumulateAndGet(ms, (a: Long, b: Long) => math.max(a, b))
+                  if (written) votesCast.incrementAndGet() else failures.add("refused by the gate")
+                } catch { case e: Throwable => failures.add(s"${e.getClass.getSimpleName}: ${e.getMessage}") }
+              }
+            }
+          }
+          Await.result(Future.sequence(voters), 2.minutes)
+          stop.set(true)
+          Await.result(background, 1.minute)
+          val during = ticks.get()
+          recompute.untilClean()
+          val serverDeadlocks = deadlocks() - before
+          // shown in the spec's output for the plan's results (§16)
+          println(s"[RoundCountsLockSpec] votes ${votesCast.get}, recompute ticks during them $during, windows " +
+            s"${windows.get}, rounds busy ${busyRounds.get}, slowest vote ${slowest.get} ms, server deadlocks " +
+            s"$serverDeadlocks, failures ${failures.size}")
+          (failures.asScala.toList must beEmpty) and (votesCast.get === 800) and (during must be_>(0)) and
+            // the recompute made progress while the jurors voted, and no vote waited long for it
+            (windows.get must be_>(0)) and (slowest.get must beLessThan(Round.VoteGateWaitSeconds * 1000L)) and
+            forall(Seq(binary, criteriaRound)) { r =>
+              (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
+                (RoundImageInvariants.violations(r) must beEmpty)
+            } and
+            (RoundCounts.of(binary, 1L).map(_.assigned) === Some(20)) and
+            (RoundCounts.of(criteriaRound, 1L).map(_.assigned) === Some(20))
         }
-        Await.result(Future.sequence(voters), 2.minutes)
-        stop.set(true)
-        Await.result(background, 1.minute)
-        val during = ticks.get()
-        recompute.untilClean()
-        val serverDeadlocks = deadlocks() - before
-        // shown in the spec's output for the plan's results (§16)
-        println(s"[RoundCountsLockSpec] votes ${votesCast.get}, recompute ticks during them $during, windows " +
-          s"${windows.get}, rounds busy ${busyRounds.get}, slowest vote ${slowest.get} ms, server deadlocks " +
-          s"$serverDeadlocks, failures ${failures.size}")
-        (failures.asScala.toList must beEmpty) and (votesCast.get === 800) and (during must be_>(0)) and
-          // the recompute made progress while the jurors voted, and no vote waited long for it
-          (windows.get must be_>(0)) and (slowest.get must beLessThan(Round.VoteGateWaitSeconds * 1000L)) and
-          forall(Seq(binary, criteriaRound)) { r =>
-            (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
-              (RoundImageInvariants.violations(r) must beEmpty)
-          } and
-          (RoundCounts.of(binary, 1L).map(_.assigned) === Some(20)) and
-          (RoundCounts.of(criteriaRound, 1L).map(_.assigned) === Some(20))
-      } finally SharedTestDb.reregisterDefault()
+      finally SharedTestDb.reregisterDefault()
     }
   }
 }

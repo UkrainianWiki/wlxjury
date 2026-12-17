@@ -239,10 +239,11 @@ final case class FlowModel(
         if (!menuPages(p.id)) p
         else {
           val links = for {
-            item   <- m.items if item.to != p.id
+            item <- m.items if item.to != p.id
             target <- byId.get(item.to).toSeq
-            viewers = p.viewers intersect target.viewers intersect walkedBy intersect item.viewers.getOrElse(Viewer.all.toSet)
-            phases  = p.phases intersect target.phases intersect walked
+            viewers =
+              p.viewers intersect target.viewers intersect walkedBy intersect item.viewers.getOrElse(Viewer.all.toSet)
+            phases = p.phases intersect target.phases intersect walked
             (label, shownIn) <- Seq(
               item.label -> (if (item.setupLabel.isDefined) phases -- Phase.setup else phases)
             ) ++ item.setupLabel.map(_ -> (phases intersect Phase.setup))
@@ -262,13 +263,14 @@ final case class FlowModel(
           val buttons = for {
             b <- m.buttons if !m.noOrigin(p.id)
             viewers = b.shown.viewers.getOrElse(Viewer.all.toSet) intersect p.viewers
-            phases  = b.shown.phases.getOrElse(Phase.all.toSet) intersect p.phases
+            phases = b.shown.phases.getOrElse(Phase.all.toSet) intersect p.phases
             if viewers.nonEmpty && phases.nonEmpty
           } yield b.copy(
             done = Landing.On(p.id),
             refused = Landing.On(p.id),
             carries = if (b.carries == Carries.Nothing) Carries.Filter else b.carries,
-            shown = b.shown.copy(viewers = Some(viewers), phases = Some(phases), view = Some(FlowModel.MenuView), fromMenu = true)
+            shown = b.shown.copy(viewers = Some(viewers), phases = Some(phases), view = Some(FlowModel.MenuView),
+              fromMenu = true)
           )
           p.copy(controls = links ++ buttons ++ p.controls)
         }

@@ -1,7 +1,6 @@
 package controllers
 package round.jurors
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
@@ -12,12 +11,13 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
-import testkit.{AppDbSpec, AuthzCast}
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData.member
+import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
-import testkit.TestData.member
 
 /** Changing a round's jurors per file ([[RoundQuorumController]], R5, docs/plans/2026-11-30-round-quorum.md §5)
   * through the router (jobs run inline): the preview in place on "Jurors and voting" (`?perFile=`, part 2 of
@@ -51,7 +51,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
       services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
       val category = TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
-      val imgs = (1L to 4L).map(i => Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
+      val imgs = (1L to 4L).map(i =>
+        Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
       imageDao.batchInsert(imgs)
       CategoryLinkJdbc.addToCategory(category, imgs)
       c.getId
@@ -66,7 +67,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
     services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
     UserContestJdbc.delete(sa.getId, now)
     val service = TestRoundServices.roundService()
-    val round = service.createNewRound(Round(None, 0, Some("Open"), now, distribution = 2, active = true), jurors.map(_.getId))
+    val round =
+      service.createNewRound(Round(None, 0, Some("Open"), now, distribution = 2, active = true), jurors.map(_.getId))
     val oldRound = service.createNewRound(Round(None, 0, Some("Old"), old, active = true), Seq(oldJuror.getId))
     val otherRound = service.createNewRound(Round(None, 0, Some("Other"), other, active = true), Seq(otherJuror.getId))
     Fixture(now, old, other, Round.findById(round.getId).get, oldRound, otherRound, cast)
@@ -76,7 +78,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
   private def contestOf(f: Fixture, email: Option[String], contest: Option[Long]): Option[Long] =
     contest.orElse(Option.when(email.exists(_.startsWith("old-")))(f.old))
 
-  private def get(app: Application, f: Fixture, email: Option[String], path: String, contest: Option[Long] = None): Future[Result] =
+  private def get(app: Application, f: Fixture, email: Option[String], path: String, contest: Option[Long] = None)
+      : Future[Result] =
     route(app, FakeRequest(GET, path).signedInTo(f.cast, email, contestOf(f, email, contest)).withCSRFToken).get
 
   private def post(app: Application, f: Fixture, email: Option[String], r: Long, body: Seq[(String, String)],
@@ -161,7 +164,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val raise = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(3)))))
         val all = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(0)))))
         def summary(d: org.jsoup.nodes.Document) = d.select("#round-quorum-summary > li").asScala.map(_.id).toSeq
-        val (summaryAt, tableAt) = (lowerHtml.indexOf("id=\"round-quorum-summary\""), lowerHtml.indexOf("id=\"round-quorum-files\""))
+        val (summaryAt, tableAt) =
+          (lowerHtml.indexOf("id=\"round-quorum-summary\""), lowerHtml.indexOf("id=\"round-quorum-files\""))
         (lower.getElementById("round-quorum-now").text ===
           "The round has 3 jurors; 3 of them can get files now (active in the round and in the contest's jury). Each file now goes to 2 jurors.") and
           (summary(lower) === Seq("added", "removed", "votes", "at").map("round-quorum-summary-" + _)) and
@@ -169,9 +173,11 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
             "4 unrated tasks are removed, from jurors who have not voted on those files.") and
           (lower.getElementById("round-quorum-summary-at").text === "After the change, 4 files have 1 juror.") and
           (summaryAt must be_>(0)) and (tableAt must be_>(summaryAt)) and
-          (lower.select("#round-quorum-files thead th").asScala.map(_.text).toSeq === Seq("Jurors per file", "Files now", "Files after")) and
+          (lower.select("#round-quorum-files thead th").asScala.map(_.text).toSeq === Seq("Jurors per file", "Files now",
+            "Files after")) and
           (lower.select("#round-quorum-files tbody tr").asScala.map(_.attr("data-jurors")).toSeq === Seq("1", "2")) and
-          (lower.getElementById("round-quorum-files-caption").text must contain("those who voted on it and those with an unrated task")) and
+          (lower.getElementById("round-quorum-files-caption").text must contain(
+            "those who voted on it and those with an unrated task")) and
           (lower.select("#round-quorum-above-table, #round-quorum-above").size === 0) and
           (raise.getElementById("round-quorum-summary-added").text must startWith("4 tasks are added")) and
           (raise.getElementById("round-quorum-summary-at").text === "After the change, 4 files have 3 jurors.") and
@@ -208,7 +214,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val result = post(app, f, Some("admin@example.com"), r, body(f.round, 1))
         // back to the page's jurors per file
         (status(result) === SEE_OTHER) and (distribution(r) === 1) and (rebalanceJobs() === 1L) and
-          (redirectLocation(result) must beSome(page(r) + "#round-jurors-per-file")) and (flash(result).get("success") must beSome) and
+          (redirectLocation(result) must beSome(page(r) + "#round-jurors-per-file")) and (flash(result).get(
+            "success") must beSome) and
           (sql"SELECT COUNT(*) FROM vote WHERE round_id = $r".map(_.long(1)).single() must beSome(4L)) and
           (sql"""SELECT COUNT(*) FROM contest_change WHERE JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) = 'quorum'"""
             .map(_.long(1)).single() must beSome(1L))
@@ -219,13 +226,16 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        val opened = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1)) + "&from=form&status=active")))
+        val opened = Jsoup.parse(
+          contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1)) + "&from=form&status=active")))
         val result = post(app, f, Some("admin@example.com"), r, body(f.round, 1), query = "?from=form&status=active")
         (opened.getElementById("round-quorum-form").attr("action") === s"/admin/rounds/$r/quorum?status=active") and
           (opened.select("#round-quorum-form input[name=from]").attr("value") === "2") and
-          (opened.select("#round-quorum-choose input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet ===
+          (opened.select("#round-quorum-choose input[type=hidden]").asScala.map(i =>
+            i.attr("name") -> i.attr("value")).toSet ===
             Set("status" -> "active")) and
-          (opened.getElementById("round-quorum-cancel").attr("href") === page(r) + "?status=active#round-jurors-per-file") and
+          (opened.getElementById("round-quorum-cancel").attr("href") === page(
+            r) + "?status=active#round-jurors-per-file") and
           (redirectLocation(result) must beSome(page(r) + "?status=active#round-jurors-per-file")) and
           (flash(result).get("success") must beSome)
       }
@@ -236,8 +246,9 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val f = setUp()
         val r = f.round.getId
         val b = body(f.round, 1)
-        val refused = Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
-          .map(e => e -> status(post(app, f, Some(e), r, b)))
+        val refused =
+          Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
+            .map(e => e -> status(post(app, f, Some(e), r, b)))
         val otherRound = status(post(app, f, Some("admin@example.com"), f.otherRound.getId, body(f.otherRound, 1)))
         val signedOut = post(app, f, None, r, b)
         (refused.filterNot(_._2 == FORBIDDEN) must beEmpty) and (otherRound === FORBIDDEN) and
@@ -249,7 +260,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val oldPage = get(app, f, Some("series@example.com"), page(f.oldRound.getId, Some(1)), contest = Some(f.old))
-        val oldPost = post(app, f, Some("series@example.com"), f.oldRound.getId, body(f.oldRound, 1), contest = Some(f.old))
+        val oldPost =
+          post(app, f, Some("series@example.com"), f.oldRound.getId, body(f.oldRound, 1), contest = Some(f.old))
         val nowPost = post(app, f, Some("series@example.com"), f.round.getId, body(f.round, 1), contest = Some(f.now))
         (status(oldPage) === FORBIDDEN) and
           (status(oldPost) === FORBIDDEN) and (distribution(f.oldRound.getId) === f.oldRound.distribution) and
@@ -275,10 +287,11 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val f = setUp()
         val r = f.round.getId
         // each answered before the next change of the round or its contest
-        val stale = post(app, f, Some("admin@example.com"), r, body(f.round, 1).map {
-          case ("outcome", _) => "outcome" -> "9:9:9:9:9"
-          case other         => other
-        })
+        val stale = post(app, f, Some("admin@example.com"), r,
+          body(f.round, 1).map {
+            case ("outcome", _) => "outcome" -> "9:9:9:9:9"
+            case other          => other
+          })
         val (staleStatus, stalePage) = (status(stale), contentAsString(stale))
         sql"UPDATE contest_jury SET retired_at = NOW() WHERE id = ${f.now}".update()
         val retired = status(post(app, f, Some("admin@example.com"), r, body(f.round, 1)))
@@ -298,11 +311,13 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val r = f.round.getId
         val sessionToken = token(app)
         def send(fields: (String, String)*) =
-          route(app, FakeRequest(POST, old(r))
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.now.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(fields: _*)).get
+          route(app,
+            FakeRequest(POST, old(r))
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.now.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(fields: _*))
+            .get
         val b = body(f.round, 1)
         (status(send(b: _*)) === FORBIDDEN) and (status(send(b :+ ("csrfToken" -> "forged"): _*)) === FORBIDDEN) and
           (rebalanceJobs() === 0L) and
@@ -317,10 +332,11 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        val juring = Seq("admin-juror@example.com" -> "admin", "organizer-juror@example.com" -> "organizer").map { case (e, role) =>
-          val u = member(e, role, f.now)
-          sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
-          e
+        val juring = Seq("admin-juror@example.com" -> "admin", "organizer-juror@example.com" -> "organizer").map {
+          case (e, role) =>
+            val u = member(e, role, f.now)
+            sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
+            e
         }
         val b = body(f.round, 1)
         val seen = juring.map { e =>
@@ -334,7 +350,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
             status(post(app, f, Some(e), r, b)),
             contentAsString(get(app, f, Some(e), s"/roundstat/$r")).contains("round-quorum-link"))
         }
-        (seen === Seq((SEE_OTHER, true, OK, true, SEE_OTHER, false), (SEE_OTHER, true, FORBIDDEN, false, FORBIDDEN, false))) and
+        (seen === Seq((SEE_OTHER, true, OK, true, SEE_OTHER, false),
+          (SEE_OTHER, true, FORBIDDEN, false, FORBIDDEN, false))) and
           (rebalanceJobs() === 1L) and
           (distribution(r) === 1)
       }
@@ -349,8 +366,10 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val u = member("admin-juror@example.com", "admin", f.now)
         sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
         def jobPost(action: String) =
-          route(app, FakeRequest(POST, s"/admin/jobs/$job/$action").withSession(Secured.UserName -> "admin-juror@example.com",
-            Secured.CurrentContestId -> f.now.toString).withCSRFToken).get
+          route(app,
+            FakeRequest(POST, s"/admin/jobs/$job/$action").withSession(Secured.UserName -> "admin-juror@example.com",
+              Secured.CurrentContestId -> f.now.toString).withCSRFToken)
+            .get
         (status(get(app, f, Some("admin-juror@example.com"), s"/admin/jobs/$job")) === OK) and
           (status(jobPost("cancel")) === SEE_OTHER) and (status(jobPost("retry")) === SEE_OTHER) and
           (status(get(app, f, Some("admin@example.com"), s"/admin/jobs/$job")) === OK)
@@ -369,9 +388,11 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         val juror = contentAsString(get(app, f, Some("juror1@example.com"), s"/roundstat/$r"))
         (admin must contain("round-quorum-line")) and (organizer must contain("round-quorum-line")) and
           (juror must not(contain("round-quorum-line"))) and
-          Seq(admin, organizer, juror).map(b => (b must not(contain("round-quorum-link"))) and
-            (b must not(contain("round-quorum-own-juror"))) and (b must not(contain("data-help-topic=\"jurors-per-file\""))) and
-            (b must not(contain("#round-jurors-per-file")))).reduce(_ and _)
+          Seq(admin, organizer, juror).map(b =>
+            (b must not(contain("round-quorum-link"))) and
+              (b must not(contain("round-quorum-own-juror"))) and (b must not(
+                contain("data-help-topic=\"jurors-per-file\""))) and
+              (b must not(contain("#round-jurors-per-file")))).reduce(_ and _)
       }
     }
 
@@ -379,16 +400,20 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        Seq("admin-juror@example.com" -> "admin", "organizer-juror@example.com" -> "organizer").foreach { case (e, role) =>
-          val u = member(e, role, f.now)
-          sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
+        Seq("admin-juror@example.com" -> "admin", "organizer-juror@example.com" -> "organizer").foreach {
+          case (e, role) =>
+            val u = member(e, role, f.now)
+            sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
         }
         val adminJuror = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/roundstat/$r"))
         val organizerJuror = contentAsString(get(app, f, Some("organizer-juror@example.com"), s"/roundstat/$r"))
         val adminJurorPage = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/admin/rounds/$r/jurors"))
-        (adminJurorPage must not(contain("round-quorum-locked"))) and (adminJurorPage must contain("round-quorum-choose")) and
-          Seq(adminJuror, organizerJuror).map(b => (b must contain("round-quorum-line")) and
-            (b must not(contain("round-quorum-own-juror"))) and (b must not(contain("round-quorum-link")))).reduce(_ and _)
+        (adminJurorPage must not(contain("round-quorum-locked"))) and (adminJurorPage must contain(
+          "round-quorum-choose")) and
+          Seq(adminJuror, organizerJuror).map(b =>
+            (b must contain("round-quorum-line")) and
+              (b must not(contain("round-quorum-own-juror"))) and (b must not(contain("round-quorum-link")))).reduce(
+            _ and _)
       }
     }
   }
@@ -413,7 +438,8 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
             (contentAsString(p) must not(contain("id=\"distribution_field\"")))
         } and
           (jurorsAdmin must contain("round-quorum-choose")) and
-          (jurorsAdminJuror must not(contain("round-quorum-locked"))) and (jurorsAdminJuror must contain("round-quorum-choose"))
+          (jurorsAdminJuror must not(contain("round-quorum-locked"))) and (jurorsAdminJuror must contain(
+            "round-quorum-choose"))
       }
     }
 
@@ -491,8 +517,9 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        val refused = Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
-          .map(e => e -> get(app, f, Some(e), form(r, f.now)))
+        val refused =
+          Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
+            .map(e => e -> get(app, f, Some(e), form(r, f.now)))
         val signedOut = get(app, f, None, form(r, f.now))
         // an organizer's File rules is Round info's content since design D's step 5: it opens, with no form and no link
         (refused.filter(x => status(x._2) == OK).map(_._1) === Seq("organizer@example.com")) and

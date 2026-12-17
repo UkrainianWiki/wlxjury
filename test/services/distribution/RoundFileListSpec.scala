@@ -43,14 +43,15 @@ class RoundFileListSpec extends DbSpec {
 
   /** The round's latest fill (P3: the job that adds files; the distribute it queues adds none). */
   private def jobOf(roundId: Long) =
-    DB.readOnly(implicit s => sql"SELECT id FROM job WHERE subject_type = 'round' AND subject_id = $roundId ORDER BY id DESC"
-      .map(_.long(1)).list()).flatMap(JobJdbc.findById(_)).find(j => !RoundDistributionHandler.distributeMode(j)).get
+    DB.readOnly(implicit s =>
+      sql"SELECT id FROM job WHERE subject_type = 'round' AND subject_id = $roundId ORDER BY id DESC"
+        .map(_.long(1)).list()).flatMap(JobJdbc.findById(_)).find(j => !RoundDistributionHandler.distributeMode(j)).get
 
   private val list = Seq(
-    "File:Image_3.jpg",                                        // stored
-    "https://commons.wikimedia.org/wiki/File:Image_4.jpg",     // stored
-    "Файл:Image 100.jpg",                                      // on Commons only
-    "File:Missing.jpg"                                         // nowhere
+    "File:Image_3.jpg", // stored
+    "https://commons.wikimedia.org/wiki/File:Image_4.jpg", // stored
+    "Файл:Image 100.jpg", // on Commons only
+    "File:Missing.jpg" // nowhere
   ).mkString("\n")
 
   "a round's file list" should {
@@ -59,7 +60,8 @@ class RoundFileListSpec extends DbSpec {
       val (contest, jurors) = setUp()
       val round = roundDao.create(newRound(contest, filtered = false))
       DB.autoCommit { implicit s =>
-        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        val source =
+          sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
         Seq(3L, 4L).foreach { id =>
           val info = cached(id)
           sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, 'eligible')".update()
@@ -72,7 +74,8 @@ class RoundFileListSpec extends DbSpec {
       val (contest, jurors) = setUp()
       val round = roundDao.create(newRound(contest, filtered = false))
       DB.autoCommit { implicit s =>
-        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        val source =
+          sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
         val info = cached(3L)
         sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 3, $info, 'eligible')".update()
         sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
@@ -84,7 +87,8 @@ class RoundFileListSpec extends DbSpec {
       val (contest, jurors) = setUp()
       val round = roundDao.create(newRound(contest, filtered = false))
       DB.autoCommit { implicit s =>
-        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        val source =
+          sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
         Seq(3L -> "eligible", 4L -> "ineligible").foreach { case (id, disposition) =>
           val info = cached(id)
           sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, $disposition)".update()
@@ -99,12 +103,14 @@ class RoundFileListSpec extends DbSpec {
       val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
       val upload = Some(services.imports.CommonsSource.FirstUpload(Some(at), Some("Uploader")))
       // 100 on Commons only; 3 stored, as Commons has it, and in a round of another contest
-      val commons = new FakeCommonsSource(Seq(FakeFile(onCommons, firstUpload = upload), FakeFile(image(3), firstUpload = upload)))
+      val commons =
+        new FakeCommonsSource(Seq(FakeFile(onCommons, firstUpload = upload), FakeFile(image(3), firstUpload = upload)))
       val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = commons))
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
       val other = createContests(11).head
       val otherRound = roundDao.create(Round(None, 1, Some("O"), other.getId, active = true))
-      DB.autoCommit(implicit s => sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 3, 'in')".update())
+      DB.autoCommit(implicit s =>
+        sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 3, 'in')".update())
       // another transaction holds that round for update while the files are added
       val added = HeldRoundLock.whileHeld(otherRound.getId) {
         svc.distributeNewFiles(round.getId, titles = Seq(onCommons.title, image(3).title), newFiles = false)
@@ -141,7 +147,9 @@ class RoundFileListSpec extends DbSpec {
     // the write guard of the list's path (ImageText.imagesWithAuthors, ImageService.withStoredText)
     "store the listed files' authors as accounts, never wiki markup, a stored file's too" in {
       val (contest, jurors) = setUp()
-      DB.autoCommit { implicit s => sql"UPDATE images SET author = '[[User:Old_Import|x]]' WHERE page_id = 3".update(): Unit }
+      DB.autoCommit { implicit s =>
+        sql"UPDATE images SET author = '[[User:Old_Import|x]]' WHERE page_id = 3".update(): Unit
+      }
       val commons = new FakeCommonsSource(Seq(
         FakeFile(image(3), text = Some("{{Information|author=[[User:Old_Import|x]]}}")),
         FakeFile(onCommons, text = Some("{{Information|author={{own}} by [[w:Museum]]}}"), uploaders = Seq("Uploader100"))))
@@ -241,7 +249,8 @@ class RoundFileListSpec extends DbSpec {
 
     "fill a new round with the files its filters choose and the list" in {
       val (contest, jurors) = setUp()
-      val submitted = service.submit(newRound(contest), jurors.map(_.getId), titles = ImportSource.titles(list), review = false)
+      val submitted =
+        service.submit(newRound(contest), jurors.map(_.getId), titles = ImportSource.titles(list), review = false)
       val created = Round.findById(submitted.round.getId).get
 
       created.distributing must beFalse

@@ -8,9 +8,9 @@ object Fixtures {
 
   def read(path: String): String = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8)
 
-  val List  = PageId("list")
+  val List = PageId("list")
   val Files2 = PageId("files")
-  val Form  = PageId("form")
+  val Form = PageId("form")
 
   val texts = new Texts(Map("list" -> "Rounds", "files" -> "Round files", "form" -> "Edit round {0}",
     "step.2" -> "Check the files", "save" -> "Save", "stop" -> "Stop"))
@@ -25,12 +25,16 @@ object Fixtures {
       buttons = Seq(Button("stop", Label("stop"), "Rounds.stop", Landing.Origin, Landing.Origin,
         shown = Shown(viewers = Some(Set(Viewer.Admin)), phases = Some(Phase.givenOut)))))),
     pages = Seq(
-      Page(List, "list", "Rounds.list", takesFilter = true, inTopMenu = true, viewers = Set(Viewer.Admin), controls = Seq(
-        Link("open-files", Label("files"), Files2, Carries.Filter),
-        Link("open-form", Label("form"), Form, Carries.Filter))),
+      Page(List, "list", "Rounds.list", takesFilter = true, inTopMenu = true, viewers = Set(Viewer.Admin),
+        controls = Seq(
+          Link("open-files", Label("files"), Files2, Carries.Filter),
+          Link("open-form", Label("form"), Form, Carries.Filter))),
       Page(Files2, "files", "Rounds.files", also = Seq("step.2"), takesFilter = true, views = Seq("files"),
-        inTopMenu = true, controls = Seq(
-        Stay("tabs", Label("tabs", text = Some("its tabs"), generic = true)))),
-      Page(Form, "form", "Rounds.form", takesFilter = true, viewers = Set(Viewer.Admin), controls = Seq(
-        Button("save", Label("save", generic = true), "Rounds.save", Landing.On(Form), Landing.On(Form), Carries.Filter)))))
+        inTopMenu = true,
+        controls = Seq(
+          Stay("tabs", Label("tabs", text = Some("its tabs"), generic = true)))),
+      Page(Form, "form", "Rounds.form", takesFilter = true, viewers = Set(Viewer.Admin),
+        controls = Seq(
+          Button("save", Label("save", generic = true), "Rounds.save", Landing.On(Form), Landing.On(Form),
+            Carries.Filter)))))
 }

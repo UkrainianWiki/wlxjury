@@ -60,7 +60,8 @@ class RoundChangesServiceSpec extends DbSpec {
       val anonymous = service.submit(newRound(contest, "Q"), Nil, None, None, review = true).round
       val logged = entries(r)
       (again must beAnInstanceOf[RoundService.Resubmitted]) and
-        (logged.map(e => (e.kind, e.actorId, path(e))) === Seq((ContestChangeJdbc.RoundCreated, admin.getId, "create"))) and
+        (logged.map(e => (e.kind, e.actorId, path(e))) === Seq(
+          (ContestChangeJdbc.RoundCreated, admin.getId, "create"))) and
         ((logged.head.detail \ "number").as[Long] === round(r.getId).number) and
         (changed(logged.head) === Map("name" -> (JsNull, JsString("R")), "rates" -> (JsNull, JsString("Yes/No")),
           "minMpx" -> (JsNull, JsNumber(1)))) and
@@ -107,8 +108,10 @@ class RoundChangesServiceSpec extends DbSpec {
       val (contest, jurors, admin) = setUp()
       val service = TestRoundServices.roundService()
       val r = service.submit(newRound(contest, "R"), Nil, None, review = true).round.getId
-      val refused = service.distributeReviewed(r, Some(admin.getId), jurors = Some(Seq(jurors.head.getId)), distribution = Some(2))
-      val started = service.distributeReviewed(r, Some(admin.getId), jurors = Some(jurors.map(_.getId)), distribution = Some(2))
+      val refused =
+        service.distributeReviewed(r, Some(admin.getId), jurors = Some(Seq(jurors.head.getId)), distribution = Some(2))
+      val started =
+        service.distributeReviewed(r, Some(admin.getId), jurors = Some(jurors.map(_.getId)), distribution = Some(2))
       val logged = entries(round(r))
       (refused must beAnInstanceOf[RoundService.ReviewDistribution.Refused]) and
         (started must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
@@ -163,11 +166,13 @@ class RoundChangesServiceSpec extends DbSpec {
       val scheduler = new services.jobs.JobScheduler(Seq(handler),
         services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Background))
       val service = new RoundService(Round, scheduler, handler)
-      val r = TestRoundServices.roundService().submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
+      val r = TestRoundServices.roundService().submit(newRound(contest, "R"), jurors.map(_.getId), None,
+        review = true).round.getId
       val first = service.distributeReviewed(r, Some(admin.getId))
       val firstJob = first match { case RoundService.ReviewDistribution.Started(job) => Some(job.id); case _ => None }
       val cancelled = firstJob.flatMap(id => scheduler.cancel(id, Some(admin.getId)))
-      val second = service.distributeReviewed(r, Some(admin.getId), rates = Some(Round.ratesById(20)), distribution = Some(2))
+      val second =
+        service.distributeReviewed(r, Some(admin.getId), rates = Some(Round.ratesById(20)), distribution = Some(2))
       val logged = entries(round(r))
       def line(c: ContestChange) = views.RoundChangeText.items(c).map(i => (i.field, i.from, i.to))
       (cancelled.map(_.status) must beSome(services.jobs.JobStatus.Cancelled)) and
@@ -192,8 +197,12 @@ class RoundChangesServiceSpec extends DbSpec {
       val ratingChanged = service.distributeReviewed(r, Some(admin.getId), shownRating = Some("stale"),
         rates = Some(Round.ratesById(5)), distribution = Some(1))
       val after = round(r)
-      (juryChanged must beLike { case RoundService.ReviewDistribution.Refused(key, _) => key === "round.review.distribute.jurors.changed" }) and
-        (ratingChanged must beLike { case RoundService.ReviewDistribution.Refused(key, _) => key === "round.review.rating.changed" }) and
+      (juryChanged must beLike { case RoundService.ReviewDistribution.Refused(key, _) =>
+        key === "round.review.distribute.jurors.changed"
+      }) and
+        (ratingChanged must beLike { case RoundService.ReviewDistribution.Refused(key, _) =>
+          key === "round.review.rating.changed"
+        }) and
         (entries(after) must beEmpty) and (after.inReview must beTrue) and (after.rates.id === 1) and
         (after.distribution === 0) and (User.distributionJurors(r).size === 3) and
         (services.jobs.JobJdbc.latestBySubjects(services.distribution.RoundDistributionHandler.Kind,
@@ -211,14 +220,16 @@ class RoundChangesServiceSpec extends DbSpec {
           Seq(ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.Identity) -> false,
             ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.RoundChanged,
               detail = play.api.libs.json.Json.obj("round" -> 1, "number" -> 1)) -> true)
-        } ++ (1 to 5).map(_ => ContestChangeJdbc.create(Some(contest.getId), None, admin.getId,
-          ContestChangeJdbc.RoundChanged, detail = play.api.libs.json.Json.obj("round" -> 1, "number" -> 1)) -> true)
+        } ++ (1 to 5).map(_ =>
+          ContestChangeJdbc.create(Some(contest.getId), None, admin.getId,
+            ContestChangeJdbc.RoundChanged, detail = play.api.libs.json.Json.obj("round" -> 1, "number" -> 1)) -> true)
       }
       val log = ContestChangeJdbc.changeLog(contest.getId, 50)
       val (rounds, own) = ids.partition(_._2)
       (log.map(_.id) === log.map(_.id).distinct) and
         (log.map(_.id) === log.map(_.id).sorted.reverse) and
-        (log.map(_.id).toSet === (own.map(_._1).sorted.takeRight(50) ++ rounds.map(_._1).sorted.takeRight(50)).toSet) and
+        (log.map(_.id).toSet === (own.map(_._1).sorted.takeRight(50) ++ rounds.map(_._1).sorted.takeRight(
+          50)).toSet) and
         (log.count(_.kind == ContestChangeJdbc.Identity) === 50)
     }
   }
@@ -234,7 +245,8 @@ class RoundChangesServiceSpec extends DbSpec {
           detail = RoundChanges.detail(r, RoundChanges.Path.Edit, Seq(("topImages", JsNull, JsNumber(5)))) ++
             Json.obj(RoundChanges.TopImagesBasis -> basis))
         (1 to 60).foreach { i =>
-          RoundChanges.event(r, Some(admin.getId), if (i % 2 == 0) RoundChanges.Path.JurorPause else RoundChanges.Path.JurorResume,
+          RoundChanges.event(r, Some(admin.getId),
+            if (i % 2 == 0) RoundChanges.Path.JurorPause else RoundChanges.Path.JurorResume,
             RoundChanges.jury(jurors.head.getId))
         }
         // another round's basis, later: not this round's
@@ -274,7 +286,7 @@ class RoundChangesServiceSpec extends DbSpec {
     }
 
     "be cut at a code point, never inside an emoji" in {
-      val emoji = new String(Character.toChars(0x1F600))
+      val emoji = new String(Character.toChars(0x1f600))
       val text = "a" * 198 + emoji * 3
       (RoundChanges.cut(text, RoundChanges.MaxValueLength) === "a" * 198 + emoji + "…") and
         (RoundChanges.cut("short", RoundChanges.MaxValueLength) === "short")

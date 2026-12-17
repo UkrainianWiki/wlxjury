@@ -56,7 +56,8 @@ class PagerNavViewSpec extends AppSpec {
     "on a middle page: all four links" in {
       val doc = nav(Pager(page = 2, count = 40))
       (range(doc) === "16–30 of 40") and
-        (links(doc) === Map("first" -> gallery(1), "prev" -> gallery(1), "next" -> gallery(3), "last" -> gallery(3))) and
+        (links(doc) === Map("first" -> gallery(1), "prev" -> gallery(1), "next" -> gallery(3),
+          "last" -> gallery(3))) and
         (disabled(doc) must beEmpty)
     }
 
@@ -99,7 +100,9 @@ class PagerNavViewSpec extends AppSpec {
     }
 
     "be in the navbar as an item of its own, the links of a list beside its table under their own id" in {
-      val own = Jsoup.parseBodyFragment(views.html.pageLinks(Pager(page = 1, count = 20), gallery, id = "disqualified-pager").body)
+      val own = Jsoup.parseBodyFragment(
+        views.html.pageLinks(Pager(page = 1, count = 20), gallery, id = "disqualified-pager").body
+      )
       (nav(Pager(page = 1, count = 20)).select("li.nav-item > ul#pagenav").size === 1) and
         (own.select("ul#disqualified-pager a[rel=next]").attr("href") === gallery(2)) and
         (own.select("#pagenav").size === 0)

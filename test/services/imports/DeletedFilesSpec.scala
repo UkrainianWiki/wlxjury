@@ -15,7 +15,8 @@ class DeletedFilesSpec extends DbSpec {
   /** Images 1 and 2, each voted on by two jurors in two active rounds. */
   private def setUp(): (Seq[Long], Seq[Long]) = {
     implicit val contest: ContestJury = createContests(10).head
-    val rounds = (1 to 2).map(n => roundDao.create(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
+    val rounds = (1 to 2).map(n =>
+      roundDao.create(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     val images = Seq(image(1L), image(2L))
     imageDao.batchInsert(images)
@@ -211,7 +212,8 @@ class DeletedFilesSpec extends DbSpec {
 
     "not bring back the votes an admin removed meanwhile" in {
       val (Seq(r1, r2), Seq(j1, _)) = setUp()
-      DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 0 WHERE page_id = 1 AND round_id = $r2 AND jury_id = $j1".update())
+      DB.autoCommit(implicit s =>
+        sql"UPDATE vote SET rate = 0 WHERE page_id = 1 AND round_id = $r2 AND jury_id = $j1".update())
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
       TestVoteWrites.removeImage(1L, r1)
       TestVoteWrites.removeUnrated(r2)
@@ -311,7 +313,8 @@ class DeletedFilesSpec extends DbSpec {
     "keep a voted file's votes aside and a disqualified row as it is" in {
       val (Seq(r1, _), _) = setUp()
       voteless(Seq(r1))
-      DB.autoCommit(implicit s => sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r1 AND page_id = 3".update())
+      DB.autoCommit(implicit s =>
+        sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r1 AND page_id = 3".update())
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L, 3L)))
       (status(r1, 1L) === Some("deleted")) and (status(r1, 3L) === Some("dq")) and
         (rows("vote_aside", 1L, r1) === Seq(1, 1)) and

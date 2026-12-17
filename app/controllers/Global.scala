@@ -25,9 +25,9 @@ object Global {
     sizeFactors.flatMap { factor =>
       def scaled(size: Int) = (size * factor).toInt
       Seq(
-        None                       -> scaled(gallerySizeY),
+        None -> scaled(gallerySizeY),
         Some(scaled(gallerySizeX)) -> scaled(gallerySizeY),
-        Some(scaled(thumbSizeX))   -> scaled(thumbSizeY)
+        Some(scaled(thumbSizeX)) -> scaled(thumbSizeY)
       )
     }.distinct
 

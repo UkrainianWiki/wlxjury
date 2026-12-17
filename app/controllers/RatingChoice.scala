@@ -50,9 +50,9 @@ object RatingChoice {
     voteType.trim match {
       case CommentsOnly => Right(Round.commentsOnlyRound.id)
       case YesNo        => Right(Round.binaryRound.id)
-      case Rated =>
+      case Rated        =>
         maxRate.map(_.trim).filter(_.nonEmpty) match {
-          case None => Left(Seq(FormError(maxKey, MaxRateRequiredKey, Seq(MinMax, MaxMax))))
+          case None       => Left(Seq(FormError(maxKey, MaxRateRequiredKey, Seq(MinMax, MaxMax))))
           case Some(text) =>
             text.toIntOption.filter(n => n >= MinMax && n <= MaxMax).flatMap(Round.ratesById.get)
               .filter(r => r.minRate == 1 && voteTypeOf(r) == Rated).map(_.id)
@@ -65,7 +65,8 @@ object RatingChoice {
   /** The form's fields for a stored rating: the vote type, and a rating's maximum. */
   def fields(ratesId: Int, prefix: String = ""): Map[String, String] =
     Round.ratesById.get(ratesId).fold(Map.empty[String, String]) { rates =>
-      Map(key(prefix, VoteTypeField) -> voteTypeOf(rates)) ++ maxRateOf(rates).map(n => key(prefix, MaxRateField) -> n.toString)
+      Map(key(prefix, VoteTypeField) -> voteTypeOf(rates)) ++ maxRateOf(rates).map(n =>
+        key(prefix, MaxRateField) -> n.toString)
     }
 
   private def key(prefix: String, name: String): String = if (prefix.isEmpty) name else s"$prefix.$name"
@@ -74,10 +75,11 @@ object RatingChoice {
   private def bindOptional(prefix: String, data: Map[String, String]): Either[Seq[FormError], Option[Int]] =
     data.get(key(prefix, VoteTypeField)) match {
       case Some(voteType) =>
-        ratesId(voteType, data.get(key(prefix, MaxRateField)), key(prefix, MaxRateField), key(prefix, VoteTypeField)).map(Some(_))
+        ratesId(voteType, data.get(key(prefix, MaxRateField)), key(prefix, MaxRateField),
+          key(prefix, VoteTypeField)).map(Some(_))
       case None =>
         data.get(key(prefix, LegacyField)).map(_.trim).filter(_.nonEmpty) match {
-          case None => Right(None)
+          case None         => Right(None)
           case Some(legacy) =>
             legacy.toIntOption.filter(Round.ratesById.contains).map(Some(_))
               .toRight(Seq(FormError(key(prefix, LegacyField), "error.invalid")))
@@ -94,7 +96,8 @@ object RatingChoice {
   /** The jurors form's rating (`"" -> of(RatingChoice.optional)`): None keeps the round's. */
   val optional: Formatter[Option[Int]] = new Formatter[Option[Int]] {
     def bind(prefix: String, data: Map[String, String]): Either[Seq[FormError], Option[Int]] = bindOptional(prefix, data)
-    def unbind(prefix: String, value: Option[Int]): Map[String, String] = value.fold(Map.empty[String, String])(fields(_, prefix))
+    def unbind(prefix: String, value: Option[Int]): Map[String, String] =
+      value.fold(Map.empty[String, String])(fields(_, prefix))
   }
 
   /** The highest rate the box starts with when the rating isn't chosen yet (the maintainer's decision of 2026-12-01). */

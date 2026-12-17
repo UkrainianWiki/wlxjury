@@ -59,7 +59,8 @@ class AuthorsSpec extends AppDbSpec {
     DB.localTx { implicit s =>
       val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Authors')".updateAndReturnGeneratedKey()
       sql"UPDATE contest_jury SET category_id = $categoryId WHERE id = ${a.getId}".update()
-      images.foreach(i => sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, ${i.pageId})".update())
+      images.foreach(i =>
+        sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, ${i.pageId})".update())
       DeletedFiles.markDeleted(Seq(5L))
     }
     val binary = roundDao.create(Round(None, 1, Some("Yes-no"), contestId = a.getId, active = true))
@@ -73,10 +74,12 @@ class AuthorsSpec extends AppDbSpec {
 
   private def request(app: Application, viewer: User, path: String, json: Boolean = false, lang: String = "en")
       : Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
-      .withHeaders("Accept" -> (if (json) "application/json" else "text/html"), "Accept-Language" -> lang)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
+        .withHeaders("Accept" -> (if (json) "application/json" else "text/html"), "Accept-Language" -> lang)
+        .withCSRFToken)
+      .get
 
   private def get(app: Application, viewer: User, path: String, lang: String = "en"): (Int, String) = {
     val result = request(app, viewer, path, lang = lang)
@@ -114,7 +117,9 @@ class AuthorsSpec extends AppDbSpec {
   private def rows(page: String): Seq[(String, Seq[String])] =
     Jsoup.parse(page).select("#authors-table tbody tr").asScala.toSeq.map { tr =>
       // the author's name, without the link to their Commons page beside it
-      val cells = tr.select("td").asScala.toSeq.map { td => val c = td.clone(); c.select("a.author-commons").remove(); c.text.trim }
+      val cells = tr.select("td").asScala.toSeq.map { td =>
+        val c = td.clone(); c.select("a.author-commons").remove(); c.text.trim
+      }
       (cells(1), cells.drop(2))
     }
 
@@ -150,10 +155,13 @@ class AuthorsSpec extends AppDbSpec {
             val coiDoc = Jsoup.parse(coi)
             (all.select("#coi-tab:not(.active) > span.wlx-count").text === "1") and
               (coiDoc.select("#coi-tab.active > span.wlx-count").text === "1") and
-              (coiDoc.select("#coi-people > li > span.wlx-count-pill > [aria-hidden=true]").asScala.map(_.text).toList === List("1")) and
+              (coiDoc.select("#coi-people > li > span.wlx-count-pill > [aria-hidden=true]").asScala.map(
+                _.text).toList === List("1")) and
               (coiDoc.select("#coi-people > li > span.wlx-count-pill > .visually-hidden").text === ", 1 file") and
               // (the words " (opens in a new tab)" of a Commons link, for screen readers, aside)
-              (coiDoc.select("#coi-people > li").asScala.map { li => val c = li.clone(); c.select(".wlx-ext-mark + .visually-hidden").remove(); c.text }
+              (coiDoc.select("#coi-people > li").asScala.map { li =>
+                val c = li.clone(); c.select(".wlx-ext-mark + .visually-hidden").remove(); c.text
+              }
                 .mkString(" ") must not(contain("("))) and
               (all.select("#file-tabs a").text must not(contain("(")))
           }
@@ -262,7 +270,8 @@ class AuthorsSpec extends AppDbSpec {
         val (code, page) = get(app, f.organizer, authorsUrl(f))
         val doc = Jsoup.parse(page)
         (code === OK) and
-          (doc.selectFirst("#authors-summary").text === "Contest: 5 authors, 7 files; most by one author: 2 (28.6%)") and
+          (doc.selectFirst(
+            "#authors-summary").text === "Contest: 5 authors, 7 files; most by one author: 2 (28.6%)") and
           (doc.selectFirst("#authors-without").text === "Files without a stored author: 1") and
           (rows(page).map { case (a, cells) => a -> cells.head } ===
             Seq("Ivan" -> "2", "ivan" -> "1", "Iván" -> "1", "O'Brien" -> "1", Petro -> "1")) and
@@ -280,7 +289,8 @@ class AuthorsSpec extends AppDbSpec {
         // approval rates 100% (Ivan, Петро), 0% (ivan, O'Brien), none (Iván)
         (code === OK) and (rows(page).map(_._1) === Seq("Ivan", Petro, "ivan", "O'Brien", "Iván")) and
           (rows(page).toMap.apply("Ivan") === Seq("1", "1 (100.0%)", "0 (0.0%)", "0 (0.0%)", "100.0%")) and
-          (heads(page) === Seq("N", "Author", "Files", "Approved", "Rejected by all", "Not voted yet", "Approval rate")) and
+          (heads(page) === Seq("N", "Author", "Files", "Approved", "Rejected by all", "Not voted yet",
+            "Approval rate")) and
           (doc.selectFirst("th[aria-sort]").attr("aria-sort") === "descending") and
           (doc.selectFirst("th a[data-sort=approval]").attr("href") ===
             authorsUrl(f, Some(f.binary), Some("approval")) + choices) and
@@ -302,7 +312,8 @@ class AuthorsSpec extends AppDbSpec {
         // 10 + 10 stored as 20: 10 stars a criterion
         val rated = Seq(1L, 2L).map(c => CriteriaRate.updateRate(vote.getId, c, 10))
         (rated === Seq(true, true)) and
-          (rows(get(app, f.organizer, authorsUrl(f, Some(criteria)))._2) === Seq("Ivan" -> Seq("1", "1 (100.0%)", "10.00")))
+          (rows(get(app, f.organizer, authorsUrl(f, Some(criteria)))._2) === Seq(
+            "Ivan" -> Seq("1", "1 (100.0%)", "10.00")))
       }
     }
 
@@ -312,7 +323,8 @@ class AuthorsSpec extends AppDbSpec {
         val (_, files) = get(app, f.organizer, filesUrl(f))
         val (_, stat) = get(app, f.organizer, s"/roundstat/${f.binary.getId}")
         (Jsoup.parse(files).selectFirst("#authors-link").attr("href") === authorsUrl(f)) and
-          (Jsoup.parse(stat).selectFirst("#round-authors-link a").attr("href") === (authorsUrl(f, Some(f.binary)) + "&group=none"))
+          (Jsoup.parse(stat).selectFirst("#round-authors-link a").attr("href") === (authorsUrl(f,
+            Some(f.binary)) + "&group=none"))
       }
     }
 

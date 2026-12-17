@@ -26,7 +26,7 @@ import javax.inject.Inject
 sealed abstract class Style(val value: String)
 
 object Style {
-  case object Codex  extends Style("codex")
+  case object Codex extends Style("codex")
   case object Spring extends Style("spring")
   case object Autumn extends Style("autumn")
 
@@ -80,7 +80,7 @@ object Style {
   def label(choice: Option[Style], contestSet: Option[Style])(implicit messages: Messages): String =
     choice match {
       case Some(set) => messages("style." + set.value)
-      case None =>
+      case None      =>
         contestSet.fold(messages("style.contest.plain"))(set => messages("style.contest", messages("style." + set.value)))
     }
 
@@ -122,7 +122,7 @@ object Style {
   * again at once if the set was read before.
   */
 final class PageStyle private (choice: Option[Style], contestStyle: Long => Style, initialContest: Option[Long],
-                               fixed: Option[Style]) {
+    fixed: Option[Style]) {
   private var contestId: Option[Long] = initialContest
   // the contest's set once read (a fixed set's own)
   private var contestRead: Option[Style] = fixed

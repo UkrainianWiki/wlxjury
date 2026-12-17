@@ -14,8 +14,8 @@ class ImageColumnsSpec extends RollbackDbSpec {
 
   /** The `images` columns not read into an Image, each with its reader. */
   private val ReadElsewhere: Map[String, String] = Map(
-    "first_upload_ms"      -> "FirstUploadJdbc (V118)",
-    "original_uploader"    -> "FirstUploadJdbc (V118)",
+    "first_upload_ms" -> "FirstUploadJdbc (V118)",
+    "original_uploader" -> "FirstUploadJdbc (V118)",
     "first_upload_checked" -> "FirstUploadJdbc (V118)"
   )
 

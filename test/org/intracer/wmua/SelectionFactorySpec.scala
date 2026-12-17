@@ -46,7 +46,7 @@ class SelectionFactorySpec extends Specification {
     "default rate to 0 and copy monumentId" in {
       val img = Image(pageId = 42L, title = "File:Test.jpg", monumentId = Some("07-101"))
       val sel = Vote(img, juror, round)
-      sel.rate      === 0
+      sel.rate === 0
       sel.monumentId === Some("07-101")
     }
   }

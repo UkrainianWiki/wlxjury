@@ -18,11 +18,12 @@ class GoogleProviderSpec extends Specification {
     "be fetched again by the next sign-in after a failed fetch" in {
       val requests = new AtomicInteger
       val server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
-      server.createContext("/", exchange => {
-        requests.incrementAndGet()
-        exchange.sendResponseHeaders(503, -1)
-        exchange.close()
-      })
+      server.createContext("/",
+        exchange => {
+          requests.incrementAndGet()
+          exchange.sendResponseHeaders(503, -1)
+          exchange.close()
+        })
       server.start()
       try {
         val issuer = s"http://127.0.0.1:${server.getAddress.getPort}"

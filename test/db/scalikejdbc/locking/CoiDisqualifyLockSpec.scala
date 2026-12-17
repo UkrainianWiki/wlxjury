@@ -36,8 +36,9 @@ class CoiDisqualifyLockSpec extends DbSpec {
     */
   private def setUp(): (Long, User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    imageDao.batchInsert((1L to 4L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"),
-      author = Option.when(i != 3)("Board member"))))
+    imageDao.batchInsert((1L to 4L).map(i =>
+      Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"),
+        author = Option.when(i != 3)("Board member"))))
     val juror = User.create(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id))
     val admin = User.create(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
     User.create(User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id, wikiAccount = Some("Board member")))
@@ -60,7 +61,8 @@ class CoiDisqualifyLockSpec extends DbSpec {
     @volatile var hold: Option[(CountDownLatch, CountDownLatch)] = None
     override def step(job: services.jobs.Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
       val result = super.step(job, ctx)
-      if (services.distribution.RoundConflictsHandler.stateOf(job).phase == services.distribution.RoundConflictsHandler.Phase.Pause)
+      if (services.distribution.RoundConflictsHandler.stateOf(
+          job).phase == services.distribution.RoundConflictsHandler.Phase.Pause)
         hold.foreach { case (held, go) => held.countDown(); go.await(30, TimeUnit.SECONDS) }
       result
     }
@@ -71,9 +73,11 @@ class CoiDisqualifyLockSpec extends DbSpec {
     val distribution = services.TestRoundServices.handler()
     val handler = new HeldPause()
     val scheduler = services.TestRoundServices.inlineScheduler(distribution, handler)
-    val job = WriteTx.write(implicit s => new services.distribution.RoundConflictsService(scheduler).queueIn(admin,
-      Round.findById(round).get, services.distribution.RoundConflictsHandler.Action.Disqualify,
-      services.distribution.RoundConflictsService.Selection.All, None, services.distribution.RoundConflictsHandler.Source.Tab))
+    val job = WriteTx.write(implicit s =>
+      new services.distribution.RoundConflictsService(scheduler).queueIn(admin,
+        Round.findById(round).get, services.distribution.RoundConflictsHandler.Action.Disqualify,
+        services.distribution.RoundConflictsService.Selection.All, None,
+        services.distribution.RoundConflictsHandler.Source.Tab))
     (job.toOption.get, handler, scheduler)
   }
 
@@ -142,31 +146,33 @@ class CoiDisqualifyLockSpec extends DbSpec {
 
   "a requalify" should {
 
-    "wait for a restore from Commons holding the file (round → images → vote), and both commit" in withPool { implicit ec =>
-      val (round, juror, admin) = setUp()
-      services.TestConflicts.disqualify(round, admin)
-      // file 1 deleted on Commons, then found again by an import
-      DB.localTx(implicit s => services.imports.DeletedFiles.markDeleted(Seq(1L)))
-      val held = new CountDownLatch(1)
-      val go = new CountDownLatch(1)
-      // DeletedFiles.restore in an import step: the file's row for update, its votes locked
-      val restore = Future(DB.localTx { implicit s =>
-        val restored = services.imports.DeletedFiles.restore(Seq(1L))
-        held.countDown()
-        go.await(30, TimeUnit.SECONDS)
-        restored
-      })
-      held.await(30, TimeUnit.SECONDS) must beTrue
-      val back = Future(services.TestConflicts.requalify(round, Seq(1L), admin, RoundConflicts.RequalifyReason.ConflictEnded))
-      (LockWaits.rowLockWaits("images", 1L, Seq("X"), back) === "LOCK WAIT") and {
-        go.countDown()
-        (Await.result(restore, 30.seconds) must beEmpty) and
-          (Await.result(back, 30.seconds) === Right(Seq(1L))) and
-          (ImageJdbc.isDeleted(1L) must beFalse) and
-          (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(0)) and
-          (RoundImageJdbc.find(round, 1L).map(_.status) === Some("in")) and
-          (RoundImageInvariants.violations(round) must beEmpty)
-      }
+    "wait for a restore from Commons holding the file (round → images → vote), and both commit" in withPool {
+      implicit ec =>
+        val (round, juror, admin) = setUp()
+        services.TestConflicts.disqualify(round, admin)
+        // file 1 deleted on Commons, then found again by an import
+        DB.localTx(implicit s => services.imports.DeletedFiles.markDeleted(Seq(1L)))
+        val held = new CountDownLatch(1)
+        val go = new CountDownLatch(1)
+        // DeletedFiles.restore in an import step: the file's row for update, its votes locked
+        val restore = Future(DB.localTx { implicit s =>
+          val restored = services.imports.DeletedFiles.restore(Seq(1L))
+          held.countDown()
+          go.await(30, TimeUnit.SECONDS)
+          restored
+        })
+        held.await(30, TimeUnit.SECONDS) must beTrue
+        val back =
+          Future(services.TestConflicts.requalify(round, Seq(1L), admin, RoundConflicts.RequalifyReason.ConflictEnded))
+        (LockWaits.rowLockWaits("images", 1L, Seq("X"), back) === "LOCK WAIT") and {
+          go.countDown()
+          (Await.result(restore, 30.seconds) must beEmpty) and
+            (Await.result(back, 30.seconds) === Right(Seq(1L))) and
+            (ImageJdbc.isDeleted(1L) must beFalse) and
+            (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(0)) and
+            (RoundImageJdbc.find(round, 1L).map(_.status) === Some("in")) and
+            (RoundImageInvariants.violations(round) must beEmpty)
+        }
     }
   }
 
@@ -251,8 +257,10 @@ class CoiDisqualifyLockSpec extends DbSpec {
     "wait for a distribution chunk whose job is active, then refuse, writing nothing" in withPool { implicit ec =>
       val (round, juror, admin) = setUp()
       DB.autoCommit { implicit s =>
-        JobJdbc.insert(NewJob(RoundDistributionHandler.Kind, Some(10L), Some(RoundDistributionHandler.SubjectType),
-          Some(round), Some(key(round))), owner = None)
+        JobJdbc.insert(
+          NewJob(RoundDistributionHandler.Kind, Some(10L), Some(RoundDistributionHandler.SubjectType),
+            Some(round), Some(key(round))),
+          owner = None)
       }
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)

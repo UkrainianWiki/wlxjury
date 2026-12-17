@@ -31,6 +31,7 @@ class QueryPlanSpec extends Specification with BeforeAfterAll {
 
   private val skip = PlanDb.skipReason()
   private var db: Option[PlanDb] = None
+
   /** The run, once, in beforeAll: a failure (Docker, the seed, a read-back) is kept, never retried. */
   private var outcome: Either[Throwable, QueryPlanRun] = Left(new IllegalStateException("not run"))
 
@@ -38,7 +39,7 @@ class QueryPlanSpec extends Specification with BeforeAfterAll {
     QueryPlanReport.clear()
     skip match {
       case Some(reason) => QueryPlanReport.skipped(reason)
-      case None =>
+      case None         =>
         outcome =
           try {
             val started = PlanDb.start()
@@ -57,11 +58,12 @@ class QueryPlanSpec extends Specification with BeforeAfterAll {
   private def check(failures: QueryPlanRun => Seq[String]): org.specs2.execute.Result =
     skip match {
       case Some(reason) => skipped(reason)
-      case None =>
-        outcome.fold(e => failure(s"the run failed: $e"), run => {
-          val f = failures(run)
-          if (f.isEmpty) success else failure(f.mkString("\n", "\n", ""))
-        })
+      case None         =>
+        outcome.fold(e => failure(s"the run failed: $e"),
+          run => {
+            val f = failures(run)
+            if (f.isEmpty) success else failure(f.mkString("\n", "\n", ""))
+          })
     }
 
   "The juror's statements on a production-shaped corner" should {

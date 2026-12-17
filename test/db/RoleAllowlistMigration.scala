@@ -1,7 +1,7 @@
 package db
 
-import db.scalikejdbc.User
 import _root_.scalikejdbc._
+import db.scalikejdbc.User
 
 import java.nio.file.{Files, Paths}
 

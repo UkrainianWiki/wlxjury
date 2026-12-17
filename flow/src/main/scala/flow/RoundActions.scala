@@ -93,7 +93,7 @@ object RoundActions {
   private def acting(rule: (Phase, RoundFacts) => Availability): Rule =
     (phase, viewer, facts) => if (acts(viewer)) rule(phase, facts) else Hidden
 
-  private val Frozen    = "job.error.rebalance.frozen"
+  private val Frozen = "job.error.rebalance.frozen"
   private val SettingUp = "job.error.rebalance.setting.up"
 
   /** What a page of the application checks first for a change of the round's jurors or files: a job on the round's
@@ -113,7 +113,7 @@ object RoundActions {
       case NoFiles | Unfinished | Ready                            => Hidden
       case CreationFailed | CreationCancelled | CreationIncomplete => unlessBusy(Busy, facts)(Refused(SettingUp))
       case FrozenForOther | LeftFrozen                             => unlessBusy(Busy, facts)(Refused(Frozen))
-      case Open | Stopped =>
+      case Open | Stopped                                          =>
         unlessBusy(Busy, facts) {
           if (facts.contestRetired) Refused("job.error.rebalance.retired")
           else if (facts.legacy) Refused("job.error.rebalance.legacy")
@@ -154,12 +154,13 @@ object RoundActions {
         Hidden
       case HeldOpen | HeldStopped      => Refused(Busy)
       case FrozenForOther | LeftFrozen => unlessBusy(Busy, facts)(Refused(Frozen))
-      case Open | Stopped =>
+      case Open | Stopped              =>
         unlessBusy(Busy, facts) {
           if (facts.contestRetired) Refused("job.error.rebalance.retired")
           else if (facts.legacy) Refused("job.error.rebalance.legacy")
           else if (!facts.takers)
-            Refused(if (facts.resumable) "round.quorum.refused.none.active.paused" else "round.quorum.refused.none.active.add")
+            Refused(
+              if (facts.resumable) "round.quorum.refused.none.active.paused" else "round.quorum.refused.none.active.add")
           else Offered
         }
     }
@@ -200,7 +201,7 @@ object RoundActions {
     phase match {
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
         Hidden
-      case HeldOpen | HeldStopped                         => Busy
+      case HeldOpen | HeldStopped                       => Busy
       case Open | Stopped | FrozenForOther | LeftFrozen => if (facts.busy) Busy else Offered
     }
   }
@@ -214,15 +215,16 @@ object RoundActions {
     def creation(key: String) =
       Refused(if (facts.hasJurors) key else if (facts.reviewFirst) key + ".no.jurors" else key + ".no.jurors.new")
     phase match {
-      case Matching           => Refused("round.start.refused.selecting")
-      case Distributing       => Refused("round.still.distributing")
-      case NoFiles | Ready    => Refused("round.start.refused.not.distributed")
-      case Unfinished =>
-        Refused(if (facts.reapplyCancelled) "round.start.refused.reapply.cancelled" else "round.start.refused.reapply.failed")
-      case CreationFailed     => Refused("round.start.refused.failed")
-      case CreationCancelled  => creation("round.start.refused.cancelled")
-      case CreationIncomplete => creation("round.start.refused.incomplete")
-      case Open | HeldOpen => Offered
+      case Matching        => Refused("round.start.refused.selecting")
+      case Distributing    => Refused("round.still.distributing")
+      case NoFiles | Ready => Refused("round.start.refused.not.distributed")
+      case Unfinished      =>
+        Refused(
+          if (facts.reapplyCancelled) "round.start.refused.reapply.cancelled" else "round.start.refused.reapply.failed")
+      case CreationFailed                                      => Refused("round.start.refused.failed")
+      case CreationCancelled                                   => creation("round.start.refused.cancelled")
+      case CreationIncomplete                                  => creation("round.start.refused.incomplete")
+      case Open | HeldOpen                                     => Offered
       case Stopped | HeldStopped | FrozenForOther | LeftFrozen =>
         if (facts.contestRetired) Refused("round.start.refused.retired") else Offered
     }
@@ -251,7 +253,7 @@ object RoundActions {
         FrozenForOther | LeftFrozen =>
       false
   }
-  private val reapply: Rule  = acting((phase, facts) => if (reapplies(phase, facts)) Offered else Hidden)
+  private val reapply: Rule = acting((phase, facts) => if (reapplies(phase, facts)) Offered else Hidden)
   private val saveForm: Rule = acting((phase, facts) => if (reapplies(phase, facts)) Hidden else Offered)
 
   /** RoundStartBlock.mayFindFilesAgain: a creation cancelled or unfinished, held for review, with no jurors. */
@@ -278,7 +280,7 @@ object RoundActions {
     phase match {
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
         Refused("coi.action.setup")
-      case HeldOpen | HeldStopped => JobActive
+      case HeldOpen | HeldStopped      => JobActive
       case FrozenForOther | LeftFrozen => halfAppliedOr(Refused("coi.disqualify.frozen"))
       case Open | Stopped              => halfAppliedOr(Offered)
     }
@@ -300,7 +302,7 @@ object RoundActions {
     phase match {
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
         Hidden
-      case HeldOpen | HeldStopped        => ticking(Busy)
+      case HeldOpen | HeldStopped                       => ticking(Busy)
       case Open | Stopped | FrozenForOther | LeftFrozen => ticking(if (facts.busy) Busy else Offered)
     }
   }
@@ -319,7 +321,7 @@ object RoundActions {
     phase match {
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
         Hidden
-      case HeldOpen | HeldStopped => unlessHalf(Busy)
+      case HeldOpen | HeldStopped                       => unlessHalf(Busy)
       case Open | Stopped | FrozenForOther | LeftFrozen =>
         unlessHalf(if (facts.busy) Busy else if (!facts.hasJurors) Refused("round.new.files.locked") else Offered)
     }
@@ -395,38 +397,39 @@ object RoundActions {
       else if (facts.takenByLaterRound) Refused("round.rates.locked.taken")
       else otherwise
     def unlessChanging(otherwise: => Availability): Availability =
-      if (facts.busy) Job else if (facts.halfApplied.isDefined) Refused("round.rates.locked.half.applied") else otherwise
+      if (facts.busy) Job
+      else if (facts.halfApplied.isDefined) Refused("round.rates.locked.half.applied") else otherwise
     phase match {
       case Matching | CreationFailed | CreationCancelled | CreationIncomplete => Hidden
-      case NoFiles | Unfinished | Ready                                       => lasting(if (facts.busy) Job else Offered)
-      case Distributing | HeldOpen | HeldStopped                              => lasting(Job)
-      case Open | Stopped                                                     => lasting(unlessChanging(Offered))
-      case FrozenForOther | LeftFrozen => lasting(unlessChanging(Refused("round.rates.locked.frozen")))
+      case NoFiles | Unfinished | Ready          => lasting(if (facts.busy) Job else Offered)
+      case Distributing | HeldOpen | HeldStopped => lasting(Job)
+      case Open | Stopped                        => lasting(unlessChanging(Offered))
+      case FrozenForOther | LeftFrozen           => lasting(unlessChanging(Refused("round.rates.locked.frozen")))
     }
   }
 
   private val rules: Seq[(String, Rule)] = Seq(
-    "round-form-save"             -> saveForm,
-    "round-texts-save"            -> saveTexts,
-    "round-rating-save"           -> ratingSave,
-    "round-form-reapply"          -> reapply,
-    "round-coi-save"              -> coiSave,
-    "round-new-files"             -> newFiles,
-    "round-find-again"            -> findAgain,
-    "round-jurors-form"           -> distribute,
-    "round-start-stop"            -> startStop,
-    "round-juror-pause"           -> pauseJuror,
-    "round-juror-add-form"        -> addJuror,
-    "round-juror-reassign-form"   -> reassign,
-    "round-quorum-form"           -> quorum,
+    "round-form-save" -> saveForm,
+    "round-texts-save" -> saveTexts,
+    "round-rating-save" -> ratingSave,
+    "round-form-reapply" -> reapply,
+    "round-coi-save" -> coiSave,
+    "round-new-files" -> newFiles,
+    "round-find-again" -> findAgain,
+    "round-jurors-form" -> distribute,
+    "round-start-stop" -> startStop,
+    "round-juror-pause" -> pauseJuror,
+    "round-juror-add-form" -> addJuror,
+    "round-juror-reassign-form" -> reassign,
+    "round-quorum-form" -> quorum,
     "round-source-preview-submit" -> sourcePreview,
-    "round-source-apply-submit"   -> sourceApply,
-    "coi-disqualify"              -> conflicts,
-    "coi-requalify"               -> conflicts,
-    "round-cache-start"           -> imageCache,
-    "round-release-freeze"        -> releaseFreeze,
-    "round-job-abandon"           -> abandon,
-    "round-files-repair"          -> filesRepair
+    "round-source-apply-submit" -> sourceApply,
+    "coi-disqualify" -> conflicts,
+    "coi-requalify" -> conflicts,
+    "round-cache-start" -> imageCache,
+    "round-release-freeze" -> releaseFreeze,
+    "round-job-abandon" -> abandon,
+    "round-files-repair" -> filesRepair
   )
 
   /** Every action of a round, by its button's id in the models. (A new round's "Save and find matching files" is
@@ -448,7 +451,7 @@ object RoundActions {
 
   /** The facts under which an action shows at all, where the favourable defaults hide it. */
   val showing: Map[String, RoundFacts] = Map(
-    "round-find-again"  -> RoundFacts(hasJurors = false),
+    "round-find-again" -> RoundFacts(hasJurors = false),
     "round-job-abandon" -> RoundFacts(abandonable = true)
   ).withDefaultValue(RoundFacts())
 

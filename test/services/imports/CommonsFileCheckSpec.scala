@@ -27,7 +27,8 @@ class CommonsFileCheckSpec extends DbSpec {
   /** The images, each voted on by two jurors in two rounds. Returns the round ids. */
   private def setUp(images: Image*): Seq[Long] = {
     implicit val contest: ContestJury = createContests(10).head
-    val rounds = (1 to 2).map(n => roundDao.create(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
+    val rounds = (1 to 2).map(n =>
+      roundDao.create(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     imageDao.batchInsert(images)
     for (img <- images; r <- rounds; j <- jurors)
@@ -149,7 +150,8 @@ class CommonsFileCheckSpec extends DbSpec {
 
       result must beLike { case FileCheck.Renamed(image) => image.title === "File:New_name.jpg" }
       val now = ImageJdbc.findById(1L).get
-      (now.title, now.url) === ("File:New_name.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/c/cd/New_name.jpg"))
+      (now.title, now.url) === ("File:New_name.jpg",
+        Some("https://upload.wikimedia.org/wikipedia/commons/c/cd/New_name.jpg"))
       (now.monumentId, now.description, now.author) === (old.monumentId, old.description, old.author)
       ImageJdbc.findByFilename("Old_name.jpg") must beNone
       ImageJdbc.findByFilename("New_name.jpg").map(_.pageId) must beSome(1L)

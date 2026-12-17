@@ -31,11 +31,13 @@ object AllowedHosts {
 
   /** A host name, or a suffix of names of at least two labels (`.example.org`, not `.org`),
     * with an optional port, as Play's `HostMatcher` takes them. Not ".", which matches every
-    * host, nor an IPv6 literal. */
+    * host, nor an IPv6 literal.
+    */
   private val Pattern = s"""(?i)($Label(\\.$Label)*|\\.$Label(\\.$Label)+)(:[0-9]{1,5})?""".r
 
   /** A default port: browsers leave it out of the Host header, and Play's matcher then refuses
-    * a pattern that names a port, so every request would be refused. */
+    * a pattern that names a port, so every request would be refused.
+    */
   private val DefaultPort = """.*:(80|443)""".r
 
   /** The names in `value`, separated by commas and/or whitespace. */
@@ -55,7 +57,7 @@ object AllowedHosts {
 
   /** Play's configured check (`play.filters.hosts.*`), allowing also the hosts of [[Key]]. */
   def config(configuration: Configuration, mode: Mode): AllowedHostsConfig = {
-    val play  = AllowedHostsConfig.fromConfiguration(configuration)
+    val play = AllowedHostsConfig.fromConfiguration(configuration)
     val extra = configuration.getOptional[String](Key).fold(Seq.empty[String])(parse)
     if (mode == Mode.Prod && extra.isEmpty)
       throw new IllegalStateException(

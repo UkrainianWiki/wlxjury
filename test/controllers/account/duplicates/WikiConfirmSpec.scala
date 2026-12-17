@@ -1,7 +1,6 @@
 package controllers
 package account.duplicates
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
@@ -10,6 +9,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{AccountNotices, UserService}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
@@ -30,19 +30,26 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
   /** The add row: a wiki account, no email. */
   private def addRow(by: User, contestId: Long, wiki: String, role: String = "jury", send: Boolean = false,
       name: String = "Typed Name")(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(POST, "/users/save")
-      .withSession(sessionFor(by, Some(contestId)): _*)
-      .withFormUrlEncodedBody(Seq("id" -> "0", "contest" -> contestId.toString, "fullname" -> name,
-        "wikiAccount" -> wiki, "email" -> "", "roles" -> role) ++
-        (if (send) Seq("sendInvitation" -> "true") else Nil): _*).withCSRFToken).get
+    route(app,
+      FakeRequest(POST, "/users/save")
+        .withSession(sessionFor(by, Some(contestId)): _*)
+        .withFormUrlEncodedBody(Seq("id" -> "0", "contest" -> contestId.toString, "fullname" -> name,
+          "wikiAccount" -> wiki, "email" -> "", "roles" -> role) ++
+          (if (send) Seq("sendInvitation" -> "true") else Nil): _*)
+        .withCSRFToken)
+      .get
 
   private def confirm(by: User, contestId: Long, wiki: String, accountId: Option[Long], confirmed: Boolean = true,
-      role: String = "jury", tell: Boolean = false, current: Option[Long] = None)(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(POST, s"/admin/users/add-wiki-confirmed?contestId=$contestId")
-      .withSession(sessionFor(by, current.orElse(Some(contestId))): _*)
-      .withFormUrlEncodedBody(Seq("wikiAccount" -> wiki, "role" -> role) ++
-        accountId.map("accountId" -> _.toString) ++ (if (confirmed) Seq("confirmed" -> "true") else Nil) ++
-        (if (tell) Seq("tellOwner" -> "true") else Nil): _*).withCSRFToken).get
+      role: String = "jury", tell: Boolean = false, current: Option[Long] = None)(
+      implicit app: Application): Future[Result] =
+    route(app,
+      FakeRequest(POST, s"/admin/users/add-wiki-confirmed?contestId=$contestId")
+        .withSession(sessionFor(by, current.orElse(Some(contestId))): _*)
+        .withFormUrlEncodedBody(Seq("wikiAccount" -> wiki, "role" -> role) ++
+          accountId.map("accountId" -> _.toString) ++ (if (confirmed) Seq("confirmed" -> "true") else Nil) ++
+          (if (tell) Seq("tellOwner" -> "true") else Nil): _*)
+        .withCSRFToken)
+      .get
 
   private def changes(account: User): Seq[(String, Option[String], Option[String])] =
     AccountChangeJdbc.findByUser(account.getId, None, 20).map(c => (c.field, c.newValue, c.comment))
@@ -103,7 +110,9 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         val second = person("Olena Second", "second@example.org", None, verified = false, wiki = Some("Same Wiki"))
 
         // the box unticked, or no account picked: the page again, nothing added
-        val (unticked, shownAgain) = accountLog { val r = confirm(admin, 10, "Same Wiki", first.id, confirmed = false); status(r); r }
+        val (unticked, shownAgain) = accountLog {
+          val r = confirm(admin, 10, "Same Wiki", first.id, confirmed = false); status(r); r
+        }
         status(unticked) === BAD_REQUEST
         shownAgain must contain(s"wiki_confirm_page byAccountId=${admin.getId} contestId=10 matches=2")
         contentAsString(unticked) must contain("Nothing was added: pick an account and tick")
@@ -129,7 +138,8 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
           "contestId=10 role=jury matches=2 placeholder=false outcome=added verified=false")
         // never the text typed, never an address
         lines.exists(l => l.contains("Same") || l.contains("@")) must beFalse
-        AccountNotices.pending(first.getId, 0L).map(n => (n.contestId, n.role, n.invited)) === Seq((Some(10L), "jury", false))
+        AccountNotices.pending(first.getId, 0L).map(n => (n.contestId, n.role, n.invited)) === Seq(
+          (Some(10L), "jury", false))
 
         // the other account: an unverified email with a password waits for an invitation
         val invited = confirm(admin, 10, "Same Wiki", second.id, role = "organizer")
@@ -157,17 +167,21 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.find(placeholder.getId, 10) must beNone
 
         // an import only counts it, and links the users page
-        val imported = route(app, FakeRequest(POST, "/admin/importusers?contestId=10")
-          .withSession(sessionFor(admin, Some(10)): _*)
-          .withFormUrlEncodedBody("userstoimport" -> "User:Placeholder_Wiki\na#b", "role" -> "jury")
-          .withCSRFToken).get
+        val imported = route(app,
+          FakeRequest(POST, "/admin/importusers?contestId=10")
+            .withSession(sessionFor(admin, Some(10)): _*)
+            .withFormUrlEncodedBody("userstoimport" -> "User:Placeholder_Wiki\na#b", "role" -> "jury")
+            .withCSRFToken)
+          .get
         status(imported) === SEE_OTHER
         flash(imported).get("users-added") must beSome(contain("Not added yet, as the wiki account is on an account"))
         flash(imported).get(UserController.WikiConfirmFlash) must beSome("1")
         UserContestJdbc.find(placeholder.getId, 10) must beNone
-        val importPage = route(app, FakeRequest(GET, "/admin/importusers?contestId=10")
-          .withSession(sessionFor(admin, Some(10)): _*)
-          .withFlash(flash(imported).data.toSeq: _*)).get
+        val importPage = route(app,
+          FakeRequest(GET, "/admin/importusers?contestId=10")
+            .withSession(sessionFor(admin, Some(10)): _*)
+            .withFlash(flash(imported).data.toSeq: _*))
+          .get
         contentAsString(importPage) must contain("Confirm them on the users page")
 
         // confirmed: it joins (no password: nobody else can sign in to it), and the page says who can
@@ -219,10 +233,12 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         session(r).get(Secured.CurrentContestId).forall(_ == "20") must beTrue
 
         // no contest in the URL: the session's
-        val bare = route(app, FakeRequest(POST, "/admin/users/add-wiki-confirmed")
-          .withSession(sessionFor(admin, Some(20)): _*)
-          .withFormUrlEncodedBody("wikiAccount" -> "Other Wiki", "accountId" -> other.getId.toString,
-            "role" -> "jury", "confirmed" -> "true").withCSRFToken).get
+        val bare = route(app,
+          FakeRequest(POST, "/admin/users/add-wiki-confirmed")
+            .withSession(sessionFor(admin, Some(20)): _*)
+            .withFormUrlEncodedBody("wikiAccount" -> "Other Wiki", "accountId" -> other.getId.toString,
+              "role" -> "jury", "confirmed" -> "true").withCSRFToken)
+          .get
         status(bare) === SEE_OTHER
         redirectLocation(bare) must beSome(routes.UserController.users(Some(20)).url)
         UserContestJdbc.findByUser(other.getId).map(_.contestId) === Seq(20L)
@@ -316,10 +332,12 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         status(page) === OK
         val kept = """name="typedName" value="([^"]*)"""".r.findFirstMatchIn(contentAsString(page)).map(_.group(1))
         kept must beSome("N" * User.FullnameMaxLength)
-        val r = route(app, FakeRequest(POST, "/admin/users/add-wiki-confirmed?contestId=10")
-          .withSession(sessionFor(admin, Some(10)): _*)
-          .withFormUrlEncodedBody("wikiAccount" -> "Long Name Wiki", "accountId" -> target.getId.toString,
-            "role" -> "jury", "typedName" -> kept.get, "confirmed" -> "true").withCSRFToken).get
+        val r = route(app,
+          FakeRequest(POST, "/admin/users/add-wiki-confirmed?contestId=10")
+            .withSession(sessionFor(admin, Some(10)): _*)
+            .withFormUrlEncodedBody("wikiAccount" -> "Long Name Wiki", "accountId" -> target.getId.toString,
+              "role" -> "jury", "typedName" -> kept.get, "confirmed" -> "true").withCSRFToken)
+          .get
         status(r) === SEE_OTHER
         UserContestJdbc.find(target.getId, 10) must beSome(UserContest(target.getId, 10, "jury"))
       }
@@ -334,10 +352,12 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         val name = "\uD83D\uDCF7" * User.FullnameMaxLength
         val page = addRow(admin, 10, "Emoji Name Wiki", name = name)
         val kept = org.jsoup.Jsoup.parse(contentAsString(page)).select("input[name=typedName]").attr("value")
-        val r = route(app, FakeRequest(POST, "/admin/users/add-wiki-confirmed?contestId=10")
-          .withSession(sessionFor(admin, Some(10)): _*)
-          .withFormUrlEncodedBody("wikiAccount" -> "Emoji Name Wiki", "accountId" -> target.getId.toString,
-            "role" -> "jury", "typedName" -> name, "confirmed" -> "true").withCSRFToken).get
+        val r = route(app,
+          FakeRequest(POST, "/admin/users/add-wiki-confirmed?contestId=10")
+            .withSession(sessionFor(admin, Some(10)): _*)
+            .withFormUrlEncodedBody("wikiAccount" -> "Emoji Name Wiki", "accountId" -> target.getId.toString,
+              "role" -> "jury", "typedName" -> name, "confirmed" -> "true").withCSRFToken)
+          .get
         (status(page) === OK) and (kept === name) and (status(r) === SEE_OTHER) and
           (UserContestJdbc.find(target.getId, 10) must beSome(UserContest(target.getId, 10, "jury")))
       }
@@ -387,9 +407,11 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         createContests(10, 20)
         val target = person("Target", "target@example.org", None, wiki = Some("Target Wiki"))
-        val signedOut = route(app, FakeRequest(POST, "/admin/users/add-wiki-confirmed?contestId=10")
-          .withFormUrlEncodedBody("wikiAccount" -> "Target Wiki", "accountId" -> target.getId.toString,
-            "role" -> "jury", "confirmed" -> "true")).get
+        val signedOut = route(app,
+          FakeRequest(POST, "/admin/users/add-wiki-confirmed?contestId=10")
+            .withFormUrlEncodedBody("wikiAccount" -> "Target Wiki", "accountId" -> target.getId.toString,
+              "role" -> "jury", "confirmed" -> "true"))
+          .get
         status(signedOut) === SEE_OTHER
         redirectLocation(signedOut) must beSome(startWith("/auth"))
         for (role <- Seq("organizer", "jury", "no", "staff")) {
@@ -419,7 +441,8 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         val contest = createContests(30).head
         val target = person("Target", "target@example.org", None, wiki = Some("Target Wiki"))
         val sessionToken = csrfToken(app)
-        def request(token: Option[String]) = FakeRequest(POST, s"/admin/users/add-wiki-confirmed?contestId=${contest.getId}")
+        def request(
+            token: Option[String]) = FakeRequest(POST, s"/admin/users/add-wiki-confirmed?contestId=${contest.getId}")
           .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
           .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
           .withFormUrlEncodedBody(Seq("wikiAccount" -> "Target Wiki", "accountId" -> target.getId.toString,

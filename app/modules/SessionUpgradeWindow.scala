@@ -1,12 +1,11 @@
 package modules
 
+import SessionUpgradeWindow._
 import db.scalikejdbc.SessionUpgradeWindowJdbc
 import play.api.Logger
 
 import java.util.concurrent.atomic.AtomicReference
 import scala.util.control.NonFatal
-
-import SessionUpgradeWindow._
 
 /** Until when (epoch seconds, the app's clock) a session cookie from before S3 is upgraded in
   * place: the end V80 recorded at the S3 deploy (`session_upgrade_window`), read once, at the
@@ -34,9 +33,9 @@ class SessionUpgradeWindow(
     */
   def state(at: Long): State =
     end() match {
-      case Left(())            => Unknown
+      case Left(())                 => Unknown
       case Right(Some(e)) if at < e => Open
-      case Right(_)            => Closed
+      case Right(_)                 => Closed
     }
 
   /** The window's end (None: no row), or Left if it could not be read (not kept: tried again). */

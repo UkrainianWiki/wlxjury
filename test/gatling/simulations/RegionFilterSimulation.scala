@@ -10,7 +10,7 @@ import scala.util.Random
 class RegionFilterSimulation extends Simulation {
 
   private val baseUrl = GatlingTestFixture.baseUrl
-  private val cfg     = gatling.setup.GatlingConfig
+  private val cfg = gatling.setup.GatlingConfig
 
   private val regions = GatlingTestFixture.regions
 
@@ -29,10 +29,10 @@ class RegionFilterSimulation extends Simulation {
     .exitHereIfFailed // no unauthenticated requests "succeeding" on the login page
     .repeat(10) {
       exec { session =>
-        val own    = GatlingTestFixture.roundsOf(session("userId").as[String].toLong)
-        val round  = own(Random.nextInt(own.length))
+        val own = GatlingTestFixture.roundsOf(session("userId").as[String].toLong)
+        val round = own(Random.nextInt(own.length))
         val region = regions(Random.nextInt(regions.length))
-        val page   = Random.nextInt(3) + 1
+        val page = Random.nextInt(3) + 1
         session
           .set("roundId", round)
           .set("region", region)

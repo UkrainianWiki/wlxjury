@@ -43,7 +43,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
   private val remote = RemoteConnection("203.0.113.9", secure = false, clientCertificateChain = None)
 
   private def send(app: Application, method: String, path: String, token: String, headers: Seq[(String, String)] = Nil,
-                   from: Option[RemoteConnection] = None, body: Option[JsValue] = None): Future[Result] = {
+      from: Option[RemoteConnection] = None, body: Option[JsValue] = None): Future[Result] = {
     val base = FakeRequest(method, path).withHeaders((AUTHORIZATION -> s"Bearer $token") +: headers: _*)
     val request = from.fold(base)(base.withConnection)
     val result = body.fold(route(app, request).get)(b => route(app, request.withJsonBody(b)).get)
@@ -60,7 +60,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
 
   /** The 403 and its one denial line, with the reason, the token's id and scope, never its value. */
   private def refused(result: Future[Result], lines: Seq[String], token: String, reason: String,
-                      from: String = "127.0.0.1") = {
+      from: String = "127.0.0.1") = {
     status(result) === FORBIDDEN
     val body = contentAsJson(result)
     (body \ "error").as[String] === "forbidden"
@@ -94,7 +94,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
         val before = contestNames
         val token = tokenOf(rootEmail, ApiTokenScope.LocalRead)
         forall(writes) { case (method, body) =>
-          val (result, logs) = testkit.LogCapture("security.authz")(send(app, method, "/api/contests", token, body = Some(body)))
+          val (result, logs) =
+            testkit.LogCapture("security.authz")(send(app, method, "/api/contests", token, body = Some(body)))
           refused(result, logs("security.authz"), token, "token_read_only")
         }
         // and from a remote address, the method checked first
@@ -146,7 +147,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
       testDbApp { app =>
         setUp()
         val token = tokenOf(rootEmail, ApiTokenScope.Full)
-        status(send(app, GET, "/api/contests", token, Seq("X-Forwarded-For" -> "203.0.113.9"), from = Some(remote))) === OK
+        status(
+          send(app, GET, "/api/contests", token, Seq("X-Forwarded-For" -> "203.0.113.9"), from = Some(remote))) === OK
         status(send(app, POST, "/api/contests", token, from = Some(remote), body = Some(writes.head._2))) === OK
         contestNames must contain("Wiki Loves Earth")
         ApiTokenJdbc.find(tokenId(token)).flatMap(_.scope) must beSome(ApiTokenScope.Full: ApiTokenScope)
@@ -181,15 +183,17 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
           status(result) === UNAUTHORIZED
           logs("services.ApiTokenService") must contain(s"api_token_refused reason=unknown_scope tokenId=$id")
           ApiTokenJdbc.find(id).map(_.scope) === Some(None)
-          val page = route(app, FakeRequest(GET, s"/users/edit/${userId(rootEmail)}")
-            .withSession(Secured.UserName -> rootEmail)).get
+          val page = route(app,
+            FakeRequest(GET, s"/users/edit/${userId(rootEmail)}")
+              .withSession(Secured.UserName -> rootEmail))
+            .get
           status(page) === OK
           contentAsString(page) must contain("<td>Unknown (refused)</td>")
         } finally DB.autoCommit { implicit s =>
-          sql"UPDATE api_token SET scope = 'full' WHERE BINARY scope NOT IN ('full', 'local_read')".update.apply()
-          sql"""ALTER TABLE api_token DROP CONSTRAINT IF EXISTS api_token_scope_chk,
+            sql"UPDATE api_token SET scope = 'full' WHERE BINARY scope NOT IN ('full', 'local_read')".update.apply()
+            sql"""ALTER TABLE api_token DROP CONSTRAINT IF EXISTS api_token_scope_chk,
                 ADD CONSTRAINT api_token_scope_chk CHECK (BINARY scope IN ('full', 'local_read'))""".execute.apply()
-        }
+          }
       }
     }
   }

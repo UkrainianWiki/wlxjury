@@ -7,8 +7,15 @@ import play.api.http.HttpErrorHandler
 import play.api.http.Status.{REQUEST_ENTITY_TOO_LARGE, SERVICE_UNAVAILABLE}
 import play.api.libs.streams.Accumulator
 import play.api.mvc.MultipartFormData.FilePart
-import play.api.mvc.{AnyContent, AnyContentAsFormUrlEncoded, BodyParser, MultipartFormData, PlayBodyParsers, RequestHeader,
-  Result}
+import play.api.mvc.{
+  AnyContent,
+  AnyContentAsFormUrlEncoded,
+  BodyParser,
+  MultipartFormData,
+  PlayBodyParsers,
+  RequestHeader,
+  Result
+}
 import play.core.parsers.Multipart
 
 import java.util.concurrent.Semaphore
@@ -63,8 +70,9 @@ class FormFileParser @Inject() (parsers: PlayBodyParsers, errorHandler: HttpErro
     // a small body, as declared: at most `maxBytes` read, whatever it really sends
     else if (!FormFileParser.large(request, maxBytes)) multipart(request, maxBytes, convert, cap = maxBytes)
     else if (!inFlight.tryAcquire())
-      BodyParser(_ => Accumulator.done(errorHandler.onClientError(request, SERVICE_UNAVAILABLE, "").map(Left(_))(
-        ExecutionContext.parasitic)))
+      BodyParser(_ =>
+        Accumulator.done(errorHandler.onClientError(request, SERVICE_UNAVAILABLE, "").map(Left(_))(
+          ExecutionContext.parasitic)))
     else held(multipart(request, maxBytes, convert,
       cap = maxBytes + FormFileParser.MaxFileBytes + FormFileParser.Framing))
   }
@@ -142,7 +150,8 @@ object FormFileParser {
   }
 
   private def isMultipart(request: RequestHeader): Boolean =
-    request.mediaType.exists(t => t.mediaType.equalsIgnoreCase("multipart") && t.mediaSubType.equalsIgnoreCase("form-data"))
+    request.mediaType.exists(t =>
+      t.mediaType.equalsIgnoreCase("multipart") && t.mediaSubType.equalsIgnoreCase("form-data"))
 
   /** A file part's bytes, in memory, up to [[MaxFileBytes]]; None past it (the rest dropped as it streams). */
   private val inMemory: Multipart.FilePartHandler[Option[ByteString]] = info =>
@@ -150,7 +159,8 @@ object FormFileParser {
       kept.filter(_.length + chunk.length <= MaxFileBytes).map(_ ++= chunk)
     }).map { built =>
       val bytes = built.map(_.result())
-      FilePart(info.partName, info.fileName, info.contentType, bytes, bytes.fold(-1L)(_.size.toLong), info.dispositionType)
+      FilePart(info.partName, info.fileName, info.contentType, bytes, bytes.fold(-1L)(_.size.toLong),
+        info.dispositionType)
     }(ExecutionContext.parasitic)
 
   /** A body's own fields, without any named as a conversion's ([[ConvertedPrefix]]): only `convert` writes those,
@@ -164,6 +174,6 @@ object FormFileParser {
     // a posted field named as a conversion's is dropped: only `convert` writes those
     form.files.filterNot(f => f.filename.isEmpty && f.ref.exists(_.isEmpty))
       .foldLeft(posted(form.dataParts)) { (fields, file) =>
-      fields ++ file.ref.fold(Map.empty[String, Seq[String]])(bytes => convert(file.key, bytes.toArrayUnsafe()))
-    }
+        fields ++ file.ref.fold(Map.empty[String, Seq[String]])(bytes => convert(file.key, bytes.toArrayUnsafe()))
+      }
 }

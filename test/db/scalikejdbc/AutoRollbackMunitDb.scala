@@ -4,22 +4,23 @@ import munit.{FunFixtures, FunSuite}
 import scalikejdbc.{ConnectionPool, DB, DBSession}
 
 /** Mix into munit FunSuite DB tests:
- *
- *  {{{
- *    class MySpec extends FunSuite with AutoRollbackMunitDb {
- *      dbTest("insert something") { implicit session =>
- *        myDao.create(...)
- *        assertEquals(myDao.findAll(), List(...))
- *      }
- *    }
- *  }}}
- */
+  *
+  *  {{{
+  *    class MySpec extends FunSuite with AutoRollbackMunitDb {
+  *      dbTest("insert something") { implicit session =>
+  *        myDao.create(...)
+  *        assertEquals(myDao.findAll(), List(...))
+  *      }
+  *    }
+  *  }}}
+  */
 trait AutoRollbackMunitDb extends FunFixtures with TestDb { self: FunSuite =>
 
   /** Opens a transaction; teardown always rolls it back.
-   *  Carries both (DB, DBSession) because `DB.rollbackIfActive()` requires
-   *  the original DB handle — it cannot be reconstructed from the session alone
-   *  (`session.conn` is package-private in ScalikeJDBC). */
+    *  Carries both (DB, DBSession) because `DB.rollbackIfActive()` requires
+    *  the original DB handle — it cannot be reconstructed from the session alone
+    *  (`session.conn` is package-private in ScalikeJDBC).
+    */
   private val dbFixture: FunFixture[(DB, DBSession)] = FunFixture(
     setup = _ => {
       SharedTestDb.init()

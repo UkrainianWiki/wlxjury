@@ -4,9 +4,9 @@ package flow
 sealed abstract class MenuTab(val id: String)
 
 object MenuTab {
-  case object Rules      extends MenuTab("rules")
-  case object Files      extends MenuTab("files")
-  case object Jurors     extends MenuTab("jurors")
+  case object Rules extends MenuTab("rules")
+  case object Files extends MenuTab("files")
+  case object Jurors extends MenuTab("jurors")
   case object Statistics extends MenuTab("stat")
 
   /** In the order of a round's setup. */

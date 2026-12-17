@@ -8,19 +8,23 @@ import java.nio.file.Files
 
 /** The photos behind -Dui.images=docs (the user guides' screenshots, docs/user/images/README.md):
   * the files that browser-test/docs-photos.py cached and verified under target/docs-photos/,
-  * which the fixture's image stub serves instead of its grey placeholder. */
+  * which the fixture's image stub serves instead of its grey placeholder.
+  */
 object DocsPhotos {
 
   /** One in `BadEvery` files shows a degraded photo (blur, tilt, exposure, low resolution), so
-    * that the yes/no examples have clearly bad ones; never a file the shots show at the top. */
+    * that the yes/no examples have clearly bad ones; never a file the shots show at the top.
+    */
   val BadEvery = 4
 
   /** How many files of each list the shots open ([[UiShotsServer]]) count as shown at its top:
-    * a gallery's first page (15) and the first rows of a file list, with a margin. */
+    * a gallery's first page (15) and the first rows of a file list, with a margin.
+    */
   val ShownPerList = 30
 
   /** The file a request path (`/wikipedia/commons/thumb/4/49/Name.jpg/1280px-Name.jpg` or
-    * `/wikipedia/commons/4/49/Name.jpg`) is for, whatever the thumbnail's width. */
+    * `/wikipedia/commons/4/49/Name.jpg`) is for, whatever the thumbnail's width.
+    */
   def fileName(path: String): String = {
     val parts = path.split('/').filter(_.nonEmpty)
     if (parts.contains("thumb") && parts.length >= 2) parts(parts.length - 2) else parts.lastOption.getOrElse("")
@@ -31,7 +35,8 @@ object DocsPhotos {
   def keyOfTitle(title: String): String = title.stripPrefix("File:")
 
   /** A stable hash (not String.hashCode's platform-independent but unmixed value, so the choice
-    * spreads over the pool), for a file the fixture doesn't have. */
+    * spreads over the pool), for a file the fixture doesn't have.
+    */
   private def stableHash(s: String): Int = {
     var h = 0x811c9dc5
     for (b <- s.getBytes(UTF_8)) h = (h ^ (b & 0xff)) * 0x01000193
@@ -41,7 +46,8 @@ object DocsPhotos {
   /** The photo of the file with fixture ordinal `ordinal`: `(bad, index)` into the pool's bad or
     * good photos. Consecutive ordinals get different good photos (the index is the ordinal
     * modulo the pool); every `BadEvery`th ordinal gets a degraded one unless the file is `shown`.
-    * `None` without good photos. */
+    * `None` without good photos.
+    */
   def choose(ordinal: Int, shown: Boolean, goodCount: Int, badCount: Int): Option[(Boolean, Int)] =
     if (goodCount == 0) None
     else if (!shown && badCount > 0 && ordinal % BadEvery == BadEvery - 1) Some((true, (ordinal / BadEvery) % badCount))
@@ -54,7 +60,8 @@ object DocsPhotos {
 
   /** The lists of -Dui.photos (`wlm-ua`, `wlm-intl`, `wle-ua`, `wle-intl`, the browser-test/docs-photos-*.json
     * files); the default if it is not set. The photos of the lists, in this order, are the pool,
-    * so the mapping is the same for the same choice. */
+    * so the mapping is the same for the same choice.
+    */
   def lists(prop: Option[String]): Seq[String] = {
     val names = prop.toSeq.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty).distinct
     names.foreach(n => require(ListName.matches(n), s"ui.photos: '$n' is not a list name"))
@@ -75,21 +82,23 @@ object DocsPhotos {
   /** Reads the photos that docs-photos.py's last successful run of each list verified (its
     * `manifest.json`), for the list as committed (`listsDir`/docs-photos-<list>.json): the
     * manifest must record that file's hash, width and titles, so a list changed since its last
-    * fetch serves nothing. Fails with the command to run otherwise. */
+    * fetch serves nothing. Fails with the command to run otherwise.
+    */
   def pool(root: File, lists: Seq[String], listsDir: File = new File("browser-test")): Pool = {
     val command = s"run `python browser-test/docs-photos.py` (DOCS_PHOTOS=${lists.mkString(",")}) first"
     def filesOf(list: String): (Seq[File], Seq[File]) = {
-      val dir      = new File(root, list)
+      val dir = new File(root, list)
       val manifest = new File(dir, "manifest.json")
       require(manifest.isFile, s"no verified photos for $list in $dir: $command")
       val json = Json.parse(Files.readAllBytes(manifest.toPath))
       val listFile = new File(listsDir, s"docs-photos-$list.json")
       require(listFile.isFile, s"no list $listFile")
       val committed = Json.parse(Files.readAllBytes(listFile.toPath))
-      val rerun     = s"rerun docs-photos.py for $list (DOCS_PHOTOS=$list python browser-test/docs-photos.py)"
+      val rerun = s"rerun docs-photos.py for $list (DOCS_PHOTOS=$list python browser-test/docs-photos.py)"
       require((json \ "list_sha256").asOpt[String].contains(listHash(listFile)),
         s"$manifest was made from another version of $listFile: $rerun")
-      require((json \ "width").asOpt[Int] == (committed \ "width").asOpt[Int], s"$manifest: another width than $listFile: $rerun")
+      require((json \ "width").asOpt[Int] == (committed \ "width").asOpt[Int],
+        s"$manifest: another width than $listFile: $rerun")
       require((json \ "good" \\ "title").map(_.as[String]) == (committed \ "photos" \\ "title").map(_.as[String]),
         s"$manifest: other titles than $listFile: $rerun")
       require((json \ "bad" \\ "base").map(_.as[String]) == (committed \ "degraded" \\ "base").map(_.as[String]),
@@ -104,14 +113,15 @@ object DocsPhotos {
       (files("good"), files("bad"))
     }
     val perList = lists.map(filesOf)
-    val good    = perList.flatMap(_._1).toIndexedSeq
-    val bad     = perList.flatMap(_._2).toIndexedSeq
+    val good = perList.flatMap(_._1).toIndexedSeq
+    val bad = perList.flatMap(_._2).toIndexedSeq
     require(good.nonEmpty, s"no photos in $root for ${lists.mkString(",")}: $command")
     Pool(good, bad)
   }
 
   /** The fixture's files: each one's ordinal (by page id) and those the guides' shots show at the
-    * top of a page ([[UiShotsServer]]), by [[keyOfTitle]]. */
+    * top of a page ([[UiShotsServer]]), by [[keyOfTitle]].
+    */
   final case class Fixture(ordinals: Map[String, Int], shown: Set[String])
 
   object Fixture {
@@ -120,14 +130,16 @@ object DocsPhotos {
   }
 
   /** The stub's photos: none until the fixture's files are known ([[setFixture]]), so that no
-    * thumbnail is cached before the shown files are protected from a degraded photo. */
+    * thumbnail is cached before the shown files are protected from a degraded photo.
+    */
   final class Photos(val pool: Pool) {
     @volatile private var fixture: Option[Fixture] = None
 
     def setFixture(f: Fixture): Unit = fixture = Some(f)
 
     /** The photo file for `path`; `None` before [[setFixture]]. A file the fixture doesn't have
-      * gets a good photo by a hash of its name. */
+      * gets a good photo by a hash of its name.
+      */
     def fileFor(path: String): Option[File] = fileForKey(keyOfName(fileName(path)))
 
     /** The photo file of the file titled `title` (`File:…`); `None` before [[setFixture]]. */
@@ -135,14 +147,17 @@ object DocsPhotos {
 
     private def fileForKey(key: String): Option[File] = fixture.flatMap { f =>
       val (ordinal, shown) = f.ordinals.get(key).fold((stableHash(key), true))(o => (o, f.shown.contains(key)))
-      choose(ordinal, shown, pool.good.size, pool.bad.size).map { case (isBad, i) => if (isBad) pool.bad(i) else pool.good(i) }
+      choose(ordinal, shown, pool.good.size, pool.bad.size).map { case (isBad, i) =>
+        if (isBad) pool.bad(i) else pool.good(i)
+      }
     }
 
     def photo(path: String): Option[Array[Byte]] = fileFor(path).map(file => Files.readAllBytes(file.toPath))
   }
 
   /** A photo's width and height in pixels, from its header. docs-photos.py saves the photos
-    * without EXIF (Pillow drops it), so no orientation tag turns them in the browser. */
+    * without EXIF (Pillow drops it), so no orientation tag turns them in the browser.
+    */
   def dimensions(file: File): (Int, Int) = {
     val in = javax.imageio.ImageIO.createImageInputStream(file)
     require(in != null, s"cannot read $file")

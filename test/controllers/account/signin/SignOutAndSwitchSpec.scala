@@ -1,12 +1,12 @@
 package controllers
 package account.signin
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc.{User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.CsrfTestApp.{token, withCsrfApp}
 
 import scala.concurrent.Future
 
@@ -29,11 +29,13 @@ class SignOutAndSwitchSpec extends AppDbSpec {
     * session's CSRF token and contest 10.
     */
   private def send(app: Application, method: String, path: String, sessionToken: String,
-                   body: (String, String)*): Future[Result] =
-    route(app, FakeRequest(method, path)
-      .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10", "csrfToken" -> sessionToken)
-      .withFormUrlEncodedBody(body: _*)).get
+      body: (String, String)*): Future[Result] =
+    route(app,
+      FakeRequest(method, path)
+        .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10", "csrfToken" -> sessionToken)
+        .withFormUrlEncodedBody(body: _*))
+      .get
 
   "signing out [J-06, S-02]" should {
 

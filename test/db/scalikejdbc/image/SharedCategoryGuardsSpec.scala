@@ -18,14 +18,17 @@ class SharedCategoryGuardsSpec extends DbSpec {
     DB.autoCommit(implicit s => sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())
 
   private def members(categoryId: Long): Seq[Long] =
-    DB.readOnly(implicit s => sql"SELECT page_id FROM category_members WHERE category_id = $categoryId ORDER BY page_id"
-      .map(_.long(1)).list.apply())
+    DB.readOnly(implicit s =>
+      sql"SELECT page_id FROM category_members WHERE category_id = $categoryId ORDER BY page_id"
+        .map(_.long(1)).list.apply())
 
-  private def ownCategory(contestId: Long): Long = CategoryJdbc.findOrInsert(_root_.services.ImageService.ownCategory(contestId))
+  private def ownCategory(
+      contestId: Long): Long = CategoryJdbc.findOrInsert(_root_.services.ImageService.ownCategory(contestId))
 
   private def categoryOf(title: String): Long = CategoryJdbc.findOrInsert(title)
 
-  private def categories: Int = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM category".map(_.int(1)).single.apply().get)
+  private def categories: Int = DB.readOnly(implicit s =>
+    sql"SELECT COUNT(*) FROM category".map(_.int(1)).single.apply().get)
 
   "CategoryJdbc.findOrInsert" should {
 
@@ -56,7 +59,8 @@ class SharedCategoryGuardsSpec extends DbSpec {
     "set the source's text only: no category by its title, and none for an empty source" in {
       val bySource = CategoryJdbc.findOrInsert("Category:Images from Wiki Loves Earth 2020 in Malaysia")
       blankCategory()
-      val contests = Seq(contestDao.create(None, "Wiki Loves Earth", 2026, "Malaysia"), contestDao.create(None, "WLE", 2017, "Ukraine"))
+      val contests = Seq(contestDao.create(None, "Wiki Loves Earth", 2026, "Malaysia"),
+        contestDao.create(None, "WLE", 2017, "Ukraine"))
       contestDao.setImagesSource(contests(0).getId, Some("Category:Images from Wiki Loves Earth 2020 in Malaysia"))
       contestDao.setImagesSource(contests(1).getId, Some(""))
       contests.map(c => contestDao.findById(c.getId).get).map(c => c.images -> c.categoryId) ===
@@ -115,7 +119,8 @@ class SharedCategoryGuardsSpec extends DbSpec {
       ("by V24's name for it", v24, (_: Long) => (), false),
       ("by V24's name for it, the title with a lowercase category: prefix", "category:" + v24, (_: Long) => (), false),
       // a legacy contest on its unshared V24 row: the other's source set a category of its own title
-      ("only as a source naming the V24 row, with Category:", v24, (c: Long) => contestDao.setImagesSource(c, Some(source)), true),
+      ("only as a source naming the V24 row, with Category:", v24,
+        (c: Long) => contestDao.setImagesSource(c, Some(source)), true),
       ("not at all: only another source", v24, (c: Long) => contestDao.setImagesSource(c, Some("Category:Other")), true)
     )) { case (how, title, give, copies) =>
       s"${if (copies) "copy" else "copy nothing"} when another contest has the category ${how}" in {

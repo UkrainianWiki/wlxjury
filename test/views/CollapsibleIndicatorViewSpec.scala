@@ -23,7 +23,8 @@ class CollapsibleIndicatorViewSpec extends Specification {
   private implicit val messages: Messages = Helpers.stubMessages()
 
   private def card(open: Boolean): Document = Jsoup.parseBodyFragment(
-    views.html.snippets.collapsible("round.filters", "headingX", "collapseX", open, helpTopic = Some("choose-files"))(play.twirl.api.Html("<p>body</p>")).body)
+    views.html.snippets.collapsible("round.filters", "headingX", "collapseX", open, helpTopic = Some("choose-files"))(
+      play.twirl.api.Html("<p>body</p>")).body)
 
   private val base = Map(
     "number" -> "0", "name" -> "Categories", "contest" -> "1", "roles" -> "jury",
@@ -36,8 +37,9 @@ class CollapsibleIndicatorViewSpec extends Specification {
 
   /** The chevron as the toggle's first child, hidden from screen readers. */
   private def chevron(toggle: Element): Boolean =
-    Option(toggle.children.first).exists(i => i.tagName == "i" && i.hasClass("bi-chevron-right") &&
-      i.hasClass("wlx-disclosure-icon") && i.attr("aria-hidden") == "true")
+    Option(toggle.children.first).exists(i =>
+      i.tagName == "i" && i.hasClass("bi-chevron-right") &&
+        i.hasClass("wlx-disclosure-icon") && i.attr("aria-hidden") == "true")
 
   "a round form card" should {
     "be a heading whose whole content is the toggle, with the chevron before the title" in {
@@ -50,7 +52,8 @@ class CollapsibleIndicatorViewSpec extends Specification {
         (toggle.hasClass("wlx-card-toggle") must beTrue) and (chevron(toggle) must beTrue) and
         (toggle.text === "round.filters") and
         // the help icon right after the title; the rest of the header a mouse-only toggle (2026-12-02)
-        (header.select("h2 > a.wlx-card-toggle + span.wlx-help-joiner + a.help-link + span.wlx-card-toggle-rest[data-bs-toggle=collapse]").size === 1) and
+        (header.select(
+          "h2 > a.wlx-card-toggle + span.wlx-help-joiner + a.help-link + span.wlx-card-toggle-rest[data-bs-toggle=collapse]").size === 1) and
         (header.selectFirst("span.wlx-card-toggle-rest").attr("aria-hidden") === "true") and
         (header.selectFirst("span.wlx-card-toggle-rest").attr("data-bs-target") === "#collapseX")
     }
@@ -87,7 +90,8 @@ class CollapsibleIndicatorViewSpec extends Specification {
   }
 
   /** Each <summary> of a template, parsed as HTML, so a tag or its chevron written over several
-    * lines counts as one; with the number of "<summary" in the source, so none is missed. */
+    * lines counts as one; with the number of "<summary" in the source, so none is missed.
+    */
   private def summaries(source: String): (Int, Seq[Element]) =
     ("""<summary\b""".r.findAllIn(source).size, Jsoup.parseBodyFragment(source).select("summary").asScala.toSeq)
 
@@ -104,12 +108,14 @@ class CollapsibleIndicatorViewSpec extends Specification {
           |    @Messages("x")
           |  </summary>
           |</details>
-          |<details><summary>plain</summary></details>""".stripMargin)
+          |<details><summary>plain</summary></details>""".stripMargin
+      )
       (count === 2) and (found.size === 2) and (found.map(indicated) === Seq(true, false))
     }
 
     "carry the disclosure class and the chevron" in {
-      val templates = Files.walk(Paths.get("app/views")).iterator.asScala.filter(_.toString.endsWith(".scala.html")).toSeq
+      val templates =
+        Files.walk(Paths.get("app/views")).iterator.asScala.filter(_.toString.endsWith(".scala.html")).toSeq
       val found = templates.map { p: Path => p -> summaries(new String(Files.readAllBytes(p), "UTF-8")) }
       (found.map(_._2._1).sum must be_>=(4)) and
         (found.filter { case (_, (count, els)) => count != els.size }.map(_._1) must beEmpty) and

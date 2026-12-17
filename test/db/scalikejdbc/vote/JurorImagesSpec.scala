@@ -135,10 +135,8 @@ class JurorImagesSpec extends RollbackDbSpec {
         result.map(_.rate) === Seq(rate, rate)
       }
 
-      for (
-        rate <- -1 to 1;
-        (image, index) <- slice(rate).zipWithIndex
-      ) yield {
+      for (rate <- -1 to 1;
+        (image, index) <- slice(rate).zipWithIndex) yield {
         val query = ImageDbNew.SelectionQuery(
           userId = user.id,
           roundId = round.id,
@@ -296,7 +294,8 @@ class JurorImagesSpec extends RollbackDbSpec {
         Seq(1, 1, -1).zip(jurors).map { case (r, j) => Vote(images(0), j, round, r) } ++
           Seq(1, 0, 0).zip(jurors).map { case (r, j) => Vote(images(1), j, round, r) })
 
-      val query = ImageDbNew.SelectionQuery(roundId = round.id, grouped = true, order = Seq("s.page_id" -> 1), tally = true)
+      val query =
+        ImageDbNew.SelectionQuery(roundId = round.id, grouped = true, order = Seq("s.page_id" -> 1), tally = true)
       val result = query.list()
 
       // the rates' sum (the order by rate) counts a rejection against the approvals

@@ -5,13 +5,13 @@ import db.scalikejdbc.User
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import play.api.{Application, Configuration}
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import play.api.{Application, Configuration}
 import scalikejdbc.{AutoSession, DB}
-import services.diagnostics.HealthFixtures
 import services.NoLiveWikimedia
+import services.diagnostics.HealthFixtures
 import services.imports.{FakeCommonsSource, ImageImportHandler, ImportParams, ImportState}
 import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.AppDbSpec
@@ -79,8 +79,9 @@ class ImportFilesPageSpec extends AppDbSpec {
         second.get("error") must beNone // started, not refused as running
         second.get(ImageController.ListNotCopiedFlash) must beNone
 
-        val withNotice = FakeRequest(GET, s"/contest/${contest.getId}/images").withSession(Secured.UserName -> admin.email)
-          .withFlash(ImageController.ListNotCopiedFlash -> "1").withCSRFToken
+        val withNotice =
+          FakeRequest(GET, s"/contest/${contest.getId}/images").withSession(Secured.UserName -> admin.email)
+            .withFlash(ImageController.ListNotCopiedFlash -> "1").withCSRFToken
         val page = contentAsString(route(app, withNotice).get)
         page must contain("id=\"import-list-not-copied\"")
         page must contain("was not copied into the contest")

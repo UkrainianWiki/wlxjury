@@ -1,7 +1,6 @@
 package controllers
 package round.jurors
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import flow.Phase
 import org.jsoup.Jsoup
@@ -12,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
@@ -78,7 +78,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def post(app: Application, user: Option[User], r: Round, body: Seq[(String, String)],
       current: Option[Long] = None): Future[Result] =
-    route(app, signed(FakeRequest(POST, textsPath(r)).withFormUrlEncodedBody(body: _*), user, current).withCSRFToken).get
+    route(app,
+      signed(FakeRequest(POST, textsPath(r)).withFormUrlEncodedBody(body: _*), user, current).withCSRFToken).get
 
   private def stored(r: Round): (Option[String], Option[String], Option[LocalDate]) = {
     val s = roundDao.findById(r.getId).get
@@ -117,8 +118,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val distribute = app.injector.instanceOf[play.api.i18n.MessagesApi]
           .preferred(Seq(play.api.i18n.Lang("en")))("round.review.distribute")
         val seen = for {
-          phase  <- Phase.all
-          round   = roundIn(c, phase)
+          phase <- Phase.all
+          round = roundIn(c, phase)
           viewer <- Seq(c.admin, c.root)
         } yield {
           val result = get(app, Some(viewer), jurorsPath(round))
@@ -135,16 +136,21 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
             Option.when(!d.title.contains("Jurors and voting"))(s"title ${d.title}"),
             // the round's header (design D, step 3): its h1 the page's one, its own tab current
             Option.when(d.select("h1").asScala.map(_.id).toSeq != Seq("round-header-name"))(s"h1s ${d.select("h1")}"),
-            Option.when(d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq("round-header-tab-jurors"))(
+            Option.when(
+              d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq("round-header-tab-jurors")
+            )(
               "the current tab"),
             // what it shows before: the files being matched, none matched, a re-apply unfinished, the state of a creation
             Option.when(phase == Phase.Matching && d.getElementById("round-jurors-filling") == null)("no filling line"),
             Option.when(phase == Phase.NoFiles && d.getElementById("round-jurors-no-files") == null)("no no-files line"),
-            Option.when(phase == Phase.Unfinished && d.getElementById("round-jurors-reapply-unfinished") == null)("no re-apply line"),
-            Option.when(Phase.creating(phase) && phase != Phase.Distributing && d.getElementById("round-jurors-state") == null)("no state"),
+            Option.when(phase == Phase.Unfinished && d.getElementById("round-jurors-reapply-unfinished") == null)(
+              "no re-apply line"),
+            Option.when(
+              Phase.creating(phase) && phase != Phase.Distributing && d.getElementById("round-jurors-state") == null
+            )("no state"),
             Option.when(!givenOut && d.getElementById("round-texts-save") != null)("the texts' form before given out"),
             Option.when(Set[Phase](Phase.Ready, Phase.NoFiles, Phase.Unfinished)(phase) &&
-                d.select("#round-jurors-form button[type=submit]").asScala.map(_.text).toSeq != Seq(distribute))(
+              d.select("#round-jurors-form button[type=submit]").asScala.map(_.text).toSeq != Seq(distribute))(
               s"the step's submit ${d.select("#round-jurors-form button[type=submit]").asScala.map(_.text)}, not $distribute")
           ).flatten
           (phase.id, viewer.email) -> wrong
@@ -159,7 +165,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (otherAdmin, inactive) = outsiders()
         UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
         val round = roundIn(c, Phase.Open)
-        val codes = Seq(c.organizer, c.jurors.head, otherAdmin, inactive).map(u => status(get(app, Some(u), jurorsPath(round))))
+        val codes =
+          Seq(c.organizer, c.jurors.head, otherAdmin, inactive).map(u => status(get(app, Some(u), jurorsPath(round))))
         val signedOut = get(app, None, jurorsPath(round))
         (codes === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith("/auth")))
@@ -175,19 +182,24 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val jurors = d.getElementById("round-jurors-jurors")
         val perFile = d.getElementById("round-jurors-per-file")
         val pause = liveForms(d, "/round/setrounduser")
-        def fields(id: String) = d.select(s"form#$id input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet
+        def fields(id: String) =
+          d.select(s"form#$id input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet
         (jurors.select("table.wlx-stat-table tbody tr").size === 2) and
           // no link to another page for the jury's changes: the page's own GET forms, keeping the Rounds page's filter
-          (d.select("#round-juror-add-link, #round-quorum-link, a[href*=/add-juror], a[href*=/reassign-juror], a[href*=/quorum]")
+          (d.select(
+            "#round-juror-add-link, #round-quorum-link, a[href*=/add-juror], a[href*=/reassign-juror], a[href*=/quorum]")
             .size === 0) and
-          (jurors.select("form#round-juror-add-choose[method=get]").attr("action") === jurorsPath(round) + "#round-jurors-add") and
+          (jurors.select("form#round-juror-add-choose[method=get]").attr("action") === jurorsPath(
+            round) + "#round-jurors-add") and
           (jurors.select("#round-juror-add-choose button[type=submit]").text === "Add juror…") and
           (fields("round-juror-add-choose") === Set("status" -> "active")) and
           (perFile.select("#round-quorum-line").text === "Jurors per file: all") and
-          (perFile.select("form#round-quorum-choose[method=get]").attr("action") === jurorsPath(round) + "#round-jurors-per-file") and
+          (perFile.select("form#round-quorum-choose[method=get]").attr("action") === jurorsPath(
+            round) + "#round-jurors-per-file") and
           (perFile.select("#round-quorum-choose button[type=submit]").text === "Change…") and
           (fields("round-quorum-choose") === Set("status" -> "active")) and
-          (jurors.select("a.round-juror-reassign").asScala.map(_.attr("href")).forall(_.contains("status=active")) must beTrue) and
+          (jurors.select("a.round-juror-reassign").asScala.map(_.attr("href")).forall(
+            _.contains("status=active")) must beTrue) and
           (pause.size === 2) and
           (pause.forall(_.select("input[name=from]").attr("value") == "jurors") must beTrue)
       }
@@ -229,7 +241,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val open = roundIn(c, Phase.Open)
         val stopped = roundIn(c, Phase.Stopped)
-        val saved = post(app, Some(c.admin), open, texts("Look at the photo,\r\nnot the monument.", "From the lists.", "2026-12-15"))
+        val saved = post(app, Some(c.admin), open,
+          texts("Look at the photo,\r\nnot the monument.", "From the lists.", "2026-12-15"))
         val savedStopped = post(app, Some(c.root), stopped, texts("Rate composition.", "", "2027-01-31"))
         // both saves done before anything is read
         val codes = (status(saved), status(savedStopped))
@@ -244,7 +257,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val stat = doc(statResult)
         (codes === ((SEE_OTHER, SEE_OTHER))) and
           (redirectLocation(saved) must beSome(s"/admin/rounds/${open.getId}/jurors#round-jurors-texts")) and
-          (stored(open) === ((Some("Look at the photo,\nnot the monument."), Some("From the lists."), Some(LocalDate.of(2026, 12, 15))))) and
+          (stored(open) === ((Some("Look at the photo,\nnot the monument."), Some("From the lists."),
+            Some(LocalDate.of(2026, 12, 15))))) and
           (entry.map(_.actorId) must beSome(c.admin.getId)) and
           (changed.keys.toSet === Set("directions", "coordinatorNote", "deadline")) and
           // each text's old and new values
@@ -294,27 +308,33 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "read the viewer, the phase and the facts on a refused texts' save once for its check and once for the page shown again (read after the jurors' table's counts, the GET's once), its header included [fix round 1; K3]" in {
       testDbApp { app =>
-        val c     = phaseContest()
+        val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val r     = roundDao.findById(round.getId).get
-        val user  = Secured.withDerivedRoles(sessionOf(c.admin, c.id))
+        val r = roundDao.findById(round.getId).get
+        val user = Secured.withDerivedRoles(sessionOf(c.admin, c.id))
         def statements(run: => Any): Seq[String] = {
-          val seen     = scala.collection.mutable.ListBuffer.empty[String]
+          val seen = scala.collection.mutable.ListBuffer.empty[String]
           val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms) }
+          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
+            seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
+          }
           try run
           finally GlobalSettings.queryCompletionListener = previous
           seen.synchronized(seen.toList)
         }
         // what reading the viewer, the phase and the facts runs
-        val reads = statements { RoundViewers.of(user, r); val rd = RoundPhases.reading(r)
-          RoundActionFacts.read(user, r, rd.latestJob, rd.latestDistribution)(AutoSession) }.toSet
+        val reads = statements {
+          RoundViewers.of(user, r); val rd = RoundPhases.reading(r)
+          RoundActionFacts.read(user, r, rd.latestJob, rd.latestDistribution)(AutoSession)
+        }.toSet
         def counted(all: Seq[String]) = all.filter(reads).groupBy(identity).map { case (sql, n) => sql -> n.size }
-        val get     = counted(statements(contentAsString(get_(app, c.admin, round))))
+        val get = counted(statements(contentAsString(get_(app, c.admin, round))))
         val refused = counted(statements(contentAsString(post(app, Some(c.admin), round, texts("x" * 2001, "", "")))))
         // each such statement no more often than twice the page's GET, which reads them once for its sections and header:
         // the Save's own check, and the page's own reading at its render
-        val more = refused.collect { case (sql, n) if n > 2 * get.getOrElse(sql, 0) => s"${n}x (GET ${get.getOrElse(sql, 0)}x) $sql" }
+        val more = refused.collect {
+          case (sql, n) if n > 2 * get.getOrElse(sql, 0) => s"${n}x (GET ${get.getOrElse(sql, 0)}x) $sql"
+        }
         (reads.size must beGreaterThan(5)) and (get.nonEmpty must beTrue) and (more must beEmpty)
       }
     }
@@ -348,30 +368,36 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "refuse the texts' save of a round being created, or whose creation failed, was cancelled or did not finish, " +
       "with its own reason: Distribute saves them once its files are found (review M2)" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val said = Seq(Phase.Distributing, Phase.CreationFailed, Phase.CreationCancelled, Phase.CreationIncomplete).map { phase =>
-          val round  = roundIn(c, phase)
-          val result = post(app, Some(c.admin), round, texts("Early", "", ""))
-          val back   = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(result).data.toSeq))
-          (phase, status(result), text(back, "flash-error"), stored(round))
-        }
-        foreach(said) { case (phase, code, error, kept) =>
-          (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("is being created, or its creation stopped")) and
-            (error aka phase.id must contain("here once it is given out, or with Distribute if its files are found again")) and (error aka phase.id must not(contain("yet"))) and (kept aka phase.id must_== ((None, None, None)))
+        testDbApp { app =>
+          val c = phaseContest()
+          val said = Seq(Phase.Distributing, Phase.CreationFailed, Phase.CreationCancelled,
+            Phase.CreationIncomplete).map { phase =>
+            val round = roundIn(c, phase)
+            val result = post(app, Some(c.admin), round, texts("Early", "", ""))
+            val back = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(result).data.toSeq))
+            (phase, status(result), text(back, "flash-error"), stored(round))
+          }
+          foreach(said) { case (phase, code, error, kept) =>
+            (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain(
+              "is being created, or its creation stopped")) and
+              (error aka phase.id must contain(
+                "here once it is given out, or with Distribute if its files are found again")) and (error aka phase.id must not(
+                contain("yet"))) and (kept aka phase.id must_== ((None, None, None)))
+          }
         }
       }
-    }
 
     "need the CSRF token for the texts' save" in {
       withCsrfApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val csrf = token(app)
-        def send(extra: (String, String)*) = route(app, FakeRequest(POST, textsPath(round))
-          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> c.admin.email, "csrfToken" -> csrf)
-          .withFormUrlEncodedBody((texts("With token", "", "") ++ extra): _*)).get
+        def send(extra: (String, String)*) = route(app,
+          FakeRequest(POST, textsPath(round))
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> c.admin.email, "csrfToken" -> csrf)
+            .withFormUrlEncodedBody((texts("With token", "", "") ++ extra): _*))
+          .get
         val missing = status(send())
         val forged = status(send("csrfToken" -> "forged"))
         val unchanged = stored(round)
@@ -389,7 +415,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val view = get(app, Some(c.admin), jurorsPath(round), current = Some(other.id))
         val posted = post(app, Some(c.admin), round, texts("From another contest", "", ""), current = Some(other.id))
         (status(view) === OK) and (session(view).get(Secured.CurrentContestId) must beSome(c.id.toString)) and
-          (status(posted) === SEE_OTHER) and (session(posted).get(Secured.CurrentContestId) must not(beSome(c.id.toString))) and
+          (status(posted) === SEE_OTHER) and (session(posted).get(Secured.CurrentContestId) must not(
+            beSome(c.id.toString))) and
           (stored(round)._1 must beSome("From another contest"))
       }
     }
@@ -433,10 +460,11 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val open = roundIn(c, Phase.Open)
         val held = roundIn(c, Phase.HeldOpen)
         // a vote of each kind cast by the first juror, so that the cells have something to hide
-        Seq(open, held).foreach(r => DB.autoCommit { implicit s =>
-          sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
-          sql"UPDATE vote SET rate = -1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} AND rate = 0 ORDER BY page_id LIMIT 1".update()
-        })
+        Seq(open, held).foreach(r =>
+          DB.autoCommit { implicit s =>
+            sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+            sql"UPDATE vote SET rate = -1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} AND rate = 0 ORDER BY page_id LIMIT 1".update()
+          })
         def cells(d: Document, css: String) = d.select(s"#round-jurors-jurors $css").eachText().asScala.toSeq
         def links(d: Document, juror: Long) = d.select(s"#round-jurors-jurors table a[href*=/user/$juror/]").size
         def hidden(d: Document) = {
@@ -614,8 +642,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val forms = Seq(s"?add=${cand.getId}", s"?reassign=${c.jurors.head.getId}", "?perFile=1").flatMap { q =>
           page(app, c.admin, round, q).select("form").asScala.filterNot(_.id == "round-texts-save")
         }
-        (forms.map(_.id).toSet must containAllOf(Seq("round-juror-add-choose", "round-juror-add-form", "round-juror-reassign-form",
-          "round-quorum-choose", "round-quorum-form"))) and
+        (forms.map(_.id).toSet must containAllOf(
+          Seq("round-juror-add-choose", "round-juror-add-form", "round-juror-reassign-form",
+            "round-quorum-choose", "round-quorum-form"))) and
           (forms.flatMap(f => texts.flatMap(t => f.select(s"[name=$t]").asScala)) must beEmpty)
       }
     }
@@ -630,8 +659,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           .find(_.select("input[name=setActive]").attr("value") == "true").get
         val body = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSeq
           .filterNot(_._1 == "csrfToken")
-        val result = route(app, signed(FakeRequest(POST, form.attr("action")).withFormUrlEncodedBody(body: _*),
-          Some(c.admin), None).withCSRFToken).get
+        val result = route(app,
+          signed(FakeRequest(POST, form.attr("action")).withFormUrlEncodedBody(body: _*),
+            Some(c.admin), None).withCSRFToken)
+          .get
         val back = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(result).data.toSeq))
         (body.contains("from" -> "jurors") must beTrue) and
           (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(round))) and
@@ -660,20 +691,24 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     val form = d.getElementById(id)
     val fields = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSeq
       .filterNot(_._1 == "csrfToken")
-    route(app, signed(FakeRequest(POST, form.attr("action")).withFormUrlEncodedBody((fields ++ extra): _*), Some(user), None)
-      .withCSRFToken).get
+    route(app,
+      signed(FakeRequest(POST, form.attr("action")).withFormUrlEncodedBody((fields ++ extra): _*), Some(user), None)
+        .withCSRFToken)
+      .get
   }
 
   private def postTo(app: Application, user: User, path: String, body: (String, String)*): Future[Result] =
     route(app, signed(FakeRequest(POST, path).withFormUrlEncodedBody(body: _*), Some(user), None).withCSRFToken).get
 
   private def votes(r: Round, u: User): Long =
-    DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM vote WHERE round_id = ${r.getId} AND jury_id = ${u.getId}"
-      .map(_.long(1)).single().getOrElse(0L))
+    DB.readOnly(implicit s =>
+      sql"SELECT COUNT(*) FROM vote WHERE round_id = ${r.getId} AND jury_id = ${u.getId}"
+        .map(_.long(1)).single().getOrElse(0L))
 
   private def rebalanceJobs(): Long =
-    DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = ${services.distribution.RoundRebalanceHandler.Kind}"
-      .map(_.long(1)).single().getOrElse(0L))
+    DB.readOnly(implicit s =>
+      sql"SELECT COUNT(*) FROM job WHERE kind = ${services.distribution.RoundRebalanceHandler.Kind}"
+        .map(_.long(1)).single().getOrElse(0L))
 
   private def jury(r: Round): String = services.distribution.RoundRebalanceService.signature(
     services.distribution.RoundRebalanceService.juryOf(roundDao.findById(r.getId).get).jurors)
@@ -697,26 +732,32 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         candidate(c)
         val seen = for (phase <- (Phase.givenOut ++ Phase.held).toSeq.sortBy(_.id)) yield {
           val round = roundIn(c, phase)
-          val actions = flow.RoundActions.of(phase, flow.Viewer.Admin, RoundActionFacts.read(sessionOf(c.admin, c.id), round))
+          val actions =
+            flow.RoundActions.of(phase, flow.Viewer.Admin, RoundActionFacts.read(sessionOf(c.admin, c.id), round))
           val d = page(app, c.admin, round)
           def check(action: String, offered: Boolean, locked: String) = actions(action) match {
-            case flow.Availability.Offered => Option.when(!offered)(s"$action offered, not shown")
+            case flow.Availability.Offered      => Option.when(!offered)(s"$action offered, not shown")
             case flow.Availability.Refused(key) =>
-              Option.when(offered || !Option(d.getElementById(locked)).exists(_.text.contains(messages(key, views.RoundLabel.of(round)(messages)))))(
+              Option.when(offered || !Option(d.getElementById(locked)).exists(_.text.contains(messages(key,
+                views.RoundLabel.of(round)(messages)))))(
                 s"$action refused ($key), its reason not in place")
-            case flow.Availability.Hidden => Option.when(offered || d.getElementById(locked) != null)(s"$action hidden, shown")
+            case flow.Availability.Hidden =>
+              Option.when(offered || d.getElementById(locked) != null)(s"$action hidden, shown")
           }
           phase.id -> Seq(
             check("round-juror-add-form", d.select("form#round-juror-add-choose #round-juror-add-select").size == 1,
               "round-juror-add-locked"),
-            check("round-quorum-form", d.select("form#round-quorum-choose #round-quorum-to").size == 1, "round-quorum-locked"),
+            check("round-quorum-form", d.select("form#round-quorum-choose #round-quorum-to").size == 1,
+              "round-quorum-locked"),
             // beside a juror with unrated files; a refusal is said with the choice only (below)
             actions("round-juror-reassign-form") match {
-              case flow.Availability.Offered => Option.when(d.select("a.round-juror-reassign").isEmpty)("no reassign link")
-              case _                         => Option.when(!d.select("a.round-juror-reassign").isEmpty)("a reassign link")
+              case flow.Availability.Offered =>
+                Option.when(d.select("a.round-juror-reassign").isEmpty)("no reassign link")
+              case _ => Option.when(!d.select("a.round-juror-reassign").isEmpty)("a reassign link")
             },
             // a preview's confirm only with a choice
-            Option.when(d.select("#round-juror-add-form, #round-juror-reassign-form, #round-quorum-form").size > 0)("a confirm")
+            Option.when(d.select("#round-juror-add-form, #round-juror-reassign-form, #round-quorum-form").size > 0)(
+              "a confirm")
           ).flatten
         }
         seen.filter(_._2.nonEmpty) must beEmpty
@@ -760,10 +801,12 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         (link === jurorsPath(round) + s"?add=${paused.getId}#round-jurors-add") and
           (d.select(s"#round-juror-add-subject[data-juror=${paused.getId}]").size === 1) and
           (d.select("#round-juror-add-form input[name=restart][value=true]").size === 1) and
-          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(round) + "#round-jurors-add")) and
+          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(
+            jurorsPath(round) + "#round-jurors-add")) and
           // every file to every juror: the paused juror has them all, nothing is given
           (flash(result).get("success") must beSome(not(contain(Shares)))) and
-          (services.distribution.RoundRebalanceHandler.jurorState(round.getId, paused.getId)(AutoSession) must beSome(true))
+          (services.distribution.RoundRebalanceHandler.jurorState(round.getId, paused.getId)(AutoSession) must beSome(
+            true))
       }
     }
 
@@ -772,17 +815,21 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val from = c.jurors.head
-        val link = page(app, c.admin, round).select(s"#round-jurors-jurors a.round-juror-reassign").asScala.map(_.attr("href"))
+        val link =
+          page(app, c.admin, round).select(s"#round-jurors-jurors a.round-juror-reassign").asScala.map(_.attr("href"))
         val d = page(app, c.admin, round, s"?reassign=${from.getId}")
         val result = confirm(app, c.admin, d, "round-juror-reassign-form")
         val strangers = Seq(candidate(c).getId, c.organizer.getId, 99999L)
           .map(id => status(get(app, Some(c.admin), jurorsPath(round) + s"?reassign=$id")))
         (link must contain(jurorsPath(round) + s"?reassign=${from.getId}#round-jurors-reassign")) and
           (d.select("#round-jurors-jurors #round-jurors-reassign #round-juror-reassign-figures").size === 1) and
-          (d.getElementById("round-juror-reassign-cancel").attr("href") === jurorsPath(round) + "#round-jurors-jurors") and
-          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(round) + "#round-jurors-jurors")) and
+          (d.getElementById("round-juror-reassign-cancel").attr("href") === jurorsPath(
+            round) + "#round-jurors-jurors") and
+          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(
+            jurorsPath(round) + "#round-jurors-jurors")) and
           (flash(result).get("success") must beSome(endWith(Shares))) and
-          (services.distribution.RoundRebalanceHandler.jurorState(round.getId, from.getId)(AutoSession) must beSome(false)) and
+          (services.distribution.RoundRebalanceHandler.jurorState(round.getId, from.getId)(AutoSession) must beSome(
+            false)) and
           (strangers === Seq(NOT_FOUND, NOT_FOUND, NOT_FOUND))
       }
     }
@@ -800,7 +847,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (d.select("#round-quorum-to option[selected]").attr("value") === "1") and
           (d.getElementById("round-quorum-form").attr("action") === s"/admin/rounds/${round.getId}/quorum") and
           (d.getElementById("round-quorum-cancel").attr("href") === jurorsPath(round) + "#round-jurors-per-file") and
-          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(round) + "#round-jurors-per-file")) and
+          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(
+            jurorsPath(round) + "#round-jurors-per-file")) and
           (flash(result).get("success") must beSome(endWith(Shares))) and
           (roundDao.findById(round.getId).get.distribution === 1)
       }
@@ -819,7 +867,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (d.select("#round-juror-add-choose").size === 1) and
           (reassign.select("#round-jurors-reassign #round-juror-reassign-form").size === 1) and
           (reassign.select("#round-juror-reassign-locked").size === 0) and
-          (status(posted) === SEE_OTHER) and (roundDao.findById(round.getId).get.distribution === 1) and (rebalanceJobs() === 1L)
+          (status(posted) === SEE_OTHER) and (roundDao.findById(
+            round.getId).get.distribution === 1) and (rebalanceJobs() === 1L)
       }
     }
 
@@ -842,8 +891,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         def leaveJury(juror: User): Unit =
           update(sql"UPDATE user_contest SET role = 'no' WHERE user_id = ${juror.getId} AND contest_id = ${c.id}")
         def at(query: String = "", lang: String = "en"): Document = {
-          val result = route(app, signed(FakeRequest(GET, jurorsPath(round) + query).withHeaders("Accept-Language" -> lang),
-            Some(c.admin), None).withCSRFToken).get
+          val result = route(app,
+            signed(FakeRequest(GET, jurorsPath(round) + query).withHeaders("Accept-Language" -> lang),
+              Some(c.admin), None).withCSRFToken)
+            .get
           status(result) aka (jurorsPath(round) + query) must_== OK
           doc(result)
         }
@@ -877,7 +928,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         leaveJury(c.jurors(1))
         val noneToResume = at()
 
-        (selected(normal) === Seq("2")) and (options(normal) === Seq("0" -> "All jurors", "1" -> "1", "2" -> "2 (now)")) and
+        (selected(normal) === Seq("2")) and (options(normal) === Seq("0" -> "All jurors", "1" -> "1",
+          "2" -> "2 (now)")) and
           (note(normal) must beNone) and (describedBy(normal) === "") and
           (normal.select("#round-quorum-choose button[type=submit]").text === "Change…") and
           (selected(previewed) === Seq("1")) and (previewed.select("#round-quorum-figures").size === 1) and
@@ -885,16 +937,19 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (unchanged.select("#round-quorum-refused").text must endWith("already gives each file to 2 jurors.")) and
           (unchanged.select("#round-quorum-form, #round-quorum-figures").size === 0) and
           (selected(negative) === Seq("2")) and
-          (selected(cappedPage) === Seq("3")) and (options(cappedPage) === Seq("0" -> "All jurors", "1" -> "1", "3" -> "3 (now)")) and
+          (selected(cappedPage) === Seq("3")) and (options(cappedPage) === Seq("0" -> "All jurors", "1" -> "1",
+            "3" -> "3 (now)")) and
           (note(cappedPage) === capped("en", 1, 2, "round.quorum.capped.paused")) and
           (note(cappedPage) must beSome(startWith("Only 1 of the 2 jurors of the round can take files now"))) and
           (describedBy(cappedPage) === "round-quorum-capped") and
           // a number asked for above the limit: chosen, listed, and refused in words that name resuming
           (selected(tooMany) === Seq("5")) and (options(tooMany).map(_._1) === Seq("0", "1", "3", "5")) and
           (tooMany.select("#round-quorum-refused").text === views.RoundLabel.message(
-            services.jobs.JobError(services.distribution.RoundQuorum.TooManyPausedKey, Seq(round.number.toString, "5", "1")),
+            services.jobs.JobError(services.distribution.RoundQuorum.TooManyPausedKey,
+              Seq(round.number.toString, "5", "1")),
             Seq(round))(messages)) and
-          (tooMany.select("#round-quorum-refused").text must contain("too few for 5 per file. First resume a paused juror")) and
+          (tooMany.select("#round-quorum-refused").text must contain(
+            "too few for 5 per file. First resume a paused juror")) and
           (langs === Seq("fr", "ru", "uk").map(lang => lang -> capped(lang, 1, 2, "round.quorum.capped.paused"))) and
           (note(leftJury) === capped("en", 1, 2, "round.quorum.capped.add")) and
           (none.map(locked) === Seq.fill(2)(refused(services.distribution.RoundQuorum.NoneActivePausedKey))) and
@@ -920,7 +975,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val staleAdd = postTo(app, c.admin, add, "juror" -> cand.getId.toString, "jury" -> "1|")
         val staleReassign = postTo(app, c.admin, reassign, "juror" -> c.jurors.head.getId.toString, "jury" -> "1|",
           "receiver[]" -> c.jurors.last.getId.toString)
-        val staleQuorum = postTo(app, c.admin, quorum, "from" -> "0", "to" -> "1", "jury" -> juryNow, "outcome" -> "9:9:9:9:9")
+        val staleQuorum =
+          postTo(app, c.admin, quorum, "from" -> "0", "to" -> "1", "jury" -> juryNow, "outcome" -> "9:9:9:9:9")
         // the service's refusal: an active juror of the round
         val refused = postTo(app, c.admin, add, "juror" -> c.jurors.head.getId.toString, "jury" -> juryNow)
         // form errors
@@ -949,11 +1005,13 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (focused(staleQuorum) === Seq("round-quorum-notice" -> "-1")) and
           (plain.select("[autofocus]").size === 0) and
           // the add's choose form is named by its own words, not the section's heading and its help link
-          (plain.getElementById(plain.getElementById("round-juror-add-choose").attr("aria-labelledby")).text === "Add a juror") and
+          (plain.getElementById(
+            plain.getElementById("round-juror-add-choose").attr("aria-labelledby")).text === "Add a juror") and
           (before === 0L) and (votes(round, cand) === 0L) and (jury(round) === juryNow) and
           (roundDao.findById(round.getId).get.distribution === 0) and
           // never switching the session's contest, by any of the three
-          (Seq(staleAdd, staleReassign, staleQuorum).map(session(_).get(Secured.CurrentContestId)) === Seq(None, None, None))
+          (Seq(staleAdd, staleReassign, staleQuorum).map(session(_).get(Secured.CurrentContestId)) === Seq(None, None,
+            None))
       }
     }
 
@@ -963,8 +1021,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = roundIn(c, Phase.Open)
         DB.autoCommit { implicit s => sql"UPDATE round SET name = 'Finale' WHERE id = ${round.getId}".update() }
         // the service's refusal: an active juror of the round (RoundRebalanceService, job.error.rebalance.already.juror)
-        val refused = postTo(app, c.admin, s"/admin/rounds/${round.getId}/add-juror", "juror" -> c.jurors.head.getId.toString,
-          "jury" -> jury(round))
+        val refused =
+          postTo(app, c.admin, s"/admin/rounds/${round.getId}/add-juror", "juror" -> c.jurors.head.getId.toString,
+            "jury" -> jury(round))
         val notice = Option(doc(refused).getElementById("round-juror-add-notice")).map(_.text).getOrElse("")
         (status(refused) === CONFLICT) and (notice must contain("is already an active juror of round “Finale”")) and
           (notice must not(contain(s"round ${round.number}")))
@@ -980,8 +1039,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           sql"UPDATE vote SET rate = 1 WHERE round_id = ${round.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
         }
         // the add is theirs; the jury changed since the preview: the page again with the add's reason
-        val refused = postTo(app, c.adminJuror, s"/admin/rounds/${round.getId}/add-juror", "juror" -> cand.getId.toString,
-          "jury" -> "1|")
+        val refused =
+          postTo(app, c.adminJuror, s"/admin/rounds/${round.getId}/add-juror", "juror" -> cand.getId.toString,
+            "jury" -> "1|")
         val d = doc(refused)
         val rows = d.select("#round-jurors-jurors table.wlx-stat-table tbody tr").size
         (status(refused) === CONFLICT) and (d.select("#round-jurors-add #round-juror-add-notice").size === 1) and
@@ -1004,20 +1064,26 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           "round-juror-reassign-form")
         val changed = confirm(app, c.admin, page(app, c.admin, forQuorum, "?perFile=1"), "round-quorum-form")
         val saved = post(app, Some(c.admin), forTexts, texts("Typed directions.", "", "2026-12-15"))
-        def landed(r: Future[Result], round: Round) = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(r).data.toSeq))
+        def landed(r: Future[Result], round: Round) =
+          doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(r).data.toSeq))
         val seen = Seq((added, forAdd, "round-jurors-add"), (reassigned, forReassign, "round-jurors-jurors"),
-          (changed, forQuorum, "round-jurors-per-file"), (saved, forTexts, "round-jurors-texts")).map { case (r, round, section) =>
-          val d = landed(r, round)
-          (section, redirectLocation(r).exists(_.endsWith("#" + section)), d.select(s"#$section #flash-success[role=status]").size,
-            d.select("#flash-success").size)
+          (changed, forQuorum, "round-jurors-per-file"), (saved, forTexts, "round-jurors-texts")).map {
+          case (r, round, section) =>
+            val d = landed(r, round)
+            (section, redirectLocation(r).exists(_.endsWith("#" + section)),
+              d.select(s"#$section #flash-success[role=status]").size,
+              d.select("#flash-success").size)
         }
         // a success the flash places at no section (Pause/Resume's, an add to a round in review): at the top, as before
         val plain = doc(get(app, Some(c.admin), jurorsPath(forAdd), flash = Seq("success" -> "Done.")))
-        val unknown = doc(get(app, Some(c.admin), jurorsPath(forAdd), flash = Seq("success" -> "Done.", RoundJurorsPage.SuccessAt -> "elsewhere")))
-        (seen === Seq(("round-jurors-add", true, 1, 1), ("round-jurors-jurors", true, 1, 1), ("round-jurors-per-file", true, 1, 1),
+        val unknown = doc(get(app, Some(c.admin), jurorsPath(forAdd),
+          flash = Seq("success" -> "Done.", RoundJurorsPage.SuccessAt -> "elsewhere")))
+        (seen === Seq(("round-jurors-add", true, 1, 1), ("round-jurors-jurors", true, 1, 1),
+          ("round-jurors-per-file", true, 1, 1),
           ("round-jurors-texts", true, 1, 1))) and
-          Seq(plain, unknown).map(d => (d.select("#round-jurors > #flash-success").text === "Done.") and
-            (d.select("#flash-success").size === 1)).reduce(_ and _)
+          Seq(plain, unknown).map(d =>
+            (d.select("#round-jurors > #flash-success").text === "Done.") and
+              (d.select("#flash-success").size === 1)).reduce(_ and _)
       }
     }
 
@@ -1029,25 +1095,32 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val cand = candidate(c)
         job(c, busy, services.distribution.RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
         job(c, half, services.distribution.RoundMembershipHandler.Kind, Some("failed"), "roundId" -> half.getId)
-        DB.autoCommit(implicit s => sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${services.distribution.RoundMembershipHandler.Kind}""".update())
+        DB.autoCommit(implicit s =>
+          sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${services.distribution.RoundMembershipHandler.Kind}""".update())
         val jobs = rebalanceJobs()
         val results = Seq(busy, half).map { r =>
-          val added = postTo(app, c.admin, s"/admin/rounds/${r.getId}/add-juror", "juror" -> cand.getId.toString, "jury" -> jury(r))
-          val changed = postTo(app, c.admin, s"/admin/rounds/${r.getId}/quorum", "from" -> "0", "to" -> "1", "jury" -> jury(r),
-            "outcome" -> "x")
-          val reassigned = postTo(app, c.admin, s"/admin/rounds/${r.getId}/reassign-juror", "juror" -> c.jurors.head.getId.toString,
+          val added =
+            postTo(app, c.admin, s"/admin/rounds/${r.getId}/add-juror", "juror" -> cand.getId.toString, "jury" -> jury(r))
+          val changed =
+            postTo(app, c.admin, s"/admin/rounds/${r.getId}/quorum", "from" -> "0", "to" -> "1", "jury" -> jury(r),
+              "outcome" -> "x")
+          val reassigned = postTo(app, c.admin, s"/admin/rounds/${r.getId}/reassign-juror",
+            "juror" -> c.jurors.head.getId.toString,
             "jury" -> jury(r), "receiver[]" -> c.jurors.last.getId.toString)
           (status(added), status(changed), doc(added), doc(changed), status(reassigned), doc(reassigned))
         }
         val Seq((busyAdd, busyQuorum, busyAddDoc, busyQuorumDoc, busyReassign, busyReassignDoc),
           (halfAdd, halfQuorum, halfAddDoc, _, halfReassign, halfReassignDoc)) = results
         def unchanged(r: Round) =
-          (services.distribution.RoundRebalanceHandler.jurorState(r.getId, c.jurors.head.getId)(AutoSession) must beSome(true)) and
+          (services.distribution.RoundRebalanceHandler.jurorState(r.getId, c.jurors.head.getId)(AutoSession) must beSome(
+            true)) and
             (votes(r, c.jurors.head) === 8L)
         (Seq(busyAdd, busyQuorum, halfAdd, halfQuorum, busyReassign, halfReassign) === Seq.fill(6)(CONFLICT)) and
-          (busyReassignDoc.select("#round-jurors-reassign #round-juror-reassign-notice").text must contain("has a job running")) and
+          (busyReassignDoc.select("#round-jurors-reassign #round-juror-reassign-notice").text must contain(
+            "has a job running")) and
           (busyReassignDoc.select("#round-juror-reassign-form").size === 0) and
-          (halfReassignDoc.select("#round-jurors-reassign #round-juror-reassign-notice").text must contain("half applied")) and
+          (halfReassignDoc.select("#round-jurors-reassign #round-juror-reassign-notice").text must contain(
+            "half applied")) and
           (halfReassignDoc.select("#round-juror-reassign-form").size === 0) and
           unchanged(busy) and unchanged(half) and
           (busyAddDoc.select("#round-jurors-add #round-juror-add-notice").text must contain("has a job running")) and
@@ -1057,7 +1130,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (busyQuorumDoc.select("#round-quorum-locked").size === 0) and
           (busyQuorumDoc.select("#round-jurors-per-file").text.split("has a job running", -1).length - 1 === 1) and
           (busyAddDoc.select("#round-juror-add-form").size === 0) and
-          (busyQuorumDoc.select("#round-jurors-per-file #round-quorum-notice").text must contain("has a job running")) and
+          (busyQuorumDoc.select("#round-jurors-per-file #round-quorum-notice").text must contain(
+            "has a job running")) and
           (halfAddDoc.select("#round-jurors-add #round-juror-add-notice").text must contain("half applied")) and
           (halfAddDoc.select("#round-juror-add-form").size === 0) and
           (rebalanceJobs() === jobs) and (votes(busy, cand) === 0L) and (votes(half, cand) === 0L) and
@@ -1076,16 +1150,19 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val added = postTo(app, c.admin, s"/admin/rounds/${forAdd.getId}/add-juror", "juror" -> cand.getId.toString,
           "jury" -> jury(forAdd))
         val reassigned = postTo(app, c.admin, s"/admin/rounds/${forReassign.getId}/reassign-juror",
-          "juror" -> c.jurors.head.getId.toString, "jury" -> jury(forReassign), "receiver[]" -> c.jurors.last.getId.toString)
+          "juror" -> c.jurors.head.getId.toString, "jury" -> jury(forReassign),
+          "receiver[]" -> c.jurors.last.getId.toString)
         val changed = postTo(app, c.admin, s"/admin/rounds/${forQuorum.getId}/quorum", "from" -> "0", "to" -> "1",
-          "jury" -> jury(forQuorum), "outcome" -> services.distribution.RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
+          "jury" -> jury(forQuorum),
+          "outcome" -> services.distribution.RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
         // a queued change may give nothing, or be refused when it runs: "may" (part 2's fix wave); the page shows a job
         // that runs by the hold line above the jurors, not a job column
         val will = "Each juror's share may change. Check the directions and the deadline below."
         val flashes = Seq(added, reassigned, changed).map(r => (status(r), flash(r).get("success")))
         (flashes.map(_._1) === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
           (flashes.map(_._2) must contain(beSome(contain("queued") and contain("a line above the jurors") and
-            not(contain("job column")) and endWith(will))).forall) and
+            not(contain("job column")) and endWith(will)))
+            .forall) and
           (flashes.flatMap(_._2) must contain(not(contain(Shares))).forall) and
           (votes(forAdd, cand) === 0L)
       }(Map("jobs.mode" -> "background", "jobs.defaultConcurrency" -> "0"))
@@ -1105,7 +1182,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val jp = jurorsPath(round)
         (to("add-juror") === ((SEE_OTHER, Some(s"$jp#round-jurors-add")))) and
           (to(s"add-juror?juror=${cand.getId}&picked=1&donor=$j1&donor=$j2&from=stat&status=active") ===
-            ((SEE_OTHER, Some(s"$jp?add=${cand.getId}&picked=1&donor=$j1&donor=$j2&status=active#round-jurors-add")))) and
+            ((SEE_OTHER,
+              Some(s"$jp?add=${cand.getId}&picked=1&donor=$j1&donor=$j2&status=active#round-jurors-add")))) and
           (to("reassign-juror") === ((SEE_OTHER, Some(s"$jp#round-jurors-jurors")))) and
           (to(s"reassign-juror?juror=$j1&picked=1&receiver=$j2&from=form") ===
             ((SEE_OTHER, Some(s"$jp?reassign=$j1&picked=1&receiver=$j2#round-jurors-reassign")))) and
@@ -1126,7 +1204,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
         val round = roundIn(c, Phase.Open)
         val r = round.getId
-        val paths = Seq("add-juror", s"reassign-juror?juror=${c.jurors.head.getId}", "quorum?to=1").map(p => s"/admin/rounds/$r/$p")
+        val paths = Seq("add-juror", s"reassign-juror?juror=${c.jurors.head.getId}", "quorum?to=1").map(p =>
+          s"/admin/rounds/$r/$p")
         val refused = for (u <- Seq(otherAdmin, c.jurors.head, inactive); p <- paths) yield status(get(app, Some(u), p))
         val organizer = get(app, Some(c.organizer), paths(2))
         val signedOut = paths.map(p => get(app, None, p))
@@ -1144,7 +1223,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A POST of the Rating section's fields `body`. */
   private def postRating(app: Application, user: Option[User], r: Round, body: Seq[(String, String)],
       current: Option[Long] = None): Future[Result] =
-    route(app, signed(FakeRequest(POST, ratingPath(r)).withFormUrlEncodedBody(body: _*), user, current).withCSRFToken).get
+    route(app,
+      signed(FakeRequest(POST, ratingPath(r)).withFormUrlEncodedBody(body: _*), user, current).withCSRFToken).get
 
   private def rated(r: Round, rates: Int = 5): Round = {
     DB.localTx(implicit s => Round.updateRates(r.getId, Round.ratesById(rates)))
@@ -1160,10 +1240,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val seen = for {
-          phase   <- (Phase.givenOut ++ Phase.held).toSeq.sortBy(_.id)
+          phase <- (Phase.givenOut ++ Phase.held).toSeq.sortBy(_.id)
           ratedRound <- Seq(false, true)
-          round    = { val r = roundIn(c, phase); if (ratedRound) rated(r) else r }
-          viewer  <- Seq(c.admin, c.root, c.adminJuror)
+          round = { val r = roundIn(c, phase); if (ratedRound) rated(r) else r }
+          viewer <- Seq(c.admin, c.root, c.adminJuror)
         } yield {
           val session = sessionOf(viewer, c.id)
           val stored = roundDao.findById(round.getId).get
@@ -1175,7 +1255,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           val form = liveForms(d, ratingPath(round)).nonEmpty
           val typeOpen = d.select("#round-rating-save select#voteType:not([disabled])").size == 1
           val score = d.select("#round-rating-save select#averageRule").size == 1
-          (phase.id, ratedRound, viewer.email, form, typeOpen, score) -> ((phase.id, ratedRound, viewer.email, save, rating, save && ratedRound))
+          (phase.id, ratedRound, viewer.email, form, typeOpen, score) -> ((phase.id, ratedRound, viewer.email, save,
+            rating, save && ratedRound))
         }
         (seen.map(_._1) === seen.map(_._2)) and
           // not by seeing nothing: offered somewhere, and the Save without the vote type somewhere
@@ -1194,7 +1275,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val after = roundDao.findById(round.getId).get
         val entry = ratingEntries(c, round)
         (d.getElementById("round-rating-save").attr("aria-labelledby") === "round-jurors-rating-title") and
-          (code === SEE_OTHER) and (redirectLocation(result) must beSome(s"${jurorsPath(round)}#round-jurors-rating")) and
+          (code === SEE_OTHER) and (redirectLocation(result) must beSome(
+            s"${jurorsPath(round)}#round-jurors-rating")) and
           (after.rates.id === 7) and (after.active must beTrue) and (RoundPhases.read(after) === Phase.Open) and
           (entry.map(_.actorId) === Seq(c.admin.getId)) and
           ((entry.head.detail \ "changed" \ "rates" \ "to").as[String] === Round.ratesById(7).name) and
@@ -1219,7 +1301,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         (d.select("#round-rating-save select#voteType[disabled]").size === 1) and
           (d.select("#voteType_help").text must contain("can’t change once a vote is cast")) and
           (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome(endWith("is saved."))) and
-          (roundDao.findById(round.getId).get.averageRule === other) and (roundDao.findById(round.getId).get.rates.id === 5)
+          (roundDao.findById(round.getId).get.averageRule === other) and (roundDao.findById(
+            round.getId).get.rates.id === 5)
       }
     }
 
@@ -1235,14 +1318,16 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         (status(result) === CONFLICT) and
           (refused.select("#round-jurors-rating #round-rating-notice[autofocus][tabindex=-1]").text ===
             "The vote type and the highest rate can’t change once a vote is cast in the round. To use another rating, set up a new round. Nothing was saved.") and
-          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and (ratingEntries(c, round) must beEmpty)
+          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and (ratingEntries(c,
+            round) must beEmpty)
       }
     }
 
     // the section's form names the rating it showed (RoundService.ratingSignature: the vote type and highest rate, the
     // file score rule, the worst mark, the criteria), compared under the round's lock: a stale section reverts nothing
-    val ratingChangedText = "Nothing was saved: the rating or another setting of this section was changed since the page was " +
-      "opened. The section shows the settings as they are now: check them and save again."
+    val ratingChangedText =
+      "Nothing was saved: the rating or another setting of this section was changed since the page was " +
+        "opened. The section shows the settings as they are now: check them and save again."
 
     "refuse a stale section after another admin changed the highest rate: the section again with the stored values and the reason, nothing changed; its Save then saves" in {
       testDbApp { app =>
@@ -1251,8 +1336,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val stale = page(app, c.admin, round)
         val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
         // a second admin changes 1-5 to 1-10 before the first vote
-        status(confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "10",
-          "averageRule" -> round.averageRule.param)) must_=== SEE_OTHER
+        status(
+          confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "10",
+            "averageRule" -> round.averageRule.param)) must_=== SEE_OTHER
         // the older tab saves only the file score: its form still posts 5
         val result = confirm(app, c.admin, stale, "round-rating-save", "voteType" -> "rated", "maxRate" -> "5",
           "averageRule" -> other.param)
@@ -1263,7 +1349,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val again = confirm(app, c.admin, refused, "round-rating-save", "voteType" -> "rated", "maxRate" -> "10",
           "averageRule" -> other.param)
         (status(result) === CONFLICT) and
-          (refused.select("#round-jurors-rating #round-rating-notice[autofocus][tabindex=-1]").text === ratingChangedText) and
+          (refused.select(
+            "#round-jurors-rating #round-rating-notice[autofocus][tabindex=-1]").text === ratingChangedText) and
           (refused.getElementById("maxRate").attr("value") === "10") and
           (after.rates.id === 10) and (after.averageRule === round.averageRule) and (logged.size === 1) and
           (status(again) === SEE_OTHER) and (roundDao.findById(round.getId).get.averageRule === other) and
@@ -1277,8 +1364,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = rated(roundIn(c, Phase.Open))
         val stale = page(app, c.admin, round)
         val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
-        status(confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "5",
-          "averageRule" -> other.param)) must_=== SEE_OTHER
+        status(
+          confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "5",
+            "averageRule" -> other.param)) must_=== SEE_OTHER
         // the older tab changes the highest rate, posting the rule it showed
         val result = confirm(app, c.admin, stale, "round-rating-save", "voteType" -> "rated", "maxRate" -> "7",
           "averageRule" -> round.averageRule.param)
@@ -1304,7 +1392,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (d.getElementById("maxRate").attr("value") === "7") and
           (d.select("#round-rating-save select#averageRule option[selected]").attr("value") === other.param) and
           (d.select("#round-rating-save select[name=criteria[1]] option[selected]").attr("value") === a.toString) and
-          (after.rates.id === 5) and (after.averageRule === round.averageRule) and (RoundCriterion.idsOf(round.getId) must beEmpty)
+          (after.rates.id === 5) and (after.averageRule === round.averageRule) and (RoundCriterion.idsOf(
+            round.getId) must beEmpty)
       }
     }
 
@@ -1316,7 +1405,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         DB.localTx(implicit s => RoundCriterion.insert(round.getId, Seq(a, b)))
         val result = postRating(app, Some(c.admin), round, Seq("voteType" -> "binary"))
         (status(result) === CONFLICT) and
-          (doc(result).select("#round-rating-notice").text === "The round's criteria can't be changed while it is running or once it has votes.") and
+          (doc(result).select(
+            "#round-rating-notice").text === "The round's criteria can't be changed while it is running or once it has votes.") and
           (roundDao.findById(round.getId).get.rates.id === 10) and (RoundCriterion.idsOf(round.getId) === Seq(a, b))
       }
     }
@@ -1337,20 +1427,23 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "tell the admin who judges a round held open, frozen for another round or left frozen, after another juror's vote, Rating's and the jurors per file's reasons as the admin's (the maintainer, 2026-12-10; Rating's was the own-votes reason)" in {
       testDbApp { app =>
         val c = phaseContest()
-        val messages = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        val messages =
+          play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
         val voted = messages("round.rates.locked.voted")
         val seen = for (phase <- Seq(Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)) yield {
           val r = roundIn(c, phase)
           DB.autoCommit { implicit s =>
             sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
           }
-          val d     = page(app, c.adminJuror, r)
+          val d = page(app, c.adminJuror, r)
           val admin = page(app, c.admin, r)
-          val note  = d.select("#round-jurors-rates-note").text
+          val note = d.select("#round-jurors-rates-note").text
           def perFileOf(p: Document) = (p.select("#round-quorum-line").text, p.select("#round-quorum-locked").text,
             p.select("#round-quorum-choose").size)
           val perFile = perFileOf(d)
-          Option.when(note != voted || note != admin.select("#round-jurors-rates-note").text || perFile != perFileOf(admin))(
+          Option.when(
+            note != voted || note != admin.select("#round-jurors-rates-note").text || perFile != perFileOf(admin)
+          )(
             s"${phase.id}: rating '$note', jurors per file $perFile")
         }
         seen.flatten must beEmpty
@@ -1368,9 +1461,12 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (ba, ra) = (page(app, c.admin, binary), page(app, c.admin, ratedRound))
         val changed = postRating(app, Some(c.adminJuror), binary, Seq("voteType" -> "rated", "maxRate" -> "5"))
         val other = org.intracer.wmua.AverageRule.all.find(_ != ratedRound.averageRule).get
-        val score = postRating(app, Some(c.adminJuror), ratedRound, Seq("voteType" -> "rated", "maxRate" -> "5", "averageRule" -> other.param))
-        (section(b) === section(ba)) and (section(r) === section(ra)) and (liveForms(b, ratingPath(binary)).size === 1) and
-          (status(changed) === SEE_OTHER) and (roundDao.findById(binary.getId).get.rates.id === Round.ratesById(5).id) and
+        val score = postRating(app, Some(c.adminJuror), ratedRound,
+          Seq("voteType" -> "rated", "maxRate" -> "5", "averageRule" -> other.param))
+        (section(b) === section(ba)) and (section(r) === section(ra)) and (liveForms(b,
+          ratingPath(binary)).size === 1) and
+          (status(changed) === SEE_OTHER) and (roundDao.findById(binary.getId).get.rates.id === Round.ratesById(
+            5).id) and
           (status(score) === SEE_OTHER) and (roundDao.findById(ratedRound.getId).get.averageRule === other)
       }
     }
@@ -1406,12 +1502,14 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
         val round = roundIn(c, Phase.Open)
         val body = Seq("voteType" -> "rated", "maxRate" -> "5")
-        val codes = Seq(otherAdmin, c.organizer, c.jurors.head, inactive).map(u => status(postRating(app, Some(u), round, body)))
+        val codes =
+          Seq(otherAdmin, c.organizer, c.jurors.head, inactive).map(u => status(postRating(app, Some(u), round, body)))
         val signedOut = postRating(app, None, round, body)
         val unknown = postRating(app, Some(c.admin), round.copy(id = Some(round.getId + 1000)), body)
         (codes === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith("/auth"))) and (status(unknown) === NOT_FOUND) and
-          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and (ratingEntries(c, round) must beEmpty)
+          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and (ratingEntries(c,
+            round) must beEmpty)
       }
     }
 
@@ -1429,30 +1527,36 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "refuse the save of a round being created, or whose creation failed, was cancelled or did not finish, with its " +
       "own reason: Distribute saves the rating once its files are found (review M2)" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val said = Seq(Phase.Distributing, Phase.CreationFailed, Phase.CreationCancelled, Phase.CreationIncomplete).map { phase =>
-          val round  = roundIn(c, phase)
-          val result = postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "5"))
-          val back   = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(result).data.toSeq))
-          (phase, status(result), text(back, "flash-error"), roundDao.findById(round.getId).get.rates.id)
-        }
-        foreach(said) { case (phase, code, error, rates) =>
-          (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain("is being created, or its creation stopped")) and
-            (error aka phase.id must contain("here once it is given out, or with Distribute if its files are found again")) and (error aka phase.id must not(contain("yet"))) and (rates aka phase.id must_== Round.binaryRound.id)
+        testDbApp { app =>
+          val c = phaseContest()
+          val said = Seq(Phase.Distributing, Phase.CreationFailed, Phase.CreationCancelled,
+            Phase.CreationIncomplete).map { phase =>
+            val round = roundIn(c, phase)
+            val result = postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "5"))
+            val back = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(result).data.toSeq))
+            (phase, status(result), text(back, "flash-error"), roundDao.findById(round.getId).get.rates.id)
+          }
+          foreach(said) { case (phase, code, error, rates) =>
+            (code aka phase.id must_== SEE_OTHER) and (error aka phase.id must contain(
+              "is being created, or its creation stopped")) and
+              (error aka phase.id must contain(
+                "here once it is given out, or with Distribute if its files are found again")) and (error aka phase.id must not(
+                contain("yet"))) and (rates aka phase.id must_== Round.binaryRound.id)
+          }
         }
       }
-    }
 
     "need the CSRF token for the save" in {
       withCsrfApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val csrf = token(app)
-        def send(extra: (String, String)*) = route(app, FakeRequest(POST, ratingPath(round))
-          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> c.admin.email, "csrfToken" -> csrf)
-          .withFormUrlEncodedBody((Seq("voteType" -> "rated", "maxRate" -> "5") ++ extra): _*)).get
+        def send(extra: (String, String)*) = route(app,
+          FakeRequest(POST, ratingPath(round))
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> c.admin.email, "csrfToken" -> csrf)
+            .withFormUrlEncodedBody((Seq("voteType" -> "rated", "maxRate" -> "5") ++ extra): _*))
+          .get
         val missing = status(send())
         val forged = status(send("csrfToken" -> "forged"))
         val unchanged = roundDao.findById(round.getId).get.rates.id
@@ -1467,8 +1571,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val other = phaseContest("WLE", "Nepal")
         UserContestJdbc.createMembership(c.admin.getId, other.id, User.JURY_ROLE)
         val round = roundIn(c, Phase.Open)
-        val posted = postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "5"), current = Some(other.id))
-        (status(posted) === SEE_OTHER) and (session(posted).get(Secured.CurrentContestId) must not(beSome(c.id.toString))) and
+        val posted =
+          postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "5"), current = Some(other.id))
+        (status(posted) === SEE_OTHER) and (session(posted).get(Secured.CurrentContestId) must not(
+          beSome(c.id.toString))) and
           (roundDao.findById(round.getId).get.rates.id === 5)
       }
     }
@@ -1480,7 +1586,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     val OpenPhases: Set[Phase] = Set(Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
 
     "read whether the viewer sees the other jurors' votes after the counts the table shows, on both pages: a stopped round reopened and voted in while its counts are read shows the admin who judges it no other juror's votes" in {
-      val c     = new java.util.concurrent.atomic.AtomicReference[PhaseContest]
+      val c = new java.util.concurrent.atomic.AtomicReference[PhaseContest]
       val armed = new java.util.concurrent.atomic.AtomicLong(0L)
       // the counts' read (RoundService.getRoundStat), with the round reopened and another juror's vote cast just before
       // it, once: the order of one request's two reads, held deterministically
@@ -1502,7 +1608,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           val r = roundIn(c.get, Phase.Stopped)
           armed.set(r.getId)
           val d = doc(request(r))
-          val others = (c.get.jurors.map(_.getId) :+ 0L).map(id => d.select(s"table.wlx-stat-table a[href*=/user/$id/]").size).sum
+          val others =
+            (c.get.jurors.map(_.getId) :+ 0L).map(id => d.select(s"table.wlx-stat-table a[href*=/user/$id/]").size).sum
           (armed.get, Round.findById(r.getId).exists(_.active), others)
         }
         // the hook ran, the round is open again, and no other juror's lists or the lists of all the jurors' votes; on
@@ -1521,21 +1628,21 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         implicit val messages: play.api.i18n.Messages =
           play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
-        val service   = services.TestRoundServices.roundService()
+        val service = services.TestRoundServices.roundService()
         val rebalance = new services.distribution.RoundRebalanceService(services.TestRoundServices.inlineScheduler())
         val seen = for {
-          phase          <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
-          round           = roundDao.findById(roundIn(c, phase).getId).get
+          phase <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
+          round = roundDao.findById(roundIn(c, phase).getId).get
           (who, account) <- Seq("admin" -> c.admin, "admin-juror" -> c.adminJuror)
-          session         = Secured.withDerivedRoles(sessionOf(account, c.id))
+          session = Secured.withDerivedRoles(sessionOf(account, c.id))
           // facts that did not ask the rule: none, and the header's with the conflicts'
-          (kind, facts)  <- Seq("none" -> flow.RoundFacts(),
-                              "header" -> RoundActionFacts.withConflicts(round,
-                                RoundActionFacts.forHeader(round, None)(AutoSession))(AutoSession))
+          (kind, facts) <- Seq("none" -> flow.RoundFacts(),
+            "header" -> RoundActionFacts.withConflicts(round,
+              RoundActionFacts.forHeader(round, None)(AutoSession))(AutoSession))
           // the rule's answer as the page's reading asks it
-          page           <- RoundJurorsPage.loadAs(session, round, service, rebalance, criteriaEnabled = false, None, None,
-                              flow.Viewer.Admin, phase, facts, new RoundReviewController.JurorsReading(session, round).others)
-          want            = who == "admin" || !OpenPhases(phase)
+          page <- RoundJurorsPage.loadAs(session, round, service, rebalance, criteriaEnabled = false, None, None,
+            flow.Viewer.Admin, phase, facts, new RoundReviewController.JurorsReading(session, round).others)
+          want = who == "admin" || !OpenPhases(phase)
           if page.others != want
         } yield s"${phase.id}, $who, facts $kind: others ${page.others}, want $want"
         seen must beEmpty
@@ -1547,14 +1654,16 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         def others(d: Document) = d.select("table.wlx-stat-table tfoot .wlx-links-count").size > 0
         val seen = for {
-          phase <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen)
-          r      = roundIn(c, phase)
+          phase <-
+            Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen)
+          r = roundIn(c, phase)
           // a comment on a file of the round: the statistics' link to its comments report
-          _      = DB.autoCommit { implicit s =>
-                     sql"SELECT page_id FROM vote WHERE round_id = ${r.getId} ORDER BY page_id LIMIT 1".map(_.long(1)).single()
-                   }.foreach(page => org.intracer.wmua.CommentJdbc.create(c.jurors.head.getId, "juror", r.getId, Some(c.id), page, "x"))
+          _ = DB.autoCommit { implicit s =>
+            sql"SELECT page_id FROM vote WHERE round_id = ${r.getId} ORDER BY page_id LIMIT 1".map(_.long(1)).single()
+          }.foreach(page =>
+            org.intracer.wmua.CommentJdbc.create(c.jurors.head.getId, "juror", r.getId, Some(c.id), page, "x"))
           (who, account) <- Seq("admin" -> c.admin, "root" -> c.root, "admin-juror" -> c.adminJuror,
-                              "organizer" -> c.organizer, "juror" -> c.jurors.head)
+            "organizer" -> c.organizer, "juror" -> c.jurors.head)
         } yield {
           val want = Set("admin", "root", "organizer")(who) || (who == "admin-juror" && !OpenPhases(phase))
           val stat = get(app, Some(account), s"/roundstat/${r.getId}")
@@ -1564,10 +1673,11 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
             else {
               val d = doc(result)
               val report = d.select("#round-comments-link a[href]").asScala.map(_.attr("href")).toSeq
-              (others(d) :: (if (comments) List(report.nonEmpty && report.forall(_.contains("/user/0/"))) else Nil)).mkString("/")
+              (others(d) :: (if (comments) List(report.nonEmpty && report.forall(_.contains("/user/0/")))
+                             else Nil)).mkString("/")
             }
           val expected = (if (who == "juror") Seq("403", "403")
-            else Seq(s"$want/$want", if (who == "organizer") "403" else s"$want"))
+                          else Seq(s"$want/$want", if (who == "organizer") "403" else s"$want"))
           Option.when(Seq(shown(stat, comments = true), shown(jury, comments = false)) != expected)(
             s"${phase.id}, $who: statistics ${shown(stat, comments = true)}, jurors ${shown(jury, comments = false)}, want $expected")
         }

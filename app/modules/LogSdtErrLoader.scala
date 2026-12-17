@@ -4,8 +4,7 @@ import play.api.ApplicationLoader
 import play.api.inject.guice.{GuiceApplicationBuilder, GuiceApplicationLoader}
 import uk.org.lidalia.sysoutslf4j.context.SysOutOverSLF4J
 
-/**
-  * For http://stackoverflow.com/questions/38736689/how-to-log-play-framework-startup-errors
+/** For http://stackoverflow.com/questions/38736689/how-to-log-play-framework-startup-errors
   */
 class LogSdtErrLoader extends GuiceApplicationLoader {
 
@@ -14,5 +13,3 @@ class LogSdtErrLoader extends GuiceApplicationLoader {
     super.builder(context)
   }
 }
-
-

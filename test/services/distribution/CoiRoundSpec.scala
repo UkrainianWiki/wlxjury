@@ -65,8 +65,9 @@ class CoiRoundSpec extends DbSpec {
 
   /** The round's latest fill (P3: the job that adds files; the distribute it queues adds none). */
   private def jobOf(roundId: Long) =
-    DB.readOnly(implicit s => sql"SELECT id FROM job WHERE subject_type = 'round' AND subject_id = $roundId ORDER BY id DESC"
-      .map(_.long(1)).list()).flatMap(JobJdbc.findById(_)).find(j => !RoundDistributionHandler.distributeMode(j)).get
+    DB.readOnly(implicit s =>
+      sql"SELECT id FROM job WHERE subject_type = 'round' AND subject_id = $roundId ORDER BY id DESC"
+        .map(_.long(1)).list()).flatMap(JobJdbc.findById(_)).find(j => !RoundDistributionHandler.distributeMode(j)).get
 
   "a round that leaves out conflicts of interest" should {
 
@@ -93,13 +94,17 @@ class CoiRoundSpec extends DbSpec {
       User.create(User("Somebody", "somebody@example.com", None, Set("staff"), Some("h"), contest.id,
         wikiAccount = Some("Somebody")))
 
-      val next = svc.createNewRound(newRound(contest, excludeCoi = true, number = 2)
-        .copy(previous = Some(first.getId.toString), prevSelectedBy = Some(1)), jurors.map(_.getId))
+      val next = svc.createNewRound(
+        newRound(contest, excludeCoi = true, number = 2)
+          .copy(previous = Some(first.getId.toString), prevSelectedBy = Some(1)),
+        jurors.map(_.getId))
       pageIds(next.getId) === (1L to 10L).toSet -- conflicts - 8L
 
       // top 3, ranked after the filters: three eligible files
-      val top = svc.createNewRound(newRound(contest, excludeCoi = true, number = 3)
-        .copy(previous = Some(first.getId.toString), topImages = Some(3)), jurors.map(_.getId))
+      val top = svc.createNewRound(
+        newRound(contest, excludeCoi = true, number = 3)
+          .copy(previous = Some(first.getId.toString), topImages = Some(3)),
+        jurors.map(_.getId))
       pageIds(top.getId).size === 3
       pageIds(top.getId).intersect(conflicts + 8L) must beEmpty
       jobOf(top.getId).status === JobStatus.Done
@@ -191,7 +196,8 @@ class CoiRoundSpec extends DbSpec {
       sql"UPDATE vote SET rate = 1 + (id * 7) % 9 WHERE round_id = $roundId".update()
     }
 
-    def statuses(roundId: Long): Map[Long, String] = RoundImageJdbc.byRound(roundId).map(r => r.pageId -> r.status).toMap
+    def statuses(roundId: Long): Map[Long, String] =
+      RoundImageJdbc.byRound(roundId).map(r => r.pageId -> r.status).toMap
 
     def stop(roundId: Long): Unit = Round.setActiveGuarded(roundId, active = false) must beTrue
 
@@ -371,7 +377,8 @@ class CoiRoundSpec extends DbSpec {
       // was `deleted`, but no longer deleted: `in` with its votes, as the restore would have made it
       statuses(r).get(2L) === Some("in")
       votes(sqls"vote", r).filter(_._2 == 2L) === before
-      history(r, 2L).map(e => (e._1, e._3, e._4)) === Seq(("disqualify", "deleted", Some("dq")), ("requalify", "dq", Some("in")))
+      history(r, 2L).map(e => (e._1, e._3, e._4)) === Seq(("disqualify", "deleted", Some("dq")),
+        ("requalify", "dq", Some("in")))
       RoundImageInvariants.violations(r) must beEmpty
     }
 
@@ -492,26 +499,28 @@ class CoiRoundSpec extends DbSpec {
 
     /** `f`'s result and the statements it ran (their SQL and bound values), on any connection. */
     def statementsOf[T](f: => T): (T, Seq[(String, Seq[Any])]) = {
-      val seen     = scala.collection.mutable.ListBuffer.empty[(String, Seq[Any])]
+      val seen = scala.collection.mutable.ListBuffer.empty[(String, Seq[Any])]
       val previous = GlobalSettings.queryCompletionListener
       GlobalSettings.queryCompletionListener = (sql, params, ms) => {
         seen.synchronized(seen += (sql -> params.toSeq)); previous(sql, params, ms)
       }
-      val result = try f finally GlobalSettings.queryCompletionListener = previous
+      val result = try f
+      finally GlobalSettings.queryCompletionListener = previous
       (result, seen.synchronized(seen.toList))
     }
 
     /** `f`'s result and the lines logged on the `coi` logger meanwhile, at INFO and above. */
     def coiLog[T](f: => T): (T, Seq[String]) = {
-      val logger   = org.slf4j.LoggerFactory.getLogger("coi").asInstanceOf[ch.qos.logback.classic.Logger]
+      val logger = org.slf4j.LoggerFactory.getLogger("coi").asInstanceOf[ch.qos.logback.classic.Logger]
       val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
       appender.start()
       logger.addAppender(appender)
       try {
         val result = f
         import scala.jdk.CollectionConverters._
-        (result, appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(ch.qos.logback.classic.Level.INFO))
-          .map(_.getFormattedMessage))
+        (result,
+          appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(ch.qos.logback.classic.Level.INFO))
+            .map(_.getFormattedMessage))
       } finally logger.detachAppender(appender)
     }
 
@@ -545,21 +554,24 @@ class CoiRoundSpec extends DbSpec {
         (votes(sqls"vote_aside", r) === before.filter(v => Set(2L, 3L, 6L).contains(v._2))) and
         (reads.size === 1) and (reads.head._1 must contain("ri.page_id IN")) and
         (reads.head._2.map(_.toString).takeRight(3) === Seq("2", "3", "6")) and
-        (Seq(2L, 3L, 6L).map(p => history(r, p)) === Seq.fill(3)(Seq(("disqualify", "coi", "in", Some("dq"), admin.id)))) and
+        (Seq(2L, 3L, 6L).map(p => history(r, p)) === Seq.fill(3)(
+          Seq(("disqualify", "coi", "in", Some("dq"), admin.id)))) and
         (Seq(1L, 4L).flatMap(history(r, _)) must beEmpty) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "read a window of more than RoundImageJdbc.Chunk files in chunks, each restricted to its own files (roundFiles' only) [review X9]" in {
       val (contest, _, _) = setUp()
-      val round = service.createNewRound(newRound(contest, excludeCoi = false), Seq(User.findByEmail("juror@example.com").head.getId))
+      val round = service.createNewRound(newRound(contest, excludeCoi = false),
+        Seq(User.findByEmail("juror@example.com").head.getId))
       val only = (2L +: (100000L to 100000L + RoundImageJdbc.Chunk)) :+ 6L
       val (found, statements) = statementsOf(CoiMembers.roundFiles(round.getId, CoiMembers.forContest(contest.getId),
         only = Some(only)))
       val reads = statements.filter(_._1.contains("STRAIGHT_JOIN images"))
       (found.map(_._1) === Seq(2L, 6L)) and (reads.size === 2) and
         // the made-up page ids bound in each read (a generated id, as the round's, is above them)
-        (reads.map(_._2.count(_.toString.toLongOption.exists(p => p >= 100000L && p <= 100000L + RoundImageJdbc.Chunk))) ===
+        (reads.map(
+          _._2.count(_.toString.toLongOption.exists(p => p >= 100000L && p <= 100000L + RoundImageJdbc.Chunk))) ===
           Seq(RoundImageJdbc.Chunk - 2, 3))
     }
 
@@ -611,7 +623,8 @@ class CoiRoundSpec extends DbSpec {
       val r = round.getId
       val Seq(j1, j2) = jurors
       // file 2: juror 1's row rated, juror 2's unrated; with criteria rates
-      DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 5 WHERE round_id = $r AND page_id = 2 AND jury_id = ${j1.getId}".update())
+      DB.autoCommit(implicit s =>
+        sql"UPDATE vote SET rate = 5 WHERE round_id = $r AND page_id = 2 AND jury_id = ${j1.getId}".update())
       addCriteria(r)
       val before = votes(sqls"vote", r).filter(_._2 == 2L)
       stop(r)
@@ -625,12 +638,14 @@ class CoiRoundSpec extends DbSpec {
       requalifyLocked(r, Seq(2L), j1, openNow = false) === Seq(2L)
       val after = votes(sqls"vote", r).filter(_._2 == 2L)
       // juror 1: the rated row back with its id; juror 2: the new rated row kept, the old unrated one gone with its rates
-      (after === Set(before.find(_._3 == j1.getId).get, j2New)) and (votes(sqls"vote_aside", r).filter(_._2 == 2L) must beEmpty) and
+      (after === Set(before.find(_._3 == j1.getId).get, j2New)) and (votes(sqls"vote_aside", r).filter(
+        _._2 == 2L) must beEmpty) and
         (criteriaRates(r).map(_._1) must not(contain(j2Aside._1))) and
         // asked of the table itself: the helper above joins the rates to the votes that are left, so it would not
         // show rates left without their vote, and the invariants don't look at them
-        (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id = ${j2Aside._1}"
-          .map(_.int(1)).single()) === Some(0)) and
+        (DB.readOnly(implicit s =>
+          sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id = ${j2Aside._1}"
+            .map(_.int(1)).single()) === Some(0)) and
         (criteriaRates(r).map(_._1) must contain(before.find(_._3 == j1.getId).get._1)) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
@@ -652,8 +667,10 @@ class CoiRoundSpec extends DbSpec {
       }
       requalifyLocked(r, Seq(2L), jurors.head, openNow = false) === Seq(2L)
       // the rated row stays (the row aside gives way to it), and its rates are not deleted with the row aside's
-      (rates must not(beEmpty)) and (votes(sqls"vote", r).filter(v => v._2 == 2L && v._3 == j2.getId) === Set((id, 2L, j2.getId, 7))) and
-        (votes(sqls"vote_aside", r).filter(_._2 == 2L) must beEmpty) and (criteriaRates(r).filter(_._1 == id) === rates) and
+      (rates must not(beEmpty)) and (votes(sqls"vote", r).filter(v => v._2 == 2L && v._3 == j2.getId) === Set(
+        (id, 2L, j2.getId, 7))) and
+        (votes(sqls"vote_aside", r).filter(_._2 == 2L) must beEmpty) and (criteriaRates(r).filter(
+          _._1 == id) === rates) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
@@ -673,7 +690,8 @@ class CoiRoundSpec extends DbSpec {
       stop(r)
       val a = requalifyLocked(r, Seq(2L), admin, openNow = true)
       // A: deleted with its votes aside, as file 8 (asserted before B opens the round, which would move them aside)
-      val aAfter = (statuses(r).get(2L), statuses(r).get(8L), of(2L, votes(sqls"vote_aside", r)), of(2L, votes(sqls"vote", r)))
+      val aAfter =
+        (statuses(r).get(2L), statuses(r).get(8L), of(2L, votes(sqls"vote_aside", r)), of(2L, votes(sqls"vote", r)))
       // B (file 4, and file 3 never disqualified): deleted while open, disqualified, restored while disqualified,
       // deleted again while stopped (3 deleted then too), requalified
       Round.setActiveGuarded(r, active = true) must beTrue
@@ -691,7 +709,8 @@ class CoiRoundSpec extends DbSpec {
           // the round opens: file 3 as files 2 and 4, deleted with its votes aside
           Round.setActiveGuarded(r, active = true) must beTrue
           (Seq(2L, 3L, 4L, 8L).map(statuses(r).get) === Seq.fill(4)(Some("deleted"))) and
-            (Seq(2L, 3L, 4L, 8L).map(p => of(p, votes(sqls"vote_aside", r))) === Seq(2L, 3L, 4L, 8L).map(of(_, before))) and
+            (Seq(2L, 3L, 4L, 8L).map(p => of(p, votes(sqls"vote_aside", r))) === Seq(2L, 3L, 4L, 8L).map(
+              of(_, before))) and
             (RoundImageInvariants.violations(r) must beEmpty)
         }
     }
@@ -720,25 +739,29 @@ class CoiRoundSpec extends DbSpec {
         disqualify(r, admin) === Left("coi.action.setup")
       } and {
         // frozen by a next round's distribution, stopped before
-        sql"UPDATE round SET distributing = 0, freeze_count = 1, active_before_freeze = 0 WHERE id = $r".update()(AutoSession)
+        sql"UPDATE round SET distributing = 0, freeze_count = 1, active_before_freeze = 0 WHERE id = $r".update()(
+          AutoSession)
         disqualify(r, admin) === Left("coi.disqualify.frozen")
       } and {
         // stopped, with "Distribute new files" queued: it reads the round when it starts
         sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = $r".update()(AutoSession)
         DB.autoCommit { implicit s =>
-          JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, Some(contest.getId),
-            Some(RoundDistributionHandler.SubjectType), round.id, Some(RoundDistributionHandler.dedupeKey(r))), owner = None)
+          JobJdbc.insert(
+            services.jobs.NewJob(RoundDistributionHandler.Kind, Some(contest.getId),
+              Some(RoundDistributionHandler.SubjectType), round.id, Some(RoundDistributionHandler.dedupeKey(r))),
+            owner = None)
         }
         disqualify(r, admin) === Left("coi.action.busy")
       } and unchanged and (disqualify(12345L, admin) === Left("error.round.not.found")) and
         (RoundImageInvariants.violations(r) must beEmpty) and {
-        // the round form's tick on an open round, by its juror: taken, the flag set, the files disqualified (2026-12-10)
-        sql"DELETE FROM job".update()(AutoSession)
-        sql"UPDATE round SET active = 1 WHERE id = $r".update()(AutoSession)
-        (disqualify(r, admin, excludeCoi = true) === Right(conflicts.toSeq.sorted)) and
-          (roundDao.findById(r).get.excludeCoi must beTrue) and
-          (RoundImageJdbc.disqualified(r).map(_.pageId).toSet === conflicts) and (RoundImageInvariants.violations(r) must beEmpty)
-      }
+          // the round form's tick on an open round, by its juror: taken, the flag set, the files disqualified (2026-12-10)
+          sql"DELETE FROM job".update()(AutoSession)
+          sql"UPDATE round SET active = 1 WHERE id = $r".update()(AutoSession)
+          (disqualify(r, admin, excludeCoi = true) === Right(conflicts.toSeq.sorted)) and
+            (roundDao.findById(r).get.excludeCoi must beTrue) and
+            (RoundImageJdbc.disqualified(r).map(_.pageId).toSet === conflicts) and (RoundImageInvariants.violations(
+              r) must beEmpty)
+        }
     }
 
     "requalify for its juror, an admin, while the round is open, the votes back (the maintainer, 2026-12-10; was refused, part 3)" in {
@@ -782,8 +805,11 @@ class CoiRoundSpec extends DbSpec {
       VoteJdbc.create(2L, 0, jurors.head.getId, r) must throwA[IllegalStateException]("disqualified")
       pageIds(r) must not(contain(2L))
       // a vote written around the DAO (an older release, a hand edit): the sync keeps it dq
-      DB.autoCommit(implicit s => sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (4, ${jurors.head.getId}, $r, 0)".update())
-      DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundImageJdbc.sync(r, Seq(2L, 4L, 6L)) } === RoundImageJdbc.SyncResult()
+      DB.autoCommit(implicit s =>
+        sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (4, ${jurors.head.getId}, $r, 0)".update())
+      DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(r)); RoundImageJdbc.sync(r, Seq(2L, 4L, 6L))
+      } === RoundImageJdbc.SyncResult()
       statuses(r).filter(_._2 == "dq").keySet === conflicts
       // a vote with no `in` row (1) of a `dq` row (3)
       RoundImageInvariants.violations(r).map(v => v.invariant -> v.pageId) === Seq(1 -> 4L, 3 -> 4L)
@@ -792,7 +818,8 @@ class CoiRoundSpec extends DbSpec {
       // the repair job: keeps every dq row and reports the vote of one
       val check = new RoundImageCheckHandler()
       val scheduler = TestRoundServices.inlineScheduler(check, TestRoundServices.handler())
-      val queued = DB.localTx(implicit s => scheduler.enqueue(RoundImageCheckHandler.roundJob(r, contest.getId, jurors.head))).toOption.get
+      val queued = DB.localTx(implicit s =>
+        scheduler.enqueue(RoundImageCheckHandler.roundJob(r, contest.getId, jurors.head))).toOption.get
       scheduler.started(queued.id)
       val details = check.details(JobJdbc.findById(queued.id).get)
       ((details \ "dqWithVotes").as[Long] === 1L) and ((details \ "removed").as[Long] === 0L) and

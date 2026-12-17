@@ -1,7 +1,7 @@
 package db
 
-import org.intracer.wmua.{ContestJury, Image, ImageWithRating}
 import _root_.scalikejdbc.{AutoSession, DBSession}
+import org.intracer.wmua.{ContestJury, Image, ImageWithRating}
 
 trait ImageRepo {
 

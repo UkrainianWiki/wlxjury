@@ -28,8 +28,9 @@ class ReuseReportControllerSpec extends AppDbSpec {
 
   private def send(method: String, path: String, by: Option[User])(implicit app: Application): Future[Result] = {
     val base = FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")
-    val withSession = by.fold(base)(u => base.withSession(Seq(Secured.UserName -> u.email) ++
-      u.contestId.map(Secured.CurrentContestId -> _.toString): _*))
+    val withSession = by.fold(base)(u =>
+      base.withSession(Seq(Secured.UserName -> u.email) ++
+        u.contestId.map(Secured.CurrentContestId -> _.toString): _*))
     route(app, withSession.withFormUrlEncodedBody().withCSRFToken).get
   }
 
@@ -86,7 +87,8 @@ class ReuseReportControllerSpec extends AppDbSpec {
         val clean2021 = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2021, "Ukraine", None, 111L to 115L)
         HealthFixtures.round(clean2021, 1, "First", files = 111L to 115L)
         // no sign the inline check reads, but a cluster of 2021's files in a 2025 contest (S1): root's choice
-        val eraOnly = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2025, "Poland", None, (5006L to 5010L) ++ (116L to 120L))
+        val eraOnly =
+          HealthFixtures.contestWithFiles("Wiki Loves Earth", 2025, "Poland", None, (5006L to 5010L) ++ (116L to 120L))
         HealthFixtures.round(eraOnly, 1, "This year", files = 5006L to 5010L)
         HealthFixtures.round(eraOnly, 2, "Old files", files = 116L to 120L)
         val root = createRoot()
@@ -111,7 +113,8 @@ class ReuseReportControllerSpec extends AppDbSpec {
         val page = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
         page.select("[data-total=scanned]").text() === "4"
         page.select("[data-total=moves]").text() === "1"
-        page.select("tr.reuse-contest").asScala.map(_.attr("data-contest")) === Seq(eraOnly.getId.toString, contest.getId.toString)
+        page.select("tr.reuse-contest").asScala.map(_.attr("data-contest")) === Seq(eraOnly.getId.toString,
+          contest.getId.toString)
         page.select(s"tr.reuse-contest a[href=/admin/contests/${contest.getId}/reuse]").size === 1
 
         val one = Jsoup.parse(contentAsString(send(GET, s"/admin/contests/${contest.getId}/reuse", Some(root))))
@@ -124,21 +127,26 @@ class ReuseReportControllerSpec extends AppDbSpec {
         // the series proposals leave out what the scan reports, even with no sign of the inline check
         val proposals = Jsoup.parse(contentAsString(send(GET, "/admin/series/assign", Some(root))))
         proposals.select(s"tr.series-left-row[data-contest=${eraOnly.getId}]").attr("data-reason") === "reuse"
-        proposals.select(s"tr.series-left-row[data-contest=${eraOnly.getId}] .series-left-signs").text() === "the reuse report"
+        proposals.select(
+          s"tr.series-left-row[data-contest=${eraOnly.getId}] .series-left-signs").text() === "the reuse report"
 
         // a second scan while none runs is queued again; nothing but the job is written
         status(send(POST, "/admin/contests/reuse/scan", Some(root))) === SEE_OTHER
         scans === 2L
         DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_image".map(_.long(1)).single.apply()) === before
-        DB.readOnly(implicit s => sql"SELECT contest_id FROM round WHERE id = ${r2021.getId}".map(_.long(1)).single.apply()) ===
+        DB.readOnly(implicit s =>
+          sql"SELECT contest_id FROM round WHERE id = ${r2021.getId}".map(_.long(1)).single.apply()) ===
           contest.id
         status(send(GET, "/admin/contests/999999/reuse", Some(root))) === NOT_FOUND
 
         // a scan queued or running after a finished one: its progress shows, the finished scan's
         // results stay what the page, the eras and the proposals read
         val finished = ReuseScanHandler.latestDone().get
-        val pending = DB.localTx(implicit s => services.jobs.JobJdbc.insert(ReuseScanHandler.newJob(root)
-          .copy(state = play.api.libs.json.Json.toJsObject(services.series.ReuseScanState(phase = "scan", total = 4))), None))
+        val pending = DB.localTx(implicit s =>
+          services.jobs.JobJdbc.insert(
+            ReuseScanHandler.newJob(root)
+              .copy(state = play.api.libs.json.Json.toJsObject(services.series.ReuseScanState(phase = "scan", total = 4))),
+            None))
         ReuseScanHandler.latest().map(_.id) must beSome(pending)
         ReuseScanHandler.latestEras().years.map(_.year) === Seq(2020, 2021, 2025)
         val during = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
@@ -155,8 +163,9 @@ class ReuseReportControllerSpec extends AppDbSpec {
         db.scalikejdbc.SharedTestDb.truncateAll()
         val root = createRoot()
         def page() = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
-        def setStatus(job: Long, status: String): Unit = DB.localTx(implicit s => services.jobs.JobJdbc.update(job, status,
-          play.api.libs.json.Json.toJsObject(services.series.ReuseScanState()), services.jobs.Progress(), None))
+        def setStatus(job: Long, status: String): Unit = DB.localTx(implicit s =>
+          services.jobs.JobJdbc.update(job, status,
+            play.api.libs.json.Json.toJsObject(services.series.ReuseScanState()), services.jobs.Progress(), None))
         def usable(doc: org.jsoup.nodes.Document) = {
           doc.select("#reuse-scan-button").size === 1
           val button = doc.select("#reuse-scan-button").first
@@ -209,9 +218,11 @@ class ReuseReportControllerSpec extends AppDbSpec {
         implicit val a: Application = app
         val root = createRoot()
         val sessionToken = testkit.CsrfTestApp.token(app)
-        val refused = route(app, FakeRequest(POST, "/admin/contests/reuse/scan")
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)).get
+        val refused = route(app,
+          FakeRequest(POST, "/admin/contests/reuse/scan")
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken))
+          .get
         status(refused) === FORBIDDEN
         scans === 0L
       }
@@ -222,7 +233,8 @@ class ReuseReportControllerSpec extends AppDbSpec {
         db.scalikejdbc.SharedTestDb.truncateAll()
         val (contest, _) = reused()
         val root = createRoot()
-        Jsoup.parse(contentAsString(send(GET, "/admin/series", Some(root)))).select("#series-reuse-link").attr("href") ===
+        Jsoup.parse(contentAsString(send(GET, "/admin/series", Some(root)))).select("#series-reuse-link").attr(
+          "href") ===
           "/admin/contests/reuse"
         Jsoup.parse(contentAsString(send(GET, s"/admin/contests/${contest.getId}/series", Some(root))))
           .select("#contest-reuse-report-link").attr("href") === s"/admin/contests/${contest.getId}/reuse"

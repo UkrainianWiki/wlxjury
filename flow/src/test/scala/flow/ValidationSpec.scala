@@ -1,7 +1,7 @@
 package flow
 
-import org.specs2.mutable.Specification
 import Fixtures._
+import org.specs2.mutable.Specification
 
 class ValidationSpec extends Specification {
 
@@ -21,7 +21,8 @@ class ValidationSpec extends Specification {
         allOf(contain("list") and contain("lost") and contain("nowhere")))
     }
     "name a button that lands on a page it lacks" in {
-      errors(withControls(Form, Seq(Button("save", Label("save"), "Rounds.save", Landing.On(Nowhere), Landing.Origin)))) must
+      errors(
+        withControls(Form, Seq(Button("save", Label("save"), "Rounds.save", Landing.On(Nowhere), Landing.Origin)))) must
         contain(allOf(contain("form") and contain("save") and contain("nowhere")))
     }
     "name a default Back, an entry, a next step and a menu item that are no pages" in {
@@ -74,7 +75,8 @@ class ValidationSpec extends Specification {
       errors(menu(MenuItem(Form, Label("no.such.key", text = Some("Edit round"))))) must beEmpty
     }
     "name a round menu's button whose words the messages lack" in {
-      val model = small.copy(menu = small.menu.map(m => m.copy(buttons = m.buttons.map(_.copy(label = Label("no.such.key"))))))
+      val model =
+        small.copy(menu = small.menu.map(m => m.copy(buttons = m.buttons.map(_.copy(label = Label("no.such.key"))))))
       errors(model) must contain(allOf(contain("round menu") and contain("stop") and contain("no.such.key")))
     }
     "name a round menu's button that no menu page ever shows" in {
@@ -89,7 +91,8 @@ class ValidationSpec extends Specification {
       errors(small.copy(entry = Map(Viewer.Admin -> List))) must contain(allOf(contain("organizer") and contain("entry")))
     }
     "name a page id two pages have" in {
-      errors(small.copy(pages = small.pages :+ small.pages.head)) must contain(allOf(contain("list") and contain("two pages")))
+      errors(small.copy(pages = small.pages :+ small.pages.head)) must contain(
+        allOf(contain("list") and contain("two pages")))
     }
     "name a link whose own phases reach outside those the model walks; a button's may" in {
       def form(control: Control) = small.copy(pages = small.pages.map(p =>
@@ -116,7 +119,8 @@ class ValidationSpec extends Specification {
     "name a link whose first click is no control of its page, and none whose first click is (a menu's button)" in {
       val open = Stay("menu", Label("save", generic = true))
       val link = Link("to-files", Label("files"), Files2, Carries.Filter, after = Some("menu"))
-      (errors(withControls(Form, Seq(link))) must contain(allOf(contain("form") and contain("to-files") and contain("menu")))) and
+      (errors(withControls(Form, Seq(link))) must contain(
+        allOf(contain("form") and contain("to-files") and contain("menu")))) and
         (errors(withControls(Form, Seq(open, link))) must beEmpty)
     }
   }

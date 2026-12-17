@@ -19,8 +19,8 @@ object ExplainQueries {
     implicit val session: DBSession = AutoSession
 
     val binary = f.roundBinaryId
-    val rated  = f.roundRatingId
-    val juror  = f.jurors(11)._1 // the plan's examples use juror 12
+    val rated = f.roundRatingId
+    val juror = f.jurors(11)._1 // the plan's examples use juror 12
     val region = "07"
 
     val indexes = sql"SHOW INDEX FROM vote".map(rs => rs.string("Key_name")).list().distinct

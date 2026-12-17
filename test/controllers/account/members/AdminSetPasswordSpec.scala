@@ -1,21 +1,21 @@
 package controllers
 package account.members
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
-import play.api.{Application, Configuration}
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, ApiTokenService}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
-import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** "Set password" on another account's edit page (the maintainer, 2026-11-10: "while we test and
   * learn new ways of login and reset password, let's keep good old user password edited by an
@@ -29,15 +29,18 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
   private def save(by: User, contestId: Option[Long], fields: (String, String)*)(implicit
       app: Application): Future[Result] = saveWith(userController(new RecordingMail), by, contestId, fields: _*)
 
-  private def saveWith(controller: UserController, by: User, contestId: Option[Long], fields: (String, String)*)(implicit
+  private def saveWith(controller: UserController, by: User, contestId: Option[Long], fields: (String, String)*)(
+      implicit
       app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(controller.saveUser(), FakeRequest(POST, "/users/save").signedInAs(by, contestId).withFormUrlEncodedBody(fields: _*)
-      .withCSRFToken)
+    call(controller.saveUser(),
+      FakeRequest(POST, "/users/save").signedInAs(by, contestId).withFormUrlEncodedBody(fields: _*)
+        .withCSRFToken)
   }
 
   /** The edit form of `user` as the page fills it, in `contestId` with `role`, and `changes`. */
-  private def form(user: User, contestId: Option[Long], role: String, changes: (String, String)*): Seq[(String, String)] =
+  private def form(user: User, contestId: Option[Long], role: String, changes: (String, String)*)
+      : Seq[(String, String)] =
     (Map("id" -> user.getId.toString, "fullname" -> user.fullname, "email" -> user.email,
       "wikiAccount" -> user.wikiAccount.getOrElse(""), "roles" -> role) ++
       contestId.map(c => "contest" -> c.toString) ++ changes).toSeq
@@ -59,8 +62,9 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
     try {
       val result = f
       import scala.jdk.CollectionConverters._
-      (result, appender.list.asScala.toSeq.filter(_.getLevel == ch.qos.logback.classic.Level.WARN)
-        .map(_.getFormattedMessage))
+      (result,
+        appender.list.asScala.toSeq.filter(_.getLevel == ch.qos.logback.classic.Level.WARN)
+          .map(_.getFormattedMessage))
     } finally logger.detachAppender(appender)
   }
 
@@ -133,8 +137,10 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         reloaded(otherRoot).isRoot must beTrue
         reloaded(otherRoot).emailVerified must beFalse
         roles(admin.getId) === Seq(UserContest(admin.getId, 10, "admin"))
-        lines must contain(beMatching(s"password_set_by_admin accountId=${admin.getId} byAccountId=${root.getId} contestId=10 .*"))
-        lines must contain(beMatching(s"password_set_by_admin accountId=${otherRoot.getId} byAccountId=${root.getId} emailProven=false .*"))
+        lines must contain(
+          beMatching(s"password_set_by_admin accountId=${admin.getId} byAccountId=${root.getId} contestId=10 .*"))
+        lines must contain(beMatching(
+          s"password_set_by_admin accountId=${otherRoot.getId} byAccountId=${root.getId} emailProven=false .*"))
       }
     }
 
@@ -152,9 +158,10 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val pending = account("pending@example.com", None, "no", password = Some("pw-pending"))
         val mail = new RecordingMail
         implicit val mat: Materializer = app.materializer
-        status(call(userController(mail).saveUser(), FakeRequest(POST, "/users/save").signedInAs(admin10, Some(10))
-          .withFormUrlEncodedBody("contest" -> "10", "id" -> "0", "fullname" -> "Pending", "email" -> pending.email,
-            "roles" -> "jury").withCSRFToken)) === SEE_OTHER // invited, the role pending (O2)
+        status(call(userController(mail).saveUser(),
+          FakeRequest(POST, "/users/save").signedInAs(admin10, Some(10))
+            .withFormUrlEncodedBody("contest" -> "10", "id" -> "0", "fullname" -> "Pending", "email" -> pending.email,
+              "roles" -> "jury").withCSRFToken)) === SEE_OTHER // invited, the role pending (O2)
         roles(pending.getId) must beEmpty
 
         val targets = Seq(coAdmin -> "pw-coadmin", root -> "pw-root", both -> "pw-both", outsider -> "pw-outsider",
@@ -189,11 +196,13 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
     "refuse an organizer or a juror posting another's password" in {
       testDbApp { implicit app =>
         createContests(10)
-        val organizer = account("organizer@example.com", Some(10), "organizer", password = Some("pw-organizer"), verified = true)
+        val organizer =
+          account("organizer@example.com", Some(10), "organizer", password = Some("pw-organizer"), verified = true)
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
 
         status(save(organizer, Some(10), form(juror, Some(10), "jury", "password" -> "taken-over"): _*)) === SEE_OTHER
-        status(save(juror, Some(10), form(organizer, Some(10), "organizer", "password" -> "taken-over"): _*)) === SEE_OTHER
+        status(
+          save(juror, Some(10), form(organizer, Some(10), "organizer", "password" -> "taken-over"): _*)) === SEE_OTHER
         User.login(juror.email, "pw-juror").flatMap(_.id) === juror.id
         User.login(organizer.email, "pw-organizer").flatMap(_.id) === organizer.id
         User.login(juror.email, "taken-over") must beNone
@@ -242,7 +251,8 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
           app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings)
 
         for (by <- Seq(root, admin)) {
-          val refused = saveWith(controller, by, Some(10), form(wiki, Some(10), "jury", "password" -> "wiki-password"): _*)
+          val refused =
+            saveWith(controller, by, Some(10), form(wiki, Some(10), "jury", "password" -> "wiki-password"): _*)
           status(refused) === BAD_REQUEST
           contentAsString(refused) must contain("No password can be set for this account")
           contentAsString(refused) must not(contain("id=\"set-password\""))
@@ -278,8 +288,9 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         // root's Root field ticked is a role change too (root is no role value)
         for ((by, role, rootField) <- Seq((admin, "admin", None), (admin, "organizer", None), (root, "admin", None),
             (root, "jury", Some("true")))) {
-          val refused = save(by, Some(10), form(juror, Some(10), role,
-            ("password" -> "chosen-password") +: rootField.map("root" -> _).toSeq: _*): _*)
+          val refused = save(by, Some(10),
+            form(juror, Some(10), role,
+              ("password" -> "chosen-password") +: rootField.map("root" -> _).toSeq: _*): _*)
           status(refused) === BAD_REQUEST
           contentAsString(refused) must contain("Change the role and set the password in separate saves.")
         }
@@ -352,10 +363,12 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val root = verifiedRoot()
         val juror = account("juror@example.com", None, "no", password = Some("old-password"), verified = true)
         val sessionToken = csrfToken(app)
-        val refused = route(app, FakeRequest(POST, "/users/save")
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
-          .withFormUrlEncodedBody(form(juror, None, "no", "password" -> "taken-over"): _*)).get
+        val refused = route(app,
+          FakeRequest(POST, "/users/save")
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody(form(juror, None, "no", "password" -> "taken-over"): _*))
+          .get
         status(refused) === FORBIDDEN
         User.login(juror.email, "old-password").flatMap(_.id) === juror.id
         User.login(juror.email, "taken-over") must beNone

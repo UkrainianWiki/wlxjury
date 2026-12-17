@@ -41,7 +41,8 @@ object VoteMoveIndexes {
   val AsideByRound: Named = Named("vote_aside", sqls"vote_aside_round_page_rate_idx", Seq("round_id", "page_id", "rate"))
 
   /** `vote_aside (page_id, jury_id, round_id)`, unique. */
-  val AsideByFile: Named = Named("vote_aside", sqls"vote_aside_page_jury_round_uidx", Seq("page_id", "jury_id", "round_id"))
+  val AsideByFile: Named =
+    Named("vote_aside", sqls"vote_aside_page_jury_round_uidx", Seq("page_id", "jury_id", "round_id"))
 
   /** `criteria_rate (vote_id, criterion_id)`, unique: a vote's rates by its id. */
   val RatesByVote: Named = Named("criteria_rate", sqls"criteria_rate_vote_criterion_uidx", Seq("vote_id", "criterion_id"))
@@ -110,9 +111,10 @@ object VoteMoveIndexes {
           .groupMap(_._1)(_._2)
         All.flatMap { i =>
           present.get((i.table, i.name.toLowerCase)) match {
-            case None                         => Some(i.qualified)
-            case Some(has) if has != i.columns => Some(s"${i.qualified} (has ${has.mkString(", ")}; expected ${i.columns.mkString(", ")})")
-            case _                            => None
+            case None                          => Some(i.qualified)
+            case Some(has) if has != i.columns =>
+              Some(s"${i.qualified} (has ${has.mkString(", ")}; expected ${i.columns.mkString(", ")})")
+            case _ => None
           }
         }
       } finally rows.close()

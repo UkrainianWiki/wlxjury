@@ -40,7 +40,9 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     if (text.isEmpty || text.length > ReasonMaxLength) return Refused(ReasonKey)
     if (voted.exists(v => !Voted.All.contains(v))) return Refused(VotedChoiceKey)
     try {
-      val (job, summary) = WriteTx.write { implicit session => queue(user, roundId, previewJobId, voted, text, alsoToContest) }
+      val (job, summary) = WriteTx.write { implicit session =>
+        queue(user, roundId, previewJobId, voted, text, alsoToContest)
+      }
       // ids and counts only: never the reason
       logger.info(s"round_membership_queued roundId=$roundId jobId=${job.id} previewJobId=$previewJobId " +
         s"accountId=${user.getId} $summary")
@@ -121,7 +123,8 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       refuse(RoundQuorum.AbandonRetryKey, Seq(round.number.toString))
     Round.release(st.frozen, close = false)
     val extra = Json.obj("job" -> job.id, "abandoned" -> true, "added" -> st.added, "removed" -> st.removed)
-    RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundChanged, RoundChanges.Path.QuorumAbandoned,
+    RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundChanged,
+      RoundChanges.Path.QuorumAbandoned,
       extra = extra, comment = Some(text))(())
     JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
       Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
@@ -157,8 +160,9 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     // "Also add these files to the contest's files" (V123) as saved with the change: on only for the proposed source a
     // File list or a Commons category; turned on now, the follow-up's search links the round's files already in it
     val toContest = alsoToContest.map(_ && SourcePreview.sourceModeOf(preview).exists(RoundSourceSnapshot.Checked))
-    val toContestParams = toContest.fold(Json.obj())(on => Json.obj(AlsoToContestParam -> on,
-      AlsoToContestOnParam -> (on && !fresh.alsoToContest)))
+    val toContestParams = toContest.fold(Json.obj())(on =>
+      Json.obj(AlsoToContestParam -> on,
+        AlsoToContestOnParam -> (on && !fresh.alsoToContest)))
     val job = jobs.enqueue(NewJob(
       kind = Kind,
       contestId = Some(fresh.contestId),
@@ -171,13 +175,14 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       progress = Progress(unit = Some("images")),
       createdBy = user.id
     )) match {
-      case Right(j)     => j
-      case Left(_)      => refuse(BusyKey, Seq(fresh.number.toString))
+      case Right(j) => j
+      case Left(_)  => refuse(BusyKey, Seq(fresh.number.toString))
     }
-    (job, s"before=${st.before} unvoted=${st.diff.count(SourcePreview.Category.Unvoted)} voted=$votedRemovals " +
-      s"outside=${st.diff.count(SourcePreview.Category.Outside)} " +
-      s"votedChoice=$choice added=${st.diff.count(SourcePreview.Category.Added)}" +
-      toContest.fold("")(on => s" alsoToContest=$on"))
+    (job,
+      s"before=${st.before} unvoted=${st.diff.count(SourcePreview.Category.Unvoted)} voted=$votedRemovals " +
+        s"outside=${st.diff.count(SourcePreview.Category.Outside)} " +
+        s"votedChoice=$choice added=${st.diff.count(SourcePreview.Category.Added)}" +
+        toContest.fold("")(on => s" alsoToContest=$on"))
   }
 }
 
@@ -186,6 +191,7 @@ object RoundMembershipService {
   /** What [[RoundMembershipService.applySourceEdit]] did. */
   sealed trait Outcome
   final case class Started(job: Job) extends Outcome
+
   /** Refused, nothing written: a message key and its arguments. */
   final case class Refused(key: String, args: Seq[String] = Nil) extends Outcome
 

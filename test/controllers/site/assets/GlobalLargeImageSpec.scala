@@ -47,7 +47,8 @@ class GlobalLargeImageSpec extends Specification {
 
     "offer only thumbnails of a file a browser can't show, also wider than it" in {
       val pdf = Global.largeImage(image(300, 400, "Doc.pdf"))
-      pdf.srcset === Seq(330, 500, 960).map(px => s"$Upload/thumb/a/ab/Doc.pdf/page1-${px}px-Doc.pdf.jpg ${px}w").mkString(", ")
+      pdf.srcset === Seq(330, 500, 960).map(px =>
+        s"$Upload/thumb/a/ab/Doc.pdf/page1-${px}px-Doc.pdf.jpg ${px}w").mkString(", ")
     }
 
     "keep the tracking parameters out of the thumbnails, and in the file's own url" in {

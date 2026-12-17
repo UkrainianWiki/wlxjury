@@ -1,7 +1,7 @@
 package controllers
 package round.edit
 
-import db.scalikejdbc.{Rates, Round, VoteJdbc, User}
+import db.scalikejdbc.{Rates, Round, User, VoteJdbc}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.inject.bind
 import play.api.libs.json.Json
@@ -97,7 +97,8 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val html = contentAsString(route(app, get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get)
         html must contain("javascripts/category-suggest.js")
         forall(Seq("source", "excludeCategory")) { id =>
-          s"""<input[^>]*id="$id"[^>]*>""".r.findFirstIn(html) must beSome.which(_.contains("""data-category-suggest="category""""))
+          s"""<input[^>]*id="$id"[^>]*>""".r.findFirstIn(html) must beSome.which(
+            _.contains("""data-category-suggest="category""""))
         }
       }
     }
@@ -109,8 +110,9 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         round.rates must_== Round.binaryRound
         // being created (neither set up nor given out): the rating read on the statistics' rating line (Jurors and voting
         // has no Rating section then); held in review: its jurors form (step 3) chooses it
-        def creating(n: Long, rates: Rates) = roundDao.create(Round(None, n, Some(s"Round $n"), contest.getId, rates = rates,
-          distributing = true, status = Some(Round.Status.Draft)))
+        def creating(n: Long, rates: Rates) =
+          roundDao.create(Round(None, n, Some(s"Round $n"), contest.getId, rates = rates,
+            distributing = true, status = Some(Round.Status.Draft)))
         creating(2, Round.commentsOnlyRound)
         creating(3, Round.ratesById(5))
         creating(4, Round.binaryRound)
@@ -118,7 +120,8 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
           .submit(Round(None, 0, Some("Semi"), contest.getId, active = true), Nil, None, review = true).round
         def page(url: String, lang: String = "en") = org.jsoup.Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, url).withSession(Secured.UserName -> admin.email)
-            .withHeaders("Accept-Language" -> lang).withCSRFToken).get))
+            .withHeaders("Accept-Language" -> lang).withCSRFToken)
+          .get))
         def options(form: org.jsoup.nodes.Document) = Seq("comments", "binary", "rated").map(value =>
           form.select(s"select#voteType option[value=$value]").asScala.map(_.text).mkString)
         def statLine(r: Round) = page(s"/roundstat/${r.getId}").select("#round-stat-rating [data-field=rates]").text
@@ -130,8 +133,11 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val labels = Seq("Comments only", "Yes/No", "1-5 rating")
         forall(labels)(label => cells(list) must contain(label))
         val byNumber = Round.findByContest(contest.getId).map(r => r.number -> r).toMap
-        (Seq(4L, 2L, 3L).map(n => statLine(byNumber(n))) must contain(allOf(contain("Yes/No"), contain("Comments only"), contain("5")))) and
-          (Seq(4L, 2L, 3L).map(n => page(s"/admin/rounds/${byNumber(n).getId}/rules").select("select#voteType, #maxRate_field").size) === Seq(0, 0, 0))
+        (Seq(4L, 2L, 3L).map(n => statLine(byNumber(n))) must contain(
+          allOf(contain("Yes/No"), contain("Comments only"), contain("5")))) and
+          (Seq(4L, 2L, 3L).map(n =>
+            page(s"/admin/rounds/${byNumber(n).getId}/rules").select("select#voteType, #maxRate_field").size) === Seq(0,
+            0, 0))
         form.select("input#maxRate[type=number][min=3][max=20][step=1]").size must_== 1
         form.select("label[for=maxRate]").text must_== "Highest rate"
         forall(Seq(form, list))(_.text must not(contain("+/-")).and(not(contain("1-0 rating"))))
@@ -173,10 +179,13 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         // refuses three jurors per image of two, back to it with the message
         status(route(app, saveNewRound(contest.getId, Nil, token, admin)).get) must_== SEE_OTHER
         val created = roundDao.findByContest(contest.getId).find(_.name.contains("Round 2")).get
-        val result = route(app, FakeRequest(POST, s"/admin/rounds/${created.getId}/distribute")
-          .withSession(Secured.UserName -> admin.email)
-          .withFormUrlEncodedBody(Seq("jurorsShown" -> "true", "distribution" -> "3") ++
-            jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*).withCSRFToken).get
+        val result = route(app,
+          FakeRequest(POST, s"/admin/rounds/${created.getId}/distribute")
+            .withSession(Secured.UserName -> admin.email)
+            .withFormUrlEncodedBody(Seq("jurorsShown" -> "true", "distribution" -> "3") ++
+              jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
+            .withCSRFToken)
+          .get
         redirectLocation(result) must beSome(s"/admin/rounds/${created.getId}/jurors")
         flash(result).get("error") must beSome("Each file can't go to 3 jurors: only 2 jurors are chosen.")
         Round.findById(created.getId).map(_.inReview) must beSome(true)
@@ -194,7 +203,8 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val result = route(app, saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin)).get
         status(result) must_== BAD_REQUEST
         val html = contentAsString(result)
-        html must contain("Could not create the round. If it happens again, send the tool&#x27;s administrators this reference:")
+        html must contain(
+          "Could not create the round. If it happens again, send the tool&#x27;s administrators this reference:")
         html must not(contain("Duplicate entry"))
       }
     }
@@ -203,9 +213,12 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, admin, round) = fixture()
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
-        val result = route(app, saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
-          Seq("voteType" -> "rated", "maxRate" -> "5", "averageRule" -> "sum", "worstMarkShown" -> "true", "worstMark" -> "true",
-            "previousRound[0]" -> round.getId.toString, "topImages" -> "0"))).get
+        val result = route(app,
+          saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
+            Seq("voteType" -> "rated", "maxRate" -> "5", "averageRule" -> "sum", "worstMarkShown" -> "true",
+              "worstMark" -> "true",
+              "previousRound[0]" -> round.getId.toString, "topImages" -> "0")))
+          .get
         val doc = org.jsoup.Jsoup.parse(contentAsString(result))
         (status(result) === BAD_REQUEST) and (doc.select("input[name=averageRule]").attr("value") === "sum") and
           (doc.select("input[name=worstMark]").attr("value") === "true")
@@ -220,8 +233,10 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         html must not(contain("""name="topImages""""))
 
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
-        val zero = route(app, saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
-          Seq("previousRound[0]" -> round.getId.toString, "topImages" -> "0"))).get
+        val zero = route(app,
+          saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
+            Seq("previousRound[0]" -> round.getId.toString, "topImages" -> "0")))
+          .get
         status(zero) must_== BAD_REQUEST
       }
     }
@@ -235,14 +250,20 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
         // a top N the save takes: the first that doesn't split a tie of the previous round's ranking (§10.4)
-        val n = services.TestRoundServices.roundService().cutPicker(Round(None, 0, None, contest.getId,
-          previous = Some(round.getId.toString)), None).get.result.validUpTo(1000).head.toString
-        val saved = route(app, saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
-          Seq("previousRound[0]" -> round.getId.toString, "topImages" -> n, "topBinaryOrder" -> "approvals"))).get
+        val n = services.TestRoundServices.roundService().cutPicker(
+          Round(None, 0, None, contest.getId,
+            previous = Some(round.getId.toString)),
+          None).get.result.validUpTo(1000).head.toString
+        val saved = route(app,
+          saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
+            Seq("previousRound[0]" -> round.getId.toString, "topImages" -> n, "topBinaryOrder" -> "approvals")))
+          .get
         status(saved) must_== SEE_OTHER
         // a form without the field (an older page) stores the default too
-        val omitted = route(app, saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
-          Seq("previousRound[0]" -> round.getId.toString, "topImages" -> n))).get
+        val omitted = route(app,
+          saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
+            Seq("previousRound[0]" -> round.getId.toString, "topImages" -> n)))
+          .get
         status(omitted) must_== SEE_OTHER
         roundDao.findByContest(contest.getId).filter(_.name.contains("Round 2")).map(_.topBinaryOrder) ===
           Seq(Some(org.intracer.wmua.BinaryOrder.Default), Some(org.intracer.wmua.BinaryOrder.Default))
@@ -256,7 +277,8 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
         val round = roundDao.create(Round(None, 2, Some("Old top"), contest.getId,
-          previous = Some(previous.getId.toString), topImages = Some(1), distributing = true, status = Some(Round.Status.Draft)))
+          previous = Some(previous.getId.toString), topImages = Some(1), distributing = true,
+          status = Some(Round.Status.Draft)))
         val html = contentAsString(route(app,
           get(s"/admin/rounds/${round.getId}/rules", admin)).get)
         topOrderChoices(html) === ((Seq("approvals", "difference", "approvals-only", "legacy"), Seq("legacy")))
@@ -273,23 +295,34 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
           get(s"/admin/rounds/${round.getId}/rules$query", admin)).get))
         val stored = page()
         // the round's jurors, as its select has them selected once it has some (this one is new)
-        val jurors = User.findRoundJurors(previous.getId).map(_.getId).zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }
-        val result = route(app, FakeRequest(POST, "/admin/rounds/save")
-          .withSession(Secured.UserName -> admin.email)
-          // given out: Name and track's own form (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
-          .withFormUrlEncodedBody(sent(stored, "round-rules-name-form").filterNot(_._1.startsWith("jurors")) ++ jurors: _*).withCSRFToken).get
+        val jurors = User.findRoundJurors(previous.getId).map(_.getId).zipWithIndex.map { case (id, i) =>
+          s"jurors[$i]" -> id.toString
+        }
+        val result = route(app,
+          FakeRequest(POST, "/admin/rounds/save")
+            .withSession(Secured.UserName -> admin.email)
+            // given out: Name and track's own form (task B5 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
+            .withFormUrlEncodedBody(
+              sent(stored, "round-rules-name-form").filterNot(_._1.startsWith("jurors")) ++ jurors: _*).withCSRFToken)
+          .get
         // a started round of N = 3 (File rules takes no top N in its address since design D, step 5)
-        val three = org.jsoup.Jsoup.parse(contentAsString(route(app, get(s"/admin/rounds/${roundDao.create(Round(None, 3,
-          Some("Three top"), contest.getId, previous = Some(previous.getId.toString), topImages = Some(3), active = true)).getId}/rules",
-          admin)).get))
+        val three = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          get(
+            s"/admin/rounds/${roundDao.create(Round(None, 3,
+                Some("Three top"), contest.getId, previous = Some(previous.getId.toString), topImages = Some(3), active = true))
+                .getId}/rules",
+            admin))
+          .get))
         (stored.select("[name=topImages]").size === 0) and
           // no free number box (the cut picker, §10.4): a started round's N held by Which files' own form until its cut
           // list loads (task B5: the source edit page's form)
-          (three.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr("value") === "3") and
+          (three.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr(
+            "value") === "3") and
           (three.select("input[type=number][name=topImages]").size === 0) and
           // on a refusal, the form's errors say which field
           (status(result) aka org.jsoup.Jsoup.parse(contentAsString(result))
-            .select(".invalid-feedback, .alert-danger").asScala.map(e => e.parent().text).mkString(" | ") must_== SEE_OTHER) and
+            .select(".invalid-feedback, .alert-danger").asScala.map(e => e.parent().text).mkString(
+              " | ") must_== SEE_OTHER) and
           (flash(result).get("error") must beNone) and
           // the stored 0 stays as it was: the form only doesn't show it
           (roundDao.findById(round.getId).flatMap(_.topImages) must beSome(0))
@@ -312,7 +345,8 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("section" -> "name", "id" -> round.getId.toString, "number" -> "2", "name" -> "Renamed", "contest" -> contest.getId.toString,
+            Seq("section" -> "name", "id" -> round.getId.toString, "number" -> "2", "name" -> "Renamed",
+              "contest" -> contest.getId.toString,
               "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
               "mediaType" -> "all") ++
               jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
@@ -337,7 +371,8 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("section" -> "name", "id" -> round.getId.toString, "number" -> "2", "name" -> "Locked", "contest" -> contest.getId.toString,
+            Seq("section" -> "name", "id" -> round.getId.toString, "number" -> "2", "name" -> "Locked",
+              "contest" -> contest.getId.toString,
               "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
               "mediaType" -> "all", "source" -> "Category:Changed", "excludeCategory" -> "Category:Other",
               "categoryCombine" -> "or") ++
@@ -396,7 +431,8 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val save = FakeRequest(POST, "/admin/rounds/save")
           .withSession(Secured.UserName -> admin.email)
           .withFormUrlEncodedBody(
-            Seq("section" -> "new-files", "id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "Filtered",
+            Seq("section" -> "new-files", "id" -> round.getId.toString, "number" -> round.number.toString,
+              "name" -> "Filtered",
               "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1",
               "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "newImages" -> "true") ++
               jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
@@ -434,22 +470,24 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       // Commons as the files are stored; real Commons has other files of these names
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource((1L to 4L).map(i => FakeFile(image(i)))))) {
         implicit app =>
-        val (contest, admin, round) = fixture()
-        round.addUsers(User.findRoundJurors(round.getId).map(u => db.scalikejdbc.RoundUser(round.getId, u.getId, "jury", active = true)))
-        val jurors = User.findRoundJurors(round.getId).map(_.getId)
-        val save = FakeRequest(POST, "/admin/rounds/save")
-          .withSession(Secured.UserName -> admin.email)
-          .withFormUrlEncodedBody(
-            Seq("section" -> "new-files", "id" -> round.getId.toString, "number" -> "1", "name" -> "Round 1", "contest" -> contest.getId.toString,
-              "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
-              "mediaType" -> "all",
-              "fileList" -> "Image3.jpg\nhttps://commons.wikimedia.org/wiki/File:Image4.jpg") ++
-              jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
-          .withCSRFToken
-        val result = route(app, save).get
-        status(result) must_== SEE_OTHER
-        flash(result).get("error") must beNone
-        VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 2L, 3L, 4L)
+          val (contest, admin, round) = fixture()
+          round.addUsers(User.findRoundJurors(round.getId).map(u =>
+            db.scalikejdbc.RoundUser(round.getId, u.getId, "jury", active = true)))
+          val jurors = User.findRoundJurors(round.getId).map(_.getId)
+          val save = FakeRequest(POST, "/admin/rounds/save")
+            .withSession(Secured.UserName -> admin.email)
+            .withFormUrlEncodedBody(
+              Seq("section" -> "new-files", "id" -> round.getId.toString, "number" -> "1", "name" -> "Round 1",
+                "contest" -> contest.getId.toString,
+                "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
+                "mediaType" -> "all",
+                "fileList" -> "Image3.jpg\nhttps://commons.wikimedia.org/wiki/File:Image4.jpg") ++
+                jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
+            .withCSRFToken
+          val result = route(app, save).get
+          status(result) must_== SEE_OTHER
+          flash(result).get("error") must beNone
+          VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 2L, 3L, 4L)
       }
     }
 
@@ -473,8 +511,10 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val missing = (round.getId + 987654).toString
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
         def post(url: String, form: (String, String)*) =
-          route(app, FakeRequest(POST, url).withSession(Secured.UserName -> admin.email)
-            .withFormUrlEncodedBody(RoundFormSource.withSource(form): _*).withCSRFToken).get
+          route(app,
+            FakeRequest(POST, url).withSession(Secured.UserName -> admin.email)
+              .withFormUrlEncodedBody(RoundFormSource.withSource(form): _*).withCSRFToken)
+            .get
         val results = Seq(
           post("/admin/rounds/save", "id" -> missing, "number" -> "1", "name" -> "Round 1",
             "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1",
@@ -512,16 +552,20 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val doc = editPage(app, contest, admin, round)
         val files = doc.getElementById("round-rules-files")
         (files.attr("data-mode") === "open") and
-          (files.select(s"form#round-form[action^=/admin/rounds/${round.getId}/source/preview][enctype=multipart/form-data]").size === 1) and
-          (files.select("#round-rules-files-help").text must startWith("Change the round's file source, filters or upload dates")) and
-          (files.select("input[name=sourceMode]").size must be_>(0)) and (files.select("#collapseImageFiltering").size === 1) and
+          (files.select(
+            s"form#round-form[action^=/admin/rounds/${round.getId}/source/preview][enctype=multipart/form-data]").size === 1) and
+          (files.select("#round-rules-files-help").text must startWith(
+            "Change the round's file source, filters or upload dates")) and
+          (files.select("input[name=sourceMode]").size must be_>(0)) and (files.select(
+            "#collapseImageFiltering").size === 1) and
           (doc.select("a[href*='/source/edit']").size === 0) and
           // the rating and the jurors per file are Jurors and voting's (question B3)
           (doc.getElementById("voteType") must beNull) and (doc.getElementById("maxRate") must beNull) and
           (doc.select("#round-form-rating, #distribution, #distribution_field, [name=distribution]").size === 0) and
           // a round without jurors: New and extra files read, with its reason (flow.RoundActions' round-new-files)
           (doc.select("#round-rules-new-files").attr("data-mode") === "read") and
-          (doc.select("#round-rules-new-files .wlx-rules-reason").text must contain("The round has no jurors to give new files to.")) and
+          (doc.select("#round-rules-new-files .wlx-rules-reason").text must contain(
+            "The round has no jurors to give new files to.")) and
           (doc.getElementById("newImages") must beNull) and
           // the round's name and track editable in their own form
           (lockedIn(doc, "#round-rules-name") must not(containAnyOf(Seq("name", "trackLabel")))) and
@@ -636,15 +680,21 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     def saveSent(doc: org.jsoup.nodes.Document, admin: User, name: String, jurorsOf: Round,
         extra: Seq[(String, String)] = Nil)(implicit app: play.api.Application) = {
       val jurors = User.findRoundJurors(jurorsOf.getId).map(_.getId).zipWithIndex.map { case (id, i) =>
-        s"jurors[$i]" -> id.toString }
-      route(app, FakeRequest(POST, "/admin/rounds/save")
-        .withSession(Secured.UserName -> admin.email)
-        // a field posted twice binds by its first value: the page's left out for those replaced
-        // the one form, or (given out, task B5) Name and track's own form
-        .withFormUrlEncodedBody(sent(doc, if (doc.getElementById("round-rules-name-form") != null) "round-rules-name-form" else "round-form")
-          .filterNot(f => f._1.startsWith("jurors") || f._1 == "name" ||
-          extra.exists(_._1 == f._1)) ++
-          jurors ++ Seq("name" -> name) ++ extra: _*).withCSRFToken).get
+        s"jurors[$i]" -> id.toString
+      }
+      route(app,
+        FakeRequest(POST, "/admin/rounds/save")
+          .withSession(Secured.UserName -> admin.email)
+          // a field posted twice binds by its first value: the page's left out for those replaced
+          // the one form, or (given out, task B5) Name and track's own form
+          .withFormUrlEncodedBody(
+            sent(doc, if (doc.getElementById("round-rules-name-form") != null) "round-rules-name-form" else "round-form")
+              .filterNot(f =>
+                f._1.startsWith("jurors") || f._1 == "name" ||
+                  extra.exists(_._1 == f._1)) ++
+              jurors ++ Seq("name" -> name) ++ extra: _*)
+          .withCSRFToken)
+        .get
     }
 
     val none = Seq.fill(6)(0)
@@ -664,8 +714,10 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (votedPage.select("[name=voteType]").size === 0) and (votedPage.select("#round-form-rating").size === 0) and
           (status(savedVoted) === SEE_OTHER) and (flash(savedVoted).get("error") must beNone) and
           (status(savedLegacy) === SEE_OTHER) and (flash(savedLegacy).get("error") must beNone) and
-          (roundDao.findById(voted.getId).map(r => (r.name, r.worstMark)) must beSome((Some("Voted, renamed"), false))) and
-          (roundDao.findById(legacy.getId).map(r => (r.name, r.worstMark)) must beSome((Some("Legacy, renamed"), false))) and
+          (roundDao.findById(voted.getId).map(r => (r.name, r.worstMark)) must beSome(
+            (Some("Voted, renamed"), false))) and
+          (roundDao.findById(legacy.getId).map(r => (r.name, r.worstMark)) must beSome(
+            (Some("Legacy, renamed"), false))) and
           (db.scalikejdbc.RoundCriterion.idsOf(voted.getId) must beEmpty) and
           (db.scalikejdbc.RoundCriterion.idsOf(legacy.getId) === Seq(6L, 7L))
       }

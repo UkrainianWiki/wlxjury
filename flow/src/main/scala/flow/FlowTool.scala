@@ -18,13 +18,13 @@ object FlowTool {
 
   /** The models, by the names of their reports. */
   val models: Seq[(String, FlowModel)] = Seq(
-    "round-pages"           -> flow.models.AsBuilt.model,
+    "round-pages" -> flow.models.AsBuilt.model,
     "round-pages.variant-d" -> flow.models.DesignD.model
   )
 
   private val Expected = Paths.get("flow/src/test/resources/flow")
-  private val Reports  = Paths.get("docs/plans/flow-model")
-  private val Walkers  = Paths.get("target/flow-model")
+  private val Reports = Paths.get("docs/plans/flow-model")
+  private val Walkers = Paths.get("target/flow-model")
   private val Template = "/flow/walker.template.html"
 
   private def read(path: String): String = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8)
@@ -34,25 +34,29 @@ object FlowTool {
     */
   def expectedFiles(texts: Texts, scan: Seq[ViewUse]): Seq[(String, String)] = {
     val found = models.map { case (name, model) => (name, model, Rules.check(model, texts) ++ ViewScan.check(model, scan)) }
-    found.map { case (name, _, findings) => s"$name.findings.tsv" -> findings.map(_.line).sorted.map(_ + "\n").mkString } :+
-      ("compare.md" -> (Stats.table(found.map { case (_, model, findings) => model -> Stats.of(model, texts, findings) }) + "\n"))
+    found.map { case (name, _, findings) =>
+      s"$name.findings.tsv" -> findings.map(_.line).sorted.map(_ + "\n").mkString
+    } :+
+      ("compare.md" -> (Stats.table(found.map { case (_, model, findings) =>
+        model -> Stats.of(model, texts, findings)
+      }) + "\n"))
   }
 
   def main(args: Array[String]): Unit = {
-    val texts  = new Texts(Texts.parse(read("conf/messages.en")))
+    val texts = new Texts(Texts.parse(read("conf/messages.en")))
     val errors = models.flatMap { case (name, model) => Validation.errors(model, texts).map(name + ": " + _) }
     if (errors.nonEmpty) {
       errors.foreach(Console.err.println)
       sys.exit(1)
     }
-    lazy val scan                        = ViewScan.scan(Paths.get("app/views"))
-    def findings(model: FlowModel)       = Rules.check(model, texts) ++ ViewScan.check(model, scan)
-    def named(names: Seq[String])        = if (names.isEmpty) models else models.filter(m => names.contains(m._1))
+    lazy val scan = ViewScan.scan(Paths.get("app/views"))
+    def findings(model: FlowModel) = Rules.check(model, texts) ++ ViewScan.check(model, scan)
+    def named(names: Seq[String]) = if (names.isEmpty) models else models.filter(m => names.contains(m._1))
 
     args.toList match {
       case "check" :: names =>
         named(names).foreach { case (name, model) =>
-          val all      = findings(model)
+          val all = findings(model)
           val resolved = model.resolved
           def title(id: String) = resolved.pages.find(_.id.id == id).fold(id)(p => p.title.getOrElse(texts(p.name)))
           println(s"== $name: ${model.title}")
@@ -74,9 +78,10 @@ object FlowTool {
         }
         Files.createDirectories(Walkers)
         models.foreach { case (name, model) =>
-          val all    = findings(model)
+          val all = findings(model)
           val report = Reports.resolve(name + ".md")
-          Files.write(report, Report.markdown(model, name, texts, all, Stats.of(model, texts, all)).getBytes(StandardCharsets.UTF_8))
+          Files.write(report,
+            Report.markdown(model, name, texts, all, Stats.of(model, texts, all)).getBytes(StandardCharsets.UTF_8))
           println(s"wrote $report")
           val walker = Walkers.resolve(name + ".html")
           Files.write(walker, Walker.page(model, texts, all, template).getBytes(StandardCharsets.UTF_8))
@@ -93,8 +98,9 @@ object FlowTool {
       case "findings" :: name :: Nil if models.exists(_._1 == name) =>
         findings(models.find(_._1 == name).get._2).map(_.line).sorted.foreach(println)
       case _ =>
-        Console.err.println("usage: FlowTool check [name ...] | render | compare [name ...] | findings name | expected\n" +
-          "names: " + models.map(_._1).mkString(", "))
+        Console.err.println(
+          "usage: FlowTool check [name ...] | render | compare [name ...] | findings name | expected\n" +
+            "names: " + models.map(_._1).mkString(", "))
         sys.exit(2)
     }
   }

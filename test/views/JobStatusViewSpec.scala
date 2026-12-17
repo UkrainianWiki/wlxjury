@@ -9,9 +9,8 @@ import services.jobs.{Job, JobError, JobStatus}
 import testkit.AppSpec
 
 import java.nio.file.{Files, Path, Paths}
-import scala.jdk.CollectionConverters._
-
 import java.time.Instant
+import scala.jdk.CollectionConverters._
 
 /** A background job's status (snippets/jobStatus) as first rendered: a label given by the page
   * (an import's title, "Check of files and votes (job 5)") shown once on its own line with no colon after it,
@@ -43,7 +42,9 @@ class JobStatusViewSpec extends AppSpec {
       val text = new String(Files.readAllBytes(f), java.nio.charset.StandardCharsets.UTF_8)
       """@snippets\.jobStatus\(""".r.findAllMatchIn(text).map { m =>
         var depth = 1; var i = m.end
-        while (depth > 0 && i < text.length) { text.charAt(i) match { case '(' => depth += 1; case ')' => depth -= 1; case _ => }; i += 1 }
+        while (depth > 0 && i < text.length) {
+          text.charAt(i) match { case '(' => depth += 1; case ')' => depth -= 1; case _ => }; i += 1
+        }
         f -> text.substring(m.start, i)
       }
     }
@@ -61,7 +62,8 @@ class JobStatusViewSpec extends AppSpec {
     }
 
     "show a count without a total, and Starting before any progress" in {
-      val lists = render(job(JobStatus.Running, Some(260L), None, Some("list pages")), Some("Updating the monument lists"))
+      val lists =
+        render(job(JobStatus.Running, Some(260L), None, Some("list pages")), Some("Updating the monument lists"))
       val starting = render(job(JobStatus.Running, None, None, None), Some(title))
       (lists.select(".job-status-text").text must_== "260 list pages…") and
         (starting.select(".job-status-text").text must_== "Starting…")
@@ -91,7 +93,8 @@ class JobStatusViewSpec extends AppSpec {
         error = Some(JobError("job.error.test", reference = Some("ref-1")).encode))
       val noProgress = job(JobStatus.Failed, None, None, None, error = Some(JobError("job.error.test").encode))
       // stub messages: the key is the message
-      (render(failed, Some(title)).select(".job-status-text").text must_== "Failed at 10 / 40 images (25%): job.error.test") and
+      (render(failed, Some(title)).select(
+        ".job-status-text").text must_== "Failed at 10 / 40 images (25%): job.error.test") and
         (render(noProgress, Some(title)).select(".job-status-text").text must_== "Failed: job.error.test")
     }
 
@@ -101,12 +104,14 @@ class JobStatusViewSpec extends AppSpec {
 
     "ask for a reload when the job fails only where the page says so: the conflicts tab and a source preview" in {
       val running = job(JobStatus.Running, Some(3L), Some(7L), Some("steps"))
-      val asked = Jsoup.parse(views.html.snippets.jobStatus(running, "/admin/import", label = Some(title), reloadOnFailed = true).body)
+      val asked = Jsoup.parse(
+        views.html.snippets.jobStatus(running, "/admin/import", label = Some(title), reloadOnFailed = true).body)
         .selectFirst(".job-status")
       val asking = partialCalls.filter(_._2.contains("reloadOnFailed")).map(_._1.toString.replace('\\', '/'))
       (render(running, Some(title)).hasAttr("data-reload-on-failed") must beFalse) and
         (asked.attr("data-reload-on-failed") must_== "true") and
-        (asking.sorted must_== Seq("app/views/round/files/disqualified.scala.html", "app/views/round/sourcePreview.scala.html"))
+        (asking.sorted must_== Seq("app/views/round/files/disqualified.scala.html",
+          "app/views/round/sourcePreview.scala.html"))
     }
 
     "be labelled on every page, so that the first render reads as job-status.js's poll does" in {

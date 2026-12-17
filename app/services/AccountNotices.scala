@@ -101,7 +101,8 @@ object AccountNotices {
   /** `result` with the notices up to `changeId` dismissed in this browser, the session flag gone;
     * the cookie `Secure` as the session's is (`secure`).
     */
-  def dismissed(result: Result, accountId: Long, changeId: Long, secure: Boolean)(implicit request: RequestHeader): Result =
+  def dismissed(result: Result, accountId: Long, changeId: Long, secure: Boolean)(
+      implicit request: RequestHeader): Result =
     result
       .withCookies(Cookie(CookieName, s"$accountId.$changeId", maxAge = Some(ShownDays * 86400), path = "/",
         secure = secure, httpOnly = true, sameSite = Some(Cookie.SameSite.Lax)))
@@ -126,5 +127,6 @@ object AccountNotices {
 
   /** Who added the account, for a notice: the admin's name, or "an admin of the contest". */
   def byText(byName: String)(implicit messages: play.api.i18n.Messages): String =
-    if (byName.trim.isEmpty) messages("account.added.notice.by.unnamed") else messages("account.added.notice.by", byName.trim)
+    if (byName.trim.isEmpty) messages("account.added.notice.by.unnamed")
+    else messages("account.added.notice.by", byName.trim)
 }

@@ -1,10 +1,9 @@
 package views
 
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
-
 import play.twirl.api.{Html, HtmlFormat}
 
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import scala.util.matching.Regex
 
 /** Wiki text with `[[Target]]` and `[[Target|label]]` links (a monument's name, place or city
@@ -102,40 +101,40 @@ object WikiLinks {
   private val Reference = """&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z][a-zA-Z0-9]{1,31}));""".r
 
   private val Named: Map[String, String] = Map(
-    "nbsp"   -> " ",
-    "amp"    -> "&",
-    "lt"     -> "<",
-    "gt"     -> ">",
-    "quot"   -> "\"",
-    "apos"   -> "'",
-    "ndash"  -> "–",
-    "mdash"  -> "—",
-    "minus"  -> "−",
+    "nbsp" -> " ",
+    "amp" -> "&",
+    "lt" -> "<",
+    "gt" -> ">",
+    "quot" -> "\"",
+    "apos" -> "'",
+    "ndash" -> "–",
+    "mdash" -> "—",
+    "minus" -> "−",
     "hellip" -> "…",
-    "laquo"  -> "«",
-    "raquo"  -> "»",
-    "bdquo"  -> "„",
-    "ldquo"  -> "“",
-    "rdquo"  -> "”",
-    "lsquo"  -> "‘",
-    "rsquo"  -> "’",
-    "prime"  -> "′",
-    "Prime"  -> "″",
-    "deg"    -> "°",
-    "times"  -> "×",
+    "laquo" -> "«",
+    "raquo" -> "»",
+    "bdquo" -> "„",
+    "ldquo" -> "“",
+    "rdquo" -> "”",
+    "lsquo" -> "‘",
+    "rsquo" -> "’",
+    "prime" -> "′",
+    "Prime" -> "″",
+    "deg" -> "°",
+    "times" -> "×",
     "middot" -> "·",
-    "sect"   -> "§",
+    "sect" -> "§",
     "numero" -> "№",
-    "sup1"   -> "¹",
-    "sup2"   -> "²",
-    "sup3"   -> "³",
+    "sup1" -> "¹",
+    "sup2" -> "²",
+    "sup3" -> "³",
     "frac12" -> "½",
     "frac14" -> "¼",
     "frac34" -> "¾",
-    "shy"    -> "­",
+    "shy" -> "­",
     "thinsp" -> " ",
-    "ensp"   -> " ",
-    "emsp"   -> " "
+    "ensp" -> " ",
+    "emsp" -> " "
   )
 
   /** Decimal, hexadecimal and the [[Named]] references as characters; an unknown name, or a

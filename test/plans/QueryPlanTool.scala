@@ -20,12 +20,12 @@ object QueryPlanTool {
     PlanDb.serverSkipReason().foreach { r => System.err.println(r); sys.exit(2) }
     args.headOption match {
       case Some("snapshot") => snapshot()
-      case Some("measure") =>
+      case Some("measure")  =>
         val sizes = args.lift(1).fold(Seq(PlanSeed.FillerRounds))(_.split(",").toSeq.map(_.toInt))
         val modes = args.lift(2).fold(Seq[PlanSeed.Mode](PlanSeed.SeedMode))(_.split(",").toSeq.map {
           case PlanSeed.IndexesBefore.name => PlanSeed.IndexesBefore
-          case PlanSeed.IndexesAfter.name => PlanSeed.IndexesAfter
-          case other => sys.error(s"unknown seed mode $other")
+          case PlanSeed.IndexesAfter.name  => PlanSeed.IndexesAfter
+          case other                       => sys.error(s"unknown seed mode $other")
         })
         for (size <- sizes; mode <- modes) measure(size, mode)
       case _ =>
@@ -37,7 +37,8 @@ object QueryPlanTool {
 
   private def withDb[T](body: (PlanDb, Double) => T): T = {
     val db = PlanDb.start()
-    try body(db, db.startSeconds) finally db.stop()
+    try body(db, db.startSeconds)
+    finally db.stop()
   }
 
   def snapshot(): Unit = withDb { (db, _) =>
@@ -62,7 +63,8 @@ object QueryPlanTool {
       PlanScenarios.juror(corner)
       StatementCapture.uninstall()
       val canaryGroups = rules.named.filter(_.canary).map(_.group).toSet
-      val shapes = StatementCapture.all.filter(s => canaryGroups(s.group) && PlanCheck.onVote(s.template) && s.sample.isDefined)
+      val shapes =
+        StatementCapture.all.filter(s => canaryGroups(s.group) && PlanCheck.onVote(s.template) && s.sample.isDefined)
       val t0 = System.nanoTime()
       PlanSeed.addCanaryIndexes(c)
       PlanSeed.analyze(c)
@@ -77,7 +79,9 @@ object QueryPlanTool {
         PlanSeed.key(fillerRounds))
       println(f"[query-plans] measure filler=$fillerRounds%d mode=${mode.name} rows=${t.rows}%d start=$start%.1fs " +
         f"insert=${t.insertSeconds}%.1fs index=${t.indexSeconds}%.1fs analyze=${t.analyzeSeconds}%.1fs " +
-        f"canaryAlterAnalyze=$canarySeconds%.1fs canaryReal=${fired.toSeq.sortBy(_._1).map { case (g, f) => s"$g:$f" }.mkString(",")} " +
+        f"canaryAlterAnalyze=$canarySeconds%.1fs canaryReal=${fired.toSeq.sortBy(_._1).map { case (g, f) =>
+            s"$g:$f"
+          }.mkString(",")} " +
         s"snapshotProblems=${problems.size}${if (problems.nonEmpty) problems.mkString(" [", "; ", "]") else ""}")
     }
   }

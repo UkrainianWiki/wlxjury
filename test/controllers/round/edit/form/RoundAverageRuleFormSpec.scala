@@ -39,16 +39,20 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
   /** The Rating section's save of `round` (it is given out). */
   private var saving: Round = _
   private def save(app: Application, email: String, body: Seq[(String, String)]): Future[Result] =
-    route(app, FakeRequest(POST, s"/admin/rounds/${saving.getId}/jurors/rating")
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withFormUrlEncodedBody(body: _*)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, s"/admin/rounds/${saving.getId}/jurors/rating")
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+        .withFormUrlEncodedBody(body: _*)
+        .withCSRFToken)
+      .get
 
   private def page(app: Application, email: String, path: String, lang: String = "en"): Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withHeaders(ACCEPT_LANGUAGE -> lang)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+        .withHeaders(ACCEPT_LANGUAGE -> lang)
+        .withCSRFToken)
+      .get
 
   private def rule(round: Round): AverageRule = Round.findById(round.getId).get.averageRule
 
@@ -69,7 +73,8 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
           (select.select("option[selected]").attr("value") === "rated") and
           (html must contain("Total of the rates (a file a juror skipped adds nothing)")) and
           forall(Seq("uk" -> "Сума оцінок", "ru" -> "Сумма оценок", "fr" -> "Total des notes")) { case (lang, text) =>
-            contentAsString(page(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors", lang)) must contain(text)
+            contentAsString(page(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors", lang)) must contain(
+              text)
           }
       }
     }
@@ -87,7 +92,8 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
           (rule(round) === AverageRule.Assigned) and
           // the Rating section shows the stored rule
           (org.jsoup.Jsoup.parse(contentAsString(page(app, "admin@example.com",
-            s"/admin/rounds/${round.getId}/jurors"))).select("#averageRule option[selected]")
+            s"/admin/rounds/${round.getId}/jurors")))
+            .select("#averageRule option[selected]")
             .attr("value") === "assigned")
       }
     }

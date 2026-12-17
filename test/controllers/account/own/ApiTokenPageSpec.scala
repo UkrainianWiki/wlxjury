@@ -1,13 +1,13 @@
 package controllers
 package account.own
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.FakeRequest
 import services.ApiTokenService
 import testkit.AppDbSpec
+import testkit.CsrfTestApp.{token, withCsrfApp}
 
 import scala.concurrent.Future
 
@@ -44,18 +44,22 @@ class ApiTokenPageSpec extends AppDbSpec {
     * `withToken` and with `nonce`.
     */
   private def post(app: Application, path: String, sessionToken: String, body: Seq[(String, String)] = Nil,
-                   withToken: Boolean = true, as: String = email, nonce: Option[String] = Some(pageNonce),
-                   sessionNonce: Option[String] = Some(pageNonce)): Future[Result] =
-    route(app, FakeRequest(POST, path)
-      .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-      .withSession(Seq(Secured.UserName -> as, Secured.CurrentContestId -> "10", "csrfToken" -> sessionToken) ++
-        sessionNonce.map(ApiTokensCard.NonceKey -> _): _*)
-      .withFormUrlEncodedBody(body ++ (if (withToken) Seq("csrfToken" -> sessionToken) else Nil) ++
-        nonce.map(ApiTokensCard.NonceKey -> _): _*)).get
+      withToken: Boolean = true, as: String = email, nonce: Option[String] = Some(pageNonce),
+      sessionNonce: Option[String] = Some(pageNonce)): Future[Result] =
+    route(app,
+      FakeRequest(POST, path)
+        .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+        .withSession(Seq(Secured.UserName -> as, Secured.CurrentContestId -> "10", "csrfToken" -> sessionToken) ++
+          sessionNonce.map(ApiTokensCard.NonceKey -> _): _*)
+        .withFormUrlEncodedBody(body ++ (if (withToken) Seq("csrfToken" -> sessionToken) else Nil) ++
+          nonce.map(ApiTokensCard.NonceKey -> _): _*))
+      .get
 
   private def profile(app: Application, as: String = email): Future[Result] =
-    route(app, FakeRequest(GET, s"/users/edit/${userId(as)}")
-      .withSession(Secured.UserName -> as, Secured.CurrentContestId -> "10")).get
+    route(app,
+      FakeRequest(GET, s"/users/edit/${userId(as)}")
+        .withSession(Secured.UserName -> as, Secured.CurrentContestId -> "10"))
+      .get
 
   private val create = Seq("name" -> "laptop", "expiry" -> "90")
 
@@ -75,8 +79,10 @@ class ApiTokenPageSpec extends AppDbSpec {
         setUp()
         val existing = ApiTokenService.create(userId(email), "cli", Some(90))
         def signedOut(headers: (String, String)*) =
-          route(app, FakeRequest(POST, "/users/tokens").withHeaders(Seq(ACCEPT -> "text/html") ++ headers: _*)
-            .withFormUrlEncodedBody(create: _*)).get
+          route(app,
+            FakeRequest(POST, "/users/tokens").withHeaders(Seq(ACCEPT -> "text/html") ++ headers: _*)
+              .withFormUrlEncodedBody(create: _*))
+            .get
         val without = signedOut()
         val withBearer = signedOut(AUTHORIZATION -> s"Bearer $existing")
         status(without) === SEE_OTHER
@@ -169,7 +175,8 @@ class ApiTokenPageSpec extends AppDbSpec {
         clicks.map(status(_)).distinct === Seq(OK)
         val burst = usable("burst")
         burst must haveSize(1)
-        clicks.flatMap(shown).flatMap(t => ApiTokenJdbc.findByHash(ApiTokenService.hash(t))).filter(_.usable).map(_.id) ===
+        clicks.flatMap(shown).flatMap(t => ApiTokenJdbc.findByHash(ApiTokenService.hash(t))).filter(_.usable).map(
+          _.id) ===
           burst.map(_.id)
       }
     }
@@ -214,7 +221,7 @@ class ApiTokenPageSpec extends AppDbSpec {
         setUp()
         val sessionToken = token(app)
         forall(Seq(Seq("name" -> " ", "expiry" -> "90"), Seq("name" -> "cli", "expiry" -> "7"),
-                   Seq("name" -> "x" * 101, "expiry" -> "never"), Seq("name" -> "cli"))) { body =>
+          Seq("name" -> "x" * 101, "expiry" -> "never"), Seq("name" -> "cli"))) { body =>
           val result = post(app, "/users/tokens", sessionToken, body)
           status(result) === BAD_REQUEST
           tokenPattern.findFirstIn(contentAsString(result)) must beNone
@@ -231,7 +238,8 @@ class ApiTokenPageSpec extends AppDbSpec {
         status(post(app, "/users/tokens", sessionToken, Seq("name" -> "month", "expiry" -> "30"))) === OK
         val byName = ApiTokenJdbc.findByUser(userId(email)).map(t => t.name -> t).toMap
         byName("forever").expiresAt must beNone
-        byName("month").expiresAt.map(java.time.temporal.ChronoUnit.DAYS.between(byName("month").createdAt, _)) === Some(30L)
+        byName("month").expiresAt.map(java.time.temporal.ChronoUnit.DAYS.between(byName("month").createdAt, _)) === Some(
+          30L)
       }
     }
 
@@ -284,10 +292,11 @@ class ApiTokenPageSpec extends AppDbSpec {
         ApiTokenService.create(userId(email), "tina-cli", Some(90))
         val sessionToken = token(app)
         val base = Seq("id" -> userId(email).toString, "email" -> email, "contest" -> "10", "lang" -> "en")
-        forall(Seq(base :+ ("fullname" -> ""), base.map {
-          case ("email", _) => "email" -> otherEmail // another account's
-          case field        => field
-        } :+ ("fullname" -> "Tina"))) { body =>
+        forall(Seq(base :+ ("fullname" -> ""),
+          base.map {
+            case ("email", _) => "email" -> otherEmail // another account's
+            case field        => field
+          } :+ ("fullname" -> "Tina"))) { body =>
           val result = post(app, "/users/save", sessionToken, body, nonce = None, sessionNonce = None)
           status(result) === BAD_REQUEST
           contentAsString(result) must contain("api-tokens")
@@ -305,9 +314,12 @@ class ApiTokenPageSpec extends AppDbSpec {
         contentAsString(profile(app)) must not(contain("omar-cli"))
 
         // root editing Omar's account sees no tokens card, Omar's or theirs
-        User.create(User("root@example.com", "root@example.com", password = Some(testkit.TestPasswords.secretHash), isRoot = true))
-        val asRoot = route(app, FakeRequest(GET, s"/users/edit/${userId(otherEmail)}")
-          .withSession(Secured.UserName -> "root@example.com")).get
+        User.create(
+          User("root@example.com", "root@example.com", password = Some(testkit.TestPasswords.secretHash), isRoot = true))
+        val asRoot = route(app,
+          FakeRequest(GET, s"/users/edit/${userId(otherEmail)}")
+            .withSession(Secured.UserName -> "root@example.com"))
+          .get
         status(asRoot) === OK
         contentAsString(asRoot) must not(contain("api-tokens"))
         contentAsString(asRoot) must not(contain("omar-cli"))
@@ -351,11 +363,14 @@ class ApiTokenPageSpec extends AppDbSpec {
     }
 
     def page(app: Application, ownerId: Long, as: String): Future[Result] =
-      route(app, FakeRequest(GET, s"/admin/users/$ownerId/tokens")
-        .withSession(Secured.UserName -> as, Secured.CurrentContestId -> "10")).get
+      route(app,
+        FakeRequest(GET, s"/admin/users/$ownerId/tokens")
+          .withSession(Secured.UserName -> as, Secured.CurrentContestId -> "10"))
+        .get
 
     def tokenLog[T](f: => T): (T, Seq[String]) = {
-      val logger = org.slf4j.LoggerFactory.getLogger("services.ApiTokenService").asInstanceOf[ch.qos.logback.classic.Logger]
+      val logger =
+        org.slf4j.LoggerFactory.getLogger("services.ApiTokenService").asInstanceOf[ch.qos.logback.classic.Logger]
       val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
       appender.start()
       logger.addAppender(appender)
@@ -387,7 +402,9 @@ class ApiTokenPageSpec extends AppDbSpec {
         contentAsString(listed) must contain("omar-cli")
         contentAsString(listed) must contain(routes.ApiTokenAdminController.revoke(omar, id).url)
 
-        val (result, lines) = tokenLog { val r = post(app, s"/admin/users/$omar/tokens/$id/revoke", token(app), as = rootEmail); status(r); r }
+        val (result, lines) = tokenLog {
+          val r = post(app, s"/admin/users/$omar/tokens/$id/revoke", token(app), as = rootEmail); status(r); r
+        }
         status(result) === SEE_OTHER
         redirectLocation(result) === Some(routes.ApiTokenAdminController.tokens(omar).url)
         ApiTokenService.authenticate(plain) must beNone
@@ -425,9 +442,11 @@ class ApiTokenPageSpec extends AppDbSpec {
           status(post(app, s"/admin/users/$omar/tokens/revoke", token(app), as = as)) === FORBIDDEN
         }
         // signed out: to the sign-in page; root without the CSRF token: refused
-        val signedOut = route(app, FakeRequest(GET, s"/admin/users/$omar/tokens").withHeaders(ACCEPT -> "text/html")).get
+        val signedOut =
+          route(app, FakeRequest(GET, s"/admin/users/$omar/tokens").withHeaders(ACCEPT -> "text/html")).get
         status(signedOut) === SEE_OTHER
-        status(post(app, s"/admin/users/$omar/tokens/revoke", token(app), as = rootEmail, withToken = false)) === FORBIDDEN
+        status(
+          post(app, s"/admin/users/$omar/tokens/revoke", token(app), as = rootEmail, withToken = false)) === FORBIDDEN
         // a token under another user's id, or none: not found
         status(post(app, s"/admin/users/${userId(email)}/tokens/$id/revoke", token(app), as = rootEmail)) === NOT_FOUND
         status(post(app, s"/admin/users/$omar/tokens/9999/revoke", token(app), as = rootEmail)) === NOT_FOUND
@@ -470,8 +489,10 @@ class ApiTokenPageSpec extends AppDbSpec {
         val plain = ApiTokenService.create(userId(email), "cli", Some(90))
         val id = ApiTokenJdbc.findByHash(ApiTokenService.hash(plain)).get.id
         status(post(app, s"/users/tokens/$id/revoke", token(app), withToken = false)) === FORBIDDEN
-        val withBearer = route(app, FakeRequest(POST, s"/users/tokens/$id/revoke")
-          .withHeaders(AUTHORIZATION -> s"Bearer $plain", ACCEPT -> "text/html")).get
+        val withBearer = route(app,
+          FakeRequest(POST, s"/users/tokens/$id/revoke")
+            .withHeaders(AUTHORIZATION -> s"Bearer $plain", ACCEPT -> "text/html"))
+          .get
         // the CSRF filter checks a request with an Authorization header outside /api
         status(withBearer) === FORBIDDEN
         ApiTokenJdbc.find(id).get.revoked must beFalse

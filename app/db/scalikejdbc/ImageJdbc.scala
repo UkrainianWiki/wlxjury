@@ -11,8 +11,8 @@ import scalikejdbc.orm.CRUDMapper
 import scalikejdbc.orm.logging.LoggerProvider
 
 object ImageJdbc extends CRUDMapper[Image]
-  with ImageRepo
-  with LoggerProvider {
+    with ImageRepo
+    with LoggerProvider {
 
   implicit def session: DBSession = autoSession
 
@@ -179,7 +179,8 @@ object ImageJdbc extends CRUDMapper[Image]
   /** [[update]] in the caller's transaction: the caller invalidates
     * [[RegionCountCache.invalidateMonumentIds]] after it commits. It writes the file's votes
     * in every round (their monument id copies): the caller has locked the file's rounds first
-    * ([[RoundWrites.lockForFiles]]; checked). */
+    * ([[RoundWrites.lockForFiles]]; checked).
+    */
   def updateIn(image: Image)(implicit session: DBSession): Unit = {
     RoundWrites.requireFiles(Seq(image.pageId))
     updateById(image.pageId).withAttributes(
@@ -221,7 +222,8 @@ object ImageJdbc extends CRUDMapper[Image]
   }
 
   /** [[updateMonumentId]] in the caller's transaction: the caller invalidates
-    * [[RegionCountCache.invalidateMonumentIds]] after it commits. */
+    * [[RegionCountCache.invalidateMonumentIds]] after it commits.
+    */
   def updateMonumentIdIn(pageId: Long, monumentId: String)(implicit session: DBSession): Unit = {
     RoundWrites.requireFiles(Seq(pageId))
     updateById(pageId).withAttributes("monumentId" -> monumentId)
@@ -415,11 +417,12 @@ object ImageJdbc extends CRUDMapper[Image]
     if (pageIds.nonEmpty) {
       // and the rounds where the files are `deleted` with no votes (P3-1: filled, not distributed;
       // RoundImageJdbc.restoreVoteless brings them back)
-      val roundIds = sql"""SELECT d.round_id FROM vote_aside d WHERE d.page_id IN ($pageIds) AND ${notDisqualified(sqls"d")}
+      val roundIds =
+        sql"""SELECT d.round_id FROM vote_aside d WHERE d.page_id IN ($pageIds) AND ${notDisqualified(sqls"d")}
                            UNION SELECT ri.round_id FROM round_image ri
                              WHERE ri.page_id IN ($pageIds) AND ri.status = ${RoundImageJdbc.Status.Deleted}"""
-        .map(_.long(1))
-        .list()
+          .map(_.long(1))
+          .list()
       RoundWrites.lock(roundIds.distinct.sorted)
     }
 
@@ -563,7 +566,8 @@ object ImageJdbc extends CRUDMapper[Image]
     else
       // some hundred files at a time (inChunks): their votes back, then a `deleted` row with no votes anywhere is `in`
       // again (P3-1)
-      inChunks(pageIds)(pages => moveVotesBack(pages, round = None, requalify = None) ++ RoundImageJdbc.restoreVoteless(pages))
+      inChunks(pageIds)(pages =>
+        moveVotesBack(pages, round = None, requalify = None) ++ RoundImageJdbc.restoreVoteless(pages))
 
   /** Moves back the votes aside of the round's disqualified files `pageIds`, to requalify
     * them ([[RoundConflicts.requalifyLocked]]), with their exact rates and criteria rates (their
@@ -616,7 +620,8 @@ object ImageJdbc extends CRUDMapper[Image]
     // the files' rows of each table: in the round, by its index; or in every round, by the unique key
     val (inVote, aside, where) = round match {
       case Some(roundId) =>
-        (sqls"""$files STRAIGHT_JOIN vote s FORCE INDEX (${VoteMoveIndexes.VoteByRound.sql})
+        (
+          sqls"""$files STRAIGHT_JOIN vote s FORCE INDEX (${VoteMoveIndexes.VoteByRound.sql})
                   ON s.round_id = $roundId AND s.page_id = f.page_id""",
           sqls"""$files STRAIGHT_JOIN vote_aside d FORCE INDEX (${VoteMoveIndexes.AsideByRound.sql})
                    ON d.round_id = $roundId AND d.page_id = f.page_id""",
@@ -666,8 +671,10 @@ object ImageJdbc extends CRUDMapper[Image]
     sql"DELETE d FROM $aside WHERE $where".update()
     requalify match {
       // the requalified rows are the caller's to lift and record (RoundImageJdbc.requalifyRows)
-      case Some((roundId, pages)) => RoundImageJdbc.syncPairs(moved.filterNot { case (r, p) => r == roundId && pages(p) })
-      case None                   => RoundImageJdbc.syncPairs(moved)
+      case Some((roundId, pages)) => RoundImageJdbc.syncPairs(moved.filterNot { case (r, p) =>
+          r == roundId && pages(p)
+        })
+      case None => RoundImageJdbc.syncPairs(moved)
     }
     roundIds
   }
@@ -752,8 +759,9 @@ object ImageJdbc extends CRUDMapper[Image]
     list match {
       case FileList.Category(categoryId, deletedOnly, country) =>
         categoryFiles(categoryId, deletedOnly, limit, offset, region, country)
-      case FileList.RoundDeleted(roundId)             => roundDeletedFiles(roundId, limit, offset, region)
-      case FileList.RoundImages(roundId, status, country) => roundImageFiles(roundId, status, limit, offset, region, country)
+      case FileList.RoundDeleted(roundId)                 => roundDeletedFiles(roundId, limit, offset, region)
+      case FileList.RoundImages(roundId, status, country) =>
+        roundImageFiles(roundId, status, limit, offset, region, country)
     }
 
   /** The number of the list's files in each region, those without one left out: for all a
@@ -1089,7 +1097,8 @@ object ImageJdbc extends CRUDMapper[Image]
       rated = rated,
       tally = tally,
       grades = grades,
-      limit = Some(Limit(pageSize = Some(pageSize), offset = Some(offset)))
+      limit = Some(Limit(pageSize = Some(pageSize),
+        offset = Some(offset)))
     ).list()
 
 }

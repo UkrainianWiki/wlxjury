@@ -1,7 +1,6 @@
 package controllers
 package round.files
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import flow.{Availability, Phase, RoundActions, Viewer}
 import org.intracer.wmua.Image
@@ -14,10 +13,11 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundPhaseFixtures}
-import testkit.RoundPhaseFixtures.Who
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -42,8 +42,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def setUp(): (Round, Round) = {
     createContests(contestId, 20)
-    imageDao.batchInsert(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
-      author = Option.when(i < 3)("Board member"))))
+    imageDao.batchInsert(Seq(1L, 2L, 3L).map(i =>
+      Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
+        author = Option.when(i < 3)("Board member"))))
     val juror = cast.create().juror
     member("board@example.com", User.BOARD_ROLE, contestId, wikiAccount = Some("Board member"))
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = false))
@@ -66,7 +67,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
   private def get(app: Application, email: String, path: String): Future[Result] =
     route(app, request(GET, Some(email), path, Nil)).get
 
-  private def doc(app: Application, email: String, path: String): Document = Jsoup.parse(contentAsString(get(app, email, path)))
+  private def doc(app: Application, email: String, path: String): Document =
+    Jsoup.parse(contentAsString(get(app, email, path)))
 
   private def tab(r: Long) = s"/admin/rounds/$r/files?tab=dq"
   private def files(r: Long) = s"/admin/rounds/$r/files"
@@ -91,13 +93,14 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
   private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
     who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
 
-  private def getAs(app: Application, who: Who, path: String): Future[Result] = route(app, signed(who, FakeRequest(GET, path))).get
+  private def getAs(app: Application, who: Who, path: String): Future[Result] =
+    route(app, signed(who, FakeRequest(GET, path))).get
 
   /** What a page answers: "200", "403", "404", "sign-in" (a redirect to the sign-in page), or "303 to …". */
   private def answer(result: Future[Result]): String = status(result) match {
     case SEE_OTHER | FOUND if redirectLocation(result).exists(_.startsWith("/auth")) => "sign-in"
     case SEE_OTHER | FOUND => s"${status(result)} to ${redirectLocation(result).getOrElse("")}"
-    case code => code.toString
+    case code              => code.toString
   }
 
   /** A conflict of interest in each of `c`'s rounds that have its file 2 (a file of its board member's), and its file 3
@@ -105,8 +108,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     */
   private def conflictsIn(c: PhaseContest, rounds: Seq[Round]): Unit = {
     if (User.findByEmail(s"board-${c.id}@example.com").isEmpty)
-      User.create(User(s"board-${c.id}@example.com", s"board-${c.id}@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
-        c.contest.id, wikiAccount = Some("Board member")))
+      User.create(
+        User(s"board-${c.id}@example.com", s"board-${c.id}@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
+          c.contest.id, wikiAccount = Some("Board member")))
     DB.autoCommit { implicit s =>
       sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
       rounds.foreach(r => sql"""UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq}, dq_code = 'source',
@@ -123,7 +127,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = roundIn(c, Phase.Stopped)
         val checks = for (who <- a.all; user <- who.user) yield {
           // the user as the action's builder passes them, with a series grant's derived role (`derived = true` on both)
-          val inRound = Secured.inContest(Secured.withDerivedRoles(sessionOf(user, who.current.getOrElse(c.id))), r.contestId)
+          val inRound =
+            Secured.inContest(Secured.withDerivedRoles(sessionOf(user, who.current.getOrElse(c.id))), r.contestId)
           (who.name, inRound.canViewRoundConflicts(r.contestId), RoundReviewController.mayOpen(inRound, r))
         }
         val pages = a.all.map { who =>
@@ -147,52 +152,60 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val m = messages(app)
         val staffViewers = Seq(a.admin, a.root, a.organizer, a.adminJuror, a.seriesAdmin, a.seriesOrganizer)
         val seen = for ((phase, round) <- rounds; who <- staffViewers) yield {
-          val session  = Secured.withDerivedRoles(sessionOf(who.user.get, c.id))
-          val viewer   = RoundViewers.of(session, round)
-          val stored   = Round.findById(round.getId).get
+          val session = Secured.withDerivedRoles(sessionOf(who.user.get, c.id))
+          val viewer = RoundViewers.of(session, round)
+          val stored = Round.findById(round.getId).get
           val expected = viewer.fold(Map.empty[String, Availability])(v =>
             RoundActions.of(RoundPhases.read(stored), v, RoundActionFacts.read(session, stored)))
           val res = getAs(app, who, tab(round.getId))
-          val d   = Jsoup.parse(contentAsString(res))
+          val d = Jsoup.parse(contentAsString(res))
           def shown(action: String, table: String): Option[String] = {
-            val rows    = d.select(s"#$table tbody tr").size
-            val form    = Option(d.getElementById(action)).filter(_.tagName == "form")
-            val boxes   = d.select(s"input[form=$action]").size
-            val reason  = Option(d.getElementById(s"$action-refused")).map(_.text.trim)
-            val want    = expected.getOrElse(action, Availability.Hidden)
+            val rows = d.select(s"#$table tbody tr").size
+            val form = Option(d.getElementById(action)).filter(_.tagName == "form")
+            val boxes = d.select(s"input[form=$action]").size
+            val reason = Option(d.getElementById(s"$action-refused")).map(_.text.trim)
+            val want = expected.getOrElse(action, Availability.Hidden)
             val ok = if (rows == 0) form.isEmpty && reason.isEmpty && boxes == 0
-              else want match {
-                case Availability.Offered     => form.isDefined && boxes == rows && reason.isEmpty
-                case Availability.Refused(key) => form.isEmpty && boxes == 0 && reason.contains(m(key, views.RoundLabel.of(stored)(m)))
-                case Availability.Hidden      => form.isEmpty && boxes == 0 && reason.isEmpty
-              }
+            else want match {
+              case Availability.Offered      => form.isDefined && boxes == rows && reason.isEmpty
+              case Availability.Refused(key) =>
+                form.isEmpty && boxes == 0 && reason.contains(m(key, views.RoundLabel.of(stored)(m)))
+              case Availability.Hidden => form.isEmpty && boxes == 0 && reason.isEmpty
+            }
             Option.when(!ok)(s"${phase.id}, ${who.name}: $action is $want, the tab has form ${form.isDefined}, " +
               s"$boxes boxes of $rows rows, reason $reason")
           }
           (phase, who.name, status(res), viewer,
             Seq(shown("coi-disqualify", "coi-people"), shown("coi-requalify", "coi-disqualified")).flatten ++
               // the reason in the buttons' place is the one message (no note of its own about stopping the round)
-              Option.when(d.select(".alert").asScala.exists(_.text.contains("Stop the round")))(s"${phase.id}, ${who.name}: a note to stop") ++
+              Option.when(d.select(".alert").asScala.exists(_.text.contains("Stop the round")))(
+                s"${phase.id}, ${who.name}: a note to stop") ++
               Option.when(d.getElementById("coi-round-stop") != null)(s"${phase.id}, ${who.name}: a Stop of its own") ++
-              Option.when(contentAsString(res).contains("confirm-submit.js"))(s"${phase.id}, ${who.name}: confirm-submit.js") ++
+              Option.when(contentAsString(res).contains("confirm-submit.js"))(
+                s"${phase.id}, ${who.name}: confirm-submit.js") ++
               Option.when(d.select("h1").size != 1)(s"${phase.id}, ${who.name}: ${d.select("h1").size} h1") ++
               skipped(d).map(s => s"${phase.id}, ${who.name}: $s") ++
-              Option.when(d.getElementById("coi") == null || d.getElementById("coi").tagName != "h2")(s"${phase.id}, ${who.name}: no h2#coi") ++
+              Option.when(d.getElementById("coi") == null || d.getElementById("coi").tagName != "h2")(
+                s"${phase.id}, ${who.name}: no h2#coi") ++
               Option.when(d.getElementById("gallery") != null)(s"${phase.id}, ${who.name}: a gallery") ++
-              Option.when(d.getElementById("round-review-dq-why") != null)(s"${phase.id}, ${who.name}: why they were disqualified"))
+              Option.when(d.getElementById("round-review-dq-why") != null)(
+                s"${phase.id}, ${who.name}: why they were disqualified"))
         }
         val problems = seen.flatMap(_._5)
         def offered(v: Viewer) = seen.collect { case (phase, _, _, Some(`v`), _) if phase == Phase.Stopped => phase }
         // the phases whose fixture round had rows in both tables (a conflict and a disqualified file): every phase but those
         // whose round has no file (no files matched; a creation that failed, was cancelled or did not finish), where
         // neither table has a row to act on
-        val withRows = rounds.collect { case (phase, round) if {
-            val d = Jsoup.parse(contentAsString(getAs(app, a.admin, tab(round.getId))))
-            d.select("#coi-matches tbody tr").size > 0 && d.select("#coi-disqualified tbody tr").size > 0
-          } => phase }.toSet
+        val withRows = rounds.collect {
+          case (phase, round) if {
+                val d = Jsoup.parse(contentAsString(getAs(app, a.admin, tab(round.getId))))
+                d.select("#coi-matches tbody tr").size > 0 && d.select("#coi-disqualified tbody tr").size > 0
+              } => phase
+        }.toSet
         (withRows === (Phase.all.toSet -- Set[Phase](Phase.NoFiles, Phase.CreationFailed, Phase.CreationCancelled,
           Phase.CreationIncomplete))) and
-        (seen.filter(_._3 != OK).map(s => s"${s._1.id}, ${s._2}: ${s._3}") must beEmpty) and (problems must beEmpty) and
+          (seen.filter(_._3 != OK).map(s =>
+            s"${s._1.id}, ${s._2}: ${s._3}") must beEmpty) and (problems must beEmpty) and
           // not by seeing nothing: the forms in a stopped round and in an open one (part 3) for its admin, and in the
           // open one for the admin who judges it (the maintainer, 2026-12-10)
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.Stopped).getId))))
@@ -204,7 +217,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (offered(Viewer.Admin) must not(beEmpty)) and
           // a round held by a job of its own: the tab's own words, about its job (review C1)
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.HeldOpen).getId))))
-            .select("#coi-disqualify-refused").text === s"Round ${views.RoundLabel.of(rounds.toMap.apply(Phase.HeldOpen))(m)}: a job is " +
+            .select(
+              "#coi-disqualify-refused").text === s"Round ${views.RoundLabel.of(rounds.toMap.apply(Phase.HeldOpen))(m)}: a job is " +
             "changing its files or jurors. Disqualify or requalify once it has finished.") and
           // the organizer's tab: the tables, no form, no reason
           (Jsoup.parse(contentAsString(getAs(app, a.organizer, tab(rounds.toMap.apply(Phase.Stopped).getId))))
@@ -218,11 +232,13 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         // file 4: a conflict deleted on Commons; file 3: disqualified (left out by a change of the files); file 1 in the
         // history (disqualified, then requalified: in); file 5: in the history, no longer in the round
-        imageDao.batchInsert(Seq(4L, 5L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
-          author = Some("Board member"))))
+        imageDao.batchInsert(Seq(4L, 5L).map(i =>
+          Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
+            author = Some("Board member"))))
         VoteJdbc.create(4L, 0, User.findByEmail("juror@example.com").head.getId, r)
         status(post(app, Some("admin@example.com"), disqualify(r), boardPerson)) === SEE_OTHER
-        status(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", "pageId[]" -> "2", mistaken)) === SEE_OTHER
+        status(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", "pageId[]" -> "2",
+          mistaken)) === SEE_OTHER
         val admin = User.findByEmail("admin@example.com").head
         DB.autoCommit { implicit s =>
           sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 4".update()
@@ -238,7 +254,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val expected = Seq(
           "tr[data-coi-match=2] a" -> large(2, "in"),
           "tr[data-coi-match=4] a" -> large(4, "deleted"),
-          "tr[data-dq=3] a"        -> large(3, "dq"))
+          "tr[data-dq=3] a" -> large(3, "dq"))
         val opened = expected.map { case (_, url) =>
           val v = Jsoup.parse(contentAsString(get(app, "admin@example.com", url)))
           (status(get(app, "admin@example.com", url)), v.select("h1").text, v.select("[data-nav=gallery]").attr("href"),
@@ -264,13 +280,16 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           .select("[data-nav=gallery]").attr("href")
         val crafted = Seq("https%3A%2F%2Fevil.example%2F", "%2F%2Fevil.example", "dq%26x%3D1", "dqx", "nope")
         val seen = crafted.map { b =>
-          val res  = get(app, "admin@example.com", s"${files(r)}/file/1?tab=in&back=$b")
+          val res = get(app, "admin@example.com", s"${files(r)}/file/1?tab=in&back=$b")
           val html = contentAsString(res)
-          val v    = Jsoup.parse(html)
-          (b, status(res), v.select("[data-nav=gallery]").attr("href"), html.contains("evil.example"), html.contains("back="))
+          val v = Jsoup.parse(html)
+          (b, status(res), v.select("[data-nav=gallery]").attr("href"), html.contains("evil.example"),
+            html.contains("back="))
         }
         (plain === files(r)) and
-          (seen.filterNot { case (_, code, back, evil, any) => code == OK && back == plain && !evil && !any } must beEmpty)
+          (seen.filterNot { case (_, code, back, evil, any) =>
+            code == OK && back == plain && !evil && !any
+          } must beEmpty)
       }
     }
 
@@ -285,8 +304,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val d = Jsoup.parse(contentAsString(getAs(app, a.admin, s"${tab(r)}&$q")))
         val large = d.select(s"tr[data-dq=${c.id * 1000 + 3}] a").attr("href")
         val form = Jsoup.parse(contentAsString(getAs(app, a.admin, large))).select("form#addComment").attr("action")
-        def send(action: String) = route(app, FakeRequest(POST, action).withSession(Secured.UserName -> c.admin.email,
-          Secured.CurrentContestId -> c.id.toString).withFormUrlEncodedBody("id" -> "0", "text" -> "a note").withCSRFToken).get
+        def send(action: String) = route(app,
+          FakeRequest(POST, action).withSession(Secured.UserName -> c.admin.email,
+            Secured.CurrentContestId -> c.id.toString).withFormUrlEncodedBody("id" -> "0",
+            "text" -> "a note").withCSRFToken)
+          .get
         val sent = send(form)
         val crafted = send(form.replace("back=dq", "back=https%3A%2F%2Fevil.example"))
         (large must contain("back=dq")) and (form must contain("back=dq")) and
@@ -302,11 +324,12 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        DB.autoCommit(implicit s => sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = 3".update())
-        val dqJson  = get(app, "admin@example.com", s"${files(r)}/regions?tab=dq")
-        val inJson  = get(app, "admin@example.com", s"${files(r)}/regions?tab=in")
+        DB.autoCommit(implicit s =>
+          sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = 3".update())
+        val dqJson = get(app, "admin@example.com", s"${files(r)}/regions?tab=dq")
+        val inJson = get(app, "admin@example.com", s"${files(r)}/regions?tab=in")
         val unknown = get(app, "admin@example.com", s"${files(r)}/regions?tab=nope")
-        val large   = get(app, "admin@example.com", s"${files(r)}/file/3?tab=dq&back=dq")
+        val large = get(app, "admin@example.com", s"${files(r)}/file/3?tab=dq&back=dq")
         (status(dqJson) === NOT_FOUND) and (contentAsString(dqJson) === contentAsString(unknown)) and
           (status(unknown) === NOT_FOUND) and (status(inJson) === OK) and
           (status(large) === OK) and
@@ -323,7 +346,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         def statements(who: Who, path: String): Seq[String] = {
           status(getAs(app, who, path)) // the first request warms what is cached
-          val seen     = scala.collection.mutable.ListBuffer.empty[String]
+          val seen = scala.collection.mutable.ListBuffer.empty[String]
           val previous = GlobalSettings.queryCompletionListener
           GlobalSettings.queryCompletionListener = (sql, params, ms) => {
             seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
@@ -332,14 +355,15 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           finally GlobalSettings.queryCompletionListener = previous
           seen.synchronized(seen.toList)
         }
-        val inAdmin  = statements(a.admin, files(r))
-        val inOrg    = statements(a.organizer, files(r))
-        val dqAdmin  = statements(a.admin, tab(r))
-        val dqOrg    = statements(a.organizer, tab(r))
+        val inAdmin = statements(a.admin, files(r))
+        val inOrg = statements(a.organizer, files(r))
+        val dqAdmin = statements(a.admin, tab(r))
+        val dqOrg = statements(a.organizer, tab(r))
         val oldAdmin = statements(a.admin, old(r))
-        val oldOrg   = statements(a.organizer, old(r))
-        println(s"statements per GET: tab=in admin ${inAdmin.size}, organizer ${inOrg.size}; tab=dq admin ${dqAdmin.size}, " +
-          s"organizer ${dqOrg.size}; …/conflicts admin ${oldAdmin.size}, organizer ${oldOrg.size}")
+        val oldOrg = statements(a.organizer, old(r))
+        println(
+          s"statements per GET: tab=in admin ${inAdmin.size}, organizer ${inOrg.size}; tab=dq admin ${dqAdmin.size}, " +
+            s"organizer ${dqOrg.size}; …/conflicts admin ${oldAdmin.size}, organizer ${oldOrg.size}")
         def events(s: Seq[String]) = s.count(_.contains("FROM round_image_event"))
         def gallery(s: Seq[String]) = s.count(q => q.contains("ri.status = ?") && q.contains("[" + r))
         (events(inAdmin) === 0) and (events(inOrg) === 0) and (events(dqAdmin) === 1) and (events(dqOrg) === 1) and
@@ -363,8 +387,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         }
         def view(who: Who, path: String) = Jsoup.parse(contentAsString(getAs(app, who, path)))
         def form(d: Document) = Option(d.selectFirst("form#addComment")).map(_.attr("action"))
-        def send(action: String) = route(app, FakeRequest(POST, action).withSession(Secured.UserName -> c.admin.email,
-          Secured.CurrentContestId -> c.id.toString).withFormUrlEncodedBody("id" -> "0", "text" -> "a note").withCSRFToken).get
+        def send(action: String) = route(app,
+          FakeRequest(POST, action).withSession(Secured.UserName -> c.admin.email,
+            Secured.CurrentContestId -> c.id.toString).withFormUrlEncodedBody("id" -> "0",
+            "text" -> "a note").withCSRFToken)
+          .get
         val inAction = form(view(a.admin, s"${files(o)}/file/$inFile?tab=in"))
         val organizerForm = form(view(a.organizer, s"${files(o)}/file/$inFile?tab=in"))
         val viewCodes = Seq(s"${files(o)}/file/$dqFile?tab=dq&back=dq", s"${files(o)}/file/$deletedFile?tab=deleted")
@@ -372,7 +399,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val dqView = view(a.admin, s"${files(o)}/file/$dqFile?tab=dq&back=dq")
         val deletedView = view(a.admin, s"${files(o)}/file/$deletedFile?tab=deleted")
         // a crafted POST for those files, from the in-file's form: refused as today
-        val crafted = inAction.toSeq.flatMap(act => Seq(dqFile, deletedFile).map(p => status(send(act.replace(s"/pageid/$inFile", s"/pageid/$p")))))
+        val crafted = inAction.toSeq.flatMap(act =>
+          Seq(dqFile, deletedFile).map(p => status(send(act.replace(s"/pageid/$inFile", s"/pageid/$p")))))
         val accepted = inAction.map(act => status(send(act)))
         // stopped: no form, nor a POST taken
         Round.setActive(o, active = false)
@@ -398,8 +426,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val a = viewers(c)
-        val phases = Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen,
-          Phase.Ready)
+        val phases =
+          Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen,
+            Phase.Ready)
         val rounds = phases.map(phase => phase -> roundIn(c, phase))
         val (inFile, deletedFile, dqFile) = (c.id * 1000 + 1, c.id * 1000 + 4, c.id * 1000 + 3)
         DB.autoCommit { implicit s =>
@@ -417,24 +446,30 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           org.intracer.wmua.CommentJdbc.findBySubjectAndContest(p, c.id)
             .exists(cm => cm.roundId == r && who.user.exists(_.id.contains(cm.userId)) && cm.body == text)
         val seen = for ((phase, round) <- rounds; who <- staff; (t, p) <- files3) yield {
-          val r     = round.getId
-          val res   = getAs(app, who, s"${files(r)}/file/$p?tab=$t")
-          val code  = status(res)
-          val form  = Option(Jsoup.parse(contentAsString(res)).selectFirst("form#addComment"))
-          val text  = s"a note: ${phase.id}, ${who.name}, $t"
+          val r = round.getId
+          val res = getAs(app, who, s"${files(r)}/file/$p?tab=$t")
+          val code = status(res)
+          val form = Option(Jsoup.parse(contentAsString(res)).selectFirst("form#addComment"))
+          val text = s"a note: ${phase.id}, ${who.name}, $t"
           // where the form is rendered, its own action and hidden fields; else the address it would have, built here
-          val (action, fields) = form.fold((s"/comment/region/all/pageid/$p?round=$r&review=$t", Seq("id" -> "0"))) { f =>
-            (f.attr("action"), f.select("input[type=hidden]").asScala.toSeq.filter(_.attr("name") != "csrfToken")
-              .map(i => i.attr("name") -> i.attr("value")))
+          val (action, fields) = form.fold((s"/comment/region/all/pageid/$p?round=$r&review=$t", Seq("id" -> "0"))) {
+            f =>
+              (f.attr("action"),
+                f.select("input[type=hidden]").asScala.toSeq.filter(_.attr("name") != "csrfToken")
+                  .map(i => i.attr("name") -> i.attr("value")))
           }
-          val posted = status(route(app, who.user.fold(FakeRequest(POST, action))(u => FakeRequest(POST, action).withSession(
-            (Seq(Secured.UserName -> u.email) ++ who.current.map(Secured.CurrentContestId -> _.toString)): _*))
-            .withFormUrlEncodedBody((fields :+ ("text" -> text)): _*).withCSRFToken).get)
+          val posted = status(route(app,
+            who.user.fold(FakeRequest(POST, action))(u =>
+              FakeRequest(POST, action).withSession(
+                (Seq(Secured.UserName -> u.email) ++ who.current.map(Secured.CurrentContestId -> _.toString)): _*))
+              .withFormUrlEncodedBody((fields :+ ("text" -> text)): _*).withCSRFToken)
+            .get)
           val taken = written(r, p, who, text)
-          val want  = expected(phase, t)
+          val want = expected(phase, t)
           Option.when(code != OK || form.isDefined != want || taken != want || (posted == SEE_OTHER) != want)(
             s"${phase.id}, ${who.name}, $t: expected ${if (want) "taken" else "refused"}; the view $code, " +
-              s"form ${form.isDefined}, the POST $posted, a comment written $taken")
+              s"form ${form.isDefined}, the POST $posted, a comment written $taken"
+          )
         }
         (seen.flatten must beEmpty) and (seen.size === phases.size * staff.size * files3.size)
       }
@@ -450,7 +485,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = roundIn(c, Phase.Stopped).getId
         def to(who: Who, path: String) = answer(getAs(app, who, path))
         val seen = a.all.map { who =>
-          val expected = if (a.staff(who)) s"303 to ${tab(r)}&status=active" else if (who == a.signedOut) "sign-in" else "403"
+          val expected =
+            if (a.staff(who)) s"303 to ${tab(r)}&status=active" else if (who == a.signedOut) "sign-in" else "403"
           (who.name, to(who, s"${old(r)}?from=info&status=active"), expected)
         }
         (seen.filter { case (_, got, expected) => got != expected } must beEmpty) and
@@ -475,27 +511,34 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // the page shown with the forms, then the round frozen by a next round's distribution (an open round is taken
         // since part 3)
         val shown = doc(app, "admin@example.com", s"${tab(r)}&status=active&type=rated")
-        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 1, active_before_freeze = 0 WHERE id = $r".update())
+        DB.autoCommit(implicit s =>
+          sql"UPDATE round SET freeze_count = 1, active_before_freeze = 0 WHERE id = $r".update())
         val started = post(app, Some("admin@example.com"), disqualify(r), (boardPerson +: filter): _*)
         val startedFlash = flash(started).get("error")
-        val again = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, landing)
-          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
-          .withFlash("error" -> startedFlash.getOrElse("")).withCSRFToken).get))
-        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = $r".update())
+        val again = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, landing)
+            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withFlash("error" -> startedFlash.getOrElse("")).withCSRFToken)
+          .get))
+        DB.autoCommit(implicit s =>
+          sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = $r".update())
         // file 1 no longer a conflict (its author changed since the page was shown): the person ticked, file 2 only
         DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Someone else' WHERE page_id = 1".update())
-        val first  = post(app, Some("admin@example.com"), disqualify(r), (boardPerson +: filter): _*)
+        val first = post(app, Some("admin@example.com"), disqualify(r), (boardPerson +: filter): _*)
         val firstCode = status(first)
         // a double submit (or a second admin): the same form sent again, none of the person's files left
         val again2 = post(app, Some("admin@example.com"), disqualify(r), (boardPerson +: filter): _*)
         // file 3 ticked to requalify, but not disqualified (another admin requalified it meanwhile)
-        val staleRequalify = post(app, Some("admin@example.com"), requalify(r), (("pageId[]" -> "3") +: filter) :+ mistaken: _*)
+        val staleRequalify =
+          post(app, Some("admin@example.com"), requalify(r), (("pageId[]" -> "3") +: filter) :+ mistaken: _*)
         val tooMany = post(app, Some("admin@example.com"), requalify(r),
           ((1 to RoundConflicts.PageSize + 1).map(p => "pageId[]" -> p.toString) ++ filter :+ mistaken): _*)
-        val staleText = "Round “R”: none of the ticked people's files is left to disqualify: each is already disqualified or no " +
-          "longer a conflict of interest. Nothing changed."
+        val staleText =
+          "Round “R”: none of the ticked people's files is left to disqualify: each is already disqualified or no " +
+            "longer a conflict of interest. Nothing changed."
         (shown.select("form#coi-disqualify").size === 1) and
-          (redirectLocation(started) must beSome(landing)) and (startedFlash must beSome(contain("Try again once it has finished"))) and
+          (redirectLocation(started) must beSome(landing)) and (startedFlash must beSome(
+            contain("Try again once it has finished"))) and
           (again.select("#flash-error").text must contain("Try again once it has finished")) and
           // announced (review C3): an error as an alert
           (again.select("#flash-error").attr("role") === "alert") and
@@ -506,9 +549,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (flash(again2).get("error") must beSome(staleText)) and (flash(again2).get("success") must beNone) and
           (disqualified(round) === Seq(2L)) and
           (redirectLocation(staleRequalify) must beSome(landing)) and
-          (flash(staleRequalify).get("error") must beSome("Round “R”: none of the ticked files is disqualified now. Nothing changed.")) and
+          (flash(staleRequalify).get("error") must beSome(
+            "Round “R”: none of the ticked files is disqualified now. Nothing changed.")) and
           (flash(staleRequalify).get("success") must beNone) and
-          (redirectLocation(tooMany) must beSome(landing)) and (flash(tooMany).get("error") must beSome("Invalid value")) and
+          (redirectLocation(tooMany) must beSome(landing)) and (flash(tooMany).get("error") must beSome(
+            "Invalid value")) and
           (voted(round) === Set(1L, 3L))
       }
     }
@@ -534,7 +579,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         val admin = User.findByEmail("admin@example.com").head
         DB.autoCommit { implicit s =>
-          (1 to RoundConflicts.HistoryLimit + 1).foreach(_ => sql"""INSERT INTO round_image_event (round_id, page_id, action,
+          (1 to RoundConflicts.HistoryLimit + 1).foreach(_ =>
+            sql"""INSERT INTO round_image_event (round_id, page_id, action,
             code, prior_status, new_status, created_by) VALUES ($r, 1, 'disqualify', 'coi', 'in', 'dq', ${admin.getId})""".update())
         }
         val d = doc(app, "organizer@example.com", tab(r))
@@ -553,9 +599,12 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val q = Seq("status" -> "active", "type" -> "rated")
         val qs = "status=active&type=rated"
         def press(round: Round, fields: (String, String)*) =
-          route(app, FakeRequest(POST, "/admin/setround").withFormUrlEncodedBody((Seq("currentId" -> round.getId.toString,
-            "setActive" -> "false") ++ fields ++ q): _*).withSession(Secured.UserName -> c.admin.email,
-            Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+          route(app,
+            FakeRequest(POST, "/admin/setround").withFormUrlEncodedBody((Seq("currentId" -> round.getId.toString,
+              "setActive" -> "false") ++ fields ++ q): _*)
+              .withSession(Secured.UserName -> c.admin.email,
+                Secured.CurrentContestId -> c.id.toString).withCSRFToken)
+            .get
         val open = roundIn(c, Phase.Open)
         val onDq = Jsoup.parse(contentAsString(getAs(app, a.admin, s"${tab(open.getId)}&$qs")))
         val onDeleted = Jsoup.parse(contentAsString(getAs(app, a.admin, s"${files(open.getId)}?tab=deleted&$qs")))
@@ -566,7 +615,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val held = roundIn(c, Phase.HeldOpen)
         val saved = press(held, "from" -> "review", "tab" -> "deleted")
         val other = roundIn(c, Phase.Open)
-        val crafted = Seq("nope", "//evil.example", "https://evil.example/").map(t => press(other, "from" -> "review", "tab" -> t))
+        val crafted =
+          Seq("nope", "//evil.example", "https://evil.example/").map(t => press(other, "from" -> "review", "tab" -> t))
         // each Stop answered before the round is started again for the next
         crafted.foreach(status(_))
         Round.setActive(other.getId, active = true)
@@ -574,7 +624,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         status(fromStat)
         Round.setActive(other.getId, active = true)
         val fromJurors = press(other, "from" -> "jurors", "tab" -> "dq")
-        (tabField(onDq) === Set("dq")) and (tabField(onDeleted) === Set("deleted")) and (tabField(onStat) must beEmpty) and
+        (tabField(onDq) === Set("dq")) and (tabField(onDeleted) === Set("deleted")) and (tabField(
+          onStat) must beEmpty) and
           (redirectLocation(stopped) must beSome(s"${tab(open.getId)}&$qs")) and
           (Round.findById(open.getId).map(_.active) must beSome(false)) and
           (redirectLocation(saved) must beSome(s"${files(held.getId)}?tab=deleted&$qs")) and
@@ -589,17 +640,24 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val frozen = roundIn(c, Phase.LeftFrozen)
-        val released = route(app, FakeRequest(POST, s"/admin/rounds/${frozen.getId}/release-freeze")
-          .withFormUrlEncodedBody("from" -> "review", "tab" -> "dq", "status" -> "active")
-          .withSession(Secured.UserName -> c.root.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+        val released = route(app,
+          FakeRequest(POST, s"/admin/rounds/${frozen.getId}/release-freeze")
+            .withFormUrlEncodedBody("from" -> "review", "tab" -> "dq", "status" -> "active")
+            .withSession(Secured.UserName -> c.root.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken)
+          .get
         val f = RoundsFilter.of(Map("status" -> "active").get)
         (redirectLocation(released) must beSome(s"${tab(frozen.getId)}&status=active")) and
-          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("deleted"), f) === s"${files(frozen.getId)}?tab=deleted&status=active") and
-          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("in"), f) === s"${files(frozen.getId)}?status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("deleted"),
+            f) === s"${files(frozen.getId)}?tab=deleted&status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("in"),
+            f) === s"${files(frozen.getId)}?status=active") and
           // the lines tab is the page's since part 3, with the version it showed (RoundFilesLinesSpec)
-          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("lines"), f) === s"${files(frozen.getId)}?tab=lines&status=active") and
-          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("lines"), f, Some(7L)) === s"${files(frozen.getId)}?tab=lines&version=7&status=active") and
-          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("dq"), f, Some(7L)) === s"${files(frozen.getId)}?tab=dq&status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("lines"),
+            f) === s"${files(frozen.getId)}?tab=lines&status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("lines"), f,
+            Some(7L)) === s"${files(frozen.getId)}?tab=lines&version=7&status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("dq"), f,
+            Some(7L)) === s"${files(frozen.getId)}?tab=dq&status=active") and
           (RoundOrigin.landing(RoundOrigin.Review, frozen, None, f) === s"${files(frozen.getId)}?status=active") and
           (RoundOrigin.landing(RoundOrigin.Stat, frozen, Some("dq"), f) === s"/roundstat/${frozen.getId}?status=active")
       }
@@ -609,23 +667,28 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         def asRoot(path: String, fields: (String, String)*) =
-          route(app, FakeRequest(POST, path).withFormUrlEncodedBody((Seq("from" -> "review", "tab" -> "dq", "status" -> "active") ++
-            fields): _*).withSession(Secured.UserName -> c.root.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+          route(app,
+            FakeRequest(POST, path).withFormUrlEncodedBody(
+              (Seq("from" -> "review", "tab" -> "dq", "status" -> "active") ++
+                fields): _*)
+              .withSession(Secured.UserName -> c.root.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken)
+            .get
         // a change of the round's files that failed after it was saved: root may abandon it (RoundHeaderSpec's)
         def failedChange(r: Round): Long = DB.localTx { implicit s =>
-          val state  = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
-          val params = s"""{"roundId": ${r.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
+          val state = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
+          val params =
+            s"""{"roundId": ${r.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
                 VALUES (${services.distribution.RoundMembershipHandler.Kind}, ${c.id}, 'round', ${r.getId},
                         ${services.jobs.JobStatus.Failed}, $params, $state)""".updateAndReturnGeneratedKey()
         }
-        val open    = roundIn(c, Phase.Open)
-        val job     = failedChange(open)
+        val open = roundIn(c, Phase.Open)
+        val job = failedChange(open)
         // refused first (no reason), then done
         val refused = asRoot(s"/admin/jobs/$job/abandon", "reason" -> "")
-        val done    = asRoot(s"/admin/jobs/$job/abandon", "reason" -> "Wrong filters")
+        val done = asRoot(s"/admin/jobs/$job/abandon", "reason" -> "Wrong filters")
         // a round not frozen: nothing to release, said in a flash
-        val stopped   = roundIn(c, Phase.Stopped)
+        val stopped = roundIn(c, Phase.Stopped)
         val notFrozen = asRoot(s"/admin/rounds/${stopped.getId}/release-freeze")
         (redirectLocation(refused) must beSome(s"${tab(open.getId)}&status=active")) and
           (flash(refused).get("error") must beSome) and
@@ -662,22 +725,28 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val juror = member("juror2@example.com", "jury", contestId, wikiAccount = Some("Juror one"))
-        imageDao.batchInsert(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"), author = Some("Juror one"))))
+        imageDao.batchInsert(
+          Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"), author = Some("Juror one"))))
         VoteJdbc.create(4L, 0, juror.getId, round.getId)
-        def text(lang: String): String = contentAsString(route(app, FakeRequest(GET, tab(round.getId))
-          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
-          .withHeaders("Accept-Language" -> lang).withCSRFToken).get)
+        def text(lang: String): String = contentAsString(route(app,
+          FakeRequest(GET, tab(round.getId))
+            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withHeaders("Accept-Language" -> lang).withCSRFToken)
+          .get)
         val (en, fr) = (text("en"), text("fr"))
-        val dqStatus = status(post(app, Some("admin@example.com"), disqualify(round.getId), boardPerson, "person[]" -> juror.getId.toString))
+        val dqStatus = status(
+          post(app, Some("admin@example.com"), disqualify(round.getId), boardPerson, "person[]" -> juror.getId.toString))
         val stored = RoundImageJdbc.disqualified(round.getId).flatMap(_.detail).sorted
         def disqualifiedTable(html: String) = html.substring(html.indexOf("id=\"coi-disqualified\""))
         val (enDq, frDq) = (disqualifiedTable(text("en")), disqualifiedTable(text("fr")))
         (en must contain("Juror one — Juror")) and (en must contain("Board member — Board")) and
           (en must not(contain("— jury"))) and (en must not(contain("— board"))) and
           (fr must contain("Juror one — Juré")) and (fr must not(contain("— jury"))) and
-          (dqStatus === SEE_OTHER) and (stored === Seq("Board member — board", "Board member — board", "Juror one — jury")) and
+          (dqStatus === SEE_OTHER) and (stored === Seq("Board member — board", "Board member — board",
+            "Juror one — jury")) and
           (enDq must contain(": Juror one — Juror")) and (enDq must contain(": Board member — Board")) and
-          (frDq must contain(": Juror one — Juré")) and (frDq must contain(": Board member — Conseil d&#x27;administration")) and
+          (frDq must contain(": Juror one — Juré")) and (frDq must contain(
+            ": Board member — Conseil d&#x27;administration")) and
           (frDq must not(contain("— jury"))) and (frDq must not(contain("— board")))
       }
     }
@@ -700,7 +769,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         (status(get(app, "root@example.com", tab(round.getId))) === OK) and
           (doc(app, "admin@example.com", s"/admin/rounds/${round.getId}/rules")
-            .select(s"a[href^='${tab(round.getId)}']").asScala.map(_.attr("href")).toSeq === Seq(s"${tab(round.getId)}#coi"))
+            .select(s"a[href^='${tab(round.getId)}']").asScala.map(_.attr("href")).toSeq === Seq(
+            s"${tab(round.getId)}#coi"))
       }
     }
 
@@ -711,7 +781,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val form = s"/admin/rounds/$r/rules"
         val adminDoc = doc(app, "admin@example.com", s"${tab(r)}&from=info&status=active&type=rated")
         val organizerDoc = doc(app, "organizer@example.com", s"${tab(r)}&from=stat&status=active")
-        def tabOf(d: Document, id: String) = Option(d.selectFirst(s"#round-header-tab-$id")).map(e => (e.tagName, e.attr("href"), e.attr("aria-current")))
+        def tabOf(d: Document, id: String) =
+          Option(d.selectFirst(s"#round-header-tab-$id")).map(e => (e.tagName, e.attr("href"), e.attr("aria-current")))
         val dq = post(app, Some("admin@example.com"), disqualify(r), boardPerson, "from" -> "info", "status" -> "active")
         (tabOf(adminDoc, "files") must beSome(("span", "", "page"))) and
           (tabOf(organizerDoc, "files") must beSome(("span", "", "page"))) and
@@ -734,8 +805,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (d.select("#round-files-dq form input[name=from]").size === 0) and
           (d.select("form#coi-disqualify input[name=status]").asScala.map(_.attr("value")).toSet === Set("active")) and
           // only in the page's own address, as the top bar's way back here (returnTo), never a destination
-          (d.select("a[href], form[action]").asScala.filter(e => (e.attr("href") + e.attr("action")).contains("evil") &&
-            !e.attr("href").contains("returnTo=")).map(_.outerHtml.take(120)) must beEmpty) and
+          (d.select("a[href], form[action]").asScala.filter(e =>
+            (e.attr("href") + e.attr("action")).contains("evil") &&
+              !e.attr("href").contains("returnTo=")).map(_.outerHtml.take(120)) must beEmpty) and
           (d.select("input[value*=evil]").asScala.map(_.attr("name")).toSet.subsetOf(Set("returnTo")) must beTrue)
       }
     }
@@ -756,15 +828,19 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         def page(path: String, flash: (String, String)*) = Jsoup.parse(contentAsString(route(app,
-          FakeRequest(GET, path).withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
-            .withFlash(flash: _*).withCSRFToken).get))
+          FakeRequest(GET, path).withSession(Secured.UserName -> "admin@example.com",
+            Secured.CurrentContestId -> contestId.toString)
+            .withFlash(flash: _*).withCSRFToken)
+          .get))
         val dq = page(tab(r))
         val stat = page(s"/roundstat/$r")
         val in = page(files(r))
         val rounds = page(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
         // Round info's content: an organizer's File rules (design D, step 5)
-        val info = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/admin/rounds/$r/rules").withSession(
-          Secured.UserName -> "organizer@example.com", Secured.CurrentContestId -> contestId.toString).withCSRFToken).get))
+        val info = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, s"/admin/rounds/$r/rules").withSession(
+            Secured.UserName -> "organizer@example.com", Secured.CurrentContestId -> contestId.toString).withCSRFToken)
+          .get))
         val form = page(s"/admin/rounds/$r/rules")
         val name = "Matching files: disqualified files and conflicts of interest"
         (dq.title must startWith("Matching files: round")) and
@@ -774,7 +850,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (dq.select("#round-files-dq [role=region]").asScala.map(e =>
             Option(dq.getElementById(e.attr("aria-labelledby"))).map(_.text).getOrElse("")).toSeq ===
             Seq("Conflicts of interest in the round", "Their files")) and
-          (dq.select("h2").asScala.map(e => views.HelpLinksCheck.visibleText(e)).toSeq must not(contain("Disqualified files and conflicts of interest"))) and
+          (dq.select("h2").asScala.map(e => views.HelpLinksCheck.visibleText(e)).toSeq must not(
+            contain("Disqualified files and conflicts of interest"))) and
           (stat.select("#round-conflicts-link a").text === name) and
           (stat.select("#round-conflicts-link a").attr("href") === tab(r)) and
           // the In tab's count of conflicts of interest opens their section; the Disqualified tab has none (its section)
@@ -783,7 +860,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (rounds.select("#flash-coi-round").text === name) and
           (rounds.select("#flash-coi-round").attr("href") === s"${tab(r)}#coi") and
           // the round form's and Round info's links to the conflicts' section
-          (info.select("#round-rules-conflicts-link").text === "Matching files: conflicts of interest of this round") and
+          (info.select(
+            "#round-rules-conflicts-link").text === "Matching files: conflicts of interest of this round") and
           (form.select(s"a[href='${tab(r)}#coi']").text === "Matching files: conflicts of interest of this round")
       }
     }
@@ -796,10 +874,12 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         DB.autoCommit { implicit s =>
-          SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
+          SQL(
+            s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
         }
         val now = doc(app, "admin@example.com", tab(r)).select("tr[data-dq=3] td").last().text
-        (now must not(contain("No longer"))) and (now must beOneOf("—") or startWith("A conflict of interest: ")) and (now must not(contain("Not a conflict")))
+        (now must not(contain("No longer"))) and (now must beOneOf("—") or startWith(
+          "A conflict of interest: ")) and (now must not(contain("Not a conflict")))
       }
     }
 
@@ -808,12 +888,14 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         DB.autoCommit { implicit s =>
-          SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
+          SQL(
+            s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
         }
         def at(t: String) = doc(app, "admin@example.com", s"${files(r)}?tab=$t")
         forall(Seq("in", "deleted", "dq"))(t => at(t).select("#round-review-dq-why").size === 0) and
           (at("dq").select("tr[data-dq=3]").size === 1) and
-          forall(Seq("in", "deleted"))(t => at(t).select("#coi-matches, #coi-disqualified, #coi-history, #coi-history-none").size === 0)
+          forall(Seq("in", "deleted"))(t =>
+            at(t).select("#coi-matches, #coi-disqualified, #coi-history, #coi-history-none").size === 0)
       }
     }
 
@@ -827,8 +909,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (disqualified(round) === Seq(1L, 2L)) and (voted(round) === Set(3L)) and
           (contentAsString(get(app, "admin@example.com", tab(r))) must contain("data-dq=\"1\"")) and
           // the success flash on the tab, announced as a status (review C3)
-          (Jsoup.parse(contentAsString(route(app, FakeRequest(GET, tab(r)).withSession(Secured.UserName -> "admin@example.com",
-            Secured.CurrentContestId -> contestId.toString).withFlash(flash(first).data.toSeq: _*).withCSRFToken).get))
+          (Jsoup.parse(contentAsString(route(app,
+            FakeRequest(GET, tab(r)).withSession(Secured.UserName -> "admin@example.com",
+              Secured.CurrentContestId -> contestId.toString).withFlash(flash(first).data.toSeq: _*).withCSRFToken)
+            .get))
             .select("#flash-success[role=status]").text must contain("2 files are being disqualified")) and {
             val back = post(app, Some("root@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
             (status(back) === SEE_OTHER) and (redirectLocation(back) must beSome(tab(r))) and
@@ -846,9 +930,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val former = member("former@example.com", "admin", contestId)
         UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
         val refused = for {
-          email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com", "former@example.com")
+          email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com",
+            "former@example.com")
           path <- Seq(disqualify(r), requalify(r))
-        } yield (email, path, status(post(app, Some(email), path, (if (path == disqualify(r)) Seq(boardPerson) else both :+ mistaken): _*)))
+        } yield (email, path,
+          status(post(app, Some(email), path, (if (path == disqualify(r)) Seq(boardPerson) else both :+ mistaken): _*)))
         (refused.filter(_._3 != FORBIDDEN) must beEmpty) and
           (status(post(app, Some("admin@example.com"), disqualify(other.getId), boardPerson)) === FORBIDDEN) and
           (status(post(app, Some("admin@example.com"), disqualify(99999L), boardPerson)) === NOT_FOUND) and
@@ -866,15 +952,18 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val juror = User.findByEmail("juror@example.com").head
         UserContestJdbc.createMembership(juror.getId, 20L, "admin") must beTrue
         def as(email: String, current: Long, method: String, path: String, body: (String, String)*) =
-          route(app, FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
-            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> current.toString).withCSRFToken).get
+          route(app,
+            FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
+              .withSession(Secured.UserName -> email, Secured.CurrentContestId -> current.toString).withCSRFToken)
+            .get
         val view = as("admin@example.com", 20L, GET, tab(r))
         val posted = as("admin@example.com", 20L, POST, disqualify(r), boardPerson)
         (status(view) === OK) and (status(posted) === SEE_OTHER) and
           (session(posted).get(Secured.CurrentContestId) must not(beSome(contestId.toString))) and
           (disqualified(round) === Seq(1L, 2L)) and
           (status(as("juror@example.com", 20L, POST, disqualify(r), boardPerson)) === FORBIDDEN) and
-          (status(as("juror@example.com", contestId, POST, requalify(r), "pageId[]" -> "1", mistaken)) === FORBIDDEN) and
+          (status(
+            as("juror@example.com", contestId, POST, requalify(r), "pageId[]" -> "1", mistaken)) === FORBIDDEN) and
           (status(as("juror@example.com", 20L, GET, tab(r))) === FORBIDDEN) and
           (disqualified(round) === Seq(1L, 2L)) and (other.contestId === 20L)
       }
@@ -899,9 +988,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // file 1 an open task of the juror's (rate 0)
         DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 0 WHERE round_id = $r AND page_id = 1".update())
         Round.setActive(r, active = true)
-        def vote(p: Long) = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/$p/select/1?rates=${round.rates.id}")
-          .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
-          .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+        def vote(p: Long) = route(app,
+          FakeRequest(POST, s"/rate/round/$r/pageid/$p/select/1?rates=${round.rates.id}")
+            .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken)
+          .get
         val before = doc(app, "admin@example.com", tab(r))
         val first = sent(app, Some("admin@example.com"), disqualify(r), boardPerson)
         val firstFlash = flash(first).get("success")
@@ -911,9 +1002,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val onDq = vote(1L)
         val onDqAnswer = (status(onDq), contentAsString(onDq))
         imageDao.batchInsert(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"))))
-        def largeVote(p: Long) = route(app, FakeRequest(POST, s"/large/round/$r/pageid/$p/select/1")
-          .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
-          .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString).withCSRFToken).get
+        def largeVote(p: Long) = route(app,
+          FakeRequest(POST, s"/large/round/$r/pageid/$p/select/1")
+            .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString).withCSRFToken)
+          .get
         def largeAnswer(p: Long) = { val res = largeVote(p); (status(res), Jsoup.parse(contentAsString(res))) }
         val (largeDqCode, largeDq) = largeAnswer(1L)
         val (largeNeverCode, largeNever) = largeAnswer(4L)
@@ -932,7 +1025,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           // the same for a file never theirs, so that nothing is revealed
           (largeDqCode === NOT_FOUND) and (largeDq.select(".alert p").first.text === m("vote.error.not.found.page")) and
           (largeDq.select(s".alert a[href*=/round/$r]").text === m("vote.error.not.found.back")) and
-          (largeNeverCode === NOT_FOUND) and (largeNever.select(".alert").outerHtml === largeDq.select(".alert").outerHtml) and
+          (largeNeverCode === NOT_FOUND) and (largeNever.select(".alert").outerHtml === largeDq.select(
+            ".alert").outerHtml) and
           (backFlash must beSome(endWith("Round “R” is paused for its jurors meanwhile."))) and
           (afterBack === ((Some((true, 0)), Seq(2L), Set(1L, 3L), Some(0)))) and
           (status(onBack) === OK) and (VoteJdbc.findBy(1L, juror, r).map(_.rate) must beSome(1)) and
@@ -949,9 +1043,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         DB.localTx(implicit s => services.imports.DeletedFiles.markDeleted(Seq(1L)))
         Round.setActive(r, active = true)
         val back = sent(app, Some("admin@example.com"), requalify(r), both :+ mistaken: _*)
-        val aside = DB.readOnly(implicit s => sql"SELECT page_id FROM vote_aside WHERE round_id = $r".map(_.long(1)).list())
+        val aside =
+          DB.readOnly(implicit s => sql"SELECT page_id FROM vote_aside WHERE round_id = $r".map(_.long(1)).list())
         (redirectLocation(back) must beSome(tab(r))) and (flash(back).get("success") must beSome) and
-          (DB.readOnly(implicit s => RoundImageJdbc.statuses(r, Seq(1L, 2L))) === Map(1L -> RoundImageJdbc.Status.Deleted, 2L -> RoundImageJdbc.Status.In)) and
+          (DB.readOnly(implicit s => RoundImageJdbc.statuses(r, Seq(1L, 2L))) === Map(
+            1L -> RoundImageJdbc.Status.Deleted, 2L -> RoundImageJdbc.Status.In)) and
           (aside === Seq(1L)) and (voted(round) === Set(2L, 3L)) and (disqualified(round) must beEmpty) and
           (Round.findById(r).map(_.active) must beSome(true)) and (RoundImageInvariants.violations(r) must beEmpty)
       }
@@ -974,11 +1070,13 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val done = Seq(
           () => sent(app, Some("admin@example.com"), disqualify(r), "all" -> "true"),
           () => sent(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken),
-          () => sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true")).map(_()).map(res => (status(res), flash(res).get("error")))
+          () => sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true")).map(_()).map(res =>
+          (status(res), flash(res).get("error")))
         // its job, failed: its status, Cancel and Retry while the round is open, as for any admin (2026-12-10); Cancel and
         // Retry asked of a copy made done, so that they act on nothing
         val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Requalify, held = false)
-        DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed',
+        DB.autoCommit(implicit s =>
+          sql"""UPDATE job SET status = 'failed',
           error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
         val jobTab = doc(app, "admin@example.com", tab(r))
         val poll = status(get(app, "admin@example.com", s"/admin/jobs/$id"))
@@ -993,7 +1091,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           // each press answered on its merits, never with the own-votes reason: file 1 requalified; the other two
           // find nothing left to disqualify, and the requalify's job still on the round's key
           (done.map(_._1) === Seq.fill(3)(SEE_OTHER)) and (done(1)._2 must beNone) and
-          (done.flatMap(_._2) must not(contain(contain("juror of this round")))) and (conflictJobs(r).size must be_>=(3)) and
+          (done.flatMap(_._2) must not(contain(contain("juror of this round")))) and (conflictJobs(r).size must be_>=(
+            3)) and
           (d.select("#coi-requalify-refused, #coi-disqualify-refused").size === 0) and
           (d.select("form#coi-requalify, form#coi-disqualify").size must be_>(0)) and
           (poll === OK) and (acts === ((SEE_OTHER, SEE_OTHER))) and
@@ -1011,13 +1110,17 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
         Round.setActive(r, active = true)
         val refused = for {
-          email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com", "former@example.com")
+          email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com",
+            "former@example.com")
           path <- Seq(disqualify(r), requalify(r))
-        } yield (email, path, status(post(app, Some(email), path, (if (path == disqualify(r)) Seq(boardPerson) else both :+ mistaken): _*)))
-        val signedOut = Seq(post(app, None, disqualify(r), boardPerson), post(app, None, requalify(r), both :+ mistaken: _*))
+        } yield (email, path,
+          status(post(app, Some(email), path, (if (path == disqualify(r)) Seq(boardPerson) else both :+ mistaken): _*)))
+        val signedOut =
+          Seq(post(app, None, disqualify(r), boardPerson), post(app, None, requalify(r), both :+ mistaken: _*))
         (refused.filter(_._3 != FORBIDDEN) must beEmpty) and
           (status(post(app, Some("admin@example.com"), disqualify(other.getId), boardPerson)) === FORBIDDEN) and
-          forall(signedOut)(res => (redirectLocation(res) must not(beSome(tab(r)))) and (status(res) must not(beEqualTo(OK)))) and
+          forall(signedOut)(res =>
+            (redirectLocation(res) must not(beSome(tab(r)))) and (status(res) must not(beEqualTo(OK)))) and
           (conflictJobs(r) must beEmpty) and (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L))
       }
     }
@@ -1033,8 +1136,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           val html = contentAsString(get(app, "admin@example.com", tab(r)))
           (html, Jsoup.parse(html))
         }
-        val setup = "Round “R” is being set up: its jurors don't see it yet, and files can't be disqualified or requalified " +
-          "here until it has been distributed."
+        val setup =
+          "Round “R” is being set up: its jurors don't see it yet, and files can't be disqualified or requalified " +
+            "here until it has been distributed."
         setState(Round.Status.Paused)
         val (html, d) = pageOf()
         val result = post(app, Some("admin@example.com"), disqualify(r), boardPerson)
@@ -1042,13 +1146,15 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         setState(Round.Status.Draft)
         val (draftHtml, draft) = pageOf()
         (d.select("#coi-disqualify-refused").text === setup) and
-          (Option(d.getElementById("round-header-state")).map(_.text) must beSome(startWith("Setting up – step 3 of 3: choose jurors"))) and
+          (Option(d.getElementById("round-header-state")).map(_.text) must beSome(
+            startWith("Setting up – step 3 of 3: choose jurors"))) and
           (html must not(contain("waiting for distribution"))) and (html must not(contain("is open to its jurors"))) and
           (d.getElementById("coi-round-stop") must beNull) and (d.select("#round-files-dq .alert").size === 0) and
           (flash(result).get("error") must beSome(setup)) and (redirectLocation(result) must beSome(tab(r))) and
           (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L)) and
           (draft.select("#coi-disqualify-refused").text === setup) and
-          (Option(draft.getElementById("round-header-state")).map(_.text) must beSome("Not started – its creation didn't finish")) and
+          (Option(draft.getElementById("round-header-state")).map(_.text) must beSome(
+            "Not started – its creation didn't finish")) and
           (draftHtml must not(contain("is open to its jurors")))
       }
     }
@@ -1058,20 +1164,23 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         status(post(app, Some("admin@example.com"), disqualify(r), boardPerson)) === SEE_OTHER
-        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+        DB.localTx(implicit s =>
+          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
           VALUES (${services.distribution.RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
             ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""},
             '{"phase": "remove", "committed": true}')""".update())
         // a conflict of another person since, to disqualify
         val juror = crowd(round, byBoard = 0, byJuror = 1, byOrganizer = 0).juror
-        val more = post(app, Some("admin@example.com"), disqualify(r), "person[]" -> idOf("juror-one@example.com").toString)
+        val more =
+          post(app, Some("admin@example.com"), disqualify(r), "person[]" -> idOf("juror-one@example.com").toString)
         val moreCode = status(more)
         val back = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
         val backCode = status(back)
         val d = doc(app, "admin@example.com", tab(r))
         (moreCode === SEE_OTHER) and (backCode === SEE_OTHER) and
-          forall(Seq(more, back))(res => (redirectLocation(res) must beSome(tab(r))) and
-            (flash(res).get("error") must beSome(contain("is half applied")))) and
+          forall(Seq(more, back))(res =>
+            (redirectLocation(res) must beSome(tab(r))) and
+              (flash(res).get("error") must beSome(contain("is half applied")))) and
           (d.select("#coi-disqualify-refused").text must contain("is half applied")) and
           (d.select("#coi-requalify-refused").text must contain("is half applied")) and
           (d.select("form#coi-disqualify, form#coi-requalify").size === 0) and
@@ -1085,10 +1194,12 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         status(post(app, Some("admin@example.com"), disqualify(r), boardPerson)) === SEE_OTHER
         (flash(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1")).get("error") must beSome) and
-          (flash(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", "reason" -> "because")).get("error") must
+          (flash(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", "reason" -> "because")).get(
+            "error") must
             beSome) and
           (flash(post(app, Some("admin@example.com"), disqualify(r))).get("error") must beSome) and
-          (redirectLocation(post(app, Some("admin@example.com"), disqualify(r), "status" -> "active")) must beSome(s"${tab(r)}&status=active")) and
+          (redirectLocation(post(app, Some("admin@example.com"), disqualify(r), "status" -> "active")) must beSome(
+            s"${tab(r)}&status=active")) and
           (disqualified(round) === Seq(1L, 2L))
       }
     }
@@ -1102,7 +1213,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val requalifyRefused = post(app, Some("admin@example.com"), requalify(r), tooMany :+ mistaken: _*)
         val byFile = post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1")
         val malformed = post(app, Some("admin@example.com"), disqualify(r), boardPerson, "person[]" -> "x")
-        val malformedRequalify = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", "pageId[]" -> "x", mistaken)
+        val malformedRequalify =
+          post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", "pageId[]" -> "x", mistaken)
         (status(requalifyRefused) === SEE_OTHER) and (redirectLocation(requalifyRefused) must beSome(tab(r))) and
           (flash(requalifyRefused).get("error") must beSome("Invalid value")) and
           (flash(byFile).get("error") must beSome("Invalid value")) and
@@ -1148,7 +1260,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val named = rows(doc(app, "organizer@example.com", tab(r)))
         DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${admin.getId}".update())
         val deleted = doc(app, "organizer@example.com", tab(r))
-        (named === Seq("admin@example.com", "admin@example.com")) and (rows(deleted) === Seq(s"#${admin.getId}", s"#${admin.getId}")) and
+        (named === Seq("admin@example.com", "admin@example.com")) and (rows(deleted) === Seq(s"#${admin.getId}",
+          s"#${admin.getId}")) and
           (deleted.select("#coi-history").outerHtml must not(contain("admin@example.com")))
       }
     }
@@ -1186,14 +1299,16 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         Round.setActive(r, active = true)
-        val result = post(app, Some("admin@example.com"), "/admin/setround", stop(r, "from" -> "review", "tab" -> "dq"): _*)
+        val result =
+          post(app, Some("admin@example.com"), "/admin/setround", stop(r, "from" -> "review", "tab" -> "dq"): _*)
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(tab(r))) and
           (Round.findById(r).map(_.active) must beSome(false)) and
           (status(post(app, Some("admin@example.com"), disqualify(r), boardPerson)) === SEE_OTHER) and
           (disqualified(round) === Seq(1L, 2L)) and
           // the old page's returnTo is read no more: the Rounds page, as without it
           (redirectLocation(post(app, Some("admin@example.com"), "/admin/setround",
-            "currentId" -> r.toString, "setActive" -> "false", "returnTo" -> "conflicts")) must beSome(s"/admin/rounds?contestId=$contestId"))
+            "currentId" -> r.toString, "setActive" -> "false", "returnTo" -> "conflicts")) must beSome(
+            s"/admin/rounds?contestId=$contestId"))
       }
     }
 
@@ -1206,7 +1321,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val refused = Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com")
           .map(email => email -> status(post(app, Some(email), "/admin/setround", body: _*)))
         (refused.filter(_._2 != FORBIDDEN) must beEmpty) and
-          (status(post(app, Some("admin@example.com"), "/admin/setround", stop(other.getId, "from" -> "review", "tab" -> "dq"): _*)) === FORBIDDEN) and
+          (status(post(app, Some("admin@example.com"), "/admin/setround",
+            stop(other.getId, "from" -> "review", "tab" -> "dq"): _*)) === FORBIDDEN) and
           (Round.findById(r).map(_.active) must beSome(true)) and
           (redirectLocation(post(app, None, "/admin/setround", body: _*)) must not(beSome(tab(r)))) and
           (Round.findById(r).map(_.active) must beSome(true))
@@ -1220,11 +1336,13 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         Round.setActive(r, active = true)
         val sessionToken = token(app)
         def send(body: (String, String)*) =
-          route(app, FakeRequest(POST, "/admin/setround")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+          route(app,
+            FakeRequest(POST, "/admin/setround")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(body: _*))
+            .get
         val body = stop(r, "from" -> "review", "tab" -> "dq")
         (status(send(body: _*)) === FORBIDDEN) and (Round.findById(r).map(_.active) must beSome(true)) and
           (status(send(body :+ ("csrfToken" -> sessionToken): _*)) === SEE_OTHER) and
@@ -1242,11 +1360,13 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         Round.setActive(r, active = true)
         val sessionToken = token(app)
         def send(path: String, body: (String, String)*) =
-          route(app, FakeRequest(POST, path)
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+          route(app,
+            FakeRequest(POST, path)
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(body: _*))
+            .get
         (status(send(disqualify(r), boardPerson)) === FORBIDDEN) and
           (status(send(disqualify(r), boardPerson, "csrfToken" -> "forged")) === FORBIDDEN) and
           (status(send(requalify(r), "pageId[]" -> "1", mistaken)) === FORBIDDEN) and
@@ -1262,11 +1382,13 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         val sessionToken = token(app)
         def send(path: String, body: (String, String)*) =
-          route(app, FakeRequest(POST, path)
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+          route(app,
+            FakeRequest(POST, path)
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(body: _*))
+            .get
         (status(send(disqualify(r), boardPerson)) === FORBIDDEN) and
           (status(send(disqualify(r), boardPerson, "csrfToken" -> "forged")) === FORBIDDEN) and
           (disqualified(round) must beEmpty) and
@@ -1274,12 +1396,12 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (disqualified(round) === Seq(1L, 2L)) and
           (status(send(requalify(r), Seq("pageId[]" -> "1", mistaken): _*)) === FORBIDDEN) and
           (disqualified(round) === Seq(1L, 2L)) and
-          (status(send(requalify(r), Seq("pageId[]" -> "1", mistaken, "csrfToken" -> sessionToken): _*)) === SEE_OTHER) and
+          (status(
+            send(requalify(r), Seq("pageId[]" -> "1", mistaken, "csrfToken" -> sessionToken): _*)) === SEE_OTHER) and
           (disqualified(round) === Seq(2L))
       }
     }
   }
-
 
   // ---------------------------------------------------------------------------------------------------------------
   // Part 1 of docs/plans/2026-12-06-disqualify-open-round.md, tasks 3 and 4: the tab's POSTs queue a round_conflicts job
@@ -1297,8 +1419,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     val admin = User.findByEmail("admin@example.com").head
     val reason = Option.when(action == services.distribution.RoundConflictsHandler.Action.Requalify)(
       RoundConflicts.RequalifyReason.MistakenMatch)
-    val id = DB.autoCommit(implicit s => services.jobs.JobJdbc.insert(services.distribution.RoundConflictsHandler.newJob(
-      round, action, Seq(1L, 2L), reason, services.distribution.RoundConflictsHandler.Source.Tab, admin.getId), owner = None))
+    val id = DB.autoCommit(implicit s =>
+      services.jobs.JobJdbc.insert(
+        services.distribution.RoundConflictsHandler.newJob(
+          round, action, Seq(1L, 2L), reason, services.distribution.RoundConflictsHandler.Source.Tab, admin.getId),
+        owner = None))
     // held: as its "pause" leaves it, the round frozen and listed in its state (its Cancel releases it)
     if (held) DB.localTx { implicit s =>
       Round.lock(Seq(round.getId)); Round.freeze(Seq(round.getId))
@@ -1327,8 +1452,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val all = conflictJobs(r)
         def param(j: services.jobs.Job, key: String) = (j.params \ key).asOpt[play.api.libs.json.JsValue].map(_.toString)
         (redirectLocation(first) must beSome(tab(r))) and
-          (firstFlash must beSome("Round “R”: 2 files are being disqualified as conflicts of interest, their votes kept " +
-            "aside; its progress is on the Disqualified tab of the round's Matching files.")) and
+          (firstFlash must beSome(
+            "Round “R”: 2 files are being disqualified as conflicts of interest, their votes kept " +
+              "aside; its progress is on the Disqualified tab of the round's Matching files.")) and
           (dqJobs.size === 1) and (param(dqJobs.head, "action") must beSome("\"disqualify\"")) and
           (param(dqJobs.head, "asked") must beSome("2")) and (param(dqJobs.head, "source") must beSome("\"tab\"")) and
           (dqJobs.head.createdBy === admin.id) and
@@ -1336,9 +1462,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           // run inline here: done, its files disqualified
           (dqJobs.head.status === services.jobs.JobStatus.Done) and
           (redirectLocation(back) must beSome(tab(r))) and
-          (backFlash must beSome("Round “R”: 1 file is being requalified, back with their votes (a file deleted on Commons " +
-            "stays out, its votes kept aside; on a stopped round, one deleted only after it was disqualified comes back with " +
-            "its votes until the round is started); its progress is on the Disqualified tab of the round's Matching files.")) and
+          (backFlash must beSome(
+            "Round “R”: 1 file is being requalified, back with their votes (a file deleted on Commons " +
+              "stays out, its votes kept aside; on a stopped round, one deleted only after it was disqualified comes back with " +
+              "its votes until the round is started); its progress is on the Disqualified tab of the round's Matching files.")) and
           (all.size === 2) and (param(all.last, "action") must beSome("\"requalify\"")) and
           (param(all.last, "reason") must beSome("\"mistaken_match\"")) and
           (all.last.status === services.jobs.JobStatus.Done) and
@@ -1366,11 +1493,13 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        val none = post(app, Some("admin@example.com"), disqualify(r), "person[]" -> idOf("organizer@example.com").toString,
-          "person[]" -> "999999")
+        val none =
+          post(app, Some("admin@example.com"), disqualify(r), "person[]" -> idOf("organizer@example.com").toString,
+            "person[]" -> "999999")
         val notDq = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
         (flash(none).get("error") must beSome(contain("none of the ticked people's files is left to disqualify"))) and
-          (flash(notDq).get("error") must beSome("Round “R”: none of the ticked files is disqualified now. Nothing changed.")) and
+          (flash(notDq).get("error") must beSome(
+            "Round “R”: none of the ticked files is disqualified now. Nothing changed.")) and
           (conflictJobs(r) must beEmpty) and (disqualified(round) must beEmpty)
       }
     }
@@ -1396,8 +1525,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (d.select(s"#coi-job form.job-retry[action=/admin/jobs/$id/retry]").size === 1) and
           (d.select("script[src*=job-status]").size === 1) and
           // the forms not offered meanwhile: a job holds the round's key
-          (d.select("form#coi-disqualify").size === 0) and (d.select("input[name='pageId[]'], input[name='person[]']").size === 0) and
-          (d.select("#coi-disqualify-refused").text === "Round “R”: a job is changing its files or jurors. Disqualify or " +
+          (d.select("form#coi-disqualify").size === 0) and (d.select(
+            "input[name='pageId[]'], input[name='person[]']").size === 0) and
+          (d.select(
+            "#coi-disqualify-refused").text === "Round “R”: a job is changing its files or jurors. Disqualify or " +
             "requalify once it has finished.") and
           (Option(d.getElementById("round-header-state")).map(_.text) must
             beSome(startWith("Stopped – conflicts of interest are being disqualified"))) and
@@ -1414,7 +1545,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Requalify, held = false)
-        DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed',
+        DB.autoCommit(implicit s =>
+          sql"""UPDATE job SET status = 'failed',
           error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
         val failed = doc(app, "admin@example.com", tab(r))
         val failedOrg = doc(app, "organizer@example.com", tab(r))
@@ -1435,7 +1567,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false)
-        DB.autoCommit(implicit s => sql"""UPDATE job SET status = 'failed', params = JSON_SET(params, '$$.then',
+        DB.autoCommit(implicit s =>
+          sql"""UPDATE job SET status = 'failed', params = JSON_SET(params, '$$.then',
           JSON_OBJECT('newFiles', true, 'titles', JSON_ARRAY(), 'topUpWaiting', false, 'extrasToContest', false)),
           error = ${services.jobs.JobError(services.distribution.RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
         val failed = doc(app, "admin@example.com", tab(r))
@@ -1443,7 +1576,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // done, its follow-up refused at its end (a round leaving out this round's files was being filled by then)
         val state = """{"phase": "done", "started": true, "verified": true, "followUpRefused": {"key":
           "error.exclude.rounds.excluder.busy", "args": ["Excluding round"]}}"""
-        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', error = NULL, state = $state WHERE id = $id".update())
+        DB.autoCommit(implicit s =>
+          sql"UPDATE job SET status = 'done', error = NULL, state = $state WHERE id = $id".update())
         val done = doc(app, "admin@example.com", tab(r))
         (failed.select("#coi-job .job-status").attr("data-status") === "failed") and
           (failed.select("#coi-job form.job-retry").size === 1) and
@@ -1499,7 +1633,6 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     }
   }
 
-
   // ---------------------------------------------------------------------------------------------------------------
   // Part 3 of docs/plans/2026-12-06-disqualify-open-round.md, task 8: an open round, with the jobs in the background as in
   // production (the POST's transaction queues the job; a worker of the scheduler takes it after the commit and runs its
@@ -1522,9 +1655,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           val paused = CoiPauseLatch.paused.await(30, java.util.concurrent.TimeUnit.SECONDS)
           val jobs = conflictJobs(r)
           val gallery = contentAsString(get(app, "juror@example.com", s"/gallery/round/$r/user/$juror/page/1"))
-          val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/3/select/1?rates=${round.rates.id}")
-            .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
-            .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+          val vote = route(app,
+            FakeRequest(POST, s"/rate/round/$r/pageid/3/select/1?rates=${round.rates.id}")
+              .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
+              .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken)
+            .get
           val voteAnswer = (status(vote), contentAsString(vote))
           val during = (Round.isPaused(r), Round.findById(r).map(x => (x.active, x.freezeCount)), disqualified(round),
             VoteJdbc.findBy(3L, juror, r).map(_.rate))
@@ -1543,7 +1678,6 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     }
   }
 
-
   // ---------------------------------------------------------------------------------------------------------------
   // Part 2 of docs/plans/2026-12-06-disqualify-open-round.md, task 6: the people whose files are conflicts, both tables
   // 100 a page (`coiPage`, `dqPage`), and the rules posted (`person[]` or `all`; a page's `pageId[]` or `ended`).
@@ -1554,7 +1688,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
   private def boardPerson: (String, String) = "person[]" -> idOf("board@example.com").toString
 
   /** What [[crowd]] made: the files by each person, and the disqualified ones, by page id. */
-  private final case class Crowd(board: Seq[Long], juror: Seq[Long], organizer: Seq[Long], ended: Seq[Long], still: Seq[Long]) {
+  private final case class Crowd(board: Seq[Long], juror: Seq[Long], organizer: Seq[Long], ended: Seq[Long],
+      still: Seq[Long]) {
     def conflicts: Seq[Long] = (board ++ juror ++ organizer).sorted
   }
 
@@ -1565,16 +1700,19 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     * Rows without votes are consistent rows (no vote to keep aside or bring back).
     */
   private def crowd(round: Round, byBoard: Int, byJuror: Int, byOrganizer: Int, ended: Int = 0, still: Int = 0): Crowd = {
-    if (User.findByEmail("juror-one@example.com").isEmpty) member("juror-one@example.com", "jury", contestId, wikiAccount = Some("Juror one"))
-    if (User.findByEmail("org-one@example.com").isEmpty) member("org-one@example.com", "organizer", contestId, wikiAccount = Some("Org one"))
+    if (User.findByEmail("juror-one@example.com").isEmpty)
+      member("juror-one@example.com", "jury", contestId, wikiAccount = Some("Juror one"))
+    if (User.findByEmail("org-one@example.com").isEmpty)
+      member("org-one@example.com", "organizer", contestId, wikiAccount = Some("Org one"))
     val r = round.getId
     var next = 10000L
-    def files(n: Int, author: String, status: String): Seq[Long] = if (n == 0) Nil else {
+    def files(n: Int, author: String, status: String): Seq[Long] = if (n == 0) Nil
+    else {
       val from = next
-      val to   = from + n - 1
+      val to = from + n - 1
       next = to + 1
-      val seq  = SQLSyntax.createUnsafely(s"seq_${from}_to_$to") // MariaDB's sequence engine
-      val dq   = status == RoundImageJdbc.Status.Dq
+      val seq = SQLSyntax.createUnsafely(s"seq_${from}_to_$to") // MariaDB's sequence engine
+      val dq = status == RoundImageJdbc.Status.Dq
       DB.autoCommit { implicit s =>
         sql"""INSERT INTO images (page_id, title, width, height, author)
               SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, $author FROM $seq""".update()
@@ -1599,7 +1737,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** The page ids of a table's rows (`data-coi-match`, `data-dq`). */
-  private def rowIds(d: Document, attr: String): Seq[Long] = d.select(s"tr[$attr]").asScala.toSeq.map(_.attr(attr).toLong)
+  private def rowIds(d: Document, attr: String): Seq[Long] =
+    d.select(s"tr[$attr]").asScala.toSeq.map(_.attr(attr).toLong)
 
   "the Disqualified tab's people and pages [part 2, task 6]" should {
 
@@ -1618,24 +1757,29 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val o = doc(app, "organizer@example.com", tab(r))
         (people.map(_._2) === Seq(
           Seq("Board member", "Board", "152"), Seq("Juror one", "Juror", "60"), Seq("Org one", "Organizer", "30"))) and
-          (people.map(_._1) === Seq(idOf("board@example.com"), idOf("juror-one@example.com"), idOf("org-one@example.com"))) and
-          (boxes.map(_.attr("value").toLong) === people.map(_._1)) and forall(boxes)(_.hasAttr("checked") must beTrue) and
+          (people.map(_._1) === Seq(idOf("board@example.com"), idOf("juror-one@example.com"),
+            idOf("org-one@example.com"))) and
+          (boxes.map(_.attr("value").toLong) === people.map(_._1)) and forall(boxes)(
+            _.hasAttr("checked") must beTrue) and
           // each box named by its person's name, a visible label
           forall(boxes)(b => d.select(s"label[for=${b.id}]").text must not(beEmpty)) and
-          (d.select("form#coi-disqualify button[type=submit]").text === "Disqualify the files of the ticked people (242 files)") and
+          (d.select(
+            "form#coi-disqualify button[type=submit]").text === "Disqualify the files of the ticked people (242 files)") and
           (d.select("#coi-matches tbody tr").size === 100) and (d.select("#coi-matches input").size === 0) and
           (d.select("tr[data-coi-match=10000] td").last.text === "Board member — Board") and
           (pages.map(_.size) === Seq(100, 100, 42)) and (pages.flatten.sorted === c.conflicts) and
           (people.map(_._2.last.toInt).sum === pages.flatten.size) and
           (past === pages(2)) and
-          (o.select("#coi-people tbody tr").size === 3) and (o.select("#coi-people input, #coi-matches input").size === 0) and
+          (o.select("#coi-people tbody tr").size === 3) and (o.select(
+            "#coi-people input, #coi-matches input").size === 0) and
           (o.select("form#coi-disqualify, form#coi-requalify, form#coi-requalify-ended").size === 0) and
           (o.select("#coi-matches tbody tr").size === 100) and
           // what coi-people.js reads: each box's files its row's count, the button's language and its label's templates
           forall(d.select("#coi-people tbody tr").asScala.toSeq)(tr =>
             tr.select("input[data-coi-files]").attr("data-coi-files") === tr.select("td").last.text) and
           (d.select("#coi-disqualify-submit").attr("data-lang") === "en") and
-          forall(views.Plural.Forms)(form => d.select("#coi-disqualify-submit").attr(s"data-label-$form") must contain("{0}"))
+          forall(views.Plural.Forms)(form =>
+            d.select("#coi-disqualify-submit").attr(s"data-label-$form") must contain("{0}"))
       }
     }
 
@@ -1653,7 +1797,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           sql"INSERT INTO images (page_id, title, width, height, author) VALUES (9001, 'File:Other admin.jpg', 640, 480, 'Other admin')".update()
           sql"INSERT INTO round_image (round_id, page_id, status, added_how) VALUES ($r, 9001, 'in', 'legacy')".update()
         }
-        val two = sent(app, Some("admin@example.com"), disqualify(r), boardPerson, "person[]" -> idOf("juror-one@example.com").toString,
+        val two = sent(app, Some("admin@example.com"), disqualify(r), boardPerson,
+          "person[]" -> idOf("juror-one@example.com").toString,
           // a person twice, another contest's admin, a negative id: the two people's files only
           boardPerson, "person[]" -> otherAdmin.toString, "person[]" -> "-5")
         val twoJobs = conflictJobs(r)
@@ -1673,7 +1818,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (services.distribution.RoundConflictsHandler.pagesParam(twoJobs.head).ids === (c.board ++ c.juror).sorted) and
           (services.distribution.RoundConflictsHandler.pagesParam(twoJobs.head).ids must not(contain(9001L))) and
           (flash(huge).get("error") must beSome("Invalid value")) and
-          (flash(nobody).get("error") must beSome(contain("none of the ticked people's files is left to disqualify"))) and
+          (flash(nobody).get("error") must beSome(
+            contain("none of the ticked people's files is left to disqualify"))) and
           (flash(pageIds).get("error") must beSome("Invalid value")) and
           (flash(bothRules).get("error") must beSome("Invalid value")) and
           (flash(none).get("error") must beSome("No person ticked.")) and
@@ -1694,7 +1840,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val boxes = d.select("input[name='pageId[]'][form=coi-requalify]").asScala.map(_.attr("value").toLong).toSeq
         val tooMany = sent(app, Some("admin@example.com"), requalify(r),
           (c.still.take(101).map(p => "pageId[]" -> p.toString) :+ mistaken): _*)
-        val endedAndPages = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", "pageId[]" -> c.ended.head.toString)
+        val endedAndPages =
+          sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", "pageId[]" -> c.ended.head.toString)
         val refusedJobs = conflictJobs(r).size
         // a reason posted with `ended`: not a code, refused; a code, the rule's own reason all the same
         val endedUnknown = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", "reason" -> "because")
@@ -1702,10 +1849,12 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val ended = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", mistaken)
         val endedJob = conflictJobs(r).last
         val again = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true")
-        val page = sent(app, Some("admin@example.com"), requalify(r), (c.still.take(100).map(p => "pageId[]" -> p.toString) :+ mistaken): _*)
+        val page = sent(app, Some("admin@example.com"), requalify(r),
+          (c.still.take(100).map(p => "pageId[]" -> p.toString) :+ mistaken): _*)
         (boxes === c.ended ++ c.still.take(70)) and
           (d.select("#coi-disqualified tbody tr").size === 100) and
-          (d.select("form#coi-requalify-ended button[type=submit]").text === "Requalify the 30 files whose conflict has ended") and
+          (d.select(
+            "form#coi-requalify-ended button[type=submit]").text === "Requalify the 30 files whose conflict has ended") and
           (d.select("form#coi-requalify-ended input[name=ended]").attr("value") === "true") and
           (d.select("form#coi-requalify-ended select, form#coi-requalify-ended input[name='pageId[]']").size === 0) and
           (flash(tooMany).get("error") must beSome("Invalid value")) and
@@ -1713,8 +1862,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           (flash(endedUnknown).get("error") must beSome) and (unknownJobs === 0) and
           (flash(ended).get("success") must beSome(contain("30 files"))) and
           (services.distribution.RoundConflictsHandler.pagesParam(endedJob).ids === c.ended) and
-          (services.distribution.RoundConflictsHandler.reasonOf(endedJob) must beSome(RoundConflicts.RequalifyReason.ConflictEnded)) and
-          (flash(again).get("error") must beSome("Round “R”: no disqualified file's conflict of interest has ended now. Nothing changed.")) and
+          (services.distribution.RoundConflictsHandler.reasonOf(endedJob) must beSome(
+            RoundConflicts.RequalifyReason.ConflictEnded)) and
+          (flash(again).get("error") must beSome(
+            "Round “R”: no disqualified file's conflict of interest has ended now. Nothing changed.")) and
           (flash(page).get("success") must beSome(contain("100 files"))) and
           (disqualified(round) === c.still.drop(100)) and (RoundImageInvariants.violations(r) must beEmpty)
       }
@@ -1727,18 +1878,21 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         crowd(round, byBoard = 200, byJuror = 0, byOrganizer = 0, ended = 5, still = 145)
         val d = doc(app, "admin@example.com", s"${tab(r)}&coiPage=2&dqPage=9&status=active")
         val coiPager = d.select("nav#coi-matches-pager")
-        val dqPager  = d.select("nav#coi-disqualified-pager")
+        val dqPager = d.select("nav#coi-disqualified-pager")
         def links(nav: org.jsoup.select.Elements) =
-          nav.select("a[href]").asScala.map(_.attr("href")).toSeq ++ nav.select("form[data-page-url]").asScala.map(_.attr("data-page-url"))
+          nav.select("a[href]").asScala.map(_.attr("href")).toSeq ++ nav.select("form[data-page-url]").asScala.map(
+            _.attr("data-page-url"))
         val forms = d.select("form#coi-disqualify, form#coi-requalify, form#coi-requalify-ended").asScala.toSeq
         def hidden(f: org.jsoup.nodes.Element, name: String) = f.select(s"input[type=hidden][name=$name]").attr("value")
         val crafted = doc(app, "admin@example.com", s"${tab(r)}&coiPage=x&dqPage=-3")
-        val landed = sent(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "10300", mistaken, "coiPage" -> "2",
-          "dqPage" -> "2", "status" -> "active")
+        val landed =
+          sent(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "10300", mistaken, "coiPage" -> "2",
+            "dqPage" -> "2", "status" -> "active")
         val endedLanded = sent(app, Some("admin@example.com"), requalify(r), "ended" -> "true", "coiPage" -> "2",
           "dqPage" -> "2", "status" -> "active")
         (coiPager.size === 1) and (dqPager.size === 1) and
-          (coiPager.attr("aria-label") must not(beEmpty)) and (coiPager.attr("aria-label") !== dqPager.attr("aria-label")) and
+          (coiPager.attr("aria-label") must not(beEmpty)) and (coiPager.attr("aria-label") !== dqPager.attr(
+            "aria-label")) and
           // beside their tables, after each one
           (d.select("div:has(#coi-matches) + nav#coi-matches-pager").size === 1) and
           (d.select("div:has(#coi-disqualified) + nav#coi-disqualified-pager").size === 1) and
@@ -1750,12 +1904,14 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           // (the conflicts in page order: 1, 2, then 10,000 on; the disqualified files 10,200 on)
           (rowIds(d, "data-coi-match").head === 10098L) and (rowIds(d, "data-dq").head === 10300L) and
           (links(coiPager) must not(beEmpty)) and (links(dqPager) must not(beEmpty)) and
-          forall(links(coiPager) ++ links(dqPager))(u => (u must contain("tab=dq")) and (u must contain("status=active"))) and
+          forall(links(coiPager) ++ links(dqPager))(u =>
+            (u must contain("tab=dq")) and (u must contain("status=active"))) and
           forall(links(coiPager))(u => u must contain("dqPage=2")) and
           forall(links(dqPager))(u => u must contain("coiPage=2")) and
           (links(coiPager).exists(_.contains("coiPage=3")) must beTrue) and
           (links(dqPager).exists(u => !u.contains("dqPage=")) must beTrue) and
-          (forms.size === 3) and forall(forms)(f => (hidden(f, "coiPage") === "2") and (hidden(f, "dqPage") === "2")) and
+          (forms.size === 3) and forall(forms)(f =>
+            (hidden(f, "coiPage") === "2") and (hidden(f, "dqPage") === "2")) and
           (redirectLocation(landed) must beSome(s"${tab(r)}&coiPage=2&dqPage=2&status=active")) and
           (redirectLocation(endedLanded) must beSome(s"${tab(r)}&coiPage=2&dqPage=2&status=active")) and
           (flash(endedLanded).get("success") must beSome(contain("5 files"))) and
@@ -1770,7 +1926,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         crowd(round, byBoard = 1500, byJuror = 1000, byOrganizer = 500, ended = 500, still = 1000)
         def statements(email: String, path: String): Seq[(String, Seq[Any])] = {
           status(get(app, email, path)) // the first request warms what is cached
-          val seen     = scala.collection.mutable.ListBuffer.empty[(String, Seq[Any])]
+          val seen = scala.collection.mutable.ListBuffer.empty[(String, Seq[Any])]
           val previous = GlobalSettings.queryCompletionListener
           GlobalSettings.queryCompletionListener = (sql, params, ms) => {
             seen.synchronized(seen += (sql -> params.toSeq)); previous(sql, params, ms)
@@ -1782,8 +1938,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val admin = statements("admin@example.com", tab(r))
         val organizer = statements("organizer@example.com", tab(r))
         val d = doc(app, "admin@example.com", tab(r))
-        println(s"statements per GET of the Disqualified tab (3,002 conflicts, 1,500 disqualified): admin ${admin.size}, " +
-          s"organizer ${organizer.size}; the most parameters of one ${(admin ++ organizer).map(_._2.size).max}")
+        println(
+          s"statements per GET of the Disqualified tab (3,002 conflicts, 1,500 disqualified): admin ${admin.size}, " +
+            s"organizer ${organizer.size}; the most parameters of one ${(admin ++ organizer).map(_._2.size).max}")
         // the tab's reads of the round's rows (the people, a page of each table, the ended count), each EXPLAINed in this
         // database: round_image by its primary key, the round's rows only; images by its primary key, never scanned
         // each by a fragment of its own: the people, the conflicts' page, the disqualified files' page, the ended count
@@ -1791,14 +1948,18 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           "UNIX_TIMESTAMP(dq_at) FROM round_image", "rd.dq_code = ?")
         val tabReads = fragments.flatMap(f => admin.find(_._1.replaceAll("\\s+", " ").contains(f)))
         val plans = tabReads.map { case (sql, params) =>
-          sql.replaceAll("\\s+", " ").take(120) -> DB.readOnly(implicit s => SQL("EXPLAIN " + sql).bind(params: _*)
-            .map(rs => (rs.string("table"), rs.string("type"), rs.stringOpt("key"), rs.stringOpt("ref"), rs.long("rows"),
-              rs.stringOpt("Extra"))).list())
+          sql.replaceAll("\\s+", " ").take(120) -> DB.readOnly(implicit s =>
+            SQL("EXPLAIN " + sql).bind(params: _*)
+              .map(rs =>
+                (rs.string("table"), rs.string("type"), rs.stringOpt("key"), rs.stringOpt("ref"), rs.long("rows"),
+                  rs.stringOpt("Extra"))).list())
         }
         plans.foreach { case (sql, rows) => println(s"EXPLAIN $sql\n  " + rows.mkString("\n  ")) }
         (d.select("#coi-people tbody tr").size === 3) and
-          (d.select("form#coi-disqualify button[type=submit]").text === "Disqualify the files of the ticked people (3,002 files)") and
-          (d.select("form#coi-requalify-ended button[type=submit]").text === "Requalify the 500 files whose conflict has ended") and
+          (d.select(
+            "form#coi-disqualify button[type=submit]").text === "Disqualify the files of the ticked people (3,002 files)") and
+          (d.select(
+            "form#coi-requalify-ended button[type=submit]").text === "Requalify the 500 files whose conflict has ended") and
           (d.select("#coi-matches tbody tr").size === 100) and (d.select("#coi-disqualified tbody tr").size === 100) and
           // no list of a table's every file reaches SQL: at most a page of ids, and the history's (none here)
           ((admin ++ organizer).map(_._2.size).max must beLessThan(150)) and
@@ -1821,7 +1982,8 @@ class CoiPauseLatch @javax.inject.Inject() (config: play.api.Configuration)
     extends services.distribution.RoundConflictsHandler(config) {
   override def step(job: services.jobs.Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
     val result = super.step(job, ctx)
-    if (services.distribution.RoundConflictsHandler.stateOf(job).phase == services.distribution.RoundConflictsHandler.Phase.Pause)
+    if (services.distribution.RoundConflictsHandler.stateOf(
+        job).phase == services.distribution.RoundConflictsHandler.Phase.Pause)
       result match {
         case _: services.jobs.StepResult.Continue =>
           ctx.afterCommit {
@@ -1835,7 +1997,9 @@ class CoiPauseLatch @javax.inject.Inject() (config: play.api.Configuration)
 }
 
 object CoiPauseLatch {
-  @volatile var paused  = new java.util.concurrent.CountDownLatch(1)
+  @volatile var paused = new java.util.concurrent.CountDownLatch(1)
   @volatile var release = new java.util.concurrent.CountDownLatch(1)
-  def reset(): Unit = { paused = new java.util.concurrent.CountDownLatch(1); release = new java.util.concurrent.CountDownLatch(1) }
+  def reset(): Unit = {
+    paused = new java.util.concurrent.CountDownLatch(1); release = new java.util.concurrent.CountDownLatch(1)
+  }
 }

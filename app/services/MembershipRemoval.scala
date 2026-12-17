@@ -1,7 +1,15 @@
 package services
 
-import db.scalikejdbc.{AccountChangeJdbc, AccountJoinJdbc, AccountTokenJdbc, User, UserContest, UserContestJdbc,
-  WorkInContest, WriteTx}
+import db.scalikejdbc.{
+  AccountChangeJdbc,
+  AccountJoinJdbc,
+  AccountTokenJdbc,
+  User,
+  UserContest,
+  UserContestJdbc,
+  WorkInContest,
+  WriteTx
+}
 import play.api.Logger
 import scalikejdbc._
 import services.jobs.JobJdbc
@@ -56,6 +64,7 @@ object MembershipRemoval {
     * reason.
     */
   sealed abstract class Refusal(val key: String, val reason: String)
+
   /** No such account, retired, or neither a member nor invited: a 404. */
   case object Gone extends Refusal("error.user.not.found", "gone")
   case object NotAllowed extends Refusal("access.denied.explanation", "not_allowed")
@@ -116,7 +125,7 @@ object MembershipRemoval {
         if (done.retired)
           accountLogger.info(s"account_retired accountId=$accountId byAccountId=${actor.getId} contestId=$contestId " +
             "via=membership_removed")
-      case Left(Gone) =>
+      case Left(Gone)    =>
       case Left(refusal) =>
         accountLogger.info(s"membership_remove_refused accountId=$accountId byAccountId=${actor.getId} " +
           s"contestId=$contestId reason=${refusal.reason}")
@@ -204,12 +213,12 @@ object MembershipRemoval {
       AccountRetirement.refusal(actor, account, Some(contestId)).isEmpty
 
   private def facts(actor: User, account: User, membership: UserContest, work: WorkInContest)(implicit
-      session: DBSession): Facts =
-  {
+      session: DBSession): Facts = {
     // a live grant on the contest's series: its holder stays a conflict-of-interest person and opens the contest
     // without a membership (CoiMembers.forContest, SeriesAdminJdbc.seriesContests; a Juror row's exclusion goes with
     // the membership)
-    val seriesHolder = db.scalikejdbc.SeriesAdminJdbc.liveForContest(membership.contestId).exists(_.userId == account.getId)
+    val seriesHolder =
+      db.scalikejdbc.SeriesAdminJdbc.liveForContest(membership.contestId).exists(_.userId == account.getId)
     Facts(membership.role, work, coi = !isRoot(account) && !seriesHolder && User.COI_ROLES.contains(membership.role),
       closesAccount = work.isEmpty && closesAccount(actor, account, membership.contestId),
       self = actor.id.contains(account.getId), keepsAccess = isRoot(account) || seriesHolder)

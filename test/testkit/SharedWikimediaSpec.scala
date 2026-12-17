@@ -5,8 +5,17 @@ import org.intracer.wmua.Image
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Application
 import services.RoundService
-import services.imports.{CommonsFileCheck, CommonsSource, FakeCommonsSource, FakeFile, FakeMonumentListSource, FileCheck,
-  MonumentListSource, MwCommonsSource, MwMonumentListSource}
+import services.imports.{
+  CommonsFileCheck,
+  CommonsSource,
+  FakeCommonsSource,
+  FakeFile,
+  FakeMonumentListSource,
+  FileCheck,
+  MonumentListSource,
+  MwCommonsSource,
+  MwMonumentListSource
+}
 import testkit.SharedWikimedia.Fakes
 
 import scala.concurrent.Await
@@ -78,7 +87,7 @@ class SharedWikimediaSpec extends AppDbSpec {
 
     "be reset by the cleanup to the app's own" in {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil)).withMonumentLists(new FakeMonumentListSource())
-          .withCategoryFiles(categoryFiles(501L))) { implicit app =>
+        .withCategoryFiles(categoryFiles(501L))) { implicit app =>
         SharedTestDb.truncateAll()
         (SharedWikimedia.fakes === Fakes()) and (commonsDelegate(app) must beSome(beAnInstanceOf[MwCommonsSource])) and
           (listsDelegate(app) must beSome(beAnInstanceOf[MwMonumentListSource]))

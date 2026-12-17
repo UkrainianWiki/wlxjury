@@ -4,8 +4,8 @@ package round.files.list
 import db.scalikejdbc._
 import db.scalikejdbc.rewrite.ImageDbNew.Limit
 import db.scalikejdbc.rewrite.RoundImageQuery
-import org.intracer.wmua._
 import org.intracer.wmua.ImageWithRating.Ranks
+import org.intracer.wmua._
 import org.scalawiki.wlx.dto.Monument
 import services.counts.RoundCountsRecompute
 import testkit.DbSpec
@@ -40,7 +40,8 @@ class GroupedListParitySpec extends DbSpec {
       specialNomination: Option[String] = None, rule: AverageRule = AverageRule.Default,
       worstMark: Boolean = false): (Round, Seq[File]) = {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val round = roundDao.create(Round(None, 1, contestId = contest.getId, worstMark = worstMark, rates = rates, active = true,
+    val round = roundDao.create(Round(None, 1, contestId = contest.getId, worstMark = worstMark, rates = rates,
+      active = true,
       criterionIds = if (hasCriteria) Seq(1L, 2L) else Nil, specialNomination = specialNomination, averageRule = rule))
     val jurors = (1 to 4).map(n =>
       userDao.create(User(s"Juror $n", s"juror$n@example.com", None, Set("jury"), contestId = contest.id)))
@@ -54,7 +55,8 @@ class GroupedListParitySpec extends DbSpec {
       Image(n.toLong, s"File:Image$n.jpg", None, None, 640, 480, monument)
     }
     imageDao.batchInsert(images)
-    monumentDao.batchInsert(images.flatMap(_.monumentId).map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
+    monumentDao.batchInsert(
+      images.flatMap(_.monumentId).map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
     scalikejdbc.DB.autoCommit { implicit s => scalikejdbc.SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update() }
     val random = new scala.util.Random(42)
     val votes = images.zipWithIndex.map { case (image, n) =>
@@ -66,7 +68,8 @@ class GroupedListParitySpec extends DbSpec {
     // matching every filter but the unrated: no list has them
     scalikejdbc.DB.autoCommit { implicit s =>
       jurors.take(2).foreach { j =>
-        scalikejdbc.SQL("INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 1, ?, ?, '07-101-9999')")
+        scalikejdbc.SQL(
+          "INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 1, ?, ?, '07-101-9999')")
           .bind(j.getId, round.getId).update()
       }
     }
@@ -81,7 +84,8 @@ class GroupedListParitySpec extends DbSpec {
   private def bothSources(label: String, list: RoundList, files: Seq[File], inRegion: File => Boolean): Seq[String] = {
     val counted = list.withCountsRead(true)
     val tellable = list.filter.rate.forall(r => r == 0 || list.round.isBinary)
-    val problems = compare(label + " votes", list, files, inRegion) ++ compare(label + " counts", counted, files, inRegion)
+    val problems =
+      compare(label + " votes", list, files, inRegion) ++ compare(label + " counts", counted, files, inRegion)
     problems ++ Option.when(tellable && !counted.countsUsed)(label + ": counts not read")
   }
 
@@ -127,7 +131,8 @@ class GroupedListParitySpec extends DbSpec {
             slice.map(f => if (list.round.isBinary) f.sum else f.grades))
           check(s"page $p vote counts", page.map(_.countFromDb), slice.map(_.rates.size))
           if (list.round.isBinary)
-            check(s"page $p tallies", page.map(f => (f.approvals, f.rejections)), slice.map(f => (f.approvals, f.rejections)))
+            check(s"page $p tallies", page.map(f => (f.approvals, f.rejections)),
+              slice.map(f => (f.approvals, f.rejections)))
           else {
             check(s"page $p rated votes", page.map(_.ratedVotes), slice.map(_.voted.toLong))
             check(s"page $p worst marks", page.map(_.worstMarks), slice.map(_.rejections))
@@ -162,8 +167,9 @@ class GroupedListParitySpec extends DbSpec {
       forall(AverageRule.all) { rule =>
         SharedTestDb.truncateAll()
         val (round, files) = setUp(Round.ratesById(5), _.nextInt(4), rule = rule)
-        val all = lists(round, VoteFilter.ofRound(round) :+ VoteFilter.Rate(2), Seq(ListOrder.ByRate, ListOrder.FileOrder),
-          Seq(None, Some("07"), Some("14"), Some("99")))
+        val all =
+          lists(round, VoteFilter.ofRound(round) :+ VoteFilter.Rate(2), Seq(ListOrder.ByRate, ListOrder.FileOrder),
+            Seq(None, Some("07"), Some("14"), Some("99")))
         val problems = all.flatMap(l => bothSources(rule.param + " " + label(l), l, files, inRegion(l.region)))
         (problems must_== Nil) and
           // empty lists among them: region 99
@@ -192,8 +198,9 @@ class GroupedListParitySpec extends DbSpec {
         SharedTestDb.truncateAll()
         // rates -1 (✗) to 3
         val (round, before) = setUp(Round.ratesById(5), _.nextInt(5) - 1, rule = rule, worstMark = true)
-        val all = lists(round, VoteFilter.ofRound(round) :+ VoteFilter.Rate(2), Seq(ListOrder.ByRate, ListOrder.FileOrder),
-          Seq(None, Some("07"), Some("99")))
+        val all =
+          lists(round, VoteFilter.ofRound(round) :+ VoteFilter.Rate(2), Seq(ListOrder.ByRate, ListOrder.FileOrder),
+            Seq(None, Some("07"), Some("99")))
         val clean = all.flatMap(l => bothSources(rule.param + " ✗ " + label(l), l, before, inRegion(l.region)))
         // ✗ given and cleared after the recount: the files marked, read through the overlay
         val files = revote(round, before, 8, r => if (r.nextBoolean()) -1 else 0)
@@ -207,11 +214,14 @@ class GroupedListParitySpec extends DbSpec {
       val (round, files) = setUp(Round.ratesById(5), _.nextInt(4))
       // a juror without a vote yet on F1, given one (rate 4) by a bulk insert, as a distribution
       // chunk does to a file already in the round: it bumps the generation and marks no file
-      val newcomer = userDao.create(User("Juror 5", "juror5@example.com", None, Set("jury"), contestId = Some(round.contestId)))
+      val newcomer =
+        userDao.create(User("Juror 5", "juror5@example.com", None, Set("jury"), contestId = Some(round.contestId)))
       val target = files.head
       val after = files.map(f => if (f.pageId == target.pageId) f.copy(rates = f.rates :+ 4) else f)
-      def bulkWrite(): Unit = selectionDao.batchInsert(Seq(Vote(target.pageId, newcomer.getId, round.getId, 4, monumentId = target.monumentId)))
-      val lists = Seq(GalleryView.ByRate, GalleryView.FileList).map(v => RoundList(round, 0, view = v).withCountsRead(true))
+      def bulkWrite(): Unit =
+        selectionDao.batchInsert(Seq(Vote(target.pageId, newcomer.getId, round.getId, 4, monumentId = target.monumentId)))
+      val lists =
+        Seq(GalleryView.ByRate, GalleryView.FileList).map(v => RoundList(round, 0, view = v).withCountsRead(true))
       // the first list's first statement meets the write; the second list starts after it, dirty
       lists.head.countsSession.beforeRead = () => { lists.head.countsSession.beforeRead = () => (); bulkWrite() }
       val first = compare("bulk " + label(lists.head), lists.head, after, _ => true)
@@ -249,7 +259,8 @@ class GroupedListParitySpec extends DbSpec {
 
     "keep the large view's file the filter leaves out in its place among all the files" in {
       val (round, files) = setUp(Round.binaryRound, r => r.nextInt(3) - 1)
-      val list = RoundList(round, 0, None, VoteFilter.Rate(-1), ListOrder.Binary(BinaryOrder.Default), GalleryView.ByRate)
+      val list =
+        RoundList(round, 0, None, VoteFilter.Rate(-1), ListOrder.Binary(BinaryOrder.Default), GalleryView.ByRate)
       val out = files.filterNot(_.rates.contains(-1)).map(_.pageId)
       out must not(beEmpty)
       forall(out.take(3)) { id =>
@@ -292,7 +303,8 @@ class GroupedListParitySpec extends DbSpec {
           q.copy(limit = Some(Limit(Some(PageSize), Some(p * PageSize)))).list())
         Seq(
           Option.when(q.count() != expected.size)(s"$view count ${q.count()}"),
-          Option.when(pages.flatten.map(_.pageId) != expected.map(_.pageId))(s"$view pages ${pages.flatten.map(_.pageId)}"),
+          Option.when(pages.flatten.map(_.pageId) != expected.map(_.pageId))(
+            s"$view pages ${pages.flatten.map(_.pageId)}"),
           Option.when(pages.flatten.map(f => counts(list.rankKey.values(f))) != ranks)(s"$view ranks"),
           Option.when(counted.count() != expected.size)(s"$view counts' count ${counted.count()}"),
           Option.when(pages2.flatten != expected.map(_.pageId))(s"$view counts' pages ${pages2.flatten}"),
@@ -304,10 +316,12 @@ class GroupedListParitySpec extends DbSpec {
 
     "be the model's in a Віа Регіа sub-region" in {
       val (round, files) = setUp(Round.ratesById(5), _.nextInt(4), specialNomination = Some("Віа Регіа"))
-      val all = lists(round, Seq(VoteFilter.All, VoteFilter.Rated), Seq(ListOrder.ByRate), Seq(Some("07-101"), Some("07-102")))
+      val all =
+        lists(round, Seq(VoteFilter.All, VoteFilter.Rated), Seq(ListOrder.ByRate), Seq(Some("07-101"), Some("07-102")))
       (all.map(_.query.subRegions).distinct must_== Seq(true)) and
-        (all.flatMap(l => bothSources(label(l), l, files,
-          f => l.region.exists(r => f.monumentId.exists(_.take(6) == r)))) must_== Nil)
+        (all.flatMap(l =>
+          bothSources(label(l), l, files,
+            f => l.region.exists(r => f.monumentId.exists(_.take(6) == r)))) must_== Nil)
     }
   }
 }
@@ -358,17 +372,19 @@ object GroupedListModel {
     * the sum in a sum round) or a binary order, or in file order.
     */
   def ordering(list: RoundList): Ordering[File] = {
-    val byFile: Ordering[File] = Ordering.by((f: File) => (f.monumentId, f.pageId))(Ordering.Tuple2(monumentOrder, Ordering.Long))
+    val byFile: Ordering[File] =
+      Ordering.by((f: File) => (f.monumentId, f.pageId))(Ordering.Tuple2(monumentOrder, Ordering.Long))
     val bySum: Ordering[File] =
       Ordering.by((f: File) => f.ratedKey(list.round.averageRule).map(-_))(Ordering.Implicits.seqOrdering[Seq, Long])
         .orElse(byFile)
     def byBinary(order: BinaryOrder): Ordering[File] =
       Ordering.by((f: File) => (order.sortKey(f.approvals, f.rejections), f.pageId))(
-        Ordering.Tuple2(Ordering.Implicits.seqOrdering[Seq, Int], Ordering.Long))
+        Ordering.Tuple2(Ordering.Implicits.seqOrdering[Seq, Int], Ordering.Long)
+      )
     (list.view, list.order) match {
       case (GalleryView.ByRate, ListOrder.FileOrder) => byFile
-      case _ if list.round.isBinary                 => byBinary(list.binaryOrder)
-      case _                                        => bySum
+      case _ if list.round.isBinary                  => byBinary(list.binaryOrder)
+      case _                                         => bySum
     }
   }
 

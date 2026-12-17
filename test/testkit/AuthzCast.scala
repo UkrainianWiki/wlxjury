@@ -30,8 +30,8 @@ import scalikejdbc.{AutoSession, DBSession}
   * @param root     whether the cast has root (`root@example.com`)
   */
 final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq("juror"),
-                           inactive: AuthzCast.Inactive = AuthzCast.Inactive.Absent,
-                           others: Seq[String] = Seq(User.ADMIN_ROLE), root: Boolean = true) {
+    inactive: AuthzCast.Inactive = AuthzCast.Inactive.Absent,
+    others: Seq[String] = Seq(User.ADMIN_ROLE), root: Boolean = true) {
   import AuthzCast._
 
   require(others.headOption.contains(User.ADMIN_ROLE), "the other contest's admin comes first")
@@ -61,8 +61,8 @@ final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq
     val organizer = TestData.member(email("organizer"), "organizer", contest)
     val admin = TestData.member(email("admin"), User.ADMIN_ROLE, contest)
     val inactiveUser = inactive match {
-      case Inactive.Absent       => None
-      case Inactive.NoRole(name) => Some(TestData.member(email(name), User.NO_ROLE, contest))
+      case Inactive.Absent           => None
+      case Inactive.NoRole(name)     => Some(TestData.member(email(name), User.NO_ROLE, contest))
       case Inactive.NoRoleHere(role) =>
         val u = TestData.member(email("inactive"), role, other)
         UserContestJdbc.createMembership(u.getId, contest, User.NO_ROLE)
@@ -97,7 +97,7 @@ object AuthzCast {
 
   /** The accounts [[AuthzCast.create]] wrote. */
   final case class Members(jurors: Seq[User], organizer: User, admin: User, inactive: Option[User], otherAdmin: User,
-                           otherJuror: Option[User], otherOrganizer: Option[User], root: Option[User]) {
+      otherJuror: Option[User], otherOrganizer: Option[User], root: Option[User]) {
 
     /** The first juror. */
     def juror: User = jurors.head

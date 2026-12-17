@@ -83,7 +83,8 @@ class ContentSecurityPolicySpec extends Specification {
       // unitegallery looked its theme up with eval(name) until B5 (now window[name]); the
       // webjars' and Swagger UI's bundles are checked by the screenshots (--csp), which log
       // any violation
-      val evalLike = """(?<![\w$.])eval\s*\(|\bnew\s+Function\b|(?<![\w$.])Function\s*\(|set(Timeout|Interval)\s*\(\s*["'`]""".r
+      val evalLike =
+        """(?<![\w$.])eval\s*\(|\bnew\s+Function\b|(?<![\w$.])Function\s*\(|set(Timeout|Interval)\s*\(\s*["'`]""".r
       val files = new File("public/javascripts").listFiles().toSeq.filter(_.getName.endsWith(".js"))
       files must not(beEmpty)
       forall(files) { f =>

@@ -1,6 +1,18 @@
 package controllers
 
-import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, ImageJdbc, MonumentJdbc, Round, RoundChanges, RoundConflicts, RoundImageJdbc, RoundStatLinks, User, WriteTx}
+import db.scalikejdbc.{
+  ContestChangeJdbc,
+  ContestJuryJdbc,
+  ImageJdbc,
+  MonumentJdbc,
+  Round,
+  RoundChanges,
+  RoundConflicts,
+  RoundImageJdbc,
+  RoundStatLinks,
+  User,
+  WriteTx
+}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.{CommentJdbc, ContestJury}
 import play.api.data.Form
@@ -72,177 +84,202 @@ class RoundReviewController @Inject() (
       show: String): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id) { (user, found) =>
-       // every answer of the lines tab after the page's own check is not stored, as the page of its own was: its 200, its
-       // 404s for a version or a round without lines and the page's own 404s (a country the contest has not); the other
-       // tabs as they are (CodeRabbit Q1)
-       val answer: Result = {
-        // its latest distribution job, then the round read again: a distribute that ends between the two reads shows
-        // the round as it left it, never its step 3 again beside the job done (a distribute writes the round and its
-        // job in one transaction; one that ends after both reads is shown running, and its job status goes on)
-        val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-          Seq(found.getId)).get(found.getId)
-        val round = Round.findById(found.getId).getOrElse(found)
-        // just sent here by Distribute, whose job has ended meanwhile (a small round): on to the round's statistics,
-        // as its job status would have gone (the maintainer's decision of 2026-12-01); a GET that changes nothing
-        request.flash.get(DistributeFlash).flatMap(_.toLongOption).flatMap(distributedJob(round, _))
-          .filter(_ => user.canViewOrgInfo(round)) match {
-          case Some(job) => Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundController.roundStat(round.getId, Some(job.id)).url))
-          case None =>
-            val filter = RoundsFilter.fromRequest(request)
-            // the round's source in one line (the head's), read before the tab's own data: the lines tab's current version
-            val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
-            reviewView(round, tab, region, country, filter, PageTabs).fold(notFound(user, _), { view =>
-             linesVersion(user, round, tab, source, version).fold(identity, { linesAt =>
-              val counts = RoundImageJdbc.statusCounts(round.getId)
-              val list = view.list.get
-              val status = view.reviewStatus.get
-              // the Disqualified tab (design D, step 4, part 2): the tables of the round's conflicts, its disqualified
-              // files and its history, no gallery; each tab reads its own data only
-              val dqTab = status == RoundImageJdbc.Status.Dq
-              // the lines tab (part 3): a list version's lines, read for that tab only; no gallery there
-              val lines = linesAt.map { case (v, previewJob) =>
-                linesTabView(user, round, v, previewJob, version, show, page, source, filter, RoundOrigin.back(request)) }
-              // the pager's total: of the place chosen, as its menu counts it (placeCounts), else the tab's
-              lazy val listCount = (list, view.region) match {
-                case (ImageJdbc.FileList.RoundImages(roundId, st, country @ Some(_)), _) => ImageJdbc.roundImageCount(roundId, st, country)
-                case (_, Some(r)) => ImageJdbc.regionCounts(list).getOrElse(r, 0)
-                case _            => counts.getOrElse(status, 0)
-              }
-              val pager = lines.fold(if (dqTab) Pager(1, 0) else Pager(math.max(page, 1), listCount))(_.pager)
-              val files = if (dqTab || lines.isDefined) Nil else ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
-              // the round's header and menu (round/menu, design D step 3), Matching files current: read for the user the
-              // action's builder passes (a series grant's derived role: RoundViewers.of), the facts only where it shows
-              // a button; with the Rounds page's whole filter (the page's own tabs of files are `tab`, which its buttons
-              // post to land back on it). Its phase from the latest distribution job and the counts read above (the job
-              // before the round, in that order on purpose), so the header and the page say the same, and its buttons'
-              // facts from the contest the view read; only the pausing kinds' latest jobs, the hold and the freeze are
-              // read for it. On the Disqualified tab the facts also hold what Disqualify and Requalify look at (a job on
-              // the round's key, a change half applied, in an open round whether the viewer judges it): the tab asks
-              // flow.RoundActions with the header's reading
-              val viewer  = RoundViewers.of(sessionUser, round)
-              val reading = viewer.map(_ => RoundPhases.reading(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))(scalikejdbc.AutoSession))
-              val facts = for (v <- viewer; r <- reading if RoundHeader.factsNeeded(v, r.phase)) yield {
-                val base = RoundActionFacts.forHeader(view.contest, r.latestJob)
-                if (dqTab) RoundActionFacts.withConflicts(round, base)(scalikejdbc.AutoSession) else base
-              }
-              val header = for (v <- viewer; r <- reading; h <- RoundHeader.of(round, v, r, facts, flow.MenuTab.Files,
-                Some(RoundOrigin.Review), filter, tab = Some(status), version = lines.flatMap(_.named))) yield h
-              val disqualified = Option.when(dqTab) {
-                val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
-                // the round's latest conflicts job while it is queued, running or failed (as the header read it, with the
-                // other pausing kinds' latest: no statement of its own, final review Y3), its status with Cancel and Retry
-                // for those JobController lets manage it (its own rule, final review Y6)
-                val conflictsJob = reading.flatMap(r => r.latestConflicts.filter(j => j.isActive || j.isFailed))
-                // its two tables a page each (coiPage, dqPage: part 2 of docs/plans/2026-12-06-disqualify-open-round.md),
-                // each clamped to its last page; the disqualified files' total is the counts' read above
-                val pages = DisqualifiedTab.TabPages.of(name =>
-                  DisqualifiedTab.TabPages.form(name).bindFromRequest().fold(_ => None, identity))
-                // the files whose conflict has ended counted only where their button can show: Requalify offered
-                DisqualifiedTab(round, RoundConflicts.review(round, pages.coi, pages.dq,
-                    Some(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)), withEnded = requalify == flow.Availability.Offered),
-                  disqualify, requalify, filter, conflictsJob,
-                  conflictsJob.exists(j => JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))))
-              }
-              val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
-              // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
-              // (its first page of the round's files in all places), not on every page or place of the list
-              val mainView = page <= 1 && region == "all" && country.isEmpty && status == RoundImageJdbc.Status.In
-              val nextStep = RoundNextStep.of(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))
-              val contestRounds = Round.findByContest(round.contestId)
-              // the fill whose left-out files the page shows: the round's latest, or, for a Commons category round whose
-              // newest reading isn't done, the latest fill of the version it shows (R6b, decided 2026-11-30)
-              // by the version the summary chose (not the current one read again: a re-read may have written one since);
-              // a round from before sources were recorded, its latest fill
-              val shownFill = source.flatMap(s => s.shownId.orElse(s.id)).fold(RoundService.latestFillJob(round))(version =>
-                JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-                  round.getId, RoundDistributionHandler.Mode.Fill, Some(version)))
-              val summary = RoundReview(
-                round = round,
-                statusCounts = counts,
-                addedHow = RoundImageJdbc.addedHowCounts(round.getId),
-                // its conflicts' count, a link to their section on the Disqualified tab: on that tab none (its section)
-                conflicts = if (dqTab) 0 else RoundStatLinks.counts(round).conflicts,
-                job = job,
-                jobTitle = job.map(roundsService.jobTitle(_, Seq(round))),
-                mayDistribute = mayDistribute(user, round) && round.inReview && !job.exists(_.isActive),
-                mayEdit = mayDistribute(user, round),
-                // its coordinator note (V119): for those who see the round's organisation info
-                showNote = user.canViewOrgInfo(round),
-                roundJurors = User.distributionJurors(round.getId).sortBy(_.getId),
-                prevChanged = mainView && round.inReview && RoundService.prevChanged(round),
-                reapplied = lastFill.filter(RoundDistributionHandler.reapplyMode).map { j =>
-                  val st = RoundDistributionHandler.stateOf(j)
-                  ReapplyDiff(st.imagesAdded, st.removedTotal, st.removedTitles)
-                },
-                // a re-apply failed or cancelled: its filters saved, its files half chosen (Distribute refuses)
-                reapplyUnfinished = reapplyUnfinished(round, job),
-                // one read of the contest's rounds, the frame's bar's too
-                links = services.RoundLineage.links(round, contestRounds).visibleTo(user),
-                // being set up: its next step, and Distribute's state (#186)
-                nextStep = nextStep,
-                // step 2's heading once the matching has ended: the contest's files (a count over its
-                // category), read only then, not on each view while the files are being matched
-                contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
-                source = source,
-                // a list's or Commons category's files not eligible by why (V124), of the version the summary shows, once
-                // looked up; a conflict of interest only for a viewer who may see the round's conflicts (as on its page)
-                // (counted with the summary's counts: no query of its own)
-                sourceReasons = source.filter(s => s.mode.exists(services.distribution.RoundSourceSnapshot.Checked) &&
-                    s.pending == 0).fold(Seq.empty[(String, Int)])(s =>
-                  services.distribution.RoundSourceSnapshot.breakdown(s.notEligible,
-                    showCoi = user.canViewRoundConflicts(round.contestId))),
-                // beside a distributed round's source, a half-applied change's note (R4), and
-                // its latest change of source and filters, linked
-                sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
-                sourceChange = RoundSourcePreviewController.latestChange(user, round),
-                // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
-                // checked files it left out (decided 2026-11-29: skip and report); a Commons category round's, of the
-                // version it shows while a newer reading isn't done (R6b, the maintainer's decision of 2026-11-30)
-                listLeftOut = shownFill.map { j =>
-                  val pruned = RoundDistributionHandler.stateOf(j).pruned
-                  ListLeftOut(pruned.leftOut, pruned.leftOutTitles)
-                },
-                // the files its upload-date rule (V121) left out, as its latest fill counted them
-                uploadsLeftOut = round.uploadWindow.flatMap(_ => shownFill)
-                  .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads),
-                // a round with a rule whose files' change can be previewed (as the preview's page asks it: given out, open or
-                // stopped, its contest not retired): its files whose first upload is not checked, kept by a change of its
-                // files (one statement, only for such a round)
-                uploadsUnchecked = if (round.uploadWindow.isDefined && services.distribution.SourcePreview.editable(round) &&
-                    !view.contest.retired)
-                  RoundImageJdbc.uncheckedUploadsIn(round.getId) else 0L,
-                // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
-                // distribute that fill queued, which links nothing)
-                toContest = RoundService.latestAnyFill(round).map(j => RoundDistributionHandler.stateOf(j).passes)
-                  .filter(p => p.toContest > 0 || p.toContestShared || p.toContestSwitched),
-                // its distribute running from the review: its statistics when it ends (decided 2026-12-01)
-                statsAfterJob = job.filter(_ => user.canViewOrgInfo(round)).flatMap(statsAfter(round, _)).map(filter.addTo),
-                // the round's frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the bar of
-                // rounds, each its Matching files' first tab, from the contest's rounds read above with the lineage of
-                // the contest the view read; the header; the tab's help line, its step while the round is set up
-                frame = header.map(h => RoundFrame.of(h, user, round, contestRounds,
-                  Some(services.RoundLineage.of(contestRounds, view.contest)), filter,
-                  Some(RoundFrame.Help.files(h.setup)), RoundFrame.Width.Full)),
-                filter = filter,
-                disqualified = disqualified,
-                // the lines tab: listed where the round's current source has lines, and while a version named is shown
-                linesListed = lines.isDefined || source.exists(_.linesVersion.isDefined),
-                linesNamed = lines.flatMap(_.named),
-                lines = lines,
-                // root's repair of the round's file list (design D, step 4, task 7: Round info's before), on the first tab
-                // only, with the round's latest repair job: read for root on that tab only, in every phase (the action has
-                // no phase check)
-                repair = Option.when(sessionUser.isRoot && status == RoundImageJdbc.Status.In)(
-                  JobJdbc.latestBySubjects(services.distribution.RoundImageCheckHandler.Kind,
-                    services.distribution.RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))
-              )
-              Secured.switchingContest(sessionUser, user)(
-                Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
-             })
-            })
+        // every answer of the lines tab after the page's own check is not stored, as the page of its own was: its 200, its
+        // 404s for a version or a round without lines and the page's own 404s (a country the contest has not); the other
+        // tabs as they are (CodeRabbit Q1)
+        val answer: Result = {
+          // its latest distribution job, then the round read again: a distribute that ends between the two reads shows
+          // the round as it left it, never its step 3 again beside the job done (a distribute writes the round and its
+          // job in one transaction; one that ends after both reads is shown running, and its job status goes on)
+          val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+            Seq(found.getId)).get(found.getId)
+          val round = Round.findById(found.getId).getOrElse(found)
+          // just sent here by Distribute, whose job has ended meanwhile (a small round): on to the round's statistics,
+          // as its job status would have gone (the maintainer's decision of 2026-12-01); a GET that changes nothing
+          request.flash.get(DistributeFlash).flatMap(_.toLongOption).flatMap(distributedJob(round, _))
+            .filter(_ => user.canViewOrgInfo(round)) match {
+            case Some(job) => Redirect(
+                RoundsFilter.fromRequest(request).addTo(routes.RoundController.roundStat(round.getId, Some(job.id)).url))
+            case None =>
+              val filter = RoundsFilter.fromRequest(request)
+              // the round's source in one line (the head's), read before the tab's own data: the lines tab's current version
+              val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
+              reviewView(round, tab, region, country, filter, PageTabs).fold(notFound(user, _),
+                { view =>
+                  linesVersion(user, round, tab, source, version).fold(identity,
+                    { linesAt =>
+                      val counts = RoundImageJdbc.statusCounts(round.getId)
+                      val list = view.list.get
+                      val status = view.reviewStatus.get
+                      // the Disqualified tab (design D, step 4, part 2): the tables of the round's conflicts, its disqualified
+                      // files and its history, no gallery; each tab reads its own data only
+                      val dqTab = status == RoundImageJdbc.Status.Dq
+                      // the lines tab (part 3): a list version's lines, read for that tab only; no gallery there
+                      val lines = linesAt.map { case (v, previewJob) =>
+                        linesTabView(user, round, v, previewJob, version, show, page, source, filter,
+                          RoundOrigin.back(request))
+                      }
+                      // the pager's total: of the place chosen, as its menu counts it (placeCounts), else the tab's
+                      lazy val listCount = (list, view.region) match {
+                        case (ImageJdbc.FileList.RoundImages(roundId, st, country @ Some(_)), _) =>
+                          ImageJdbc.roundImageCount(roundId, st, country)
+                        case (_, Some(r)) => ImageJdbc.regionCounts(list).getOrElse(r, 0)
+                        case _            => counts.getOrElse(status, 0)
+                      }
+                      val pager = lines.fold(if (dqTab) Pager(1, 0) else Pager(math.max(page, 1), listCount))(_.pager)
+                      val files = if (dqTab || lines.isDefined) Nil
+                      else ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
+                      // the round's header and menu (round/menu, design D step 3), Matching files current: read for the user the
+                      // action's builder passes (a series grant's derived role: RoundViewers.of), the facts only where it shows
+                      // a button; with the Rounds page's whole filter (the page's own tabs of files are `tab`, which its buttons
+                      // post to land back on it). Its phase from the latest distribution job and the counts read above (the job
+                      // before the round, in that order on purpose), so the header and the page say the same, and its buttons'
+                      // facts from the contest the view read; only the pausing kinds' latest jobs, the hold and the freeze are
+                      // read for it. On the Disqualified tab the facts also hold what Disqualify and Requalify look at (a job on
+                      // the round's key, a change half applied, in an open round whether the viewer judges it): the tab asks
+                      // flow.RoundActions with the header's reading
+                      val viewer = RoundViewers.of(sessionUser, round)
+                      val reading = viewer.map(_ =>
+                        RoundPhases.reading(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))(
+                          scalikejdbc.AutoSession))
+                      val facts = for (v <- viewer; r <- reading if RoundHeader.factsNeeded(v, r.phase)) yield {
+                        val base = RoundActionFacts.forHeader(view.contest, r.latestJob)
+                        if (dqTab) RoundActionFacts.withConflicts(round, base)(scalikejdbc.AutoSession) else base
+                      }
+                      val header = for (v <- viewer; r <- reading;
+                        h <- RoundHeader.of(round, v, r, facts, flow.MenuTab.Files,
+                          Some(RoundOrigin.Review), filter, tab = Some(status), version = lines.flatMap(_.named)))
+                        yield h
+                      val disqualified = Option.when(dqTab) {
+                        val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
+                        // the round's latest conflicts job while it is queued, running or failed (as the header read it, with the
+                        // other pausing kinds' latest: no statement of its own, final review Y3), its status with Cancel and Retry
+                        // for those JobController lets manage it (its own rule, final review Y6)
+                        val conflictsJob = reading.flatMap(r => r.latestConflicts.filter(j => j.isActive || j.isFailed))
+                        // its two tables a page each (coiPage, dqPage: part 2 of docs/plans/2026-12-06-disqualify-open-round.md),
+                        // each clamped to its last page; the disqualified files' total is the counts' read above
+                        val pages = DisqualifiedTab.TabPages.of(name =>
+                          DisqualifiedTab.TabPages.form(name).bindFromRequest().fold(_ => None, identity))
+                        // the files whose conflict has ended counted only where their button can show: Requalify offered
+                        DisqualifiedTab(round,
+                          RoundConflicts.review(round, pages.coi, pages.dq,
+                            Some(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)),
+                            withEnded = requalify == flow.Availability.Offered),
+                          disqualify, requalify, filter, conflictsJob,
+                          conflictsJob.exists(j =>
+                            JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))))
+                      }
+                      val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
+                      // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
+                      // (its first page of the round's files in all places), not on every page or place of the list
+                      val mainView =
+                        page <= 1 && region == "all" && country.isEmpty && status == RoundImageJdbc.Status.In
+                      val nextStep = RoundNextStep.of(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))
+                      val contestRounds = Round.findByContest(round.contestId)
+                      // the fill whose left-out files the page shows: the round's latest, or, for a Commons category round whose
+                      // newest reading isn't done, the latest fill of the version it shows (R6b, decided 2026-11-30)
+                      // by the version the summary chose (not the current one read again: a re-read may have written one since);
+                      // a round from before sources were recorded, its latest fill
+                      val shownFill =
+                        source.flatMap(s => s.shownId.orElse(s.id)).fold(RoundService.latestFillJob(round))(version =>
+                          JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
+                            RoundDistributionHandler.SubjectType,
+                            round.getId, RoundDistributionHandler.Mode.Fill, Some(version)))
+                      val summary = RoundReview(
+                        round = round,
+                        statusCounts = counts,
+                        addedHow = RoundImageJdbc.addedHowCounts(round.getId),
+                        // its conflicts' count, a link to their section on the Disqualified tab: on that tab none (its section)
+                        conflicts = if (dqTab) 0 else RoundStatLinks.counts(round).conflicts,
+                        job = job,
+                        jobTitle = job.map(roundsService.jobTitle(_, Seq(round))),
+                        mayDistribute = mayDistribute(user, round) && round.inReview && !job.exists(_.isActive),
+                        mayEdit = mayDistribute(user, round),
+                        // its coordinator note (V119): for those who see the round's organisation info
+                        showNote = user.canViewOrgInfo(round),
+                        roundJurors = User.distributionJurors(round.getId).sortBy(_.getId),
+                        prevChanged = mainView && round.inReview && RoundService.prevChanged(round),
+                        reapplied = lastFill.filter(RoundDistributionHandler.reapplyMode).map { j =>
+                          val st = RoundDistributionHandler.stateOf(j)
+                          ReapplyDiff(st.imagesAdded, st.removedTotal, st.removedTitles)
+                        },
+                        // a re-apply failed or cancelled: its filters saved, its files half chosen (Distribute refuses)
+                        reapplyUnfinished = reapplyUnfinished(round, job),
+                        // one read of the contest's rounds, the frame's bar's too
+                        links = services.RoundLineage.links(round, contestRounds).visibleTo(user),
+                        // being set up: its next step, and Distribute's state (#186)
+                        nextStep = nextStep,
+                        // step 2's heading once the matching has ended: the contest's files (a count over its
+                        // category), read only then, not on each view while the files are being matched
+                        contestFiles =
+                          if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest)
+                          else 0L,
+                        source = source,
+                        // a list's or Commons category's files not eligible by why (V124), of the version the summary shows, once
+                        // looked up; a conflict of interest only for a viewer who may see the round's conflicts (as on its page)
+                        // (counted with the summary's counts: no query of its own)
+                        sourceReasons = source.filter(s =>
+                          s.mode.exists(services.distribution.RoundSourceSnapshot.Checked) &&
+                            s.pending == 0).fold(Seq.empty[(String, Int)])(s =>
+                          services.distribution.RoundSourceSnapshot.breakdown(s.notEligible,
+                            showCoi = user.canViewRoundConflicts(round.contestId))),
+                        // beside a distributed round's source, a half-applied change's note (R4), and
+                        // its latest change of source and filters, linked
+                        sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
+                        sourceChange = RoundSourcePreviewController.latestChange(user, round),
+                        // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
+                        // checked files it left out (decided 2026-11-29: skip and report); a Commons category round's, of the
+                        // version it shows while a newer reading isn't done (R6b, the maintainer's decision of 2026-11-30)
+                        listLeftOut = shownFill.map { j =>
+                          val pruned = RoundDistributionHandler.stateOf(j).pruned
+                          ListLeftOut(pruned.leftOut, pruned.leftOutTitles)
+                        },
+                        // the files its upload-date rule (V121) left out, as its latest fill counted them
+                        uploadsLeftOut = round.uploadWindow.flatMap(_ => shownFill)
+                          .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads),
+                        // a round with a rule whose files' change can be previewed (as the preview's page asks it: given out, open or
+                        // stopped, its contest not retired): its files whose first upload is not checked, kept by a change of its
+                        // files (one statement, only for such a round)
+                        uploadsUnchecked =
+                          if (round.uploadWindow.isDefined && services.distribution.SourcePreview.editable(round) &&
+                              !view.contest.retired)
+                            RoundImageJdbc.uncheckedUploadsIn(round.getId)
+                          else 0L,
+                        // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
+                        // distribute that fill queued, which links nothing)
+                        toContest = RoundService.latestAnyFill(round).map(j =>
+                          RoundDistributionHandler.stateOf(j).passes)
+                          .filter(p => p.toContest > 0 || p.toContestShared || p.toContestSwitched),
+                        // its distribute running from the review: its statistics when it ends (decided 2026-12-01)
+                        statsAfterJob = job.filter(_ => user.canViewOrgInfo(round)).flatMap(statsAfter(round, _)).map(
+                          filter.addTo),
+                        // the round's frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the bar of
+                        // rounds, each its Matching files' first tab, from the contest's rounds read above with the lineage of
+                        // the contest the view read; the header; the tab's help line, its step while the round is set up
+                        frame = header.map(h =>
+                          RoundFrame.of(h, user, round, contestRounds,
+                            Some(services.RoundLineage.of(contestRounds, view.contest)), filter,
+                            Some(RoundFrame.Help.files(h.setup)), RoundFrame.Width.Full)),
+                        filter = filter,
+                        disqualified = disqualified,
+                        // the lines tab: listed where the round's current source has lines, and while a version named is shown
+                        linesListed = lines.isDefined || source.exists(_.linesVersion.isDefined),
+                        linesNamed = lines.flatMap(_.named),
+                        lines = lines,
+                        // root's repair of the round's file list (design D, step 4, task 7: Round info's before), on the first tab
+                        // only, with the round's latest repair job: read for root on that tab only, in every phase (the action has
+                        // no phase check)
+                        repair = Option.when(sessionUser.isRoot && status == RoundImageJdbc.Status.In)(
+                          JobJdbc.latestBySubjects(services.distribution.RoundImageCheckHandler.Kind,
+                            services.distribution.RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))
+                      )
+                      Secured.switchingContest(sessionUser, user)(
+                        Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
+                    })
+                })
+          }
         }
-       }
-       if (tab == LinesTab) answer.withHeaders(play.api.http.HeaderNames.CACHE_CONTROL -> "no-store") else answer
+        if (tab == LinesTab) answer.withHeaders(play.api.http.HeaderNames.CACHE_CONTROL -> "no-store") else answer
       }
     }
 
@@ -255,27 +292,30 @@ class RoundReviewController @Inject() (
   def regions(id: Long, tab: String, region: String, country: Option[String]): EssentialAction =
     withAuthJsonOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       Round.findById(id) match {
-        case None => NotFound(Json.obj("error" -> "round_not_found"))
+        case None        => NotFound(Json.obj("error" -> "round_not_found"))
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           if (!mayView(user, round)) onUnAuthorizedJson(sessionUser, request, Secured.Denial.round(round, ViewRoles))
           // the Disqualified tab has no place menu (its tables, design D step 4, part 2): an unknown tab's 404
           else if (tab == RoundImageJdbc.Status.Dq) NotFound(Json.obj("error" -> "not_found"))
-          else reviewView(round, tab, "all", None, RoundsFilter.fromRequest(request)).fold(_ => NotFound(Json.obj("error" -> "not_found")), { view =>
-            val messages: Messages = messagesApi.preferred(request)
-            placeCounts(view.contest, round, view.reviewStatus.get, view.countries).fold(
-              Ok(PlaceMenu.json(None, messages("region.all"), view.regionUrl("all"), Nil, view.regionUrl))) {
-              case (scheme, counts) =>
-                val places = scheme.places(counts.map { case (place, n) => place -> Some(n) })(messages)
-                scheme match {
-                  case _: PlaceScheme.Countries =>
-                    Ok(PlaceMenu.json(country, messages("country.all"), view.countryUrl("all"), places, view.countryUrl))
-                  case _ =>
-                    Ok(PlaceMenu.json(Some(region).filter(_ != "all"), messages("region.all"), view.regionUrl("all"),
-                      places, view.regionUrl))
-                }
-            }
-          })
+          else reviewView(round, tab, "all", None, RoundsFilter.fromRequest(request)).fold(
+            _ => NotFound(Json.obj("error" -> "not_found")),
+            { view =>
+              val messages: Messages = messagesApi.preferred(request)
+              placeCounts(view.contest, round, view.reviewStatus.get, view.countries).fold(
+                Ok(PlaceMenu.json(None, messages("region.all"), view.regionUrl("all"), Nil, view.regionUrl))) {
+                case (scheme, counts) =>
+                  val places = scheme.places(counts.map { case (place, n) => place -> Some(n) })(messages)
+                  scheme match {
+                    case _: PlaceScheme.Countries =>
+                      Ok(
+                        PlaceMenu.json(country, messages("country.all"), view.countryUrl("all"), places, view.countryUrl))
+                    case _ =>
+                      Ok(PlaceMenu.json(Some(region).filter(_ != "all"), messages("region.all"), view.regionUrl("all"),
+                        places, view.regionUrl))
+                  }
+              }
+            })
       }
     }
 
@@ -284,33 +324,37 @@ class RoundReviewController @Inject() (
     * ignored, [[RoundReviewController.backOf]]): opened from the Disqualified tab's tables, its way back to the list leads
     * to that tab, and its previous, next and comment form keep the word.
     */
-  def file(id: Long, pageId: Long, tab: String, region: String, country: Option[String], back: Option[String]): EssentialAction =
+  def file(id: Long, pageId: Long, tab: String, region: String, country: Option[String], back: Option[String])
+      : EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id) { (user, round) =>
-        reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), back = backOf(back)).fold(notFound(user, _), { view =>
-          val list = view.list.get
-          val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
-          val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
-          val files = read.take(Neighbourhood.Window)
-          val index = files.indexWhere(_.image.pageId == pageId)
-          if (index < 0) Redirect(view.listUrl(1))
-          else {
-            val monument = files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
-            val following = read.drop(index + 1).take(Neighbourhood.Following)
-            // the file's comments in the contest, as a round's large view shows them, with the form
-            val comments = CommentJdbc.findBySubjectAndContest(pageId, round.contestId)
-            val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
-            val commentRounds =
-              if (otherRounds.isEmpty) Map.empty[Long, Round]
-              else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
-            Secured.switchingContest(sessionUser, user)(
-              Ok(views.html.large.contestFile(user, view, files, index, following, Pager.pageOf(offset + index), monument,
-                // the form where the comment's POST takes it now (ImageDiscussionController.takesComment): a round in
-                // review for its staff; a round given out while open, for a file in it (not a disqualified or a deleted one)
-                Some(ReviewComments(comments, commentRounds,
-                  ImageDiscussionController.takesComment(galleryService)(user, round, pageId))))))
-          }
-        })
+        reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), back = backOf(back)).fold(
+          notFound(user, _),
+          { view =>
+            val list = view.list.get
+            val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
+            val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
+            val files = read.take(Neighbourhood.Window)
+            val index = files.indexWhere(_.image.pageId == pageId)
+            if (index < 0) Redirect(view.listUrl(1))
+            else {
+              val monument = files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
+              val following = read.drop(index + 1).take(Neighbourhood.Following)
+              // the file's comments in the contest, as a round's large view shows them, with the form
+              val comments = CommentJdbc.findBySubjectAndContest(pageId, round.contestId)
+              val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
+              val commentRounds =
+                if (otherRounds.isEmpty) Map.empty[Long, Round]
+                else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
+              Secured.switchingContest(sessionUser, user)(
+                Ok(views.html.large.contestFile(user, view, files, index, following, Pager.pageOf(offset + index),
+                  monument,
+                  // the form where the comment's POST takes it now (ImageDiscussionController.takesComment): a round in
+                  // review for its staff; a round given out while open, for a file in it (not a disqualified or a deleted one)
+                  Some(ReviewComments(comments, commentRounds,
+                    ImageDiscussionController.takesComment(galleryService)(user, round, pageId))))))
+            }
+          })
       }
     }
 
@@ -329,18 +373,19 @@ class RoundReviewController @Inject() (
   def jurors(id: Long, waited: Int, add: Option[Long], reassign: Option[Long], perFile: Option[Int]): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       Round.findById(id) match {
-        case None => notFound(sessionUser, "error.round.not.found")
+        case None        => notFound(sessionUser, "error.round.not.found")
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           val choice = RoundJurorsPage.Choice.of(add, reassign, perFile, request.queryString)
-          if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+          if (!mayDistribute(user, round))
+            onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           else if (choice.exists {
               case RoundJurorsPage.Choice.Reassign(juror, _) =>
                 !RoundRebalanceHandler.isRoundJuror(round.getId, juror)(scalikejdbc.AutoSession)
               case _ => false
             }) notFound(user, "error.juror.not.found")
           else jurorsPage(user, sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled, choice, None)(
-              request, messagesApi.preferred(request))
+            request, messagesApi.preferred(request))
             .fold(notFound(user, "error.contest.not.found"))(html => Secured.switchingContest(sessionUser, user)(Ok(html)))
       }
     }
@@ -355,15 +400,17 @@ class RoundReviewController @Inject() (
   def saveTexts(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       Round.findById(id) match {
-        case None => notFound(sessionUser, "error.round.not.found")
+        case None        => notFound(sessionUser, "error.round.not.found")
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
           val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
           // the round as it is now: its phase says why (set up, or being created)
           lazy val refused = Redirect(page).flashing("error" -> messages(
-            notGivenOutKey(TextsRefusedKey, Round.findById(round.getId).getOrElse(round)), views.RoundLabel.of(round)(messages)))
-          if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+            notGivenOutKey(TextsRefusedKey, Round.findById(round.getId).getOrElse(round)),
+            views.RoundLabel.of(round)(messages)))
+          if (!mayDistribute(user, round))
+            onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           else {
             // the viewer, the phase and the facts, for the Save's own check; refused at binding, the page shown again
             // reads its own after the jurors' table's counts (jurorsPage), as its GET does
@@ -371,30 +418,33 @@ class RoundReviewController @Inject() (
             // offered means allowed: the page's Save, as flow.RoundActions offers it
             if (read.availability(RoundJurorsPage.TextsSave) != flow.Availability.Offered) refused
             else RoundJurorsPage.textsForm.bindFromRequest().fold(
-                  posted => jurorsPage(user, sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled, None, None,
-                      texts = Some(posted))(request, messages)
-                    .map(FormRefusal.badRequest(RoundJurorsPage.TextsFormId, user, Some(round.contestId), round.id, posted)(_))
-                    .getOrElse(refused),
-                  texts => {
-                    // one transaction under the round's lock, the round read given out there (the page's check, against a
-                    // stale read); logged in the round's settings log as the round form's save logs them (RoundChanges)
-                    val saved = WriteTx.write { implicit s =>
-                      Round.lock(Seq(round.getId))
-                      val givenOut = Round.findById(round.getId).exists(!_.distributing)
-                      if (givenOut) RoundChanges.logged(round.getId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Jurors) {
-                        Round.setDetails(round.getId, texts.directions, texts.coordinatorNote, texts.deadline)
-                      }
-                      givenOut
-                    }
-                    if (!saved) refused
-                    // the receipt for the texts' draft key: the page it lands on forgets what was typed (round-form-draft.js);
-                    // the message at the texts
-                    else Redirect(page + "#" + RoundJurorsPage.TextsAnchor)
-                      .flashing((RoundJurorsPage.succeeded(RoundJurorsPage.TextsAnchor,
-                        messages(TextsSavedKey, views.RoundLabel.of(round)(messages))) ++
-                        RoundFormDraft.textsSaved(user.getId, round.contestId, round.getId)): _*)
+              posted =>
+                jurorsPage(user, sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled, None, None,
+                  texts = Some(posted))(request, messages)
+                  .map(
+                    FormRefusal.badRequest(RoundJurorsPage.TextsFormId, user, Some(round.contestId), round.id, posted)(_))
+                  .getOrElse(refused),
+              texts => {
+                // one transaction under the round's lock, the round read given out there (the page's check, against a
+                // stale read); logged in the round's settings log as the round form's save logs them (RoundChanges)
+                val saved = WriteTx.write { implicit s =>
+                  Round.lock(Seq(round.getId))
+                  val givenOut = Round.findById(round.getId).exists(!_.distributing)
+                  if (givenOut) RoundChanges.logged(round.getId, user.id, ContestChangeJdbc.RoundChanged,
+                    RoundChanges.Path.Jurors) {
+                    Round.setDetails(round.getId, texts.directions, texts.coordinatorNote, texts.deadline)
                   }
-                )
+                  givenOut
+                }
+                if (!saved) refused
+                // the receipt for the texts' draft key: the page it lands on forgets what was typed (round-form-draft.js);
+                // the message at the texts
+                else Redirect(page + "#" + RoundJurorsPage.TextsAnchor)
+                  .flashing((RoundJurorsPage.succeeded(RoundJurorsPage.TextsAnchor,
+                    messages(TextsSavedKey, views.RoundLabel.of(round)(messages))) ++
+                    RoundFormDraft.textsSaved(user.getId, round.contestId, round.getId)): _*)
+              }
+            )
           }
       }
     }
@@ -416,21 +466,25 @@ class RoundReviewController @Inject() (
   def saveRating(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       Round.findById(id) match {
-        case None => notFound(sessionUser, "error.round.not.found")
+        case None        => notFound(sessionUser, "error.round.not.found")
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
           val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
           lazy val notGivenOut = Redirect(page).flashing("error" -> messages(
-            notGivenOutKey(RatingRefusedKey, Round.findById(round.getId).getOrElse(round)), views.RoundLabel.of(round)(messages)))
+            notGivenOutKey(RatingRefusedKey, Round.findById(round.getId).getOrElse(round)),
+            views.RoundLabel.of(round)(messages)))
           // the page again, as the round is now, the reason at the section (or the form as posted, its errors at its fields)
-          def shown(notice: Option[String], posted: Option[Form[RoundJurorsPage.RatingPosted]]): Option[play.twirl.api.Html] =
+          def shown(notice: Option[String], posted: Option[Form[RoundJurorsPage.RatingPosted]])
+              : Option[play.twirl.api.Html] =
             jurorsPage(user, sessionUser, Round.findById(round.getId).getOrElse(round), roundsService, rebalance,
-              criteriaSwitch.enabled, None, notice.map(RoundJurorsPage.Notice(RoundJurorsPage.Section.Rating, _)), posted)(
+              criteriaSwitch.enabled, None, notice.map(RoundJurorsPage.Notice(RoundJurorsPage.Section.Rating, _)),
+              posted)(
               request, messages)
           def again(status: Status, notice: Option[String]): Result =
             shown(notice, None).fold(notFound(user, "error.contest.not.found"))(status(_))
-          if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+          if (!mayDistribute(user, round))
+            onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           else if (!RoundEditState.givenOut(round)) notGivenOut
           else {
             val actions = RoundJurorsPage.actionsOf(sessionUser, round)
@@ -438,29 +492,37 @@ class RoundReviewController @Inject() (
             // the vote type's reason as the section says it (the rule's arguments: a later round's number)
             def ratingRefused: String = actions.get(RoundJurorsPage.RatingSave) match {
               case Some(flow.Availability.Refused(key)) =>
-                val args = RoundService.ratingChangeRefusal(round)(scalikejdbc.AutoSession).filter(_.key == key).fold(Seq.empty[String])(_.args)
-                RoundEditState.refusalText(RoundController.RatesLockedKey, key +: args, RoundController.labelRounds(round))(messages)
+                val args = RoundService.ratingChangeRefusal(round)(scalikejdbc.AutoSession).filter(_.key == key).fold(
+                  Seq.empty[String]
+                )(_.args)
+                RoundEditState.refusalText(RoundController.RatesLockedKey, key +: args,
+                  RoundController.labelRounds(round))(messages)
               case _ => messages("error.invalid")
             }
             // offered means allowed: nothing in the section can be saved now
             lazy val bound = RoundJurorsPage.ratingForm.bindFromRequest()
             if (!RoundJurorsPage.ratingSaveShown(round, actions)) again(Conflict, Some(ratingRefused))
             else bound.fold(
-              posted => shown(None, Some(posted)).fold(notFound(user, "error.contest.not.found"))(html =>
-                FormRefusal.badRequest(RoundJurorsPage.RatingFormId, user, Some(round.contestId), round.id, posted)(html)),
+              posted =>
+                shown(None, Some(posted)).fold(notFound(user, "error.contest.not.found"))(html =>
+                  FormRefusal.badRequest(RoundJurorsPage.RatingFormId, user, Some(round.contestId), round.id, posted)(
+                    html)),
               p => {
                 // with criteria turned off, a rated round with criteria keeps Rating: another vote type ignored (as the
                 // round form and the jurors form do)
                 val rates = p.rates.flatMap(Round.ratesById.get).filterNot(r =>
-                  RoundEditState.voteTypeHeld(round, criteriaSwitch.enabled) && RatingChoice.voteTypeOf(r) != RatingChoice.Rated)
+                  RoundEditState.voteTypeHeld(round, criteriaSwitch.enabled) && RatingChoice.voteTypeOf(
+                    r) != RatingChoice.Rated)
                 // a new rating where RoundActions refuses it (a vote cast since the page was shown): nothing saved
                 if (rates.exists(_ != round.rates) && !ratingOffered) again(Conflict, Some(ratingRefused))
-                else RoundService.saveRating(round.getId, user.id, RoundService.RatingChange(
+                else RoundService.saveRating(round.getId, user.id,
+                  RoundService.RatingChange(
                     rates = rates.filter(_ => ratingOffered),
                     averageRule = p.averageRule.flatMap(org.intracer.wmua.AverageRule.parse),
                     worstMark = Option.when(p.worstMarkShown)(p.worstMark),
                     // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
-                    criteria = Option.when(criteriaSwitch.enabled && p.criteriaShown)(EditRound.criterionIdsOf(p.criteria)),
+                    criteria = Option.when(criteriaSwitch.enabled && p.criteriaShown)(
+                      EditRound.criterionIdsOf(p.criteria)),
                     // the rating the page showed, compared under the round's lock: a stale page reverts nothing
                     shown = p.ratingSignature)) match {
                   case RoundService.RatingSaved.Saved(ratingChanged) =>
@@ -473,7 +535,8 @@ class RoundReviewController @Inject() (
                   // posted, as the round form keeps it on its refusals
                   case RoundService.RatingSaved.Refused(key, args) =>
                     val text = Some(RoundEditState.refusalText(key, args, RoundController.labelRounds(round))(messages))
-                    if (key == RoundService.RatingStaleKey || key == RoundController.RatesLockedKey) again(Conflict, text)
+                    if (key == RoundService.RatingStaleKey || key == RoundController.RatesLockedKey)
+                      again(Conflict, text)
                     else shown(text, Some(bound)).fold(notFound(user, "error.contest.not.found"))(Conflict(_))
                   case RoundService.RatingSaved.NotGivenOut => notGivenOut
                 }
@@ -494,7 +557,7 @@ class RoundReviewController @Inject() (
   def distribute(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       Round.findById(id) match {
-        case None => notFound(sessionUser, "error.round.not.found")
+        case None        => notFound(sessionUser, "error.round.not.found")
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
@@ -511,12 +574,14 @@ class RoundReviewController @Inject() (
           // the form shown again: the round read once (on a refusal, after the service's), for its header (round/menu,
           // design D step 3) and its body, so that the two say the same, as on its GET
           lazy val read = new JurorsReading(sessionUser, round)
-          def header = read.viewer.flatMap(v => RoundHeader.of(round, v, read.reading,
-            Option.when(RoundHeader.factsNeeded(v, read.reading.phase))(read.facts), flow.MenuTab.Jurors, Some(RoundOrigin.Jurors), filter))
+          def header = read.viewer.flatMap(v =>
+            RoundHeader.of(round, v, read.reading,
+              Option.when(RoundHeader.factsNeeded(v, read.reading.phase))(read.facts), flow.MenuTab.Jurors,
+              Some(RoundOrigin.Jurors), filter))
           // the jurors form as it shows the round now, if it shows a form (in review, no job running)
           def readyView: Option[JurorsFormView] =
             ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round, roundsService, criteriaSwitch.enabled,
-                read.reading.latestDistribution)(messages))
+              read.reading.latestDistribution)(messages))
               .filter(_.ready)
           // a refusal of the service (no juror, too many per file…) with texts for the jurors typed that the round
           // doesn't have (the setup steps plan §3): the form again, as the page reads it now, those texts kept as
@@ -529,16 +594,19 @@ class RoundReviewController @Inject() (
                   Seq(key))(BadRequest(views.html.round.jurorsForm(user, v.copy(form = form, error = Some(text)), None,
                   jurorsFrame(user, v, header, givenOut = false, filter))))
               }
-          if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+          if (!mayDistribute(user, round))
+            onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           // the vote type or the highest rate refused (RatingChoice), while they can be chosen, or a text for the jurors
           // over its limit or a deadline out of range: the form again, as posted, its errors at the top and at their
           // fields; logged as a refused form
-          else if (bound.isEmpty && posted.errors.exists(e => RatingChoice.isRatingError(e) || EditRound.DetailFields(e.key)))
+          else if (bound.isEmpty && posted.errors.exists(e =>
+              RatingChoice.isRatingError(e) || EditRound.DetailFields(e.key)))
             readyView
               .filter(v => v.ratesEditable || !posted.errors.exists(RatingChoice.isRatingError))
               .fold(back.flashing("error" -> messages("error.invalid")))(v =>
                 FormRefusal.badRequest(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id, posted)(
-                  views.html.round.jurorsForm(user, v.copy(form = posted), None, jurorsFrame(user, v, header, givenOut = false, filter))))
+                  views.html.round.jurorsForm(user, v.copy(form = posted), None,
+                    jurorsFrame(user, v, header, givenOut = false, filter))))
           else if (bound.isEmpty) back.flashing("error" -> messages("error.invalid"))
           // no file matched: nothing to give out (the pages show Distribute disabled, RoundNextStep)
           else if (RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round))
@@ -551,10 +619,12 @@ class RoundReviewController @Inject() (
             shownJury = choice.jury.filter(_ => choice.jurorsShown),
             // with criteria turned off, a rated round with criteria keeps Rating: another vote type ignored
             rates = choice.rates.flatMap(Round.ratesById.get).filter(r =>
-              !RoundEditState.voteTypeHeld(round, criteriaSwitch.enabled) || RatingChoice.voteTypeOf(r) == RatingChoice.Rated),
+              !RoundEditState.voteTypeHeld(round, criteriaSwitch.enabled) || RatingChoice.voteTypeOf(
+                r) == RatingChoice.Rated),
             averageRule = choice.averageRule.flatMap(org.intracer.wmua.AverageRule.parse),
             // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
-            criteria = Option.when(criteriaSwitch.enabled && choice.criteriaShown)(EditRound.criterionIdsOf(choice.criteria)),
+            criteria = Option.when(criteriaSwitch.enabled && choice.criteriaShown)(
+              EditRound.criterionIdsOf(choice.criteria)),
             worstMark = Option.when(choice.worstMarkShown)(choice.worstMark),
             shownRating = choice.ratingSignature,
             // the texts for the jurors, in the distribution's transaction (the setup steps plan D2)
@@ -564,7 +634,8 @@ class RoundReviewController @Inject() (
                 case Some(done) if user.canViewOrgInfo(round) =>
                   Redirect(filter.addTo(routes.RoundController.roundStat(round.getId, Some(done.id)).url))
                 case _ =>
-                  toReview.flashing("success" -> messages("round.review.distribute.started", views.RoundLabel.of(round)(messages)),
+                  toReview.flashing(
+                    "success" -> messages("round.review.distribute.started", views.RoundLabel.of(round)(messages)),
                     DistributeFlash -> job.id.toString)
               }
             case RoundService.ReviewDistribution.Running(_) =>
@@ -572,7 +643,8 @@ class RoundReviewController @Inject() (
             case RoundService.ReviewDistribution.Refused(key, args) =>
               refused(key, RoundEditState.refusalText(key, args, RoundController.labelRounds(round))(messages))
             case RoundService.ReviewDistribution.NotInReview =>
-              back.flashing("error" -> messages("round.review.distribute.not.in.review", views.RoundLabel.of(round)(messages)))
+              back.flashing(
+                "error" -> messages("round.review.distribute.not.in.review", views.RoundLabel.of(round)(messages)))
           }
       }
     }
@@ -580,9 +652,10 @@ class RoundReviewController @Inject() (
   /** The round, checked in its own contest: `f` with the user in that contest; 404 for no round,
     * 403 (logged) for one the user may not view.
     */
-  private def withRound(user: User, id: Long)(f: (User, Round) => Result)(implicit request: Request[AnyContent]): Result =
+  private def withRound(user: User, id: Long)(f: (User, Round) => Result)(
+      implicit request: Request[AnyContent]): Result =
     Round.findById(id) match {
-      case None => notFound(user, "error.round.not.found")
+      case None        => notFound(user, "error.round.not.found")
       case Some(round) =>
         val inRound = Secured.inContest(user, round.contestId)
         if (mayView(inRound, round)) f(inRound, round)
@@ -606,11 +679,12 @@ class RoundReviewController @Inject() (
       request: Request[AnyContent]): Either[Result, Option[(Long, Option[Long])]] =
     if (tab != LinesTab) Right(None)
     else version match {
-      case None => source.flatMap(_.linesVersion).map(v => Option(v -> Option.empty[Long])).toRight(notFound(user, "error.not.found"))
+      case None => source.flatMap(_.linesVersion).map(v => Option(v -> Option.empty[Long])).toRight(
+          notFound(user, "error.not.found"))
       case Some(v) =>
         services.distribution.RoundSourceSnapshot.listRound(v)
           .filter { case (roundId, contestId, _) => roundId == round.getId && contestId == round.contestId } match {
-          case None => Left(notFound(user, "error.not.found"))
+          case None                     => Left(notFound(user, "error.not.found"))
           case Some((_, _, previewJob)) => Right(Some(v -> previewJob))
         }
     }
@@ -648,8 +722,8 @@ object RoundReviewController {
   /** "Jurors and voting"'s rating saved (the round's label); for a new vote type or highest rate, the sentence after
     * it; and the save of a round set up, not given out (its label).
     */
-  val RatingSavedKey   = "round.rating.saved"
-  val RatingReloadKey  = "round.rating.saved.reload"
+  val RatingSavedKey = "round.rating.saved"
+  val RatingReloadKey = "round.rating.saved.reload"
   val RatingRefusedKey = "round.rating.refused"
 
   /** The suffix of [[TextsRefusedKey]]'s and [[RatingRefusedKey]]'s refusal for a round being created, or whose
@@ -665,7 +739,8 @@ object RoundReviewController {
 
   /** Whether the posted texts for the jurors are the round's own (nothing typed would be lost by a refusal). */
   def sameDetails(posted: RoundService.Details, round: Round): Boolean =
-    posted.directions == Round.detailText(round.directions) && posted.coordinatorNote == Round.detailText(round.coordinatorNote) &&
+    posted.directions == Round.detailText(round.directions) && posted.coordinatorNote == Round.detailText(
+      round.coordinatorNote) &&
       posted.deadline == round.deadline
 
   /** The texts' fields of a posted form, as posted (a refused Distribute's form shows them again). */
@@ -693,9 +768,11 @@ object RoundReviewController {
     // while the form is shown; locked: its reason, as the round form and Round info say it
     val ratingRefusal = if (ready) RoundService.ratingChangeRefusal(round)(scalikejdbc.AutoSession) else None
     val ratesEditable = ready && ratingRefusal.isEmpty
-    val ratesLock = ratingRefusal.fold[SettingLock](SettingLock.Editable)(e => SettingLock.Locked(e.key, e.args, round +: contestRounds))
+    val ratesLock = ratingRefusal.fold[SettingLock](SettingLock.Editable)(e =>
+      SettingLock.Locked(e.key, e.args, round +: contestRounds))
     // the images that passed the filters, and per place: only once the fill ended
-    val places = if (!ready) None else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
+    val places = if (!ready) None
+    else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
       case (scheme, counts) => (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
     }
     JurorsFormView(
@@ -714,8 +791,9 @@ object RoundReviewController {
       ratesLock = ratesLock,
       // with criteria turned off, a rated round with criteria stays a Rating (RoundEditState.voteType)
       voteTypeLock = if (!ratesLock.editable) ratesLock
-        else if (RoundEditState.voteTypeHeld(round, criteriaEnabled)) SettingLock.Locked(RoundEditState.VoteTypeCriteriaKey)
-        else SettingLock.Editable,
+      else if (RoundEditState.voteTypeHeld(round, criteriaEnabled))
+        SettingLock.Locked(RoundEditState.VoteTypeCriteriaKey)
+      else SettingLock.Editable,
       prevChanged = ready && RoundService.prevChanged(round),
       reapplyUnfinished = reapplyUnfinished(round, job),
       form = distributeForm.fill(DistributeChoice(jurorsShown = true, chosen.map(_.toString),
@@ -734,7 +812,8 @@ object RoundReviewController {
       // being set up: step 3's heading and the step bar
       nextStep = RoundNextStep.of(round, job, inCount),
       // the highest rate's prefill: 5, or its previous rounds' largest rated one
-      ratePrefill = RatingChoice.prefill(if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)),
+      ratePrefill = RatingChoice.prefill(
+        if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)),
       block = block,
       contestRounds = contestRounds,
       contest = Some(contest)
@@ -748,14 +827,14 @@ object RoundReviewController {
     */
   def jurorsFrame(user: User, v: JurorsFormView, header: Option[RoundHeader], givenOut: Boolean,
       filter: RoundsFilter): Option[RoundFrame] =
-    header.map(h => RoundFrame.of(h, user, v.round, v.contestRounds,
-      v.contest.map(services.RoundLineage.of(v.contestRounds, _)), filter, Some(RoundFrame.Help.jurors(givenOut)),
-      RoundFrame.Width.Full))
+    header.map(h =>
+      RoundFrame.of(h, user, v.round, v.contestRounds,
+        v.contest.map(services.RoundLineage.of(v.contestRounds, _)), filter, Some(RoundFrame.Help.jurors(givenOut)),
+        RoundFrame.Width.Full))
 
   /** A re-apply failed or cancelled: its filters saved, its files half chosen (Distribute refuses). */
   def reapplyUnfinished(round: Round, job: Option[Job]): Boolean =
     round.inReview && job.exists(j => RoundDistributionHandler.reapplyMode(j) && !j.isDone && !j.isActive)
-
 
   /** "Jurors and voting" as `user` (in the round's contest) sees it, its sections for `sessionUser` (the user as the
     * action's builder passes them, [[RoundJurorsPage.load]]), `choice`'s section previewed and a refused confirm's
@@ -767,10 +846,13 @@ object RoundReviewController {
     * before does not pass that reading, so the page shows nothing read before its counts (as the table's template
     * asked the rule at its render).
     */
-  def jurorsPage(user: User, sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
+  def jurorsPage(user: User, sessionUser: User, round: Round, roundsService: RoundService,
+      rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[RoundJurorsPage.Choice], notice: Option[RoundJurorsPage.Notice],
-      rating: Option[Form[RoundJurorsPage.RatingPosted]] = None, texts: Option[Form[RoundService.Details]] = None)(implicit
-      request: RequestHeader, messages: Messages): Option[play.twirl.api.Html] =
+      rating: Option[Form[RoundJurorsPage.RatingPosted]] = None, texts: Option[Form[RoundService.Details]] = None)(
+      implicit
+      request: RequestHeader,
+      messages: Messages): Option[play.twirl.api.Html] =
     ContestJuryJdbc.findById(round.contestId).map { contest =>
       // the viewer, the phase and the facts read once, for the page's body, its sections and its header (a POST that
       // read them for its own check reads them again here, after the counts): every fact where the sections show (a
@@ -778,17 +860,23 @@ object RoundReviewController {
       // (RoundHeader.factsNeeded); none before
       val r = new JurorsReading(sessionUser, round)
       val view = jurorsView(contest, round, roundsService, criteriaEnabled, r.reading.latestDistribution)
-      val page = r.viewer.flatMap(v => RoundJurorsPage.loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled,
+      val page = r.viewer.flatMap(v =>
+        RoundJurorsPage.loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled,
           choice, notice, v, r.reading.phase, r.facts, r.others))
-        .map(p => p.copy(success = RoundJurorsPage.successOf(request.flash), rating = rating.getOrElse(p.rating),
-          texts = texts.getOrElse(p.texts)))
+        .map(p =>
+          p.copy(success = RoundJurorsPage.successOf(request.flash), rating = rating.getOrElse(p.rating),
+            texts = texts.getOrElse(p.texts)))
       // the round's header and menu (round/menu, design D step 3), Jurors and voting current, with the Rounds page's
       // filter the page keeps
-      val header = r.viewer.flatMap(v => RoundHeader.of(round, v, r.reading,
-        Option.when(RoundHeader.factsNeeded(v, r.reading.phase))(r.facts), flow.MenuTab.Jurors, Some(RoundOrigin.Jurors),
-        RoundOrigin.filterOf(request)))
-      views.html.round.jurorsForm(user, if (page.isEmpty) view.copy(error = notice.map(_.text).orElse(view.error)) else view,
-        page, jurorsFrame(user, view, header, page.isDefined, RoundOrigin.filterOf(request)))(request.flash, messages, request)
+      val header = r.viewer.flatMap(v =>
+        RoundHeader.of(round, v, r.reading,
+          Option.when(RoundHeader.factsNeeded(v, r.reading.phase))(r.facts), flow.MenuTab.Jurors,
+          Some(RoundOrigin.Jurors),
+          RoundOrigin.filterOf(request)))
+      views.html.round.jurorsForm(user,
+        if (page.isEmpty) view.copy(error = notice.map(_.text).orElse(view.error)) else view,
+        page, jurorsFrame(user, view, header, page.isDefined, RoundOrigin.filterOf(request)))(request.flash, messages,
+        request)
     }
 
   /** "Jurors and voting"'s reading of `round` for `sessionUser` (the user as the action's builder passes them): the
@@ -798,8 +886,9 @@ object RoundReviewController {
     * maintainer's decision of 2026-12-10).
     */
   final class JurorsReading(sessionUser: User, round: Round) {
-    val viewer: Option[flow.Viewer]  = RoundViewers.of(sessionUser, round)
+    val viewer: Option[flow.Viewer] = RoundViewers.of(sessionUser, round)
     val reading: RoundPhases.Reading = RoundPhases.reading(round)
+
     /** The conflict-of-interest rule for the user in the round's contest: the jurors' table's answer
       * ([[RoundJurorsPage.others]]), never one derived from facts, which may not have asked it.
       */
@@ -849,8 +938,9 @@ object RoundReviewController {
     if (round.distributing) None
     else JobJdbc.findById(jobId).filter { j =>
       j.kind == RoundDistributionHandler.Kind && j.subjectType.contains(RoundDistributionHandler.SubjectType) &&
-      j.subjectId == round.id && RoundDistributionHandler.distributeMode(j) && !RoundDistributionHandler.topUpWaiting(j) &&
-      j.isDone
+        j.subjectId == round.id && RoundDistributionHandler.distributeMode(j) && !RoundDistributionHandler.topUpWaiting(
+          j) &&
+        j.isDone
     }
 
   /** The statistics page's notice after the distribute `jobId` ([[distributedJob]]): the round's files given out, by
@@ -893,16 +983,19 @@ object RoundReviewController {
     * its preview only for a viewer who may open it ([[RoundSourcePreviewController.mayOpenPreview]]: not an organizer who
     * judges the open round, the maintainer's decisions of 2026-12-08 and 2026-12-10).
     */
-  def linesTabView(user: User, round: Round, v: Long, previewJob: Option[Long], named: Option[Long], show: String, page: Int,
-      source: Option[services.distribution.RoundSourceSnapshot.Summary], filter: RoundsFilter, back: RoundOrigin.Back): LinesTabView = {
+  def linesTabView(user: User, round: Round, v: Long, previewJob: Option[Long], named: Option[Long], show: String,
+      page: Int,
+      source: Option[services.distribution.RoundSourceSnapshot.Summary], filter: RoundsFilter, back: RoundOrigin.Back)
+      : LinesTabView = {
     import services.distribution.RoundSourceSnapshot
     val shown = RoundSourceSnapshot.Show.Values.find(_ == show).getOrElse(RoundSourceSnapshot.Show.All)
     val count = RoundSourceSnapshot.lineCount(v, shown)
-    val last  = math.max(1, (count + Pager.pageSize - 1) / Pager.pageSize)
+    val last = math.max(1, (count + Pager.pageSize - 1) / Pager.pageSize)
     val pager = Pager(math.min(math.max(1, page), last), count)
     val lines = RoundSourceSnapshot.linesPage(v, shown, pager.pageSize, pager.offset)
     // All lines' count on its tab (the maintainer, 2026-12-02: without it, a page of lines read as the whole list)
-    val total = if (shown == RoundSourceSnapshot.Show.All) count else RoundSourceSnapshot.lineCount(v, RoundSourceSnapshot.Show.All)
+    val total = if (shown == RoundSourceSnapshot.Show.All) count
+    else RoundSourceSnapshot.lineCount(v, RoundSourceSnapshot.Show.All)
     // the round's current version, or the version it shows while a newer Commons category reading isn't done (R6b,
     // decided 2026-11-30): the head's summary; the proposed one itself (never current); a retained or older version: its
     // own mode and counts (its Commons category title and help kept)
@@ -911,7 +1004,8 @@ object RoundReviewController {
       else source.filter(s => s.shownId.orElse(s.id).contains(v)).orElse(RoundSourceSnapshot.summaryOf(v, own = true))
     val showCoi = RoundSourceController.showsCoi(user, round)
     // its files not eligible by why (V124), counted with the summary's counts (of this version)
-    val reasons = RoundSourceSnapshot.breakdown(summary.fold(Map.empty[(String, Option[String]), Int])(_.notEligible), showCoi)
+    val reasons =
+      RoundSourceSnapshot.breakdown(summary.fold(Map.empty[(String, Option[String]), Int])(_.notEligible), showCoi)
     val previewOpen = previewJob.isDefined && RoundSourcePreviewController.mayOpenPreview(user, round)
     LinesTabView(round, v, named, shown, pager, lines, summary, previewJob, total.toLong, showCoi, reasons, filter, back,
       previewOpen)
@@ -943,7 +1037,7 @@ object RoundReviewController {
   def placeCounts(contest: ContestJury, round: Round, status: String, countries: Option[PlaceScheme.Countries])
       : Option[(PlaceScheme, Map[String, Int])] =
     countries.orElse(Option.when(PlaceScheme.byCountries(contest))(PlaceScheme.countries(contest)).flatten) match {
-      case Some(cs) => Some(cs -> cs.counts(RoundImageJdbc.pageIds(round.getId, status)))
+      case Some(cs)                               => Some(cs -> cs.counts(RoundImageJdbc.pageIds(round.getId, status)))
       case None if PlaceScheme.byRegions(contest) =>
         Some(PlaceScheme.Regions(contest) -> ImageJdbc.regionCounts(ImageJdbc.FileList.RoundImages(round.getId, status)))
       case None => None
@@ -1093,6 +1187,7 @@ final case class RoundReview(
       */
     repair: Option[Option[services.jobs.Job]] = None
 ) {
+
   /** The round's header and menu, the frame's. */
   def header: Option[RoundHeader] = frame.map(_.header)
 
@@ -1124,7 +1219,8 @@ final case class RoundReview(
   * forms' landing, the job's way on) keeps both pages, the tab and the Rounds page's filter.
   */
 final case class DisqualifiedTab(round: Round, review: RoundConflicts.Review, disqualify: flow.Availability,
-    requalify: flow.Availability, filter: RoundsFilter, job: Option[services.jobs.Job] = None, mayManage: Boolean = false) {
+    requalify: flow.Availability, filter: RoundsFilter, job: Option[services.jobs.Job] = None,
+    mayManage: Boolean = false) {
   import DisqualifiedTab.TabPages
 
   /** The pages of its two tables shown. */
@@ -1154,7 +1250,8 @@ final case class DisqualifiedTab(round: Round, review: RoundConflicts.Review, di
     */
   def fileUrl(pageId: Long): Option[String] =
     review.statusOf(pageId).filter(RoundReviewController.Tabs.contains).map(t =>
-      filter.addTo(routes.RoundReviewController.file(round.getId, pageId, t, "all", None, Some(RoundImageJdbc.Status.Dq)).url))
+      filter.addTo(
+        routes.RoundReviewController.file(round.getId, pageId, t, "all", None, Some(RoundImageJdbc.Status.Dq)).url))
 }
 
 object DisqualifiedTab {
@@ -1174,7 +1271,7 @@ object DisqualifiedTab {
 
   object TabPages {
     val Coi = "coiPage"
-    val Dq  = "dqPage"
+    val Dq = "dqPage"
 
     /** A page's parameter as a typed field (secure-coding §1): a number, or none (also for anything else). */
     def form(name: String): Form[Option[Int]] = Form(single(name -> optional(number)))
@@ -1197,7 +1294,8 @@ object DisqualifiedTab {
   * `previewOpen`: a proposed version (`previewJob`) whose preview the viewer may open, linked by "Back to the preview".
   */
 final case class LinesTabView(round: Round, sourceId: Long, named: Option[Long], show: String, pager: Pager,
-    lines: Seq[services.distribution.RoundSourceSnapshot.Line], summary: Option[services.distribution.RoundSourceSnapshot.Summary],
+    lines: Seq[services.distribution.RoundSourceSnapshot.Line],
+    summary: Option[services.distribution.RoundSourceSnapshot.Summary],
     previewJob: Option[Long], total: Long, showCoi: Boolean, reasons: Seq[(String, Int)], filter: RoundsFilter,
     back: RoundOrigin.Back, previewOpen: Boolean) {
   import services.distribution.RoundSourceSnapshot.Show
@@ -1220,17 +1318,19 @@ final case class LinesTabView(round: Round, sourceId: Long, named: Option[Long],
   def reportUrl: String = filter.addTo(routes.RoundSourceController.report(sourceId).url)
 
   /** A Commons category's files (R6b): named as such. */
-  def commonsCategory: Boolean = summary.exists(_.mode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory))
+  def commonsCategory: Boolean =
+    summary.exists(_.mode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory))
 
   /** A sub-tab's count, from the summary (All: the count of its lines). */
   def counted(filter: String): Option[Long] =
-    summary.flatMap(s => filter match {
-      case Show.Eligible      => Some(s.eligible)
-      case Show.Ineligible    => Some(s.ineligible)
-      case Show.NotFoundLines => Some(s.notFound)
-      case Show.SkippedLines  => Some(s.skipped)
-      case _                  => None
-    }).map(_.toLong).orElse(Option.when(filter == Show.All)(total))
+    summary.flatMap(s =>
+      filter match {
+        case Show.Eligible      => Some(s.eligible)
+        case Show.Ineligible    => Some(s.ineligible)
+        case Show.NotFoundLines => Some(s.notFound)
+        case Show.SkippedLines  => Some(s.skipped)
+        case _                  => None
+      }).map(_.toLong).orElse(Option.when(filter == Show.All)(total))
 
   /** The sub-tabs: an entries export's rows not taken (Q8) only where there are some. */
   def subTabs: Seq[String] = Show.Values.filter(f => f != Show.SkippedLines || summary.exists(_.skipped > 0))
@@ -1266,13 +1366,15 @@ final case class JurorsFormView(
     /** The rating's lock, with its reason when locked (RoundService.ratingChangeRefusal). */
     ratesLock: SettingLock = SettingLock.Editable,
     /** The vote type's own lock ([[RoundEditState.voteType]]): the rating's, or Rating held for a round with criteria
-      * while criteria are turned off. */
+      * while criteria are turned off.
+      */
     voteTypeLock: SettingLock = SettingLock.Editable,
     criteria: Seq[org.intracer.wmua.Criterion],
     /** Criteria offered ([[services.CriteriaSwitch]]); off: a round's own listed read only, none chosen. */
     criteriaEnabled: Boolean,
     /** The round's stored criteria, by position: listed read only while criteria are off, from the round itself (a
-      * refused Distribute's form shown again carries what was posted, none while off). */
+      * refused Distribute's form shown again carries what was posted, none while off).
+      */
     storedCriteria: Seq[Long],
     scoreRuleWarning: Option[RoundController.ScoreRuleWarning],
     prevChanged: Boolean,

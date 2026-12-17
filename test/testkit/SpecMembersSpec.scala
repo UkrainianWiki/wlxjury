@@ -13,12 +13,13 @@ class SpecMembersSpec extends Specification {
 
   /** Files whose spec keeps a member public because another spec reads it; one reason each. */
   private val Allowed: Map[String, String] = Map(
-    "test/security/RouteAuthSpec.scala"            ->"RouteAuthSpec.Public: SignedOutSpec skips the public routes by it",
+    "test/security/RouteAuthSpec.scala" -> "RouteAuthSpec.Public: SignedOutSpec skips the public routes by it",
     "test/db/migrations/MigrationNamingSpec.scala" -> "MigrationNamingSpec.version: MigrationSchemaSpec picks its migrations by it"
   )
 
   private val Template = """^(?:\w+\s+)*(?:class|object|trait)\s+(\w+)""".r
-  private val Modifier = """(?:implicit|lazy|final|sealed|case|abstract|override|(?:private|protected)\s*(?:\[\s*\w+\s*\])?)"""
+  private val Modifier =
+    """(?:implicit|lazy|final|sealed|case|abstract|override|(?:private|protected)\s*(?:\[\s*\w+\s*\])?)"""
   private val Member =
     ("""^(?: {2}|\t)(?:@\S+\s+)*((?:""" + Modifier + """\s+)*)(def|val|var|class|object|trait|type)\s+([^\s:(\[=]+)""").r
   private val Restricted = """\b(?:private|protected|override)\b""".r
@@ -47,7 +48,8 @@ class SpecMembersSpec extends Specification {
   "a spec's top-level members" should {
 
     "be private, protected or an override, unless the file is allowed" in {
-      val hits = specs.filterNot(s => Allowed.contains(s.path)).flatMap(s => publicMembers(s.text).map(h => s"${s.path}:$h"))
+      val hits =
+        specs.filterNot(s => Allowed.contains(s.path)).flatMap(s => publicMembers(s.text).map(h => s"${s.path}:$h"))
       hits must beEmpty
     }
 

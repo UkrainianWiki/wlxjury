@@ -14,10 +14,10 @@ import com.nimbusds.openid.connect.sdk.op.OIDCProviderMetadata
 import com.nimbusds.openid.connect.sdk.validators.IDTokenValidator
 
 import java.net.URI
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.{Inject, Singleton}
 import scala.annotation.tailrec
 import scala.collection.concurrent.TrieMap
-import java.util.concurrent.atomic.AtomicReference
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future, Promise, blocking}
 import scala.util.control.NonFatal
@@ -101,12 +101,12 @@ class GoogleProvider @Inject() (settings: OAuthSettings) extends OAuthProvider {
 
     val claims = validate(client, idToken, flow)
     ExternalProfile(
-      provider      = id,
-      subject       = claims.getSubject.getValue,
-      email         = Option(claims.getStringClaim("email")),
+      provider = id,
+      subject = claims.getSubject.getValue,
+      email = Option(claims.getStringClaim("email")),
       emailVerified = isTrue(claims.getClaim("email_verified")),
-      name          = Option(claims.getStringClaim("name")),
-      hostedDomain  = Option(claims.getStringClaim("hd")).map(_.trim).filter(_.nonEmpty)
+      name = Option(claims.getStringClaim("name")),
+      hostedDomain = Option(claims.getStringClaim("hd")).map(_.trim).filter(_.nonEmpty)
     )
   }
 
@@ -118,7 +118,7 @@ class GoogleProvider @Inject() (settings: OAuthSettings) extends OAuthProvider {
     // failure keeps the first error as its cause (logged by its class: users see a message key)
     @tailrec def firstValid(candidates: List[IDTokenValidator], error: Option[Throwable]): IDTokenClaimsSet =
       candidates match {
-        case Nil => throw new OAuthException("invalid ID token", error.orNull)
+        case Nil       => throw new OAuthException("invalid ID token", error.orNull)
         case v :: rest =>
           Try(v.validate(idToken, flow.nonce)) match {
             case Success(claims) => claims
@@ -130,11 +130,11 @@ class GoogleProvider @Inject() (settings: OAuthSettings) extends OAuthProvider {
 
   /** A validator per issuer, all sharing one cached copy of the provider's signing keys. */
   private def newValidators(client: OAuthClient): Seq[IDTokenValidator] = {
-    val m         = metadata
+    val m = metadata
     val retriever = new DefaultResourceRetriever(settings.connectTimeoutMillis, settings.readTimeoutMillis)
-    val keys      = JWKSourceBuilder.create[SecurityContext](m.getJWKSetURI.toURL, retriever).build()
-    val selector  = new JWSVerificationKeySelector[SecurityContext](JWSAlgorithm.RS256, keys)
-    val issuers   = Seq(m.getIssuer) ++ legacyIssuer(m.getIssuer)
+    val keys = JWKSourceBuilder.create[SecurityContext](m.getJWKSetURI.toURL, retriever).build()
+    val selector = new JWSVerificationKeySelector[SecurityContext](JWSAlgorithm.RS256, keys)
+    val issuers = Seq(m.getIssuer) ++ legacyIssuer(m.getIssuer)
     issuers.map(issuer => new IDTokenValidator(issuer, new ClientID(client.clientId), selector, null))
   }
 

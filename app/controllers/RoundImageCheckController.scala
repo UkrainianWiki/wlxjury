@@ -31,7 +31,8 @@ class RoundImageCheckController @Inject() (
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
       Round.findById(id) match {
         case None =>
-          NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
+          NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(
+            messagesApi.preferred(request), request))
         case Some(round) =>
           queue(RoundImageCheckHandler.roundJob(round.getId, round.contestId, user), all = false,
             RoundOrigin.landingOf(request, round, RoundOrigin.Review))
@@ -53,9 +54,11 @@ class RoundImageCheckController @Inject() (
     db.scalikejdbc.WriteTx.write(implicit session => jobs.enqueue(job)) match {
       case Right(queued) =>
         jobs.started(queued.id)
-        back.flashing("success" -> messages(views.ImageCheckSummary.key("round.images.check.queued", all), queued.id.toString))
+        back.flashing(
+          "success" -> messages(views.ImageCheckSummary.key("round.images.check.queued", all), queued.id.toString))
       case Left(active: Job) =>
-        back.flashing("error" -> messages(views.ImageCheckSummary.key("round.images.check.running", all), active.id.toString))
+        back.flashing(
+          "error" -> messages(views.ImageCheckSummary.key("round.images.check.running", all), active.id.toString))
     }
   }
 }

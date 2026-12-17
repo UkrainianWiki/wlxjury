@@ -27,15 +27,18 @@ class CriteriaSwitchSpec extends Specification {
         (CriteriaSwitch.read(Configuration(CriteriaSwitch.Key -> "yes please")) must throwA[RuntimeException]) and
         (CriteriaSwitch.read(Configuration("rounds.criteria" -> true)) must throwA[RuntimeException]) and
         // a key set to null, and an empty object, are keys too (subKeys, not keys)
-        (CriteriaSwitch.read(hocon("rounds.criteria { enabled = false, enable = null }")) must throwA[IllegalArgumentException]) and
-        (CriteriaSwitch.read(hocon("rounds.criteria { enabled = false, extra {} }")) must throwA[IllegalArgumentException]) and
+        (CriteriaSwitch.read(hocon("rounds.criteria { enabled = false, enable = null }")) must throwA[
+          IllegalArgumentException]) and
+        (CriteriaSwitch.read(hocon("rounds.criteria { enabled = false, extra {} }")) must throwA[
+          IllegalArgumentException]) and
         (CriteriaSwitch.read(Configuration(CriteriaSwitch.Key -> "yes")) must beTrue) and
         (CriteriaSwitch.read(Configuration(CriteriaSwitch.Key -> "off")) must beFalse)
     }
 
     "be off in the application's own configuration" in {
-      CriteriaSwitch.read(Configuration(com.typesafe.config.ConfigFactory.parseFile(new java.io.File("conf/application.conf"))
-        .withOnlyPath("rounds").resolve())) must beFalse
+      CriteriaSwitch.read(
+        Configuration(com.typesafe.config.ConfigFactory.parseFile(new java.io.File("conf/application.conf"))
+          .withOnlyPath("rounds").resolve())) must beFalse
     }
   }
 }

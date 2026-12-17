@@ -27,7 +27,8 @@ class ExcludeRoundsSpec extends DbSpec {
   private val allRegions: Seq[String] = {
     val p = new Properties
     val reader = new FileReader("conf/KOATUU.properties")
-    try p.load(reader) finally reader.close()
+    try p.load(reader)
+    finally reader.close()
     p.stringPropertyNames.asScala.toSeq.sorted
   }
 
@@ -89,11 +90,13 @@ class ExcludeRoundsSpec extends DbSpec {
     val jurors = createUsers("jury", 1, 2, 3, 4)
     addImages(contest, 1 to 10)
     val service = TestRoundServices.roundService(handler)
-    val q00 = service.createNewRound(Round(None, 0, Some("Q-00"), contest.getId, active = true), jurors.take(2).map(_.getId))
+    val q00 =
+      service.createNewRound(Round(None, 0, Some("Q-00"), contest.getId, active = true), jurors.take(2).map(_.getId))
     vote(q00)
     val q01 = service.createNewRound(
       Round(None, 0, Some("Q-01"), contest.getId, distribution = 1, active = true, previous = Some(q00.getId.toString),
-        prevSelectedBy = Some(1)), jurors.take(2).map(_.getId))
+        prevSelectedBy = Some(1)),
+      jurors.take(2).map(_.getId))
     Setup(contest, jurors, service, q00, q01)
   }
 
@@ -219,10 +222,13 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "refuse a previous round of the round, which would leave it empty" in {
       val s = setUp()
-      (s.service.submit(s.q001Settings.copy(excludeRounds = Seq(s.q00.getId)), s.jurors.map(_.getId), review = false) must
+      (s.service.submit(s.q001Settings.copy(excludeRounds = Seq(s.q00.getId)), s.jurors.map(_.getId),
+        review = false) must
         throwA[H.ExcludeRoundsRefused].like { case e: H.ExcludeRoundsRefused =>
-          e.refusal.key === H.ExcludeRoundsPrevious }) and
-        (refusalKey(s.q001Settings.copy(excludeRounds = Seq(s.q01.getId, s.q00.getId))) must beSome(H.ExcludeRoundsPrevious))
+          e.refusal.key === H.ExcludeRoundsPrevious
+        }) and
+        (refusalKey(s.q001Settings.copy(excludeRounds = Seq(s.q01.getId, s.q00.getId))) must beSome(
+          H.ExcludeRoundsPrevious))
     }
 
     "refuse a round being distributed (being created, or with a queued or running job), its files still coming" in {
@@ -230,13 +236,15 @@ class ExcludeRoundsSpec extends DbSpec {
       Round.updateById(s.q01.getId).withAttributes("distributing" -> true)
       val creating = s.service.submit(s.q001Settings, s.jurors.map(_.getId), review = false) must
         throwA[H.ExcludeRoundsRefused].like { case e: H.ExcludeRoundsRefused =>
-          (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq(s.q01.number.toString)) }
+          (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq(s.q01.number.toString))
+        }
       // "Count new files" only reads: it counts by Q-01's files as they are, busy or not
       val counted = roundDao.create(s.q001Settings.copy(number = 9))
       counted.addUsers(s.jurors.map(u => RoundUser(counted.getId, u.getId, "jury", active = true)))
       val count = s.service.newFilesCount(counted.getId)
       Round.updateById(s.q01.getId).withAttributes("distributing" -> false)
-      creating and (count === 3L) and (refusalKey(s.q001Settings, busy = _.id.contains(s.q01.getId)) must beSome(H.ExcludeRoundsBusy)) and
+      creating and (count === 3L) and (refusalKey(s.q001Settings, busy = _.id.contains(s.q01.getId)) must beSome(
+        H.ExcludeRoundsBusy)) and
         (H.distributingNow(roundDao.findById(s.q01.getId).get) must beFalse)
     }
 
@@ -247,7 +255,8 @@ class ExcludeRoundsSpec extends DbSpec {
       val q01Job = DB.localTx(implicit session => JobJdbc.insert(distributionJob(h, s.q01), owner = None))
       val atService = s.service.submit(s.q001Settings, s.jurors.map(_.getId), review = false) must
         throwA[H.ExcludeRoundsRefused].like { case e: H.ExcludeRoundsRefused =>
-          (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq(s.q01.number.toString)) }
+          (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq(s.q01.number.toString))
+        }
       // Q-00-1 stored (as by a run that passed the service's check before Q-01's job was queued),
       // its job run now: the job's check refuses it, the job page says why
       val q001 = roundDao.create(s.q001Settings.copy(number = 9))
@@ -255,7 +264,8 @@ class ExcludeRoundsSpec extends DbSpec {
       val job = runJob(h, q001)
       (roundDao.findById(s.q01.getId).get.distributing must beFalse) and
         (H.distributingNow(roundDao.findById(s.q01.getId).get) must beTrue) and atService and
-        (job.status === JobStatus.Failed) and (job.failure must beSome(JobError(H.ExcludeRoundsBusy, Seq(s.q01.number.toString)))) and
+        (job.status === JobStatus.Failed) and (job.failure must beSome(
+          JobError(H.ExcludeRoundsBusy, Seq(s.q01.number.toString)))) and
         (roundFiles(q001.getId) must beEmpty) and
         (JobJdbc.findById(q01Job).map(_.status) must beSome(JobStatus.Queued))
     }
@@ -266,7 +276,8 @@ class ExcludeRoundsSpec extends DbSpec {
       // Q-01's distribution failed (its job page offers a Retry)
       val q01Failed = DB.localTx { implicit session =>
         val id = JobJdbc.insert(distributionJob(h, s.q01), owner = None)
-        JobJdbc.update(id, JobStatus.Failed, JobJdbc.findById(id).get.state, Progress(), Some(JobError.crashed("ab12cd34").encode))
+        JobJdbc.update(id, JobStatus.Failed, JobJdbc.findById(id).get.state, Progress(),
+          Some(JobError.crashed("ab12cd34").encode))
         id
       }
       val q01Files = roundFiles(s.q01.getId)
@@ -274,7 +285,8 @@ class ExcludeRoundsSpec extends DbSpec {
       val parked = new RoundService(Round, new JobScheduler(Seq(h), JobScheduler.Settings()), h)
       val q001 = parked.submit(s.q001Settings, s.jurors.map(_.getId), review = false)
       def excluderBusy(call: => Any) = call must throwA[H.ExcludeRoundsRefused].like { case e: H.ExcludeRoundsRefused =>
-        (e.refusal.key === H.ExcludeRoundsExcluderBusy) and (e.refusal.args === Seq(q001.round.number.toString)) }
+        (e.refusal.key === H.ExcludeRoundsExcluderBusy) and (e.refusal.args === Seq(q001.round.number.toString))
+      }
       // "Distribute new files" on Q-01 resumes its failed job: refused, the job left failed
       val resumed = excluderBusy(s.service.distributeNewFiles(s.q01.getId))
       val stillFailed = JobJdbc.findById(q01Failed).map(_.status)
@@ -284,9 +296,11 @@ class ExcludeRoundsSpec extends DbSpec {
       // and a new distribution of Q-01 (its latest job not failed): refused before anything is queued
       DB.localTx(implicit session => JobJdbc.update(q01Failed, JobStatus.Done, after.state, Progress(), None))
       val fresh = excluderBusy(s.service.distributeNewFiles(s.q01.getId))
-      (q001.job.map(_.status) must beSome(JobStatus.Queued)) and resumed and (stillFailed must beSome(JobStatus.Failed)) and
+      (q001.job.map(_.status) must beSome(JobStatus.Queued)) and resumed and (stillFailed must beSome(
+        JobStatus.Failed)) and
         (retried must beRight) and (after.status === JobStatus.Failed) and
-        (after.failure must beSome(JobError(H.ExcludeRoundsExcluderBusy, Seq(q001.round.number.toString)))) and fresh and
+        (after.failure must beSome(
+          JobError(H.ExcludeRoundsExcluderBusy, Seq(q001.round.number.toString)))) and fresh and
         (JobJdbc.activeByDedupeKey(H.dedupeKey(s.q01.getId)) must beNone) and
         (roundFiles(s.q01.getId) === q01Files) and
         (H.excluderBusy(roundDao.findById(s.q01.getId).get).flatMap(_.id) === q001.round.id)
@@ -311,7 +325,8 @@ class ExcludeRoundsSpec extends DbSpec {
           case e: H.ExcludeRoundsRefused => e.refusal.key === H.ExcludeRoundsOther
         }) and
         // a new round's posted ids say nothing of other contests
-        (refusalKey(s.q001Settings.copy(excludeRounds = Seq(gone)), tellMissing = false) must beSome(H.ExcludeRoundsOther))
+        (refusalKey(s.q001Settings.copy(excludeRounds = Seq(gone)), tellMissing = false) must beSome(
+          H.ExcludeRoundsOther))
     }
 
     "read the votes of the previous round with an exclusion: rejected by at least 1, only those" in {
@@ -323,7 +338,8 @@ class ExcludeRoundsSpec extends DbSpec {
         previous = Some(s.q00.getId.toString), prevRejectedBy = Some(1), prevRejectedMode = RejectedMode.Only,
         excludeRounds = Seq(held.getId))
       val round = s.service.createNewRound(only, s.jurors.map(_.getId))
-      val control = s.service.createNewRound(only.copy(name = Some("control"), excludeRounds = Nil), s.jurors.map(_.getId))
+      val control =
+        s.service.createNewRound(only.copy(name = Some("control"), excludeRounds = Nil), s.jurors.map(_.getId))
       val job = s.service.distributionJob(round.getId).get
       (pageIds(round.getId) === Set[Long](7, 10)) and (pageIds(control.getId) === Set[Long](1, 4, 7, 10)) and
         // the vote-based count (previousCount) leaves them out too: the job's total
@@ -332,8 +348,10 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "rank a rated top-N among the files left after them" in {
       val s = setUp()
-      val rated = s.service.createNewRound(Round(None, 0, Some("Rated"), s.contest.getId, active = true,
-        rates = Round.ratesById(5)), s.jurors.take(2).map(_.getId))
+      val rated = s.service.createNewRound(
+        Round(None, 0, Some("Rated"), s.contest.getId, active = true,
+          rates = Round.ratesById(5)),
+        s.jurors.take(2).map(_.getId))
       VoteJdbc.byRound(rated.getId).foreach(v => VoteJdbc.rate(v.pageId, v.juryId, rated.getId, (v.pageId % 5 + 1).toInt))
       // 4 and 9 score 5, 3 and 8 score 4
       val held = roundDao.create(Round(None, 9, Some("Held"), s.contest.getId))
@@ -373,7 +391,8 @@ class ExcludeRoundsSpec extends DbSpec {
 
   /** Fails the first `failures` chunks it inserts once armed (after the setup's rounds). */
   private class FailingHandler(failures: Int)
-      extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(3), TestRoundServices.emptyCommons) {
+      extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(3),
+        TestRoundServices.emptyCommons) {
     @volatile private var remaining = 0
     def arm(): Unit = remaining = failures
 

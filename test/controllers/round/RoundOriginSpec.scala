@@ -42,8 +42,9 @@ class RoundOriginUnitSpec extends Specification {
         (to(RoundOrigin.Rules) === "/admin/rounds/7/rules?status=active") and
         (to(RoundOrigin.Review) === "/admin/rounds/7/files?status=active") and
         // the whole filter, as the header's Matching files tab carries it (design D, step 4)
-        (RoundOrigin.url(RoundOrigin.Review, round, filter.withKind(RoundsFilter.Kind.Rated).withOrder(RoundsFilter.Order.Newest)
-          .withTrack(Some("main"))) === "/admin/rounds/7/files?status=active&type=rated&track=main&order=newest") and
+        (RoundOrigin.url(RoundOrigin.Review, round,
+          filter.withKind(RoundsFilter.Kind.Rated).withOrder(RoundsFilter.Order.Newest)
+            .withTrack(Some("main"))) === "/admin/rounds/7/files?status=active&type=rated&track=main&order=newest") and
         (to(RoundOrigin.Jurors) === "/admin/rounds/7/jurors?status=active") and
         (RoundOrigin.Back(Some(RoundOrigin.Jurors), filter).key(RoundOrigin.Stat) === "round.back.jurors") and
         // a new round (no id): the Rounds page
@@ -52,7 +53,8 @@ class RoundOriginUnitSpec extends Specification {
 
     "carry the page and the filter on a link, before its fragment; keep them as hidden fields" in {
       val back = RoundOrigin.Back(Some(RoundOrigin.Rules), filter)
-      (RoundOrigin.link("/admin/rounds/7/source/edit", RoundOrigin.Rules, filter) === "/admin/rounds/7/source/edit?from=rules&status=active") and
+      (RoundOrigin.link("/admin/rounds/7/source/edit", RoundOrigin.Rules,
+        filter) === "/admin/rounds/7/source/edit?from=rules&status=active") and
         (RoundOrigin.link("/admin/rounds/7/source/edit?x=1#name_field", RoundOrigin.Review, RoundsFilter.Default) ===
           "/admin/rounds/7/source/edit?x=1&from=review#name_field") and
         (back.addTo("/x?a=1#f") === "/x?a=1&from=rules&status=active#f") and
@@ -65,7 +67,8 @@ class RoundOriginUnitSpec extends Specification {
     }
 
     "land a POST on the page its request names, else on the default, with the filter; a bookmark's from=info or from=form as none [question C4]" in {
-      def landed(query: String) = RoundOrigin.landingOf(FakeRequest("POST", s"/round/setrounduser?$query"), round, RoundOrigin.Stat)
+      def landed(query: String) =
+        RoundOrigin.landingOf(FakeRequest("POST", s"/round/setrounduser?$query"), round, RoundOrigin.Stat)
       (landed("from=jurors&status=active") === "/admin/rounds/7/jurors?status=active") and
         (landed("from=rules") === "/admin/rounds/7/rules") and
         (landed("from=info&status=active") === "/roundstat/7?status=active") and
@@ -85,8 +88,9 @@ class RoundOriginSpec extends AppDbSpec {
 
   private def fixture(): Fixture = {
     val a = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val stars = roundDao.create(Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.rateRounds.find(_.id == 5).get,
-      active = true))
+    val stars =
+      roundDao.create(Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.rateRounds.find(_.id == 5).get,
+        active = true))
     def user(name: String, role: String) =
       userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = a.id))
     val admin = user("Admin", "admin")
@@ -111,22 +115,27 @@ class RoundOriginSpec extends AppDbSpec {
   private def addRound(f: Fixture, query: String = "") = s"/admin/rounds/new?contestId=${f.a.getId}$query"
 
   private def save(app: Application, f: Fixture, query: String) =
-    route(app, FakeRequest(POST, s"/admin/rounds/save$query")
-      .withSession(Secured.UserName -> f.admin.email)
-      // Name and track's own form of the round given out (task B5 of the frame-and-file-rules plan)
-      .withFormUrlEncodedBody("section" -> "name", "id" -> f.stars.getId.toString, "number" -> "2", "name" -> "Stars renamed",
-        "contest" -> f.a.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "5",
-        "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "jurors[0]" -> f.juror.getId.toString)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, s"/admin/rounds/save$query")
+        .withSession(Secured.UserName -> f.admin.email)
+        // Name and track's own form of the round given out (task B5 of the frame-and-file-rules plan)
+        .withFormUrlEncodedBody("section" -> "name", "id" -> f.stars.getId.toString, "number" -> "2",
+          "name" -> "Stars renamed",
+          "contest" -> f.a.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "5",
+          "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "jurors[0]" -> f.juror.getId.toString)
+        .withCSRFToken)
+      .get
 
   "the round form [D1, 2026-12-02]" should {
 
     "have no Cancel on an existing round's File rules, a tab; Add round's Cancel to the Rounds page with the filter, whatever `from` it is given [design D, step 5, question B7]" in {
       testDbApp { app =>
         val f = fixture()
-        def cancel(query: String) = page(app, f.admin, addRound(f, query)).getElementById("round-form-cancel").attr("href")
+        def cancel(
+            query: String) = page(app, f.admin, addRound(f, query)).getElementById("round-form-cancel").attr("href")
         // given out: Name and track's own form (task B5)
-        def action(query: String) = page(app, f.admin, form(f, query)).selectFirst("#round-rules-name form").attr("action")
+        def action(
+            query: String) = page(app, f.admin, form(f, query)).selectFirst("#round-rules-name form").attr("action")
         (page(app, f.admin, form(f, "?from=stat&status=active")).select("#round-form-cancel").size === 0) and
           (cancel("&from=stat&status=active") === s"/admin/rounds?contestId=${f.a.getId}&status=active") and
           (cancel("&order=newest") === s"/admin/rounds?contestId=${f.a.getId}&order=newest") and
@@ -146,8 +155,10 @@ class RoundOriginSpec extends AppDbSpec {
         val fromInfo = save(app, f, "?from=info")
         val fromReview = save(app, f, "?from=review")
         val bogus = save(app, f, "?from=%2F%2Fevil.example&status=active")
-        val shown = route(app, FakeRequest(GET, form(f)).withSession(Secured.UserName -> f.admin.email)
-          .withFlash("success" -> flash(fromStat).get("success").getOrElse("")).withCSRFToken).get
+        val shown = route(app,
+          FakeRequest(GET, form(f)).withSession(Secured.UserName -> f.admin.email)
+            .withFlash("success" -> flash(fromStat).get("success").getOrElse("")).withCSRFToken)
+          .get
         (redirectLocation(fromStat) must beSome(s"/admin/rounds/$r/rules?status=active")) and
           (flash(fromStat).get("success") must beSome(contain("is saved"))) and
           (redirectLocation(fromInfo) must beSome(s"/admin/rounds/$r/rules")) and
@@ -163,10 +174,13 @@ class RoundOriginSpec extends AppDbSpec {
         val f = fixture()
         val r = f.stars.getId
         val doc = page(app, f.admin, form(f, "?status=active"))
-        def pause(more: (String, String)*) = route(app, FakeRequest(POST, "/round/setrounduser")
-          .withFormUrlEncodedBody(Seq("parentId" -> r.toString, "currentId" -> f.juror.getId.toString, "setActive" -> "false") ++
-            more: _*)
-          .withSession(Secured.UserName -> f.admin.email).withCSRFToken).get
+        def pause(more: (String, String)*) = route(app,
+          FakeRequest(POST, "/round/setrounduser")
+            .withFormUrlEncodedBody(
+              Seq("parentId" -> r.toString, "currentId" -> f.juror.getId.toString, "setActive" -> "false") ++
+                more: _*)
+            .withSession(Secured.UserName -> f.admin.email).withCSRFToken)
+          .get
         // an older page's pause (the round form's panel, from=form): a word no page names now, the statistics as for none
         // (question C4); File rules' own name, from=rules, back to it
         val fromForm = pause("from" -> "form", "status" -> "active")
@@ -175,7 +189,8 @@ class RoundOriginSpec extends AppDbSpec {
         val fromRules = pause("from" -> "rules", "status" -> "active")
         val plain = pause()
         val bogus = pause("from" -> "https://example.org/")
-        val statTable = page(app, f.admin, s"/roundstat/$r").select(s"form#set-active-form-${f.juror.getId} input[name=from]")
+        val statTable =
+          page(app, f.admin, s"/roundstat/$r").select(s"form#set-active-form-${f.juror.getId} input[name=from]")
         (doc.select("#round-stat-table, #headingJurors, form[id^=set-active-form-]").size === 0) and
           (doc.select("#round-form-texts-link").size === 0) and
           (redirectLocation(fromForm) must beSome(s"/roundstat/$r?status=active")) and
@@ -194,7 +209,8 @@ class RoundOriginSpec extends AppDbSpec {
         val doc = page(app, f.admin, form(f, "?type=rated"))
         val quorum = Option(doc.getElementById("round-quorum-form-link"))
         // (its source line apart: a link to Matching files, the lines tab where the source has lines, design D step 4, task 7)
-        (doc.select(s"a[href^='/admin/rounds/$r/files']:not([href*='tab=dq']):not(.round-source-link)").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+        (doc.select(s"a[href^='/admin/rounds/$r/files']:not([href*='tab=dq']):not(.round-source-link)").asScala.map(
+          _.id).toSeq === Seq("round-header-tab-files")) and
           // given out: Which files its own form, no source line on an admin's File rules (task B5)
           (doc.select(s"#round-rules-row-source a.round-source-link[href^='/admin/rounds/$r/files']").size === 0) and
           (doc.select("#round-header-tab-files[target]").size === 0) and
@@ -211,7 +227,9 @@ class RoundOriginSpec extends AppDbSpec {
         val f = fixture()
         val doc = page(app, f.admin, form(f))
         val added = page(app, f.admin, addRound(f))
-        val label = views.RoundLabel.of(f.stars)(app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en"))))
+        val label = views.RoundLabel.of(f.stars)(
+          app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        )
         (doc.select("h1").asScala.map(_.text).toSeq === Seq(s"Round $label")) and
           (doc.title === s"File rules: round $label") and
           (doc.select("#round-header-menu [aria-current]").text === "File rules") and
@@ -234,12 +252,15 @@ class RoundOriginSpec extends AppDbSpec {
         val fields = doc.select(s"form#set-active-form-${f.juror.getId} input[type=hidden]").asScala
           .map(i => i.attr("name") -> i.attr("value")).toSet
         val changes = doc.select("a.round-juror-share, a.round-juror-reassign").asScala.map(_.attr("href"))
-        val paused = route(app, FakeRequest(POST, "/round/setrounduser")
-          .withFormUrlEncodedBody(fields.toSeq.filterNot(_._1 == "csrfToken"): _*)
-          .withSession(Secured.UserName -> f.admin.email).withCSRFToken).get
+        val paused = route(app,
+          FakeRequest(POST, "/round/setrounduser")
+            .withFormUrlEncodedBody(fields.toSeq.filterNot(_._1 == "csrfToken"): _*)
+            .withSession(Secured.UserName -> f.admin.email).withCSRFToken)
+          .get
         val jurorsPage = s"/admin/rounds/$r/jurors?status=active"
         (fields must contain(allOf("from" -> "jurors", "status" -> "active"))) and
-          (doc.getElementById("round-rating-save").attr("action") === s"/admin/rounds/$r/jurors/rating?status=active") and
+          (doc.getElementById("round-rating-save").attr(
+            "action") === s"/admin/rounds/$r/jurors/rating?status=active") and
           (changes must contain(s"/admin/rounds/$r/jurors?add=${f.juror.getId}&status=active#round-jurors-add")) and
           (changes.filter(_.contains("from=")) must beEmpty) and
           (doc.select("a[href*=/add-juror], a[href*=/reassign-juror], a[href*=/quorum]").size === 0) and
@@ -264,7 +285,8 @@ class RoundOriginSpec extends AppDbSpec {
           (doc.getElementById("round-header-tab-stat").attr("href") === s"/roundstat/$r?type=rated&order=newest") and
           (doc.select("#round-header-menu [aria-current=page]").asScala.map(e => e.id -> e.tagName).toSeq ===
             Seq("round-header-tab-files" -> "span")) and
-          (deleted.getElementById("round-header-tab-stat").attr("href") === s"/roundstat/$r?status=active&type=rated") and
+          (deleted.getElementById("round-header-tab-stat").attr(
+            "href") === s"/roundstat/$r?status=active&type=rated") and
           (deleted.getElementById("round-header-tab-rules").attr("href") === form(f, "?status=active&type=rated"))
       }
     }
@@ -279,7 +301,8 @@ class RoundOriginSpec extends AppDbSpec {
         val doc = page(app, f.admin, s"/roundstat/$r?order=newest")
         val tab = doc.getElementById("round-header-tab-rules").attr("href")
         val opened = page(app, f.admin, tab)
-        val saved = save(app, f, opened.selectFirst("#round-rules-name form").attr("action").stripPrefix("/admin/rounds/save"))
+        val saved =
+          save(app, f, opened.selectFirst("#round-rules-name form").attr("action").stripPrefix("/admin/rounds/save"))
         (doc.getElementById("round-stat-edit") must beNull) and
           (tab === form(f, "?order=newest")) and
           (opened.select("#round-form-cancel").size === 0) and

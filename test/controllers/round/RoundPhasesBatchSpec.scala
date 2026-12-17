@@ -21,7 +21,7 @@ class RoundPhasesBatchSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** The statements `run` sends, each with its parameters. */
   private def statements(run: => Any): Seq[(String, Seq[Any])] = {
-    val seen     = scala.collection.mutable.ListBuffer.empty[(String, Seq[Any])]
+    val seen = scala.collection.mutable.ListBuffer.empty[(String, Seq[Any])]
     val previous = GlobalSettings.queryCompletionListener
     GlobalSettings.queryCompletionListener = (sql, params, ms) => {
       seen.synchronized(seen += (sql -> params.toSeq)); previous(sql, params, ms)
@@ -33,8 +33,10 @@ class RoundPhasesBatchSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** The statements of one GET of `path` for `who`, after a first GET that fills the caches. */
   private def pageStatements(app: Application, who: User, path: String): Seq[(String, Seq[Any])] = {
-    def get() = status(route(app, FakeRequest(GET, path)
-      .withSession(Secured.signedInSession(who, who.email, keep = false): _*).withCSRFToken).get) === OK
+    def get() = status(route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.signedInSession(who, who.email, keep = false): _*).withCSRFToken)
+      .get) === OK
     get()
     statements(get())
   }
@@ -44,13 +46,13 @@ class RoundPhasesBatchSpec extends AppDbSpec with RoundPhaseFixtures {
     "be read in a fixed number of statements, the Rounds page of 20 rounds as of 15 in the same phases, none per round" in {
       testDbApp { app =>
         val (c, rounds, _) = twentyRounds()
-        val few         = phaseContest("WLE", "Nepal")
+        val few = phaseContest("WLE", "Nepal")
         // a round of each phase: the page's reads that only some phases ask for (a held round's stop saved during its
         // job, the jobs holding freezes, the jurors of a creation that may find its files again) made for both
         Phase.all.foreach(roundIn(few, _))
-        val page    = pageStatements(app, c.admin, s"/admin/rounds?contestId=${c.id}")
+        val page = pageStatements(app, c.admin, s"/admin/rounds?contestId=${c.id}")
         val pageFew = pageStatements(app, few.admin, s"/admin/rounds?contestId=${few.id}")
-        val batch   = statements(RoundPhases.readings(rounds))
+        val batch = statements(RoundPhases.readings(rounds))
         val batchFew = statements(RoundPhases.readings(Round.findByContest(few.id)))
         // the Rounds page: as many statements for 20 rounds as for 15 (its count is RoundsRowSpec's)
         (rounds.size === 20) and (page.size === pageFew.size) and
@@ -63,11 +65,12 @@ class RoundPhasesBatchSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "read the round's latest distribution job once on File rules, for the form and the header [review note]" in {
       testDbApp { app =>
-        val c    = phaseContest()
-        val r    = roundIn(c, Phase.Ready)
+        val c = phaseContest()
+        val r = roundIn(c, Phase.Ready)
         val jobs = pageStatements(app, c.admin, s"/admin/rounds/${r.getId}/rules").filter { case (sql, params) =>
           sql.contains("FROM job") &&
-          params.flatMap { case xs: Iterable[_] => xs; case x => Seq(x) }.contains(RoundDistributionHandler.Kind) }
+            params.flatMap { case xs: Iterable[_] => xs; case x => Seq(x) }.contains(RoundDistributionHandler.Kind)
+        }
         jobs.size === 1
       }
     }

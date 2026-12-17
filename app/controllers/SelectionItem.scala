@@ -1,7 +1,7 @@
 package controllers
 
-import play.api.i18n.Messages
 import play.api.i18n.Lang
+import play.api.i18n.Messages
 import play.twirl.api.{Html, HtmlFormat}
 
 /** A navbar menu's item (dropDownSelection.scala.html). `count`: its count, muted at its right edge
@@ -10,12 +10,12 @@ import play.twirl.api.{Html, HtmlFormat}
   * type icons, snippets/roundIcon, and what they say for screen readers, snippets/roundSpoken).
   */
 case class SelectionItem(text: String,
-                         icon: Option[String] = None,
-                         localized: Boolean = true,
-                         count: Option[Int] = None,
-                         itemClass: String = "",
-                         before: Html = HtmlFormat.empty,
-                         after: Html = HtmlFormat.empty) {
+    icon: Option[String] = None,
+    localized: Boolean = true,
+    count: Option[Int] = None,
+    itemClass: String = "",
+    before: Html = HtmlFormat.empty,
+    after: Html = HtmlFormat.empty) {
 
   def localizedText(implicit messages: Messages): String = {
     if (localized) {

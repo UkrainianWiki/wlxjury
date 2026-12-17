@@ -125,9 +125,11 @@ class GraphQLSchemaSpec extends Specification {
     "stop a resolver once the answer has timed out" in {
       val caller = api.ApiAuth.Caller(User("u", "u@example.com", Some(1L)), api.ApiAuth.BySession)
       val request = play.api.test.FakeRequest()
-      GraphQLContext(caller, request, scala.concurrent.duration.Deadline.now + scala.concurrent.duration.Duration(1, "minute"))
+      GraphQLContext(caller, request,
+        scala.concurrent.duration.Deadline.now + scala.concurrent.duration.Duration(1, "minute"))
         .checkDeadline() must not(throwA[Throwable])
-      GraphQLContext(caller, request, scala.concurrent.duration.Deadline.now - scala.concurrent.duration.Duration(1, "second"))
+      GraphQLContext(caller, request,
+        scala.concurrent.duration.Deadline.now - scala.concurrent.duration.Duration(1, "second"))
         .checkDeadline() must throwA[GraphQLError]
     }
   }
@@ -149,7 +151,8 @@ class GraphQLSchemaSpec extends Specification {
     "show it to root and to an Admin of a contest the account is a member of" in {
       GraphQLSchema.emailVisible(User("r", "r@example.com", Some(1L), roles = Set(User.ROOT_ROLE)), Nil) must beTrue
       GraphQLSchema.emailVisible(viewer(member(10, User.ADMIN_ROLE)), Seq(10L)) must beTrue
-      GraphQLSchema.emailVisible(viewer(member(10, User.ADMIN_ROLE), member(20, User.JURY_ROLE)), Seq(20L, 10L)) must beTrue
+      GraphQLSchema.emailVisible(viewer(member(10, User.ADMIN_ROLE), member(20, User.JURY_ROLE)),
+        Seq(20L, 10L)) must beTrue
     }
 
     "hide it from an Admin of another contest, an organizer, a juror, and an Admin of a retired contest" in {
@@ -167,7 +170,8 @@ class GraphQLSchemaSpec extends Specification {
     "be one object with a string query, an optional operationName and variables" in {
       parse("""{"query": "{ me { id } }"}""") must beRight
       parse("""{"query": "{ me { id } }", "operationName": null, "variables": null, "extensions": {}}""") must beRight
-      parse("""{"query": "query Q($id: ID!) { contest(id: $id) { id } }", "operationName": "Q", "variables": {"id": "1"}}""")
+      parse(
+        """{"query": "query Q($id: ID!) { contest(id: $id) { id } }", "operationName": "Q", "variables": {"id": "1"}}""")
         .map(_.variables) === Right(Json.obj("id" -> "1"))
     }
 

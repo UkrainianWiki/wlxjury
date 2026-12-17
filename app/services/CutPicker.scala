@@ -60,7 +60,8 @@ final case class CutPicker(
     */
   def threshold(n: Int): Option[BigDecimal] =
     Option.when(!levels && result.isValid(n))(CutPicker.threshold(result.scores(n - 1),
-      Option.when(n < m)(result.scores(n)))).flatten
+      Option.when(n < m)(result.scores(n))))
+      .flatten
 
   /** The files a threshold keeps now: those scoring at least `x`, as the fill compares them
     * (`SelectMinAvgRating`: the score as a decimal, at least `x`). 0 for a yes/no source.
@@ -123,15 +124,20 @@ final case class CutPicker(
     * ignored, as its fill ignores it.
     */
   def holding(held: Option[Int], heldRate: Option[BigDecimal], keepPosted: Option[CutPicker.Keep]): CutPicker =
-    copy(heldThreshold = heldRate.orElse(heldThreshold).filter(_ => !levels)).holdingCut(held, heldRate.filter(_ => !levels),
+    copy(heldThreshold = heldRate.orElse(heldThreshold).filter(_ => !levels)).holdingCut(held,
+      heldRate.filter(_ => !levels),
       keepPosted)
 
-  private def holdingCut(held: Option[Int], heldRate: Option[BigDecimal], keepPosted: Option[CutPicker.Keep]): CutPicker =
+  private def holdingCut(held: Option[Int], heldRate: Option[BigDecimal], keepPosted: Option[CutPicker.Keep])
+      : CutPicker =
     (held, heldRate) match {
       case (Some(n), Some(x)) =>
         copy(chosen = None, keep = keepPosted.getOrElse(CutPicker.Keep.Default),
-          pick = Some(CutPicker.Pick(Msg(CutPicker.HeldBothKey, Seq(n, CutPicker.fmtThreshold(x),
-            math.min(n, countAtLeast(x)))), "")))
+          pick = Some(CutPicker.Pick(
+            Msg(CutPicker.HeldBothKey,
+              Seq(n, CutPicker.fmtThreshold(x),
+                math.min(n, countAtLeast(x)))),
+            "")))
       case (Some(n), None) =>
         val kept = copy(chosen = Some(n), keep = keepPosted.getOrElse(CutPicker.Keep.Top))
         result.refusal(n).fold(kept)(msg => kept.copy(pick = Some(CutPicker.Pick(msg, n.toString))))
@@ -220,9 +226,10 @@ object CutPicker {
   def describe(order: BinaryOrder)(key: Seq[Double]): Msg = {
     val v = key.map(_.toInt)
     order match {
-      case BinaryOrder.ApprovalsThenRejections => Msg("top.n.level.approvals", Seq(v.headOption.getOrElse(0), v.lift(1).getOrElse(0)))
-      case BinaryOrder.Difference              => Msg("top.n.level.difference", Seq(v.headOption.getOrElse(0)))
-      case BinaryOrder.ApprovalsOnly           => Msg("top.n.level.yes", Seq(v.headOption.getOrElse(0)))
+      case BinaryOrder.ApprovalsThenRejections =>
+        Msg("top.n.level.approvals", Seq(v.headOption.getOrElse(0), v.lift(1).getOrElse(0)))
+      case BinaryOrder.Difference    => Msg("top.n.level.difference", Seq(v.headOption.getOrElse(0)))
+      case BinaryOrder.ApprovalsOnly => Msg("top.n.level.yes", Seq(v.headOption.getOrElse(0)))
     }
   }
 
@@ -283,24 +290,27 @@ object CutPicker {
     */
   def viewUrl(prevId: Long, order: Option[BinaryOrder], n: Int): String =
     controllers.routes.GalleryController.byRate(0,
-      controllers.Pager.pageOf(n - 1, controllers.RoundList.pageSizeOf(controllers.GalleryView.ByRate)), "all", prevId).url +
+      controllers.Pager.pageOf(n - 1, controllers.RoundList.pageSizeOf(controllers.GalleryView.ByRate)), "all",
+      prevId).url +
       s"?sort=${order.fold(controllers.ListOrder.ByRate.param)(_.param)}&$CutParam=$n$CutFragment"
 
   /** A message's text, its message arguments first. */
   def text(msg: Msg)(implicit messages: Messages): String =
-    messages(msg.key, msg.args.map {
-      case m: Msg => text(m)
-      case other  => other
-    }: _*)
+    messages(msg.key,
+      msg.args.map {
+        case m: Msg => text(m)
+        case other  => other
+      }: _*)
 
   /** A message as the settings log keeps it. */
-  def toJson(msg: Msg): JsValue = Json.obj("key" -> msg.key, "args" -> msg.args.map {
-    case m: Msg    => toJson(m)
-    case i: Int    => JsNumber(i)
-    case l: Long   => JsNumber(l)
-    case d: Double => JsNumber(d)
-    case other     => JsString(other.toString)
-  })
+  def toJson(msg: Msg): JsValue = Json.obj("key" -> msg.key,
+    "args" -> msg.args.map {
+      case m: Msg    => toJson(m)
+      case i: Int    => JsNumber(i)
+      case l: Long   => JsNumber(l)
+      case d: Double => JsNumber(d)
+      case other     => JsString(other.toString)
+    })
 
   /** A message from the settings log, if it reads as one. */
   def fromJson(v: JsValue): Option[Msg] = for {

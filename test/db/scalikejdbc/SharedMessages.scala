@@ -1,7 +1,7 @@
 package db.scalikejdbc
 
-import com.google.inject.util.{Modules => GuiceModules}
 import com.google.inject.spi.Elements
+import com.google.inject.util.{Modules => GuiceModules}
 import com.google.inject.{Binding, Key, Module => GuiceModule}
 import play.api.i18n.{Langs, MessagesApi}
 import play.api.inject.bind
@@ -84,6 +84,6 @@ object SharedMessages {
   private def binds(modules: Seq[GuiceModule], cls: Class[_]): Boolean =
     Elements.getElements(modules.asJava).asScala.exists {
       case binding: Binding[_] => binding.getKey == Key.get(cls)
-      case _ => false
+      case _                   => false
     }
 }

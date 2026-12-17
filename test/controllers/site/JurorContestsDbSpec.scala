@@ -30,7 +30,8 @@ class JurorContestsDbSpec extends DbSpec {
       createContests(10)
       val organizer = member("org@example.com", 10L -> "organizer")
       openRound(10, organizer, active = false)
-      services.GalleryService.closedRounds(Secured.inCurrentContest(User.findById(organizer.getId).get, Some("10"))) must beEmpty
+      services.GalleryService.closedRounds(
+        Secured.inCurrentContest(User.findById(organizer.getId).get, Some("10"))) must beEmpty
     }
   }
 }
@@ -51,8 +52,9 @@ private[site] object JurorContestsFixture extends TestDb {
     val round = Round.create(Round(None, 1, contestId = contestId, active = active))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = jurorActive)))
     if (distributing)
-      scalikejdbc.DB.autoCommit(implicit s => scalikejdbc.SQL("UPDATE round SET distributing = TRUE WHERE id = ?")
-        .bind(round.getId).update.apply())
+      scalikejdbc.DB.autoCommit(implicit s =>
+        scalikejdbc.SQL("UPDATE round SET distributing = TRUE WHERE id = ?")
+          .bind(round.getId).update.apply())
     round
   }
 }

@@ -17,7 +17,9 @@ class TimezonesSpec extends Specification {
   "Timezones" should {
     "list every known id, in order, the value the id" in {
       val options = Timezones.options(winter)
-      (options.map(_._1) === UploadWindow.ZoneIds) and (options.forall { case (id, text) => text.startsWith(id + " (UTC") } must beTrue)
+      (options.map(_._1) === UploadWindow.ZoneIds) and (options.forall { case (id, text) =>
+        text.startsWith(id + " (UTC")
+      } must beTrue)
     }
 
     "write the offset of the moment, UTC as +00:00, and the standard and daylight names" in {

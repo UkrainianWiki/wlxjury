@@ -136,7 +136,8 @@ class DbTimeZoneSpec extends DbSpec {
               VALUES ($roundId, 1, 'disqualify', 'coi', 'in', 'dq', $later)""".update()
       }
       val (dq, events, ofFile) = inZone(readZone) { implicit s =>
-        (RoundImageJdbc.disqualified(roundId), RoundImageEventJdbc.byRound(roundId), RoundImageEventJdbc.ofFile(roundId, 1L))
+        (RoundImageJdbc.disqualified(roundId), RoundImageEventJdbc.byRound(roundId),
+          RoundImageEventJdbc.ofFile(roundId, 1L))
       }
       (dq.flatMap(_.at).map(_.toInstant) === Seq(at(wall))) and
         (events.map(_.at.toInstant) === Seq(at(later))) and (ofFile.map(_.at.toInstant) === Seq(at(later))) and
@@ -153,7 +154,8 @@ class DbTimeZoneSpec extends DbSpec {
         sql"UPDATE images SET deleted_at = $wall WHERE page_id = 1".update()
         sql"INSERT IGNORE INTO round_image (round_id, page_id) VALUES ($roundId, 1)".update()
       }
-      inZone(readZone)(implicit s => ImageJdbc.roundDeletedFiles(roundId, 10, 0)).flatMap(_.deletedAt).map(_.toInstant) ===
+      inZone(readZone)(implicit s => ImageJdbc.roundDeletedFiles(roundId, 10, 0)).flatMap(_.deletedAt).map(
+        _.toInstant) ===
         Seq(at(wall))
     }
   }

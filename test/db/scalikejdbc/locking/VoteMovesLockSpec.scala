@@ -53,8 +53,9 @@ class VoteMovesLockSpec extends DbSpec {
     def round(number: Int, active: Boolean): Long = {
       val id = roundDao.create(Round(None, number, Some(s"R$number"), contest.getId, active = active)).getId
       for (p <- 1L to 2L; j <- jurors) selectionDao.create(p, rate = 0, juryId = j, roundId = id)
-      jurors.foreach(j => sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($id, $j, 'jury', TRUE)"
-        .update.apply()(AutoSession))
+      jurors.foreach(j =>
+        sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($id, $j, 'jury', TRUE)"
+          .update.apply()(AutoSession))
       id
     }
     Rounds(round(1, active = false), round(2, active = true), round(3, active = false), jurors)
@@ -76,7 +77,8 @@ class VoteMovesLockSpec extends DbSpec {
   private def asRoot[A](body: java.sql.Connection => A): A = {
     val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
     val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try body(root) finally root.close()
+    try body(root)
+    finally root.close()
   }
 
   /** Waits until InnoDB's purge has removed the index entries the committed deletes left marked
@@ -107,7 +109,8 @@ class VoteMovesLockSpec extends DbSpec {
     val ready = new CountDownLatch(1)
     val go = new CountDownLatch(1)
     val holder = Future(DB.localTx { implicit s =>
-      try move(s) finally ready.countDown()
+      try move(s)
+      finally ready.countDown()
       go.await(30, TimeUnit.SECONDS)
     })
     try {
@@ -125,7 +128,8 @@ class VoteMovesLockSpec extends DbSpec {
   }
 
   private def voteId(round: Long, page: Long, juror: Long): Long = DB.readOnly { implicit s =>
-    sql"SELECT id FROM vote WHERE round_id = $round AND page_id = $page AND jury_id = $juror".map(_.long(1)).single().get
+    sql"SELECT id FROM vote WHERE round_id = $round AND page_id = $page AND jury_id = $juror".map(
+      _.long(1)).single().get
   }
 
   private def deleteVote(id: Long): Int = DB.localTx(implicit s => sql"DELETE FROM vote WHERE id = $id".update())
@@ -197,21 +201,24 @@ class VoteMovesLockSpec extends DbSpec {
   // that names its files in one such list reads its whole round, or all of vote_aside: the moves take 500 files at a time
   "a move of 1,200 files, held open" should {
 
-    "as the archive of files deleted on Commons: not lock the votes of the round's other files" in withPool { implicit ec =>
-      val (a, b) = setUpMany(1300)
-      val other = rowId(sqls"vote", b, 1250L)
-      val (waited, locked) = beside(s => services.imports.DeletedFiles.markDeleted(1L to 1200L)(s))(lockRow(sqls"vote", other))
-      // the open round's votes of the 1,200 files aside, the others and the stopped round's as they were
-      (waited must startWith(NotBlocked)) and (locked must beSome(other)) and
-        (count(sqls"vote_aside", b) === 1200) and (count(sqls"vote", b) === 100) and
-        (count(sqls"vote", a) === 1300) and (count(sqls"vote_aside", a) === 0)
+    "as the archive of files deleted on Commons: not lock the votes of the round's other files" in withPool {
+      implicit ec =>
+        val (a, b) = setUpMany(1300)
+        val other = rowId(sqls"vote", b, 1250L)
+        val (waited, locked) =
+          beside(s => services.imports.DeletedFiles.markDeleted(1L to 1200L)(s))(lockRow(sqls"vote", other))
+        // the open round's votes of the 1,200 files aside, the others and the stopped round's as they were
+        (waited must startWith(NotBlocked)) and (locked must beSome(other)) and
+          (count(sqls"vote_aside", b) === 1200) and (count(sqls"vote", b) === 100) and
+          (count(sqls"vote", a) === 1300) and (count(sqls"vote_aside", a) === 0)
     }
 
     "as their restore: not lock another round's rows aside" in withPool { implicit ec =>
       val (a, b) = setUpMany(1300)
       DB.localTx { implicit s => services.imports.DeletedFiles.markDeleted(1L to 1200L); aside(a, 1250L) }
       val other = rowId(sqls"vote_aside", a, 1250L)
-      val (waited, locked) = beside(s => services.imports.DeletedFiles.restore(1L to 1200L)(s))(lockRow(sqls"vote_aside", other))
+      val (waited, locked) =
+        beside(s => services.imports.DeletedFiles.restore(1L to 1200L)(s))(lockRow(sqls"vote_aside", other))
       // every vote back in the open round, the other round's row aside as it was
       (waited must startWith(NotBlocked)) and (locked must beSome(other)) and
         (count(sqls"vote", b) === 1300) and (count(sqls"vote_aside", b) === 0) and
@@ -239,13 +246,14 @@ class VoteMovesLockSpec extends DbSpec {
         (votes(sqls"vote", r.a, 1L) === 2)
     }
 
-    "not block the same file's move back in another round, its rows aside beside the moved ones" in withPool { implicit ec =>
-      val r = setUp()
-      DB.localTx { implicit s => aside(r.a, 1L); aside(r.b, 1L); aside(r.c, 2L) }
-      val (waited, moved) = beside(back(r.a, 1L)(_))(DB.localTx(implicit s => back(r.b, 1L)))
-      (waited must startWith(NotBlocked)) and (moved === Seq(r.b)) and
-        (votes(sqls"vote", r.a, 1L) === 2) and (votes(sqls"vote", r.b, 1L) === 2) and
-        (votes(sqls"vote_aside", r.c, 2L) === 2)
+    "not block the same file's move back in another round, its rows aside beside the moved ones" in withPool {
+      implicit ec =>
+        val r = setUp()
+        DB.localTx { implicit s => aside(r.a, 1L); aside(r.b, 1L); aside(r.c, 2L) }
+        val (waited, moved) = beside(back(r.a, 1L)(_))(DB.localTx(implicit s => back(r.b, 1L)))
+        (waited must startWith(NotBlocked)) and (moved === Seq(r.b)) and
+          (votes(sqls"vote", r.a, 1L) === 2) and (votes(sqls"vote", r.b, 1L) === 2) and
+          (votes(sqls"vote_aside", r.c, 2L) === 2)
     }
 
     "not block the same file's move aside in another round" in withPool { implicit ec =>
@@ -269,7 +277,8 @@ class VoteMovesLockSpec extends DbSpec {
           val mover = new LockWaits.Connection
           val holder = Future(DB.localTx { implicit s =>
             mover.record()
-            try back(r.a, 1L) finally ready.countDown()
+            try back(r.a, 1L)
+            finally ready.countDown()
             go.await(30, TimeUnit.SECONDS)
           })
           try {
@@ -297,7 +306,8 @@ class VoteMovesLockSpec extends DbSpec {
           val mover = new LockWaits.Connection
           val holder = Future(DB.localTx { implicit s =>
             mover.record()
-            try back(r.a, 1L) finally ready.countDown()
+            try back(r.a, 1L)
+            finally ready.countDown()
             go.await(30, TimeUnit.SECONDS)
           })
           try {

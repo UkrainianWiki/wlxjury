@@ -32,9 +32,11 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
   /** The sign-in as a browser posts it: the sign-in page's token in its session and its form. */
   private def signIn(app: Application, extra: (String, String)*): Future[Result] = {
     val page = route(app, FakeRequest(GET, "/auth").withHeaders(ACCEPT -> "text/html")).get
-    route(app, request(POST, "/auth", session(page))
-      .withFormUrlEncodedBody(Seq("login" -> email, "password" -> "secret",
-        "csrfToken" -> formToken(contentAsString(page))) ++ extra: _*)).get
+    route(app,
+      request(POST, "/auth", session(page))
+        .withFormUrlEncodedBody(Seq("login" -> email, "password" -> "secret",
+          "csrfToken" -> formToken(contentAsString(page))) ++ extra: _*))
+      .get
   }
 
   "a password sign-in" should {
@@ -53,8 +55,10 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
               (html must contain("No round configured yet.")) and
               (session(start).get("csrfToken") must beSome) and {
                 // Sign out with the page's own token works
-                val logout = route(app, request(POST, "/logout", session(start))
-                  .withFormUrlEncodedBody("csrfToken" -> formToken(html))).get
+                val logout = route(app,
+                  request(POST, "/logout", session(start))
+                    .withFormUrlEncodedBody("csrfToken" -> formToken(html)))
+                  .get
                 (status(logout) === SEE_OTHER) and
                   (redirectLocation(logout) must beSome(startWith("/auth"))) and
                   (session(logout).get(Secured.UserName) must beNone)
@@ -120,9 +124,11 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
         // a stale sign-in tab on a shared computer: another person's credentials, with that
         // page's token in the form and none in the session the first sign-in made
         val (repost, logs) = LogCapture("CsrfErrorHandler") {
-          val result = route(app, request(POST, "/auth", session(signedIn))
-            .withFormUrlEncodedBody("login" -> second.email, "password" -> "other-secret",
-              "csrfToken" -> "stale")).get
+          val result = route(app,
+            request(POST, "/auth", session(signedIn))
+              .withFormUrlEncodedBody("login" -> second.email, "password" -> "other-secret",
+                "csrfToken" -> "stale"))
+            .get
           (status(result), redirectLocation(result), session(result))
         }
         val (repostStatus, location, after) = repost
@@ -143,8 +149,10 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
               (html must contain("""id="signed-in-continue" href="/"""")) and
               (session(page).get("csrfToken") must beSome) and
               (session(page).get(Secured.UserName) must beSome(email)) and {
-                val logout = route(app, request(POST, "/logout", session(page))
-                  .withFormUrlEncodedBody("csrfToken" -> formToken(html))).get
+                val logout = route(app,
+                  request(POST, "/logout", session(page))
+                    .withFormUrlEncodedBody("csrfToken" -> formToken(html)))
+                  .get
                 (status(logout) === SEE_OTHER) and
                   (redirectLocation(logout) must beSome(startWith("/auth"))) and
                   (session(logout).get(Secured.UserName) must beNone)
@@ -173,10 +181,14 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         account(email, Some(10), "jury", verified = true)
         val signedIn = signIn(app)
-        val logout = route(app, request(POST, "/logout", session(signedIn))
-          .withFormUrlEncodedBody("csrfToken" -> "stale")).get
-        val signedOut = route(app, request(POST, "/auth", Session())
-          .withFormUrlEncodedBody("login" -> email, "password" -> "secret", "csrfToken" -> "stale")).get
+        val logout = route(app,
+          request(POST, "/logout", session(signedIn))
+            .withFormUrlEncodedBody("csrfToken" -> "stale"))
+          .get
+        val signedOut = route(app,
+          request(POST, "/auth", Session())
+            .withFormUrlEncodedBody("login" -> email, "password" -> "secret", "csrfToken" -> "stale"))
+          .get
         (status(logout) === FORBIDDEN) and (status(signedOut) === FORBIDDEN) and
           (session(signedOut).get(Secured.UserName) must beNone)
       }

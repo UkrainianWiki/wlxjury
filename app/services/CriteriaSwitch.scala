@@ -31,8 +31,9 @@ object CriteriaSwitch {
     */
   def read(config: Configuration): Boolean = {
     val unknown = config.getOptional[Configuration]("rounds.criteria").fold(Set.empty[String])(_.subKeys) - "enabled"
-    require(unknown.isEmpty, s"Unknown setting under rounds.criteria: ${unknown.toSeq.sorted.mkString(", ")} " +
-      s"(the only one is $Key)")
+    require(unknown.isEmpty,
+      s"Unknown setting under rounds.criteria: ${unknown.toSeq.sorted.mkString(", ")} " +
+        s"(the only one is $Key)")
     config.getOptional[Boolean](Key).getOrElse(false)
   }
 }

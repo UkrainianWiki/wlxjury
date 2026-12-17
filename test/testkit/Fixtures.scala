@@ -29,7 +29,7 @@ object Fixtures {
 
   /** What [[adminContest]] built: the contests (the admin's first), its admin, root and jurors. */
   final case class AdminContest(contests: Seq[ContestJury], adminAccount: Option[User], rootAccount: Option[User],
-                                jurors: Seq[User]) {
+      jurors: Seq[User]) {
 
     /** The first contest, the admin's. */
     def contest: ContestJury = contests.head
@@ -59,10 +59,10 @@ object Fixtures {
     *    ("K": `k@example.org`), with the password "secret" (as `person` builds them).
     */
   def adminContest(contests: Seq[Long] = Seq(10L), alsoAdminOf: Seq[Long] = Nil, admin: Boolean = true,
-                   adminEmail: String = AdminEmail, adminName: Option[String] = None, named: Boolean = false,
-                   verified: Boolean = true, password: Option[String] = Some("secret"),
-                   unusablePassword: Boolean = false, root: Boolean = false, rootEmail: String = RootEmail,
-                   jurors: Seq[String] = Nil): AdminContest = {
+      adminEmail: String = AdminEmail, adminName: Option[String] = None, named: Boolean = false,
+      verified: Boolean = true, password: Option[String] = Some("secret"),
+      unusablePassword: Boolean = false, root: Boolean = false, rootEmail: String = RootEmail,
+      jurors: Seq[String] = Nil): AdminContest = {
     val created = Db.createContests(contests: _*)
     val rootAccount = Option.when(root)(rootUser(rootEmail, if (named) "Root" else rootEmail))
     val adminAccount = Option.when(admin) {

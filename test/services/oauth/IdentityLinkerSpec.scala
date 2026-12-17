@@ -14,7 +14,8 @@ class IdentityLinkerSpec extends DbSpec {
 
   /** An account whose holder proved its email (an accepted invitation): it has a password. */
   private def user(email: String, wikiAccount: Option[String] = None): User =
-    User.create(User("name", email, password = Some("hash"), wikiAccount = wikiAccount, emailVerifiedAt = Some(ZonedDateTime.now)))
+    User.create(
+      User("name", email, password = Some("hash"), wikiAccount = wikiAccount, emailVerifiedAt = Some(ZonedDateTime.now)))
 
   /** An account with a password and an email nobody proved (a pre-S2 sign-up, say). */
   private def unverified(email: String, wikiAccount: Option[String] = None): User =
@@ -25,7 +26,9 @@ class IdentityLinkerSpec extends DbSpec {
     User.create(User("name", email, password = None, wikiAccount = wikiAccount))
 
   private def verifyWiki(u: User): User = {
-    DB.autoCommit { implicit s => sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${u.getId}".update.apply() }
+    DB.autoCommit { implicit s =>
+      sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${u.getId}".update.apply()
+    }
     u
   }
 
@@ -46,7 +49,9 @@ class IdentityLinkerSpec extends DbSpec {
     ExternalProfile(OAuthProviders.Wikimedia, sub, email, confirmed, Some(username))
 
   private def softDelete(u: User): Unit =
-    DB.autoCommit { implicit s => sql"UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id = ${u.getId}".update.apply() }
+    DB.autoCommit { implicit s =>
+      sql"UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id = ${u.getId}".update.apply()
+    }
 
   "resolve" should {
     "link a verified Google email to its verified account, then find it by subject" in {
@@ -84,7 +89,9 @@ class IdentityLinkerSpec extends DbSpec {
       IdentityLinker.resolve(google("g-2", "bob@example.com")) === Left(LinkError.Unverified)
 
       val expired = invite(bob, "bob@example.com")
-      DB.autoCommit { implicit s => sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE id = $expired".update.apply() }
+      DB.autoCommit { implicit s =>
+        sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE id = $expired".update.apply()
+      }
       IdentityLinker.resolve(google("g-2", "bob@example.com")) === Left(LinkError.Unverified)
 
       // an invitation sent to another address (before an email fix) is not this one's
@@ -111,7 +118,8 @@ class IdentityLinkerSpec extends DbSpec {
       IdentityLinker.resolve(google("g-1", "Someone@GMail.com", hd = None)).map(_.getId) === Right(gmail.getId)
 
       val work = user("ann@example.org")
-      IdentityLinker.resolve(google("g-2", "ann@example.org", hd = Some("example.org"))).map(_.getId) === Right(work.getId)
+      IdentityLinker.resolve(google("g-2", "ann@example.org", hd = Some("example.org"))).map(_.getId) === Right(
+        work.getId)
 
       // no hd, not Gmail: refused even with email_verified, and nothing linked or verified
       val other = invitee("bob@example.net")
@@ -124,7 +132,8 @@ class IdentityLinkerSpec extends DbSpec {
       User.findById(other.getId).get.emailVerified must beFalse
 
       // email_verified false: refused, even for Gmail
-      IdentityLinker.resolve(google("g-5", "someone@gmail.com", verified = false, hd = None)) === Left(LinkError.NoAccount)
+      IdentityLinker.resolve(google("g-5", "someone@gmail.com", verified = false, hd = None)) === Left(
+        LinkError.NoAccount)
       UserIdentityJdbc.find("google", "g-5") must beNone
     }
 
@@ -197,7 +206,7 @@ class IdentityLinkerSpec extends DbSpec {
 
     "not link by a wiki account a Wikimedia identity has or had: a rename's name taken (M1)" in {
       val verified = verifyWiki(invitee("", Some("Jane Doe")))
-      val linked   = invitee("", Some("John Smith"))
+      val linked = invitee("", Some("John Smith"))
       UserIdentityJdbc.create(UserIdentity("wikimedia", "old", linked.getId, username = Some("John Smith")))
 
       IdentityLinker.resolve(wikimedia("1", "Jane Doe")) === Left(LinkError.OtherWikimediaIdentity)
@@ -266,7 +275,7 @@ class IdentityLinkerSpec extends DbSpec {
 
     "refuse an identity linked to another user" in {
       val alice = user("alice@example.com")
-      val bob   = user("bob@example.com")
+      val bob = user("bob@example.com")
       IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com"))
 
       IdentityLinker.link(bob.getId, google("g-1", "personal@gmail.com")) === Left(LinkError.LinkedToOther)

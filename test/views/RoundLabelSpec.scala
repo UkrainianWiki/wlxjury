@@ -2,7 +2,7 @@ package views
 
 import db.scalikejdbc.Round
 import org.specs2.mutable.Specification
-import play.api.i18n.Messages.{parse, UrlMessageSource}
+import play.api.i18n.Messages.{UrlMessageSource, parse}
 import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
 import services.distribution.RoundMembershipHandler
 import services.jobs.JobError
@@ -27,8 +27,8 @@ class RoundLabelSpec extends Specification {
   private def messages(lang: String) = MessagesImpl(Lang(lang), api)
 
   private val unnamed = Round(None, 3, None, contestId = 1L)
-  private val blank   = Round(None, 3, Some("  "), contestId = 1L)
-  private val named   = Round(None, 3, Some(" Final "), contestId = 1L)
+  private val blank = Round(None, 3, Some("  "), contestId = 1L)
+  private val named = Round(None, 3, Some(" Final "), contestId = 1L)
 
   "a round's label" should {
 
@@ -47,7 +47,8 @@ class RoundLabelSpec extends Specification {
         // the browser's title of a page with the round's header (RoundHeader.pageTitle): the round form's, File rules
         (en("round.page.title", en("round.tab.rules"), RoundLabel.of(unnamed)) === "File rules: round 3") and
         (en("round.page.title", en("round.tab.rules"), RoundLabel.of(named)) === "File rules: round “Final”") and
-        (en("round.start.refused.retired", RoundLabel.of(unnamed)) === "Round 3 can't be started: its contest is retired.") and
+        (en("round.start.refused.retired",
+          RoundLabel.of(unnamed)) === "Round 3 can't be started: its contest is retired.") and
         (en("round.start.refused.retired", RoundLabel.of(named)) ===
           "Round “Final” can't be started: its contest is retired.") and
         // a later placeholder, renumbered: what the job does
@@ -57,10 +58,11 @@ class RoundLabelSpec extends Specification {
 
     "name it so in every language, the number never in parentheses" in {
       foreach(langs) { l =>
-        val m     = messages(l)
+        val m = messages(l)
         val plain = m("round.links.round", RoundLabel.of(unnamed)(m))
         val quote = m("round.links.round", RoundLabel.of(named)(m))
-        (plain must not(contain("(3)"))) and (plain must contain("3")) and (quote must contain(RoundLabel.of(named)(m))) and
+        (plain must not(contain("(3)"))) and (plain must contain("3")) and (quote must contain(
+          RoundLabel.of(named)(m))) and
           (quote must not(contain("3")))
       }
     }
@@ -68,7 +70,7 @@ class RoundLabelSpec extends Specification {
     "name it in a job's refusal by its number or its name, stored without the reader's language" in {
       implicit val en: MessagesImpl = messages("en")
       val byNumber = RoundMembershipHandler.roundRefusal(RoundMembershipHandler.LinkedBusyKey, unnamed)
-      val byName   = RoundMembershipHandler.roundRefusal(RoundMembershipHandler.ExcludedBusyKey, named)
+      val byName = RoundMembershipHandler.roundRefusal(RoundMembershipHandler.ExcludedBusyKey, named)
       // as a job stored it before: its number and Round.description, shown as stored
       val legacy = JobError("round.membership.refused.linked.busy", Seq("3", "Final"))
       (byNumber.args === Seq("3")) and (byNumber.message must startWith("Round 3, which takes")) and

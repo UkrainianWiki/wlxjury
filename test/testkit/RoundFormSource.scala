@@ -19,7 +19,8 @@ object RoundFormSource {
     else if (!keys("number") || !keys("contest") || keys("sourceMode")) body
     else {
       def filled(name: String => Boolean) = body.exists { case (k, v) => name(k) && v.trim.nonEmpty }
-      val mode = if (filled(_.startsWith("previousRound"))) "previous" else if (filled(_ == "source")) "category" else "all"
+      val mode =
+        if (filled(_.startsWith("previousRound"))) "previous" else if (filled(_ == "source")) "category" else "all"
       body.filterNot(_._1 == "sourceControlsShown") ++ Seq("sourceControlsShown" -> "true", "sourceMode" -> mode)
     }
   }

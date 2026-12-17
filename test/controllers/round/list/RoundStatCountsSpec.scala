@@ -150,7 +150,8 @@ class RoundStatCountsSpec extends AppDbSpec {
         val empty = page(app, f.organizer, s"/roundstat/${f.empty.getId}")
         val none = empty.select("#round-comments-link a").asScala.toList
         // round H (files 1 and 2): none of its own; R's three and the pre-screening one on its files
-        val history = page(app, f.admin, s"/roundstat/${f.history.getId}").select("#round-comments-link a").asScala.toList
+        val history =
+          page(app, f.admin, s"/roundstat/${f.history.getId}").select("#round-comments-link a").asScala.toList
         (none.map(a => (a.text, a.hasAttr("href"), a.attr("aria-disabled"), a.attr("tabindex"))) ===
           List(("Comments on the round's files: none", false, "true", "-1"))) and
           (history.map(a => (a.text, a.hasAttr("href"))) ===
@@ -211,9 +212,11 @@ class RoundStatCountsSpec extends AppDbSpec {
           // the history is read only with neither a conflict nor a disqualified file
           ((r \ "history").toOption must beNone) and
           ((h \ "conflicts").as[Int] === 0) and ((h \ "disqualified").as[Int] === 0) and
-          ((h \ "history").as[Int] === RoundConflicts.review(f.history).history.size) and ((h \ "history").as[Int] === 2) and
+          ((h \ "history").as[Int] === RoundConflicts.review(f.history).history.size) and ((h \ "history").as[
+            Int] === 2) and
           ((e \ "history").as[Int] === 0) and
-          ((b \ "conflicts").as[Int] === RoundConflicts.review(f.roundB).matchesTotal) and ((b \ "conflicts").as[Int] === 0) and
+          ((b \ "conflicts").as[Int] === RoundConflicts.review(f.roundB).matchesTotal) and ((b \ "conflicts").as[
+            Int] === 0) and
           ((b \ "authors").as[Int] === 1)
       }
     }
@@ -236,8 +239,9 @@ class RoundStatCountsSpec extends AppDbSpec {
           (status(result), (contentAsJson(result) \ "reference").asOpt[String])
         }
         (code === FORBIDDEN) and (reference must beSome) and
-          (log.count(line => line.contains(s"ref=${reference.get}") &&
-            line.contains(s"path=\"/roundstat/${f.round.getId}/counts\"")) === 1)
+          (log.count(line =>
+            line.contains(s"ref=${reference.get}") &&
+              line.contains(s"path=\"/roundstat/${f.round.getId}/counts\"")) === 1)
       }
     }
 
@@ -297,8 +301,10 @@ class RoundStatCountsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val signedOut = counts(app, f.round, None)
-        val missing = route(app, request(s"/roundstat/${f.round.getId + 1000}/counts", Some(f.organizer), script = true)).get
-        (status(signedOut) === UNAUTHORIZED) and ((contentAsJson(signedOut) \ "error").as[String] === "unauthenticated") and
+        val missing =
+          route(app, request(s"/roundstat/${f.round.getId + 1000}/counts", Some(f.organizer), script = true)).get
+        (status(signedOut) === UNAUTHORIZED) and ((contentAsJson(signedOut) \ "error").as[
+          String] === "unauthenticated") and
           (status(missing) === NOT_FOUND) and ((contentAsJson(missing) \ "error").as[String] === "round_not_found")
       }
     }

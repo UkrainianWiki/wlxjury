@@ -37,10 +37,10 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
   private def withOAuthApp[T](body: Application => T): T =
     ProductionFilters.withAppWith(
       Map(
-        "wlxjury.allowedHosts"      -> Host,
-        "oauth.google.clientId"     -> "google-client",
+        "wlxjury.allowedHosts" -> Host,
+        "oauth.google.clientId" -> "google-client",
         "oauth.google.clientSecret" -> "google-secret",
-        "oauth.google.hosts"        -> Seq(Host)
+        "oauth.google.hosts" -> Seq(Host)
       ),
       bind[OAuthProviders].toInstance(new OAuthProviders(Seq(FakeGoogle)))
     )(body)
@@ -87,44 +87,49 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
-    "refuse a forged state, an unconfigured provider or host, and an unlink without the CSRF token" in withOAuthApp { implicit app =>
-      createContests(10L)
-      val alice = account("alice@example.com", Some(10L), "organizer", verified = true)
+    "refuse a forged state, an unconfigured provider or host, and an unlink without the CSRF token" in withOAuthApp {
+      implicit app =>
+        createContests(10L)
+        val alice = account("alice@example.com", Some(10L), "organizer", verified = true)
 
-      val started  = route(app, request(GET, "/oauth/google/login")).get
-      val flow     = sessionSet(started)
-      val callback = route(app, request(GET, "/oauth/google/callback?code=good-code&state=forged", flow)).get
-      status(callback) === SEE_OTHER
-      redirectLocation(callback).get must startWith("/auth")
-      sessionSet(callback).get(Secured.AccountId) must beNone
+        val started = route(app, request(GET, "/oauth/google/login")).get
+        val flow = sessionSet(started)
+        val callback = route(app, request(GET, "/oauth/google/callback?code=good-code&state=forged", flow)).get
+        status(callback) === SEE_OTHER
+        redirectLocation(callback).get must startWith("/auth")
+        sessionSet(callback).get(Secured.AccountId) must beNone
 
-      // the Wikimedia sign-in has no client here
-      status(route(app, request(GET, "/oauth/wikimedia/login")).get) === NOT_FOUND
-      // a host not allowed at all: the allowed-hosts filter's 400
-      status(route(app, FakeRequest(GET, "/oauth/google/login").withHeaders(HOST -> "evil.example")).get) === BAD_REQUEST
+        // the Wikimedia sign-in has no client here
+        status(route(app, request(GET, "/oauth/wikimedia/login")).get) === NOT_FOUND
+        // a host not allowed at all: the allowed-hosts filter's 400
+        status(
+          route(app, FakeRequest(GET, "/oauth/google/login").withHeaders(HOST -> "evil.example")).get) === BAD_REQUEST
 
-      UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
-      val signedIn = Session(Secured.signedInSession(alice, alice.emailLo, keep = false).toMap)
-      val refused = route(app, request(POST, "/oauth/google/unlink", signedIn).withFormUrlEncodedBody("subject" -> "g-1")).get
-      status(refused) === FORBIDDEN
-      UserIdentityJdbc.find("google", "g-1") must beSome
+        UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
+        val signedIn = Session(Secured.signedInSession(alice, alice.emailLo, keep = false).toMap)
+        val refused =
+          route(app, request(POST, "/oauth/google/unlink", signedIn).withFormUrlEncodedBody("subject" -> "g-1")).get
+        status(refused) === FORBIDDEN
+        UserIdentityJdbc.find("google", "g-1") must beSome
 
-      // the positive control: with the session's token, unlinked
-      val token = CsrfTestApp.token(app)
-      val withToken = Session(signedIn.data + ("csrfToken" -> token))
-      val unlinked = route(app, request(POST, "/oauth/google/unlink", withToken).withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
-        .withFormUrlEncodedBody("subject" -> "g-1", "csrfToken" -> token)).get
-      status(unlinked) === SEE_OTHER
-      UserIdentityJdbc.find("google", "g-1") must beNone
+        // the positive control: with the session's token, unlinked
+        val token = CsrfTestApp.token(app)
+        val withToken = Session(signedIn.data + ("csrfToken" -> token))
+        val unlinked = route(app,
+          request(POST, "/oauth/google/unlink", withToken).withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
+            .withFormUrlEncodedBody("subject" -> "g-1", "csrfToken" -> token))
+          .get
+        status(unlinked) === SEE_OTHER
+        UserIdentityJdbc.find("google", "g-1") must beNone
 
-      // the account chooser's POSTs need the token too
-      forall(Seq("/oauth/choose" -> Seq("flow" -> "f", "option" -> "o", "proof" -> "direct"),
-        "/oauth/choose/confirm" -> Seq("token" -> "t"))) { case (path, form) =>
-        status(route(app, request(POST, path).withFormUrlEncodedBody(form: _*)).get) aka path must_== FORBIDDEN
-      }
+        // the account chooser's POSTs need the token too
+        forall(Seq("/oauth/choose" -> Seq("flow" -> "f", "option" -> "o", "proof" -> "direct"),
+          "/oauth/choose/confirm" -> Seq("token" -> "t"))) { case (path, form) =>
+          status(route(app, request(POST, path).withFormUrlEncodedBody(form: _*)).get) aka path must_== FORBIDDEN
+        }
 
-      // a host the app allows but Google is not listed for: no sign-in there
-      status(route(app, FakeRequest(GET, "/oauth/google/login").withHeaders(HOST -> "localhost")).get) === NOT_FOUND
+        // a host the app allows but Google is not listed for: no sign-in there
+        status(route(app, FakeRequest(GET, "/oauth/google/login").withHeaders(HOST -> "localhost")).get) === NOT_FOUND
     }
   }
 }

@@ -241,7 +241,8 @@ class UsersFilterSpec extends AppDbSpec {
           Seq("All" -> Some(2), "Admin" -> Some(1), "Organizer" -> Some(0), "Juror" -> Some(1))
         active(doc, "users-role-menu") === "Organizer"
         toggle(doc, "users-role-menu") === "Role: Organizer"
-        items(doc, "users-country-menu") === Seq("All countries" -> Some(1), "International" -> Some(0), "Ukraine" -> Some(1))
+        items(doc, "users-country-menu") === Seq("All countries" -> Some(1), "International" -> Some(0),
+          "Ukraine" -> Some(1))
         active(doc, "users-country-menu") === "International"
         items(doc, "users-type-menu") === Seq("All" -> Some(0))
         items(doc, "users-year-menu") === Seq("All years" -> Some(0))
@@ -275,7 +276,8 @@ class UsersFilterSpec extends AppDbSpec {
           s"$Page?contestType=Wiki+Loves+Earth&country=Ukraine%2C+Animals&year=2025&role=jury"
         href(doc, "users-year-menu", "All years") === s"$Page?contestType=Wiki+Loves+Earth&role=jury"
         // 2024 has no WLE juror (left out there): from WLM's admins, where it has one
-        href(page(app, f.root, s"$Page?contestType=Wiki+Loves+Monuments&year=2025&role=admin"), "users-year-menu", "2024") ===
+        href(page(app, f.root, s"$Page?contestType=Wiki+Loves+Monuments&year=2025&role=admin"), "users-year-menu",
+          "2024") ===
           s"$Page?contestType=Wiki+Loves+Monuments&year=2024&role=admin"
         href(doc, "users-role-menu", "All") === s"$Page?contestType=Wiki+Loves+Earth&year=2025"
         href(doc, "users-role-menu", "Admin") === s"$Page?contestType=Wiki+Loves+Earth&year=2025&role=admin"
@@ -306,7 +308,8 @@ class UsersFilterSpec extends AppDbSpec {
         def statements(path: String): (Seq[String], Long) = {
           val seen = mutable.Buffer.empty[String]
           val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
+          GlobalSettings.queryCompletionListener =
+            (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
           try {
             val start = System.nanoTime()
             val result = get(app, Some(f.root), path)
@@ -335,7 +338,8 @@ class UsersFilterSpec extends AppDbSpec {
             sql"INSERT INTO users (fullname, email) VALUES ${sqls.csv(rows: _*)}".update.apply()
           }
           val contestIds = sql"SELECT id FROM contest_jury ORDER BY id".map(_.long(1)).list.apply().toVector
-          val userIds = sql"SELECT id FROM users WHERE email LIKE 'p%@example.org' ORDER BY id".map(_.long(1)).list.apply()
+          val userIds =
+            sql"SELECT id FROM users WHERE email LIKE 'p%@example.org' ORDER BY id".map(_.long(1)).list.apply()
           val roles = Seq("jury", "jury", "organizer", "admin", "no")
           val memberships = userIds.zipWithIndex.flatMap { case (id, i) =>
             (0 until 3).map(k => (id, contestIds((i * 7 + k * 101) % contestIds.size), roles((i + k) % roles.size)))
@@ -393,7 +397,8 @@ class UsersFilterSpec extends AppDbSpec {
         def member(name: String, role: String) =
           userDao.create(User(name, s"${name.toLowerCase}@example.org", None, Set(role), contestId = f.wlmUa2025.id))
         val people = Seq(member("Admin", "admin"), member("Org", "organizer"), member("Juror", "jury"))
-        for (u <- people; path <- Seq(Page, s"$Page?contestType=Wiki+Loves+Earth&country=international&year=2025&role=admin")) {
+        for (u <- people;
+          path <- Seq(Page, s"$Page?contestType=Wiki+Loves+Earth&country=international&year=2025&role=admin")) {
           val result = get(app, Some(u), path)
           status(result) aka s"${u.fullname} $path" must_== FORBIDDEN
           contentAsString(result) must not contain "users-role-menu"

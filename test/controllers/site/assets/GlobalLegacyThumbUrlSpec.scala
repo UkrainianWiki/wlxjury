@@ -18,14 +18,14 @@ class GlobalLegacyThumbUrlSpec extends Specification {
   private def tiffImage(url: String): Image =
     Image(pageId = 4L, title = "File:Painting.tiff", url = Some(url), width = 800, height = 600)
 
-  private val httpsUrl  = "https://upload.wikimedia.org/wikipedia/commons/9/9e/Corallus.jpg"
-  private val protoUrl  = "//upload.wikimedia.org/wikipedia/commons/9/9e/Corallus.jpg"
-  private val pdfHttps  = "https://upload.wikimedia.org/wikipedia/commons/a/ab/Report.pdf"
-  private val tifHttps  = "https://upload.wikimedia.org/wikipedia/commons/b/bc/Painting.tif"
+  private val httpsUrl = "https://upload.wikimedia.org/wikipedia/commons/9/9e/Corallus.jpg"
+  private val protoUrl = "//upload.wikimedia.org/wikipedia/commons/9/9e/Corallus.jpg"
+  private val pdfHttps = "https://upload.wikimedia.org/wikipedia/commons/a/ab/Report.pdf"
+  private val tifHttps = "https://upload.wikimedia.org/wikipedia/commons/b/bc/Painting.tif"
   private val tiffHttps = "https://upload.wikimedia.org/wikipedia/commons/c/cd/Painting.tiff"
 
   // Long title: > 165 UTF-8 bytes → thumbnail.jpg replaces the filename
-  private val longTitle = "File:" + "А" * 100  // 100 Cyrillic chars = 200 UTF-8 bytes
+  private val longTitle = "File:" + "А" * 100 // 100 Cyrillic chars = 200 UTF-8 bytes
   private def longTitleImage(url: String): Image =
     Image(pageId = 5L, title = longTitle, url = Some(url), width = 800, height = 600)
 

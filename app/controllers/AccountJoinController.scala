@@ -55,11 +55,13 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       (keptId, joinedId) match {
         case (Some(k), Some(j)) if k != j =>
           withAccounts(user, contestId, ids, Some(Some(k))) { (contest, accounts, _) =>
-            AccountJoin.start(user, contestId, k, j, one("signature").getOrElse(""), one("notify").contains("true"), jobs) match {
-              case AccountJoin.Started(job) => Redirect(routes.AccountJoinController.job(job.id))
+            AccountJoin.start(user, contestId, k, j, one("signature").getOrElse(""), one("notify").contains("true"),
+              jobs) match {
+              case AccountJoin.Started(job)        => Redirect(routes.AccountJoinController.job(job.id))
               case AccountJoin.Refused(p, changed) =>
-                page(user, contest, accounts, Some(k), Map(j -> p), Some(if (changed) "account.join.changed" else "account.join.refused"))
-              case AccountJoin.Gone => notFound(user)
+                page(user, contest, accounts, Some(k), Map(j -> p),
+                  Some(if (changed) "account.join.changed" else "account.join.refused"))
+              case AccountJoin.Gone       => notFound(user)
               case AccountJoin.NotAllowed => denied(user, request, contestId, Seq(k, j))
             }
           }
@@ -92,10 +94,11 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
   def abandon(jobId: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
       AccountJoin.abandon(user, jobId) match {
-        case Right(job) => Redirect(routes.AccountJoinController.job(job.id))
+        case Right(job)                                          => Redirect(routes.AccountJoinController.job(job.id))
         case Left(AccountJoin.AbandonRefused("error.not.found")) => notFound(user)
-        case Left(refused) =>
-          Redirect(routes.AccountJoinController.job(jobId)).flashing("error" -> messagesApi.preferred(request)(refused.key))
+        case Left(refused)                                       =>
+          Redirect(routes.AccountJoinController.job(jobId)).flashing(
+            "error" -> messagesApi.preferred(request)(refused.key))
       }
     }
 
@@ -110,8 +113,9 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
     NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))
 
   private def denied(user: User, request: Request[AnyContent], contestId: Option[Long], ids: Seq[Long]): Result =
-    onUnAuthorized(user, request, Secured.Denial(contestId, Some(s"accounts:${ids.distinct.sorted.mkString(",")}"),
-      Set(User.ADMIN_ROLE), Some("not_an_admin_of_every_contest")))
+    onUnAuthorized(user, request,
+      Secured.Denial(contestId, Some(s"accounts:${ids.distinct.sorted.mkString(",")}"),
+        Set(User.ADMIN_ROLE), Some("not_an_admin_of_every_contest")))
 
   /** Runs `f` with the contest, the accounts (2 to MaxAccounts, ascending, none retired) and the
     * kept one (one of them), if the ids parse, exist and the user may join them.
@@ -119,7 +123,8 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
   private def withAccounts(user: User, contestId: Option[Long], ids: Seq[Option[Long]], kept: Option[Option[Long]])(
       f: (Option[ContestJury], Seq[User], Option[Long]) => Result)(implicit request: Request[AnyContent]): Result = {
     val distinct = ids.flatten.distinct.sorted
-    if (ids.exists(_.isEmpty) || kept.exists(_.isEmpty) || distinct.size < 2 || distinct.size > AccountJoin.MaxAccounts ||
+    if (ids.exists(_.isEmpty) || kept.exists(
+        _.isEmpty) || distinct.size < 2 || distinct.size > AccountJoin.MaxAccounts ||
         kept.flatten.exists(k => !distinct.contains(k)))
       BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
     else {
@@ -144,8 +149,9 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
     val previews = kept.filter(keepable).flatMap(k => accounts.find(_.id.contains(k))).toSeq.flatMap { k =>
       accounts.filterNot(_.id == k.id).map(j => shown.getOrElse(j.getId, AccountJoin.preview(user, k, j, contestId)))
     }
-    val result = Ok(views.html.accountJoin(user, contest, accounts, keepable, verified, kept.filter(keepable), previews, message))
-      .withHeaders(CACHE_CONTROL -> "no-store")
+    val result =
+      Ok(views.html.accountJoin(user, contest, accounts, keepable, verified, kept.filter(keepable), previews, message))
+        .withHeaders(CACHE_CONTROL -> "no-store")
     if (message.nonEmpty) result.copy(header = result.header.copy(status = CONFLICT)) else result
   }
 }

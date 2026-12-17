@@ -30,7 +30,7 @@ class LogbackTestConfigSpec extends Specification {
   private def fileAppenders(doc: Document): List[String] =
     elements(doc, "appender").map(_.getAttribute("class")).filter(_.endsWith("FileAppender"))
 
-  private val app  = read("conf/logback.xml")
+  private val app = read("conf/logback.xml")
   private val test = read("test/resources/logback-test.xml")
 
   "the tests' logging config" should {
@@ -48,7 +48,8 @@ class LogbackTestConfigSpec extends Specification {
           |  <!-- <logger name="coi" level="INFO" /> -->
           |  <logger name="round.retired" level="DEBUG" />
           |  <!-- <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender"><file>x</file></appender> -->
-          |</configuration>""".stripMargin)
+          |</configuration>""".stripMargin
+      )
       (loggers(doc) === List("round.retired" -> "DEBUG")) and
         (fileAppenders(doc) must beEmpty) and
         (elements(doc, "file") must beEmpty)

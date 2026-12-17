@@ -1,8 +1,8 @@
 package db.scalikejdbc
 package vote
 
-import db.scalikejdbc.vote.SelectionQuerySpec.{pageId, regionId, roundId, userId}
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
+import db.scalikejdbc.vote.SelectionQuerySpec.{pageId, regionId, roundId, userId}
 import org.specs2.mutable.Specification
 import scalikejdbc._
 
@@ -71,14 +71,16 @@ class SelectionQuerySpec extends Specification {
       val w = SelectionQuery(
         userId = Some(userId), roundId = Some(roundId), rated = Some(true)
       ).where()
-      (w.value === " where s.jury_id = ? and s.round_id = ? and s.rate > 0") and (w.parameters.toSeq === Seq(userId, roundId))
+      (w.value === " where s.jury_id = ? and s.round_id = ? and s.rate > 0") and (w.parameters.toSeq === Seq(userId,
+        roundId))
     }
 
     "userId and roundId and not rated" in {
       val w = SelectionQuery(
         userId = Some(userId), roundId = Some(roundId), rated = Some(false)
       ).where()
-      (w.value === " where s.jury_id = ? and s.round_id = ? and s.rate = 0") and (w.parameters.toSeq === Seq(userId, roundId))
+      (w.value === " where s.jury_id = ? and s.round_id = ? and s.rate = 0") and (w.parameters.toSeq === Seq(userId,
+        roundId))
     }
 
     "userId and roundId and rated and withPageId" in {
@@ -86,7 +88,8 @@ class SelectionQuerySpec extends Specification {
         userId = Some(userId), roundId = Some(roundId),
         rated = Some(true), withPageId = Some(pageId)
       ).where()
-      (w.value === " where s.jury_id = ? and s.round_id = ? and (s.rate > 0 or s.page_id = ?)") and (w.parameters.toSeq === Seq(userId, roundId, pageId))
+      (w.value === " where s.jury_id = ? and s.round_id = ? and (s.rate > 0 or s.page_id = ?)") and (w.parameters.toSeq === Seq(
+        userId, roundId, pageId))
     }
 
     "userId and roundId and not rated and withPageId" in {
@@ -94,7 +97,8 @@ class SelectionQuerySpec extends Specification {
         userId = Some(userId), roundId = Some(roundId),
         rated = Some(false), withPageId = Some(pageId)
       ).where()
-      (w.value === " where s.jury_id = ? and s.round_id = ? and (s.rate = 0 or s.page_id = ?)") and (w.parameters.toSeq === Seq(userId, roundId, pageId))
+      (w.value === " where s.jury_id = ? and s.round_id = ? and (s.rate = 0 or s.page_id = ?)") and (w.parameters.toSeq === Seq(
+        userId, roundId, pageId))
     }
 
     "userId and roundId and rate and withPageId" in {

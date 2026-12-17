@@ -28,7 +28,7 @@ class RegionMenuSpec extends AppDbSpec {
     * 14 and the nomination prefix 99 and one without a monument id, at different rates.
     */
   private def fixture(name: String = "Wiki Loves Monuments", country: String = "Ukraine",
-                      specialNomination: Option[String] = None): Fixture = {
+      specialNomination: Option[String] = None): Fixture = {
     val contest = contestDao.create(None, name, 2026, country)
     def user(role: String, n: Int = 0) =
       userDao.create(User(s"$role$n", s"$role$n@example.com", None, Set(role), contestId = contest.id))
@@ -53,7 +53,8 @@ class RegionMenuSpec extends AppDbSpec {
 
   private def request(path: String, user: Option[User], script: Boolean)(implicit app: Application): Future[Result] = {
     val r = FakeRequest(GET, path)
-    val withHeaders = if (script) r.withHeaders("X-Requested-With" -> "XMLHttpRequest") else r.withHeaders(ACCEPT -> "text/html")
+    val withHeaders =
+      if (script) r.withHeaders("X-Requested-With" -> "XMLHttpRequest") else r.withHeaders(ACCEPT -> "text/html")
     route(app, user.fold(withHeaders)(u => withHeaders.withSession(Secured.UserName -> u.email)).withCSRFToken).get
   }
 
@@ -79,7 +80,8 @@ class RegionMenuSpec extends AppDbSpec {
   private def statements[A](block: => A): (A, Seq[String]) = {
     val seen = mutable.Buffer.empty[String]
     val previous = GlobalSettings.queryCompletionListener
-    GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
+    GlobalSettings.queryCompletionListener =
+      (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
     try (block, seen.synchronized(seen.toList))
     finally GlobalSettings.queryCompletionListener = previous
   }
@@ -100,13 +102,16 @@ class RegionMenuSpec extends AppDbSpec {
           html must not contain "id=\"regionnav\""
           // neither regionCounts (a juror's or the round's) nor byRegionStat
           sqls.filter(s => s.contains("AS region, SUM(") || s.contains("SELECT DISTINCT NULLIF")) must beEmpty
-          html must beMatching(s"""(?s).*class="dropdown-item[^"]*" href="${if (user == f.admin) s"/byrate/round/" else "/gallery/round/"}.*""")
+          html must beMatching(
+            s"""(?s).*class="dropdown-item[^"]*" href="${if (user == f.admin) s"/byrate/round/" else "/gallery/round/"}.*""")
         }
         // the region shown, and all of them, without script
         val in07 = page(s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/region/07/page/1", f.juror)
         in07 must contain("""<b class="wlx-truncate" title="Volyn O.">Volyn O.</b>""")
-        in07 must contain(s"""<a class="dropdown-item" href="/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1?sort=file">All regions</a>""")
-        in07 must contain(s"""<a class="dropdown-item active" aria-current="page" href="/gallery/round/${f.binary.getId}/user/${f.juror.getId}/region/07/page/1?sort=file">Volyn O.</a>""")
+        in07 must contain(
+          s"""<a class="dropdown-item" href="/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1?sort=file">All regions</a>""")
+        in07 must contain(
+          s"""<a class="dropdown-item active" aria-current="page" href="/gallery/round/${f.binary.getId}/user/${f.juror.getId}/region/07/page/1?sort=file">Volyn O.</a>""")
       }
     }
 
@@ -129,15 +134,18 @@ class RegionMenuSpec extends AppDbSpec {
         val f = fixture()
         val filters = Seq(VoteFilter.All, VoteFilter.Rated, VoteFilter.Unrated, VoteFilter.Rate(1), VoteFilter.Rate(-1),
           VoteFilter.Rate(3))
-        val cases = for (round <- Seq(f.binary, f.rated); (viewer, asUserId) <- Seq(f.juror -> f.juror.getId,
-          f.admin -> 0L, f.admin -> f.other.getId); filter <- filters) yield {
+        val cases = for (round <- Seq(f.binary, f.rated);
+          (viewer, asUserId) <- Seq(f.juror -> f.juror.getId,
+            f.admin -> 0L, f.admin -> f.other.getId);
+          filter <- filters) yield {
           val query = if (filter == VoteFilter.All) "" else s"?filter=${filter.param}"
           val json = counts(regions(s"/regions/round/${round.getId}/user/$asUserId/region/all$query", viewer))
           // the other kind's filter lists all files
           val listed = filter.in(round)
           val before = SelectionQuery(userId = Some(asUserId).filter(_ != 0), roundId = round.id, rate = listed.rate,
             rated = listed.rated).regionCounts()
-          (round.getId, asUserId, filter, json) -> (round.getId, asUserId, filter, before.map { case (k, v) => k -> Option(v) })
+          (round.getId, asUserId, filter, json) -> (round.getId, asUserId, filter,
+            before.map { case (k, v) => k -> Option(v) })
         }
         cases.map(_._1) === cases.map(_._2)
       }
@@ -150,18 +158,22 @@ class RegionMenuSpec extends AppDbSpec {
         val url = regionsUrl(html)
         url === s"/regions/round/${f.rated.getId}/user/${f.juror.getId}/region/all?module=byrate&filter=rated&sort=rate"
         val volyn = regions(url, f.admin).find(r => (r \ "id").as[String] == "07").get
-        (volyn \ "url").as[String] === s"/byrate/round/${f.rated.getId}/user/${f.juror.getId}/region/07/page/1?filter=rated&sort=rate"
+        (volyn \ "url").as[
+          String] === s"/byrate/round/${f.rated.getId}/user/${f.juror.getId}/region/07/page/1?filter=rated&sort=rate"
       }
     }
 
     "refuse another juror's regions to a juror, as the gallery refuses their list" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val result = request(s"/regions/round/${f.binary.getId}/user/${f.other.getId}/region/all", Some(f.juror), script = true)
+        val result =
+          request(s"/regions/round/${f.binary.getId}/user/${f.other.getId}/region/all", Some(f.juror), script = true)
         status(result) === FORBIDDEN
         (contentAsJson(result) \ "error").as[String] === "forbidden"
-        status(request(s"/regions/round/${f.binary.getId}/user/0/region/all", Some(f.juror), script = true)) === FORBIDDEN
-        status(request(s"/gallery/round/${f.binary.getId}/user/${f.other.getId}/page/1", Some(f.juror), script = false)) ===
+        status(
+          request(s"/regions/round/${f.binary.getId}/user/0/region/all", Some(f.juror), script = true)) === FORBIDDEN
+        status(
+          request(s"/gallery/round/${f.binary.getId}/user/${f.other.getId}/page/1", Some(f.juror), script = false)) ===
           FORBIDDEN
       }
     }
@@ -179,14 +191,18 @@ class RegionMenuSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val elsewhere = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
-        val outsider = userDao.create(User("outsider", "outsider@example.com", None, Set("jury"), contestId = elsewhere.id))
-        val result = request(s"/regions/round/${f.binary.getId}/user/${outsider.getId}/region/all", Some(outsider), script = true)
+        val outsider =
+          userDao.create(User("outsider", "outsider@example.com", None, Set("jury"), contestId = elsewhere.id))
+        val result =
+          request(s"/regions/round/${f.binary.getId}/user/${outsider.getId}/region/all", Some(outsider), script = true)
         status(result) === FORBIDDEN
         (contentAsJson(result) \ "error").as[String] === "forbidden"
-        val own = request(s"/regions/round/${f.binary.getId}/user/${f.juror.getId}/region/all", Some(f.juror), script = true)
+        val own =
+          request(s"/regions/round/${f.binary.getId}/user/${f.juror.getId}/region/all", Some(f.juror), script = true)
         status(own) === OK
         session(own).get(Secured.CurrentContestId) must beNone
-        status(request(s"/regions/round/999999/user/${f.juror.getId}/region/all", Some(f.juror), script = true)) === NOT_FOUND
+        status(request(s"/regions/round/999999/user/${f.juror.getId}/region/all", Some(f.juror),
+          script = true)) === NOT_FOUND
       }
     }
 
@@ -201,15 +217,17 @@ class RegionMenuSpec extends AppDbSpec {
     "list a Віа Регіа round's sub-regions, without counts" in {
       testDbApp { implicit app =>
         val f = fixture(specialNomination = Some("Віа Регіа"))
-        monumentDao.batchInsert(Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306")
-          .map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
+        monumentDao.batchInsert(
+          Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306")
+            .map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
         DB.autoCommit { implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update() }
         val listed = counts(regions(s"/regions/round/${f.binary.getId}/user/${f.juror.getId}/region/all", f.juror))
         val before = SelectionQuery(userId = f.juror.id, roundId = f.binary.id, subRegions = true).byRegionStat()
         listed.keySet === before.keySet
         listed.keySet must contain("07-101")
         listed.values.flatten must beEmpty
-        page(s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.juror) must contain("""id="regionmenu"""")
+        page(s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.juror) must contain(
+          """id="regionmenu"""")
       }
     }
   }

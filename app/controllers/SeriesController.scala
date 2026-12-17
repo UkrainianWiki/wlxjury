@@ -6,8 +6,15 @@ import org.scalawiki.wlx.dto.ContestType
 import play.api.Configuration
 import play.api.i18n.{I18nSupport, Messages}
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
-import services.series.{ContestReuse, ContestSeries, ReuseReport, ReuseScanHandler, SeriesAdmins, SeriesIdentity,
-  SeriesProposals}
+import services.series.{
+  ContestReuse,
+  ContestSeries,
+  ReuseReport,
+  ReuseScanHandler,
+  SeriesAdmins,
+  SeriesIdentity,
+  SeriesProposals
+}
 
 import javax.inject.Inject
 
@@ -53,7 +60,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     */
   def affectedGrants(seriesId: Option[Long], contestIds: Seq[Long])(implicit messages: Messages): Seq[String] =
     seriesId.toSeq.flatMap(SeriesAdminJdbc.liveBySeries(_)) match {
-      case Nil => Nil
+      case Nil    => Nil
       case grants =>
         val contests = ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds))
           .sortBy(c => -c.year)
@@ -79,9 +86,11 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     val recent = SeriesAdminJdbc.recentBySeries(series.map(_.id), SeriesController.RecentGrantHours)
     val bySeriesAdmins = SeriesAdminJdbc.recentBySeriesAdmins(SeriesController.NoticeDays, SeriesController.NoticesShown)
     val names = User.findByIds((batches.map(_.actorId) ++ series.flatMap(_.createdBy) ++
-      (recent ++ bySeriesAdmins).flatMap(g => Seq(g.userId, g.grantedBy))).distinct).map(u => u.getId -> u.fullname).toMap
+      (recent ++ bySeriesAdmins).flatMap(g => Seq(g.userId, g.grantedBy))).distinct)
+      .map(u => u.getId -> u.fullname).toMap
     Ok(views.html.series.adminSeries(user, series, contests.groupBy(_.seriesId.getOrElse(0L)), batches, names,
-      (ContestType.all.map(SeriesIdentity.of) ++ series.flatMap(_.contestType).map(SeriesIdentity.typeOfCode)).distinctBy(_.code),
+      (ContestType.all.map(SeriesIdentity.of) ++ series.flatMap(_.contestType).map(
+        SeriesIdentity.typeOfCode)).distinctBy(_.code),
       contests.count(c => c.seriesId.isEmpty && !c.retired), recent.groupBy(_.seriesId), bySeriesAdmins))
       .withHeaders(CACHE_CONTROL -> "no-store")
   }
@@ -101,10 +110,12 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
       val changes = ContestChangeJdbc.findBySeries(id, 50)
       val grants = SeriesAdminJdbc.findBySeries(id)
       val names = User.findByIds((changes.map(_.actorId) ++ s.createdBy.toSeq ++
-        grants.flatMap(g => Seq(g.userId, g.grantedBy) ++ g.revokedBy)).distinct).map(u => u.getId -> u.fullname).toMap
+        grants.flatMap(g => Seq(g.userId, g.grantedBy) ++ g.revokedBy)).distinct)
+        .map(u => u.getId -> u.fullname).toMap
       val thisYear = java.time.Year.now().getValue
       // each live grant's recomputed default start year (useful after a join, CA20)
-      val defaults = grants.filterNot(_.revoked).map(g => g.id -> SeriesAdminJdbc.defaultFromYear(g.userId, id, thisYear)).toMap
+      val defaults =
+        grants.filterNot(_.revoked).map(g => g.id -> SeriesAdminJdbc.defaultFromYear(g.userId, id, thisYear)).toMap
       Ok(views.html.series.seriesPage(user, s, contests, ContestSeries.previousIn(contests, contests), changes, names,
         grantTree(grants), grants.filter(_.revoked).reverse, defaults, thisYear))
         .withHeaders(CACHE_CONTROL -> "no-store")
@@ -112,7 +123,8 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
   }
 
   def rename(id: Long): EssentialAction = withAuth(root) { user => request =>
-    outcome(routes.SeriesController.series(id), ContestSeries.rename(id, field(request, "name").getOrElse(""), user.getId),
+    outcome(routes.SeriesController.series(id),
+      ContestSeries.rename(id, field(request, "name").getOrElse(""), user.getId),
       "series.renamed")
   }
 
@@ -137,7 +149,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     val contests = ContestJuryJdbc.findAll()
     val candidates = contests.filter(c => !c.retired && c.seriesId.isEmpty)
     val flagged = filesOf match {
-      case None => ContestReuse.checkAll(candidates, reuseSettings)
+      case None       => ContestReuse.checkAll(candidates, reuseSettings)
       case Some(keys) =>
         // every contest of a ticked proposal's type and country gets the full check, as the page
         // did: one flagged by its round files only must stay out of the group (else a same-year
@@ -151,7 +163,8 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
       ReuseScanHandler.stateOf(job).contests.filter(c => ReuseReport.Verdict.KeptOut(c.verdict))
         .map(c => c.contestId -> ContestReuse.Report(job.id, c.verdict))
     }.toMap
-    val all = (flagged.keySet ++ reported.keySet).map(id => id -> (flagged.getOrElse(id, Nil) ++ reported.get(id))).toMap
+    val all =
+      (flagged.keySet ++ reported.keySet).map(id => id -> (flagged.getOrElse(id, Nil) ++ reported.get(id))).toMap
     SeriesProposals.of(contests, SeriesJdbc.findAll(), all)
   }
 
@@ -196,7 +209,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
         // account has, is not found: the page names no account outside the series
         account.flatMap(User.findById).filter(_.deletedAt.isEmpty)
           .filter(a => isRoot(user) || SeriesAdmins.isMember(a.getId, id) && !User.isProtectedTarget(a)) match {
-          case None => NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
+          case None          => NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
           case Some(grantee) =>
             val (from, to) = SeriesAdmins.bounds(user, id, thisYear).getOrElse(thisYear - 1 -> (thisYear + 1))
             val default = SeriesAdmins.defaultYear(user, id, grantee.getId, thisYear)
@@ -216,7 +229,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     SeriesJdbc.findById(id).fold(seriesNotFound(user)) { _ =>
       val year = field(request, "fromYear").flatMap(_.toIntOption)
       field(request, "account").flatMap(_.toLongOption) match {
-        case None => BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
+        case None          => BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
         case Some(account) =>
           SeriesAdmins.grant(user, id, account, year, field(request, "comment")) match {
             case Left("series.admin.refused.not.admin") =>
@@ -228,7 +241,8 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
                 if !isRoot(user) =>
               Redirect(routes.SeriesController.seriesHome(id)).flashing(ErrorFlash -> "series.admin.refused.not.member")
             case Left(key) => Redirect(routes.SeriesController.seriesHome(id)).flashing(ErrorFlash -> key)
-            case Right(_)  => Redirect(routes.SeriesController.seriesHome(id)).flashing(DoneFlash -> "series.admin.granted")
+            case Right(_)  =>
+              Redirect(routes.SeriesController.seriesHome(id)).flashing(DoneFlash -> "series.admin.granted")
           }
       }
     }
@@ -252,7 +266,8 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
       NotFound(views.html.errorPage(Some(user), "error.title", "series.admin.not.found"))
     ) { g =>
       field(request, "fromYear").flatMap(_.toIntOption) match {
-        case None => Redirect(routes.SeriesController.series(g.seriesId)).flashing(ErrorFlash -> "series.admin.refused.year")
+        case None =>
+          Redirect(routes.SeriesController.series(g.seriesId)).flashing(ErrorFlash -> "series.admin.refused.year")
         case Some(year) =>
           outcome(routes.SeriesController.series(g.seriesId), SeriesAdmins.setFromYear(user, grantId, year),
             "series.admin.from.year.done")
@@ -286,7 +301,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
       tickedKeys.foldLeft[Either[(String, Option[Long]), Seq[ContestSeries.Choice]]](Right(Nil)) { (acc, key) =>
         acc.flatMap { done =>
           current.get(key) match {
-            case None => Left(("series.assign.changed", tickedContests.getOrElse(key, Nil).headOption))
+            case None    => Left(("series.assign.changed", tickedContests.getOrElse(key, Nil).headOption))
             case Some(p) =>
               val offered = p.existing.map(_.id.toString).getOrElse("none")
               val target = one(s"target.$key").getOrElse(offered)
@@ -296,9 +311,10 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
                 Left(("series.assign.changed", ticked.headOption))
               else ticked.find(id => !shown(id)) match {
                 case Some(gone) => Left(("series.assign.changed", Some(gone)))
-                case None =>
+                case None       =>
                   Right(done :+ ContestSeries.Choice(p.existing.filter(_ => target != "new").map(_.id),
-                    one(s"name.$key").getOrElse(p.name), Some(p.contestType.code), Some(p.countryName), p.campaign, ticked))
+                    one(s"name.$key").getOrElse(p.name), Some(p.contestType.code), Some(p.countryName), p.campaign,
+                    ticked))
               }
           }
         }
@@ -308,7 +324,9 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
         Redirect(routes.SeriesController.proposalsPage())
           .flashing(Seq(ErrorFlash -> key) ++ contest.map(c => ErrorContestFlash -> c.toString): _*)
       },
-      batch => Redirect(routes.SeriesController.list()).flashing(DoneFlash -> "series.assign.done", "series-batch" -> batch.toString)
+      batch =>
+        Redirect(routes.SeriesController.list()).flashing(DoneFlash -> "series.assign.done",
+          "series-batch" -> batch.toString)
     )
   }
 
@@ -350,7 +368,8 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     * holds a Juror row (CA7). The contest's own series' admins lose it by a move or unassignment;
     * another series' gain it by a move there. One query for the grants, one for the members.
     */
-  def movedGrants(contest: org.intracer.wmua.ContestJury, all: Seq[db.scalikejdbc.Series]): Seq[SeriesController.Moved] = {
+  def movedGrants(contest: org.intracer.wmua.ContestJury, all: Seq[db.scalikejdbc.Series])
+      : Seq[SeriesController.Moved] = {
     val live = all.filter(_.live).map(s => s.id -> s).toMap
     val grants = SeriesAdminJdbc.liveInSeries(live.keys.toSeq)
     if (grants.isEmpty) Nil

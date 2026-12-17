@@ -1,8 +1,8 @@
 import controllers.Secured
-import testkit.LogCapture
 import db.scalikejdbc.User
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.LogCapture
 
 /** `server_error` and `csrf_failure` (support diagnostics plan, D-0b): with the session's account
   * and contest ids, never the email. ErrorHandler and CsrfErrorHandler are in the root package.

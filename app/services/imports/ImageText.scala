@@ -2,7 +2,7 @@ package services.imports
 
 import db.scalikejdbc.{CoiMembers, ImageJdbc}
 import org.intracer.wmua.{ContestJury, Image}
-import org.scalawiki.dto.{Namespace, Page, Image => SImage}
+import org.scalawiki.dto.{Image => SImage, Namespace, Page}
 import org.scalawiki.wikitext.TemplateParser
 
 /** What an import reads from a file's page text. */
@@ -43,9 +43,9 @@ object ImageText {
   def author(text: String): Author = {
     val page = Page(None, Some(Namespace.FILE), "File:-", revisions = Page.revisionsFromText(Some(text)))
     SImage.fromPageRevision(page, None).flatMap(_.author).map(_.trim) match {
-      case None                => Author.Uploader
+      case None                 => Author.Uploader
       case Some(a) if a.isEmpty => Author.Unknown
-      case Some(a)             => Author.Named(a)
+      case Some(a)              => Author.Named(a)
     }
   }
 

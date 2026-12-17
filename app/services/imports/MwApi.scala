@@ -79,7 +79,7 @@ class MwApi(bot: MwBot, retryDelay: FiniteDuration = MwApi.RetryDelay) extends L
     while (result.isEmpty) {
       try result = Some(f)
       catch {
-        case e: MwException if !retryable(e) => throw e
+        case e: MwException if !retryable(e)  => throw e
         case NonFatal(e) if attempt < Retries =>
           attempt += 1
           // the exception's text and the request (titles) are the wiki's and the users': quoted

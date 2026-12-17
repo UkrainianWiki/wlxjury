@@ -30,10 +30,10 @@ object SharedDbApp {
 
   /** Play's settings of the shared container's database. */
   def dbConfig: Map[String, Any] = Map(
-    "db.default.driver"   -> SharedTestDb.driverClassName,
+    "db.default.driver" -> SharedTestDb.driverClassName,
     "db.default.username" -> SharedTestDb.username,
     "db.default.password" -> SharedTestDb.password,
-    "db.default.url"      -> SharedTestDb.jdbcUrl
+    "db.default.url" -> SharedTestDb.jdbcUrl
   )
 
   /** A builder of an app on the shared container's database, with the shared pool as

@@ -1,10 +1,11 @@
 package services.imports
 
 import db.scalikejdbc.{FirstUploadJdbc, ImageJdbc, User}
-import javax.inject.{Inject, Singleton}
 import play.api.libs.json._
 import scalikejdbc._
 import services.jobs._
+
+import javax.inject.{Inject, Singleton}
 
 /** The stored files' first-upload coverage when a backfill ends (files not marked deleted on Commons):
   * a time known, checked with no time (Commons answered a history without one), not checked yet.
@@ -74,16 +75,18 @@ class FirstUploadBackfillHandler(source: CommonsSource, chunkRows: Int) extends 
       val found = chunk.uploads.found.filter { case (id, _) => chunk.ids.contains(id) }
       val ids = found.keys.toSeq.sorted
       ImageJdbc.lockFiles(ids)
-      val written = ids.map(id => (FirstUploadJdbc.recordIfUnchecked(id, found(id).at, found(id).uploader), found(id).at.isEmpty))
+      val written = ids.map(id =>
+        (FirstUploadJdbc.recordIfUnchecked(id, found(id).at, found(id).uploader), found(id).at.isEmpty))
       val next = st.copy(cursor = chunk.ids.lastOption.getOrElse(st.cursor), total = st.total.orElse(chunk.total),
         firstUploadsRecorded = st.firstUploadsRecorded + written.count(_._1),
         unknown = st.unknown + written.count(x => x._1 && x._2), skipped = st.skipped + written.count(!_._1),
         firstUploadsUnanswered = st.firstUploadsUnanswered + (chunk.ids.size - found.size))
       if (chunk.ids.isEmpty) {
-        val coverage = sql"""SELECT COUNT(CASE WHEN first_upload_checked = TRUE AND first_upload_ms IS NOT NULL THEN 1 END),
+        val coverage =
+          sql"""SELECT COUNT(CASE WHEN first_upload_checked = TRUE AND first_upload_ms IS NOT NULL THEN 1 END),
           COUNT(CASE WHEN first_upload_checked = TRUE AND first_upload_ms IS NULL THEN 1 END),
           COUNT(CASE WHEN first_upload_checked = FALSE THEN 1 END) FROM images WHERE deleted_at IS NULL"""
-          .map(rs => FirstUploadCoverage(rs.long(1), rs.long(2), rs.long(3))).single()
+            .map(rs => FirstUploadCoverage(rs.long(1), rs.long(2), rs.long(3))).single()
         StepResult.Done(Json.toJsObject(next.copy(coverage = coverage)), progress(next))
       } else StepResult.Continue(Json.toJsObject(next), progress(next))
     }
@@ -94,14 +97,18 @@ object FirstUploadBackfillHandler {
   val Kind = "first_upload_backfill"
 
   /** A step's lookup failed whole (Commons down or refusing): the job fails, Retry resumes. A
-    * `job.error.` key: [[JobError.decode]] shows only those. */
+    * `job.error.` key: [[JobError.decode]] shows only those.
+    */
   val FailedKey = "job.error.first.uploads"
 
-  def stateOf(job: Job): FirstUploadBackfillState = job.state.validate[FirstUploadBackfillState].getOrElse(FirstUploadBackfillState())
+  def stateOf(job: Job): FirstUploadBackfillState =
+    job.state.validate[FirstUploadBackfillState].getOrElse(FirstUploadBackfillState())
 
   def progress(st: FirstUploadBackfillState): Progress =
-    Progress(done = Some(st.firstUploadsRecorded + st.skipped + st.firstUploadsUnanswered), total = st.total, unit = Some("files"))
+    Progress(done = Some(st.firstUploadsRecorded + st.skipped + st.firstUploadsUnanswered), total = st.total,
+      unit = Some("files"))
 
   def newJob(by: User): NewJob = NewJob(kind = Kind, dedupeKey = Some(Kind),
-    state = Json.toJsObject(FirstUploadBackfillState()), progress = Progress(done = Some(0L), unit = Some("files")), createdBy = by.id)
+    state = Json.toJsObject(FirstUploadBackfillState()), progress = Progress(done = Some(0L), unit = Some("files")),
+    createdBy = by.id)
 }

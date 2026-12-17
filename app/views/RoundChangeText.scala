@@ -19,6 +19,7 @@ object RoundChangeText {
   /** One changed setting as shown: its stored name, label, and old and new values (full and cut). */
   final case class Item(field: String, label: String, from: Option[String], to: String, fromFull: Option[String],
       toFull: String, note: Option[String] = None) {
+
     /** Whether a value is cut: the item then has a title with the whole text. */
     def cut: Boolean = from != fromFull || to != toFull
     def title: String = fromFull.fold(toFull)(f => s"$f → $toFull")
@@ -37,14 +38,14 @@ object RoundChangeText {
 
   /** A setting's code in the viewer's language, by the key the other pages show it with. */
   def code(field: String, code: String)(implicit messages: Messages): String = field match {
-    case "status"           => known(s"health.status.$code", code)
-    case "rates"            => Round.rates.find(_.name == code).fold(code)(RatingType.label)
-    case "averageRule"      => AverageRule.parse(code).fold(code)(r => known(r.messageKey, code))
-    case "prevRejectedMode" => RejectedMode.parse(code).fold(code)(m => known(m.messageKey, code))
-    case "topBinaryOrder"   => BinaryOrder.parse(code).fold(code)(o => known(o.messageKey, code))
-    case "mediaType"        => if (MediaType.mediaTypes.contains(code)) known(code, code) else code
+    case "status"                => known(s"health.status.$code", code)
+    case "rates"                 => Round.rates.find(_.name == code).fold(code)(RatingType.label)
+    case "averageRule"           => AverageRule.parse(code).fold(code)(r => known(r.messageKey, code))
+    case "prevRejectedMode"      => RejectedMode.parse(code).fold(code)(m => known(m.messageKey, code))
+    case "topBinaryOrder"        => BinaryOrder.parse(code).fold(code)(o => known(o.messageKey, code))
+    case "mediaType"             => if (MediaType.mediaTypes.contains(code)) known(code, code) else code
     case RoundChanges.TrackField => if (code == services.RoundLineage.MainLabel) messages("round.track.main") else code
-    case _                  => code
+    case _                       => code
   }
 
   /** A stored value as text: none "—", yes/no, a code translated ([[code]]), a list comma-separated; a
@@ -77,7 +78,7 @@ object RoundChangeText {
     def own(msg: services.TopNCandidates.Msg): Option[services.TopNCandidates.Msg] =
       Option.when(msg.key.startsWith("top.n."))(msg.copy(args = msg.args.map {
         case m: services.TopNCandidates.Msg => own(m).fold[Any]("")(services.CutPicker.text)
-        case other => other
+        case other                          => other
       }))
     val reasons = (b \ "reasons").asOpt[Seq[JsValue]].getOrElse(Nil).flatMap(services.CutPicker.fromJson).flatMap(own)
     val how =
@@ -126,7 +127,7 @@ object RoundChangeText {
       if (!item.from.contains(item.to)) item
       else {
         def tagged(side: String, shown: String) = s"$shown #${(entry \ s"${side}Hash").asOpt[String]
-          .getOrElse(RoundChanges.valueHash((entry \ side).getOrElse(JsNull)))}"
+            .getOrElse(RoundChanges.valueHash((entry \ side).getOrElse(JsNull)))}"
         item.copy(from = item.from.map(tagged("from", _)), to = tagged("to", item.to))
       }
     }
@@ -134,8 +135,9 @@ object RoundChangeText {
       val to = value(f, (stated \ f \ "to").getOrElse(JsNull))
       Item(f, label(f), None, short(to), None, to)
     }
-    dist.fold(settings)(d => distributedItems(d, (changed \ PerFileField).asOpt[JsObject], asChosen) ++ statedItems ++
-      settings)
+    dist.fold(settings)(d =>
+      distributedItems(d, (changed \ PerFileField).asOpt[JsObject], asChosen) ++ statedItems ++
+        settings)
   }
 
   /** An account an entry names by its id (a juror, an add's donor, a reassign's receiver): by the name `names` has for
@@ -176,7 +178,8 @@ object RoundChangeText {
   private def eventItems(c: ContestChange, names: Map[Long, String])(implicit messages: Messages): Seq[Item] = {
     val jury = (c.detail \ RoundChanges.Jury).asOpt[JsObject].filter(_ => JuryPaths(pathOf(c)))
     val ended = (c.detail \ RoundChanges.Ended).asOpt[JsObject].filter(_ => EndPaths.contains(pathOf(c)))
-    val asked = (c.detail \ RoundChanges.NewFilesAsked).asOpt[JsObject].filter(_ => pathOf(c) == RoundChanges.Path.NewFiles)
+    val asked = (c.detail \ RoundChanges.NewFilesAsked).asOpt[JsObject].filter(_ =>
+      pathOf(c) == RoundChanges.Path.NewFiles)
     val coi = (c.detail \ RoundChanges.Coi).asOpt[JsObject].filter(_ => CoiPaths(pathOf(c)))
     def accounts(field: String, list: Seq[Long]) =
       Option.when(list.nonEmpty)(plain(field, list.map(account(_, names)).mkString(", ")))
@@ -261,10 +264,11 @@ object RoundChangeText {
     val jurors = value("jurors", (d \ "jurors").getOrElse(JsNull))
     val (from, to) = perFileChange match {
       case Some(change) => (Option.when(!asChosen)(perFile((change \ "from").getOrElse(JsNull))),
-        perFile((change \ "to").getOrElse(JsNull)))
+          perFile((change \ "to").getOrElse(JsNull)))
       case None => (None, perFile((d \ "perFile").getOrElse(JsNull)))
     }
-    Seq(Item("jurors", label("jurors"), None, jurors, None, jurors), Item(PerFileField, label(PerFileField), from, to, from, to))
+    Seq(Item("jurors", label("jurors"), None, jurors, None, jurors),
+      Item(PerFileField, label(PerFileField), from, to, from, to))
   }
 
   /** A jurors form's distribution ([[RoundChanges.Distributed]]), on its path only: the jurors form's entries written
@@ -315,8 +319,10 @@ object RoundChangeText {
     * jurors: each in the four messages files (`MessagesCompletenessSpec`).
     */
   val Keys: Seq[String] = ((PathKeys.values.toSeq :+ DistributedKeys :+ RestartKeys) ++ EndPaths.values.toSeq.flatMap {
-    case (head, log) => RoundChanges.Outcome.All.map(o => (s"$head.$o", s"${log}_$o")) }).flatMap { case (head, log) =>
-    Seq(head, "series.change." + log) } ++ ("jurors" +: EventFields).map("round.change.field." + _) :+
+    case (head, log) => RoundChanges.Outcome.All.map(o => (s"$head.$o", s"${log}_$o"))
+  }).flatMap { case (head, log) =>
+    Seq(head, "series.change." + log)
+  } ++ ("jurors" +: EventFields).map("round.change.field." + _) :+
     "round.change.all.jurors" :+ "round.change.coi.newfiles.queued" :+ "round.change.coi.newfiles.not_distributed" :++
     LegacyNewFilesReasons
 
@@ -326,15 +332,18 @@ object RoundChangeText {
     * being filled).
     */
   lazy val LegacyNewFilesReasons: Seq[String] =
-    Seq("job.error.coi.then.failed", "job.error.coi.then.jury", "job.error.coi.then.topup", "job.error.coi.then.previous")
+    Seq("job.error.coi.then.failed", "job.error.coi.then.jury", "job.error.coi.then.topup",
+      "job.error.coi.then.previous")
 
   private def pathKeys(c: ContestChange): Option[(String, String)] = {
     val path = pathOf(c)
-    lazy val outcome = (c.detail \ RoundChanges.Ended \ "outcome").asOpt[String].filter(RoundChanges.Outcome.All.contains)
+    lazy val outcome =
+      (c.detail \ RoundChanges.Ended \ "outcome").asOpt[String].filter(RoundChanges.Outcome.All.contains)
     EndPaths.get(path) match {
       case Some((head, log)) => outcome.map(o => (s"$head.$o", s"${log}_$o"))
-      case None if path == RoundChanges.Path.JurorAdd &&
-          (c.detail \ RoundChanges.Jury \ "restart").asOpt[Boolean].contains(true) => Some(RestartKeys)
+      case None
+          if path == RoundChanges.Path.JurorAdd &&
+            (c.detail \ RoundChanges.Jury \ "restart").asOpt[Boolean].contains(true) => Some(RestartKeys)
       case None => PathKeys.get(path).orElse(distribution(c).map(_ => DistributedKeys))
     }
   }

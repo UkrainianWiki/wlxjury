@@ -3,11 +3,12 @@ package views
 import org.specs2.mutable.Specification
 
 /** A page script's texts (JsTexts): JSON-escaped, never HTML-escaped, and unable to end the
-  * script element. */
+  * script element.
+  */
 class JsTextsSpec extends Specification {
 
   private val bs = 92.toChar.toString // a backslash
-  private val q  = "\""
+  private val q = "\""
 
   "JsTexts" should {
     "write the texts as a JSON object, ' and & as they are" in {

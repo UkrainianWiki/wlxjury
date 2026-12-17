@@ -7,8 +7,8 @@ import modules.BlockingExecutionContext
 import play.api.Configuration
 import play.api.libs.json.JsObject
 import play.api.mvc.ControllerComponents
-import play.api.test.{FakeRequest, Helpers}
 import play.api.test.Helpers.writeableOf_AnyContentAsEmpty
+import play.api.test.{FakeRequest, Helpers}
 import scalikejdbc.{AutoSession, DBSession, SQL}
 import services.GalleryService
 
@@ -16,8 +16,8 @@ import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.{Callable, Executors}
-import scala.jdk.CollectionConverters._
 import scala.concurrent.duration._
+import scala.jdk.CollectionConverters._
 
 /** The region menu's counts, A against B: alternating AB/BA pairs on identical inputs, in
   * repeated blocks on one warmed fixture (98a8a79e:docs/plans/2026-11-01-open-followups.md, batch B10;
@@ -93,7 +93,8 @@ object RegionCountPairedBenchmark {
   private final case class Place(id: String, count: Option[Int], url: String)
 
   def main(args: Array[String]): Unit = {
-    val status = try { runBenchmark(); 0 } catch {
+    val status = try { runBenchmark(); 0 }
+    catch {
       // This CLI owns a fixture with a running Play server: terminate the fork on failure
       // too, so the fixture's shutdown hook runs instead of leaving a failed run hanging.
       case error: Throwable => error.printStackTrace(); 1
@@ -203,12 +204,14 @@ object RegionCountPairedBenchmark {
     val summary = new PrintWriter(new File(dir, s"region-pairs-$stamp.txt"), "UTF-8")
     def log(s: String): Unit = { println(s"[pairs] $s"); summary.println(s); summary.flush() }
     raw.println("case,threads,block,pair,input,order,a_ms,b_ms")
-    log(s"$stamp blocks=$blocks pairs=$samples roundPairs=$roundSamples warmup=$warmup threads=${threads.mkString(",")} " +
-      s"cases=${cases.mkString(",")} files=${f.imagePageIds.size} jurors=${jurors.size} " +
-      s"rounds=${rounds.map(_.getId).mkString(",")}; menu pairs include auth, queries and JSON, exclude HTTP filters/network")
+    log(
+      s"$stamp blocks=$blocks pairs=$samples roundPairs=$roundSamples warmup=$warmup threads=${threads.mkString(",")} " +
+        s"cases=${cases.mkString(",")} files=${f.imagePageIds.size} jurors=${jurors.size} " +
+        s"rounds=${rounds.map(_.getId).mkString(",")}; menu pairs include auth, queries and JSON, exclude HTTP filters/network")
     cases.foreach(kind => log(s"$kind: A = ${variants(kind)._1}, B = ${variants(kind)._2}"))
 
     def elapsed(body: => Unit): Double = { val t = System.nanoTime(); body; (System.nanoTime() - t) / 1e6 }
+
     /** The nearest-rank percentile (p95). */
     def pct(xs: Seq[Double], p: Double): Double = {
       val sorted = xs.sorted
@@ -257,26 +260,30 @@ object RegionCountPairedBenchmark {
         val pool = Executors.newFixedThreadPool(workers)
         val pooled = Seq.newBuilder[Pair]
         try {
-          (0 until warmup).foreach { g => val in = all(step(g)._1); run(kind, false, in); run(kind, true, in) }
+          (0 until warmup).foreach { g =>
+            val in = all(step(g)._1); run(kind, false, in); run(kind, true, in)
+          }
           for (block <- 1 to blocks) {
             val next = new java.util.concurrent.atomic.AtomicInteger
             val start = (block - 1) * sampleCount
-            val tasks = (0 until workers).map { _ => new Callable[Seq[Pair]] {
-              def call(): Seq[Pair] = {
-                val rows = Seq.newBuilder[Pair]
-                var n = next.getAndIncrement()
-                while (n < sampleCount) {
-                  val g = start + n
-                  val (index, bFirst) = step(g)
-                  val in = all(index)
-                  val first = elapsed(run(kind, bFirst, in))
-                  val second = elapsed(run(kind, !bFirst, in))
-                  rows += Pair(g, index, bFirst, if (bFirst) second else first, if (bFirst) first else second)
-                  n = next.getAndIncrement()
+            val tasks = (0 until workers).map { _ =>
+              new Callable[Seq[Pair]] {
+                def call(): Seq[Pair] = {
+                  val rows = Seq.newBuilder[Pair]
+                  var n = next.getAndIncrement()
+                  while (n < sampleCount) {
+                    val g = start + n
+                    val (index, bFirst) = step(g)
+                    val in = all(index)
+                    val first = elapsed(run(kind, bFirst, in))
+                    val second = elapsed(run(kind, !bFirst, in))
+                    rows += Pair(g, index, bFirst, if (bFirst) second else first, if (bFirst) first else second)
+                    n = next.getAndIncrement()
+                  }
+                  rows.result()
                 }
-                rows.result()
               }
-            }}
+            }
             val rows = pool.invokeAll(tasks.asJava).asScala.toSeq.flatMap(_.get()).sortBy(_.g)
             rows.foreach { p =>
               raw.println(s"$kind,$workers,$block,${p.g},${p.input},${if (p.bFirst) "BA" else "AB"},${p.a},${p.b}")
@@ -288,8 +295,9 @@ object RegionCountPairedBenchmark {
         } finally pool.shutdown()
         val rows = pooled.result()
         val byInput = rows.groupBy(_.input)
-        log(f"$kind%-10s threads=$workers pooled n=${rows.size} ${describe(rows)}; inputs timed ${byInput.size}/$size, " +
-          s"${byInput.count(_._2.map(_.bFirst).distinct.size == 2)} of them in both orders (stride $stride)")
+        log(
+          f"$kind%-10s threads=$workers pooled n=${rows.size} ${describe(rows)}; inputs timed ${byInput.size}/$size, " +
+            s"${byInput.count(_._2.map(_.bFirst).distinct.size == 2)} of them in both orders (stride $stride)")
       }
     } finally { raw.close(); summary.close() }
   }

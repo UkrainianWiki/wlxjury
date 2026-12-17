@@ -1,8 +1,6 @@
 package api
 
 import controllers.Secured
-
-import testkit.LogCapture
 import db.scalikejdbc.{ApiTokenScope, User, UserContestJdbc}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsValue}
@@ -14,6 +12,7 @@ import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
 import testkit.AppDbSpec
+import testkit.LogCapture
 
 import scala.concurrent.Future
 
@@ -33,8 +32,9 @@ class DiagnosticsApiSpec extends AppDbSpec {
   private def get(app: Application, path: String, as: Option[User] = None, token: Option[String] = None,
       current: Option[Long] = None): Future[Result] = {
     val base = FakeRequest(GET, path)
-    val signedIn = as.fold(base)(u => base.withSession(
-      Seq(Secured.UserName -> u.email) ++ current.map(Secured.CurrentContestId -> _.toString): _*))
+    val signedIn = as.fold(base)(u =>
+      base.withSession(
+        Seq(Secured.UserName -> u.email) ++ current.map(Secured.CurrentContestId -> _.toString): _*))
     val request = token.fold(signedIn)(t => signedIn.withHeaders(AUTHORIZATION -> s"Bearer $t"))
     val result = route(app, request).get
     scala.concurrent.Await.ready(result, scala.concurrent.duration.Duration(30, "seconds"))
@@ -44,7 +44,8 @@ class DiagnosticsApiSpec extends AppDbSpec {
   private def json(r: Future[Result]): JsValue = contentAsJson(r)
 
   private def hintKeys(health: JsValue): Seq[String] =
-    (health \ "checks").as[JsArray].value.toSeq.flatMap(c => (c \ "hints").as[JsArray].value.map(h => (h \ "key").as[String]))
+    (health \ "checks").as[JsArray].value.toSeq.flatMap(c =>
+      (c \ "hints").as[JsArray].value.map(h => (h \ "key").as[String]))
 
   "the contest health endpoint" should {
 
@@ -58,10 +59,12 @@ class DiagnosticsApiSpec extends AppDbSpec {
         (body \ "contest" \ "id").as[Long] === id
         (body \ "outcome").as[String] === "fail"
         (body \ "files").as[Long] === 32L
-        hintKeys(body) must contain(allOf("health.h1.warn", "health.h2.warn", "health.h4.notincountries", "health.h7.empty"))
+        hintKeys(body) must contain(
+          allOf("health.h1.warn", "health.h2.warn", "health.h4.notincountries", "health.h7.empty"))
         val h7 = (body \ "checks").as[JsArray].value.find(c => (c \ "code").as[String] == "H7").get
         (h7 \ "title").as[String] === "Empty or tiny rounds"
-        ((h7 \ "hints")(0) \ "text").as[String] === "Round 2 has no files. Its source and filters are under Rounds below."
+        ((h7 \ "hints")(0) \ "text").as[
+          String] === "Round 2 has no files. Its source and filters are under Rounds below."
         (body \ "rounds").as[JsArray].value.map(r => (r \ "number").as[Long]) === Seq(1L, 2L)
         (body \ "imports").as[JsArray].value.map(i => (i \ "jobId").as[Long]) must contain(n.winnersImport)
         contentAsString(r) must not(contain("@example.org"))
@@ -80,9 +83,11 @@ class DiagnosticsApiSpec extends AppDbSpec {
         val id = n.contest.getId
         status(get(app, s"/api/contests/$id/health")) === UNAUTHORIZED
 
-        def member(role: String) = User.create(User(role, s"$role@example.org", None, Set(role), contestId = n.contest.id))
+        def member(
+            role: String) = User.create(User(role, s"$role@example.org", None, Set(role), contestId = n.contest.id))
         val otherContest = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(800L))
-        val otherAdmin = User.create(User("Other", "other.admin@example.org", None, Set("admin"), contestId = otherContest.id))
+        val otherAdmin =
+          User.create(User("Other", "other.admin@example.org", None, Set("admin"), contestId = otherContest.id))
         val refused = Seq("organizer", "jury", "no").map(member).map(_ -> n.contest.id) ++
           Seq(otherAdmin -> otherContest.id, otherAdmin -> n.contest.id)
         val (_, logs) = LogCapture("security.authz") {
@@ -93,7 +98,8 @@ class DiagnosticsApiSpec extends AppDbSpec {
             contentAsString(r) must not(contain(HealthFixtures.NepalCategory))
           }
         }
-        logs("security.authz").count(l => l.contains(s"targetContestId=$id") && l.contains("auth=session")) === refused.size
+        logs("security.authz").count(l =>
+          l.contains(s"targetContestId=$id") && l.contains("auth=session")) === refused.size
         // another contest's admin by token: the token's account decides, as in a browser
         val token = ApiTokenService.create(otherAdmin.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         status(get(app, s"/api/contests/$id/health", token = Some(token))) === FORBIDDEN
@@ -106,7 +112,8 @@ class DiagnosticsApiSpec extends AppDbSpec {
         val n = HealthFixtures.nepal()
         val id = n.contest.getId
         DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $id".update.apply())
-        val (r, logs) = LogCapture("security.authz")(get(app, s"/api/contests/$id/health", as = Some(n.admin), current = n.contest.id))
+        val (r, logs) =
+          LogCapture("security.authz")(get(app, s"/api/contests/$id/health", as = Some(n.admin), current = n.contest.id))
         status(r) === FORBIDDEN
         logs("security.authz").exists(_.contains("reason=contest_retired")) must beTrue
         val asRoot = get(app, s"/api/contests/$id/health", as = Some(root()))
@@ -136,7 +143,8 @@ class DiagnosticsApiSpec extends AppDbSpec {
           error = Some(JobError("job.error.unexpected", reference = Some("1a2b3c4d")).encode))
         val old = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2019, "", None, Seq(950L))
         HealthFixtures.importJob(old, "Category:Old", ImportState(), daysAgo = 40)
-        DB.autoCommit(implicit s => sql"UPDATE job SET finished_at = created_at WHERE contest_id = ${old.getId}".update.apply())
+        DB.autoCommit(implicit s =>
+          sql"UPDATE job SET finished_at = created_at WHERE contest_id = ${old.getId}".update.apply())
         DB.autoCommit { implicit s =>
           sql"UPDATE round SET status_changed_at = NOW(3) WHERE id = ${n.round1974.getId}".update.apply()
           sql"UPDATE round SET status_changed_at = NOW(3) - INTERVAL 3 DAY WHERE id = ${n.round1975.getId}".update.apply()
@@ -168,7 +176,8 @@ class DiagnosticsApiSpec extends AppDbSpec {
       testDbApp { app =>
         val n = HealthFixtures.nepal()
         status(get(app, "/api/diagnostics/recent")) === UNAUTHORIZED
-        val (r, logs) = LogCapture("security.authz")(get(app, "/api/diagnostics/recent", as = Some(n.admin), current = n.contest.id))
+        val (r, logs) =
+          LogCapture("security.authz")(get(app, "/api/diagnostics/recent", as = Some(n.admin), current = n.contest.id))
         status(r) === FORBIDDEN
         logs("security.authz").exists(_.contains("requiredRoles=\"root\"")) must beTrue
         val rootUser = root()

@@ -11,8 +11,8 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.{AppDbSpec, RoundPhaseFixtures}
 import testkit.RoundPhaseFixtures.Who
+import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
@@ -47,13 +47,14 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     * grant, since each of the tabs' pages opts in to it (`derived = true`).
     */
   private def sessionUser(who: Who): Option[User] =
-    who.user.map(u => Secured.withDerivedRoles(who.current.fold(Secured.withSeries(User.findById(u.getId).get, None))(sessionOf(u, _))))
+    who.user.map(u =>
+      Secured.withDerivedRoles(who.current.fold(Secured.withSeries(User.findById(u.getId).get, None))(sessionOf(u, _))))
 
   /** What a page answers: "200", "403", "404", "sign-in" (a redirect to the sign-in page), or another redirect. */
   private def answer(result: Future[Result]): String = status(result) match {
     case SEE_OTHER | FOUND if redirectLocation(result).exists(_.startsWith("/auth")) => "sign-in"
     case SEE_OTHER | FOUND => s"${status(result)} to ${redirectLocation(result).getOrElse("")}"
-    case code => code.toString
+    case code              => code.toString
   }
 
   private def get(app: Application, who: Who, path: String): Future[Result] = {
@@ -65,10 +66,10 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A tab's page, as an address: File rules at one address for everyone since design D's step 5. */
   private sealed abstract class Page(val id: String)
-  private case object Rules  extends Page("rules")
+  private case object Rules extends Page("rules")
   private case object Review extends Page("review")
   private case object Jurors extends Page("jurors")
-  private case object Stat   extends Page("stat")
+  private case object Stat extends Page("stat")
 
   private def address(page: Page, r: Round): String = page match {
     case Rules  => RoundOrigin.url(RoundOrigin.Rules, r, RoundsFilter.Default)
@@ -87,7 +88,8 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** The state `RoundMenuRule` gives `who` for `tab` of `r` in `phase` (None: no menu). */
   private def stateOf(who: Who, r: Round, phase: Phase, tab: MenuTab): Option[flow.TabState] =
-    sessionUser(who).flatMap(RoundViewers.of(_, r)).flatMap(RoundMenuRule.of(phase, _)).flatMap(_.find(_._1 == tab)).map(_._2)
+    sessionUser(who).flatMap(RoundViewers.of(_, r)).flatMap(RoundMenuRule.of(phase, _)).flatMap(_.find(_._1 == tab)).map(
+      _._2)
 
   /** What a page answers today to an account that gets no tab for it, from the pages' own checks:
     *  - signed out: every page sends to the sign-in page (`Secured`);
@@ -104,8 +106,8 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     * not finish: the form with that warning.
     */
   private val NotYetContent: Map[Phase, String] = Map(
-    Phase.Matching   -> "#round-jurors-filling",
-    Phase.NoFiles    -> "#round-jurors-no-files",
+    Phase.Matching -> "#round-jurors-filling",
+    Phase.NoFiles -> "#round-jurors-no-files",
     Phase.Unfinished -> "#round-jurors-reapply-unfinished")
 
   /** A page opened as `r`'s, as `who` should get it: File rules of `r`, its round form (not the new-round form) for one
@@ -114,10 +116,13 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     */
   private def ofRound(page: Page, r: Round, doc: Document, who: Who): Boolean = page match {
     case Rules =>
-      val administers = sessionUser(who).flatMap(RoundViewers.of(_, r)).exists(v => v == flow.Viewer.Admin || v == flow.Viewer.Root)
+      val administers = sessionUser(who).flatMap(RoundViewers.of(_, r)).exists(v =>
+        v == flow.Viewer.Admin || v == flow.Viewer.Root)
       // the one form, or (given out, task B5 of the frame-and-file-rules plan) its sections' own forms naming the round
-      if (administers) (doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString)) ||
-        doc.select(s"#round-rules-name form input[name=id][value=${r.getId}]").size == 1
+      if (administers)
+        (doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(
+          _.attr("value") == r.getId.toString)) ||
+          doc.select(s"#round-rules-name form input[name=id][value=${r.getId}]").size == 1
       else doc.select("section#round-rules-name[data-mode=read]").size == 1 && doc.select("#round-frame form").isEmpty
     case _ => true
   }
@@ -142,20 +147,20 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     *    a juror and an inactive membership 403, another contest's admin 404.
     */
   private def today(page: String, phase: Phase, who: String): String = {
-    val staff     = Set("admin", "root", "organizer", "admin-juror", "series-admin", "series-organizer")
-    val givenOut  = Phase.givenOut ++ Phase.held + Phase.FrozenForOther + Phase.LeftFrozen
+    val staff = Set("admin", "root", "organizer", "admin-juror", "series-admin", "series-organizer")
+    val givenOut = Phase.givenOut ++ Phase.held + Phase.FrozenForOther + Phase.LeftFrozen
     if (who == "signed-out") "sign-in"
     else page match {
       // Disqualified files, now Matching files' Disqualified tab (design D, step 4, part 2): the old page's answers
-      case "rules" | "dq"       => if (staff(who)) "200" else "403"
+      case "rules" | "dq" => if (staff(who)) "200" else "403"
       // a list's lines, now Matching files' lines tab (design D, step 4, part 3): the page's answers
-      case "lines"              => if (staff(who)) "200" else "403"
+      case "lines" => if (staff(who)) "200" else "403"
       // an admin who judges the round opens it as one who does not (2026-12-10; was 404 while open)
       case "preview" => who match {
-        case w if staff(w)            => "200"
-        case "other-admin"            => "404"
-        case _                        => "403"
-      }
+          case w if staff(w) => "200"
+          case "other-admin" => "404"
+          case _             => "403"
+        }
     }
   }
 
@@ -164,33 +169,35 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     "show a tab as a link exactly where its page opens, for a round of every phase and each kind of account; a hidden tab's page refuses as today" in {
       testDbApp { app =>
         val messages = en(app)
-        val c        = phaseContest()
-        val a        = viewers(c)
+        val c = phaseContest()
+        val a = viewers(c)
         val organizers = Set(a.organizer, a.seriesOrganizer)
         val seen = for {
           phase <- Phase.all
-          round  = roundIn(c, phase)
-          who   <- a.all
+          round = roundIn(c, phase)
+          who <- a.all
         } yield {
-          val r      = roundDao.findById(round.getId).get
-          val header = sessionUser(who).flatMap(RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default))
-          val where  = s"${phase.id}, ${who.name}"
+          val r = roundDao.findById(round.getId).get
+          val header = sessionUser(who).flatMap(
+            RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default))
+          val where = s"${phase.id}, ${who.name}"
           val checks: Seq[(String, Option[String])] = MenuTab.all.flatMap { tab =>
             header.flatMap(_.tabs.find(_.tab == tab)) match {
               case Some(t) if t.url.isDefined =>
-                val url    = t.url.get
+                val url = t.url.get
                 val result = get(app, who, url)
-                val got    = answer(result)
+                val got = answer(result)
                 val opened = got == "200" && ofRound(pageOf(url), r, Jsoup.parse(contentAsString(result)), who)
                 Seq("open" -> Option.when(!opened)(s"$where: ${tab.id} is a link to $url, which answers $got"))
               case Some(t) if stateOf(who, r, phase, tab).exists(_.isInstanceOf[flow.TabState.Text]) =>
                 // text, not this viewer's (question B8: an organizer's step 3 while the round is set up): its reason in
                 // the header, and its page refuses them as today
-                val key      = t.notYetKey.getOrElse("")
-                val doc      = Jsoup.parse(views.html.round.menu(header.get)(messages, FakeRequest(GET, "/").withCSRFToken).body)
-                val shown    = Option(doc.getElementById(s"round-header-tab-${tab.id}"))
+                val key = t.notYetKey.getOrElse("")
+                val doc =
+                  Jsoup.parse(views.html.round.menu(header.get)(messages, FakeRequest(GET, "/").withCSRFToken).body)
+                val shown = Option(doc.getElementById(s"round-header-tab-${tab.id}"))
                 val expected = refusal(who, a)
-                val got      = answer(get(app, who, address(addresses(tab, organizers(who), menu = true).head, r)))
+                val got = answer(get(app, who, address(addresses(tab, organizers(who), menu = true).head, r)))
                 Seq("text" -> Option.when(!(
                   key == RoundMenuRule.JurorsAdminsKey && shown.exists(e => e.tagName != "a" && !e.hasAttr("title")) &&
                     doc.select("#round-header-menu .wlx-round-header-menu-why").text.contains(messages(key)) &&
@@ -198,11 +205,12 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
                   s"$where: ${tab.id} as text ($key): shown ${shown.map(_.outerHtml.take(200))}, its page answers $got, today's refusal is $expected"))
               case Some(t) =>
                 // not yet: text with its reason in the header; the page as it answers in that phase today
-                val key     = t.notYetKey.getOrElse("")
-                val doc     = Jsoup.parse(views.html.round.menu(header.get)(messages, FakeRequest(GET, "/").withCSRFToken).body)
-                val shown   = Option(doc.getElementById(s"round-header-tab-${tab.id}"))
-                val result  = get(app, who, address(addresses(tab, organizer = false, menu = true).head, r))
-                val got     = answer(result)
+                val key = t.notYetKey.getOrElse("")
+                val doc =
+                  Jsoup.parse(views.html.round.menu(header.get)(messages, FakeRequest(GET, "/").withCSRFToken).body)
+                val shown = Option(doc.getElementById(s"round-header-tab-${tab.id}"))
+                val result = get(app, who, address(addresses(tab, organizer = false, menu = true).head, r))
+                val got = answer(result)
                 val content = NotYetContent.get(phase)
                 Seq("not yet" -> Option.when(!(
                   shown.exists(e => e.tagName != "a" && !e.hasAttr("title")) &&
@@ -214,7 +222,8 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
                 addresses(tab, organizers(who), header.isDefined).map { page =>
                   val got = answer(get(app, who, address(page, r)))
                   "refused" -> Option.when(got != expected || got == "200")(
-                    s"$where: ${tab.id} hidden; ${page.id} answers $got, today's refusal is $expected")
+                    s"$where: ${tab.id} hidden; ${page.id} answers $got, today's refusal is $expected"
+                  )
                 }
             }
           }
@@ -222,8 +231,9 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
         }
         def count(who: Who, kind: String) = seen.collect { case (_, `who`, _, cs) => cs.count(_._1 == kind) }.sum
         val problems = seen.flatMap(_._4.flatMap(_._2))
-        val links    = a.all.map(w => w.name -> count(w, "open")).toMap
-        val notYet   = Phase.all.count(p => RoundMenuRule.of(p, flow.Viewer.Admin).exists(_.exists(_._2.isInstanceOf[flow.TabState.NotYet])))
+        val links = a.all.map(w => w.name -> count(w, "open")).toMap
+        val notYet = Phase.all.count(p =>
+          RoundMenuRule.of(p, flow.Viewer.Admin).exists(_.exists(_._2.isInstanceOf[flow.TabState.NotYet])))
         // not by seeing nothing: those who administer the round follow every tab of every phase but the three "not yet";
         // organizers three tabs in every phase, and their step 3 as text in the four phases of the setup (refused at its
         // address); nobody else a link, and every hidden tab tried
@@ -235,10 +245,12 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
             "juror" -> 0, "other-admin" -> 0, "inactive" -> 0, "signed-out" -> 0)) and
           (notYet === 3) and
           (Seq(a.admin, a.root, a.adminJuror, a.seriesAdmin).map(count(_, "not yet")) === Seq(3, 3, 3, 3)) and
-          (Seq(a.organizer, a.seriesOrganizer).map(count(_, "refused")) === Seq.fill(2)(Phase.all.size - Phase.setup.size)) and
+          (Seq(a.organizer, a.seriesOrganizer).map(count(_, "refused")) === Seq.fill(2)(
+            Phase.all.size - Phase.setup.size)) and
           (Seq(a.organizer, a.seriesOrganizer).map(count(_, "text")) === Seq.fill(2)(Phase.setup.size)) and
           (a.all.filterNot(organizers).map(count(_, "text")).sum === 0) and
-          (Seq(a.juror, a.otherAdmin, a.inactive, a.signedOut).map(count(_, "refused")) === Seq.fill(4)(4 * Phase.all.size)) and
+          (Seq(a.juror, a.otherAdmin, a.inactive, a.signedOut).map(count(_, "refused")) === Seq.fill(4)(
+            4 * Phase.all.size)) and
           (seen.collect { case (_, w, true, _) => w.name }.toSet ===
             Set("admin", "root", "admin-juror", "series-admin", "organizer", "series-organizer"))
       }
@@ -250,9 +262,9 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
         val a = viewers(c)
         val seen = for {
           phase <- Phase.all
-          round  = roundIn(c, phase)
-          r      = roundDao.findById(round.getId).get
-          id     = r.getId
+          round = roundIn(c, phase)
+          r = roundDao.findById(round.getId).get
+          id = r.getId
           (page, path, here) <- Seq(
             ("rules", s"/admin/rounds/$id/rules", MenuTab.Rules),
             ("dq", s"/admin/rounds/$id/files?tab=dq", MenuTab.Files),
@@ -261,17 +273,17 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
           who <- a.all
         } yield {
           val result = get(app, who, path)
-          val got    = answer(result)
-          val where  = s"$page, ${phase.id}, ${who.name}"
+          val got = answer(result)
+          val where = s"$page, ${phase.id}, ${who.name}"
           val problems =
             if (got != "200") Nil
             else {
-              val doc    = Jsoup.parse(contentAsString(result))
+              val doc = Jsoup.parse(contentAsString(result))
               val viewer = sessionUser(who).flatMap(RoundViewers.of(_, r))
-              val rule   = viewer.flatMap(RoundMenuRule.of(phase, _)).toSeq.flatten.collect {
+              val rule = viewer.flatMap(RoundMenuRule.of(phase, _)).toSeq.flatten.collect {
                 case (tab, state) if state != flow.TabState.Hidden => s"round-header-tab-${tab.id}"
               }
-              val tabs   = doc.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
+              val tabs = doc.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
               val marked = doc.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq
               Seq(
                 Option.when(rule.isEmpty || tabs != rule)(s"$where: the tabs $tabs, the rule $rule"),
@@ -281,8 +293,9 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
           ((page, phase, who.name), got, problems)
         }
         val answers = seen.map { case (key, got, _) => key -> got }.toMap
-        val differences = answers.collect { case ((page, phase, who), got) if got != today(page, phase, who) =>
-          s"$page, ${phase.id}, $who: answers $got, before the menu ${today(page, phase, who)}"
+        val differences = answers.collect {
+          case ((page, phase, who), got) if got != today(page, phase, who) =>
+            s"$page, ${phase.id}, $who: answers $got, before the menu ${today(page, phase, who)}"
         }
         (differences.toSeq.sorted must beEmpty) and (seen.flatMap(_._3) must beEmpty) and
           // not by seeing nothing: each page opens for someone with the header
@@ -293,8 +306,8 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
     "give each round of the Rounds page the frame's own tabs in its row's menu and a name that leads to its current step or Statistics, each link opening, for a round of every phase and each account that opens the page [design D, step 6]" in {
       testDbApp { app =>
         val messages = en(app)
-        val c        = phaseContest()
-        val a        = viewers(c)
+        val c = phaseContest()
+        val a = viewers(c)
         Phase.all.foreach(roundIn(c, _))
         // every round of the contest, the next round a frozen one's job creates included
         val rounds = Round.findByContest(c.id)
@@ -309,40 +322,45 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
         }
         val opened = scala.collection.mutable.Map.empty[(String, String), String]
         def follow(who: Who, url: String): String = opened.getOrElseUpdate(who.name -> url, {
-          val result = get(app, who, url)
-          val got    = answer(result)
-          val round  = rounds.find(r => url.contains(s"/${r.getId}?") || url.endsWith(s"/${r.getId}") || url.contains(s"/${r.getId}/")).get
-          if (got == "200" && !ofRound(pageOf(url), round, Jsoup.parse(contentAsString(result)), who)) s"200, not the round's ${pageOf(url).id}"
-          else got
-        })
+            val result = get(app, who, url)
+            val got = answer(result)
+            val round = rounds.find(r =>
+              url.contains(s"/${r.getId}?") || url.endsWith(s"/${r.getId}") || url.contains(s"/${r.getId}/")).get
+            if (got == "200" && !ofRound(pageOf(url), round, Jsoup.parse(contentAsString(result)), who))
+              s"200, not the round's ${pageOf(url).id}"
+            else got
+          })
         val seen = for {
           who <- Seq(a.admin, a.root, a.adminJuror, a.seriesAdmin)
-          doc  = Jsoup.parse(contentAsString(get(app, who, s"/admin/rounds?contestId=${c.id}")))
-          r   <- rounds
+          doc = Jsoup.parse(contentAsString(get(app, who, s"/admin/rounds?contestId=${c.id}")))
+          r <- rounds
         } yield {
-          val phase  = RoundPhases.read(r)
-          val where  = s"${phase.id}, round ${r.number}, ${who.name}"
-          val header = sessionUser(who).flatMap(RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default)).get
-          val row    = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
-          val menu   = row.select(s".round-tabs-menu[data-round=${r.getId}]")
-          val items  = menu.select(".dropdown-menu > li").asScala.toSeq
+          val phase = RoundPhases.read(r)
+          val where = s"${phase.id}, round ${r.number}, ${who.name}"
+          val header = sessionUser(who).flatMap(
+            RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default)).get
+          val row = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
+          val menu = row.select(s".round-tabs-menu[data-round=${r.getId}]")
+          val items = menu.select(".dropdown-menu > li").asScala.toSeq
           // the frame's tabs as the row's menu shows them: each tab, its address where it is a link, its words (its
           // number while the round is set up), the reason of a tab shown as text
-          val expected = header.tabs.map(t => (t.tab.id, t.url, (t.step.toSeq.map(_.toString) :+ messages(t.labelKey)).mkString(" "),
-            t.notYetKey.map(k => s"(${messages(k)})")))
+          val expected = header.tabs.map(t =>
+            (t.tab.id, t.url, (t.step.toSeq.map(_.toString) :+ messages(t.labelKey)).mkString(" "),
+              t.notYetKey.map(k => s"(${messages(k)})")))
           val shown = items.map { li =>
             val link = Option(li.selectFirst("a.dropdown-item"))
-            val why  = Option(li.selectFirst(".visually-hidden.round-tab-why")).map(_.text)
+            val why = Option(li.selectFirst(".visually-hidden.round-tab-why")).map(_.text)
             val words = li.clone(); words.select(".visually-hidden").remove()
             (li.attr("data-tab"), link.map(_.attr("href")), words.text.trim, why)
           }
-          val name     = Option(row.selectFirst("a.round-name-link"))
-          val nameUrl  = header.tabs.find(_.tab == nameTab(phase)).flatMap(_.url)
-          val button   = menu.select("button.dropdown-toggle[data-bs-toggle=dropdown]")
+          val name = Option(row.selectFirst("a.round-name-link"))
+          val nameUrl = header.tabs.find(_.tab == nameTab(phase)).flatMap(_.url)
+          val button = menu.select("button.dropdown-toggle[data-bs-toggle=dropdown]")
           val problems = Seq(
             Option.when(row.attr("data-phase") != phase.id)(s"$where: the row says ${row.attr("data-phase")}"),
             Option.when(shown != expected)(s"$where: the menu $shown, the frame's tabs $expected"),
-            Option.when(button.size != 1 || button.attr("aria-label") != s"Tabs of round ${views.RoundLabel.of(r)(messages)}")(
+            Option.when(button.size != 1 || button.attr(
+              "aria-label") != s"Tabs of round ${views.RoundLabel.of(r)(messages)}")(
               s"$where: the menu's button ${button.outerHtml.take(300)}"),
             Option.when(nameUrl.isEmpty || name.map(_.attr("href")) != nameUrl)(
               s"$where: the name leads to ${name.map(_.attr("href"))}, expected $nameUrl"),
@@ -370,7 +388,7 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val a = viewers(c)
         val r = roundDao.findById(roundIn(c, Phase.Open).getId).get
-        val query  = Map("status" -> "active", "type" -> "binary", "track" -> "category:Quality", "order" -> "newest")
+        val query = Map("status" -> "active", "type" -> "binary", "track" -> "category:Quality", "order" -> "newest")
         val filter = RoundsFilter.of(query.get)
         def params(url: String): Map[String, String] =
           url.split('?').drop(1).headOption.toSeq.flatMap(_.split('&')).map { kv =>
@@ -379,12 +397,14 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
           }.toMap
         val seen = for {
           who <- Seq(a.admin, a.organizer)
-          tab <- RoundHeader.load(r, sessionUser(who).get, MenuTab.Statistics, Some(RoundOrigin.Stat), filter).toSeq.flatMap(_.tabs)
-          url  = tab.url.get
+          tab <- RoundHeader.load(r, sessionUser(who).get, MenuTab.Statistics, Some(RoundOrigin.Stat),
+            filter).toSeq.flatMap(_.tabs)
+          url = tab.url.get
         } yield (who.name, tab.tab, params(url), answer(get(app, who, url)))
         // Matching files' tabs of files are `tab` since design D's step 4: its `status` is the Rounds page's Status, as on
         // every other tab, with no exception
-        (seen.map(s => (s._1, s._2.id)) === Seq("admin" -> "rules", "admin" -> "files", "admin" -> "jurors", "admin" -> "stat",
+        (seen.map(s => (s._1, s._2.id)) === Seq("admin" -> "rules", "admin" -> "files", "admin" -> "jurors",
+          "admin" -> "stat",
           "organizer" -> "rules", "organizer" -> "files", "organizer" -> "stat")) and
           forall(seen) { case (who, tab, ps, got) =>
             ((who, tab.id, query.toSeq.filterNot { case (k, v) => ps.get(k).contains(v) }) === ((who, tab.id, Nil))) and
@@ -402,37 +422,39 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
         val a = viewers(c)
         // what the item leads to: this round's statistics, the contest's current round's (its redirect), none, or another
         def kind(href: Option[String], id: Long): String = href match {
-          case None                                                => "none"
+          case None                                                  => "none"
           case Some(h) if h.takeWhile(_ != '?') == s"/roundstat/$id" => "this round"
-          case Some(h) if h.startsWith("/roundstat?contestId=")    => "the current round"
-          case Some(h)                                             => s"other: $h"
+          case Some(h) if h.startsWith("/roundstat?contestId=")      => "the current round"
+          case Some(h)                                               => s"other: $h"
         }
         val mayStat = scala.collection.mutable.Map.empty[(Long, String), Boolean]
         val seen = for {
           phase <- Phase.all
-          r      = roundDao.findById(roundIn(c, phase).getId).get
-          id     = r.getId
+          r = roundDao.findById(roundIn(c, phase).getId).get
+          id = r.getId
           (page, path) <- Seq(
-            "rules"   -> address(Rules, r),
-            "files"   -> address(Review, r),
-            "dq"      -> s"/admin/rounds/$id/files?tab=dq",
-            "lines"   -> s"/admin/rounds/$id/files?tab=lines&version=${listVersion(c, r)}",
-            "jurors"  -> address(Jurors, r),
-            "stat"    -> address(Stat, r),
+            "rules" -> address(Rules, r),
+            "files" -> address(Review, r),
+            "dq" -> s"/admin/rounds/$id/files?tab=dq",
+            "lines" -> s"/admin/rounds/$id/files?tab=lines&version=${listVersion(c, r)}",
+            "jurors" -> address(Jurors, r),
+            "stat" -> address(Stat, r),
             "preview" -> s"/admin/rounds/$id/source/preview/${previewJob(c, r)}")
-          who   <- a.all
+          who <- a.all
           result = get(app, who, path)
           if status(result) == OK
         } yield {
-          val doc     = Jsoup.parse(contentAsString(result))
-          val item    = Option(doc.selectFirst("#pages-menu #menu-statistics")).map(_.attr("href"))
-          val opens   = mayStat.getOrElseUpdate(id -> who.name, answer(get(app, who, s"/roundstat/$id")) == "200")
-          val marked  = doc.select("nav.navbar #pages-menu [aria-current], nav.navbar .wlx-page-link [aria-current]").asScala
-            .map(_.id).toSeq
-          val where   = s"$page, ${phase.id}, ${who.name}"
+          val doc = Jsoup.parse(contentAsString(result))
+          val item = Option(doc.selectFirst("#pages-menu #menu-statistics")).map(_.attr("href"))
+          val opens = mayStat.getOrElseUpdate(id -> who.name, answer(get(app, who, s"/roundstat/$id")) == "200")
+          val marked =
+            doc.select("nav.navbar #pages-menu [aria-current], nav.navbar .wlx-page-link [aria-current]").asScala
+              .map(_.id).toSeq
+          val where = s"$page, ${phase.id}, ${who.name}"
           val problems = Seq(
             // the round's own statistics, with no filter here (the Rounds page's default), for everyone they open for
-            Option.when(opens && item != Some(s"/roundstat/$id"))(s"$where: Statistics leads to ${item}, not /roundstat/$id"),
+            Option.when(opens && item != Some(s"/roundstat/$id"))(
+              s"$where: Statistics leads to ${item}, not /roundstat/$id"),
             Option.when(!opens && item.isDefined)(s"$where: Statistics ($item) for an account they refuse"),
             Option.when(item.isDefined && marked != (if (page == "stat") Seq("menu-statistics") else Nil))(
               s"$where: the Pages menu marks $marked")
@@ -455,8 +477,9 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
         val a = viewers(c)
         val r = roundDao.findById(roundIn(c, Phase.Open).getId).get
         // the whole filter: the round's own track (one the contest has: the bar of rounds drops any other), and the grouping
-        val track  = services.RoundLineage.of(Round.findByContest(c.id), c.contest).keys(r.getId)
-        val query  = Map("status" -> "active", "type" -> "binary", "track" -> track, "order" -> "newest", "group" -> "none")
+        val track = services.RoundLineage.of(Round.findByContest(c.id), c.contest).keys(r.getId)
+        val query =
+          Map("status" -> "active", "type" -> "binary", "track" -> track, "order" -> "newest", "group" -> "none")
         val filter = RoundsFilter.of(query.get)
         def params(url: String): Map[String, String] =
           url.split('?').drop(1).headOption.toSeq.flatMap(_.split('&')).map { kv =>
@@ -465,15 +488,15 @@ class RoundMenuParitySpec extends AppDbSpec with RoundPhaseFixtures {
           }.toMap
         val preview = filter.addTo(s"/admin/rounds/${r.getId}/source/preview/${previewJob(c, r)}")
         val seen = for {
-          who           <- Seq(a.admin, a.organizer)
-          (page, path)  <- Seq(RoundOrigin.Rules, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat)
-                             .map(o => o.toString -> RoundOrigin.url(o, r, filter)) :+ ("preview" -> preview)
-          result         = get(app, who, path)
+          who <- Seq(a.admin, a.organizer)
+          (page, path) <- Seq(RoundOrigin.Rules, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat)
+            .map(o => o.toString -> RoundOrigin.url(o, r, filter)) :+ ("preview" -> preview)
+          result = get(app, who, path)
           if status(result) == OK
         } yield {
-          val doc  = Jsoup.parse(contentAsString(result))
+          val doc = Jsoup.parse(contentAsString(result))
           val href = Option(doc.selectFirst("#pages-menu #menu-statistics")).map(_.attr("href"))
-          val tab  = Option(doc.selectFirst("#round-header-tab-stat")).map(_.attr("href"))
+          val tab = Option(doc.selectFirst("#round-header-tab-stat")).map(_.attr("href"))
           (who.name, page, href.map(_.takeWhile(_ != '?')), href.map(params), Option.when(page == "preview")(href == tab))
         }
         (seen.size === 9) and forall(seen) { case (who, page, path, ps, sameAsTab) =>

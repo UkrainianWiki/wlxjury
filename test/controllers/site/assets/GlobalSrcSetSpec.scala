@@ -8,7 +8,8 @@ import org.specs2.mutable.Specification
 class GlobalSrcSetSpec extends Specification {
 
   private def image(width: Int, height: Int): Image =
-    Image(1L, "File:Photo.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Photo.jpg"), None, width, height)
+    Image(1L, "File:Photo.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Photo.jpg"), None, width,
+      height)
 
   private def cached(px: Int) = s"/wikipedia/commons/thumb/a/ab/Photo.jpg/${px}px-Photo.jpg"
 

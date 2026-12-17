@@ -24,7 +24,7 @@ class RoundListDbSpec extends DbSpec {
 
   /** The list's first page; all of it for a file list. */
   private def files(round: Round, asUserId: Long, filter: VoteFilter = VoteFilter.All,
-                    view: GalleryView = GalleryView.Gallery): Seq[ImageWithRating] =
+      view: GalleryView = GalleryView.Gallery): Seq[ImageWithRating] =
     RoundList(round, asUserId, filter = filter, view = view).files(Pager(1, 0))
 
   private def createImages(number: Long, startId: Long = 0): Seq[Image] = {
@@ -221,8 +221,8 @@ class RoundListDbSpec extends DbSpec {
     // A, B, C, D
     val expected = Seq(
       BinaryOrder.ApprovalsThenRejections -> Seq(2, 0, 1, 3), // C(3,0) A(3,2) B(2,0) D(2,0)
-      BinaryOrder.Difference -> Seq(2, 1, 3, 0),              // C 3, B 2, D 2, A 1
-      BinaryOrder.ApprovalsOnly -> Seq(0, 2, 1, 3)            // A 3, C 3, B 2, D 2
+      BinaryOrder.Difference -> Seq(2, 1, 3, 0), // C 3, B 2, D 2, A 1
+      BinaryOrder.ApprovalsOnly -> Seq(0, 2, 1, 3) // A 3, C 3, B 2, D 2
     )
 
     "list the files in each order, ties by page id, in the gallery, file list and large view" in {
@@ -297,7 +297,7 @@ class RoundListDbSpec extends DbSpec {
       // by the average over the jurors who rated each file (the default rule): 1, 5, 2, 4
       val byAverage = RoundList(round, 0, view = GalleryView.ByRate)
       (byAverage.files(Pager(1, 4)).map(_.pageId) must_== Seq(1, 3, 2, 0).map(images(_).pageId)) and
-      (byRate.files(Pager(1, 4)).map(_.pageId) must_== ordered) and
+        (byRate.files(Pager(1, 4)).map(_.pageId) must_== ordered) and
         (ordered.map(byRate.position) must_== ordered.indices.map(Some(_))) and
         // its large view's files to move among, previous and next as the gallery has them
         forall(ordered.indices) { i =>
@@ -335,7 +335,8 @@ class RoundListDbSpec extends DbSpec {
       val juror = jurors.head
       // `vote.page_id` is nullable: such a vote, the juror's highest rate, in region 12
       scalikejdbc.DB.autoCommit { implicit s =>
-        scalikejdbc.SQL("INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 5, ?, ?, '12-345-99')")
+        scalikejdbc.SQL(
+          "INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 5, ?, ?, '12-345-99')")
           .bind(juror.getId, round.getId).update()
       }
       // the juror's rates 1, 5, 2, 3, -1, 2: F1, F3, F2 and F5 (in file order), F0, F4
@@ -392,7 +393,9 @@ class RoundListDbSpec extends DbSpec {
       imageDao.batchInsert(images)
       monumentDao.batchInsert(images.flatMap(_.monumentId).map(id =>
         new org.scalawiki.wlx.dto.Monument(id = id, name = s"Monument $id", page = "Test")))
-      scalikejdbc.DB.autoCommit { implicit s => scalikejdbc.SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update() }
+      scalikejdbc.DB.autoCommit { implicit s =>
+        scalikejdbc.SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update()
+      }
       val other = userDao.create(User("fullname1", "email1", None, Set("jury"), contestId = contest.id))
       val votes = Seq(Seq(3, 0), Seq(0, 2), Seq(5, 5), Seq(1, 1))
       selectionDao.batchInsert(images.zip(votes).flatMap { case (image, rates) =>

@@ -39,14 +39,17 @@ class RoundHoldLockSpec extends DbSpec {
         SharedTestDb.truncateAll()
         implicit val contest: ContestJury = createContests(10).head
         val r = roundDao.create(Round(None, 1, Some("R"), contest.getId, active = open,
-          status = Some(if (open) Round.Status.Active else Round.Status.Paused))).getId
+          status = Some(if (open) Round.Status.Active else Round.Status.Paused)))
+          .getId
         val ready = new CountDownLatch(1)
         val go = new CountDownLatch(1)
         // a juror add's first step: its job queued, the round locked and frozen, not yet committed
         val freezing = Future(DB.localTx { implicit s =>
-          JobJdbc.insert(NewJob(RoundRebalanceHandler.Kind, contestId = contest.id,
-            subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = Some(r),
-            dedupeKey = Some(RoundDistributionHandler.dedupeKey(r)), params = Json.obj("add" -> 1L)), owner = None)
+          JobJdbc.insert(
+            NewJob(RoundRebalanceHandler.Kind, contestId = contest.id,
+              subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = Some(r),
+              dedupeKey = Some(RoundDistributionHandler.dedupeKey(r)), params = Json.obj("add" -> 1L)),
+            owner = None)
           Round.lock(Seq(r))
           Round.freeze(Seq(r))
           ready.countDown()
@@ -56,7 +59,8 @@ class RoundHoldLockSpec extends DbSpec {
         // the Rounds page's Stop of an open round, or Start of a stopped one
         val changing = Future(Round.setActiveOutcome(r, active = !open, None))
         // the freeze committed whatever the wait found, so that a failure is reported at once, not after its 30 s
-        val waited = try LockWaits.lockWait(changing) finally go.countDown()
+        val waited = try LockWaits.lockWait(changing)
+        finally go.countDown()
         Await.result(freezing, 30.seconds)
         (waited aka s"open=$open" must_== "LOCK WAIT") and
           (Await.result(changing, 30.seconds) aka s"open=$open" must_== Round.StartStop.SavedForJob) and

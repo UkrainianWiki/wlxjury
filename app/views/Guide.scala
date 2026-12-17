@@ -29,7 +29,8 @@ object Guide {
   /** The build's version, the release tag (`26.11.17.1`), or [[Fallback]] for a snapshot. */
   lazy val version: String = Try {
     val stream = getClass.getClassLoader.getResourceAsStream("wlxjury-build.json")
-    try new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8) finally stream.close()
+    try new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+    finally stream.close()
   }.toOption.flatMap(versionOf).getOrElse(Fallback)
 
   /** The user guide's page `page` (a file of docs/user) at `anchor` (an `<a id>` in it; empty: the

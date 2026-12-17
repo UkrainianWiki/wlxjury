@@ -104,7 +104,8 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
         RoundSourceSnapshot.deleteProposed(roundId)
         // a list's with its lines; a Commons category's (R6b) with none: the job lists the category's files
         if (RoundSourceSnapshot.Checked(sourceMode))
-          RoundSourceSnapshot.write(roundId, fresh.contestId, by.getOrElse(throw new IllegalArgumentException("no account")),
+          RoundSourceSnapshot.write(roundId, fresh.contestId,
+            by.getOrElse(throw new IllegalArgumentException("no account")),
             sourceMode, list, previewJobId = Some(job.id))
         job
       case Left(active) => throw Refused(Running(active))
@@ -117,10 +118,13 @@ object SourcePreviewService {
   /** What [[SourcePreviewService.start]] did. */
   sealed trait Outcome
   final case class Started(job: Job) extends Outcome
+
   /** A preview of the round is queued or running already: shown instead. */
   final case class Running(job: Job) extends Outcome
+
   /** A job of the round's distribution key is active: refused, nothing queued. */
   final case class Busy(job: Job) extends Outcome
+
   /** The round is no longer distributed (read under its lock): refused. */
   case object NotEditable extends Outcome
 

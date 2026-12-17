@@ -63,8 +63,10 @@ class TrackChipColourSpec extends Specification {
 
     "move a colliding track to the next free token, never a track that keeps its own" in {
       // Film's hash token is the one after Quality's, Харків's the one after that
-      val l = RoundLineage(Seq(root(1, "Quality"), root(2, "Quantity"), root(3, "Film"),
-        round(4, "Kh-00", nomination = Some("Харків"))), context(2026))
+      val l = RoundLineage(
+        Seq(root(1, "Quality"), root(2, "Quantity"), root(3, "Film"),
+          round(4, "Kh-00", nomination = Some("Харків"))),
+        context(2026))
       val film = Track(Kind.Category, "Film")
       val kharkiv = Track(Kind.Nomination, "Харків")
       val c = colours(l)
@@ -85,7 +87,9 @@ class TrackChipColourSpec extends Specification {
     "keep WLM Ukraine 2025's Quality and Quantity apart among its 14 tracks" in {
       val nominations = Seq("Болгарська спадщина", "Війна руйнує пам'ятки", "Єврейська спадщина", "Німецька спадщина",
         "Пам'ятки дерев'яної архітектури України", "Польська спадщина", "Харків")
-      val rounds = Seq("Exterior", "Film", "Interior", "Quality", "Quantity").zipWithIndex.map { case (s, i) => root(i + 1L, s, 2025) } ++
+      val rounds = Seq("Exterior", "Film", "Interior", "Quality", "Quantity").zipWithIndex.map { case (s, i) =>
+        root(i + 1L, s, 2025)
+      } ++
         Seq(round(6, "V-00", category = Some("Category:Images from Wiki Loves Monuments 2025 in Ukraine"))) ++
         nominations.zipWithIndex.map { case (n, i) => round(10L + i, s"N-$i", nomination = Some(n)) }
       val l = RoundLineage(rounds, context(2025))

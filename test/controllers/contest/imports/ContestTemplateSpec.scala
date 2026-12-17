@@ -30,11 +30,13 @@ class ContestTemplateSpec extends AppDbSpec {
     "stay empty when saved empty, and show as the campaign config's" in {
       testDbApp { implicit app =>
         val user = root()
-        val saved = route(app, FakeRequest(POST, "/contests/save")
-          .withSession(Secured.UserName -> user.email)
-          .withFormUrlEncodedBody("name" -> "Wiki Loves Earth", "country" -> "Ukraine", "year" -> "2025",
-            "monumentIdTemplate" -> "", "useGreeting" -> "true")
-          .withCSRFToken).get
+        val saved = route(app,
+          FakeRequest(POST, "/contests/save")
+            .withSession(Secured.UserName -> user.email)
+            .withFormUrlEncodedBody("name" -> "Wiki Loves Earth", "country" -> "Ukraine", "year" -> "2025",
+              "monumentIdTemplate" -> "", "useGreeting" -> "true")
+            .withCSRFToken)
+          .get
         status(saved) === SEE_OTHER
 
         val contest = contestDao.findAll().find(_.name == "Wiki Loves Earth").get
@@ -42,7 +44,8 @@ class ContestTemplateSpec extends AppDbSpec {
 
         val page = get("/contests", user)
         // (the apostrophe of "contest's" is escaped in the page)
-        page must beMatching("""(?s).*UkrainianNaturalHeritageSite\s*<span class="text-muted">\(the default of this contest\S*s campaign, or of its type and country\)</span>.*""")
+        page must beMatching(
+          """(?s).*UkrainianNaturalHeritageSite\s*<span class="text-muted">\(the default of this contest\S*s campaign, or of its type and country\)</span>.*""")
       }
     }
 
@@ -87,11 +90,13 @@ class ContestTemplateSpec extends AppDbSpec {
       // the import job runs inline: over a fake Commons, never the live one (testing §5.3)
       testDbAppWith(NoLiveWikimedia.bindings: _*) { implicit app =>
         val wlm = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine")
-        val result = route(app, FakeRequest(POST, s"/contest/${wlm.getId}/importimages")
-          .withSession(Secured.UserName -> admin(wlm).email)
-          .withFormUrlEncodedBody("source" -> "Category:Wlxjury test category that does not exist", "list" -> "",
-            "action" -> "import.files")
-          .withCSRFToken).get
+        val result = route(app,
+          FakeRequest(POST, s"/contest/${wlm.getId}/importimages")
+            .withSession(Secured.UserName -> admin(wlm).email)
+            .withFormUrlEncodedBody("source" -> "Category:Wlxjury test category that does not exist", "list" -> "",
+              "action" -> "import.files")
+            .withCSRFToken)
+          .get
         status(result) === SEE_OTHER
 
         val job = JobJdbc.latestBySubjects(ImageImportHandler.Kind, "contest", Seq(wlm.getId)).get(wlm.getId)

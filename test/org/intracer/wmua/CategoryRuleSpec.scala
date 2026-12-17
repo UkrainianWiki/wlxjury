@@ -45,8 +45,10 @@ class CategoryRuleSpec extends Specification {
 
     "reject unsupported stored clauses and invalid operand configurations" in {
       (CategoryRule.fromStored(Some("A"), None, Some("unexpected")) must throwA[IllegalArgumentException]) and
-        (CategoryRule.fromStored(Some("A"), None, Some("and")).validationErrors === Seq("error.category.second.required")) and
-        (CategoryRule.fromStored(Some("  "), None, Some("exclude")).validationErrors === Seq("error.category.first.required"))
+        (CategoryRule.fromStored(Some("A"), None, Some("and")).validationErrors === Seq(
+          "error.category.second.required")) and
+        (CategoryRule.fromStored(Some("  "), None, Some("exclude")).validationErrors === Seq(
+          "error.category.first.required"))
     }
 
     "keep persisted and form identifiers unambiguous" in {

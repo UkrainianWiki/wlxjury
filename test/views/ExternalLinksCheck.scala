@@ -27,7 +27,8 @@ object ExternalLinksCheck {
 
   /** Its mark: the one for its host, hidden from screen readers, after a no-break space, then the
     * words for screen readers, in one span at the link's end, after the link's last character in a span
-    * that doesn't wrap (views.ExternalLinks.marked). */
+    * that doesn't wrap (views.ExternalLinks.marked).
+    */
   def marked(a: Element): Boolean = {
     val tails = a.select(".wlx-ext-tail").asScala.toSeq
     val nowrap = Option(a.selectFirst(".wlx-ext-nowrap"))
@@ -41,12 +42,14 @@ object ExternalLinksCheck {
       val site = ExternalLinks.site(a.attr("href")).name
       val mark = tail.children.asScala.find(_.hasClass("wlx-ext-mark"))
       tail.childNode(0).outerHtml == "&nbsp;" &&
-        mark.exists(m => m.attr("data-site") == site && m.attr("aria-hidden") == "true" && (site match {
-          case "commons" | "wikidata" => m.select(s"svg.wlx-ext-logo > use[href='#wlx-logo-$site']").size == 1
-          case "wikipedia"            => m.select("i.bi.bi-wikipedia").size == 1
-          case _                      => m.select("i.bi.bi-box-arrow-up-right").size == 1
-        })) &&
-        mark.flatMap(m => Option(m.nextElementSibling)).exists(h => h.hasClass("visually-hidden") && h.text.matches("""\(.+\)"""))
+        mark.exists(m =>
+          m.attr("data-site") == site && m.attr("aria-hidden") == "true" && (site match {
+            case "commons" | "wikidata" => m.select(s"svg.wlx-ext-logo > use[href='#wlx-logo-$site']").size == 1
+            case "wikipedia"            => m.select("i.bi.bi-wikipedia").size == 1
+            case _                      => m.select("i.bi.bi-box-arrow-up-right").size == 1
+          })) &&
+        mark.flatMap(m => Option(m.nextElementSibling)).exists(h =>
+          h.hasClass("visually-hidden") && h.text.matches("""\(.+\)"""))
     }
   }
 
@@ -67,7 +70,8 @@ object ExternalLinksCheck {
       sameTabLinks.filter(_.attr("target") == "_blank").map("the tool's own link in a new tab: " + _.outerHtml) ++
       newTabReferences.filterNot(newTab).map("the tool's own link needs a new tab with noopener: " + _.outerHtml) ++
       out.filter(textLink).filterNot(marked).map("no mark or a wrong one: " + _.outerHtml) ++
-      out.filterNot(textLink).filter(_.select(".wlx-ext-mark").size > 0).map("a mark on an image or icon link: " + _.outerHtml) ++
+      out.filterNot(textLink).filter(_.select(".wlx-ext-mark").size > 0).map(
+        "a mark on an image or icon link: " + _.outerHtml) ++
       own.filter(_.select(".wlx-ext-mark").size > 0).map("a mark on the tool's own link: " + _.outerHtml)
   }
 }

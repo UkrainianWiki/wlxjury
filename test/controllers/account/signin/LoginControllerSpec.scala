@@ -26,11 +26,14 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     new LoginController(userService, app.injector.instanceOf[ControllerComponents], signIn)
 
   /** The start page in the session a sign-in made: a sign-in always redirects (303) to it, or to
-    * its returnTo, never answering its POST with a page (a reload posted it again). */
+    * its returnTo, never answering its POST with a page (a reload posted it again).
+    */
   private def startPage(signedIn: scala.concurrent.Future[Result])(implicit app: Application) = {
     redirectLocation(signedIn) must beSome("/")
-    route(app, FakeRequest(GET, "/").withHeaders(ACCEPT -> "text/html")
-      .withSession(session(signedIn).data.toSeq: _*)).get
+    route(app,
+      FakeRequest(GET, "/").withHeaders(ACCEPT -> "text/html")
+        .withSession(session(signedIn).data.toSeq: _*))
+      .get
   }
 
   "auth [J-02]" should {
@@ -112,9 +115,9 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         implicit val mat: Materializer = app.materializer
         User.create(
           User("name",
-               "qwerty@dot.com",
-               password = Some(services.PasswordHasher.default.hash("strong")),
-               isRoot = true)
+            "qwerty@dot.com",
+            password = Some(services.PasswordHasher.default.hash("strong")),
+            isRoot = true)
         )
         val result = login
           .auth()
@@ -158,7 +161,8 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
-        val juror = User.create(User("Juror", "juror@dot.com", None, Set("jury"), Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
+        val juror = User.create(User("Juror", "juror@dot.com", None, Set("jury"),
+          Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
         UserContestJdbc.createMembership(juror.getId, 20L, User.NO_ROLE)
 
         val result = appLogin.auth().apply(
@@ -177,7 +181,8 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
-        val former = User.create(User("Former", "former@dot.com", None, Set(User.NO_ROLE), Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
+        val former = User.create(User("Former", "former@dot.com", None, Set(User.NO_ROLE),
+          Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
         UserContestJdbc.createMembership(former.getId, 20L, User.NO_ROLE)
 
         val result = appLogin.auth().apply(
@@ -247,7 +252,8 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         def errorPage(message: String) = {
           val result = route(app,
             FakeRequest(GET, s"/error?message=${java.net.URLEncoder.encode(message, "UTF-8")}")
-              .withSession(Secured.UserName -> juror.email)).get
+              .withSession(Secured.UserName -> juror.email))
+            .get
           (status(result), contentAsString(result))
         }
 
@@ -354,7 +360,8 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
               (doc.select("nav .wlx-wordmark").size aka s"$name navbar brand" must_== 0) and
               // no empty bar (a lone border) above the wordmark: the theme switch is the page's own
               (doc.select("nav").size aka s"$name navbar" must_== 0) and
-              (name != "sign-in" || doc.select("#theme-switch button").size == 3 aka s"$name theme switch" must beTrue) and
+              (name != "sign-in" || doc.select(
+                "#theme-switch button").size == 3 aka s"$name theme switch" must beTrue) and
               (doc.title aka s"$name title in $l" must_== "WLX " + suffix)
           }
         }
@@ -370,10 +377,11 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
           "email.change.subject" -> Nil, "email.change.body" -> Seq(link, 24, "jury.example.org"),
           "email.changed.subject" -> Nil, "email.changed.body" -> Seq("new@example.org"),
           "email.changed.by.admin.body" -> Seq("n***@example.org", "Anna Admin", "jury.example.org"))
-        forall(for (l <- Seq("en", "fr", "uk", "ru"); (key, args) <- mails) yield (l, key, args)) { case (l, key, args) =>
-          val text = messages(key, args: _*)(Lang(l))
-          (text must contain("WLX Jury")) and (text must not(contain("<"))) and
-            ((!args.headOption.contains(link) || text.split("\n").contains(link)) must beTrue)
+        forall(for (l <- Seq("en", "fr", "uk", "ru"); (key, args) <- mails) yield (l, key, args)) {
+          case (l, key, args) =>
+            val text = messages(key, args: _*)(Lang(l))
+            (text must contain("WLX Jury")) and (text must not(contain("<"))) and
+              ((!args.headOption.contains(link) || text.split("\n").contains(link)) must beTrue)
         }
       }
     }

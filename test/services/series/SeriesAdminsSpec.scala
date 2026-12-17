@@ -1,7 +1,6 @@
 package services.series
 
-import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdminJdbc, User,
-  UserContestJdbc}
+import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdminJdbc, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import testkit.DbSpec
@@ -18,7 +17,8 @@ class SeriesAdminsSpec extends DbSpec {
 
   private def root: User = testkit.TestData.createRoot()
 
-  private def member(name: String, contest: ContestJury, role: String = "organizer", wiki: Option[String] = None): User =
+  private def member(name: String, contest: ContestJury, role: String = "organizer", wiki: Option[String] = None)
+      : User =
     User.create(User(name, s"$name${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id,
       wikiAccount = wiki))
 
@@ -27,8 +27,9 @@ class SeriesAdminsSpec extends DbSpec {
 
   /** A series of WLM Nepal with contests of the years given, assigned by root. */
   private def seriesWith(actor: User, years: Int*): (Long, Seq[ContestJury]) = {
-    val s = ContestSeries.createSeriesTx(s"Wiki Loves Monuments in Nepal ${System.nanoTime()}", Some("wlm"), Some("Nepal"),
-      None, actor.getId).toOption.get
+    val s =
+      ContestSeries.createSeriesTx(s"Wiki Loves Monuments in Nepal ${System.nanoTime()}", Some("wlm"), Some("Nepal"),
+        None, actor.getId).toOption.get
     val contests = years.map { y =>
       val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
       ContestSeries.setSeries(c.getId, Some(s), actor.getId, None) must beRight
@@ -69,12 +70,14 @@ class SeriesAdminsSpec extends DbSpec {
         (SeriesAdmins.grant(r, s, a.getId, None, None) === Left("series.admin.refused.existing")) and
         // a series admin of another series, or a plain member, may not
         (SeriesAdmins.grant(a, other, outsider.getId, None, None) === Left("series.admin.refused.not.admin")) and
-        (SeriesAdmins.grant(inactive, s, member("c", c26).getId, None, None) === Left("series.admin.refused.not.admin")) and
+        (SeriesAdmins.grant(inactive, s, member("c", c26).getId, None, None) === Left(
+          "series.admin.refused.not.admin")) and
         (SeriesAdmins.grant(r, 999999L, a.getId, None, None) === Left("series.not.found")) and {
           // each grant logged on the grantee, with the series in its comment
           val rows = AccountChangeJdbc.findByUser(b.getId, None, 10)
           (rows.map(_.field) === Seq(AccountChangeJdbc.SeriesAdminGranted)) and
-            (rows.flatMap(_.comment) === Seq(AccountChangeJdbc.seriesComment(s))) and (rows.map(_.actorId) === Seq(a.getId))
+            (rows.flatMap(_.comment) === Seq(AccountChangeJdbc.seriesComment(s))) and (rows.map(_.actorId) === Seq(
+              a.getId))
         }
     }
 
@@ -106,7 +109,8 @@ class SeriesAdminsSpec extends DbSpec {
       // an unconfirmed grant is exactly as a revoked one: no reach, no protection, no COI, no adding
       (waiting.map(_.toConfirm) === Seq(true, true, true)) and
         (SeriesAdminJdbc.liveBySeries(s) must beEmpty) and (SeriesAdminJdbc.liveForContest(c26.getId) must beEmpty) and
-        (SeriesAdminJdbc.seriesContests(a.getId) must beEmpty) and (SeriesAdminJdbc.seriesAccountContests(a.getId) must beEmpty) and
+        (SeriesAdminJdbc.seriesContests(a.getId) must beEmpty) and (SeriesAdminJdbc.seriesAccountContests(
+          a.getId) must beEmpty) and
         // access none, protection kept (M1)
         (User.isProtectedTarget(a) must beTrue) and
         (CoiMembers.forContest(c26.getId).get("Admin A") must beNone) and
@@ -116,14 +120,16 @@ class SeriesAdminsSpec extends DbSpec {
         (SeriesAdmins.confirm(a, grantIdOf(b, s)) === Left("series.admin.refused.root.only")) and
         (SeriesAdmins.confirm(r, grantIdOf(b, s)) === Left("series.admin.refused.granter.unconfirmed")) and
         (SeriesAdmins.confirm(r, grantIdOf(a, s)) must beRight) and
-        (SeriesAdminJdbc.seriesAccountContests(a.getId) === Set(c26.getId)) and (User.isProtectedTarget(a) must beTrue) and
+        (SeriesAdminJdbc.seriesAccountContests(a.getId) === Set(c26.getId)) and (User.isProtectedTarget(
+          a) must beTrue) and
         (SeriesAdminJdbc.liveBySeries(s).map(_.userId) === Seq(a.getId)) and
         (SeriesAdmins.confirm(r, grantIdOf(a, s)) === Left("series.admin.refused.confirmed")) and
         (SeriesAdmins.confirm(r, grantIdOf(b, s)) must beRight) and
         // an unconfirmed grant is revoked as any
         (SeriesAdmins.revoke(r, grantIdOf(c, s), chain = false).map(_.map(_.userId)) === Right(Seq(c.getId))) and
         (SeriesAdminJdbc.liveBySeries(s).map(_.userId).toSet === Set(a.getId, b.getId)) and
-        (AccountChangeJdbc.findByUser(a.getId, None, 10).map(_.field) must contain(AccountChangeJdbc.SeriesAdminConfirmed))
+        (AccountChangeJdbc.findByUser(a.getId, None, 10).map(_.field) must contain(
+          AccountChangeJdbc.SeriesAdminConfirmed))
     }
 
     "be granted again after root revoked it by root only" in {
@@ -294,7 +300,8 @@ class SeriesAdminsSpec extends DbSpec {
       val a = member("a", c26)
       SeriesAdmins.grant(r, s, a.getId, None, None) must beRight
       ContestSeries.retireSeries(s, r.getId, None) must beRight
-      AccountChangeJdbc.create(a.getId, r.getId, None, AccountChangeJdbc.Email, Some("old@example.org"), Some("new@example.org"))
+      AccountChangeJdbc.create(a.getId, r.getId, None, AccountChangeJdbc.Email, Some("old@example.org"),
+        Some("new@example.org"))
       ContestSeries.unretireSeries(s, r.getId, None) must beRight
       (SeriesAdmins.confirm(r, grantIdOf(a, s)) === Left("series.admin.refused.account.changed")) and
         (SeriesAdminJdbc.liveBySeries(s) must beEmpty)
@@ -315,7 +322,8 @@ class SeriesAdminsSpec extends DbSpec {
       val accepted = services.AccountTokenService.acceptPasswordLink(token, "new-hash")
       (before must beFalse) and (accepted must beRight) and
         (AccountChangeJdbc.findByUser(a.getId, None, 10).filter(_.field == AccountChangeJdbc.Password)
-          .map(e => (e.actorId, e.newValue)) === Seq((a.getId, Some(db.scalikejdbc.AccountTokenJdbc.PasswordReset)))) and
+          .map(e => (e.actorId, e.newValue)) === Seq(
+          (a.getId, Some(db.scalikejdbc.AccountTokenJdbc.PasswordReset)))) and
         (SeriesAdmins.confirm(r, grantIdOf(a, s)) === Left("series.admin.refused.account.changed")) and
         (SeriesAdminJdbc.liveBySeries(s) must beEmpty)
     }
@@ -331,7 +339,7 @@ class SeriesAdminsSpec extends DbSpec {
       SeriesAdmins.grant(r, t, joined.getId, None, None) must beRight
       ContestSeries.retireSeries(s, r.getId, None) must beRight
       ContestSeries.unretireSeries(s, r.getId, None) must beRight // s's grant waits
-      ContestSeries.retireSeries(t, r.getId, None) must beRight   // t retired
+      ContestSeries.retireSeries(t, r.getId, None) must beRight // t retired
       val (moved, revoked) = DB.localTx(implicit tx => SeriesAdmins.onJoin(r, kept.getId, joined.getId))
       ((moved, revoked) === ((0, 2))) and
         (SeriesAdminJdbc.findBySeries(s).filter(g => g.userId == kept.getId && !g.revoked) must beEmpty) and
@@ -384,7 +392,8 @@ class SeriesAdminsSpec extends DbSpec {
 
     "show every grant once in root's tree, a granted_by cycle's too (L1)" in {
       def g(id: Long, user: Long, by: Long) =
-        db.scalikejdbc.SeriesGrant(id, 1L, user, 2025, by, java.time.Instant.EPOCH, None, None, revokedByRoot = false, None)
+        db.scalikejdbc.SeriesGrant(id, 1L, user, 2025, by, java.time.Instant.EPOCH, None, None, revokedByRoot = false,
+          None)
       // A (user 10, by root 1) added B (11), B added C (12); a join of A into C left B and C adding each other
       val tree = controllers.SeriesController.grantTree(Seq(g(1, 11, 12), g(2, 12, 11), g(3, 13, 1)))
       (tree.map(_._1.id).sorted === Seq(1L, 2L, 3L)) and (tree.count(_._2 == 0) === 2)

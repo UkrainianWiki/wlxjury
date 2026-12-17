@@ -16,14 +16,15 @@ object BuildIdentity {
     * @param dirty     any tracked or untracked change under [[SourcePaths]]
     * @param requested `-Dwlxjury.buildId`, the name of a reviewed release build
     */
-  def buildId(version: String, commit: Option[String], dirty: Boolean, requested: Option[String]): Either[String, String] =
+  def buildId(version: String, commit: Option[String], dirty: Boolean, requested: Option[String])
+      : Either[String, String] =
     requested match {
       case Some(id) if dirty =>
         Left(s"Refusing release build ID $id: ${SourcePaths.init.mkString(", ")} or ${SourcePaths.last} has " +
           "uncommitted or untracked changes")
       case Some(id) =>
         commit match {
-          case None => Left(s"Release build ID $id needs a git commit to identify the reviewed source")
+          case None       => Left(s"Release build ID $id needs a git commit to identify the reviewed source")
           case Some(hash) => valid(if (id.contains(hash)) id else s"$id-$hash")
         }
       case None =>

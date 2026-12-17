@@ -38,7 +38,8 @@ trait LoginResults { this: Secured with I18nSupport =>
         Redirect(routes.UserController.users(u.contestId))
       case u if Secured.seriesLanding(u).nonEmpty =>
         // a series admin without a real role here: their series page (contest series plan §3.3)
-        Secured.seriesLanding(u).fold(Redirect(routes.LoginController.index))(id => Redirect(routes.SeriesController.seriesHome(id)))
+        Secured.seriesLanding(u).fold(Redirect(routes.LoginController.index))(id =>
+          Redirect(routes.SeriesController.seriesHome(id)))
       case _ =>
         // the reason (not a member, an inactive membership, no role) is derived
         onUnAuthorized(user, request, Secured.denialOf(rolePermission(Secured.ViewerRoles)))
@@ -52,7 +53,7 @@ trait LoginResults { this: Secured with I18nSupport =>
     * sign-in's flow keys, another account's sign-in) stays.
     */
   def signedIn(user: User, login: String, returnTo: Option[String], keep: Boolean,
-               contestId: Option[Long] = None)(implicit request: RequestHeader): Result =
+      contestId: Option[Long] = None)(implicit request: RequestHeader): Result =
     // an account an account join retires (J-2) signs in no more while the join runs: its sessions
     // ended with the join's first step, and its votes would stay behind on it
     if (user.id.exists(id => db.scalikejdbc.AccountJoinJdbc.retiring(Seq(id)).nonEmpty)) {
@@ -62,7 +63,7 @@ trait LoginResults { this: Secured with I18nSupport =>
     } else startSession(user, login, returnTo, keep, contestId)
 
   private def startSession(user: User, login: String, returnTo: Option[String], keep: Boolean,
-               contestId: Option[Long])(implicit request: RequestHeader): Result = {
+      contestId: Option[Long])(implicit request: RequestHeader): Result = {
     // with the series' reach (contest series plan §3.3): a user with only series reach has no
     // contest and lands on their series page (indexRedirect)
     val latest = Secured.withSeries(user, contestId.map(_.toString))

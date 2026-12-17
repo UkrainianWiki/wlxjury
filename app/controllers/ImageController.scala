@@ -4,14 +4,14 @@ import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.Configuration
-import play.api.data.{Form, FormError}
 import play.api.data.Forms._
+import play.api.data.{Form, FormError}
 import play.api.i18n.I18nSupport
-import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import play.api.libs.json.Json
+import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
+import services.diagnostics.ContestHealth
 import services.imports.{CommonsSource, FileTitles, ImportSource, SourceName}
 import services.jobs.Job
-import services.diagnostics.ContestHealth
 import services.{ImageService, LocalImageCacheService}
 
 import javax.inject.Inject
@@ -100,35 +100,37 @@ class ImageController @Inject() (
     * here as before, with what is running, and starts nothing.
     */
   def importImages(contestId: Long): EssentialAction =
-    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
-      withContest(user, contestId) { contest =>
-        // the typed source's identity warning (DG10): shown again with the form, never a refusal
-        def page(form: Form[(String, String, String)], check: Option[ImageController.SourceCheck] = None) =
-          views.html.contest_images(form, contest, user, 0, ImageJdbc.countByContest(contest), importJobs(contestId),
-            check, form("source").value.flatMap(ContestHealth.sourceWarning(contest, _)), busy = imageService.busy(contest))
-        importImagesForm
-          .bindFromRequest()
-          .fold(
-            formWithErrors => BadRequest(page(formWithErrors)),
-            { case (source, list, action) =>
-              // lines of the list that name no file are shown, not dropped
-              val unreadable = if (action == "import.files") FileTitles.unreadable(list) else Nil
-              val filled = importImagesForm.fill((source, list, action))
-              if (unreadable.nonEmpty)
-                BadRequest(page(
-                  filled.withGlobalError("files.list.unreadable", unreadable.size, unreadable.take(5).mkString(" · "))))
-              else
-                checkedSource(contest, source, list, action) match {
-                  case ImageController.Checked(checked) => startImport(contest, checked, list, action, user)
-                  case ImageController.NoSuchName(name) =>
-                    BadRequest(page(filled.withGlobalError("import.source.check.neither", name)))
-                  // a question for the admin: which one, or send again (not a 503, which the
-                  // proxy's maintenance page and monitoring read as the app's own outage)
-                  case check: ImageController.SourceCheck => Ok(page(filled, Some(check)))
-                }
-            }
-          )
-      }
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        withContest(user, contestId) { contest =>
+          // the typed source's identity warning (DG10): shown again with the form, never a refusal
+          def page(form: Form[(String, String, String)], check: Option[ImageController.SourceCheck] = None) =
+            views.html.contest_images(form, contest, user, 0, ImageJdbc.countByContest(contest), importJobs(contestId),
+              check, form("source").value.flatMap(ContestHealth.sourceWarning(contest, _)),
+              busy = imageService.busy(contest))
+          importImagesForm
+            .bindFromRequest()
+            .fold(
+              formWithErrors => BadRequest(page(formWithErrors)),
+              { case (source, list, action) =>
+                // lines of the list that name no file are shown, not dropped
+                val unreadable = if (action == "import.files") FileTitles.unreadable(list) else Nil
+                val filled = importImagesForm.fill((source, list, action))
+                if (unreadable.nonEmpty)
+                  BadRequest(page(
+                    filled.withGlobalError("files.list.unreadable", unreadable.size, unreadable.take(5).mkString(" · "))))
+                else
+                  checkedSource(contest, source, list, action) match {
+                    case ImageController.Checked(checked) => startImport(contest, checked, list, action, user)
+                    case ImageController.NoSuchName(name) =>
+                      BadRequest(page(filled.withGlobalError("import.source.check.neither", name)))
+                    // a question for the admin: which one, or send again (not a 503, which the
+                    // proxy's maintenance page and monitoring read as the app's own outage)
+                    case check: ImageController.SourceCheck => Ok(page(filled, Some(check)))
+                  }
+              }
+            )
+        }
     }
 
   /** The source an import or update starts from ([[importImages]], DG11): the typed one as it
@@ -149,12 +151,12 @@ class ImageController @Inject() (
         // a choice made: the counts aren't shown again, so the page's files aren't asked for
         val found = commonsSource.probeName(name, sourceCheckTimeout, countPageFiles = chosen.isEmpty)
         (found.page, found.category) match {
-          case (true, false)  => ImageController.Checked(source)
-          case (false, true)  => ImageController.Checked(SourceName.category(name))
-          case (true, true) if chosen.contains(ImageController.AsPage) => ImageController.Checked(source)
+          case (true, false) => ImageController.Checked(source)
+          case (false, true) => ImageController.Checked(SourceName.category(name))
+          case (true, true) if chosen.contains(ImageController.AsPage)     => ImageController.Checked(source)
           case (true, true) if chosen.contains(ImageController.AsCategory) =>
             ImageController.Checked(SourceName.category(name))
-          case (true, true)   =>
+          case (true, true) =>
             ImageController.BothExist(name, found.categoryFiles, found.pageFiles.getOrElse(0), found.pageFilesCapped)
           case (false, false) => ImageController.NoSuchName(name)
         }
@@ -176,7 +178,8 @@ class ImageController @Inject() (
       if (action == "import.files") {
         val (job, copy) = imageService.importFilesWithList(contest, source, list, user.id)
         (Seq(job), copy)
-      } else if (action == "update.monuments") (imageService.updateMonuments(contest, source, user.id), ImageService.ListCopy.Own)
+      } else if (action == "update.monuments")
+        (imageService.updateMonuments(contest, source, user.id), ImageService.ListCopy.Own)
       else (Nil, ImageService.ListCopy.Own)
     // the source's identity warning (DG10) with the queued job: also for a send without the script
     val warning = Option.when(list.trim.isEmpty || action == "update.monuments")(source)
@@ -186,7 +189,8 @@ class ImageController @Inject() (
     jobs.collect { case Left(running) => running } match {
       case Nil =>
         // the old list was blank-titled or another contest's too: not copied, as the import decided
-        val notCopied = Option.when(listCopy == ImageService.ListCopy.NotCopied)(ImageController.ListNotCopiedFlash -> "1")
+        val notCopied =
+          Option.when(listCopy == ImageService.ListCopy.NotCopied)(ImageController.ListNotCopiedFlash -> "1")
         val pairs = (warning.map(ImageController.SourceWarningFlash -> _) ++ notCopied).toSeq
         if (pairs.isEmpty) back else back.flashing(pairs: _*)
       case running =>
@@ -249,26 +253,29 @@ class ImageController @Inject() (
     * section with a notice; a refusal shows the page again with the values and the errors at their fields.
     */
   def saveUploadPeriod(contestId: Long): EssentialAction =
-    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
-      withContest(user, contestId) { contest =>
-        val bound = ImageController.uploadPeriodForm.bindFromRequest()
-        ImageController.checkedPeriod(bound) match {
-          case Left(refused) =>
-            BadRequest(views.html.contest_images(importImagesForm.fill((contest.images.getOrElse(""), "", "")), contest,
-              user, 0, ImageJdbc.countByContest(contest), importJobs(contestId), periodForm = Some(refused),
-              busy = imageService.busy(contest)))
-          case Right((first, last, zone)) =>
-            val changed = ContestJuryJdbc.setUploadPeriod(contestId, first, last, zone)
-            // ids only, never a name (secure coding §13)
-            if (changed) ImageController.periodLogger.info(s"contest_upload_period contestId=$contestId by=${user.getId} " +
-              s"period=${first.fold("none")(f => s"$f..${last.get}")} zone=$zone")
-            Redirect(routes.ImageController.images(contestId).url + "#" + ImageController.UploadPeriodSection)
-              // with no days the contest has no upload period: only its timezone is saved, and the note says so (the
-              // maintainer, 2026-12-02: "the upload period is saved" read as if a period were set)
-              .flashing(ImageController.UploadPeriodFlash ->
-                (if (!changed) "unchanged" else if (first.isEmpty) "saved.none" else "saved"))
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        withContest(user, contestId) { contest =>
+          val bound = ImageController.uploadPeriodForm.bindFromRequest()
+          ImageController.checkedPeriod(bound) match {
+            case Left(refused) =>
+              BadRequest(views.html.contest_images(importImagesForm.fill((contest.images.getOrElse(""), "", "")),
+                contest,
+                user, 0, ImageJdbc.countByContest(contest), importJobs(contestId), periodForm = Some(refused),
+                busy = imageService.busy(contest)))
+            case Right((first, last, zone)) =>
+              val changed = ContestJuryJdbc.setUploadPeriod(contestId, first, last, zone)
+              // ids only, never a name (secure coding §13)
+              if (changed)
+                ImageController.periodLogger.info(s"contest_upload_period contestId=$contestId by=${user.getId} " +
+                  s"period=${first.fold("none")(f => s"$f..${last.get}")} zone=$zone")
+              Redirect(routes.ImageController.images(contestId).url + "#" + ImageController.UploadPeriodSection)
+                // with no days the contest has no upload period: only its timezone is saved, and the note says so (the
+                // maintainer, 2026-12-02: "the upload period is saved" read as if a period were set)
+                .flashing(ImageController.UploadPeriodFlash ->
+                  (if (!changed) "unchanged" else if (first.isEmpty) "saved.none" else "saved"))
+          }
         }
-      }
     }
 
   val importImagesForm = Form(
@@ -310,7 +317,8 @@ object ImageController {
 
   /** The contest's upload period form filled with its stored values. */
   def periodFormOf(contest: ContestJury): Form[(Option[String], Option[String], String)] =
-    uploadPeriodForm.fill((contest.uploadFirstDay.map(_.toString), contest.uploadLastDay.map(_.toString), contest.timezone))
+    uploadPeriodForm.fill(
+      (contest.uploadFirstDay.map(_.toString), contest.uploadLastDay.map(_.toString), contest.timezone))
 
   val PeriodDaysBothKey = "contest.upload.days.both"
   val PeriodDayInvalidKey = "contest.upload.day.invalid"
@@ -318,26 +326,28 @@ object ImageController {
   val PeriodZoneInvalidKey = "contest.upload.timezone.invalid"
 
   /** The posted period checked: its days (both or none) and its timezone; else the form with its errors. */
-  def checkedPeriod(bound: Form[(Option[String], Option[String], String)]):
-      Either[Form[(Option[String], Option[String], String)], (Option[java.time.LocalDate], Option[java.time.LocalDate], String)] = {
+  def checkedPeriod(
+      bound: Form[(Option[String], Option[String], String)]): Either[Form[(Option[String], Option[String], String)],
+    (Option[java.time.LocalDate], Option[java.time.LocalDate], String)] = {
     import org.intracer.wmua.UploadWindow
     bound.value match {
-      case None => Left(bound)
+      case None                                  => Left(bound)
       case Some((firstText, lastText, zoneText)) =>
         val first = firstText.map(_.trim).filter(_.nonEmpty)
         val last = lastText.map(_.trim).filter(_.nonEmpty)
         val range = Seq(UploadWindow.MinDay.toString, UploadWindow.MaxDay.toString)
         val zone = UploadWindow.zoneOf(zoneText)
         val dayErrors: Seq[FormError] = (first, last) match {
-          case (None, None) => Nil
-          case (Some(_), None) => Seq(FormError("uploadLastDay", PeriodDaysBothKey))
-          case (None, Some(_)) => Seq(FormError("uploadFirstDay", PeriodDaysBothKey))
+          case (None, None)       => Nil
+          case (Some(_), None)    => Seq(FormError("uploadLastDay", PeriodDaysBothKey))
+          case (None, Some(_))    => Seq(FormError("uploadFirstDay", PeriodDaysBothKey))
           case (Some(f), Some(l)) =>
             val bad = Seq("uploadFirstDay" -> f, "uploadLastDay" -> l).collect {
               case (field, t) if UploadWindow.day(t).isEmpty => FormError(field, PeriodDayInvalidKey, range)
             }
             if (bad.nonEmpty) bad
-            else if (UploadWindow.day(f).get.isAfter(UploadWindow.day(l).get)) Seq(FormError("uploadLastDay", PeriodDaysOrderKey))
+            else if (UploadWindow.day(f).get.isAfter(UploadWindow.day(l).get))
+              Seq(FormError("uploadLastDay", PeriodDaysOrderKey))
             else Nil
         }
         val errors = dayErrors ++ zone.fold(Seq(FormError("timezone", PeriodZoneInvalidKey)))(_ => Nil)
@@ -347,7 +357,8 @@ object ImageController {
   }
 
   /** The id of the files page's "Local image cache" heading: where the form posted without script
-    * comes back to ([[ImageController.startImageCache]]). */
+    * comes back to ([[ImageController.startImageCache]]).
+    */
   val ImageCacheSection = "image-cache"
 
   /** The id of the round form's "Local image cache" heading ([[ImageController.startRoundImageCache]]). */
@@ -379,7 +390,8 @@ object ImageController {
   private[controllers] val periodLogger = play.api.Logger("contests.uploadPeriod")
 
   /** The form's `sourceAs` values, the both-exist choice's only: read the prefix-less name as
-    * the page, or as its category. */
+    * the page, or as its category.
+    */
   val AsPage = "page"
   val AsCategory = "category"
 

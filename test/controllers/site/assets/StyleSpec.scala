@@ -1,7 +1,6 @@
 package controllers
 package site.assets
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
@@ -10,6 +9,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.AccountTokenService
 import testkit.AppDbSpec
+import testkit.CsrfTestApp.{token, withCsrfApp}
 
 import scala.concurrent.Future
 
@@ -61,11 +61,13 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
 
   /** The own profile page, signed in as `as` in `contest`, with `cookies`. */
   private def page(app: Application, as: String, contest: Option[String], cookies: Seq[Cookie] = Nil,
-                   headers: Seq[(String, String)] = Nil): Future[Result] =
-    route(app, FakeRequest(GET, "/users/edit/" + idOf(as))
-      .withHeaders(headers: _*)
-      .withSession(Seq(Secured.UserName -> as) ++ contest.map(Secured.CurrentContestId -> _): _*)
-      .withCookies(cookies: _*)).get
+      headers: Seq[(String, String)] = Nil): Future[Result] =
+    route(app,
+      FakeRequest(GET, "/users/edit/" + idOf(as))
+        .withHeaders(headers: _*)
+        .withSession(Seq(Secured.UserName -> as) ++ contest.map(Secured.CurrentContestId -> _): _*)
+        .withCookies(cookies: _*))
+      .get
 
   /** The <html> start tag. */
   private def htmlTag(result: Future[Result]): String = {
@@ -166,9 +168,11 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
           Seq("Sec-Purpose" -> "prefetch"))) { headers =>
           styleCookie(page(app, email, Some("10"), headers = headers)) must beNone
         }
-        val post = route(app, FakeRequest(POST, "/theme")
-          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10")
-          .withFormUrlEncodedBody("theme" -> "dark", "returnTo" -> "/users/edit/1")).get
+        val post = route(app,
+          FakeRequest(POST, "/theme")
+            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10")
+            .withFormUrlEncodedBody("theme" -> "dark", "returnTo" -> "/users/edit/1"))
+          .get
         status(post) === SEE_OTHER
         styleCookie(post) must beNone
       }
@@ -210,12 +214,14 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     * session's CSRF token and, if given, contest 10.
     */
   private def post(app: Application, sessionToken: String, as: String = email, contest: Option[String] = Some("10"),
-                   body: Seq[(String, String)]): Future[Result] =
-    route(app, FakeRequest(POST, "/style")
-      .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-      .withSession(Seq(Secured.UserName -> as, "csrfToken" -> sessionToken) ++
-        contest.map(Secured.CurrentContestId -> _): _*)
-      .withFormUrlEncodedBody(body: _*)).get
+      body: Seq[(String, String)]): Future[Result] =
+    route(app,
+      FakeRequest(POST, "/style")
+        .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+        .withSession(Seq(Secured.UserName -> as, "csrfToken" -> sessionToken) ++
+          contest.map(Secured.CurrentContestId -> _): _*)
+        .withFormUrlEncodedBody(body: _*))
+      .get
 
   "POST /style" should {
 
@@ -235,8 +241,10 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       withCsrfApp { app =>
         setUp()
         def signedOut(path: String) =
-          route(app, FakeRequest(POST, path).withHeaders(ACCEPT -> "text/html")
-            .withFormUrlEncodedBody("style" -> "spring")).get
+          route(app,
+            FakeRequest(POST, path).withHeaders(ACCEPT -> "text/html")
+              .withFormUrlEncodedBody("style" -> "spring"))
+            .get
         val style = signedOut("/style")
         val switch = signedOut("/switch-contest/20")
         status(style) === status(switch)
@@ -251,10 +259,11 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         val sessionToken = token(app)
         forall(Seq("spring" -> Some("spring"), "codex" -> Some("codex"), "autumn" -> Some("autumn"), "contest" -> None)) {
           case (value, stored) =>
-            val result = post(app, sessionToken, body = Seq("style" -> value, "csrfToken" -> sessionToken,
-              "returnTo" -> "/contest/10/files?page=2",
-              // a user id in the form changes nothing: only the session's user is updated
-              "id" -> idOf(otherEmail).toString))
+            val result = post(app, sessionToken,
+              body = Seq("style" -> value, "csrfToken" -> sessionToken,
+                "returnTo" -> "/contest/10/files?page=2",
+                // a user id in the form changes nothing: only the session's user is updated
+                "id" -> idOf(otherEmail).toString))
             (status(result) === SEE_OTHER) and
               (redirectLocation(result) === Some("/contest/10/files?page=2")) and
               (styleOf(email) === stored) and (styleOf(otherEmail) must beNone) and
@@ -269,10 +278,11 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       withCsrfApp { app =>
         setUp()
         val sessionToken = token(app)
-        forall(Seq(Some("https://evil.example/"), Some("//evil.example/x"), Some("/\\evil.example"), None)) { returnTo =>
-          val result = post(app, sessionToken,
-            body = Seq("style" -> "autumn", "csrfToken" -> sessionToken) ++ returnTo.map("returnTo" -> _))
-          (status(result) === SEE_OTHER) and (redirectLocation(result) === Some(routes.LoginController.index.url))
+        forall(Seq(Some("https://evil.example/"), Some("//evil.example/x"), Some("/\\evil.example"), None)) {
+          returnTo =>
+            val result = post(app, sessionToken,
+              body = Seq("style" -> "autumn", "csrfToken" -> sessionToken) ++ returnTo.map("returnTo" -> _))
+            (status(result) === SEE_OTHER) and (redirectLocation(result) === Some(routes.LoginController.index.url))
         }
         styleOf(email) === Some("autumn")
       }
@@ -329,9 +339,12 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     "offer Colours under Brightness, as a POST form with the token and this page, As the contest naming the contest's set and marked" in {
       withCsrfApp { app =>
         setUp()
-        val result = route(app, FakeRequest(GET, "/users/edit/" + idOf(email))
-          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10", "csrfToken" -> token(app))).get
+        val result = route(app,
+          FakeRequest(GET, "/users/edit/" + idOf(email))
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10",
+              "csrfToken" -> token(app)))
+          .get
         status(result) === OK
         val d = doc(result)
         val form = d.select("form#style-switch")
@@ -339,9 +352,11 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         (d.select("#theme-menu").attr("title") === "Appearance: Dark, Autumn") and
           (d.select("#theme-menu .visually-hidden").text === "Appearance: Dark, Autumn") and
           // one menu: Brightness, then Colours
-          (d.select("#theme-menu + ul.dropdown-menu form").eachAttr("id").toString === "[theme-switch, style-switch]") and
+          (d.select("#theme-menu + ul.dropdown-menu form").eachAttr(
+            "id").toString === "[theme-switch, style-switch]") and
           (d.select("#theme-switch-label").text === "Brightness") and
-          (form.attr("method") === "post") and (form.attr("action") === "/style") and (form.attr("role") === "group") and
+          (form.attr("method") === "post") and (form.attr("action") === "/style") and (form.attr(
+            "role") === "group") and
           (d.select("#" + form.attr("aria-labelledby")).text === "Colours") and
           (form.select("input[name=csrfToken]").size === 1) and
           (form.select("input[name=returnTo]").attr("value") === "/users/edit/" + idOf(email)) and
@@ -356,13 +371,14 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     "mark the user's own choice, As the contest still naming the contest's set" in {
       testDbApp { implicit app =>
         setUp()
-        forall(Seq(Style.Codex -> "Wikimedia Codex", Style.Spring -> "Spring", Style.Autumn -> "Autumn")) { case (set, name) =>
-          User.updateStyle(idOf(email), Some(set))
-          val d = doc(page(app, email, Some("20"), Seq(Cookie(Theme.CookieName, "light"))))
-          (d.select("#theme-menu").attr("title") === s"Appearance: Light, $name") and
-            (menuItems(d).map(_._2).head === "As the contest (Spring)") and
-            (menuItems(d).filter(_._3).map(_._1) === Seq(set.value)) and
-            (menuItems(d).map(_._1) === menuValues)
+        forall(Seq(Style.Codex -> "Wikimedia Codex", Style.Spring -> "Spring", Style.Autumn -> "Autumn")) {
+          case (set, name) =>
+            User.updateStyle(idOf(email), Some(set))
+            val d = doc(page(app, email, Some("20"), Seq(Cookie(Theme.CookieName, "light"))))
+            (d.select("#theme-menu").attr("title") === s"Appearance: Light, $name") and
+              (menuItems(d).map(_._2).head === "As the contest (Spring)") and
+              (menuItems(d).filter(_._3).map(_._1) === Seq(set.value)) and
+              (menuItems(d).map(_._1) === menuValues)
         }
       }
     }
@@ -382,9 +398,11 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     "name no set for As the contest on an error page, whose set the builders didn't read" in {
       testDbApp { implicit app =>
         setUp()
-        val result = route(app, FakeRequest(GET, "/no-such-page")
-          .withHeaders(ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10")).get
+        val result = route(app,
+          FakeRequest(GET, "/no-such-page")
+            .withHeaders(ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10"))
+          .get
         status(result) === NOT_FOUND
         menuItems(doc(result)) === Seq(
           ("contest", "As the contest", true),
@@ -399,14 +417,16 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
 
     /** The profile form's POST as `as`, in contest 10, for `user`'s row, with `extra` fields. */
     def save(app: Application, as: String, user: User, extra: (String, String)*) =
-      route(app, FakeRequest(POST, "/users/save")
-        .withSession(Secured.UserName -> as, Secured.CurrentContestId -> "10")
-        .withFormUrlEncodedBody(Seq(
-          "id" -> user.getId.toString,
-          "fullname" -> user.fullname,
-          "email" -> user.email,
-          "contest" -> "10"
-        ) ++ extra: _*)).get
+      route(app,
+        FakeRequest(POST, "/users/save")
+          .withSession(Secured.UserName -> as, Secured.CurrentContestId -> "10")
+          .withFormUrlEncodedBody(Seq(
+            "id" -> user.getId.toString,
+            "fullname" -> user.fullname,
+            "email" -> user.email,
+            "contest" -> "10"
+          ) ++ extra: _*))
+        .get
 
     /** The Colours radios of a profile page: each one's value, label and whether it is checked. */
     def radios(d: org.jsoup.nodes.Document): Seq[(String, String, Boolean)] = {
@@ -436,9 +456,12 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         val chosen = radios(doc(page(app, email, Some("10")))).filter(_._3).map(_._1) === Seq("spring")
 
         // another user's edit page has none
-        val admin = User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
-        val other = route(app, FakeRequest(GET, "/users/edit/" + idOf(email))
-          .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")).get
+        val admin =
+          User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+        val other = route(app,
+          FakeRequest(GET, "/users/edit/" + idOf(email))
+            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10"))
+          .get
         own and chosen and (status(other) === OK) and (doc(other).select("input[name=style]").size === 0)
       }
     }
@@ -470,7 +493,8 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     "not touch another user's choice when an admin saves their profile, which is saved" in {
       testDbApp { implicit app =>
         setUp()
-        val admin = User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+        val admin =
+          User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         val omar = User.findByEmail(otherEmail).head
         User.updateStyle(omar.getId, Some(Style.Spring))
         forall(Seq("autumn", "contest")) { value =>
@@ -485,17 +509,19 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     "not give a new account a set when an admin creates it with one" in {
       testDbApp { implicit app =>
         setUp()
-        val admin = User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+        val admin =
+          User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
           new services.UserService(mock[services.SMTPOrWikiMail], app.configuration),
           app.injector.instanceOf[modules.BlockingExecutionContext])
-        val result = call(controller.saveUser(), FakeRequest(POST, "/users/save")
-          .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
-          .withFormUrlEncodedBody(
-            "id" -> "0", "fullname" -> "New Juror", "email" -> "new@example.com", "roles" -> "jury",
-            "contest" -> "10", "style" -> "spring").withCSRFToken)
+        val result = call(controller.saveUser(),
+          FakeRequest(POST, "/users/save")
+            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
+            .withFormUrlEncodedBody(
+              "id" -> "0", "fullname" -> "New Juror", "email" -> "new@example.com", "roles" -> "jury",
+              "contest" -> "10", "style" -> "spring").withCSRFToken)
         (status(result) === SEE_OTHER) and (User.findByEmail("new@example.com").map(_.style) === Seq(None))
       }
     }
@@ -530,9 +556,11 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     "keep the cookie when signing out" in {
       testDbApp { implicit app =>
         setUp()
-        val result = route(app, FakeRequest(POST, "/logout")
-          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10")
-          .withCookies(Cookie(Style.CookieName, "autumn"))).get
+        val result = route(app,
+          FakeRequest(POST, "/logout")
+            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10")
+            .withCookies(Cookie(Style.CookieName, "autumn")))
+          .get
         status(result) === SEE_OTHER
         styleCookie(result) must beNone // neither written nor discarded
       }
@@ -544,8 +572,10 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         val invitee = User.create(User("Ivy", "ivy@example.com", None, Set.empty, None))
         def invitation(contest: Long) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation,
           invitee.email, Some(contest), Some("jury"))._2
-        def open(token: String) = route(app, FakeRequest(GET, s"/invitation/$token")
-          .withCookies(Cookie(Style.CookieName, "spring"))).get
+        def open(token: String) = route(app,
+          FakeRequest(GET, s"/invitation/$token")
+            .withCookies(Cookie(Style.CookieName, "spring")))
+          .get
         forall(Seq(10L -> "autumn", 20L -> "spring", 30L -> "codex", 40L -> "spring")) { case (contest, set) =>
           val result = open(invitation(contest))
           (status(result) === OK) and (shown(result) === set) and (styleCookie(result) must beNone)
@@ -566,7 +596,8 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         sql"UPDATE account_token SET revoked_at = NOW(3) WHERE id = ${used._1}".update.apply()(AutoSession)
         val unknown = "A" * used._2.length
         val pages = Seq(used._2, unknown, "malformed").map { t =>
-          val result = route(app, FakeRequest(GET, s"/invitation/$t").withCookies(Cookie(Style.CookieName, "autumn"))).get
+          val result =
+            route(app, FakeRequest(GET, s"/invitation/$t").withCookies(Cookie(Style.CookieName, "autumn"))).get
           status(result) === NOT_FOUND
           htmlTag(result)
         }

@@ -26,7 +26,8 @@ object HealthFixtures {
   val NepalWinners = "Commons:Wiki Loves Monuments 2026 in Nepal/Winners"
 
   /** The contest with its own category (as its first import makes it), holding these files. */
-  def contestWithFiles(name: String, year: Int, country: String, source: Option[String], files: Seq[Long]): ContestJury = {
+  def contestWithFiles(name: String, year: Int, country: String, source: Option[String], files: Seq[Long])
+      : ContestJury = {
     // category ids are reused after a truncation: the country cache must not keep another's
     CountryFilesCache.clear()
     val contest = ContestJuryJdbc.create(None, name, year, country)
@@ -62,9 +63,11 @@ object HealthFixtures {
       at: Option[java.time.Instant] = None): Long =
     DB.localTx { implicit s =>
       val params = ImportParams(contest.getId, ImageImportHandler.Mode.Import, source, contest.categoryId)
-      val id = JobJdbc.insert(NewJob(ImageImportHandler.Kind, contest.id, Some(ImageImportHandler.SubjectType), contest.id,
-        dedupeKey = Some(ImageImportHandler.dedupeKey(contest.getId)), params = Json.toJsObject(params),
-        createdBy = createdBy), None)
+      val id = JobJdbc.insert(
+        NewJob(ImageImportHandler.Kind, contest.id, Some(ImageImportHandler.SubjectType), contest.id,
+          dedupeKey = Some(ImageImportHandler.dedupeKey(contest.getId)), params = Json.toJsObject(params),
+          createdBy = createdBy),
+        None)
       JobJdbc.update(id, status, Json.toJsObject(state), Progress(), error)
       if (daysAgo > 0) sql"UPDATE job SET created_at = NOW(3) - INTERVAL $daysAgo DAY WHERE id = $id".update()
       at.foreach(t => sql"UPDATE job SET created_at = ${java.sql.Timestamp.from(t)} WHERE id = $id".update())
@@ -101,8 +104,10 @@ object HealthFixtures {
   def distributionJob(round: Round, status: String, candidatesSeen: Long, imagesAdded: Long,
       error: Option[String] = None, minutesAgo: Int = 0): Long =
     DB.localTx { implicit s =>
-      val id = JobJdbc.insert(NewJob(RoundDistributionHandler.Kind, Some(round.contestId),
-        Some(RoundDistributionHandler.SubjectType), round.id), None)
+      val id = JobJdbc.insert(
+        NewJob(RoundDistributionHandler.Kind, Some(round.contestId),
+          Some(RoundDistributionHandler.SubjectType), round.id),
+        None)
       val state = Json.obj("phase" -> "verify", "candidatesSeen" -> candidatesSeen, "imagesAdded" -> imagesAdded,
         "imagesBefore" -> 0)
       JobJdbc.update(id, status, state, Progress(), error)
@@ -144,8 +149,9 @@ object HealthFixtures {
     val admin = User.create(User("Nepal Admin", "nepal.admin@example.org", None, Set("admin"), contestId = contest.id))
     val juror = User.create(User("Nepal Juror", "nepal.juror@example.org", None, Set("jury"), contestId = contest.id))
     // imported again since imports record countries: its files have theirs
-    val wleImport = importJob(contest, "Category:Images from Wiki Loves Earth 2020", ImportState(seen = 20, inserted = 20),
-      at = Some(AfterCountriesRecorded))
+    val wleImport =
+      importJob(contest, "Category:Images from Wiki Loves Earth 2020", ImportState(seen = 20, inserted = 20),
+        at = Some(AfterCountriesRecorded))
     val pageImport = importJob(contest, NepalPage, ImportState(seen = 40, notInCountries = 40, byCountry = Some(true)),
       createdBy = admin.id)
     val nepalImport = importJob(contest, NepalCategory, ImportState(seen = 12, inserted = 12), createdBy = admin.id)

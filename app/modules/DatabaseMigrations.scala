@@ -1,8 +1,9 @@
 package modules
 
-import javax.inject.{Inject, Singleton}
 import play.api.inject.{Binding, Module}
 import play.api.{Configuration, Environment}
+
+import javax.inject.{Inject, Singleton}
 
 /** Runs the database migrations when the app starts ([[db.Migrations.onStart]]): an eager
   * singleton (DatabaseMigrationsModule). Its place among the modules orders nothing: Guice

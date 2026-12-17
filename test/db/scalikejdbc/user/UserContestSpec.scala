@@ -8,8 +8,7 @@ import testkit.RollbackDbSpec
 
 class UserContestSpec extends RollbackDbSpec {
 
-  private def insertUser(fullname: String, email: String)
-                        (implicit session: DBSession): Long =
+  private def insertUser(fullname: String, email: String)(implicit session: DBSession): Long =
     userDao.create(User(fullname, email, password = Some("hash"))).getId
 
   "UserContestJdbc" should {
@@ -72,9 +71,10 @@ class UserContestSpec extends RollbackDbSpec {
 
     "not create a user with a membership role that is not a contest role" in new AutoRollbackDb {
       createContests(9L)
-      UserContestSpec.badRoles.filterNot(r => r == User.ROOT_ROLE || r.startsWith(User.USER_ID_PREFIX)).foreach { role =>
-        userDao.create(User("Ivy", "ivy@example.com", None, Set(role), Some("hash"), Some(9L))) must
-          throwA[IllegalArgumentException]
+      UserContestSpec.badRoles.filterNot(r => r == User.ROOT_ROLE || r.startsWith(User.USER_ID_PREFIX)).foreach {
+        role =>
+          userDao.create(User("Ivy", "ivy@example.com", None, Set(role), Some("hash"), Some(9L))) must
+            throwA[IllegalArgumentException]
       }
       userDao.findByEmail("ivy@example.com") === Nil
       UserContestJdbc.findByContest(9L) === Nil
@@ -161,6 +161,7 @@ class UserContestRolesSpec extends Specification {
 }
 
 object UserContestSpec {
+
   /** Values that are not exactly one contest role: N1's root via a list, a marker, variants. */
   private[user] val badRoles: Seq[String] = Seq(
     "root", "jury,root", "jury, root", "admin,root", " root", "root ", "Root", "ROOT", "USER_ID_1",

@@ -1,7 +1,6 @@
 package controllers
 package round.edit
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Criterion, Image}
 import org.jsoup.Jsoup
@@ -10,6 +9,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
@@ -54,29 +54,36 @@ class RoundCriteriaSpec extends AppDbSpec {
   private def roundForm(contest: Long, jurors: Seq[User], criteria: Seq[Long], rates: Int = 10,
       id: Option[Long] = None, name: String = "Criteria", shown: Boolean = true): Seq[(String, String)] =
     Seq("number" -> "0", "name" -> name, "contest" -> contest.toString, "roles" -> "jury",
-      "distributeAfter" -> "true", "distribution" -> "0", "rates" -> rates.toString, "minMpx" -> "", "minSize" -> "", "mediaType" -> "all") ++
+      "distributeAfter" -> "true", "distribution" -> "0", "rates" -> rates.toString, "minMpx" -> "", "minSize" -> "",
+      "mediaType" -> "all") ++
       id.map("id" -> _.toString) ++
       jurors.zipWithIndex.map { case (u, i) => s"jurors[$i]" -> u.getId.toString } ++
       (if (shown) Seq("criteriaShown" -> "true") else Nil) ++
       // the ten selects, the empty ones posted too
-      (0 until math.max(Criterion.MaxPerRound, criteria.size)).map(i => s"criteria[$i]" -> criteria.lift(i).fold("")(_.toString))
+      (0 until math.max(Criterion.MaxPerRound, criteria.size)).map(i =>
+        s"criteria[$i]" -> criteria.lift(i).fold("")(_.toString))
 
   private def save(app: Application, email: String, contest: Long, body: Seq[(String, String)]): Future[Result] =
-    route(app, session(FakeRequest(POST, "/admin/rounds/save"), email, contest)
-      .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withCSRFToken).get
+    route(app,
+      session(FakeRequest(POST, "/admin/rounds/save"), email, contest)
+        .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withCSRFToken)
+      .get
 
   /** The Rating section's fields of a round given out: its rating as stored, its criteria selects (`shown`), `extra`. */
   private def ratingForm(round: Round, criteria: Seq[Long], shown: Boolean = true,
       extra: Seq[(String, String)] = Nil): Seq[(String, String)] =
     RatingChoice.fields(round.rates.id).toSeq ++ (if (shown) Seq("criteriaShown" -> "true") else Nil) ++
-      (if (shown) (0 until math.max(Criterion.MaxPerRound, criteria.size)).map(i => s"criteria[$i]" -> criteria.lift(i).fold("")(_.toString))
+      (if (shown) (0 until math.max(Criterion.MaxPerRound, criteria.size)).map(i =>
+         s"criteria[$i]" -> criteria.lift(i).fold("")(_.toString))
        else Nil) ++ extra
 
   /** The Rating section's save of a round given out. */
   private def saveRating(app: Application, email: String, contest: Long, round: Round,
       body: Seq[(String, String)]): Future[Result] =
-    route(app, session(FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating"), email, contest)
-      .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(body: _*).withCSRFToken).get
+    route(app,
+      session(FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating"), email, contest)
+        .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(body: _*).withCSRFToken)
+      .get
 
   /** Where a given-out round's criteria are shown: "Jurors and voting". */
   private def jurorsPage(app: Application, email: String, contest: Long, round: Round): Future[Result] =
@@ -84,7 +91,8 @@ class RoundCriteriaSpec extends AppDbSpec {
 
   private def criteriaOf(round: Long): Seq[Long] = RoundCriterion.idsOf(round)
   private def hasCriteria(round: Long): Option[Boolean] = roundDao.findById(round).map(_.hasCriteria)
-  private def ratesCount: Long = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single().get)
+  private def ratesCount: Long = DB.readOnly(implicit s =>
+    sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single().get)
 
   /** A criteria round of the jurors over the contest's files, as the form creates it (held in
     * review) and its jurors form distributes it.
@@ -92,10 +100,13 @@ class RoundCriteriaSpec extends AppDbSpec {
   private def created(app: Application, contest: ContestJury, jurors: Seq[User], criteria: Seq[Long]): Round = {
     status(save(app, "admin@example.com", contest.getId, roundForm(contest.getId, jurors, criteria))) === SEE_OTHER
     val round = roundDao.findByContest(contest.getId).last
-    status(route(app, session(FakeRequest(POST, s"/admin/rounds/${round.getId}/distribute"), "admin@example.com",
-      contest.getId).withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(
+    status(route(app,
+      session(FakeRequest(POST, s"/admin/rounds/${round.getId}/distribute"), "admin@example.com",
+        contest.getId).withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(
         Seq("jurorsShown" -> "true", "distribution" -> "0") ++
-          jurors.zipWithIndex.map { case (u, i) => s"jurors[$i]" -> u.getId.toString }: _*).withCSRFToken).get) === SEE_OTHER
+          jurors.zipWithIndex.map { case (u, i) => s"jurors[$i]" -> u.getId.toString }: _*)
+        .withCSRFToken)
+      .get) === SEE_OTHER
     roundDao.findById(round.getId).get
   }
 
@@ -213,7 +224,8 @@ class RoundCriteriaSpec extends AppDbSpec {
         // a given-out round's criteria and their catalogue: on Jurors and voting, its Rating section (part 3)
         val rating = Jsoup.parse(contentAsString(jurorsPage(app, "admin@example.com", contest.getId, saved)))
         def pageLinks(doc: org.jsoup.nodes.Document) =
-          doc.select("#round-form a[href], #round-rating-save a[href]").asScala.filterNot(_.attr("href").startsWith("#")).toSeq
+          doc.select("#round-form a[href], #round-rating-save a[href]").asScala.filterNot(
+            _.attr("href").startsWith("#")).toSeq
         // the round's own pages (Cancel, its review page, jurors per file, the source edit): the form's draft keeps its
         // unsaved changes and asks before leaving (round-form-draft.js); reference pages (the criteria catalogue, the
         // guide) in a new tab
@@ -277,7 +289,8 @@ class RoundCriteriaSpec extends AppDbSpec {
         CriteriaRate.updateRate(votes.head.getId, 6L, 3) must beTrue
         CriteriaRate.updateRate(votes.head.getId, 7L, 4) must beTrue
         def edit(criteria: Seq[Long], rule: String) =
-          saveRating(app, "admin@example.com", a.getId, round, ratingForm(round, criteria, extra = Seq("averageRule" -> rule)))
+          saveRating(app, "admin@example.com", a.getId, round,
+            ratingForm(round, criteria, extra = Seq("averageRule" -> rule)))
         def rates(voteId: Long) = CriteriaRate.getRates(voteId).map(r => r.criterionId -> r.rate).toMap
 
         // added, moved, replaced in its place, both replaced, one, none (no longer a criteria round): with a score rule
@@ -322,11 +335,13 @@ class RoundCriteriaSpec extends AppDbSpec {
           criterionIds = Seq(6L, 7L)))
         val sessionToken = token(app)
         def post(body: (String, String)*) =
-          route(app, FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> a.getId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+          route(app,
+            FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> a.getId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(body: _*))
+            .get
         val body = ratingForm(round, Seq(8L, 9L))
         status(post(body: _*)) === FORBIDDEN
         status(post(body :+ ("csrfToken" -> "forged"): _*)) === FORBIDDEN
@@ -346,7 +361,8 @@ class RoundCriteriaSpec extends AppDbSpec {
       val stored = criteriaOf(round.getId)
       val html = contentAsString(jurorsPage(app, "admin@example.com", a.getId, round))
       val shown = selected(html).filter(_.nonEmpty).map(_.toLong)
-      val result = saveRating(app, "admin@example.com", a.getId, round, ratingForm(round, shown, extra = Seq("averageRule" -> "sum")))
+      val result =
+        saveRating(app, "admin@example.com", a.getId, round, ratingForm(round, shown, extra = Seq("averageRule" -> "sum")))
       (shown === stored) and (status(result) === SEE_OTHER) and (criteriaOf(round.getId) === stored) and
         (roundDao.findById(round.getId).map(_.averageRule.param) must beSome("sum"))
     }
@@ -354,8 +370,9 @@ class RoundCriteriaSpec extends AppDbSpec {
     "keep one criterion (as the form now creates too), saving the rest of its form" in {
       testDbApp { app =>
         val (a, _, jurors) = fixture()
-        keptOnSave(app, a, jurors, roundDao.create(Round(None, 1, Some("Legacy"), a.getId,
-          rates = Round.ratesById(10), criterionIds = Seq(7L))))
+        keptOnSave(app, a, jurors,
+          roundDao.create(Round(None, 1, Some("Legacy"), a.getId,
+            rates = Round.ratesById(10), criterionIds = Seq(7L))))
       }
     }
 
@@ -605,8 +622,10 @@ class RoundCriteriaSpec extends AppDbSpec {
   "the criteria catalogue" should {
 
     def add(app: Application, email: String, contest: Long, name: String): Future[Result] =
-      route(app, session(FakeRequest(POST, "/admin/criteria"), email, contest)
-        .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody("name" -> name).withCSRFToken).get
+      route(app,
+        session(FakeRequest(POST, "/admin/criteria"), email, contest)
+          .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody("name" -> name).withCSRFToken)
+        .get
 
     def catalogue: Seq[Criterion] = CriterionJdbc.all()
 
@@ -663,8 +682,10 @@ class RoundCriteriaSpec extends AppDbSpec {
         // a contest named: the user's roles there
         status(page(app, "admin@example.com", a.getId, s"/admin/criteria?contestId=${b.getId}")) === FORBIDDEN
         catalogue === before
-        val signedOut = route(app, FakeRequest(POST, "/admin/criteria").withFormUrlEncodedBody("name" -> "X")
-          .withHeaders(ACCEPT -> "text/html").withCSRFToken).get
+        val signedOut = route(app,
+          FakeRequest(POST, "/admin/criteria").withFormUrlEncodedBody("name" -> "X")
+            .withHeaders(ACCEPT -> "text/html").withCSRFToken)
+          .get
         status(signedOut) === SEE_OTHER
         catalogue === before
       }
@@ -675,11 +696,13 @@ class RoundCriteriaSpec extends AppDbSpec {
         val (a, _, _) = fixture()
         val sessionToken = token(app)
         def post(body: (String, String)*) =
-          route(app, FakeRequest(POST, "/admin/criteria")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> a.getId.toString,
-              "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
+          route(app,
+            FakeRequest(POST, "/admin/criteria")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> a.getId.toString,
+                "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*))
+            .get
         status(post("name" -> "Composition")) === FORBIDDEN
         status(post("name" -> "Composition", "csrfToken" -> "forged")) === FORBIDDEN
         catalogue.map(_.fallbackName) must not(contain("Composition"))

@@ -25,9 +25,9 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
   override def extract(rs: WrappedResultSet, n: ResultName[UserIdentity]): UserIdentity =
     UserIdentity(
       provider = rs.string(n.provider),
-      subject  = rs.string(n.subject),
-      userId   = rs.long(n.userId),
-      email    = rs.stringOpt(n.email),
+      subject = rs.string(n.subject),
+      userId = rs.long(n.userId),
+      email = rs.stringOpt(n.email),
       username = rs.stringOpt(n.username)
     )
 
@@ -42,8 +42,10 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
     findAny(provider, subject).collect { case (identity, false) => identity }
 
   /** The identity's row, linked or an unlinked tombstone (`true`). */
-  def findAny(provider: String, subject: String)(implicit session: DBSession = AutoSession): Option[(UserIdentity, Boolean)] =
-    sql"SELECT $identityColumns FROM user_identity WHERE provider = $provider AND subject = $subject".map(row).single.apply()
+  def findAny(provider: String, subject: String)(implicit session: DBSession =
+        AutoSession): Option[(UserIdentity, Boolean)] =
+    sql"SELECT $identityColumns FROM user_identity WHERE provider = $provider AND subject = $subject".map(
+      row).single.apply()
 
   /** The user's linked identities. */
   def findByUser(userId: Long)(implicit session: DBSession = AutoSession): Seq[UserIdentity] =
@@ -85,7 +87,8 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
     */
   def deleteByUser(userId: Long, provider: Option[String] = None)(implicit session: DBSession = AutoSession): Int =
     provider.fold(
-      sql"UPDATE user_identity SET unlinked_at = NOW(3) WHERE user_id = $userId AND unlinked_at IS NULL".update.apply())(p =>
+      sql"UPDATE user_identity SET unlinked_at = NOW(3) WHERE user_id = $userId AND unlinked_at IS NULL".update.apply()
+    )(p =>
       sql"""UPDATE user_identity SET unlinked_at = NOW(3)
             WHERE user_id = $userId AND provider = $p AND unlinked_at IS NULL""".update.apply())
 

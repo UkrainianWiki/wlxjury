@@ -32,10 +32,10 @@ class SchemaBaselineSpec extends Specification {
       try {
         val app = new GuiceApplicationBuilder()
           .configure(Map(
-            "db.default.driver"   -> container.driverClassName,
+            "db.default.driver" -> container.driverClassName,
             "db.default.username" -> container.username,
             "db.default.password" -> container.password,
-            "db.default.url"      -> container.jdbcUrl
+            "db.default.url" -> container.jdbcUrl
           ))
           .build()
 

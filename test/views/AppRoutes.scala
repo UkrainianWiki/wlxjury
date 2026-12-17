@@ -31,7 +31,8 @@ object AppRoutes {
   lazy val all: Seq[RouteDoc] = {
     val ctor = classOf[router.Routes].getConstructors.maxBy(_.getParameterCount)
     val types = ctor.getParameterTypes
-    require(types.last == classOf[String], s"router.Routes' last constructor parameter is not its prefix: ${types.toSeq}")
+    require(types.last == classOf[String],
+      s"router.Routes' last constructor parameter is not its prefix: ${types.toSeq}")
     // an included router (`-> /api api.ApiRouter`) is prefixed when Routes is built: one without
     // its dependencies, whose documentation is empty (the API's paths are not matched here)
     def included(router: Class[_]): AnyRef = {

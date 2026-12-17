@@ -44,7 +44,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     val round = roundDao.create(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
       active = true, criterionIds = if (single) Seq(1L) else Seq(1L, custom.id)))
     def user(name: String, role: String, contest: ContestJury) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
+      userDao.create(
+        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
     val Seq(juror1, juror2, juror3) = (1 to 3).map(i => user(s"Juror $i", "jury", a))
     val organizer = user("Org", "organizer", a)
     val admin = user("Admin", "admin", a)
@@ -52,7 +53,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     round.addUsers(Seq(juror1, juror2, juror3).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    selectionDao.batchInsert(for (j <- Seq(juror1, juror2, juror3); image <- images) yield Vote(image, j, round, rate = 0))
+    selectionDao.batchInsert(
+      for (j <- Seq(juror1, juror2, juror3); image <- images) yield Vote(image, j, round, rate = 0))
     def rate(image: Image, juror: User, rates: (Long, Int)*): Unit = {
       val vote = VoteJdbc.findBy(image.pageId, juror.getId, round.getId).get
       rates.filter(r => !single || r._1 == 1L).foreach { case (criterion, r) =>
@@ -67,15 +69,18 @@ class CriteriaResultsPageSpec extends AppDbSpec {
   }
 
   private def get(app: Application, viewer: User, path: String, lang: String = "en"): Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
-      .withHeaders("Accept" -> "text/html", "Accept-Language" -> lang)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
+        .withHeaders("Accept" -> "text/html", "Accept-Language" -> lang)
+        .withCSRFToken)
+      .get
 
   private def fileList(f: Fixture, asUserId: Long) = s"/filelist/round/${f.round.getId}/user/$asUserId/page/1"
   private def byRate(f: Fixture, asUserId: Long) = s"/byrate/round/${f.round.getId}/user/$asUserId/page/1"
   private def csv(f: Fixture, asUserId: Long) = s"/query?module=csv&round=${f.round.getId}&user=$asUserId"
-  private def large(f: Fixture, asUserId: Long, pageId: Long) = s"/large/round/${f.round.getId}/user/$asUserId/pageid/$pageId"
+  private def large(f: Fixture, asUserId: Long, pageId: Long) =
+    s"/large/round/${f.round.getId}/user/$asUserId/pageid/$pageId"
 
   /** The CSV's rows, read back as a spreadsheet would (the BOM dropped). */
   private def csvRows(result: Future[Result])(implicit mat: Materializer): Seq[Seq[String]] =
@@ -147,7 +152,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         val result = get(app, f.organizer, csv(f, 0))
         status(result) === OK
         val rows = csvRows(result)
-        rows.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value", "'" + hostileName, "Juror 1", "Juror 2", "Juror 3")
+        rows.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value", "'" + hostileName,
+          "Juror 1", "Juror 2", "Juror 3")
         val byTitle = rows.tail.map(r => r(1) -> r).toMap
         byTitle("File:Image0.jpg").drop(2) === Seq("14.50 (29 / 2)", "7.00", "7.50", "14", "15", "0")
         byTitle("File:Image1.jpg").drop(3) === Seq("5.00", "5.00", "10", "0", "0")
@@ -166,7 +172,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         doc.select(".wlx-criteria-overall-rate").text() === "(Σ 14.50: 29 / 2 of 3 jurors)"
         doc.getElementById("rate-number1").text() === "7"
         doc.getElementById("rate-number2").text() === "7.5"
-        doc.select(".large-side .wlx-criterion-name").asScala.map(_.text).take(2) === Seq("Scientific value", hostileName)
+        doc.select(".large-side .wlx-criterion-name").asScala.map(_.text).take(2) === Seq("Scientific value",
+          hostileName)
         // the votes' list: each juror's rates, juror 3's partial one too
         doc.select(".large-line .wlx-criteria-rates").asScala.map(_.select("li").asScala.map(_.text).toSeq).toSet ===
           Set(Seq("Scientific value: 8", s"$hostileName: 6"), Seq("Scientific value: 6", s"$hostileName: 9"),
@@ -225,7 +232,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         tile.text() must not(contain("Scientific value"))
         page.select(".wlx-criteria-averages").size === 0
         val csvResult = csvRows(get(app, f.organizer, csv(f, 0)))
-        csvResult.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value", "Juror 1", "Juror 2", "Juror 3")
+        csvResult.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value", "Juror 1", "Juror 2",
+          "Juror 3")
         csvResult.tail.map(r => r(1) -> r.drop(2)).toMap === Map(
           "File:Image0.jpg" -> Seq("5.33 (16 / 3)", "5.33", "8", "6", "2"),
           "File:Image1.jpg" -> Seq("5", "5.00", "5", "0", "0"))
@@ -246,26 +254,34 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         val doc = Jsoup.parse(contentAsString(get(app, f.juror2, own)))
         doc.select(".large-side .wlx-criterion-name").asScala.map(_.text) === Seq("Scientific value")
         val keys = doc.getElementById("large-keys")
-        forall(0 to 9)(i => keys.attr(s"data-vote-key-$i") must
-          (startWith("/") and contain(s"/select/$i") and contain("criteria=1")))
+        forall(0 to 9)(i =>
+          keys.attr(s"data-vote-key-$i") must
+            (startWith("/") and contain(s"/select/$i") and contain("criteria=1")))
         keys.hasAttr("data-vote-key-del") must beFalse
 
         // the vote form, its field naming the page's rating, the round's (every vote names it)
         def vote(f: Fixture, juror: User, pageId: Long, rate: Int) =
-          route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/$pageId/select/$rate?criteria=1")
-            .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> f.round.contestId.toString)
-            .withHeaders("Accept" -> "text/html").withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
+          route(app,
+            FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/$pageId/select/$rate?criteria=1")
+              .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> f.round.contestId.toString)
+              .withHeaders("Accept" -> "text/html").withFormUrlEncodedBody(
+                LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
+            .get
         // juror 2 rates file 0 again: its rate the criterion's, the next file (1) shown
         val first = vote(f, f.juror2, f.images(0).pageId, 7)
         status(first) === SEE_OTHER
         redirectLocation(first) must beSome(contain(s"/pageid/${f.images(1).pageId}"))
         VoteJdbc.findBy(f.images(0).pageId, f.juror2.getId, f.round.getId).map(_.rate) must beSome(7)
-        CriteriaRate.getRates(VoteJdbc.findBy(f.images(0).pageId, f.juror2.getId, f.round.getId).get.getId).map(_.rate) === Seq(7)
+        CriteriaRate.getRates(VoteJdbc.findBy(f.images(0).pageId, f.juror2.getId, f.round.getId).get.getId).map(
+          _.rate) === Seq(7)
         // in the list of rated files, a vote of 0 takes the file out of it: said, as in a rated round
-        val cleared = route(app, FakeRequest(POST,
+        val cleared = route(app,
+          FakeRequest(POST,
             s"/large/round/${f.round.getId}/pageid/${f.images(0).pageId}/select/0?filter=rated&criteria=1")
-          .withSession(Secured.UserName -> f.juror2.email, Secured.CurrentContestId -> f.round.contestId.toString)
-          .withHeaders("Accept" -> "text/html").withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
+            .withSession(Secured.UserName -> f.juror2.email, Secured.CurrentContestId -> f.round.contestId.toString)
+            .withHeaders("Accept" -> "text/html").withFormUrlEncodedBody(
+              LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
+          .get
         status(cleared) === SEE_OTHER
         flash(cleared).get(MovedVote.Key) must beSome(s"${f.images(0).pageId}:out:0")
       }
@@ -284,10 +300,13 @@ class CriteriaResultsPageSpec extends AppDbSpec {
 
         // the query names the page's rating, the round's (every vote names it), as tile-votes.js sends it
         def tileVote(f: Fixture, pageId: Long, rate: Int, query: String) =
-          route(app, FakeRequest(POST, s"/rate/round/${f.round.getId}/pageid/$pageId/select/$rate" +
-              (if (query.isEmpty) "?" else query + "&") + s"rates=${f.round.rates.id}")
-            .withSession(Secured.UserName -> f.juror2.email, Secured.CurrentContestId -> f.round.contestId.toString)
-            .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+          route(app,
+            FakeRequest(POST,
+              s"/rate/round/${f.round.getId}/pageid/$pageId/select/$rate" +
+                (if (query.isEmpty) "?" else query + "&") + s"rates=${f.round.rates.id}")
+              .withSession(Secured.UserName -> f.juror2.email, Secured.CurrentContestId -> f.round.contestId.toString)
+              .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken)
+            .get
         def stored(pageId: Long) = {
           val vote = VoteJdbc.findBy(pageId, f.juror2.getId, f.round.getId).get
           (vote.rate, CriteriaRate.getRates(vote.getId).map(_.rate))
@@ -325,7 +344,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture(single = true)
         forall(Seq(f.organizer -> byRate(f, f.juror2.getId), f.admin -> byRate(f, f.juror2.getId),
-            f.organizer -> byRate(f, 0), f.admin -> byRate(f, 0))) { case (viewer, path) =>
+          f.organizer -> byRate(f, 0), f.admin -> byRate(f, 0))) { case (viewer, path) =>
           val page = Jsoup.parse(contentAsString(get(app, viewer, path)))
           (path, page.select("[data-stars-number]").size, page.select(".wlx-byrate-stars").size) === ((path, 0, 0))
         }
@@ -345,10 +364,14 @@ class CriteriaResultsPageSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val doc = Jsoup.parse(contentAsString(get(app, f.juror2, large(f, f.juror2.getId, f.images(1).pageId))))
-        doc.getElementById("large-keys").attributes.asScala.map(_.getKey).filter(_.startsWith("data-vote-key")) must beEmpty
-        val result = route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/${f.images(1).pageId}/select/4?criteria=1")
-          .withSession(Secured.UserName -> f.juror2.email, Secured.CurrentContestId -> f.round.contestId.toString)
-          .withHeaders("Accept" -> "text/html").withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
+        doc.getElementById("large-keys").attributes.asScala.map(_.getKey).filter(
+          _.startsWith("data-vote-key")) must beEmpty
+        val result = route(app,
+          FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/${f.images(1).pageId}/select/4?criteria=1")
+            .withSession(Secured.UserName -> f.juror2.email, Secured.CurrentContestId -> f.round.contestId.toString)
+            .withHeaders("Accept" -> "text/html").withFormUrlEncodedBody(
+              LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
+          .get
         status(result) === SEE_OTHER
         redirectLocation(result) must beSome(contain(s"/pageid/${f.images(1).pageId}"))
       }
@@ -382,7 +405,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         head.slice(3, 5) === Seq("Scientific value", hostileName)
         rows("File:Image0.jpg").slice(3, 5) === Seq("8.00", "6.00")
         val csvResult = csvRows(get(app, f.juror1, csv(f, f.juror1.getId)))
-        csvResult.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value", "'" + hostileName, "Juror 1")
+        csvResult.head === Seq("Rank", "File", "Overall (sum of the criteria)", "Scientific value", "'" + hostileName,
+          "Juror 1")
         csvResult.tail.map(r => r(1) -> r.drop(3)).toMap === Map(
           "File:Image0.jpg" -> Seq("8.00", "6.00", "14"),
           "File:Image1.jpg" -> Seq("5.00", "5.00", "10"))
@@ -440,13 +464,17 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         val contestId = f.round.contestId
         // the threshold is the cut control's (one control, decided 2026-11-26): its help, once the cut list
         // loaded it from the criteria round (in place, by script)
-        def keepHelp(): String = Jsoup.parse(contentAsString(route(app, FakeRequest(POST, "/admin/rounds/cut-list")
-          .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> contestId.toString)
-          .withHeaders("Accept" -> "text/html", "X-Requested-With" -> "XMLHttpRequest")
-          .withFormUrlEncodedBody("number" -> "0", "name" -> "Next", "contest" -> contestId.toString, "roles" -> "jury",
-            "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
-            "previousRound[0]" -> f.round.getId.toString)
-          .withCSRFToken).get)).select("#cutKeep_help").text
+        def keepHelp(): String = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(POST, "/admin/rounds/cut-list")
+            .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> contestId.toString)
+            .withHeaders("Accept" -> "text/html", "X-Requested-With" -> "XMLHttpRequest")
+            .withFormUrlEncodedBody("number" -> "0", "name" -> "Next", "contest" -> contestId.toString,
+              "roles" -> "jury",
+              "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
+              "previousRound[0]" -> f.round.getId.toString)
+            .withCSRFToken)
+          .get))
+          .select("#cutKeep_help").text
         val withCriteria = keepHelp()
 
         DB.autoCommit { implicit s =>

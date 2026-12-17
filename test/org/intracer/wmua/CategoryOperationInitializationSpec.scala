@@ -1,7 +1,8 @@
 package org.intracer.wmua
 
-import java.net.URLClassLoader
 import org.specs2.mutable.Specification
+
+import java.net.URLClassLoader
 import scala.util.Try
 
 class CategoryOperationInitializationSpec extends Specification {
@@ -22,28 +23,28 @@ class CategoryOperationInitializationSpec extends Specification {
   }
 
   Seq("Unrestricted", "Include", "Exclude", "And", "Union", "Minus", "companion").foreach { first =>
-      s"category operations support every lookup when $first is accessed first" in {
-        val loader = freshOperations()
-        try {
-          def module(name: String): AnyRef =
-            Class.forName(name, true, loader).getField("MODULE$").get(null)
-          if (first != "companion") module(prefix + "$" + first + "$")
-          val companion = module(prefix + "$")
-          def value(operation: AnyRef): Option[String] = Option(operation).map { op =>
-            op.getClass.getMethod("value").invoke(op).asInstanceOf[String]
-          }
-          val values = companion.getClass.getMethod("values").invoke(companion).asInstanceOf[Seq[AnyRef]]
-          def lookup(method: String, input: String): Option[String] =
-            companion.getClass.getMethod(method, classOf[String]).invoke(companion, input)
-              .asInstanceOf[Option[AnyRef]].flatMap(value)
-          val lookups = Try {
-            (names.map(lookup("fromForm", _)), names.map(lookup("fromStored", _)),
-              Seq("1", "-1", "0").map(lookup("fromStored", _)))
-          }.toEither
-          (values.map(value) === names.map(Some(_))) and
-            (lookups === Right((names.map(Some(_)), names.map(Some(_)),
-              Seq(Some("include"), Some("exclude"), Some("exclude")))))
-        } finally loader.close()
-      }
+    s"category operations support every lookup when $first is accessed first" in {
+      val loader = freshOperations()
+      try {
+        def module(name: String): AnyRef =
+          Class.forName(name, true, loader).getField("MODULE$").get(null)
+        if (first != "companion") module(prefix + "$" + first + "$")
+        val companion = module(prefix + "$")
+        def value(operation: AnyRef): Option[String] = Option(operation).map { op =>
+          op.getClass.getMethod("value").invoke(op).asInstanceOf[String]
+        }
+        val values = companion.getClass.getMethod("values").invoke(companion).asInstanceOf[Seq[AnyRef]]
+        def lookup(method: String, input: String): Option[String] =
+          companion.getClass.getMethod(method, classOf[String]).invoke(companion, input)
+            .asInstanceOf[Option[AnyRef]].flatMap(value)
+        val lookups = Try {
+          (names.map(lookup("fromForm", _)), names.map(lookup("fromStored", _)),
+            Seq("1", "-1", "0").map(lookup("fromStored", _)))
+        }.toEither
+        (values.map(value) === names.map(Some(_))) and
+          (lookups === Right((names.map(Some(_)), names.map(Some(_)),
+            Seq(Some("include"), Some("exclude"), Some("exclude")))))
+      } finally loader.close()
+    }
   }
 }

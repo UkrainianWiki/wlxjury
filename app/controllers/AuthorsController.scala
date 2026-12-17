@@ -1,11 +1,11 @@
 package controllers
 
 import db.scalikejdbc.{AuthorStats, ContestJuryJdbc, Round, RoundCriterion, User}
-import services.imports.StoredAuthors
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction}
+import services.imports.StoredAuthors
 
 import java.text.Collator
 import java.util.Locale
@@ -41,9 +41,11 @@ class AuthorsController @Inject() (
             onUnAuthorized(user, request, Secured.Denial.contest(c.id, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
           // a round's authors with all the jurors' votes: not for a juror of the round (the
           // conflict-of-interest rule); the contest's authors (no round) show no votes
-          case (Some(_), Some(Some(r))) if !services.GalleryService.othersVotesVisible(Secured.inContest(user, r.contestId), r) =>
-            onUnAuthorized(user, request, Secured.Denial.round(r, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
-              .copy(reason = Some(services.GalleryService.OtherUsersVotesReason)))
+          case (Some(_), Some(Some(r)))
+              if !services.GalleryService.othersVotesVisible(Secured.inContest(user, r.contestId), r) =>
+            onUnAuthorized(user, request,
+              Secured.Denial.round(r, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
+                .copy(reason = Some(services.GalleryService.OtherUsersVotesReason)))
           case (Some(c), r) =>
             val lineage = services.RoundLineage.of(rounds, c)
             val requested = RoundsFilter.fromRequest(request)
@@ -189,15 +191,15 @@ object AuthorsPage {
   sealed abstract class Column(val param: String)
 
   object Column {
-    case object Name          extends Column("name")
-    case object Files         extends Column("files")
-    case object Approved      extends Column("approved")
+    case object Name extends Column("name")
+    case object Files extends Column("files")
+    case object Approved extends Column("approved")
     case object RejectedByAll extends Column("rejected")
-    case object NotVoted      extends Column("notvoted")
-    case object Approval      extends Column("approval")
-    case object Rated         extends Column("rated")
-    case object Worst         extends Column("worst")
-    case object Average       extends Column("average")
+    case object NotVoted extends Column("notvoted")
+    case object Approval extends Column("approval")
+    case object Rated extends Column("rated")
+    case object Worst extends Column("worst")
+    case object Average extends Column("average")
 
     val all: Seq[Column] = Seq(Name, Files, Approved, RejectedByAll, NotVoted, Approval, Rated, Worst, Average)
   }
@@ -232,8 +234,8 @@ object AuthorsPage {
         Ordering.by((r: AuthorStats.Row) => (share(count(r), r.files), count(r)))(
           Ordering.Tuple2(Ordering.Double.TotalOrdering, Ordering.Int))
       val key: Ordering[AuthorStats.Row] = column match {
-        case Column.Name     => byName
-        case Column.Files    => Ordering.by(_.files)
+        case Column.Name          => byName
+        case Column.Files         => Ordering.by(_.files)
         case Column.Approved      => ofShare(_.approved)
         case Column.RejectedByAll => ofShare(_.rejectedByAll)
         case Column.NotVoted      => ofShare(_.notVoted)

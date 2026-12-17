@@ -1,8 +1,8 @@
 package views
 
 import controllers.RoundStat
-import flow.Availability
 import db.scalikejdbc.{Round, User}
+import flow.Availability
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.mvc.{Flash, Request}
@@ -31,7 +31,8 @@ class RoundStatTableViewSpec extends AppSpec {
 
   private def render(round: Round): Document = Jsoup.parse(contentAsString(views.html.roundStatTable(admin, round,
     RoundStat(Seq(juror, idle), round, Seq(round), Map(juror.getId -> 3), Map(juror.getId -> Map(1 -> 2, 0 -> 1)), 3,
-      Map(1 -> 2)), Availability.Offered, others = true)))
+      Map(1 -> 2)),
+    Availability.Offered, others = true)))
 
   /** A juror's row's files cell: the fifth. */
   private def filesCell(doc: Document, row: Int) = doc.select("tbody tr").get(row).select("td").get(4)
@@ -56,14 +57,16 @@ class RoundStatTableViewSpec extends AppSpec {
       // an <a> without href has no role, and its aria-label is then not allowed: the role keeps the name
       val links = filesCell(render(ratedRound), 1).select("a").asScala.toList
       (links.size must_== 2) and
-        (links.forall(l => l.hasClass("disabled") && !l.hasAttr("href") && l.attr("aria-disabled") == "true" &&
-          l.attr("tabindex") == "-1" && l.attr("role") == "link" && l.attr("aria-label").nonEmpty) must beTrue)
+        (links.forall(l =>
+          l.hasClass("disabled") && !l.hasAttr("href") && l.attr("aria-disabled") == "true" &&
+            l.attr("tabindex") == "-1" && l.attr("role") == "link" && l.attr("aria-label").nonEmpty) must beTrue)
     }
 
     "count a binary round's files with an approval, a vote yet to come and a rejection, linking each list" in {
       val doc = Jsoup.parse(contentAsString(views.html.roundStatTable(admin, binaryRound,
         RoundStat(Seq(juror), binaryRound, Seq(binaryRound), Map(juror.getId -> 3),
-          Map(juror.getId -> Map(1 -> 2, 0 -> 1)), 4, Map(1 -> 2, 0 -> 3, -1 -> 1)), Availability.Hidden, others = true)))
+          Map(juror.getId -> Map(1 -> 2, 0 -> 1)), 4, Map(1 -> 2, 0 -> 3, -1 -> 1)),
+        Availability.Hidden, others = true)))
       val footer = doc.select("tfoot th").asScala.toList
       val byRate = footer.drop(2)
       (footer.size must_== 5) and
@@ -73,15 +76,19 @@ class RoundStatTableViewSpec extends AppSpec {
         (footer.head.select("small").text must_== "round.stat.total.note") and
         (byRate.map(_.ownText) must_== List("2", "3", "1")) and
         (byRate.map(_.select("a").asScala.toList.map(_.attr("href"))) must_== List("selected", "unrated", "rejected")
-          .map(filter => List(s"/byrate/round/${binaryRound.getId}/user/0/page/1?filter=$filter&sort=rate",
-            s"/filelist/round/${binaryRound.getId}/user/0/page/1?filter=$filter&sort=rate")))
+          .map(filter =>
+            List(s"/byrate/round/${binaryRound.getId}/user/0/page/1?filter=$filter&sort=rate",
+              s"/filelist/round/${binaryRound.getId}/user/0/page/1?filter=$filter&sort=rate")))
     }
 
     "show the jurors' pause buttons where Pause/Resume is offered; where refused, each juror's state and the reason once; where hidden, the state" in {
       val organizer = User("Org", "org@example.org", id = Some(8), roles = Set("organizer"), contestId = Some(1))
       val paused = idle.copy(active = Some(false))
-      def table(viewer: User, pause: Availability) = Jsoup.parse(contentAsString(views.html.roundStatTable(viewer, ratedRound,
-        RoundStat(Seq(juror, paused), ratedRound, Seq(ratedRound), Map(juror.getId -> 3), Map.empty, 3, Map.empty), pause, others = true)))
+      def table(viewer: User, pause: Availability) = Jsoup.parse(
+        contentAsString(views.html.roundStatTable(viewer, ratedRound,
+          RoundStat(Seq(juror, paused), ratedRound, Seq(ratedRound), Map(juror.getId -> 3), Map.empty, 3, Map.empty),
+          pause, others = true)))
+
       /** Each row's fourth cell, the state's. */
       def states(doc: Document) = doc.select("tbody tr").asScala.toList.map(_.select("td").get(3))
       val asAdmin = table(admin, Availability.Offered)
@@ -104,7 +111,8 @@ class RoundStatTableViewSpec extends AppSpec {
         // a paused juror's button resumes their voting
         (states(asAdmin).map(_.select("button").attr("aria-label")) must_== List("juror.stop", "juror.start")) and
         // on the statistics, the forms come back there
-        (asAdmin.select("form[id^=set-active-form-] input[name=from]").asScala.map(_.attr("value")).toSet must_== Set("stat")) and
+        (asAdmin.select("form[id^=set-active-form-] input[name=from]").asScala.map(_.attr("value")).toSet must_== Set(
+          "stat")) and
         asText(refused) and (refused.select("#round-juror-pause-refused").text must_== "round.juror.busy") and
         forall(Seq(organizer, admin)) { viewer =>
           val doc = table(viewer, Availability.Hidden)
@@ -114,17 +122,23 @@ class RoundStatTableViewSpec extends AppSpec {
 
     "link none of the jury's changes on the statistics, and a paused juror's Resume and give a fair share… on Jurors and voting where the add is offered" in {
       val paused = idle.copy(active = Some(false))
-      val stat = RoundStat(Seq(juror, paused), ratedRound, Seq(ratedRound), Map(juror.getId -> 3), Map.empty, 3, Map.empty)
-      val changes = "a.round-juror-share, a.round-juror-reassign, #round-juror-add-link, #round-quorum-link, #round-stat-table-actions"
-      val statistics = Jsoup.parse(contentAsString(views.html.roundStatTable(admin, ratedRound, stat, Availability.Offered, true)))
-      val jurorsPage = Jsoup.parse(contentAsString(views.html.roundStatTable(admin, ratedRound, stat, Availability.Offered, true,
-        here = controllers.RoundOrigin.Jurors, jurorsAdd = Availability.Offered)))
-      val refusedAdd = Jsoup.parse(contentAsString(views.html.roundStatTable(admin, ratedRound, stat, Availability.Offered, true,
-        here = controllers.RoundOrigin.Jurors, jurorsAdd = Availability.Refused("job.error.rebalance.busy"))))
+      val stat =
+        RoundStat(Seq(juror, paused), ratedRound, Seq(ratedRound), Map(juror.getId -> 3), Map.empty, 3, Map.empty)
+      val changes =
+        "a.round-juror-share, a.round-juror-reassign, #round-juror-add-link, #round-quorum-link, #round-stat-table-actions"
+      val statistics =
+        Jsoup.parse(contentAsString(views.html.roundStatTable(admin, ratedRound, stat, Availability.Offered, true)))
+      val jurorsPage =
+        Jsoup.parse(contentAsString(views.html.roundStatTable(admin, ratedRound, stat, Availability.Offered, true,
+          here = controllers.RoundOrigin.Jurors, jurorsAdd = Availability.Offered)))
+      val refusedAdd =
+        Jsoup.parse(contentAsString(views.html.roundStatTable(admin, ratedRound, stat, Availability.Offered, true,
+          here = controllers.RoundOrigin.Jurors, jurorsAdd = Availability.Refused("job.error.rebalance.busy"))))
       (statistics.select(changes).size must_== 0) and
         (jurorsPage.select("a.round-juror-share").asScala.map(_.attr("href")).toList must_==
           List(s"/admin/rounds/${ratedRound.getId}/jurors?add=${paused.getId}#round-jurors-add")) and
-        (jurorsPage.select("form[id^=set-active-form-] input[name=from]").asScala.map(_.attr("value")).toSet must_== Set("jurors")) and
+        (jurorsPage.select("form[id^=set-active-form-] input[name=from]").asScala.map(_.attr("value")).toSet must_== Set(
+          "jurors")) and
         (refusedAdd.select("a.round-juror-share").size must_== 0)
     }
 
@@ -138,7 +152,8 @@ class RoundStatTableViewSpec extends AppSpec {
       val own = table(others = false)
       val all = table(others = true)
       (links(own, juror.getId) must be_>(0)) and (links(own, idle.getId) === 0) and (links(own, 0) === 0) and
-        (cells(own, "td.juror-selected").map(_ == "—") === List(false, true)) and (cells(own, "td.juror-rejected").last === "—") and
+        (cells(own, "td.juror-selected").map(_ == "—") === List(false, true)) and (cells(own,
+          "td.juror-rejected").last === "—") and
         (cells(own, "th.round-total-rate") === List("—", "—", "—")) and
         (filesCell(own, 1).text === "2") and
         // the same table where the viewer sees them

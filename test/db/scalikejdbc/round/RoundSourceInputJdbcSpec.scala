@@ -78,7 +78,8 @@ class RoundSourceInputJdbcSpec extends RollbackDbSpec {
         val n = UpdateChunk * 2 + 3
         val (batch, reference) = twoVersions((1 to n).map(i => i -> (if (i % 7 == 0) "unreadable" else "pending")))
         val outcomes = (1 to n).reverse.map { i =>
-          if (i % 3 == 0) Outcome(i, "missing", None) else Outcome(i, if (i % 2 == 0) "found" else "renamed", Some(i * 10L))
+          if (i % 3 == 0) Outcome(i, "missing", None)
+          else Outcome(i, if (i % 2 == 0) "found" else "renamed", Some(i * 10L))
         }
         val written = RoundSourceInputJdbc.resolve(batch, outcomes)
         val expected = perLine(reference, outcomes)

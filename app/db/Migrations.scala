@@ -67,7 +67,8 @@ object Migrations {
         validateOnStart = sub.getOptional[Boolean]("validateOnStart").getOrElse(defaults.validateOnStart),
         baselineOnMigrate = sub.getOptional[Boolean]("initOnMigrate").getOrElse(defaults.baselineOnMigrate),
         outOfOrder = sub.getOptional[Boolean]("outOfOrder").getOrElse(defaults.outOfOrder),
-        ignoreMigrationPatterns = sub.getOptional[Seq[String]]("ignoreMigrationPatterns").getOrElse(defaults.ignoreMigrationPatterns),
+        ignoreMigrationPatterns = sub.getOptional[Seq[String]]("ignoreMigrationPatterns").getOrElse(
+          defaults.ignoreMigrationPatterns),
         cleanDisabled = sub.getOptional[Boolean]("cleanDisabled").getOrElse(defaults.cleanDisabled)
       )
     }
@@ -165,14 +166,16 @@ object Migrations {
 
   /** The indexes the vote moves name in their statements that the schema lacks ([[scalikejdbc.VoteMoveIndexes]]). */
   def moveIndexesMissing(url: String, user: String, password: String): Seq[String] =
-    scala.util.Using.resource(java.sql.DriverManager.getConnection(url, user, password))(db.scalikejdbc.VoteMoveIndexes.missing)
+    scala.util.Using.resource(java.sql.DriverManager.getConnection(url, user, password))(
+      db.scalikejdbc.VoteMoveIndexes.missing)
 
   /** At start: an ERROR line naming a missing index of the vote moves (their statements fail without it). The start
     * goes on; `/health/ready` answers 503 until the index is there (`ReadinessCheck.missingMoveIndexes`).
     */
   private def errorIfMoveIndexMissing(url: String, user: String, password: String): Unit =
     scala.util.Try(moveIndexesMissing(url, user, password)) match {
-      case scala.util.Success(missing) => if (missing.nonEmpty) logger.error(db.scalikejdbc.VoteMoveIndexes.missingText(missing))
+      case scala.util.Success(missing) =>
+        if (missing.nonEmpty) logger.error(db.scalikejdbc.VoteMoveIndexes.missingText(missing))
       case scala.util.Failure(e) => logger.warn(s"Could not check the vote moves' indexes: ${e.getClass.getSimpleName}")
     }
 

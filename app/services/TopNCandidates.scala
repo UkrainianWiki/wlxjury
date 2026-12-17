@@ -37,6 +37,7 @@ object TopNCandidates {
     * region's ([[Window.region]]).
     */
   final case class Window(lo: Int, hi: Int, region: Boolean = false) {
+
     /** What the level boundaries kept first are nearest: the window's middle. */
     def centre: Double = (lo + hi) / 2.0
   }
@@ -75,6 +76,7 @@ object TopNCandidates {
 
   /** A tie: files `from` to `to` (1-based, `from < to`) of the same key. */
   final case class Tie(from: Int, to: Int) {
+
     /** The cuts around it: before it (none at 0) and after it. */
     def boundaries: Seq[Int] = Seq(from - 1, to).filter(_ > 0)
   }

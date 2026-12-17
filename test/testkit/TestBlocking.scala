@@ -9,8 +9,9 @@ import org.apache.pekko.actor.ActorSystem
   */
 object TestBlocking {
 
-  private lazy val system = ActorSystem("test-blocking", ConfigFactory.parseString(
-    """pekko.daemonic = on
+  private lazy val system = ActorSystem("test-blocking",
+    ConfigFactory.parseString(
+      """pekko.daemonic = on
       |blocking-dispatcher {
       |  type = Dispatcher
       |  executor = "thread-pool-executor"

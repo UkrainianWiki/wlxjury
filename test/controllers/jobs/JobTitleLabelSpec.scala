@@ -11,8 +11,14 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
-import services.distribution.{RoundConflictsHandler, RoundDistributionHandler, RoundImageCheckHandler, RoundMembershipHandler,
-  RoundRebalanceHandler, SourcePreview}
+import services.distribution.{
+  RoundConflictsHandler,
+  RoundDistributionHandler,
+  RoundImageCheckHandler,
+  RoundMembershipHandler,
+  RoundRebalanceHandler,
+  SourcePreview
+}
 import services.jobs.{JobJdbc, JobScheduler, JobStatus, JobTitle}
 import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
@@ -32,23 +38,34 @@ class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
       title: (PhaseContest, String) => String)
 
   private val Kinds = Seq(
-    Kind("review fill", RoundDistributionHandler.Kind, (_, r) => Json.obj("roundId" -> r.getId,
-      "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true),
+    Kind("review fill", RoundDistributionHandler.Kind,
+      (_, r) =>
+        Json.obj("roundId" -> r.getId,
+          "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true),
       (_, l) => s"Selecting the images of round $l for review"),
     Kind("distribution", RoundDistributionHandler.Kind, (_, r) => Json.obj("roundId" -> r.getId),
       (_, l) => s"Distributing images to round $l"),
     Kind("juror add", RoundRebalanceHandler.Kind, (c, _) => Json.obj("add" -> c.jurors.head.getId),
       (c, l) => s"Adding juror #${c.jurors.head.getId} to round $l"),
-    Kind("reassign", RoundRebalanceHandler.Kind, (c, _) => Json.obj("from" -> c.jurors.head.getId,
-      "receivers" -> Seq(c.jurors(1).getId)), (c, l) => s"Reassigning juror #${c.jurors.head.getId}'s unrated files in round $l"),
-    Kind("jurors per file", RoundRebalanceHandler.Kind, (_, _) => Json.obj(
-      "action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 2),
+    Kind("reassign", RoundRebalanceHandler.Kind,
+      (c, _) =>
+        Json.obj("from" -> c.jurors.head.getId,
+          "receivers" -> Seq(c.jurors(1).getId)),
+      (c, l) => s"Reassigning juror #${c.jurors.head.getId}'s unrated files in round $l"),
+    Kind("jurors per file", RoundRebalanceHandler.Kind,
+      (_, _) =>
+        Json.obj(
+          "action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 2),
       (_, l) => s"Changing the jurors per file of round $l from 0 to 2"),
-    Kind("source edit", RoundMembershipHandler.Kind, (_, r) => Json.obj("roundId" -> r.getId,
-      "previewJobId" -> 0, "action" -> "source_edit", "voted" -> "keep", "reason" -> "Why"),
+    Kind("source edit", RoundMembershipHandler.Kind,
+      (_, r) =>
+        Json.obj("roundId" -> r.getId,
+          "previewJobId" -> 0, "action" -> "source_edit", "voted" -> "keep", "reason" -> "Why"),
       (_, l) => s"Applying a change of the files of round $l"),
-    Kind("conflicts", RoundConflictsHandler.Kind, (_, r) => Json.obj("roundId" -> r.getId,
-      "action" -> RoundConflictsHandler.Action.Disqualify, "asked" -> 1),
+    Kind("conflicts", RoundConflictsHandler.Kind,
+      (_, r) =>
+        Json.obj("roundId" -> r.getId,
+          "action" -> RoundConflictsHandler.Action.Disqualify, "asked" -> 1),
       (_, l) => s"Disqualifying conflicts of interest in round $l")
   )
 
@@ -75,7 +92,8 @@ class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
   /** The job's label on the Rounds page, and the title in its status JSON (none for a round's job). */
   private def shown(app: Application, c: PhaseContest, id: Long): (String, Option[String]) = {
     val page = Jsoup.parse(contentAsString(get(app, c, s"/admin/rounds?contestId=${c.id}")))
-    val json = route(app, signed(c, FakeRequest(GET, s"/admin/jobs/$id").withHeaders("X-Requested-With" -> "XMLHttpRequest"))).get
+    val json = route(app,
+      signed(c, FakeRequest(GET, s"/admin/jobs/$id").withHeaders("X-Requested-With" -> "XMLHttpRequest"))).get
     (page.select(s"#job-status-label-$id").text, (contentAsJson(json) \ "title").asOpt[String])
   }
 
@@ -89,7 +107,8 @@ class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
   /** An open round whose number is far from its id, with `name`. */
   private def openRound(c: PhaseContest, name: Option[String]): Round = {
     val r = roundIn(c, Phase.Open)
-    DB.autoCommit(implicit s => sql"UPDATE round SET number = ${r.getId + 40}, name = $name WHERE id = ${r.getId}".update())
+    DB.autoCommit(implicit s =>
+      sql"UPDATE round SET number = ${r.getId + 40}, name = $name WHERE id = ${r.getId}".update())
     Round.findById(r.getId).get
   }
 

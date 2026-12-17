@@ -2,10 +2,10 @@ package services
 
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
+import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc.DBSession
 import services.distribution.RoundDistributionHandler
 import services.jobs.JobStatus
-import org.intracer.wmua.{ContestJury, Image}
 import testkit.DbSpec
 
 import java.util.UUID
@@ -24,7 +24,8 @@ class RoundCreationResubmitSpec extends DbSpec {
     * (previous) rounds were active when a chunk was inserted.
     */
   private class FlakyHandler(failures: Int, watch: => Seq[Long] = Nil)
-      extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(15000), TestRoundServices.emptyCommons) {
+      extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(15000),
+        TestRoundServices.emptyCommons) {
     @volatile private var remaining = failures
     val previousActive: mutable.Buffer[Boolean] = mutable.Buffer.empty
 
@@ -76,8 +77,10 @@ class RoundCreationResubmitSpec extends DbSpec {
 
     "create two rounds from two forms with the same settings (a split jury)" in {
       val (contest, jurors) = setUp()
-      val a = service.submit(newRound(contest, "Round 1").copy(distribution = 1), jurors.take(2), token(), review = false)
-      val b = service.submit(newRound(contest, "Round 1").copy(distribution = 1), jurors.drop(2), token(), review = false)
+      val a =
+        service.submit(newRound(contest, "Round 1").copy(distribution = 1), jurors.take(2), token(), review = false)
+      val b =
+        service.submit(newRound(contest, "Round 1").copy(distribution = 1), jurors.drop(2), token(), review = false)
       rounds(contest).size === 2
       selectionRows(a.round.getId).map(_.juryId).toSet === jurors.take(2).toSet
       selectionRows(b.round.getId).map(_.juryId).toSet === jurors.drop(2).toSet
@@ -133,7 +136,8 @@ class RoundCreationResubmitSpec extends DbSpec {
       val (contest, jurors) = setUp()
       implicit val ec: ExecutionContext = ExecutionContext.global
       val form = token()
-      val attempts = (1 to 3).map(_ => Future(Try(service.submit(newRound(contest, "Round 1"), jurors, form, review = false))))
+      val attempts =
+        (1 to 3).map(_ => Future(Try(service.submit(newRound(contest, "Round 1"), jurors, form, review = false))))
       val results = Await.result(Future.sequence(attempts), 1.minute)
       results.forall(_.isSuccess) must beTrue
       results.map(_.get).count(_.isInstanceOf[RoundService.Created]) === 1
@@ -146,7 +150,8 @@ class RoundCreationResubmitSpec extends DbSpec {
     "fill a round once from a concurrent resubmit and \"Distribute new files\"" in {
       val (contest, jurors) = setUp()
       val form = token()
-      failedStatus(flakyService(new FlakyHandler(failures = 1)).submit(newRound(contest, "Round 1"), jurors, form, review = false))
+      failedStatus(
+        flakyService(new FlakyHandler(failures = 1)).submit(newRound(contest, "Round 1"), jurors, form, review = false))
       val failed = rounds(contest).head
 
       implicit val ec: ExecutionContext = ExecutionContext.global

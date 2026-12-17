@@ -18,7 +18,8 @@ class RoundEditStateLoadDbSpec extends DbSpec {
   /** A source edit of the round that failed after saving its change: half applied. */
   private def halfAppliedJob(contestId: Long, roundId: Long): Long = DB.localTx { implicit s =>
     val state = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
-    val params = s"""{"roundId": $roundId, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
+    val params =
+      s"""{"roundId": $roundId, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
           VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', $roundId, 'failed', $params, $state)"""
       .updateAndReturnGeneratedKey()
@@ -37,10 +38,12 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       val ownChange = halfAppliedJob(c, first.getId)
       halfAppliedJob(c, later.getId)
       // a juror's add holding the first round's key, the round frozen by it
-      val holding = JobJdbc.insert(NewJob(RoundRebalanceHandler.Kind, contestId = Some(c),
-        subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = first.id,
-        dedupeKey = Some(RoundDistributionHandler.dedupeKey(first.getId)), params = Json.obj("add" -> 0),
-        createdBy = root.id), owner = None)(AutoSession)
+      val holding = JobJdbc.insert(
+        NewJob(RoundRebalanceHandler.Kind, contestId = Some(c),
+          subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = first.id,
+          dedupeKey = Some(RoundDistributionHandler.dedupeKey(first.getId)), params = Json.obj("add" -> 0),
+          createdBy = root.id),
+        owner = None)(AutoSession)
       DB.localTx { implicit s => Round.lock(Seq(first.getId)); Round.freeze(Seq(first.getId)) }
       val stored = Round.findById(first.getId).get
       val state = RoundEditState.load(root, stored, Round.findByContest(c), criteriaEnabled = true)
@@ -55,7 +58,8 @@ class RoundEditStateLoadDbSpec extends DbSpec {
         (state.hold.value.map(h => (h.job.id, h.open)) must beSome((holding, true))) and
         (state.scoreRule must_== Locked(RoundEditState.ScoreRuleLockedKey, Seq("1", "2"))) and
         // the later round: its own change half applied, no round taking its files
-        (RoundEditState.load(root, Round.findById(later.getId).get, Round.findByContest(c), criteriaEnabled = true).scoreRule must_== Editable)
+        (RoundEditState.load(root, Round.findById(later.getId).get, Round.findByContest(c),
+          criteriaEnabled = true).scoreRule must_== Editable)
     }
   }
 
@@ -77,14 +81,17 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       def open() = round(distributing = false, Round.Status.Active)
       def stopped() = round(distributing = false, Round.Status.Paused)
       def withJob(r: Round): Round = {
-        JobJdbc.insert(NewJob(RoundDistributionHandler.Kind, contestId = Some(c),
-          subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = r.id,
-          dedupeKey = Some(RoundDistributionHandler.dedupeKey(r.getId)), params = Json.obj(), createdBy = root.id),
+        JobJdbc.insert(
+          NewJob(RoundDistributionHandler.Kind, contestId = Some(c),
+            subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = r.id,
+            dedupeKey = Some(RoundDistributionHandler.dedupeKey(r.getId)), params = Json.obj(), createdBy = root.id),
           owner = None)(AutoSession)
         r
       }
       // a vote row of `rate`: 0 is a task a distribution adds, no vote
-      def withVote(r: Round, rate: Int = 0): Round = { db.scalikejdbc.VoteJdbc.create(501L, rate, juror.getId, r.getId); r }
+      def withVote(r: Round, rate: Int = 0): Round = {
+        db.scalikejdbc.VoteJdbc.create(501L, rate, juror.getId, r.getId); r
+      }
       def takenBy(r: Round): Long = {
         number += 1
         roundDao.create(Round(None, number, Some(s"R$number"), c, previous = Some(r.getId.toString)))
@@ -111,7 +118,9 @@ class RoundEditStateLoadDbSpec extends DbSpec {
         }
         r
       }
-      def frozen(r: Round): Round = { DB.localTx { implicit s => Round.lock(Seq(r.getId)); Round.freeze(Seq(r.getId)) }; r }
+      def frozen(r: Round): Round = {
+        DB.localTx { implicit s => Round.lock(Seq(r.getId)); Round.freeze(Seq(r.getId)) }; r
+      }
       def half(r: Round): Round = { halfAppliedJob(c, r.getId); r }
       def reason(r: Round, viewer: User = root) =
         RoundEditState.load(viewer, Round.findById(r.getId).get, Round.findByContest(c), criteriaEnabled = true).rates
@@ -151,10 +160,12 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       val c = contest.getId
       val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = Some(c)))
       imageDao.batchInsert(Seq(Image(501L, "File:Given.jpg", None, None, 1000, 800)))
-      val r = roundDao.create(Round(None, 1, Some("R1"), c, distributing = false, status = Some(Round.Status.Active), active = true))
+      val r = roundDao.create(
+        Round(None, 1, Some("R1"), c, distributing = false, status = Some(Round.Status.Active), active = true))
       r.addUsers(Seq(db.scalikejdbc.RoundUser(r.getId, admin.getId, "jury", active = true)))
       db.scalikejdbc.VoteJdbc.create(501L, 1, admin.getId, r.getId)
-      def reason() = RoundEditState.load(admin, Round.findById(r.getId).get, Round.findByContest(c), criteriaEnabled = true).rates
+      def reason() =
+        RoundEditState.load(admin, Round.findById(r.getId).get, Round.findByContest(c), criteriaEnabled = true).rates
       val judging = reason()
       Round.setActiveOutcome(r.getId, active = false, admin.id)
       (judging must_== Locked(RoundEditState.RatesLockedVotedKey)) and

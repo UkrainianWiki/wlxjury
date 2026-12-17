@@ -39,7 +39,8 @@ class CommentAuthorizationSpec extends AppDbSpec {
     val b = contestDao.create(None, "WLM", 2024, "Poland")
     val round = roundDao.create(Round(None, 1, Some("A round"), contestId = a.getId, active = true))
     def user(name: String, role: String, contest: ContestJury) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
+      userDao.create(
+        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
     val juror = user("Juror", "jury", a)
     val member = user("Member", "jury", a)
     val both = user("Both", "jury", b)
@@ -56,14 +57,16 @@ class CommentAuthorizationSpec extends AppDbSpec {
   }
 
   private def comment(app: Application, as: User, f: Fixture, sessionContest: Option[Long] = None,
-                      script: Boolean = false): Future[Result] = {
+      script: Boolean = false): Future[Result] = {
     val url = routes.ImageDiscussionController
       .addComment(f.image.pageId, "all", Some(f.round.getId), None).url
-    route(app, FakeRequest(POST, url)
-      .withSession(Seq(Secured.UserName -> as.email) ++ sessionContest.map(Secured.CurrentContestId -> _.toString): _*)
-      .withHeaders((if (script) Seq("X-Requested-With" -> "XMLHttpRequest") else Nil): _*)
-      .withFormUrlEncodedBody("id" -> "0", "text" -> s"by ${as.fullname}")
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, url)
+        .withSession(Seq(Secured.UserName -> as.email) ++ sessionContest.map(Secured.CurrentContestId -> _.toString): _*)
+        .withHeaders((if (script) Seq("X-Requested-With" -> "XMLHttpRequest") else Nil): _*)
+        .withFormUrlEncodedBody("id" -> "0", "text" -> s"by ${as.fullname}")
+        .withCSRFToken)
+      .get
   }
 
   /** `f`'s result and the denials ([[Secured.logDenial]]) logged on security.authz meanwhile. */
@@ -148,8 +151,9 @@ class CommentAuthorizationSpec extends AppDbSpec {
           val reference = (contentAsJson(json) \ "reference").as[String]
           reference must not(beEmpty)
           // logged with the round, the reason and the reference the user sees
-          log.count(line => line.contains("round_stopped") && line.contains(reference) &&
-            line.contains(s"round:${f.round.getId}")) === 1
+          log.count(line =>
+            line.contains("round_stopped") && line.contains(reference) &&
+              line.contains(s"round:${f.round.getId}")) === 1
           commented(viewer) must beFalse
         }
       }

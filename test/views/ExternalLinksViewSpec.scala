@@ -26,7 +26,8 @@ class ExternalLinksViewSpec extends Specification {
 
   import LargeViewRenders._
 
-  private implicit val request: Request[AnyContentAsEmpty.type] = LargeViewRenders.request("/large/round/1/user/0/pageid/107")
+  private implicit val request: Request[AnyContentAsEmpty.type] =
+    LargeViewRenders.request("/large/round/1/user/0/pageid/107")
   private implicit val flash: Flash = Flash()
   private implicit val messages: Messages = LargeViewRenders.realMessages
 
@@ -97,7 +98,7 @@ class ExternalLinksViewSpec extends Specification {
     }
 
     "keep an entity or a surrogate pair whole, drop trailing white space, and hold the mark alone after a tag or for no text" in {
-      val emoji = new String(Character.toChars(0x1F600))
+      val emoji = new String(Character.toChars(0x1f600))
       (ExternalLinks.withMark("Tom &amp;", tail) must_== "Tom " + nowrap("&amp;")) and
         (ExternalLinks.withMark("Commons ", tail) must_== "Common" + nowrap("s")) and
         (ExternalLinks.withMark("Commons \n  ", tail) must_== "Common" + nowrap("s")) and
@@ -124,7 +125,8 @@ class ExternalLinksViewSpec extends Specification {
     }
     "be chosen by the link's host" in {
       (ExternalLinks.site("https://commons.wikimedia.org/wiki/File:A.jpg") must_== ExternalLinks.Commons) and
-        (ExternalLinks.site("https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg") must_== ExternalLinks.Commons) and
+        (ExternalLinks.site(
+          "https://upload.wikimedia.org/wikipedia/commons/a/ab/A.jpg") must_== ExternalLinks.Commons) and
         (ExternalLinks.site("https://uk.wikipedia.org/wiki/Київ") must_== ExternalLinks.Wikipedia) and
         (ExternalLinks.site("https://www.wikidata.org/wiki/Q1") must_== ExternalLinks.Wikidata) and
         (ExternalLinks.site("https://upload.wikimedia.org/wikipedia/uk/a/ab/A.jpg") must_== ExternalLinks.Other) and
@@ -134,8 +136,10 @@ class ExternalLinksViewSpec extends Specification {
     }
 
     "draw each site's mark, the logos defined once per page and used by each mark" in {
-      def mark(url: String) = Jsoup.parseBodyFragment(views.html.snippets.externalMark(url).body).selectFirst(".wlx-ext-mark")
-      val logos = Seq("https://commons.wikimedia.org/", "https://www.wikidata.org/").map(u => views.html.snippets.externalMark(u).body)
+      def mark(
+          url: String) = Jsoup.parseBodyFragment(views.html.snippets.externalMark(url).body).selectFirst(".wlx-ext-mark")
+      val logos = Seq("https://commons.wikimedia.org/", "https://www.wikidata.org/").map(u =>
+        views.html.snippets.externalMark(u).body)
       val symbols = Jsoup.parseBodyFragment(views.html.snippets.externalLogos().body)
       (forall(logos)(h => (h.length must be_<(400)) and (h must not(contain("<path"))))) and
         (symbols.select("symbol#wlx-logo-commons path").size must_== 1) and

@@ -30,7 +30,8 @@ object ContestHealthBenchmark {
   private val runs = sys.props.getOrElse("bench.runs", "20").toInt
 
   def main(args: Array[String]): Unit = {
-    val status = try { body(); 0 } catch { case e: Throwable => e.printStackTrace(); 1 }
+    val status = try { body(); 0 }
+    catch { case e: Throwable => e.printStackTrace(); 1 }
     sys.exit(status)
   }
 
@@ -88,8 +89,7 @@ object ContestHealthBenchmark {
     val results = Seq(
       timed("categoryCountryLinks (the join)")(ImageJdbc.categoryCountryLinks(categoryId, prefixes).size),
       timed("H2: links + fileCountries")(ContestHealth.countries(contest, files, files)),
-      timed("the whole report (cold country cache)")(ContestHealth.report(contest, root)),
-      { // the cache warm: what a second view within 10 minutes costs
+      timed("the whole report (cold country cache)")(ContestHealth.report(contest, root)), { // the cache warm: what a second view within 10 minutes costs
         ContestHealth.report(contest, root)
         "the whole report (warm country cache)" -> (1 to runs).map(_ => ms(ContestHealth.report(contest, root))._2)
       }
@@ -108,7 +108,8 @@ object ContestHealthBenchmark {
     dir.mkdirs()
     val file = new File(dir, s"contest-health-${LocalDateTime.now.toString.replace(':', '-')}.txt")
     val w = new PrintWriter(file, "UTF-8")
-    try w.print(out) finally w.close()
+    try w.print(out)
+    finally w.close()
     println(s"[health] wrote ${file.getPath}")
     GatlingFixtureLifecycle.stop()
   }

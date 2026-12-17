@@ -299,7 +299,8 @@ class CriteriaRateSpec extends DbSpec {
       val seen: (String, Int, Int) = WriteTx.write { s =>
         val before = count(s)
         // committed by another transaction after this one's first read
-        DB.autoCommit(other => sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, 1, 2)".update.apply()(other))
+        DB.autoCommit(other =>
+          sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, 1, 2)".update.apply()(other))
         (isolation(s), before, count(s))
       }
       seen === (("READ-COMMITTED", 0, 1))
@@ -317,7 +318,7 @@ class CriteriaRateSpec extends DbSpec {
         val voted = (1 to 3).flatMap { pass =>
           val results = for {
             id <- votes
-            c  <- 1 to 3
+            c <- 1 to 3
           } yield Future(CriteriaRate.updateRate(id, c, (id.toInt + c + pass) % 10 + 1))
           Await.result(Future.sequence(results), 120.seconds)
         }
@@ -507,7 +508,8 @@ class CriteriaRateSpec extends DbSpec {
         held.await(30, TimeUnit.SECONDS) must beTrue
         val waiter = new LockWaits.Connection
         val restore = Future(DB.localTx { implicit s =>
-          waiter.record(); RoundWrites.lock(Seq(round.getId)); ImageJdbc.restoreVotes(Seq(1L)) })
+          waiter.record(); RoundWrites.lock(Seq(round.getId)); ImageJdbc.restoreVotes(Seq(1L))
+        })
         // the restore waits at the file's votes, holding nothing aside: the holder locks those
         // next without waiting (the restore that locked vote_aside first deadlocked here)
         LockWaits.lockWait(restore, Some(waiter)) === "LOCK WAIT"

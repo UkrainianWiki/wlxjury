@@ -36,16 +36,16 @@ import scala.jdk.CollectionConverters._
   */
 class ConcurrentRoundCreationSimulation extends Simulation {
 
-  private val baseUrl   = GatlingTestFixture.baseUrl
-  private val cfg       = GatlingConfig.Concurrent
+  private val baseUrl = GatlingTestFixture.baseUrl
+  private val cfg = GatlingConfig.Concurrent
   private val contestId = GatlingTestFixture.contestId
-  private val binaryId  = GatlingTestFixture.roundBinaryId
-  private val ratedId   = GatlingTestFixture.roundRatingId
+  private val binaryId = GatlingTestFixture.roundBinaryId
+  private val ratedId = GatlingTestFixture.roundRatingId
   private lazy val top100 = gatling.setup.TopNValid.atLeast(contestId, ratedId, 100)
   private lazy val top500 = gatling.setup.TopNValid.atLeast(contestId, ratedId, 500)
-  private val jurorIds  = GatlingTestFixture.jurorsIn(Some(binaryId)).map(_._1)
-  private val admins    = GatlingTestFixture.organizers.take(math.max(cfg.admins, 1))
-  private val timeout   = cfg.timeoutMinutes.minutes
+  private val jurorIds = GatlingTestFixture.jurorsIn(Some(binaryId)).map(_._1)
+  private val admins = GatlingTestFixture.organizers.take(math.max(cfg.admins, 1))
+  private val timeout = cfg.timeoutMinutes.minutes
   private val reportFile = "concurrent-distribution.txt"
 
   private implicit val session: DBSession = AutoSession
@@ -60,7 +60,8 @@ class ConcurrentRoundCreationSimulation extends Simulation {
           WHERE i.monument_id IS NOT NULL GROUP BY r ORDER BY n DESC"""
       .map(rs => rs.string(1) -> rs.int(2)).list().slice(6, 10)
 
-  private final case class AdminJob(name: String, small: Boolean, form: Seq[(String, Any)], existingRound: Option[Long] = None)
+  private final case class AdminJob(name: String, small: Boolean, form: Seq[(String, Any)],
+      existingRound: Option[Long] = None)
 
   private val jurorParams: Seq[(String, Any)] =
     jurorIds.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }
@@ -78,7 +79,8 @@ class ConcurrentRoundCreationSimulation extends Simulation {
   private def jobs(suffix: String): Seq[AdminJob] =
     Seq(
       AdminJob(s"Large A$suffix", small = false, newRoundForm(s"Large A$suffix")),
-      AdminJob(s"Large B$suffix", small = false, newRoundForm(s"Large B$suffix"))
+      AdminJob(s"Large B$suffix", small = false,
+        newRoundForm(s"Large B$suffix"))
     ) ++ regions.map { case (r, _) =>
       AdminJob(s"Region $r$suffix", small = true, newRoundForm(s"Region $r$suffix", "regions[0]" -> r))
     } ++ Seq(
@@ -93,7 +95,8 @@ class ConcurrentRoundCreationSimulation extends Simulation {
       // of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
       AdminJob(s"New files$suffix", small = true,
         newRoundForm(GatlingTestFixture.managedRounds.head._3, "id" -> binaryId.toString, "section" -> "new-files",
-          "newImages" -> "true"), existingRound = Some(binaryId))
+          "newImages" -> "true"),
+        existingRound = Some(binaryId))
     )
 
   // ── DB lookups (the simulation runs in the app's JVM) ──────────────────────
@@ -114,9 +117,10 @@ class ConcurrentRoundCreationSimulation extends Simulation {
     sql"""SELECT status, progress_done, progress_total, JSON_VALUE(state, '$$.imagesAdded'),
                  JSON_VALUE(state, '$$.rowsAdded'), TIMESTAMPDIFF(MICROSECOND, created_at, finished_at) DIV 1000
           FROM job WHERE id = $jobId"""
-      .map(rs => s"status=${rs.string(1)} candidates=${rs.longOpt(2).getOrElse(0)}/${rs.longOpt(3).getOrElse(0)} " +
-        s"images=${rs.stringOpt(4).getOrElse("0")} rows=${rs.stringOpt(5).getOrElse("0")} " +
-        s"jobCreatedToFinished=${rs.longOpt(6).getOrElse(-1)}ms")
+      .map(rs =>
+        s"status=${rs.string(1)} candidates=${rs.longOpt(2).getOrElse(0)}/${rs.longOpt(3).getOrElse(0)} " +
+          s"images=${rs.stringOpt(4).getOrElse("0")} rows=${rs.stringOpt(5).getOrElse("0")} " +
+          s"jobCreatedToFinished=${rs.longOpt(6).getOrElse(-1)}ms")
       .single().getOrElse("job not found")
 
   // ── the admin flow ─────────────────────────────────────────────────────────
@@ -149,7 +153,8 @@ class ConcurrentRoundCreationSimulation extends Simulation {
         }
       }
       .exitHereIfFailed
-      .asLongAs(s => Set("queued", "running").contains(s("jobStatus").as[String]) &&
+      .asLongAs(s =>
+        Set("queued", "running").contains(s("jobStatus").as[String]) &&
           System.currentTimeMillis() - s("t0").as[Long] < timeout.toMillis) {
         pause(cfg.pollMillis.millis)
           .exec(http("job status").get("/admin/jobs/#{jobId}")
@@ -162,7 +167,8 @@ class ConcurrentRoundCreationSimulation extends Simulation {
         results.put(s"$phase/${job.name}", millis)
         HeapWatcher.report(
           s"phase=$phase admin-job='${job.name}' small=${job.small} submitToDone=${millis}ms " +
-            s("jobId").asOption[Long].fold(roundFigures(s("roundId").as[Long]))(jobFigures), reportFile)
+            s("jobId").asOption[Long].fold(roundFigures(s("roundId").as[Long]))(jobFigures),
+          reportFile)
         if (s("jobStatus").as[String] == "done") s else s.markAsFailed
       }
 
@@ -195,7 +201,8 @@ class ConcurrentRoundCreationSimulation extends Simulation {
           s"phase=concurrent all-done " + mem.fold("") { m =>
             s"time=${m.millis}ms gcs=${m.gcs} fullGcs=${m.fullGcs} " +
               s"maxHeapAfterGc=${m.maxAfterGcMb.fold("n/a")(mb => s"${mb}MB")} usedAtEnd=${m.usedAtEndMb}MB"
-          } + " " + summary, reportFile)
+          } + " " + summary,
+          reportFile)
       }
       s
     }
@@ -217,8 +224,9 @@ class ConcurrentRoundCreationSimulation extends Simulation {
     s.set("pageId", pageId).set("roundId", roundId).set("rate", rate).set("rates", GatlingTestFixture.ratesOf(roundId))
   }
 
-  private val jurorFeeder = Iterator.continually(GatlingTestFixture.jurorsIn(Some(binaryId))).flatten.map { case (id, email, pass) =>
-    Map("userId" -> id.toString, "email" -> email, "password" -> pass)
+  private val jurorFeeder = Iterator.continually(GatlingTestFixture.jurorsIn(Some(binaryId))).flatten.map {
+    case (id, email, pass) =>
+      Map("userId" -> id.toString, "email" -> email, "password" -> pass)
   }
 
   private val jurorLogin =

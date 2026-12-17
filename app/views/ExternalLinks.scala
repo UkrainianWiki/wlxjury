@@ -46,7 +46,8 @@ object ExternalLinks {
 
   /** `html` (escaped text, tags) without its trailing white space, its last character (a whole
     * entity, `&amp;`, or a whole surrogate pair) and `tail` in a span that doesn't wrap; the span
-    * holds `tail` alone after a tag or for empty content. */
+    * holds `tail` alone after a tag or for empty content.
+    */
   private[views] def withMark(html: String, tail: String): String = {
     val text = html.replaceAll("""\s+\z""", "")
     val start =

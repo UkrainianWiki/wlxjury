@@ -72,7 +72,8 @@ class CriteriaOffSpec extends AppDbSpec {
   private def get(app: Application, email: String, contest: Long, path: String): Future[Result] =
     route(app, request(FakeRequest(GET, path), email, contest).withCSRFToken).get
 
-  private def post(app: Application, email: String, contest: Long, path: String, body: (String, String)*): Future[Result] =
+  private def post(app: Application, email: String, contest: Long, path: String, body: (String, String)*)
+      : Future[Result] =
     route(app, request(FakeRequest(POST, path), email, contest).withFormUrlEncodedBody(body: _*).withCSRFToken).get
 
   private def page(app: Application, email: String, contest: Long, path: String): Document = {
@@ -105,7 +106,8 @@ class CriteriaOffSpec extends AppDbSpec {
 
   /** The round form's fields for an existing round of contest A, with `extra` replacing or adding. */
   private def edit(r: Round, extra: (String, String)*): Seq[(String, String)] = {
-    val base = Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> "R", "contest" -> r.contestId.toString,
+    val base = Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> "R",
+      "contest" -> r.contestId.toString,
       "roles" -> "jury", "distribution" -> "0", "rates" -> r.rates.id.toString, "minMpx" -> "No", "minSize" -> "No",
       "mediaType" -> "all")
     base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
@@ -128,13 +130,15 @@ class CriteriaOffSpec extends AppDbSpec {
     "ignore criteria posted for a new round: created without them" in {
       testDbAppWith() { app =>
         val (a, _) = fixture()
-        val result = post(app, "admin@example.com", a.getId, "/admin/rounds/save", RoundFormSource.withSource(Seq(
-          "number" -> "1", "name" -> "Posted", "contest" -> a.getId.toString, "roles" -> "jury", "rates" -> "10",
-          "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "criteriaShown" -> "true",
-          "criteria[0]" -> "8", "criteria[1]" -> "6")): _*)
+        val result = post(app, "admin@example.com", a.getId, "/admin/rounds/save",
+          RoundFormSource.withSource(Seq(
+            "number" -> "1", "name" -> "Posted", "contest" -> a.getId.toString, "roles" -> "jury", "rates" -> "10",
+            "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "criteriaShown" -> "true",
+            "criteria[0]" -> "8", "criteria[1]" -> "6")): _*)
         val code = status(result)
         val round = Round.findByContest(a.getId).find(_.name.contains("Posted"))
-        (code === SEE_OTHER) and (round.map(_.rates.id) must beSome(10)) and (round.map(stored) must beSome(beEmpty[Seq[Long]])) and
+        (code === SEE_OTHER) and (round.map(_.rates.id) must beSome(10)) and (round.map(stored) must beSome(
+          beEmpty[Seq[Long]])) and
           (round.map(_.hasCriteria) must beSome(false))
       }(off)
     }
@@ -159,8 +163,9 @@ class CriteriaOffSpec extends AppDbSpec {
         val (a, _) = fixture()
         val own = inReview(a, Seq(6L, 7L))
         val without = inReview(a, Nil)
-        def reapply(r: Round) = status(post(app, "admin@example.com", a.getId, "/admin/rounds/save", edit(r,
-          "reapply" -> "true", "criteriaShown" -> "true", "criteria[0]" -> "8", "criteria[1]" -> "1"): _*))
+        def reapply(r: Round) = status(post(app, "admin@example.com", a.getId, "/admin/rounds/save",
+          edit(r,
+            "reapply" -> "true", "criteriaShown" -> "true", "criteria[0]" -> "8", "criteria[1]" -> "1"): _*))
         val codes = Seq(reapply(own), reapply(without))
         (codes === Seq(SEE_OTHER, SEE_OTHER)) and (stored(own) === Seq(6L, 7L)) and (stored(without) must beEmpty)
       }(off)
@@ -238,8 +243,9 @@ class CriteriaOffSpec extends AppDbSpec {
 
   "with criteria turned off, a round with criteria being set up" should {
 
-    val VoteTypeHeld = "The vote type stays Rating: the round has criteria, and while criteria are turned off a round " +
-      "can’t get them back once they are dropped. The highest rate can still change."
+    val VoteTypeHeld =
+      "The vote type stays Rating: the round has criteria, and while criteria are turned off a round " +
+        "can’t get them back once they are dropped. The highest rate can still change."
 
     /** The vote type's select: read only (disabled, its value posted by a hidden input), and the box's. */
     def controls(doc: Document): (Boolean, Boolean) =
@@ -266,7 +272,8 @@ class CriteriaOffSpec extends AppDbSpec {
         val binary = inReview(a, Seq(1L, 4L))
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${binary.getId}/jurors")
         def distribute(r: Round, rating: (String, String)*) = status(post(app, "admin@example.com", a.getId,
-          s"/admin/rounds/${r.getId}/distribute", Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString,
+          s"/admin/rounds/${r.getId}/distribute",
+          Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString,
             "distribution" -> "0") ++ rating: _*))
         val toBinary = distribute(binary, "voteType" -> "binary")
         val tenStars = inReview(a, Seq(6L))
@@ -287,11 +294,13 @@ class CriteriaOffSpec extends AppDbSpec {
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${saved.getId}/rules")
         def save(r: Round, extra: (String, String)*) =
           status(post(app, "admin@example.com", a.getId, "/admin/rounds/save", edit(r, extra: _*): _*))
-        val codes = Seq(save(saved, "voteType" -> "binary"), save(reapplied, "voteType" -> "comments", "reapply" -> "true"),
-          save(stars, "voteType" -> "rated", "maxRate" -> "7"))
+        val codes =
+          Seq(save(saved, "voteType" -> "binary"), save(reapplied, "voteType" -> "comments", "reapply" -> "true"),
+            save(stars, "voteType" -> "rated", "maxRate" -> "7"))
         def rates(r: Round) = Round.findById(r.getId).map(_.rates.id)
         // its form has no vote type (the jurors form's: the setup steps plan D1), the stored one posted hidden
-        (doc.select("select#voteType").size === 0) and (doc.select("input[type=hidden]#voteType").attr("value") === "rated") and
+        (doc.select("select#voteType").size === 0) and (doc.select("input[type=hidden]#voteType").attr(
+          "value") === "rated") and
           (codes === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
           (Seq(saved, reapplied, stars).map(rates) === Seq(Some(5), Some(5), Some(7))) and
           forall(Seq(saved, reapplied, stars))(r => stored(r) === Seq(6L, 7L))
@@ -303,7 +312,8 @@ class CriteriaOffSpec extends AppDbSpec {
         val (a, _) = fixture()
         val round = inReview(a, Nil)
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/jurors")
-        val code = status(post(app, "admin@example.com", a.getId, "/admin/rounds/save", edit(round, "voteType" -> "binary"): _*))
+        val code =
+          status(post(app, "admin@example.com", a.getId, "/admin/rounds/save", edit(round, "voteType" -> "binary"): _*))
         (controls(doc) === ((false, false))) and (doc.text must not(contain(VoteTypeHeld))) and (code === SEE_OTHER) and
           (Round.findById(round.getId).map(_.rates.id) must beSome(1))
       }(off)
@@ -333,8 +343,10 @@ class CriteriaOffSpec extends AppDbSpec {
             status(post(app, email, a.getId, "/admin/criteria", "name" -> "Composition")))
         }
         val otherContest = status(get(app, "admin@example.com", a.getId, s"/admin/criteria?contestId=${a.getId + 1}"))
-        val signedOut = route(app, FakeRequest(POST, "/admin/criteria").withFormUrlEncodedBody("name" -> "X")
-          .withHeaders(ACCEPT -> "text/html").withCSRFToken).get
+        val signedOut = route(app,
+          FakeRequest(POST, "/admin/criteria").withFormUrlEncodedBody("name" -> "X")
+            .withHeaders(ACCEPT -> "text/html").withCSRFToken)
+          .get
         (refused === Seq.fill(3)((FORBIDDEN, FORBIDDEN))) and (otherContest === FORBIDDEN) and
           (status(signedOut) === SEE_OTHER) and (CriterionJdbc.all() === before)
       }(off)
@@ -388,9 +400,11 @@ class CriteriaOffSpec extends AppDbSpec {
         val (a, jurors) = fixture()
         val round = running(a, jurors)
         val juror = jurors.head
-        val vote = status(route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/2/select/8?criteria=4&rates=${round.rates.id}")
-          .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> a.getId.toString)
-          .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get)
+        val vote = status(route(app,
+          FakeRequest(POST, s"/rate/round/${round.getId}/pageid/2/select/8?criteria=4&rates=${round.rates.id}")
+            .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> a.getId.toString)
+            .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken)
+          .get)
         val rates = VoteJdbc.findBy(2L, juror.getId, round.getId).map(v => CriteriaRate.getRates(v.getId).map(_.rate))
         (vote === OK) and (rates must beSome(Seq(8)))
       }(off)
@@ -408,7 +422,8 @@ class CriteriaOffSpec extends AppDbSpec {
         val info = page(app, "organizer@example.com", a.getId, s"/roundstat/${round.getId}")
         val (_, selects, hidden, links, listed) = criteriaOf(form)
         (list.select("thead th").asScala.map(_.text).toSeq must containAllOf(Seq("Scientific value", "Aesthetics"))) and
-          (selects === 0) and (hidden === 0) and (links === 0) and (listed === Seq("Scientific value", "Aesthetics")) and
+          (selects === 0) and (hidden === 0) and (links === 0) and (listed === Seq("Scientific value",
+            "Aesthetics")) and
           (info.select("#round-stat-rating [data-field=criteria]").text must contain("Scientific value")) and
           (info.text must not(contain(OffNote))) and
           (form.select("#round-jurors-rating").text must contain(OffNote)) and

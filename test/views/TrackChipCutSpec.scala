@@ -79,7 +79,8 @@ class TrackChipCutSpec extends Specification {
     }
 
     "keep each text as before where no two read the same" in {
-      val wleCanada = Seq("Round 1 : Pre Selection / Cycle 1 : Pré-séléction", "Round 1 : Pre-selection / Cycle 1 : Pré-séléction")
+      val wleCanada =
+        Seq("Round 1 : Pre Selection / Cycle 1 : Pré-séléction", "Round 1 : Pre-selection / Cycle 1 : Pré-séléction")
       val jury = Seq("Images from Wiki Loves Earth 2026 in Somewhere - jury A - first round - final",
         "Images from Wiki Loves Earth 2026 in Somewhere - jury B - first round - final")
       val kyrgyzstan = Seq("Images from Wiki Loves Earth 2026 in Kyrgyzstan - Quality",

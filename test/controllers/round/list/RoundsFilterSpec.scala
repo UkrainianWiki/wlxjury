@@ -194,9 +194,12 @@ class RoundsFilterSpec extends AppDbSpec {
         active.select("a.round-name-link").asScala.map(_.attr("href")).toList ===
           List(f.stars, f.comments, f.fin).map(r => s"/roundstat/${r.getId}?status=active")
         active.select(".round-tabs-menu a.dropdown-item").size === 12
-        active.select(".round-tabs-menu a.dropdown-item").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
-        active.select(".round-tabs-menu li[data-tab=jurors] > a.dropdown-item").asScala.forall(_.attr("href").endsWith("/jurors?status=active")) must beTrue
-        active.select("form[id^=set-active-form-] input[name=status]").asScala.map(_.attr("value")).toSet === Set("active")
+        active.select(".round-tabs-menu a.dropdown-item").asScala.forall(
+          _.attr("href").endsWith("?status=active")) must beTrue
+        active.select(".round-tabs-menu li[data-tab=jurors] > a.dropdown-item").asScala.forall(
+          _.attr("href").endsWith("/jurors?status=active")) must beTrue
+        active.select("form[id^=set-active-form-] input[name=status]").asScala.map(_.attr("value")).toSet === Set(
+          "active")
         // a menu's choice keeps the other menus'
         NavMenus.items(active, "rounds-type-menu").find(_.name == "Rated").flatMap(_.href) ===
           Some(s"/admin/rounds?contestId=${f.a.getId}&status=active&type=rated")
@@ -231,7 +234,8 @@ class RoundsFilterSpec extends AppDbSpec {
         current(doc, "rounds-type-menu") === "All"
         current(doc, "rounds-order-menu") === "Oldest first"
         doc.select("a.round-name-link, .round-tabs-menu a").asScala.exists(_.attr("href").contains("?")) must beFalse
-        doc.select("#rounds-status-menu a, #menu-statistics, #menu-rounds").asScala.exists(_.attr("href").contains("bogus")) must beFalse
+        doc.select("#rounds-status-menu a, #menu-statistics, #menu-rounds").asScala.exists(
+          _.attr("href").contains("bogus")) must beFalse
       }
     }
 
@@ -255,9 +259,11 @@ class RoundsFilterSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         def post(fields: (String, String)*) =
-          route(app, FakeRequest(POST, "/admin/setround")
-            .withFormUrlEncodedBody(Seq("currentId" -> f.fin.getId.toString, "setActive" -> "false") ++ fields: _*)
-            .withSession(Secured.UserName -> f.admin.email).withCSRFToken).get
+          route(app,
+            FakeRequest(POST, "/admin/setround")
+              .withFormUrlEncodedBody(Seq("currentId" -> f.fin.getId.toString, "setActive" -> "false") ++ fields: _*)
+              .withSession(Secured.UserName -> f.admin.email).withCSRFToken)
+            .get
         val filtered = post("status" -> "active", "order" -> "newest")
         status(filtered) === SEE_OTHER
         redirectLocation(filtered) === Some(s"/admin/rounds?contestId=${f.a.getId}&status=active&order=newest")
@@ -275,7 +281,8 @@ class RoundsFilterSpec extends AppDbSpec {
         doc.selectFirst("#round-rules-name form").attr("action") === "/admin/rounds/save?status=active&type=rated"
         doc.select("a.btn").asScala.find(_.text == "Cancel") must beNone
         page(app, f.admin, s"/admin/rounds/new?contestId=${f.a.getId}&status=active&type=rated").select("a.btn").asScala
-          .find(_.text == "Cancel").map(_.attr("href")) === Some(s"/admin/rounds?contestId=${f.a.getId}&status=active&type=rated")
+          .find(_.text == "Cancel").map(_.attr("href")) === Some(
+          s"/admin/rounds?contestId=${f.a.getId}&status=active&type=rated")
         // without it, as before
         page(app, f.admin, s"/admin/rounds/${f.stars.getId}/rules")
           .selectFirst("#round-rules-name form").attr("action") === "/admin/rounds/save"
@@ -286,13 +293,15 @@ class RoundsFilterSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         // Name and track's own form (task B5): an invalid save, a track label over its length
-        def save(track: String) = route(app, FakeRequest(POST, "/admin/rounds/save?status=active&type=rated")
-          .withSession(Secured.UserName -> f.admin.email)
-          .withFormUrlEncodedBody("section" -> "name", "trackLabel" -> track, "trackShown" -> "true",
-            "id" -> f.stars.getId.toString, "number" -> "2", "name" -> "Stars renamed",
-            "contest" -> f.a.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "5",
-            "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "jurors[0]" -> f.juror.getId.toString)
-          .withCSRFToken).get
+        def save(track: String) = route(app,
+          FakeRequest(POST, "/admin/rounds/save?status=active&type=rated")
+            .withSession(Secured.UserName -> f.admin.email)
+            .withFormUrlEncodedBody("section" -> "name", "trackLabel" -> track, "trackShown" -> "true",
+              "id" -> f.stars.getId.toString, "number" -> "2", "name" -> "Stars renamed",
+              "contest" -> f.a.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "5",
+              "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "jurors[0]" -> f.juror.getId.toString)
+            .withCSRFToken)
+          .get
         val saved = save("")
         status(saved) === SEE_OTHER
         flash(saved).get("error") must beNone
@@ -324,7 +333,8 @@ class RoundsFilterSpec extends AppDbSpec {
         // (design D, step 6: the name and the row's menu of tabs)
         doc.select("table.wlx-rounds-table thead th").asScala.map(views.HelpLinksCheck.visibleText(_).trim).toList ===
           List("Number", "Name", "Active", "Jurors per file", "Rating type", "Files", "Job")
-        doc.select(".wlx-round-actions, .round-info-link, .round-stat-link, .round-edit-link, .round-jurors-link").size === 0
+        doc.select(
+          ".wlx-round-actions, .round-info-link, .round-stat-link, .round-edit-link, .round-jurors-link").size === 0
         // each row: the number as text; the name a link to the round's statistics (given out), beside it one button that
         // opens the menu of the round's tabs (a Bootstrap dropdown of links, no ARIA menu), named for the round (its name,
         // else its number) as Start and Stop are, with the same tooltip; the filter kept (none here)
@@ -360,7 +370,8 @@ class RoundsFilterSpec extends AppDbSpec {
             // Start/Stop and Yes/No on one line: no state in the cell
             (cells.get(2).hasAttr("class") must beFalse) and
             // the jurors per file without the "Each file to" of the form's choices
-            (cells.get(3).text === (if (r.distribution == 0) "All jurors" else if (r.distribution == 1) "1 juror" else s"${r.distribution} jurors"))
+            (cells.get(3).text === (if (r.distribution == 0) "All jurors"
+                                    else if (r.distribution == 1) "1 juror" else s"${r.distribution} jurors"))
         }
       }
     }
@@ -374,11 +385,14 @@ class RoundsFilterSpec extends AppDbSpec {
         val doc = page(app, root, rounds(f, "&type=binary&order=newest"))
         val form = doc.selectFirst(s".round-left-frozen[data-round=${f.fin.getId}] form")
         val fields = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toList
-        val posted = route(app, FakeRequest(POST, form.attr("action"))
-          .withFormUrlEncodedBody(fields.filterNot(_._1 == "csrfToken"): _*)
-          .withSession(Secured.UserName -> root.email).withCSRFToken).get
+        val posted = route(app,
+          FakeRequest(POST, form.attr("action"))
+            .withFormUrlEncodedBody(fields.filterNot(_._1 == "csrfToken"): _*)
+            .withSession(Secured.UserName -> root.email).withCSRFToken)
+          .get
         (form.attr("action") === s"/admin/rounds/${f.fin.getId}/release-freeze") and
-          (fields.filterNot(_._1 == "csrfToken") === List("from" -> "rounds", "type" -> "binary", "order" -> "newest")) and
+          (fields.filterNot(_._1 == "csrfToken") === List("from" -> "rounds", "type" -> "binary",
+            "order" -> "newest")) and
           (status(posted) === SEE_OTHER) and
           (redirectLocation(posted) === Some(s"/admin/rounds?contestId=${f.a.getId}&type=binary&order=newest")) and
           (roundDao.findById(f.fin.getId).map(_.freezeCount) must beSome(0))
@@ -413,7 +427,8 @@ class RoundsFilterSpec extends AppDbSpec {
           add.select("i.bi.bi-plus-lg[aria-hidden=true]").size === 1
           add.text === "Add round"
           // in the page's order: the heading (with its help link), Add round, then the list or the filter's note
-          doc.select("h1, .help-link[data-help-topic=rounds-list], #add-round, #rounds-filter-none, table.wlx-rounds-table")
+          doc.select(
+            "h1, .help-link[data-help-topic=rounds-list], #add-round, #rounds-filter-none, table.wlx-rounds-table")
             .asScala.map(e => if (e.id.nonEmpty) e.id else e.tagName).toList
         }
         checkHeader(page(app, f.admin, rounds(f)), f.a) === List("h1", "a", "add-round", "table")
@@ -433,7 +448,8 @@ class RoundsFilterSpec extends AppDbSpec {
         form.select("a.btn").asScala.find(_.text == "Cancel").map(_.attr("href")) ===
           Some(s"/admin/rounds?contestId=${f.a.getId}&status=inactive&order=newest")
         form.selectFirst("form#round-form").attr("action") === "/admin/rounds/save?status=inactive&order=newest"
-        page(app, f.admin, rounds(f)).selectFirst("#add-round").attr("href") === s"/admin/rounds/new?contestId=${f.a.getId}"
+        page(app, f.admin, rounds(f)).selectFirst("#add-round").attr(
+          "href") === s"/admin/rounds/new?contestId=${f.a.getId}"
       }
     }
   }
@@ -486,7 +502,8 @@ class RoundsFilterSpec extends AppDbSpec {
         counts(doc, "rounds-type-menu") === Seq("All" -> Some(2), "Yes/No" -> Some(1), "Rated" -> Some(1))
         // a round the filter keeps: not marked
         val kept = page(app, f.organizer, s"/roundstat/${f.pre.getId}?status=inactive")
-        kept.select("#round-stat-rounds .wlx-round-outside, #round-stat-rounds [title=Not in the chosen filter]").size === 0
+        kept.select(
+          "#round-stat-rounds .wlx-round-outside, #round-stat-rounds [title=Not in the chosen filter]").size === 0
         kept.select("#round-stat-rounds .wlx-round-outside-note").size === 0
       }
     }
@@ -503,11 +520,13 @@ class RoundsFilterSpec extends AppDbSpec {
         href(fin, "rounds-status-menu", "Active") === stat(f.fin, "?status=active")
         href(fin, "rounds-status-menu", "All") === stat(f.fin)
         href(fin, "rounds-type-menu", "Yes/No") === stat(f.fin, "?type=binary")
-        RoundsFilter.Order.values.map(o => href(fin, "rounds-order-menu", o match {
-          case RoundsFilter.Order.Oldest => "Oldest first"
-          case RoundsFilter.Order.Newest => "Newest first"
-          case RoundsFilter.Order.ActiveFirst => "Active first"
-        })) === Seq(stat(f.fin), stat(f.fin, "?order=newest"), stat(f.fin, "?order=active"))
+        RoundsFilter.Order.values.map(o =>
+          href(fin, "rounds-order-menu",
+            o match {
+              case RoundsFilter.Order.Oldest      => "Oldest first"
+              case RoundsFilter.Order.Newest      => "Newest first"
+              case RoundsFilter.Order.ActiveFirst => "Active first"
+            })) === Seq(stat(f.fin), stat(f.fin, "?order=newest"), stat(f.fin, "?order=active"))
         // a choice that leaves it out: the first round it lists, oldest first (Not active: Pre, Criteria)
         href(fin, "rounds-status-menu", "Not active") === stat(f.pre, "?status=inactive")
         href(fin, "rounds-type-menu", "Rated") === stat(f.stars, "?type=rated")
@@ -519,8 +538,10 @@ class RoundsFilterSpec extends AppDbSpec {
         }
         // Yes/No lists Pre (stopped) and Final (active); Rated Stars (active) and Criteria (stopped)
         typeLinks("") === ((stat(f.pre, "?type=binary"), stat(f.stars, "?type=rated")))
-        typeLinks("?order=newest") === ((stat(f.fin, "?type=binary&order=newest"), stat(f.criteria, "?type=rated&order=newest")))
-        typeLinks("?order=active") === ((stat(f.fin, "?type=binary&order=active"), stat(f.stars, "?type=rated&order=active")))
+        typeLinks("?order=newest") === ((stat(f.fin, "?type=binary&order=newest"),
+          stat(f.criteria, "?type=rated&order=newest")))
+        typeLinks("?order=active") === ((stat(f.fin, "?type=binary&order=active"),
+          stat(f.stars, "?type=rated&order=active")))
 
         // exactly one match: Not active within Yes/No is Pre alone
         val binary = page(app, f.organizer, stat(f.fin, "?type=binary"))
@@ -594,10 +615,12 @@ class RoundsFilterSpec extends AppDbSpec {
         form.select("input[type=hidden][name=order]").attr("value") === "newest"
         form.select("input[name=type]").size === 0
         def post(fields: (String, String)*) =
-          route(app, FakeRequest(POST, "/round/setrounduser")
-            .withFormUrlEncodedBody(Seq("parentId" -> f.stars.getId.toString, "currentId" -> f.juror.getId.toString,
-              "setActive" -> "false") ++ fields: _*)
-            .withSession(Secured.UserName -> f.admin.email).withCSRFToken).get
+          route(app,
+            FakeRequest(POST, "/round/setrounduser")
+              .withFormUrlEncodedBody(Seq("parentId" -> f.stars.getId.toString, "currentId" -> f.juror.getId.toString,
+                "setActive" -> "false") ++ fields: _*)
+              .withSession(Secured.UserName -> f.admin.email).withCSRFToken)
+            .get
         val paused = post("status" -> "active", "order" -> "newest")
         status(paused) === SEE_OTHER
         redirectLocation(paused) === Some(s"/roundstat/${f.stars.getId}?status=active&order=newest")
@@ -605,7 +628,8 @@ class RoundsFilterSpec extends AppDbSpec {
         // unknown values are the defaults: a plain statistics page, never another host or path
         redirectLocation(post("status" -> "//evil.example", "order" -> "x")) === Some(s"/roundstat/${f.stars.getId}")
         // without a filter, the form has no such fields
-        page(app, f.admin, s"/roundstat/${f.stars.getId}").select(s"form#set-active-form-${f.juror.getId} input[name=status]").size === 0
+        page(app, f.admin, s"/roundstat/${f.stars.getId}").select(
+          s"form#set-active-form-${f.juror.getId} input[name=status]").size === 0
       }
     }
 
@@ -654,7 +678,8 @@ class RoundsFilterSpec extends AppDbSpec {
         // File rules, a tab: the filter, no origin (design D, step 5)
         edit.attr("href") === s"/admin/rounds/${f.stars.getId}/rules"
         edit.text === "File rules"
-        page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst("a#round-header-tab-rules")
+        page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst(
+          "a#round-header-tab-rules")
           .attr("href") === s"/admin/rounds/${f.stars.getId}/rules?status=active&order=newest"
         // and the form opens for them, with no Cancel
         page(app, f.admin, edit.attr("href")).select("#round-form-cancel").size === 0
@@ -696,7 +721,8 @@ class RoundsFilterSpec extends AppDbSpec {
       def r(id: Long, name: String, previous: Seq[Long] = Nil, category: Option[String] = None) =
         Round(Some(id), id, Some(name), 1, category = category,
           previous = Option.when(previous.nonEmpty)(previous.mkString(",")))
-      val context = RoundLineage.Context(contestCategory = Some("Category:Images from Wiki Loves Monuments 2026 in Ukraine"))
+      val context =
+        RoundLineage.Context(contestCategory = Some("Category:Images from Wiki Loves Monuments 2026 in Ukraine"))
       def lineage(rs: Round*) = RoundLineage(rs, context)
       val q00 = r(1, "Q-00", category = Some(prefix + "Quality"))
       val qn00 = r(2, "Qn-00", category = Some(prefix + "Quantity"))
@@ -745,7 +771,8 @@ class RoundsFilterSpec extends AppDbSpec {
         def statRoundOf(href: String) = """/roundstat/(\d+)""".r.findFirstMatchIn(href).map(_.group(1)).getOrElse(href)
         forall(combos) { c =>
           val doc = page(app, f.organizer, s"/roundstat/${f.comments.getId}${c.addTo("")}")
-          val targets = doc.select("#rounds-status-menu a.dropdown-item, #rounds-type-menu a.dropdown-item, #rounds-order-menu a.dropdown-item")
+          val targets = doc.select(
+            "#rounds-status-menu a.dropdown-item, #rounds-type-menu a.dropdown-item, #rounds-order-menu a.dropdown-item")
             .asScala.map(a => statRoundOf(a.attr("href"))).toSet
           targets.nonEmpty must beTrue
           targets.subsetOf(contestA) must beTrue

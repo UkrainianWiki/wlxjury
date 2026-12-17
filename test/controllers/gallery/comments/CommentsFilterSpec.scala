@@ -30,7 +30,8 @@ class CommentsFilterSpec extends AppDbSpec {
     "list a juror's own commented files, the Comments menu on with its number, and badges on the tiles" in {
       testDbApp { app =>
         val f = fixture()
-        val page = contentAsString(get(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?comments=1"))
+        val page =
+          contentAsString(get(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?comments=1"))
         val doc = Jsoup.parse(page)
         doc.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === Seq(1L, 3L, 5L)
         // the menu's button highlighted, its current item this page; "All files" drops the filter
@@ -97,7 +98,8 @@ class CommentsFilterSpec extends AppDbSpec {
           Seq("1 comment: open the comments", "1 comment: open the comments", "1 comment: open the comments",
             "2 comments: open the comments")
         forall(all.select("li.gallerybox a.wlx-chip-comments").asScala) { chip =>
-          chip.attr("href") must beMatching(s"/large/round/${f.round.getId}/user/0/pageid/${chip.closest("li").id}\\?.*comments=1.*#comments")
+          chip.attr("href") must beMatching(
+            s"/large/round/${f.round.getId}/user/0/pageid/${chip.closest("li").id}\\?.*comments=1.*#comments")
         }
         // all the jurors' votes: no count on the button (D5 of the navigation proposal v3), the items have it
         NavMenus.button(all, "comments-menu") === Some("With comments")
@@ -122,9 +124,12 @@ class CommentsFilterSpec extends AppDbSpec {
         doc.selectFirst("form#addComment").attr("action") must contain("comments=1")
         // the strip's file 5, with its comment chip: a link to its large view in this list at its
         // comments, beside the thumbnail's link (not in it)
-        doc.select(".gallerybox .wlx-chip-comments .visually-hidden").asScala.map(_.text) === Seq("1 comment: open the comments")
-        val stripChip = doc.selectFirst("#large-next .thumb_small > .wlx-tile-foot > .wlx-tile-chips > a.wlx-chip-comments")
-        stripChip.attr("href") must beMatching(s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/5\\?.*comments=1.*#comments")
+        doc.select(".gallerybox .wlx-chip-comments .visually-hidden").asScala.map(_.text) === Seq(
+          "1 comment: open the comments")
+        val stripChip =
+          doc.selectFirst("#large-next .thumb_small > .wlx-tile-foot > .wlx-tile-chips > a.wlx-chip-comments")
+        stripChip.attr("href") must beMatching(
+          s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/5\\?.*comments=1.*#comments")
         stripChip.parents().asScala.filter(_.tagName == "a") must beEmpty
         // file 3's one comment: from the earlier round, its stored time (a zone id) read
         val comment = doc.selectFirst(".large-comments .msg")
@@ -149,8 +154,10 @@ class CommentsFilterSpec extends AppDbSpec {
         html must not(contain("Pre-screening"))
         html must not(contain("Written in round"))
         // the large view's JSON has no comments at all
-        val json = contentAsString(route(app, FakeRequest(GET, path).withSession(Secured.UserName -> f.juror1.email)
-          .withHeaders("Accept" -> "application/json").withCSRFToken).get)
+        val json = contentAsString(route(app,
+          FakeRequest(GET, path).withSession(Secured.UserName -> f.juror1.email)
+            .withHeaders("Accept" -> "application/json").withCSRFToken)
+          .get)
         json must not(contain("Pre-screening"))
         json must not(contain("from the earlier round"))
       }
@@ -172,7 +179,8 @@ class CommentsFilterSpec extends AppDbSpec {
         val f = fixture()
         val doc = Jsoup.parse(contentAsString(
           get(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/1")))
-        doc.select(".large-comments .msg").asScala.map(_.selectFirst(".wlx-comment-body").text) === Seq("first", "second")
+        doc.select(".large-comments .msg").asScala.map(_.selectFirst(".wlx-comment-body").text) === Seq("first",
+          "second")
         doc.select(".large-comments .wlx-comment-round").size === 0
         doc.select(".large-comments time.wlx-comment-time").asScala.map(_.attr("datetime")) ===
           Seq("2026-11-12T12:05:00Z", "2026-11-12T12:05:00Z")
@@ -183,18 +191,22 @@ class CommentsFilterSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         def commentFrom(viewer: User, l: RoundList, pageId: Long) = {
-          val result = route(app, FakeRequest(POST, l.commentUrl(pageId))
-            .withSession(Secured.UserName -> viewer.email)
-            .withFormUrlEncodedBody("id" -> "0", "text" -> "a comment")
-            .withCSRFToken).get
+          val result = route(app,
+            FakeRequest(POST, l.commentUrl(pageId))
+              .withSession(Secured.UserName -> viewer.email)
+              .withFormUrlEncodedBody("id" -> "0", "text" -> "a comment")
+              .withCSRFToken)
+            .get
           status(result) === SEE_OTHER
           redirectLocation(result).get
         }
         val fromJuror2 = commentFrom(f.organizer, list(f, f.juror2.getId), 5)
         fromJuror2 must startWith(s"/large/round/${f.round.getId}/user/${f.juror2.getId}/pageid/5?")
         fromJuror2 must contain("comments=1")
-        val fromAll = commentFrom(f.organizer, list(f, 0, VoteFilter.Rate(1), ListOrder.Binary(BinaryOrder.Default),
-          GalleryView.ByRate), 7)
+        val fromAll = commentFrom(f.organizer,
+          list(f, 0, VoteFilter.Rate(1), ListOrder.Binary(BinaryOrder.Default),
+            GalleryView.ByRate),
+          7)
         fromAll must startWith(s"/large/round/${f.round.getId}/user/0/pageid/7?")
         forall(Seq("module=byrate", "filter=selected", "comments=1"))(p => fromAll must contain(p))
         // a juror naming another juror's list: their comment on their own file is added, and they go
@@ -210,8 +222,11 @@ class CommentsFilterSpec extends AppDbSpec {
         val f = fixture()
         val l = list(f, f.juror1.getId)
         // the vote form, its field naming the page's rating, the round's (every vote names it)
-        val result = route(app, FakeRequest(POST, l.voteUrl(3, 1))
-          .withSession(Secured.UserName -> f.juror1.email).withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
+        val result = route(app,
+          FakeRequest(POST, l.voteUrl(3, 1))
+            .withSession(Secured.UserName -> f.juror1.email).withFormUrlEncodedBody(
+              LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
+          .get
         status(result) === SEE_OTHER
         val location = redirectLocation(result).get
         location must contain("/pageid/5")
@@ -222,11 +237,13 @@ class CommentsFilterSpec extends AppDbSpec {
 
   /** The large view's link to its comments section (navigationButtons commentsLink): the tiles'
     * comment chip after the vote's summary, as many as the section shows, to its heading
-    * (#comments); none without comments. */
+    * (#comments); none without comments.
+    */
   "the large view's comments link" should {
 
     /** The link's shown number, its words, its target, the summary's parts before it, and the
-      * section's comments, of `viewer`'s large view `path`. */
+      * section's comments, of `viewer`'s large view `path`.
+      */
     def linkOf(app: Application, viewer: User, path: String) = {
       val doc = Jsoup.parse(contentAsString(get(app, viewer, path)))
       // the side column's (the strip's thumbnails have their own: "the large view with the toggle")

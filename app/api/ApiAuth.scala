@@ -37,14 +37,14 @@ object ApiAuth extends Logging {
     * (`api.ApiEndpointScopeSpec` checks both, and that every endpoint is listed).
     */
   val Endpoints: Map[String, Boolean] = Map(
-    "listContests"   -> true,
-    "getContest"     -> true,
-    "contestHealth"  -> true,
+    "listContests" -> true,
+    "getContest" -> true,
+    "contestHealth" -> true,
     "recentActivity" -> true,
-    "reuseReport"    -> true,
-    "reuseContest"   -> true,
-    "createContest"  -> false,
-    "updateContest"  -> false
+    "reuseReport" -> true,
+    "reuseContest" -> true,
+    "createContest" -> false,
+    "updateContest" -> false
   )
 
   /** The endpoints a read-only, server-only token may call. */
@@ -57,7 +57,7 @@ object ApiAuth extends Logging {
   def bearerToken(authorization: String): Option[String] =
     authorization.trim.split("\\s+", 2) match {
       case Array(scheme, token) if scheme.equalsIgnoreCase("Bearer") && token.trim.nonEmpty => Some(token.trim)
-      case _                                                                               => None
+      case _                                                                                => None
     }
 
   /** The caller: with an `Authorization` header, only a usable token of the Bearer scheme
@@ -67,7 +67,7 @@ object ApiAuth extends Logging {
     */
   def caller(request: RequestHeader): Option[Caller] =
     request.headers.getAll(HeaderNames.AUTHORIZATION) match {
-      case Seq() => Secured.sessionUserOf(request).map(Caller(_, BySession))
+      case Seq()              => Secured.sessionUserOf(request).map(Caller(_, BySession))
       case Seq(authorization) =>
         bearerToken(authorization) match {
           case None =>

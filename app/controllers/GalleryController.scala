@@ -1,6 +1,7 @@
 package controllers
 
 import db.scalikejdbc._
+import modules.{BlockingExecutionContext, RequestTiming}
 import org.apache.pekko.stream.scaladsl.Source
 import org.intracer.wmua._
 import play.api.Configuration
@@ -11,7 +12,6 @@ import services.imports.ContestCountries
 import services.regions.{ContestKind, RegionScheme}
 
 import javax.inject.Inject
-import modules.{BlockingExecutionContext, RequestTiming}
 
 /** Backend for getting and displaying images
   */
@@ -127,20 +127,21 @@ class GalleryController @Inject() (
       at: Either[Int, Long],
       region: String = "all",
       roundId: Long = 0
-  ): EssentialAction = noStore(withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
-    val maybeRound =
-      if (roundId == 0) JurorContests.firstOpenRound(sessionUser)
-      else Round.findById(roundId)
-    // a round of another of the user's contests opens in that contest
-    val user = maybeRound.fold(sessionUser)(r => Secured.inContest(sessionUser, r.contestId))
+  ): EssentialAction = noStore(withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) {
+    sessionUser => implicit request =>
+      val maybeRound =
+        if (roundId == 0) JurorContests.firstOpenRound(sessionUser)
+        else Round.findById(roundId)
+      // a round of another of the user's contests opens in that contest
+      val user = maybeRound.fold(sessionUser)(r => Secured.inContest(sessionUser, r.contestId))
 
-    maybeRound.fold {
-      // no such round, or no active one: a page saying so, not a server error
-      if (roundId == 0) JurorContests.noRoundPage(sessionUser)
-      else NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found"))
-    } { round =>
-      Secured.switchingContest(sessionUser, user)(gallery(user, view, asUserId, at, region, round))
-    }
+      maybeRound.fold {
+        // no such round, or no active one: a page saying so, not a server error
+        if (roundId == 0) JurorContests.noRoundPage(sessionUser)
+        else NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found"))
+      } { round =>
+        Secured.switchingContest(sessionUser, user)(gallery(user, view, asUserId, at, region, round))
+      }
   })
 
   private def gallery(
@@ -189,16 +190,19 @@ class GalleryController @Inject() (
           // page (the maintainer, 2026-12-02); nobody may see more than before (its jurors don't get here: refusal)
           RoundReviewController.filesPageFor(user, round, view).filterNot(_ => Secured.isScriptRequest(request)) match {
             case Some(files) => Redirect(files, SEE_OTHER)
-            case None =>
+            case None        =>
               ContestJuryJdbc.findById(round.contestId).fold[Result](
                 NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
               ) { contest =>
                 val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
                 at.fold(
-                  page => galleryOf(user, list, page, rounds, contest).withCookies(RoundList.remembered(list, user, sessionSecure).toSeq: _*),
+                  page =>
+                    galleryOf(user, list, page, rounds, contest).withCookies(
+                      RoundList.remembered(list, user, sessionSecure).toSeq: _*),
                   // the page with the file, or where it would be if the filter now leaves it out
-                  pageId => Redirect(list.position(pageId).fold(list.pageUrl(1))(p =>
-                    list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
+                  pageId =>
+                    Redirect(list.position(pageId).fold(list.pageUrl(1))(p =>
+                      list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
                 )
               }
           }
@@ -305,13 +309,15 @@ class GalleryController @Inject() (
           if (staff) jurorGalleries(comments.values.flatten.toSeq, rounds) else Set.empty, authors, ratingChange)))
 
       case GalleryView.CommentsCsv =>
-        csvStream(Csv.commentRows(list)(blocking, messagesApi.preferred(request)), "WLXJury_Round_" + round.description + "_comments")
+        csvStream(Csv.commentRows(list)(blocking, messagesApi.preferred(request)),
+          "WLXJury_Round_" + round.description + "_comments")
 
       case GalleryView.FileList =>
         val useTable = !round.isBinary || asUserId == 0
         val showAuthor = user.canViewOrgInfo(round) && files.exists(_.image.author.nonEmpty)
         val criteria = criteriaResults(list, files)
-        Ok(views.html.fileList(user, withCriteria(list, criteria), asUser, files, ranks(files), jurors, rounds, menu, pager,
+        Ok(views.html.fileList(user, withCriteria(list, criteria), asUser, files, ranks(files), jurors, rounds, menu,
+          pager,
           "wiki", useTable, rates, showAuthor, criteria, commented, ratingChange))
 
       case GalleryView.Gallery | GalleryView.ByRate =>
@@ -345,7 +351,7 @@ class GalleryController @Inject() (
     */
   private def votesCounts(list: RoundList, counts: Option[JurorCounts], total: => Int): RateDistribution =
     counts match {
-      case Some(c) => RateDistribution.of(c, list.region)
+      case Some(c)                                                => RateDistribution.of(c, list.region)
       case None if list.query.subRegions && list.region.isDefined =>
         val choices = VoteFilter.ofRound(list.round)
           .map(f => f -> (if (f == list.filter) total else list.withFilter(f).count())).toMap
@@ -378,7 +384,8 @@ class GalleryController @Inject() (
     CriteriaResults.of(list.round, files.map(_.pageId), list.asUserId)
 
   /** The list with its round's criteria and their number, which draws its stars per criterion
-    * (a round of one criterion: [[Round.singleCriterion]]). */
+    * (a round of one criterion: [[Round.singleCriterion]]).
+    */
   private def withCriteria(list: RoundList, criteria: CriteriaResults): RoundList =
     if (!list.round.hasCriteria) list
     else list.withRound(list.round.copy(criteriaCount = criteria.criteria.size.max(1),
@@ -424,7 +431,7 @@ class GalleryController @Inject() (
         else
           galleryService.viewAs(user, round, asUserId) match {
             case refusal if refusal != GalleryService.ViewAs.Allowed => viewAsRefused(user, round, refusal, json = true)
-            case _ =>
+            case _                                                   =>
               ContestJuryJdbc.findById(round.contestId).flatMap(services.places.PlaceScheme.countries)
                 .fold[Result](NotFound(Json.obj("error" -> "not_found"))) { countries =>
                   val messages: play.api.i18n.Messages = messagesApi.preferred(request)
@@ -453,7 +460,7 @@ class GalleryController @Inject() (
       val counted = !subRegions && (roundRegionCounts == "all" || roundRegionCounts == "juror" && list.asUserId != 0)
       val byRegion = counts match {
         case Some(c) => c.regions(list.filter).map { case (id, n) => id -> Option.when(counted)(n) }
-        case None =>
+        case None    =>
           if (counted) list.regionCounts().map { case (id, n) => id -> Option(n) }
           else list.query.copy(regions = Set.empty).byRegionStat()
       }
@@ -474,12 +481,13 @@ class GalleryController @Inject() (
         if (!galleryService.mayViewRound(user, round))
           // its juror on a round not open to them now: the gallery's 409 with its reason (DG7)
           galleryService.roundState(user, round).fold(
-            onUnAuthorizedJson(user, request, Secured.Denial.round(round, Secured.ViewerRoles))
+            onUnAuthorizedJson(user, request,
+              Secured.Denial.round(round, Secured.ViewerRoles))
           )(state => roundStateResult(user, round, state, Nil, json = true))
         else
           galleryService.viewAs(user, round, asUserId) match {
             case refusal if refusal != GalleryService.ViewAs.Allowed => viewAsRefused(user, round, refusal, json = true)
-            case _ =>
+            case _                                                   =>
               ContestJuryJdbc.findById(round.contestId).fold[Result](
                 NotFound(Json.obj("error" -> "contest_not_found"))
               ) { contest =>
@@ -495,7 +503,8 @@ class GalleryController @Inject() (
       }
     }
 
-  def selectWS(roundId: Long, pageId: Long, select: Int, criteria: Option[Long] = None, rates: Option[Int] = None): EssentialAction =
+  def selectWS(roundId: Long, pageId: Long, select: Int, criteria: Option[Long] = None, rates: Option[Int] = None)
+      : EssentialAction =
     // a tile's vote, sent by script: JSON answers (401, 403 with the denial's reference, 409,
     // 400 for a rate the round doesn't take, a request that names no rating, a criteria round's vote without its
     // criterion or another round's with one, or a `rates` that is no rating; 409 round_rating_changed for a page of
@@ -509,57 +518,63 @@ class GalleryController @Inject() (
     // (Round.VoteGateWaitSeconds at most) for a structural writer of the round, never holding the default
     // dispatcher's threads nor the blocking one's (galleries, form saves).
     withAuthJsonOn(votes)(Secured.VotePermission(roundId)) { user => implicit request =>
-    val round = Round.findById(roundId)
-    // Votes only in a round open to its jurors: not in a stopped round, a previous round
-    // frozen while a distribution reads its votes, or a round still being distributed; and only
-    // by a juror not stopped on the round (P6: as if the round were stopped for them). A round
-    // paused while a job moves its files (Round.pausedCond) says so: its jurors reload shortly.
-    if (round.exists(r => r.mayBePaused && Round.isPaused(roundId)) && !RoundUser.isStopped(roundId, user.getId))
-      Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
-    else if (!round.exists(_.openToJurors) || RoundUser.isStopped(roundId, user.getId))
-      Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
-    // the rating the page showed (tile-votes.js: the round's rates id, data-vote-rates)
-    else rates match {
-      // None: a page opened before the pages sent the rating, always refused, nothing stored (the maintainer's decision
-      // of 2026-12-05: no read of the round's change log on the vote path). Such a page still runs that release's
-      // vote-errors.js, which reads every 409 but round_paused as "closed": it is answered 400 invalid_rate, which that
-      // script explains as "This round doesn't take that rate. Reload the page and vote again."
-      // (vote.error.invalid.rate); the reload then sends the rating
-      case None => BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
-      // a value that is no rating, a bad request
-      case Some(id) if !Round.ratesById.contains(id) => BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rates"))
-      // another rating than the round's now (its vote type or highest rate changed since the page), refused at once,
-      // before its rate is judged by the new one. The check that counts is the gate's, under the round's lock
-      case Some(id) if round.exists(_.rates.id != id) => Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
-      // a criteria round's votes are per criterion: a file's own rate would overwrite the sum of
-      // its criteria (only a round of one criterion has stars on its files, which rate it)
-      case Some(_) if !round.exists(r => r.acceptsRate(select) && r.hasCriteria == criteria.isDefined) =>
-        BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
-      case Some(shown) =>
-        // the vote checks the round again in its own transaction, share-locked (the airtight pause, Round.voteGate):
-        // a job's freeze that came after the checks above refuses it here, never lets it land in a frozen round
-        val voted: Either[Round.VoteGate, Boolean] = criteria match {
-          case None => VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select, shown = shown).map(_ > 0)
-          case Some(criterion) =>
-            VoteJdbc.findBy(pageId, user.getId, roundId).fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
-              CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, rate = select, shown = shown).map(_.isDefined))
-        }
-        voted match {
-          // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
-          case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
-          // the round's rating changed since the page (read under the round's lock): the page's script says so
-          // (vote-errors.js: 409 round_rating_changed)
-          case Left(Round.VoteGate.RatingChanged) => Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
-          case Left(_)                            => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
-          // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
-          // above, not "not found"
-          case Right(false) if RoundUser.isStopped(roundId, user.getId) =>
-            Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
-          case Right(false) => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
-          case Right(true)  => Ok("success")
-        }
+      val round = Round.findById(roundId)
+      // Votes only in a round open to its jurors: not in a stopped round, a previous round
+      // frozen while a distribution reads its votes, or a round still being distributed; and only
+      // by a juror not stopped on the round (P6: as if the round were stopped for them). A round
+      // paused while a job moves its files (Round.pausedCond) says so: its jurors reload shortly.
+      if (round.exists(r => r.mayBePaused && Round.isPaused(roundId)) && !RoundUser.isStopped(roundId, user.getId))
+        Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+      else if (!round.exists(_.openToJurors) || RoundUser.isStopped(roundId, user.getId))
+        Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+      // the rating the page showed (tile-votes.js: the round's rates id, data-vote-rates)
+      else rates match {
+        // None: a page opened before the pages sent the rating, always refused, nothing stored (the maintainer's decision
+        // of 2026-12-05: no read of the round's change log on the vote path). Such a page still runs that release's
+        // vote-errors.js, which reads every 409 but round_paused as "closed": it is answered 400 invalid_rate, which that
+        // script explains as "This round doesn't take that rate. Reload the page and vote again."
+        // (vote.error.invalid.rate); the reload then sends the rating
+        case None => BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
+        // a value that is no rating, a bad request
+        case Some(id) if !Round.ratesById.contains(id) =>
+          BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rates"))
+        // another rating than the round's now (its vote type or highest rate changed since the page), refused at once,
+        // before its rate is judged by the new one. The check that counts is the gate's, under the round's lock
+        case Some(id) if round.exists(_.rates.id != id) =>
+          Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
+        // a criteria round's votes are per criterion: a file's own rate would overwrite the sum of
+        // its criteria (only a round of one criterion has stars on its files, which rate it)
+        case Some(_) if !round.exists(r => r.acceptsRate(select) && r.hasCriteria == criteria.isDefined) =>
+          BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
+        case Some(shown) =>
+          // the vote checks the round again in its own transaction, share-locked (the airtight pause, Round.voteGate):
+          // a job's freeze that came after the checks above refuses it here, never lets it land in a frozen round
+          val voted: Either[Round.VoteGate, Boolean] = criteria match {
+            case None => VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select,
+                shown = shown).map(_ > 0)
+            case Some(criterion) =>
+              VoteJdbc.findBy(pageId, user.getId, roundId).fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
+                CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, rate = select, shown = shown).map(
+                  _.isDefined))
+          }
+          voted match {
+            // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
+            case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) =>
+              Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+            // the round's rating changed since the page (read under the round's lock): the page's script says so
+            // (vote-errors.js: 409 round_rating_changed)
+            case Left(Round.VoteGate.RatingChanged) =>
+              Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
+            case Left(_) => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+            // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
+            // above, not "not found"
+            case Right(false) if RoundUser.isStopped(roundId, user.getId) =>
+              Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+            case Right(false) => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
+            case Right(true)  => Ok("success")
+          }
+      }
     }
-  }
 
   /** CSV rows as a download, sent as they are read ([[Csv.rateRows]]). */
   def csvStream(lines: Source[Seq[String], _], filename: String): Result = Csv.download(lines, filename)
@@ -588,34 +603,38 @@ class GalleryController @Inject() (
   def contestFiles(contestId: Long, page: Int, deleted: Boolean, round: Option[Long], region: String,
       country: Option[String], coi: Boolean = false, author: Option[String] = None,
       monument: Option[String] = None): EssentialAction =
-    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) { user => implicit request =>
-      contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).fold(notFoundPage(user, _), { listed =>
-        // all the category's files' counts (cached), which also give their number
-        val all = categoryCountsOf(listed)
-        val view = listed.round match {
-          case Some(r) =>
-            val (deletedCount, counted) = ImageJdbc.roundDeletedFileCounts(r.getId)
-            listed.copy(deletedCount = deletedCount, countedInRound = counted)
-          case None =>
-            listed.copy(allCount = all.fold(0)(_.total),
-              deletedCount = listed.contest.categoryId.fold(0)(ImageJdbc.categoryDeletedCount(_)),
-              // the conflicts of interest's tab's count on every tab (the maintainer, 2026-11-16),
-              // for those who may see their list (canViewAuthors, as coiFiles: today everyone who
-              // may open this page); on their own tab the list's size, else counted in the database
-              coiCount = listed.coiFiles.map(_.size).orElse(Option.when(user.canViewAuthors(contestId))(
-                listed.contest.categoryId.fold(0)(CoiMembers.filesCount(_, CoiMembers.forContest(contestId))))))
-        }
-        // of the country (the monument, ...): its files, or its files deleted on Commons
-        val listCount = view.countryFilter.fold(if (view.deletedOnly) view.deletedCount else view.allCount) { country =>
-          if (view.deletedOnly) view.contest.categoryId.fold(0)(ImageJdbc.categoryDeletedCount(_, Some(country)))
-          else country.pageIds.size
-        }
-        // as many files per page as the galleries; in a region, the list's files in it
-        val pager = Pager(math.max(page, 1), view.region.fold(listCount)(fileRegionCounts(view, all).getOrElse(_, 0)))
-        val files = view.list.fold(Seq.empty[ImageJdbc.StoredFile])(
-          ImageJdbc.listFiles(_, view.region, pager.pageSize, pager.offset))
-        Ok(views.html.contestFiles(user, files, pager, view))
-      })
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).fold(
+          notFoundPage(user, _),
+          { listed =>
+            // all the category's files' counts (cached), which also give their number
+            val all = categoryCountsOf(listed)
+            val view = listed.round match {
+              case Some(r) =>
+                val (deletedCount, counted) = ImageJdbc.roundDeletedFileCounts(r.getId)
+                listed.copy(deletedCount = deletedCount, countedInRound = counted)
+              case None =>
+                listed.copy(allCount = all.fold(0)(_.total),
+                  deletedCount = listed.contest.categoryId.fold(0)(ImageJdbc.categoryDeletedCount(_)),
+                  // the conflicts of interest's tab's count on every tab (the maintainer, 2026-11-16),
+                  // for those who may see their list (canViewAuthors, as coiFiles: today everyone who
+                  // may open this page); on their own tab the list's size, else counted in the database
+                  coiCount = listed.coiFiles.map(_.size).orElse(Option.when(user.canViewAuthors(contestId))(
+                    listed.contest.categoryId.fold(0)(CoiMembers.filesCount(_, CoiMembers.forContest(contestId))))))
+            }
+            // of the country (the monument, ...): its files, or its files deleted on Commons
+            val listCount = view.countryFilter.fold(if (view.deletedOnly) view.deletedCount else view.allCount) {
+              country =>
+                if (view.deletedOnly) view.contest.categoryId.fold(0)(ImageJdbc.categoryDeletedCount(_, Some(country)))
+                else country.pageIds.size
+            }
+            // as many files per page as the galleries; in a region, the list's files in it
+            val pager = Pager(math.max(page, 1), view.region.fold(listCount)(fileRegionCounts(view, all).getOrElse(_, 0)))
+            val files = view.list.fold(Seq.empty[ImageJdbc.StoredFile])(
+              ImageJdbc.listFiles(_, view.region, pager.pageSize, pager.offset))
+            Ok(views.html.contestFiles(user, files, pager, view))
+          })
     }
 
   /** The regions of a contest files page's list (without its region), with the list's files in
@@ -626,15 +645,18 @@ class GalleryController @Inject() (
   def contestFileRegions(contestId: Long, deleted: Boolean, round: Option[Long], region: String,
       country: Option[String], coi: Boolean = false, author: Option[String] = None,
       monument: Option[String] = None): EssentialAction =
-    withAuthJsonOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) { user => implicit request =>
-      contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).fold(notFoundJson, { view =>
-        val messages: play.api.i18n.Messages = messagesApi.preferred(request)
-        val regions =
-          if (!view.byMonuments) Seq.empty[services.places.Place]
-          else services.places.PlaceScheme.Regions(view.contest).places(
-            fileRegionCounts(view, categoryCountsOf(view)).map { case (id, n) => id -> Some(n) })(messages)
-        Ok(PlaceMenu.json(view.region, messages("region.all"), view.regionUrl("all"), regions, view.regionUrl))
-      })
+    withAuthJsonOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).fold(notFoundJson,
+          { view =>
+            val messages: play.api.i18n.Messages = messagesApi.preferred(request)
+            val regions =
+              if (!view.byMonuments) Seq.empty[services.places.Place]
+              else services.places.PlaceScheme.Regions(view.contest).places(
+                fileRegionCounts(view, categoryCountsOf(view)).map { case (id, n) => id -> Some(n) }
+              )(messages)
+            Ok(PlaceMenu.json(view.region, messages("region.all"), view.regionUrl("all"), regions, view.regionUrl))
+          })
     }
 
   /** The countries of a contest files page's list, of a contest of many, with their files: its
@@ -642,14 +664,17 @@ class GalleryController @Inject() (
     */
   def contestFileCountries(contestId: Long, deleted: Boolean, round: Option[Long], region: String,
       country: Option[String], author: Option[String] = None, monument: Option[String] = None): EssentialAction =
-    withAuthJsonOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) { user => implicit request =>
-      contestFilesView(user, contestId, deleted, round, region, country, author = author, monument = monument)
-        .fold(notFoundJson, { view =>
-        val messages: play.api.i18n.Messages = messagesApi.preferred(request)
-        val countries = view.countries.fold(Seq.empty[services.places.Place])(cs =>
-          cs.places(countryCounts(view, cs).map { case (name, n) => name -> Some(n) })(messages))
-        Ok(PlaceMenu.json(view.country, messages("country.all"), view.countryUrl("all"), countries, view.countryUrl))
-      })
+    withAuthJsonOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        contestFilesView(user, contestId, deleted, round, region, country, author = author, monument = monument)
+          .fold(notFoundJson,
+            { view =>
+              val messages: play.api.i18n.Messages = messagesApi.preferred(request)
+              val countries = view.countries.fold(Seq.empty[services.places.Place])(cs =>
+                cs.places(countryCounts(view, cs).map { case (name, n) => name -> Some(n) })(messages))
+              Ok(
+                PlaceMenu.json(view.country, messages("country.all"), view.countryUrl("all"), countries, view.countryUrl))
+            })
     }
 
   /** All the category's files' counts (cached), for the contest's files rather than a round's. */
@@ -669,7 +694,8 @@ class GalleryController @Inject() (
     * them), for a contest of many countries: counted as every page counts a list's files by
     * country ([[services.places.PlaceScheme.Countries.counts]]).
     */
-  private def countryCounts(view: ContestFilesView, countries: services.places.PlaceScheme.Countries): Map[String, Int] = {
+  private def countryCounts(view: ContestFilesView, countries: services.places.PlaceScheme.Countries)
+      : Map[String, Int] = {
     val narrowed = Seq(view.authorFiles, view.monumentFiles).flatten.map(_.toSet)
     countries.counts(countries.byFile.keys.filter(pageId => narrowed.forall(_(pageId))))
   }
@@ -683,23 +709,27 @@ class GalleryController @Inject() (
   def contestFileLarge(contestId: Long, pageId: Long, deleted: Boolean, round: Option[Long], region: String,
       country: Option[String], coi: Boolean = false, author: Option[String] = None,
       monument: Option[String] = None): EssentialAction =
-    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) { user => implicit request =>
-      contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).fold(notFoundPage(user, _), { view =>
-        // two files before it and five in all to move among, as a round's large view has them,
-        // and on to the last one its strip of following files shows
-        val (read, offset) = view.list.fold((Seq.empty[ImageJdbc.StoredFile], 0)) { list =>
-          val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
-          (ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset), offset)
-        }
-        val files = read.take(Neighbourhood.Window)
-        val index = files.indexWhere(_.image.pageId == pageId)
-        if (index < 0) Redirect(view.pageUrl(1))
-        else {
-          val monument = files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
-          val following = read.drop(index + 1).take(Neighbourhood.Following)
-          Ok(views.html.large.contestFile(user, view, files, index, following, Pager.pageOf(offset + index), monument))
-        }
-      })
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).fold(
+          notFoundPage(user, _),
+          { view =>
+            // two files before it and five in all to move among, as a round's large view has them,
+            // and on to the last one its strip of following files shows
+            val (read, offset) = view.list.fold((Seq.empty[ImageJdbc.StoredFile], 0)) { list =>
+              val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
+              (ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset), offset)
+            }
+            val files = read.take(Neighbourhood.Window)
+            val index = files.indexWhere(_.image.pageId == pageId)
+            if (index < 0) Redirect(view.pageUrl(1))
+            else {
+              val monument = files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
+              val following = read.drop(index + 1).take(Neighbourhood.Following)
+              Ok(
+                views.html.large.contestFile(user, view, files, index, following, Pager.pageOf(offset + index), monument))
+            }
+          })
     }
 
   /** The list of the files page: the contest's files, all or deleted, or the round's deleted
@@ -808,8 +838,9 @@ final case class ContestFilesView(
 
   /** The files listed, if there are any: none for a contest without a category. */
   def list: Option[ImageJdbc.FileList] =
-    round.map(r => reviewStatus.fold[ImageJdbc.FileList](ImageJdbc.FileList.RoundDeleted(r.getId))(
-      ImageJdbc.FileList.RoundImages(r.getId, _, countryFiles.map(ImageJdbc.CountryFilter(_)))))
+    round.map(r =>
+      reviewStatus.fold[ImageJdbc.FileList](ImageJdbc.FileList.RoundDeleted(r.getId))(
+        ImageJdbc.FileList.RoundImages(r.getId, _, countryFiles.map(ImageJdbc.CountryFilter(_)))))
       .orElse(contest.categoryId.map(ImageJdbc.FileList.Category(_, deletedOnly, countryFilter)))
 
   /** The files the list is narrowed to ([[ImageJdbc.CountryFilter]]): the conflicts of
@@ -818,7 +849,9 @@ final case class ContestFilesView(
     */
   def countryFilter: Option[ImageJdbc.CountryFilter] =
     Seq(coiFiles.map(_.keys.toSeq).orElse(countryFiles), authorFiles, monumentFiles).flatten
-      .reduceOption { (a, b) => val inB = b.toSet; a.filter(inB) }
+      .reduceOption { (a, b) =>
+        val inB = b.toSet; a.filter(inB)
+      }
       .map(ids => ImageJdbc.CountryFilter(ids.sorted))
 
   /** The people whose files are the conflicts of interest, with their numbers of files, by
@@ -854,7 +887,8 @@ final case class ContestFilesView(
 
   private def pageUrl(page: Int, region: String, country: Option[String]): String =
     (round, reviewStatus) match {
-      case (Some(r), Some(status)) => filter.addTo(routes.RoundReviewController.files(r.getId, status, page, region, country).url)
+      case (Some(r), Some(status)) =>
+        filter.addTo(routes.RoundReviewController.files(r.getId, status, page, region, country).url)
       case _ =>
         routes.GalleryController.contestFiles(contest.getId, page, deletedOnly, roundId, region, country, coi, author,
           monument).url
@@ -865,15 +899,17 @@ final case class ContestFilesView(
     */
   def listUrl(page: Int): String =
     (round, back) match {
-      case (Some(r), Some(_)) if review => filter.addTo(routes.RoundReviewController.files(r.getId, RoundImageJdbc.Status.Dq).url)
-      case _                            => pageUrl(page)
+      case (Some(r), Some(_)) if review =>
+        filter.addTo(routes.RoundReviewController.files(r.getId, RoundImageJdbc.Status.Dq).url)
+      case _ => pageUrl(page)
     }
 
   /** The large view of a file in this list. */
   def largeUrl(pageId: Long): String =
     (round, reviewStatus) match {
       case (Some(r), Some(status)) =>
-        filter.addTo(routes.RoundReviewController.file(r.getId, pageId, status, region.getOrElse("all"), country, back).url)
+        filter.addTo(
+          routes.RoundReviewController.file(r.getId, pageId, status, region.getOrElse("all"), country, back).url)
       case _ =>
         routes.GalleryController.contestFileLarge(contest.getId, pageId, deletedOnly, roundId, region.getOrElse("all"),
           country, coi, author, monument).url
@@ -885,12 +921,13 @@ final case class ContestFilesView(
     */
   def commentUrl(pageId: Long): Option[String] =
     for {
-      r      <- round
+      r <- round
       status <- reviewStatus
     } yield {
       val path = routes.ImageDiscussionController.addComment(pageId, region.getOrElse("all"), r.id, None, None).url
-      val params = (ImageDiscussionController.ReviewParam -> status) +: (country.map(RoundList.CountryParam -> _).toSeq ++
-        back.map(RoundReviewController.BackParam -> _))
+      val params =
+        (ImageDiscussionController.ReviewParam -> status) +: (country.map(RoundList.CountryParam -> _).toSeq ++
+          back.map(RoundReviewController.BackParam -> _))
       filter.addTo(path + (if (path.contains('?')) "&" else "?") +
         params.map { case (k, v) => k + "=" + java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8) }
           .mkString("&"))
@@ -908,7 +945,8 @@ final case class ContestFilesView(
     Option.when(byMonuments)(RegionMenu.regions(region.map(RegionScheme.of(contest).region(_, None).name),
       regionUrl("all"), pageUrl(1),
       (round, reviewStatus) match {
-        case (Some(r), Some(status)) => filter.addTo(routes.RoundReviewController.regions(r.getId, status, region.getOrElse("all"), country).url)
+        case (Some(r), Some(status)) =>
+          filter.addTo(routes.RoundReviewController.regions(r.getId, status, region.getOrElse("all"), country).url)
         case _ =>
           routes.GalleryController.contestFileRegions(contest.getId, deletedOnly, roundId, "all", country, coi,
             author, monument).url
@@ -922,7 +960,8 @@ final case class ContestFilesView(
     Option.when((round.isEmpty || review) && !coi && services.places.PlaceScheme.byCountries(contest))(
       RegionMenu.countries(country, countryUrl("all"), pageUrl(1),
         (round, reviewStatus) match {
-          case (Some(r), Some(status)) => filter.addTo(routes.RoundReviewController.regions(r.getId, status, region.getOrElse("all"), country).url)
+          case (Some(r), Some(status)) =>
+            filter.addTo(routes.RoundReviewController.regions(r.getId, status, region.getOrElse("all"), country).url)
           case _ =>
             routes.GalleryController.contestFileCountries(contest.getId, deletedOnly, roundId, region.getOrElse("all"),
               country, author, monument).url

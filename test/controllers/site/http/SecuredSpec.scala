@@ -55,7 +55,8 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     }
 
     "switch nothing for a script's request, nor on an action's error" in {
-      val script = FakeRequest("GET", "/").withSession(Secured.CurrentContestId -> "1").withHeaders("Sec-Fetch-Mode" -> "cors")
+      val script =
+        FakeRequest("GET", "/").withSession(Secured.CurrentContestId -> "1").withHeaders("Sec-Fetch-Mode" -> "cors")
       val own = Secured.switchingContest(in(2), in(3))(Ok)(script)
       val around = Secured.switchingContestAround(in(1), in(2))(own)(script)
       val error = Secured.switchingContest(in(2), in(3))(NotFound)(page)
@@ -82,7 +83,8 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       page.header.status === 303
       page.header.headers.get("Location") must beSome(routes.LoginController.login(Some("/roundstat/1")).url)
 
-      val form = secured.onUnAuthenticated(FakeRequest("POST", "/admin/setround").withHeaders("Sec-Fetch-Mode" -> "navigate"))
+      val form =
+        secured.onUnAuthenticated(FakeRequest("POST", "/admin/setround").withHeaders("Sec-Fetch-Mode" -> "navigate"))
       form.header.status === 303
       form.header.headers.get("Location") must beSome(routes.LoginController.login(None).url)
     }
@@ -236,7 +238,8 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     val request = FakeRequest("GET", "/admin/jobs/5?x=1")
 
     "have the request's, the account's and the target's fields, untrusted text quoted" in {
-      val line = Secured.denialLogLine(user, request, Secured.Denial(Some(30L), Some("job:5"), User.ADMIN_ROLES), "0a1b2c3d")
+      val line =
+        Secured.denialLogLine(user, request, Secured.Denial(Some(30L), Some("job:5"), User.ADMIN_ROLES), "0a1b2c3d")
       line === "authorization_denied ref=0a1b2c3d accountId=7 method=GET " +
         "path=\"/admin/jobs/5\" currentContestId=10 targetContestId=30 resource=\"job:5\" " +
         "requiredRoles=\"admin,root\" accountRoles=\"admin\" targetContestMembershipState=missing " +
@@ -258,7 +261,8 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     }
 
     "identify the account by its id only, without its email or name" in {
-      val line = Secured.denialLogLine(user, request, Secured.Denial(Some(30L), Some("job:5"), User.ADMIN_ROLES), "0a1b2c3d")
+      val line =
+        Secured.denialLogLine(user, request, Secured.Denial(Some(30L), Some("job:5"), User.ADMIN_ROLES), "0a1b2c3d")
       line must contain("accountId=7 ")
       line.toLowerCase must not(contain("server.com"))
       line must not(contain("Ann"))
@@ -379,15 +383,18 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       secured.userFromRequest(request(Secured.AccountId -> (created.getId + 1).toString)) === None
       // past the absolute limit (a year from sign-in), however recent its last request
       secured.userFromRequest(request(SessionLifetime.IssuedAt -> (now - 366 * day).toString)) === None
-      secured.userFromRequest(request(SessionLifetime.IssuedAt -> (now - 364 * day).toString)).map(_.getId) === created.id
+      secured.userFromRequest(request(SessionLifetime.IssuedAt -> (now - 364 * day).toString)).map(
+        _.getId) === created.id
       // idle past the limit (a month)
       secured.userFromRequest(request(SessionLifetime.LastSeen -> (now - 31 * day).toString)) === None
-      secured.userFromRequest(request(SessionLifetime.LastSeen -> (now - 29 * day).toString)).map(_.getId) === created.id
+      secured.userFromRequest(request(SessionLifetime.LastSeen -> (now - 29 * day).toString)).map(
+        _.getId) === created.id
       // a malformed time never passes
       secured.userFromRequest(request(SessionLifetime.LastSeen -> "soon")) === None
       // a session from before S3 (no times) counts as now: the filter stamps them
       secured.userFromRequest(FakeRequest().withSession(Secured.UserName -> "sess@server.com",
-        Secured.AccountId -> created.getId.toString, Secured.AuthVersion -> "7")).map(_.getId) === created.id
+        Secured.AccountId -> created.getId.toString, Secured.AuthVersion -> "7"))
+        .map(_.getId) === created.id
     }
 
     "be None if not in db" in {

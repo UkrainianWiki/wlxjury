@@ -29,7 +29,7 @@ class LargeViewControllerSpec extends AppSpec {
       )
 
       val round = Round(id = Some(1), number = 1, contestId = 1, active = true, rates = Round.ratesById(5))
-      val user  = User("name", "email", id = Some(1), roles = Set("jury"), contestId = Some(1))
+      val user = User("name", "email", id = Some(1), roles = Set("jury"), contestId = Some(1))
       // the juror's own view, where the keys and the stars vote
       val list = RoundList(round, asUserId = 1, filter = VoteFilter.Unrated, view = GalleryView.ByRate)
       val hood = Neighbourhood(files, 0, 0)
@@ -37,7 +37,7 @@ class LargeViewControllerSpec extends AppSpec {
         views.html.large.navigationButtons(user, list, hood, 0.0, readOnly = false))
 
       val view = contentAsString(html)
-      val doc  = Jsoup.parse(view)
+      val doc = Jsoup.parse(view)
       // votes are POSTs of the vote form, with its CSRF token
       view must contain("<form id=\"vote-form\" method=\"post\"")
       view must contain("name=\"csrfToken\"")
@@ -52,8 +52,9 @@ class LargeViewControllerSpec extends AppSpec {
       keys.attr("data-vote-key-1") must startWith("/large/round/1/pageid/1/select/1?")
       keys.attr("data-key-esc") must startWith("/")
       val urls = (keys.attributes.asScala.toSeq ++ stars.attributes.asScala.toSeq)
-        .filter(a => a.getKey.startsWith("data-key-") || a.getKey.startsWith("data-vote-key-") ||
-          a.getKey == "data-vote-prefix")
+        .filter(a =>
+          a.getKey.startsWith("data-key-") || a.getKey.startsWith("data-vote-key-") ||
+            a.getKey == "data-vote-prefix")
         .map(_.getValue)
       urls must not(beEmpty)
       urls.filterNot(u => u.startsWith("/") && !u.startsWith("//")) must beEmpty
@@ -66,8 +67,9 @@ class LargeViewControllerSpec extends AppSpec {
       implicit val messages = Helpers.stubMessagesApi().preferred(request)
       implicit val flash: Flash = Flash()
 
-      val round = Round(id = Some(1), number = 1, contestId = 1, active = true, rates = Round.ratesById(5), worstMark = true)
-      val user  = User("name", "email", id = Some(1), roles = Set("jury"), contestId = Some(1))
+      val round =
+        Round(id = Some(1), number = 1, contestId = 1, active = true, rates = Round.ratesById(5), worstMark = true)
+      val user = User("name", "email", id = Some(1), roles = Set("jury"), contestId = Some(1))
       val list = RoundList(round, asUserId = 1, view = GalleryView.ByRate)
       def render(rate: Int) = {
         val files = Seq(ImageWithRating(Image(pageId = 1, title = "File:1.jpg"), votes = Seq(Vote(1, 1, 1, rate))))
@@ -83,7 +85,8 @@ class LargeViewControllerSpec extends AppSpec {
         (keys.attr("data-vote-key-backspace") must startWith("/large/round/1/pageid/1/select/0?")) and
         (keys.attr("data-vote-key-0") must startWith("/large/round/1/pageid/1/select/0?")) and
         (buttons.toSeq === Seq(
-          ("/large/round/1/pageid/1/select/-1", "vote.worst", "true"), ("/large/round/1/pageid/1/select/0", "vote.clear", ""))) and
+          ("/large/round/1/pageid/1/select/-1", "vote.worst", "true"),
+          ("/large/round/1/pageid/1/select/0", "vote.clear", ""))) and
         // the stars without raty's cancel icon; the number is the worst mark's icon
         (worst.getElementById("rate-image").attr("data-cancel") === "false") and
         (worst.select(".large-rate-number").text === "") and
@@ -93,7 +96,9 @@ class LargeViewControllerSpec extends AppSpec {
         (render(0).select(".large-worst [data-vote-url]").size === 1) and {
           val plain = Jsoup.parse(contentAsString(views.html.large.main_large(user = user,
             list = list.copy(round = round.copy(worstMark = false)), readOnly = false,
-            hood = Neighbourhood(Seq(ImageWithRating(Image(pageId = 1, title = "File:1.jpg"), votes = Nil)), 0, 0))(Html(""))))
+            hood = Neighbourhood(Seq(ImageWithRating(Image(pageId = 1, title = "File:1.jpg"), votes = Nil)), 0, 0))(
+            Html("")
+          )))
           (plain.getElementById("large-keys").hasAttr("data-vote-key-del") must beFalse) and
             (plain.getElementById("large-keys").hasAttr("data-vote-key-backspace") must beFalse)
         }
@@ -106,9 +111,11 @@ class LargeViewControllerSpec extends AppSpec {
       def buttons(rate: Int) = {
         val doc = Jsoup.parse(large(binaryRound, middle, rated = Map(middle -> rate)))
         val keys = doc.getElementById("large-keys")
-        (doc.select(".large-nav a[data-vote-url]").asScala.toSeq.map(b => (
-          b.selectFirst("i").className, b.className, b.attr("aria-pressed"), b.attr("aria-label"), b.attr("title"),
-          b.attr("data-vote-url").takeWhile(_ != '?'))),
+        (
+          doc.select(".large-nav a[data-vote-url]").asScala.toSeq.map(b =>
+            (
+              b.selectFirst("i").className, b.className, b.attr("aria-pressed"), b.attr("aria-label"), b.attr("title"),
+              b.attr("data-vote-url").takeWhile(_ != '?'))),
           Option(keys.attr("data-vote-key-space")).filter(_.nonEmpty).map(_.takeWhile(_ != '?')),
           Option(keys.attr("data-vote-key-del")).filter(_.nonEmpty).map(_.takeWhile(_ != '?')),
           doc.select(".large-nav a[data-vote-url]").asScala.map(_.attr("data-vote-url")).toSeq)
@@ -129,7 +136,8 @@ class LargeViewControllerSpec extends AppSpec {
         ((selectedSpace, selectedDel) === ((None, Some(path + "-1")))) and
         ((rejectedSpace, rejectedDel) === ((Some(path + "1"), None))) and
         // paths with the list's query, never http:// URLs (Call.absoluteURL behind the proxy)
-        (forall(unratedUrls ++ selectedUrls ++ rejectedUrls)(u => (u must startWith(path)) and (u must not(startWith("//")))))
+        (forall(unratedUrls ++ selectedUrls ++ rejectedUrls)(u =>
+          (u must startWith(path)) and (u must not(startWith("//")))))
     }
 
     "show no vote buttons in another juror's view of a yes/no round" in {
@@ -163,7 +171,8 @@ class LargeViewControllerSpec extends AppSpec {
         (urls must not(beEmpty)) and
         (urls.filterNot(u => u.startsWith("/") && !u.startsWith("//")) must beEmpty) and
         // the moves to the files before and after keep the filter
-        (doc.select("[data-nav=up], [data-nav=down]").asScala.map(_.attr("href")).forall(_.contains(monument)) must beTrue)
+        (doc.select("[data-nav=up], [data-nav=down]").asScala.map(_.attr("href")).forall(
+          _.contains(monument)) must beTrue)
     }
 
     "keep the author filter (staff only) in its keys' and stars' votes and moves, all by paths" in {
@@ -202,7 +211,8 @@ class LargeViewControllerSpec extends AppSpec {
       val round = Round(id = Some(1), number = 1, contestId = 1, active = true, rates = Round.binaryRound)
       val html = views.html.large.main_large(
         user = User("name", "email", id = Some(1), roles = Set("jury"), contestId = Some(1)),
-        list = RoundList(round, asUserId = 0, order = ListOrder.Binary(BinaryOrder.Difference), view = GalleryView.ByRate),
+        list = RoundList(round, asUserId = 0, order = ListOrder.Binary(BinaryOrder.Difference),
+          view = GalleryView.ByRate),
         readOnly = true,
         hood = Neighbourhood(files, 0, 0))(Html("html"))
 

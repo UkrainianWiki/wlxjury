@@ -23,6 +23,7 @@ class FileListViewSpec extends AppSpec {
   private implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
 
   private val round = binaryRound.copy(name = Some("Round <one>"))
+
   /** The round as the heading names it ([[RoundLabel]]: its name in quotes, through the stub's messages here). */
   private def label = RoundLabel.of(round)
   private val jurors = Seq(1L, 2L).map(id => User(s"Juror $id", s"j$id@example.org", id = Some(id)))
@@ -33,10 +34,12 @@ class FileListViewSpec extends AppSpec {
   }
 
   private def render(asUser: User, wrapInTable: Boolean, region: String = "all",
-                     pager: Pager = Pager(1, 2, RoundList.FileListPageSize), files: Seq[ImageWithRating] = files,
-                     jurors: Seq[User] = jurors): Document = Jsoup.parse(contentAsString(
-    views.html.fileList(juror, RoundList(round, Option(asUser).fold(0L)(_.getId), view = GalleryView.FileList)
-      .withRegion(region), asUser,
+      pager: Pager = Pager(1, 2, RoundList.FileListPageSize), files: Seq[ImageWithRating] = files,
+      jurors: Seq[User] = jurors): Document = Jsoup.parse(contentAsString(
+    views.html.fileList(juror,
+      RoundList(round, Option(asUser).fold(0L)(_.getId), view = GalleryView.FileList)
+        .withRegion(region),
+      asUser,
       files, files.indices.map(i => (i + 1).toString), jurors, Nil, None, pager, "wiki", wrapInTable,
       new RateDistribution(Map.empty))))
 
@@ -45,19 +48,22 @@ class FileListViewSpec extends AppSpec {
   "the file list" should {
 
     "start its copy block with a heading saying what it lists, in a column" in {
-      forall(Seq[(User, Boolean)]((null, true), (juror.copy(fullname = "<b>Juror</b>"), false))) { case (asUser, table) =>
-        val doc = render(asUser, table)
-        val copy = block(doc)
-        val heading = copy.child(0)
-        (copy.parent.hasClass("col-12") must beTrue) and (copy.parent.parent.hasClass("row") must beTrue) and
-          (heading.tagName must_== "h2") and (heading.hasClass("h5") must beTrue) and
-          (heading.text must_== s"round ${label} · ${Option(asUser).fold("jurors.all")(u => s"juror: ${u.fullname}")}") and
-          (Option(heading.nextElementSibling).forall(_.tagName != "br") must beTrue) and
-          // text, never markup: no comment node, no tag from the names
-          (copy.getAllElements.asScala.flatMap(_.childNodes.asScala).collect { case c: Comment => c } must beEmpty) and
-          (copy.select("b").size must_== 0) and
-          // nothing before the block but the page's hidden title
-          (copy.parent.children.size must_== 1)
+      forall(Seq[(User, Boolean)]((null, true), (juror.copy(fullname = "<b>Juror</b>"), false))) {
+        case (asUser, table) =>
+          val doc = render(asUser, table)
+          val copy = block(doc)
+          val heading = copy.child(0)
+          (copy.parent.hasClass("col-12") must beTrue) and (copy.parent.parent.hasClass("row") must beTrue) and
+            (heading.tagName must_== "h2") and (heading.hasClass("h5") must beTrue) and
+            (heading.text must_== s"round ${label} · ${Option(asUser).fold("jurors.all")(u => s"juror: ${u.fullname}")}") and
+            (Option(heading.nextElementSibling).forall(_.tagName != "br") must beTrue) and
+            // text, never markup: no comment node, no tag from the names
+            (copy.getAllElements.asScala.flatMap(_.childNodes.asScala).collect { case c: Comment =>
+              c
+            } must beEmpty) and
+            (copy.select("b").size must_== 0) and
+            // nothing before the block but the page's hidden title
+            (copy.parent.children.size must_== 1)
       }
     }
 

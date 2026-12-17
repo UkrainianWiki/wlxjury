@@ -84,7 +84,8 @@ object RecentActivity {
     sql"""SELECT id, contest_id, number, status, ${DbTime.epoch("status_changed_at")} FROM round
           WHERE status_changed_at >= NOW(3) - INTERVAL $hours HOUR
           ORDER BY status_changed_at DESC, id DESC LIMIT $Limit"""
-      .map(rs => RoundChange(rs.long("id"), rs.long("contest_id"), rs.long("number"),
-        rs.stringOpt("status").getOrElse("unknown"), DbTime.instant(rs, "status_changed_at")))
+      .map(rs =>
+        RoundChange(rs.long("id"), rs.long("contest_id"), rs.long("number"),
+          rs.stringOpt("status").getOrElse("unknown"), DbTime.instant(rs, "status_changed_at")))
       .list()
 }

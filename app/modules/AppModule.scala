@@ -2,12 +2,20 @@ package modules
 
 import com.google.inject.{AbstractModule, Provides, Singleton}
 import controllers.KOATUU
-import db.{ImageRepo, RoundRepo}
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round, TxRunner}
+import db.{ImageRepo, RoundRepo}
 import org.scalawiki.MwBot
 import play.api.inject.ApplicationLifecycle
 import play.api.{Configuration, Environment, Logging}
-import services.imports.{AnonymousBots, CommonsFileCheck, CommonsLogin, CommonsSource, MonumentListSource, MwCommonsSource, MwMonumentListSource}
+import services.imports.{
+  AnonymousBots,
+  CommonsFileCheck,
+  CommonsLogin,
+  CommonsSource,
+  MonumentListSource,
+  MwCommonsSource,
+  MwMonumentListSource
+}
 import services.jobs.JobScheduler
 
 import scala.concurrent.Future

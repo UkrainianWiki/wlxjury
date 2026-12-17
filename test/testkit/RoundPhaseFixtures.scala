@@ -49,10 +49,12 @@ trait RoundPhaseFixtures { self: TestDb =>
     *  - `other`: another contest (name, country), made right after this one, and its admin (`other-admin`), made last.
     */
   def phaseContest(name: String = "WLM", country: String = "Ukraine", files: Int = 8, smallFiles: Int = 4,
-                   plain: Boolean = false, jurors: Int = 2, organizer: Boolean = true, adminJuror: Boolean = true,
-                   root: Boolean = true, other: Option[(String, String)] = None): PhaseContest = {
+      plain: Boolean = false, jurors: Int = 2, organizer: Boolean = true, adminJuror: Boolean = true,
+      root: Boolean = true, other: Option[(String, String)] = None): PhaseContest = {
     val contest = contestDao.create(None, name, 2026, country)
-    val otherContest = other.map { case (otherName, otherCountry) => contestDao.create(None, otherName, 2026, otherCountry) }
+    val otherContest = other.map { case (otherName, otherCountry) =>
+      contestDao.create(None, otherName, 2026, otherCountry)
+    }
     val tag = s"${name.toLowerCase}-${country.toLowerCase}"
     TestDb.setSource(contest.getId, Some(s"Category:$name images"))
     val first = if (plain) 0L else 1000L * contest.getId
@@ -73,10 +75,10 @@ trait RoundPhaseFixtures { self: TestDb =>
     val (admin, adminJurorAccount, organizerAccount) =
       if (plain) {
         val organizerAccount = Option.when(organizer)(member("organizer", "organizer"))
-        val admin            = member("admin", "admin")
+        val admin = member("admin", "admin")
         (admin, Option.when(adminJuror)(member("adminjuror", "admin")), organizerAccount)
       } else {
-        val admin             = member("admin", "admin")
+        val admin = member("admin", "admin")
         val adminJurorAccount = Option.when(adminJuror)(member("adminjuror", "admin"))
         (admin, adminJurorAccount, Option.when(organizer)(member("organizer", "organizer")))
       }
@@ -101,7 +103,7 @@ trait RoundPhaseFixtures { self: TestDb =>
     * admin who judges, and the signed out. Each session in `c`, the other contest's admin's in theirs.
     */
   def viewers(c: PhaseContest, series: Boolean = true): Viewers = {
-    val other  = phaseContest("WLE", "Nepal")
+    val other = phaseContest("WLE", "Nepal")
     val grantees = Option.when(series)(seriesAccounts(c))
     val former = User.create(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE),
       Some("hash"), c.contest.id))
@@ -110,7 +112,8 @@ trait RoundPhaseFixtures { self: TestDb =>
     Viewers(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
       in("admin-juror", c.adminJuror),
       grantees.map { case (admin, organizer) => (in("series-admin", admin), in("series-organizer", organizer)) },
-      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None), other)
+      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None),
+      other)
   }
 
   /** Two members of `c`'s series (made for it) without a row of `c`: one whose grant reaches `c` as its admin (from
@@ -156,10 +159,13 @@ trait RoundPhaseFixtures { self: TestDb =>
   }
 
   /** A job of the round's key, never run here: queued, or ended with `status`. */
-  def job(c: PhaseContest, r: Round, kind: String, status: Option[String], params: (String, Json.JsValueWrapper)*): Long =
+  def job(c: PhaseContest, r: Round, kind: String, status: Option[String], params: (String, Json.JsValueWrapper)*)
+      : Long =
     DB.autoCommit { implicit s =>
-      val id = JobJdbc.insert(NewJob(kind, c.contest.id, Some(RoundDistributionHandler.SubjectType), r.id,
-        Some(RoundDistributionHandler.dedupeKey(r.getId)), params = Json.obj(params: _*), createdBy = c.admin.id), owner = None)
+      val id = JobJdbc.insert(
+        NewJob(kind, c.contest.id, Some(RoundDistributionHandler.SubjectType), r.id,
+          Some(RoundDistributionHandler.dedupeKey(r.getId)), params = Json.obj(params: _*), createdBy = c.admin.id),
+        owner = None)
       status.foreach(st => sql"UPDATE job SET status = $st WHERE id = $id".update())
       id
     }
@@ -174,8 +180,9 @@ trait RoundPhaseFixtures { self: TestDb =>
     rounds += 1
     val r = roundDao.create(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0, active = false,
       distributing = true, status = Some(status)))
-    jobStatus.foreach(st => job(c, r, RoundDistributionHandler.Kind, Some(st), "roundId" -> r.getId,
-      "mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false, "completingCreation" -> true))
+    jobStatus.foreach(st =>
+      job(c, r, RoundDistributionHandler.Kind, Some(st), "roundId" -> r.getId,
+        "mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false, "completingCreation" -> true))
     stored(r.getId)
   }
 
@@ -185,7 +192,9 @@ trait RoundPhaseFixtures { self: TestDb =>
 
   /** Frozen by the job `id`, as its first step leaves both: the round frozen, and listed in the job's state. */
   private def frozenBy(id: Long, r: Round): Unit = {
-    DB.autoCommit { implicit s => sql"UPDATE job SET state = ${Json.stringify(Json.obj("frozen" -> Seq(r.getId)))} WHERE id = $id".update() }
+    DB.autoCommit { implicit s =>
+      sql"UPDATE job SET state = ${Json.stringify(Json.obj("frozen" -> Seq(r.getId)))} WHERE id = $id".update()
+    }
     freeze(r)
   }
 
@@ -197,8 +206,8 @@ trait RoundPhaseFixtures { self: TestDb =>
 
   /** A round of the contest in `phase`. */
   def roundIn(c: PhaseContest, phase: Phase): Round = phase match {
-    case Phase.Ready   => inReview(c)
-    case Phase.NoFiles => inReview(c, monuments = Some("99-999-9999"))
+    case Phase.Ready    => inReview(c)
+    case Phase.NoFiles  => inReview(c, monuments = Some("99-999-9999"))
     case Phase.Matching =>
       val r = inReview(c)
       job(c, r, RoundDistributionHandler.Kind, None, Reapply: _*)
@@ -211,7 +220,8 @@ trait RoundPhaseFixtures { self: TestDb =>
       // the review's Distribute, queued: the round still in review, its jurors chosen, no file given out yet
       val r = inReview(c)
       r.addUsers(c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-      job(c, r, RoundDistributionHandler.Kind, None, "roundId" -> r.getId, "mode" -> RoundDistributionHandler.Mode.Distribute,
+      job(c, r, RoundDistributionHandler.Kind, None, "roundId" -> r.getId,
+        "mode" -> RoundDistributionHandler.Mode.Distribute,
         "completingCreation" -> true)
       stored(r.getId)
     case Phase.CreationFailed     => creating(c, Round.Status.Draft, Some("failed"))
@@ -221,14 +231,19 @@ trait RoundPhaseFixtures { self: TestDb =>
     case Phase.Stopped            => stopped(c)
     case Phase.HeldOpen           => held(c, open(c))
     case Phase.HeldStopped        => held(c, stopped(c))
-    case Phase.FrozenForOther =>
+    case Phase.FrozenForOther     =>
       // a next round being created reads it: that round's job lists it among those it froze
-      val r    = open(c)
+      val r = open(c)
       rounds += 1
-      val next = stored(roundDao.create(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0, active = false,
-        distributing = true, status = Some(Round.Status.Draft), previous = Some(r.getId.toString))).getId)
-      frozenBy(job(c, next, RoundDistributionHandler.Kind, None, "roundId" -> next.getId,
-        "mode" -> RoundDistributionHandler.Mode.Distribute), r)
+      val next = stored(roundDao.create(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0,
+        active = false,
+        distributing = true, status = Some(Round.Status.Draft),
+        previous = Some(r.getId.toString)))
+        .getId)
+      frozenBy(
+        job(c, next, RoundDistributionHandler.Kind, None, "roundId" -> next.getId,
+          "mode" -> RoundDistributionHandler.Mode.Distribute),
+        r)
       stored(r.getId)
     case Phase.LeftFrozen =>
       val r = open(c)
@@ -238,8 +253,11 @@ trait RoundPhaseFixtures { self: TestDb =>
 
   /** A source preview of `r`, queued (never run here): its page shows the job's progress. */
   def previewJob(c: PhaseContest, r: Round): Long = DB.autoCommit { implicit s =>
-    JobJdbc.insert(NewJob(services.distribution.SourcePreview.Kind, c.contest.id, Some(services.distribution.SourcePreview.SubjectType),
-      r.id, Some(services.distribution.SourcePreview.dedupeKey(r.getId)), createdBy = c.admin.id), owner = None)
+    JobJdbc.insert(
+      NewJob(services.distribution.SourcePreview.Kind, c.contest.id,
+        Some(services.distribution.SourcePreview.SubjectType),
+        r.id, Some(services.distribution.SourcePreview.dedupeKey(r.getId)), createdBy = c.admin.id),
+      owner = None)
   }
 
   /** A list version of `r`'s source with no line (`round_source`, V117): Matching files' List lines tab opens, empty. */

@@ -1,7 +1,7 @@
 package services.counts
 
-import db.scalikejdbc.{RoundCounts, WriteTx}
 import db.scalikejdbc.RoundCounts.RecountStep
+import db.scalikejdbc.{RoundCounts, WriteTx}
 import play.api.{Configuration, Logger}
 import scalikejdbc.DBSession
 import services.distribution.RoundDistributionHandler
@@ -82,12 +82,13 @@ class RoundCountsRecompute(settings: RoundCountsRecompute.Settings = RoundCounts
             case None         => (None, None)
           }
           window(implicit s =>
-            RoundCounts.roundWindow(roundId, gen, after, RoundDistributionHandler.dedupeKey(roundId), settings.window)) match {
+            RoundCounts.roundWindow(roundId, gen, after, RoundDistributionHandler.dedupeKey(roundId),
+              settings.window)) match {
             case RecountStep.Ran(w, from) =>
               summary = summary.add(w, full = true)
               w.next match {
                 case Some(next) => recounts(roundId) = from -> next
-                case None =>
+                case None       =>
                   recounts.remove(roundId)
                   summary = summary.copy(roundsRecounted = summary.roundsRecounted + 1)
                   more = false
@@ -136,7 +137,7 @@ class RoundCountsRecompute(settings: RoundCountsRecompute.Settings = RoundCounts
     try f
     catch {
       case e: NotReadCommitted => throw e
-      case NonFatal(e) =>
+      case NonFatal(e)         =>
         // the class only: a driver's message may quote values (db practices §1.6)
         logger.warn(s"round_counts_failed error=${e.getClass.getSimpleName}")
         onError

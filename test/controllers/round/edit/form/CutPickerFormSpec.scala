@@ -1,7 +1,6 @@
 package controllers
 package round.edit.form
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
@@ -11,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -48,15 +48,19 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
   private val Valid = Seq("1", "4", "5", "7", "8")
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)]) =
-    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(Secured.UserName -> email).withCSRFToken
+    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(
+      Secured.UserName -> email).withCSRFToken
 
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get
 
   /** The cut list, as cut-list.js asks for it (a script request). */
   private def preview(app: Application, email: String, body: (String, String)*): Future[Result] =
-    route(app, FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(Secured.UserName -> email)
-      .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+    route(app,
+      FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(
+        Secured.UserName -> email)
+        .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken)
+      .get
 
   private val CutList = "/admin/rounds/cut-list"
 
@@ -81,15 +85,18 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
   /** The control's cuts (its options with a value), by N. */
   private def cuts(page: Document): Seq[String] = options(page).filter(_.nonEmpty).sortBy(_.toInt)
 
-  private def saved(contest: ContestJury, prev: Round): Round = Round.findByContest(contest.getId).find(_.id != prev.id).get
+  private def saved(contest: ContestJury, prev: Round): Round =
+    Round.findByContest(contest.getId).find(_.id != prev.id).get
 
   "the new-round form" should {
 
     "have no free top-N box and no \"Choose N\", but the stored N (none), the cut list's URL and the no-script line" in {
       testDbApp { implicit app =>
         val (contest, _) = setUp()
-        val page = doc(route(app, request(GET, "admin@example.com", s"/admin/rounds/new?contestId=${contest.getId}",
-          Nil)).get)
+        val page = doc(route(app,
+          request(GET, "admin@example.com", s"/admin/rounds/new?contestId=${contest.getId}",
+            Nil))
+          .get)
         (page.select("input[name=topImages][type=number]").size === 0) and
           (page.select("select#topImages").size === 0) and
           (page.select("#topImages_field #topImages").text === "No top N: all matching files") and
@@ -112,11 +119,12 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
     "offer only reachable vote thresholds and count the files each choice keeps" in {
       testDbApp { implicit app =>
         val (contest, rated) = setUp()
-        val binary = roundDao.create(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
+        val binary =
+          roundDao.create(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
         val jurors = User.findRoundJurors(rated.getId).take(2)
         binary.addUsers(jurors.map(u => RoundUser(binary.getId, u.getId, "jury", active = true)))
         for ((page, rates) <- Seq(1L -> Seq(1, 1), 2L -> Seq(1, -1), 3L -> Seq(-1, -1), 4L -> Seq(0, 0));
-             (rate, juror) <- rates.zip(jurors))
+          (rate, juror) <- rates.zip(jurors))
           VoteJdbc.create(page, rate, juror.getId, binary.getId)
 
         def counts(field: String, extra: (String, String)*): Map[String, String] = {
@@ -180,7 +188,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
     "without a previous round, say to choose one, with no ranking and no error" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
-        val result = preview(app, "admin@example.com", newRound(contest, prev).filterNot(_._1.startsWith("previousRound")): _*)
+        val result =
+          preview(app, "admin@example.com", newRound(contest, prev).filterNot(_._1.startsWith("previousRound")): _*)
         val page = doc(result)
         (status(result) === OK) and (page.select("select#topImages").size === 0) and
           (page.select("#topImages_help").text === "Choose the previous rounds first.") and
@@ -191,11 +200,14 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
     "say the form's own errors keep the list from loading, naming a form-wide one" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
-        val binary = roundDao.create(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
-        val result = preview(app, "admin@example.com", newRound(contest, prev, "previousRound[1]" -> binary.getId.toString): _*)
+        val binary =
+          roundDao.create(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
+        val result =
+          preview(app, "admin@example.com", newRound(contest, prev, "previousRound[1]" -> binary.getId.toString): _*)
         val page = doc(result)
         (status(result) === OK) and (page.select("select#topImages").size === 0) and
-          (page.select("#top-n-form-invalid").text must startWith("The cuts are listed once the form’s errors are corrected.")) and
+          (page.select("#top-n-form-invalid").text must startWith(
+            "The cuts are listed once the form’s errors are corrected.")) and
           (page.select("div[data-cut-announce]").attr("data-cut-announce") ===
             "The cuts are listed once the form’s errors are corrected.")
       }
@@ -205,7 +217,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         // the previous round can't also be left out (V95): refused, its message translated, as a save shows it
-        val result = preview(app, "admin@example.com", newRound(contest, prev, "excludeRounds[0]" -> prev.getId.toString): _*)
+        val result =
+          preview(app, "admin@example.com", newRound(contest, prev, "excludeRounds[0]" -> prev.getId.toString): _*)
         val page = doc(result)
         (status(result) === OK) and (page.select("select#topImages").size === 0) and
           (page.select("#top-n-form-invalid span").text ===
@@ -213,12 +226,11 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
       }
     }
 
-
     "list the cuts whatever the round's own rating: Rating with the box empty or out of range too (2026-12-01)" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         forall(Seq(Seq("voteType" -> "rated", "maxRate" -> ""), Seq("voteType" -> "rated", "maxRate" -> "21"),
-            Seq("voteType" -> "rated"), Seq("voteType" -> "x"), Seq("rates" -> "2"))) { rating =>
+          Seq("voteType" -> "rated"), Seq("voteType" -> "x"), Seq("rates" -> "2"))) { rating =>
           val body = newRound(contest, prev).filterNot(_._1 == "rates") ++ rating
           val result = preview(app, "admin@example.com", body: _*)
           (status(result) === OK) and (cuts(doc(result)) === Valid)
@@ -230,7 +242,7 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         forall(Seq(Seq("worstMarkShown" -> "true", "worstMark" -> "true"),
-            Seq("criteriaShown" -> "true", "criteria[0]" -> "1", "criteria[1]" -> "2"))) { options =>
+          Seq("criteriaShown" -> "true", "criteria[0]" -> "1", "criteria[1]" -> "2"))) { options =>
           val body = newRound(contest, prev).filterNot(_._1 == "rates") ++
             Seq("voteType" -> "rated", "maxRate" -> "") ++ options
           val result = preview(app, "admin@example.com", body: _*)
@@ -254,7 +266,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
           // a rated source: the round keeps the threshold by default
           (page.select("input[name=cutKeep][checked]").attr("value") === "threshold") and
           // the compact box: no gallery, no separate threshold field, no target
-          (page.select("#cut-gallery, [name=cutPick], [name=cutShow], #topImagesTarget, input[name=minAvgRate]").size === 0) and
+          (page.select(
+            "#cut-gallery, [name=cutPick], [name=cutShow], #topImagesTarget, input[name=minAvgRate]").size === 0) and
           (Round.findByContest(contest.getId).size === 1)
       }
     }
@@ -262,7 +275,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
     "preselect a posted valid cut as kept; explain a posted N inside a tie and keep it for the save to refuse" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
-        val picked = doc(preview(app, "admin@example.com", newRound(contest, prev, "topImages" -> "4", "cutKeep" -> "top"): _*))
+        val picked =
+          doc(preview(app, "admin@example.com", newRound(contest, prev, "topImages" -> "4", "cutKeep" -> "top"): _*))
         val crafted = doc(preview(app, "admin@example.com", newRound(contest, prev, "topImages" -> "3"): _*))
         (selected(picked) === Seq("4")) and (picked.select("input[name=cutKeep][checked]").attr("value") === "top") and
           (selected(crafted) === Seq("3")) and (options(crafted).take(2) === Seq("3", "")) and
@@ -277,7 +291,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
         val page = doc(preview(app, "admin@example.com", body: _*))
         val refused = save(app, "admin@example.com", body: _*)
         val refusedStatus = status(refused)
-        val none = status(save(app, "admin@example.com", newRound(contest, prev, "regions[0]" -> "99", "topImages" -> ""): _*))
+        val none =
+          status(save(app, "admin@example.com", newRound(contest, prev, "regions[0]" -> "99", "topImages" -> ""): _*))
         (options(page) === Seq("4", "")) and (selected(page) === Seq("4")) and
           (page.select("#topImages_help").text must contain("no cut to choose")) and
           (refusedStatus === BAD_REQUEST) and
@@ -305,10 +320,14 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val body = newRound(contest, prev)
-        val signedOut = route(app, FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
-          .withCSRFToken).get
-        val script = route(app, FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
-          .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+        val signedOut = route(app,
+          FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
+            .withCSRFToken)
+          .get
+        val script = route(app,
+          FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
+            .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken)
+          .get
         val organizer = preview(app, "organizer@example.com", body: _*)
         (status(preview(app, "organizer@example.com", body: _*)) === FORBIDDEN) and
           (status(preview(app, "juror1@example.com", body: _*)) === FORBIDDEN) and
@@ -364,13 +383,15 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
           services.distribution.RoundDistributionHandler.SubjectType, Seq(created.getId)).get(created.getId).get
         (saved === SEE_OTHER) and (created.topImages must beSome(4)) and
           // checked again by the job's Rank step, the votes frozen (the backstop)
-          ((queued.params \ services.distribution.RoundDistributionHandler.TopNCheckedParam).asOpt[Boolean] must beSome(true)) and
+          ((queued.params \ services.distribution.RoundDistributionHandler.TopNCheckedParam).asOpt[Boolean] must beSome(
+            true)) and
           (RoundImageJdbc.countIn(created.getId) === 4L) and
           ((basis \ "chosen").as[Int] === 4) and ((basis \ "target").toOption must beNone) and
           ((basis \ "files").as[Int] === 8) and
           (created.prevMinAvgRate must beNone) and
           (views.RoundChangeText.items(entry)(play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"),
-            app.injector.instanceOf[play.api.i18n.MessagesApi])).find(_.field == "topImages").flatMap(_.note) must
+            app.injector.instanceOf[play.api.i18n.MessagesApi]))
+            .find(_.field == "topImages").flatMap(_.note) must
             beSome(contain("chosen from the list")))
       }
     }
@@ -388,7 +409,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
         val queued = services.jobs.JobJdbc.latestBySubjects(services.distribution.RoundDistributionHandler.Kind,
           services.distribution.RoundDistributionHandler.SubjectType, Seq(created.getId)).get(created.getId).get
         val note = views.RoundChangeText.items(entry)(play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"),
-          app.injector.instanceOf[play.api.i18n.MessagesApi])).find(_.field == "prevMinAvgRate").flatMap(_.note)
+          app.injector.instanceOf[play.api.i18n.MessagesApi]))
+          .find(_.field == "prevMinAvgRate").flatMap(_.note)
         (result === SEE_OTHER) and (created.topImages must beNone) and
           (created.prevMinAvgRate must beSome(BigDecimal(8))) and (RoundImageJdbc.countIn(created.getId) === 4L) and
           ((queued.params \ services.distribution.RoundDistributionHandler.TopNCheckedParam).toOption must beNone) and
@@ -410,11 +432,14 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
     "not store a threshold posted alone from a yes/no head previous round, nor without previous rounds" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
-        val binary = roundDao.create(Round(None, 3, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
+        val binary =
+          roundDao.create(Round(None, 3, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
         val fromBinary = status(save(app, "admin@example.com",
-          newRound(contest, prev, "name" -> "From yes/no", "previousRound[0]" -> binary.getId.toString, "minAvgRate" -> "7.25"): _*))
+          newRound(contest, prev, "name" -> "From yes/no", "previousRound[0]" -> binary.getId.toString,
+            "minAvgRate" -> "7.25"): _*))
         val withoutPrevious = status(save(app, "admin@example.com",
-          newRound(contest, prev, "name" -> "No previous", "minAvgRate" -> "7.25").filterNot(_._1 == "previousRound[0]"): _*))
+          newRound(contest, prev, "name" -> "No previous", "minAvgRate" -> "7.25").filterNot(
+            _._1 == "previousRound[0]"): _*))
         def named(name: String) = Round.findByContest(contest.getId).find(_.name.contains(name)).get
         (fromBinary === SEE_OTHER) and (named("From yes/no").prevMinAvgRate must beNone) and
           (named("From yes/no").previousIds === Seq(binary.getId)) and
@@ -431,10 +456,13 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
         val (contest, prev) = setUp()
         val stored = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
           active = true, previous = Some(prev.getId.toString), topImages = Some(3)))
-        val page = doc(route(app, request(GET, "admin@example.com",
-          s"/admin/rounds/${stored.getId}/rules", Nil)).get)
-        val sent = preview(app, "admin@example.com", newRound(contest, prev, "id" -> stored.getId.toString,
-          "number" -> "2"): _*)
+        val page = doc(route(app,
+          request(GET, "admin@example.com",
+            s"/admin/rounds/${stored.getId}/rules", Nil))
+          .get)
+        val sent = preview(app, "admin@example.com",
+          newRound(contest, prev, "id" -> stored.getId.toString,
+            "number" -> "2"): _*)
         (page.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr("value") === "3") and
           (page.select("#round-rules-files form#round-form input[name=sourcePreview][value=true]").size === 1) and
           (status(sent) === CONFLICT) and ((contentAsJson(sent) \ "error").as[String] === "not_editable") and
@@ -461,30 +489,39 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val both = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
-          active = true, previous = Some(prev.getId.toString), topImages = Some(5), prevMinAvgRate = Some(BigDecimal("7.5"))))
-        val page = doc(route(app, request(GET, "admin@example.com",
-          s"/admin/rounds/${both.getId}/rules", Nil)).get)
+          active = true, previous = Some(prev.getId.toString), topImages = Some(5),
+          prevMinAvgRate = Some(BigDecimal("7.5"))))
+        val page = doc(route(app,
+          request(GET, "admin@example.com",
+            s"/admin/rounds/${both.getId}/rules", Nil))
+          .get)
         (page.select("#round-rules-files form#round-form input[type=hidden][name=topImages]").attr("value") === "5") and
-          (page.select("#round-rules-files form#round-form input[type=hidden][name=minAvgRate]").attr("value") must contain("7.5"))
+          (page.select("#round-rules-files form#round-form input[type=hidden][name=minAvgRate]").attr(
+            "value") must contain("7.5"))
       }
     }
 
     "on a re-apply, preselect a held threshold's cut, explain a legacy round's two cuts and require one" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
-        val held = TestRoundServices.roundService().submit(Round(None, 0, Some("Semi"), contest.getId, active = true,
-          rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(4)), Nil, None,
+        val held = TestRoundServices.roundService().submit(
+          Round(None, 0, Some("Semi"), contest.getId, active = true,
+            rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(4)),
+          Nil, None,
           review = true).round
         // a legacy round's both
         scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL("UPDATE round SET top_images = 5, prev_min_avg_rate = 7.5 WHERE id = ?").bind(held.getId).update()
+          scalikejdbc.SQL("UPDATE round SET top_images = 5, prev_min_avg_rate = 7.5 WHERE id = ?").bind(
+            held.getId).update()
         }
         val edit = Seq("id" -> held.getId.toString, "number" -> held.number.toString, "name" -> "Semi",
           "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "10",
           "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "reapply" -> "true",
           "previousRound[0]" -> prev.getId.toString)
-        val form = doc(route(app, request(GET, "admin@example.com",
-          s"/admin/rounds/${held.getId}/rules", Nil)).get)
+        val form = doc(route(app,
+          request(GET, "admin@example.com",
+            s"/admin/rounds/${held.getId}/rules", Nil))
+          .get)
         val both = edit ++ Seq("topImages" -> "5", "minAvgRate" -> "7.5")
         val explained = doc(preview(app, "admin@example.com", both: _*))
         val refused = save(app, "admin@example.com", both: _*)
@@ -501,7 +538,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
           (explained.select("select#topImages[required]").size === 1) and (selected(explained) === Seq("")) and
           (refusedStatus === BAD_REQUEST) and
           (doc(refused).select("#topImages_field .invalid-feedback").text must contain("A round keeps one cut now")) and
-          (selected(threshold) === Seq("4")) and (threshold.select("input[name=cutKeep][checked]").attr("value") === "threshold") and
+          (selected(threshold) === Seq("4")) and (threshold.select("input[name=cutKeep][checked]").attr(
+            "value") === "threshold") and
           (threshold.select("input[name=cutHeldRate]").attr("value") === "7.5") and
           (reapplied === SEE_OTHER) and (after.topImages must beNone) and
           (after.prevMinAvgRate must beSome(BigDecimal("7.5")))
@@ -513,8 +551,10 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
         val (contest, prev) = setUp()
         // held with a valid N, then a stored N inside a tie (a round's N from before the picker: the job's
         // backstop refuses a fill with one)
-        val held = TestRoundServices.roundService().submit(Round(None, 0, Some("Semi"), contest.getId, active = true,
-          rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(4)), Nil, None,
+        val held = TestRoundServices.roundService().submit(
+          Round(None, 0, Some("Semi"), contest.getId, active = true,
+            rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(4)),
+          Nil, None,
           review = true).round
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL("UPDATE round SET top_images = 3 WHERE id = ?").bind(held.getId).update()
@@ -523,14 +563,17 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
           "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "10",
           "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "reapply" -> "true",
           "previousRound[0]" -> prev.getId.toString)
-        val form = doc(route(app, request(GET, "admin@example.com",
-          s"/admin/rounds/${held.getId}/rules", Nil)).get)
+        val form = doc(route(app,
+          request(GET, "admin@example.com",
+            s"/admin/rounds/${held.getId}/rules", Nil))
+          .get)
         val refused = save(app, "admin@example.com", (edit :+ ("topImages" -> "3")): _*)
         status(refused) // refused before the next save changes the round and re-applies its filters
         val reapplied = save(app, "admin@example.com", (edit :+ ("topImages" -> "4")): _*)
         (form.select("#topImages_field input[type=hidden][name=topImages]").attr("value") === "3") and
           // loaded as the form opens (no control with the page), the held N read only until then
-          (form.select("#top-n[data-cut-url]:not([data-cut-loaded])").size === 1) and (form.select("select#topImages").size === 0) and
+          (form.select("#top-n[data-cut-url]:not([data-cut-loaded])").size === 1) and (form.select(
+            "select#topImages").size === 0) and
           (status(refused) === BAD_REQUEST) and
           (doc(refused).select("#topImages_field .invalid-feedback").text must contain("inside a tie")) and
           (status(reapplied) === SEE_OTHER) and (roundDao.findById(held.getId).get.topImages must beSome(4))
@@ -547,7 +590,8 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
     "follow every cut in the simple case: one previous round, no filter, a viewer who sees its votes" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
-        val page = doc(preview(app, "admin@example.com", newRound(contest, prev, "topImages" -> "4", "cutKeep" -> "top"): _*))
+        val page =
+          doc(preview(app, "admin@example.com", newRound(contest, prev, "topImages" -> "4", "cutKeep" -> "top"): _*))
         (link(page) === Seq(s"/byrate/round/${prev.getId}/user/0/page/1?sort=rate&cut=4#cut")) and
           (page.select("a#top-n-cut-link[target=_blank][rel=noopener]:not([hidden])").size === 1) and
           (hrefs(page).size === Valid.size)
@@ -557,15 +601,19 @@ class CutPickerFormSpec extends AppDbSpec with RoundPhaseFixtures {
     "be absent for several previous rounds and for each filter the rating view doesn't apply" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
-        val second = roundDao.create(Round(None, 3, Some("Rated 2"), contest.getId, rates = Round.ratesById(10), active = false))
-        val other = TestRoundServices.roundService().submit(Round(None, 0, Some("Best"), contest.getId, active = true,
-          rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(1)), Nil, None,
+        val second =
+          roundDao.create(Round(None, 3, Some("Rated 2"), contest.getId, rates = Round.ratesById(10), active = false))
+        val other = TestRoundServices.roundService().submit(
+          Round(None, 0, Some("Best"), contest.getId, active = true,
+            rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(1)),
+          Nil, None,
           review = true).round
         // (a category filter reads Commons: CutPickerViewSpec covers it, with the settings half of the rule)
         val filters = Seq(Seq("previousRound[1]" -> second.getId.toString), Seq("regions[0]" -> "80"),
-Seq("excludeRounds[0]" -> other.getId.toString),
+          Seq("excludeRounds[0]" -> other.getId.toString),
           Seq("minMpx" -> "2"), Seq("minSize" -> "1"), Seq("mediaType" -> "image"),
-          Seq("minJurors" -> "1"), Seq("rejectedMode" -> "exclude", "rejectedBy" -> "1"), Seq("monumentIds" -> "80-361-0001"))
+          Seq("minJurors" -> "1"), Seq("rejectedMode" -> "exclude", "rejectedBy" -> "1"),
+          Seq("monumentIds" -> "80-361-0001"))
         forall(filters) { extra =>
           val result = preview(app, "admin@example.com", newRound(contest, prev, extra: _*): _*)
           (extra -> status(result)) === (extra -> OK) and ((extra -> link(doc(result))) === (extra -> Nil))
@@ -617,7 +665,8 @@ Seq("excludeRounds[0]" -> other.getId.toString),
         (divider(at4) === Some("Cut: top 4 · score ≥ 8.0" -> 4)) and
           (at4.select("li.wlx-cut-divider[data-file-anchor=cut]").size === 1) and
           (divider(inTie) must beNone) and (divider(text) must beNone) and
-          (contentAsString(byRate(app, "admin@example.com", prev, "?sort=rate&cut=zz%3Cscript%3E")) must not(contain("zz<script>")))
+          (contentAsString(byRate(app, "admin@example.com", prev, "?sort=rate&cut=zz%3Cscript%3E")) must not(
+            contain("zz<script>")))
       }
     }
 
@@ -650,10 +699,12 @@ Seq("excludeRounds[0]" -> other.getId.toString),
     "leave the view's authorization as it is" in {
       testDbApp { implicit app =>
         val (_, prev) = setUp()
-        forall(Seq("admin@example.com", "organizer@example.com", "juror1@example.com", "other-admin@example.com")) { email =>
-          (email -> status(byRate(app, email, prev, "?sort=rate&cut=4"))) ===
-            (email -> status(byRate(app, email, prev, "?sort=rate")))
-        } and (doc(byRate(app, "juror1@example.com", prev, "?sort=rate&cut=4")).select("li.wlx-cut-divider, li.gallerybox").size === 0)
+        forall(Seq("admin@example.com", "organizer@example.com", "juror1@example.com", "other-admin@example.com")) {
+          email =>
+            (email -> status(byRate(app, email, prev, "?sort=rate&cut=4"))) ===
+              (email -> status(byRate(app, email, prev, "?sort=rate")))
+        } and (doc(byRate(app, "juror1@example.com", prev, "?sort=rate&cut=4")).select(
+          "li.wlx-cut-divider, li.gallerybox").size === 0)
       }
     }
   }
@@ -661,10 +712,12 @@ Seq("excludeRounds[0]" -> other.getId.toString),
   "the cut list's CSRF check" should {
     "refuse a post without the form's token" in {
       withCsrfApp { app =>
-        val refused = route(app, FakeRequest(POST, CutList)
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> "admin@example.com", "csrfToken" -> csrfToken(app))
-          .withFormUrlEncodedBody("contest" -> "1")).get
+        val refused = route(app,
+          FakeRequest(POST, CutList)
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> "admin@example.com", "csrfToken" -> csrfToken(app))
+            .withFormUrlEncodedBody("contest" -> "1"))
+          .get
         status(refused) === FORBIDDEN
       }
     }
@@ -675,11 +728,13 @@ Seq("excludeRounds[0]" -> other.getId.toString),
         SharedTestDb.truncateAll()
         val (contest, prev) = setUp()
         val sessionToken = csrfToken(app)
-        def post(header: Option[String]) = route(app, FakeRequest(POST, CutList)
-          .withHeaders(Seq(COOKIE -> "PLAY_SESSION=x", "X-Requested-With" -> "XMLHttpRequest") ++
-            header.map("Csrf-Token" -> _): _*)
-          .withSession(Secured.UserName -> "admin@example.com", "csrfToken" -> sessionToken)
-          .withFormUrlEncodedBody(RoundFormSource.withSource(newRound(contest, prev)): _*)).get
+        def post(header: Option[String]) = route(app,
+          FakeRequest(POST, CutList)
+            .withHeaders(Seq(COOKIE -> "PLAY_SESSION=x", "X-Requested-With" -> "XMLHttpRequest") ++
+              header.map("Csrf-Token" -> _): _*)
+            .withSession(Secured.UserName -> "admin@example.com", "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody(RoundFormSource.withSource(newRound(contest, prev)): _*))
+          .get
         val refused = post(None)
         val forged = post(Some("forged"))
         val accepted = post(Some(sessionToken))

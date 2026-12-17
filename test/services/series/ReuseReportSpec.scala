@@ -18,15 +18,18 @@ class ReuseReportSpec extends DbSpec {
 
   private val settings = ReuseReport.Settings()
   private def wle(year: Int) = s"Category:Images from Wiki Loves Earth $year in "
-  private def report(c: ContestJury, eras: Eras = Eras.empty) = DB.readOnly(implicit s => ReuseReport.report(c, eras, settings))
-  private def account(name: String) = User.create(User(name, s"${name.replace(' ', '.')}${System.nanoTime()}@example.org"))
+  private def report(c: ContestJury, eras: Eras = Eras.empty) = DB.readOnly(implicit s =>
+    ReuseReport.report(c, eras, settings))
+  private def account(
+      name: String) = User.create(User(name, s"${name.replace(' ', '.')}${System.nanoTime()}@example.org"))
 
   /** Contest 466 in small (§4.7): WLE 2020 Nepal holding its own 2020 rounds, WLE Nepal 2021 (R1),
     * Wiki Loves Fashion 2022 in the Philippines (R2), WLE 2023 Philippines rounds with no files
     * (R4, empty), WLE 2026 Bhutan, active (R4), a round filtered by "2023 in Philippines" whose files
     * are Nepal's 2023 (signals disagree), and WLE 2024 Nepal with a fifth of Rwanda's files (R3).
     */
-  private final case class Nepal466(contest: ContestJury, own: Seq[Round], r2021: Seq[Round], fashion: Round, philippines: Round,
+  private final case class Nepal466(contest: ContestJury, own: Seq[Round], r2021: Seq[Round], fashion: Round,
+      philippines: Round,
       bhutan: Round, disagreeing: Round, mixed: Round, juror: User, deleted: User, admin: User)
 
   private def nepal466(): Nepal466 = {
@@ -49,14 +52,18 @@ class ReuseReportSpec extends DbSpec {
     val o2 = round(c, 2, "Final 2020", status = p, previous = Seq(o1.getId), files = 1L to 5L, jurors = Seq(juror))
     val y1 = round(c, 3, "First Round 2021", status = p, category = Some(wle(2021) + "Nepal"), files = 101L to 120L,
       jurors = Seq(juror))
-    val y2 = round(c, 4, "Second round 2021", status = p, previous = Seq(y1.getId), files = 101L to 104L, jurors = Seq(juror))
+    val y2 =
+      round(c, 4, "Second round 2021", status = p, previous = Seq(y1.getId), files = 101L to 104L, jurors = Seq(juror))
     val fashion = round(c, 5, "Wiki Loves Fashion 2022 (1st round)", status = p, files = 201L to 210L)
-    val philippines = round(c, 6, "WLE Philippines First round", status = p, category = Some(wle(2023) + "the Philippines"))
-    val disagreeing = round(c, 7, "WLE NP Test", status = p, category = Some(wle(2023) + "Philippines"), files = 401L to 420L)
+    val philippines =
+      round(c, 6, "WLE Philippines First round", status = p, category = Some(wle(2023) + "the Philippines"))
+    val disagreeing =
+      round(c, 7, "WLE NP Test", status = p, category = Some(wle(2023) + "Philippines"), files = 401L to 420L)
     val mixed = round(c, 8, "WLE 2024 Filter", status = p, category = Some(wle(2024) + "Nepal"), files = 501L to 525L)
     val bhutan = round(c, 9, "WLE Bhutan 2026", category = Some(wle(2026) + "Bhutan"), files = 301L to 310L,
       jurors = Seq(deleted))
-    DB.autoCommit(implicit s => sql"UPDATE round SET status_changed_by = ${admin.getId} WHERE id = ${bhutan.getId}".update.apply())
+    DB.autoCommit(implicit s =>
+      sql"UPDATE round SET status_changed_by = ${admin.getId} WHERE id = ${bhutan.getId}".update.apply())
     Nepal466(c, Seq(o1, o2), Seq(y1, y2), fashion, philippines, bhutan, disagreeing, mixed, juror, deleted, admin)
   }
 
@@ -136,19 +143,23 @@ class ReuseReportSpec extends DbSpec {
 
     "offer an existing series and its contest of the year as the target" in {
       val n = nepal466()
-      val root = User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
-      val seriesId = ContestSeries.createSeriesTx("WLE Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
+      val root =
+        User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+      val seriesId =
+        ContestSeries.createSeriesTx("WLE Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
       val y2021 = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Earth", 2021, "Nepal")
       ContestSeries.setSeries(y2021.getId, Some(seriesId), root.getId, None) must beRight
       db.scalikejdbc.UserContestJdbc.createMembership(n.juror.getId, y2021.getId, "organizer")
       val cluster = report(n.contest).clusters.find(_.roundIds.contains(n.r2021.head.getId)).get
-      cluster.target.map(t => (t.seriesId, t.seriesName, t.contests)) must beSome((Some(seriesId), "WLE Nepal", Seq(y2021.getId)))
+      cluster.target.map(t => (t.seriesId, t.seriesName, t.contests)) must beSome(
+        (Some(seriesId), "WLE Nepal", Seq(y2021.getId)))
       // O14: an Organizer there can't be given the Juror role
       cluster.jurors.map(_.skip) === Seq(Some("conflict"))
     }
 
     "take any country of its type and year as an international contest's own" in {
-      val c = contestWithFiles("Wiki Loves Earth", 2020, "International", Some("Category:Images from Wiki Loves Earth 2020"), 1L to 20L)
+      val c = contestWithFiles("Wiki Loves Earth", 2020, "International",
+        Some("Category:Images from Wiki Loves Earth 2020"), 1L to 20L)
       inCountries(wle(2020), "Armenia" -> (1L to 10L), "Bhutan" -> (11L to 20L))
       round(c, 1, "Armenia", category = Some(wle(2020) + "Armenia"), files = 1L to 10L)
       round(c, 2, "All", files = 1L to 20L)
@@ -164,8 +175,9 @@ class ReuseReportSpec extends DbSpec {
     }
 
     "never send a contest of many countries' other year to one country's series: root's choice, as of many" in {
-      val c = contestWithFiles("Wiki Loves Earth", 2020, "International", Some("Category:Images from Wiki Loves Earth 2020"),
-        1L to 20L)
+      val c =
+        contestWithFiles("Wiki Loves Earth", 2020, "International", Some("Category:Images from Wiki Loves Earth 2020"),
+          1L to 20L)
       inCountries(wle(2021), "Armenia" -> (1L to 20L))
       round(c, 1, "Armenia 2021", category = Some(wle(2021) + "Armenia"), files = 1L to 20L)
       val cluster = report(c).clusters.head
@@ -184,7 +196,8 @@ class ReuseReportSpec extends DbSpec {
       round(c, 1, "2021", category = Some(wle(2021) + "the Philippines"), files = 1L to 20L)
       val r = report(c)
       r.national must beTrue
-      r.clusters.map(c => (c.kind, c.action, c.identity.country)) === Seq((Kind.OtherYear, Action.Move, Some("the Philippines")))
+      r.clusters.map(c => (c.kind, c.action, c.identity.country)) === Seq(
+        (Kind.OtherYear, Action.Move, Some("the Philippines")))
       r.clusters.head.target.map(_.place.key) must beSome("ph")
     }
 
@@ -219,13 +232,15 @@ class ReuseReportSpec extends DbSpec {
       val w = contestWithFiles("Wiki Loves Earth", 2021, "Wales", None, 101L to 120L)
       inCountries(wle(2022), "Wales" -> (101L to 120L))
       round(w, 1, "2022", category = Some(wle(2022) + "Wales"), files = 101L to 120L)
-      report(w).clusters.map(c => (c.kind, c.action, c.identity.country)) === Seq((Kind.OtherYear, Action.Move, Some("Wales")))
+      report(w).clusters.map(c => (c.kind, c.action, c.identity.country)) === Seq(
+        (Kind.OtherYear, Action.Move, Some("Wales")))
     }
 
     "read a country's parts as the country, and never take a country that doesn't resolve as another" in {
       // production's WLE 2020 Brazil (454) and WLM 2016 Bulgaria (119), each read as R4 before this
       val c = contestWithFiles("Wiki Loves Earth", 2020, "Brazil", None, 1L to 30L)
-      inCountries(wle(2020), "Brazil" -> (1L to 20L), "Brazil - São Paulo" -> (1L to 15L), "Brazil - Best 115" -> (16L to 30L))
+      inCountries(wle(2020), "Brazil" -> (1L to 20L), "Brazil - São Paulo" -> (1L to 15L),
+        "Brazil - Best 115" -> (16L to 30L))
       round(c, 1, "Best", files = 1L to 30L)
       round(c, 2, "Last round", category = Some(wle(2020) + "Brazil last round"), files = 1L to 10L)
       val r = report(c)
@@ -235,7 +250,8 @@ class ReuseReportSpec extends DbSpec {
     }
 
     "pass a national contest of its own rounds, and leave a cluster no signal names as it is" in {
-      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some("Category:Images from Wiki Loves Monuments 2025 in Nepal"),
+      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal",
+        Some("Category:Images from Wiki Loves Monuments 2025 in Nepal"),
         1L to 30L)
       importJob(c, "Category:Images from Wiki Loves Monuments 2025 in Nepal", ImportState(seen = 30, inserted = 30))
       val r1 = round(c, 1, "First", files = 1L to 30L)

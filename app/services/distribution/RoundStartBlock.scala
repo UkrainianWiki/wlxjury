@@ -18,7 +18,8 @@ object RoundStartBlock {
 
   /** In review (P3) with no job: nobody has its images yet; its jurors form distributes it. */
   case object NotDistributed
-      extends RoundStartBlock("not.distributed", "round.start.state.not.distributed", "round.start.refused.not.distributed")
+      extends RoundStartBlock("not.distributed", "round.start.state.not.distributed",
+        "round.start.refused.not.distributed")
 
   /** A job distributing it, which opens it to its jurors when it ends (RoundDistributionHandler.complete). */
   case object Distributing
@@ -50,7 +51,8 @@ object RoundStartBlock {
     * again. No Retry for a cancelled job. Step 2 of its setup (controllers.RoundNextStep.Unfinished).
     */
   case object ReapplyCancelled
-      extends RoundStartBlock("reapply.cancelled", "round.start.state.reapply.cancelled", "round.start.refused.reapply.cancelled")
+      extends RoundStartBlock("reapply.cancelled", "round.start.state.reapply.cancelled",
+        "round.start.refused.reapply.cancelled")
 
   /** Being created with no job running, none failed nor cancelled: the round form's "Distribute
     * ? new files" completes it.
@@ -92,22 +94,24 @@ object RoundStartBlock {
       val job = distribution.filter(_.kind == RoundDistributionHandler.Kind)
       def reapply(status: String) = job.exists(j => j.status == status && RoundDistributionHandler.reapplyMode(j))
       job.filter(_.isActive) match {
-        case Some(j) if opensWhenDone(j)                       => Some(Distributing)
-        case Some(_)                                           => Some(Selecting)
-        case None if round.lifecycle == Round.Status.Cancelled => Some(Cancelled)
+        case Some(j) if opensWhenDone(j)                            => Some(Distributing)
+        case Some(_)                                                => Some(Selecting)
+        case None if round.lifecycle == Round.Status.Cancelled      => Some(Cancelled)
         case None if round.inReview && reapply(JobStatus.Failed)    => Some(ReapplyFailed)
         case None if round.inReview && reapply(JobStatus.Cancelled) => Some(ReapplyCancelled)
-        case None if round.inReview                            => Some(NotDistributed)
-        case None if job.exists(_.isFailed)                    => Some(Failed)
-        case None                                              => Some(Incomplete)
+        case None if round.inReview                                 => Some(NotDistributed)
+        case None if job.exists(_.isFailed)                         => Some(Failed)
+        case None                                                   => Some(Incomplete)
       }
     }
 
   /** [[of]] with the round's latest distribution job read now ([[services.RoundService.latestJob]]'s read). */
   def of(round: Round): Option[RoundStartBlock] =
     if (!round.distributing) None
-    else of(round, round.id.flatMap(id => JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
-      RoundDistributionHandler.SubjectType, Seq(id)).get(id)))
+    else of(round,
+      round.id.flatMap(id =>
+        JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
+          RoundDistributionHandler.SubjectType, Seq(id)).get(id)))
 
   /** The latest of each round's distribution, juror-add, source-edit and conflicts jobs (they share the round's key):
     * the Rounds page's jobs column and the job holding a round ([[RoundJobHold]]). Its state ([[of]]) reads the
@@ -174,7 +178,9 @@ object RoundStartBlock {
   /** [[mayFindFilesAgain]] with the round's latest distribution job and jurors read now. */
   def mayFindFilesAgain(round: Round): Boolean =
     round.id.exists { id =>
-      mayFindFilesAgain(round, JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-        Seq(id)).get(id), db.scalikejdbc.User.findRoundJurors(id).nonEmpty)
+      mayFindFilesAgain(round,
+        JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+          Seq(id)).get(id),
+        db.scalikejdbc.User.findRoundJurors(id).nonEmpty)
     }
 }

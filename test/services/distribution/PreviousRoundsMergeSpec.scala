@@ -27,8 +27,9 @@ class PreviousRoundsMergeSpec extends DbSpec {
   /** `n` images in the contest's category, ids 1..n, and `jurors` jurors of the contest. */
   private def setUp(n: Int, jurors: Int): (ContestJury, Seq[User]) = {
     implicit val contest: ContestJury = createContests(10).head
-    val images = (1 to n).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, width = 1000, height = 800,
-      monumentId = Some(s"12-345-$i"), size = Some(500 * 1024), mediaType = Some("BITMAP")))
+    val images = (1 to n).map(i =>
+      Image(i.toLong, s"File:Image$i.jpg", None, None, width = 1000, height = 800,
+        monumentId = Some(s"12-345-$i"), size = Some(500 * 1024), mediaType = Some("BITMAP")))
     imageDao.batchInsert(images)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
     (contest, createUsers("jury", (1 to jurors): _*).sortBy(_.getId))
@@ -57,7 +58,8 @@ class PreviousRoundsMergeSpec extends DbSpec {
     val probe = roundDao.create(template.copy(number = 99, name = Some("probe")))
     val prevRounds = RoundDistributionHandler.previousRounds(probe)
     val inMemory = di.imagesByRound(probe, prevRounds).map(_.pageId).toSet
-    val created = TestRoundServices.roundService(TestRoundServices.handler()).createNewRound(template, jurors.map(_.getId))
+    val created =
+      TestRoundServices.roundService(TestRoundServices.handler()).createNewRound(template, jurors.map(_.getId))
     (inMemory, pageIds(created.getId))
   }
 
@@ -108,7 +110,8 @@ class PreviousRoundsMergeSpec extends DbSpec {
         "number" -> "0", "name" -> "Next", "contest" -> contest.getId.toString, "roles" -> "jury",
         "distribution" -> "0", "rates" -> "5", "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
         "jurors[0]" -> jurors.head.getId.toString) ++
-        prev.zipWithIndex.map { case (r, i) => s"previousRound[$i]" -> r.getId.toString }).errors.map(_.message)
+        prev.zipWithIndex.map { case (r, i) => s"previousRound[$i]" -> r.getId.toString })
+        .errors.map(_.message)
       (errors(five, ten) must contain("error.previous.rounds.mixed.type")) and
         (errors(five, fiveCriteria) must contain("error.previous.rounds.mixed.type")) and
         (errors(five, fiveToo) must not(contain("error.previous.rounds.mixed.type")))
@@ -144,8 +147,9 @@ class PreviousRoundsMergeSpec extends DbSpec {
 
     "score each file in its own round for a minimum score, on both paths" in {
       val (contest, jurors, a, b) = juries()
-      val (inMemory, streamed) = both(contest, jurors, next(contest, Round.ratesById(10), a, b)
-        .copy(prevMinAvgRate = Some(BigDecimal(6))))
+      val (inMemory, streamed) = both(contest, jurors,
+        next(contest, Round.ratesById(10), a, b)
+          .copy(prevMinAvgRate = Some(BigDecimal(6))))
       (inMemory === Set(1L, 3L, 5L)) and (streamed === inMemory)
     }
 
@@ -169,8 +173,9 @@ class PreviousRoundsMergeSpec extends DbSpec {
       val b = prevRound(contest, "B", Round.ratesById(10), Seq(j3, j4, j5), AverageRule.Assigned)(
         votesOf(1L, Seq(j3, j4, j5), 9, 0, 0) ++ votesOf(2L, Seq(j3, j4, j5), 7, 7, 7) ++
           votesOf(3L, Seq(j3, j4, j5), 4, 4, 4) ++ votesOf(4L, Seq(j3, j4, j5), 6, 6, 6): _*)
-      val (inMemory, streamed) = both(contest, jurors, next(contest, Round.ratesById(10), a, b)
-        .copy(prevMinAvgRate = Some(BigDecimal(6))))
+      val (inMemory, streamed) = both(contest, jurors,
+        next(contest, Round.ratesById(10), a, b)
+          .copy(prevMinAvgRate = Some(BigDecimal(6))))
       // 1 passes in A only, 2 in B only, 4 in both; 3 in neither
       (inMemory === Set(1L, 2L, 4L)) and (streamed === inMemory)
     }
@@ -192,10 +197,12 @@ class PreviousRoundsMergeSpec extends DbSpec {
       val a = prevRound(contest, "A", Round.ratesById(10), jurors, AverageRule.Sum)(
         votesOf(1L, jurors, 5, 5) ++ votesOf(2L, jurors, 8, 7): _*)
       val b = prevRound(contest, "B", Round.ratesById(10), jurors, AverageRule.Sum)(votesOf(1L, jurors, 6, 4): _*)
-      val (topIn, topStreamed) = both(contest, jurors, next(contest, Round.ratesById(10), a, b)
-        .copy(name = Some("Top"), topImages = Some(1)))
-      val (minIn, minStreamed) = both(contest, jurors, next(contest, Round.ratesById(10), a, b)
-        .copy(name = Some("Min"), prevMinAvgRate = Some(BigDecimal(12))))
+      val (topIn, topStreamed) = both(contest, jurors,
+        next(contest, Round.ratesById(10), a, b)
+          .copy(name = Some("Top"), topImages = Some(1)))
+      val (minIn, minStreamed) = both(contest, jurors,
+        next(contest, Round.ratesById(10), a, b)
+          .copy(name = Some("Min"), prevMinAvgRate = Some(BigDecimal(12))))
       (topIn === Set(2L)) and (topStreamed === topIn) and (minIn === Set(2L)) and (minStreamed === minIn)
     }
 
@@ -213,23 +220,27 @@ class PreviousRoundsMergeSpec extends DbSpec {
           votesOf(7L, Seq(j1, j2), -1, -1): _*)
       val r2 = prevRound(contest, "R2", Round.binaryRound, Seq(j1, j3))(
         votesOf(1L, Seq(j1, j3), 1, 0) ++ votesOf(2L, Seq(j1, j3), 0, 1) ++ votesOf(3L, Seq(j1, j3), 0, 0) ++
-          votesOf(4L, Seq(j1, j3), -1, 0) ++ votesOf(5L, Seq(j1, j3), 0, -1) ++ votesOf(6L, Seq(j1, j3), 0, 0): _*)
+          votesOf(4L, Seq(j1, j3), -1, 0) ++ votesOf(5L, Seq(j1, j3), 0, -1) ++ votesOf(6L, Seq(j1, j3), 0, 0): _*
+      )
       (contest, jurors, r1, r2)
     }
 
     "count the approvals of each round on its own for \"selected by\", on both paths" in {
       val (contest, jurors, r1, r2) = binaryRounds()
-      val (inMemory, streamed) = both(contest, jurors, next(contest, Round.binaryRound, r1, r2).copy(prevSelectedBy = Some(2)))
+      val (inMemory, streamed) =
+        both(contest, jurors, next(contest, Round.binaryRound, r1, r2).copy(prevSelectedBy = Some(2)))
       // 1 and 2: one approval in each round, two added up; 3: two in R1
       (inMemory === Set(3L)) and (streamed === inMemory)
     }
 
     "count the rejections of each round on its own for \"rejected by\", both modes, on both paths" in {
       val (contest, jurors, r1, r2) = binaryRounds()
-      val (excludeIn, excludeStreamed) = both(contest, jurors, next(contest, Round.binaryRound, r1, r2)
-        .copy(name = Some("Exclude"), prevRejectedBy = Some(2), prevRejectedMode = RejectedMode.Exclude))
-      val (onlyIn, onlyStreamed) = both(contest, jurors, next(contest, Round.binaryRound, r1, r2)
-        .copy(name = Some("Only"), prevRejectedBy = Some(2), prevRejectedMode = RejectedMode.Only))
+      val (excludeIn, excludeStreamed) = both(contest, jurors,
+        next(contest, Round.binaryRound, r1, r2)
+          .copy(name = Some("Exclude"), prevRejectedBy = Some(2), prevRejectedMode = RejectedMode.Exclude))
+      val (onlyIn, onlyStreamed) = both(contest, jurors,
+        next(contest, Round.binaryRound, r1, r2)
+          .copy(name = Some("Only"), prevRejectedBy = Some(2), prevRejectedMode = RejectedMode.Only))
       // 4 and 5: their rejections split across the rounds, none reaching 2 in one: kept; 6 kept
       // by R2, where it has none; 7: two rejections in its only round
       (excludeIn === Set(1L, 2L, 3L, 4L, 5L, 6L)) and (excludeStreamed === excludeIn) and
@@ -238,8 +249,9 @@ class PreviousRoundsMergeSpec extends DbSpec {
 
     "rank by its best round's standing for an ordered yes/no top-N, on both paths" in {
       val (contest, jurors, r1, r2) = binaryRounds()
-      val (inMemory, streamed) = both(contest, jurors, next(contest, Round.binaryRound, r1, r2)
-        .copy(topImages = Some(1), topBinaryOrder = Some(BinaryOrder.Default)))
+      val (inMemory, streamed) = both(contest, jurors,
+        next(contest, Round.binaryRound, r1, r2)
+          .copy(topImages = Some(1), topBinaryOrder = Some(BinaryOrder.Default)))
       // 1, 2 and 3 have two approvals added up and no rejection (1 first by page id); only 3 has
       // two in one round
       (inMemory === Set(3L)) and (streamed === inMemory)
@@ -255,10 +267,12 @@ class PreviousRoundsMergeSpec extends DbSpec {
         votesOf(1L, Seq(j1, j3), -1, 2) ++ votesOf(2L, Seq(j1, j3), 5, 4) ++ votesOf(3L, Seq(j1, j3), 3, 3): _*)
       Seq(a, b).foreach(r => sql"UPDATE round SET worst_mark = TRUE WHERE id = ${r.getId}".update()(AutoSession))
       val prev = Seq(a, b).map(r => roundDao.findById(r.getId).get)
-      val (excludeIn, excludeStreamed) = both(contest, jurors, next(contest, Round.ratesById(5), prev: _*)
-        .copy(name = Some("Exclude"), prevRejectedBy = Some(2)))
-      val (onlyIn, onlyStreamed) = both(contest, jurors, next(contest, Round.ratesById(5), prev: _*)
-        .copy(name = Some("Only"), prevRejectedBy = Some(2), prevRejectedMode = RejectedMode.Only))
+      val (excludeIn, excludeStreamed) = both(contest, jurors,
+        next(contest, Round.ratesById(5), prev: _*)
+          .copy(name = Some("Exclude"), prevRejectedBy = Some(2)))
+      val (onlyIn, onlyStreamed) = both(contest, jurors,
+        next(contest, Round.ratesById(5), prev: _*)
+          .copy(name = Some("Only"), prevRejectedBy = Some(2), prevRejectedMode = RejectedMode.Only))
       // 1: one ✗ in each round; 2: two in A, none in B; 4: two in its only round
       (excludeIn === Set(1L, 2L, 3L)) and (excludeStreamed === excludeIn) and
         (onlyIn === Set(2L, 4L)) and (onlyStreamed === onlyIn)

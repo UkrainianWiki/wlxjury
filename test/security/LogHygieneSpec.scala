@@ -25,7 +25,8 @@ class LogHygieneSpec extends Specification {
   private def expressions(call: String): Seq[String] = {
     val interpolated = Interpolated.findAllMatchIn(call).map(m => Option(m.group(1)).getOrElse(m.group(2))).toList
     val outsideStrings = call.replaceAll("\"\"\"(?s).*?\"\"\"|\"(?:[^\"\\\\]|\\\\.)*\"", "\"\"")
-    val concatenated = Concatenated.findAllMatchIn(outsideStrings).map(m => Option(m.group(1)).getOrElse(m.group(2))).toList
+    val concatenated =
+      Concatenated.findAllMatchIn(outsideStrings).map(m => Option(m.group(1)).getOrElse(m.group(2))).toList
     interpolated ++ concatenated
   }
 
@@ -42,8 +43,10 @@ class LogHygieneSpec extends Specification {
     }
 
     "be found by the scan (it is not vacuous)" in {
-      (expressions("""s"user ${user.email} at $time" + other.fullname""") must contain(allOf("user.email", "other.fullname"))) and
-        (expressions("""s"by $user and ${editedUser}"""").filter(e => WholeUser.matches(e.trim)) === Seq("user", "editedUser"))
+      (expressions("""s"user ${user.email} at $time" + other.fullname""") must contain(
+        allOf("user.email", "other.fullname"))) and
+        (expressions("""s"by $user and ${editedUser}"""").filter(e => WholeUser.matches(e.trim)) === Seq("user",
+          "editedUser"))
     }
   }
 }

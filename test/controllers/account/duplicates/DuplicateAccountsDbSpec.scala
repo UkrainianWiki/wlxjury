@@ -1,11 +1,11 @@
 package controllers
 package account.duplicates
 
+import DuplicateAccountsFixture.{delete, groups, idsOf, keptRows, loaded}
 import db.scalikejdbc.{AccountJoinRequestJdbc, Round, User, UserIdentity, UserIdentityJdbc}
 import scalikejdbc._
 import services.DuplicateAccounts
 import testkit.{AccountTestSupport, DbSpec}
-import DuplicateAccountsFixture.{delete, groups, idsOf, keptRows, loaded}
 
 /** The duplicates report and "Keep separate" on the database alone, without the Play app ([[DuplicateAccounts]]): a
   * contest an account worked in as its contest, a verified address grouped with another account's sign-in of it
@@ -89,7 +89,8 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       // production's size (the copy of 2026-11-15: about 2,800 accounts, 278 in 86 wiki groups)
       DB.localTx { implicit tx =>
         (1 to 2800).grouped(500).foreach { batch =>
-          val rows = batch.map(i => sqls"(${s"Person $i"}, ${s"p$i@example.org"}, ${if (i <= 280) Some(s"Wiki ${i % 86}") else None})")
+          val rows = batch.map(i =>
+            sqls"(${s"Person $i"}, ${s"p$i@example.org"}, ${if (i <= 280) Some(s"Wiki ${i % 86}") else None})")
           sql"INSERT INTO users (fullname, email, wiki_account) VALUES ${sqls.csv(rows: _*)}".update()
         }
         sql"""INSERT INTO user_contest (user_id, contest_id, role) SELECT id, 10, 'jury' FROM users WHERE email LIKE 'p%'""".update()
@@ -107,8 +108,9 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
         case DuplicateAccounts.KeptApart(n) => n must be_>(0)
       }
       def plan(statement: SQLSyntax): List[(String, String, Option[String], Long)] = DB.readOnly { implicit s =>
-        sql"EXPLAIN $statement".map(rs => (rs.string("table"), rs.string("type"), rs.stringOpt("key"),
-          rs.longOpt("rows").getOrElse(0L))).list()
+        sql"EXPLAIN $statement".map(rs =>
+          (rs.string("table"), rs.string("type"), rs.stringOpt("key"),
+            rs.longOpt("rows").getOrElse(0L))).list()
       }
       val wiki = plan(sqls"""SELECT id, wiki_account FROM users
         WHERE deleted_at IS NULL AND wiki_account IS NOT NULL AND TRIM(wiki_account) <> '' AND is_root = FALSE""")

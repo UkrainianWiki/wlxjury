@@ -38,7 +38,8 @@ object ReviewDistribute {
           latestJobId(s("roundId").as[Long]).fold(s.markAsFailed)(id => s.set("jobId", id).set("jobStatus", "queued"))
         }
         .exitHereIfFailed
-        .asLongAs(s => Set("queued", "running").contains(s("jobStatus").as[String]) &&
+        .asLongAs(s =>
+          Set("queued", "running").contains(s("jobStatus").as[String]) &&
             System.currentTimeMillis() - s("t0").as[Long] < timeout.toMillis) {
           pause(pollMillis.millis)
             .exec(http("job status").get("/admin/jobs/#{jobId}")

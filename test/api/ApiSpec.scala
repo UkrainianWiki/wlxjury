@@ -1,6 +1,5 @@
 package api
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import controllers.Secured
 import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
@@ -11,6 +10,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
 import testkit.AppDbSpec
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -66,7 +66,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
     * alone is not read as cookies.
     */
   private def send(app: Application, req: Req, headers: Seq[(String, String)] = Nil, as: Option[String] = None,
-                   session: Seq[(String, String)] = Nil, cookies: Seq[Cookie] = Nil): Future[Result] = {
+      session: Seq[(String, String)] = Nil, cookies: Seq[Cookie] = Nil): Future[Result] = {
     val signedIn = as.toSeq.flatMap(email => Seq(Secured.UserName -> email, Secured.CurrentContestId -> "10"))
     val request = FakeRequest(req.method, req.path).withHeaders(headers: _*).withSession(signedIn ++ session: _*)
       .withCookies(cookies: _*)
@@ -134,8 +134,9 @@ class ApiSpec extends AppDbSpec with JsonFormat {
             status(result) === FORBIDDEN
             val reference = (json(result) \ "reference").as[String]
             (json(result) \ "error").as[String] === "forbidden"
-            lines.count(line => line.startsWith("WARN authorization_denied") && line.contains(s"ref=$reference") &&
-              line.contains("auth=session") && line.contains("requiredRoles=\"root\"")) === 1
+            lines.count(line =>
+              line.startsWith("WARN authorization_denied") && line.contains(s"ref=$reference") &&
+                line.contains("auth=session") && line.contains("requiredRoles=\"root\"")) === 1
           }
         }
         contestNames === before
@@ -149,8 +150,9 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         val (result, lines) = withLog(done(send(app, endpoints.head, Seq(bearer(token)))))
         status(result) === FORBIDDEN
         val reference = (json(result) \ "reference").as[String]
-        lines.count(line => line.contains(s"ref=$reference") && line.contains("auth=token") &&
-          line.contains(s"tokenId=${tokenId(token)}")) === 1
+        lines.count(line =>
+          line.contains(s"ref=$reference") && line.contains("auth=token") &&
+            line.contains(s"tokenId=${tokenId(token)}")) === 1
         lines.exists(_.contains(token)) must beFalse
       }
     }
@@ -259,14 +261,16 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         ContestJuryJdbc.findById(10).map(_.name) === Some("contest10")
         ContestJuryJdbc.findById(createdId.get).map(_.name) === Some(newContest.name)
 
-        val updated = send(app, Req(PUT, "/api/contests", Some(Json.toJson(ContestJury(Some(20), "renamed", 2026, "Ukraine", images = None)))),
+        val updated = send(app,
+          Req(PUT, "/api/contests", Some(Json.toJson(ContestJury(Some(20), "renamed", 2026, "Ukraine", images = None)))),
           Seq(bearer(token)))
         status(updated) === OK
         ContestJuryJdbc.findById(20).map(_.name) === Some("renamed")
 
         // a body from before `currentRound` was removed still updates, with the other fields as sent
-        val stale = Json.toJson(ContestJury(Some(20), "stale", 2026, "Ukraine", images = None)).as[play.api.libs.json.JsObject] +
-          ("currentRound" -> play.api.libs.json.JsNull)
+        val stale =
+          Json.toJson(ContestJury(Some(20), "stale", 2026, "Ukraine", images = None)).as[play.api.libs.json.JsObject] +
+            ("currentRound" -> play.api.libs.json.JsNull)
         status(send(app, Req(PUT, "/api/contests", Some(stale)), Seq(bearer(token)))) === OK
         ContestJuryJdbc.findById(20).map(c => (c.name, c.year, c.country)) === Some(("stale", 2026, "Ukraine"))
       }
@@ -279,9 +283,11 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         setUp()
         val token = tokenOf(rootEmail)
         val marker = "<script>marker-7f3a</script>"
-        val malformed = route(app, FakeRequest(POST, "/api/contests")
-          .withTextBody(s"""{"name": "$marker", """)
-          .withHeaders(bearer(token), CONTENT_TYPE -> "application/json")).get
+        val malformed = route(app,
+          FakeRequest(POST, "/api/contests")
+            .withTextBody(s"""{"name": "$marker", """)
+            .withHeaders(bearer(token), CONTENT_TYPE -> "application/json"))
+          .get
         status(malformed) === BAD_REQUEST
         json(malformed) === Json.obj("error" -> "bad_request")
         contentAsString(malformed) must not(contain("marker-7f3a"))
@@ -298,7 +304,8 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         status(unknown) === NOT_FOUND
         json(unknown) === Json.obj("error" -> "not_found")
 
-        val updateUnknown = send(app, Req(PUT, "/api/contests", Some(Json.toJson(ContestJury(Some(999), "x", 2026, "Ukraine", images = None)))),
+        val updateUnknown = send(app,
+          Req(PUT, "/api/contests", Some(Json.toJson(ContestJury(Some(999), "x", 2026, "Ukraine", images = None)))),
           Seq(bearer(token)))
         status(updateUnknown) === NOT_FOUND
         ContestJuryJdbc.findById(999) must beNone
@@ -309,8 +316,10 @@ class ApiSpec extends AppDbSpec with JsonFormat {
 
         // over the parser's limit (play.http.parser.maxMemoryBuffer, 100 KB): Play answers,
         // through the app's error handler
-        val oversized = send(app, Req(POST, "/api/contests",
-          Some(Json.toJson(newContest.copy(images = Some("x" * 200000))))), Seq(bearer(token)))
+        val oversized = send(app,
+          Req(POST, "/api/contests",
+            Some(Json.toJson(newContest.copy(images = Some("x" * 200000))))),
+          Seq(bearer(token)))
         status(oversized) === REQUEST_ENTITY_TOO_LARGE
         json(oversized) === Json.obj("error" -> "payload_too_large")
 
@@ -330,11 +339,15 @@ class ApiSpec extends AppDbSpec with JsonFormat {
           newContest.copy(images = Some("Category:" + "x" * ContestJuryJdbc.ImagesMaxLength)),
           newContest.copy(monumentIdTemplate = Some(long)), newContest.copy(campaign = Some(long)))
         val created = tooLong.map(c => send(app, Req(POST, "/api/contests", Some(Json.toJson(c))), Seq(bearer(token))))
-        val updated = tooLong.map(c => send(app, Req(PUT, "/api/contests", Some(Json.toJson(c.copy(id = Some(10))))),
-          Seq(bearer(token))))
-        val exact = send(app, Req(POST, "/api/contests",
-          Some(Json.toJson(newContest.copy(name = "\uD83D\uDCF7" * ContestJuryJdbc.NameMaxLength)))), Seq(bearer(token)))
-        ((created ++ updated).map(r => (status(r), json(r))) === Seq.fill(10)((BAD_REQUEST, Json.obj("error" -> "bad_request")))) and
+        val updated = tooLong.map(c =>
+          send(app, Req(PUT, "/api/contests", Some(Json.toJson(c.copy(id = Some(10))))),
+            Seq(bearer(token))))
+        val exact = send(app,
+          Req(POST, "/api/contests",
+            Some(Json.toJson(newContest.copy(name = "\uD83D\uDCF7" * ContestJuryJdbc.NameMaxLength)))),
+          Seq(bearer(token)))
+        ((created ++ updated).map(r => (status(r), json(r))) === Seq.fill(10)(
+          (BAD_REQUEST, Json.obj("error" -> "bad_request")))) and
           (ContestJuryJdbc.findAll().sortBy(_.getId).take(before.size) === before) and (status(exact) === OK) and
           (ContestJuryJdbc.findAll().size === before.size + 1)
       }
@@ -452,8 +465,10 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         contestNames must contain("fourth")
 
         // a Bearer POST outside /api is checked as any other
-        val page = route(app, FakeRequest(POST, "/theme").withHeaders(bearer(token))
-          .withFormUrlEncodedBody("theme" -> "dark")).get
+        val page = route(app,
+          FakeRequest(POST, "/theme").withHeaders(bearer(token))
+            .withFormUrlEncodedBody("theme" -> "dark"))
+          .get
         status(page) === FORBIDDEN
         User.findByEmail(rootEmail).head.theme must beNone
       }

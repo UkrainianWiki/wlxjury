@@ -62,18 +62,21 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A re-apply of `r`'s filters running (its files being matched again), never run here. */
   private def matching(contest: ContestJury, r: Round): Long =
     scalikejdbc.DB.autoCommit { implicit s =>
-      services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
-        Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
-        params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
+      services.jobs.JobJdbc.insert(
+        services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+          Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
+          params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
         owner = Some("spec"))
     }
 
   /** A distribution job of `r` with `params`, ended with `status` (failed, cancelled), never run here. */
   private def endedJob(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*): Long =
     scalikejdbc.DB.autoCommit { implicit s =>
-      val id = services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
-        Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
-        params = Json.obj(params: _*)), owner = None)
+      val id = services.jobs.JobJdbc.insert(
+        services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+          Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
+          params = Json.obj(params: _*)),
+        owner = None)
       scalikejdbc.SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
       id
     }
@@ -82,7 +85,8 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
     "fromReview" -> true, "reapply" -> true)
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil) =
-    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(Secured.UserName -> email).withCSRFToken
+    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(
+      Secured.UserName -> email).withCSRFToken
 
   private def get(app: Application, email: String, path: String): Future[Result] =
     route(app, request(GET, email, path)).get
@@ -122,7 +126,8 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
           (form.select("#round-header-menu li[data-tab]").asScala.map(text).toSeq === Seq("1 File rules",
             "2 Matching files", "3 Jurors and voting")) and
           (text(form.selectFirst("#round-header + #round-tab-help")) === "Which files this round takes") and
-          (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq("Save and find matching files")) and
+          (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq(
+            "Save and find matching files")) and
           (text(form.selectFirst("#round-form-next-help")) === "The tool picks the contest's files that match these " +
             "settings, for you to check. This can take a few minutes.")
       }
@@ -135,12 +140,16 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val contest = setUp()
         // two monuments: 2 of the contest's 8 files
-        val saved = route(app, request(POST, "admin@example.com", "/admin/rounds/save",
-          newRound(contest, "monumentIds" -> "80-361-0001, 80-361-0002"))).get
+        val saved = route(app,
+          request(POST, "admin@example.com", "/admin/rounds/save",
+            newRound(contest, "monumentIds" -> "80-361-0001, 80-361-0002")))
+          .get
         status(saved)
         val round = Round.findByContest(contest.getId).head
-        val review = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, redirectLocation(saved).getOrElse(""))
-          .withSession(Secured.UserName -> "admin@example.com").withFlash(flash(saved).data.toSeq: _*).withCSRFToken).get))
+        val review = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, redirectLocation(saved).getOrElse(""))
+            .withSession(Secured.UserName -> "admin@example.com").withFlash(flash(saved).data.toSeq: _*).withCSRFToken)
+          .get))
         val r = round.getId
         val main = review.selectFirst("#round-next-step a.btn-primary")
         (status(saved) === SEE_OTHER) and (redirectLocation(saved) must beSome(s"/admin/rounds/$r/files")) and
@@ -154,7 +163,8 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
           (review.select(".wlx-setup-steps").size === 1) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Final”")) and
           (review.title === "Matching files: round “Final”") and
-          (text(review.selectFirst("#round-header + #round-tab-help")) === "Check the matching files, then go on to the jurors") and
+          (text(review.selectFirst(
+            "#round-header + #round-tab-help")) === "Check the matching files, then go on to the jurors") and
           (review.select("#round-tab-help a[data-help-topic=review]").size === 1) and
           (review.select("#round-review-match").first().tagName === "h2") and
           (text(review.selectFirst("#round-review-match")) === "2 files match (the contest has 8)") and
@@ -177,20 +187,25 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
         val jurors = page(app, "admin@example.com", s"/admin/rounds/$r/jurors")
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
-        val refused = route(app, request(POST, "admin@example.com", s"/admin/rounds/$r/distribute",
-          Seq("jurorsShown" -> "true", "jurors[0]" -> jurorIds.head.toString, "distribution" -> "0"))).get
+        val refused = route(app,
+          request(POST, "admin@example.com", s"/admin/rounds/$r/distribute",
+            Seq("jurorsShown" -> "true", "jurors[0]" -> jurorIds.head.toString, "distribution" -> "0")))
+          .get
         (review.select("#round-next-step").attr("data-state") === "matching") and
           (review.select("button#round-next-distribute[disabled]").size === 1) and
           (review.select("a.round-next-distribute").size === 0) and
-          (text(review.selectFirst("#round-next-distribute-reason")) === "Its matching files are still being found.") and
+          (text(
+            review.selectFirst("#round-next-distribute-reason")) === "Its matching files are still being found.") and
           (menuSteps(review).find(_._1 == "3").flatMap(_._4) must beNone) and
-          (review.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (review.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-files")) and
           (review.select("#round-review-match").size === 0) and
           // Jurors and voting under the header (design D, step 3): its h1 the round, its title the tab's; its own tab
           // current, step 2 linked
           (jurors.select("h1").asScala.map(_.text).toSeq === Seq("Round “Semi”")) and
           (jurors.title === "Jurors and voting: round “Semi”") and
-          (jurors.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-jurors")) and
+          (jurors.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-jurors")) and
           (jurors.select(".wlx-setup-steps").size === 1) and
           (menuSteps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/files")) and
           (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Step 2 of 3: check the files") and
@@ -226,19 +241,26 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
               ("3", false, false, Some(s"/admin/rounds/$r/jurors")))) and
           (text(edit.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
           // one link per target on the form: the files and the jurors form are its tabs
-          (edit.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (edit.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-files")) and
           // the statistics: the header's state (design D, step 3), no setup line of the page's own
           (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
           (stat.select("#round-setup-state, #round-setup-state-link, #round-stat-jurors").size === 0) and
           // the steps as the menu's numbered tabs, the first two done; Statistics the current tab, unnumbered
-          (stat.select("#round-header-menu li[data-step]").asScala.map(li => (li.attr("data-step"), li.hasClass("wlx-setup-done"))).toSeq ===
+          (stat.select("#round-header-menu li[data-step]").asScala.map(li =>
+            (li.attr("data-step"), li.hasClass("wlx-setup-done"))).toSeq ===
             Seq(("1", true), ("2", true), ("3", false))) and
-          (stat.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq("round-header-tab-stat")) and
+          (stat.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-stat")) and
           // one link per target: the jurors form and the files are the header's tabs, nothing else links them
-          (stat.select(s"a[href='/admin/rounds/$r/jurors']").asScala.map(_.id).toSeq === Seq("round-header-tab-jurors")) and
-          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (stat.select(s"a[href='/admin/rounds/$r/jurors']").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-jurors")) and
+          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-files")) and
           // the line that says it has no votes yet (2026-12-02) stays, without its link
-          (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
+          (text(
+            stat.selectFirst(
+              "#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
           (stat.select("#round-not-distributed a").size === 0) and
           // no Start before it is given out (RoundHeader.StartStopPhases)
           (stat.select("#round-header-start-stop").size === 0) and
@@ -262,15 +284,17 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         // contest's admins choose the jurors (question B8 of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md)
         (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/$r/rules")), ("2", true, true, None),
           ("3", false, false, None))) and
-        (review.select("#round-header-tab-jurors").first.tagName must_!= "a") and
-        (text(review.selectFirst("#round-header-menu")) must contain("Jurors and voting")) and
-        (review.select("#round-header-menu .wlx-round-header-menu-why").text === "(The contest’s admins choose the jurors)") and
+          (review.select("#round-header-tab-jurors").first.tagName must_!= "a") and
+          (text(review.selectFirst("#round-header-menu")) must contain("Jurors and voting")) and
+          (review.select(
+            "#round-header-menu .wlx-round-header-menu-why").text === "(The contest’s admins choose the jurors)") and
           (review.select(".round-next-distribute").size === 0) and
           // the statistics: the header's state, its tabs File rules (Round info), Matching files, step 3 as text and
           // Statistics
           (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
           (stat.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq ===
-            Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-jurors", "round-header-tab-stat")) and
+            Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-jurors",
+              "round-header-tab-stat")) and
           (stat.select("a#round-header-tab-jurors").size === 0) and
           (stat.select("#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/rules") and
           (stat.select("#round-header-tab-files").attr("href") === s"/admin/rounds/$r/files") and
@@ -345,9 +369,11 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = roundDao.create(Round(None, 1, Some("Legacy"), contest.getId, active = false,
           distributing = true, status = Some(Round.Status.Draft)))
         scalikejdbc.DB.autoCommit { implicit s =>
-          services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
-            Some(RoundDistributionHandler.SubjectType), round.id, Some(RoundDistributionHandler.dedupeKey(round.getId)),
-            params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)), owner = Some("spec"))
+          services.jobs.JobJdbc.insert(
+            services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+              Some(RoundDistributionHandler.SubjectType), round.id, Some(RoundDistributionHandler.dedupeKey(round.getId)),
+              params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)),
+            owner = Some("spec"))
         }
         val r = round.getId
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
@@ -355,9 +381,11 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         (stat.select("#round-setup-state").size === 0) and
           // being created by a job: the header's tabs are no numbered steps
-          (stat.select("#round-header-menu").size === 1) and (stat.select("#round-header-menu [data-step]").size === 0) and
+          (stat.select("#round-header-menu").size === 1) and (stat.select(
+            "#round-header-menu [data-step]").size === 0) and
           (edit.select("#round-setup-steps, #round-setup-state").size === 0) and
-          (edit.select("#round-header-menu").size === 1) and (edit.select("#round-header-menu [data-step]").size === 0) and
+          (edit.select("#round-header-menu").size === 1) and (edit.select(
+            "#round-header-menu [data-step]").size === 0) and
           (list.select(s"tr[data-round=$r] .wlx-round-start-state").attr("data-state") === "distributing")
       }
     }
@@ -378,7 +406,8 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         def listed(r: Round) = text(list.selectFirst(s"tr[data-round=${r.getId}] .wlx-round-start-state"))
         // the Rounds page's Active column says it shorter, its other columns telling that it is a round (2026-12-02)
         val expected = Seq(
-          (failedReapply, "Setting up – step 2 of 3: re-applying its filters failed", "Step 2 of 3: re-applying its filters failed"),
+          (failedReapply, "Setting up – step 2 of 3: re-applying its filters failed",
+            "Step 2 of 3: re-applying its filters failed"),
           (cancelledReapply, "Setting up – step 2 of 3: re-applying its filters was cancelled",
             "Step 2 of 3: re-applying its filters was cancelled"),
           (failedDistribute, "Setting up – step 3 of 3: choose jurors", "Step 3 of 3: choose jurors"))
@@ -394,8 +423,10 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
             // the statistics: the header's state; the current step is its tab (design D, step 3)
             (text(stat.selectFirst("#round-header-state")) === state) and
             // Disqualified files, now Matching files' Disqualified tab: the header's state (design D, step 3, part 2; step 4)
-            (text(page(app, "admin@example.com", s"/admin/rounds/$id/files?tab=dq").selectFirst("#round-header-state")) === state) and
-            (stat.select(if (reapply) "#round-header-tab-rules" else "#round-header-tab-jurors").attr("href") must contain(
+            (text(page(app, "admin@example.com", s"/admin/rounds/$id/files?tab=dq").selectFirst(
+              "#round-header-state")) === state) and
+            (stat.select(if (reapply) "#round-header-tab-rules" else "#round-header-tab-jurors").attr(
+              "href") must contain(
               if (reapply) s"/admin/rounds/$id/rules" else s"/admin/rounds/$id/jurors")) and
             // after a re-apply that did not finish, Jurors and voting is no link yet
             (stat.select("a#round-header-tab-jurors").size === (if (reapply) 0 else 1)) and
@@ -404,13 +435,16 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
             (review.select("a#round-review-distribute-link").size === (if (reapply) 0 else 1))
         } and {
           // offered == allowed: the failed distribute's Distribute distributes it again; a failed re-apply's is refused
-          def post(r: Round) = route(app, request(POST, "admin@example.com", s"/admin/rounds/${r.getId}/distribute",
-            Seq("jurorsShown" -> "true", "jurors[0]" -> jurorIds.head.toString, "distribution" -> "0"))).get
+          def post(r: Round) = route(app,
+            request(POST, "admin@example.com", s"/admin/rounds/${r.getId}/distribute",
+              Seq("jurorsShown" -> "true", "jurors[0]" -> jurorIds.head.toString, "distribution" -> "0")))
+            .get
           val refused = post(failedReapply)
           val again = post(failedDistribute)
           (flash(refused).get("error") must beSome(contain("re-apply"))) and
             // distributed again (its job runs inline): on to its statistics (the maintainer's decision of 2026-12-01)
-            (redirectLocation(again) must beSome(beMatching(s"/roundstat/${failedDistribute.getId}[?]distributed=[0-9]+"))) and
+            (redirectLocation(again) must beSome(
+              beMatching(s"/roundstat/${failedDistribute.getId}[?]distributed=[0-9]+"))) and
             (flash(again).get("error") must beNone)
         }
       }
@@ -426,13 +460,17 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         val unfinished = draft("Unfinished")
         val opensItself = draft("Opens itself")
         scalikejdbc.DB.autoCommit { implicit s =>
-          services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
-            Some(RoundDistributionHandler.SubjectType), opensItself.id, Some(RoundDistributionHandler.dedupeKey(opensItself.getId)),
-            params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)), owner = Some("spec"))
+          services.jobs.JobJdbc.insert(
+            services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+              Some(RoundDistributionHandler.SubjectType), opensItself.id,
+              Some(RoundDistributionHandler.dedupeKey(opensItself.getId)),
+              params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)),
+            owner = Some("spec"))
         }
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         def listed(r: Round) = text(list.selectFirst(s"tr[data-round=${r.getId}] .wlx-round-start-state"))
-        def review(r: Round) = text(page(app, "admin@example.com", s"/admin/rounds/${r.getId}/files").selectFirst("#round-review-state"))
+        def review(r: Round) =
+          text(page(app, "admin@example.com", s"/admin/rounds/${r.getId}/files").selectFirst("#round-review-state"))
         def jurors(r: Round) = page(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")
         (review(failed) === listed(failed)) and (listed(failed) === "Not started – its distribution failed") and
           (review(unfinished) === listed(unfinished)) and
@@ -456,9 +494,12 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
           distributing = true, status = Some(Round.Status.Draft)))
         val searching = draft("Searching")
         scalikejdbc.DB.autoCommit { implicit s =>
-          services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
-            Some(RoundDistributionHandler.SubjectType), searching.id, Some(RoundDistributionHandler.dedupeKey(searching.getId)),
-            params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)), owner = Some("spec"))
+          services.jobs.JobJdbc.insert(
+            services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+              Some(RoundDistributionHandler.SubjectType), searching.id,
+              Some(RoundDistributionHandler.dedupeKey(searching.getId)),
+              params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)),
+            owner = Some("spec"))
         }
         val idle = draft("Idle")
         val busy = page(app, "admin@example.com", s"/admin/rounds/${searching.getId}/files")
@@ -503,25 +544,33 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         val edit = page(app, "admin@example.com", s"/admin/rounds/$r/rules")
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
         val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
-        val saved = route(app, request(POST, "admin@example.com", "/admin/rounds/save",
-          Seq("id" -> r.toString, "number" -> round.number.toString, "name" -> "Renamed", "contest" -> contest.getId.toString,
-            "roles" -> "jury", "distribution" -> "0", "rates" -> round.rates.id.toString, "minMpx" -> "No",
-            "minSize" -> "No", "mediaType" -> "all"))).get
+        val saved = route(app,
+          request(POST, "admin@example.com", "/admin/rounds/save",
+            Seq("id" -> r.toString, "number" -> round.number.toString, "name" -> "Renamed",
+              "contest" -> contest.getId.toString,
+              "roles" -> "jury", "distribution" -> "0", "rates" -> round.rates.id.toString, "minMpx" -> "No",
+              "minSize" -> "No", "mediaType" -> "all")))
+          .get
         // the save lands on its File rules with its message (design D, step 5); the Rounds page's row read apart
-        val landed = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, redirectLocation(saved).getOrElse(""))
-          .withSession(Secured.UserName -> "admin@example.com").withFlash(flash(saved).data.toSeq: _*).withCSRFToken).get))
+        val landed = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, redirectLocation(saved).getOrElse(""))
+            .withSession(Secured.UserName -> "admin@example.com").withFlash(flash(saved).data.toSeq: _*).withCSRFToken)
+          .get))
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         (round.active must beTrue) and (round.distributing must beFalse) and
           (edit.select("#round-setup-steps, #round-setup-state, #round-next-step").size === 0) and
           // the form's header: its state, File rules current and no numbered tab
           (text(edit.selectFirst("#round-header-state")) === "Active") and
-          (edit.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+          (edit.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq(
+            "round-header-tab-rules")) and
           (edit.select("#round-header-menu [data-step]").size === 0) and
           (stat.select("#round-setup-state").size === 0) and
-          (review.select("#round-header-menu").size === 1) and (review.select("#round-header-menu [data-step]").size === 0) and
+          (review.select("#round-header-menu").size === 1) and (review.select(
+            "#round-header-menu [data-step]").size === 0) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Open”")) and
           (review.select("#round-review-distributed a[data-help-topic=review]").size === 0) and
-          (review.select("#round-frame a[data-help-topic=review]").asScala.map(_.parent.id).toSeq === Seq("round-tab-help")) and
+          (review.select("#round-frame a[data-help-topic=review]").asScala.map(_.parent.id).toSeq === Seq(
+            "round-tab-help")) and
           (status(saved) === SEE_OTHER) and
           (redirectLocation(saved) must beSome(s"/admin/rounds/$r/rules")) and
           (text(landed.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
@@ -529,7 +578,8 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
           (list.select(s"tr[data-round=$r] .wlx-round-start-state").size === 0) and
           // given out: "Jurors and voting" in the row's menu (design D, step 6) and the statistics' header's tab, the
           // round's jury page; no "Next" step to it; the header's state and Stop; the name to the statistics
-          (list.select(s"tr[data-round=$r] .round-tabs-menu li[data-tab=jurors] > a").attr("href") === s"/admin/rounds/$r/jurors") and
+          (list.select(s"tr[data-round=$r] .round-tabs-menu li[data-tab=jurors] > a").attr(
+            "href") === s"/admin/rounds/$r/jurors") and
           (list.select(s"tr[data-round=$r] a.round-name-link").attr("href") === s"/roundstat/$r") and
           (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
           (stat.select("#round-header-tab-jurors").attr("href") === s"/admin/rounds/$r/jurors") and
@@ -538,7 +588,8 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
           (text(stat.selectFirst("#round-header-state")) === "Active") and
           (stat.select(s"#round-header-start-stop form#round-header-set-active-form-$r").size === 1) and
           // its organizer: no link to a page that is not theirs
-          (page(app, "organizer@example.com", s"/roundstat/$r").select("#round-header-tab-jurors, #round-stat-jurors, a[href*='/jurors']").size === 0)
+          (page(app, "organizer@example.com", s"/roundstat/$r").select(
+            "#round-header-tab-jurors, #round-stat-jurors, a[href*='/jurors']").size === 0)
       }
     }
   }

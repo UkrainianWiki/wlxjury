@@ -6,7 +6,6 @@ import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request,
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
-
 import javax.inject.Inject
 
 /** The retired addresses of a round's pages (design D, docs/plans/2026-12-04-round-pages-d.md): each a GET that only
@@ -75,33 +74,37 @@ class RetiredRoundPages @Inject() (
     * for everyone its builder admits (the page says the rest; decided in part 2's fix wave of the jurors page).
     */
   def quorum(id: Long, to: Option[Int]): EssentialAction =
-    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
-      withViewRound(sessionUser, id, RoundReviewController.ViewRoles) { (_, round) =>
-        used(Quorum)
-        SeeOther(choiceUrl(round, to.map("perFile" -> _.toString), None, request, Section.PerFile.anchor))
-      }
+    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) {
+      sessionUser => implicit request =>
+        withViewRound(sessionUser, id, RoundReviewController.ViewRoles) { (_, round) =>
+          used(Quorum)
+          SeeOther(choiceUrl(round, to.map("perFile" -> _.toString), None, request, Section.PerFile.anchor))
+        }
     }
 
   /** The review page's old address, `…/review` (before design D's step 4): to its place on Matching files
     * ([[RetiredRoundPages.movedTo]]), with the review page's own check first.
     */
   def review(id: Long, status: Option[String], page: Int, region: String, country: Option[String]): EssentialAction =
-    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
-      withReviewRound(sessionUser, id) { (_, round) =>
-        used(Review)
-        Redirect(movedTo(request, status)(
-          routes.RoundReviewController.files(round.getId, _, page, region, country).url))
-      }
+    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) {
+      sessionUser => implicit request =>
+        withReviewRound(sessionUser, id) { (_, round) =>
+          used(Review)
+          Redirect(movedTo(request, status)(
+            routes.RoundReviewController.files(round.getId, _, page, region, country).url))
+        }
     }
 
   /** A file's large view at the review page's old address, `…/review/file/{pageId}`: to its new one, as [[review]]. */
-  def reviewFile(id: Long, pageId: Long, status: Option[String], region: String, country: Option[String]): EssentialAction =
-    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
-      withReviewRound(sessionUser, id) { (_, round) =>
-        used(ReviewFile)
-        Redirect(movedTo(request, status)(
-          routes.RoundReviewController.file(round.getId, pageId, _, region, country).url))
-      }
+  def reviewFile(id: Long, pageId: Long, status: Option[String], region: String, country: Option[String])
+      : EssentialAction =
+    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) {
+      sessionUser => implicit request =>
+        withReviewRound(sessionUser, id) { (_, round) =>
+          used(ReviewFile)
+          Redirect(movedTo(request, status)(
+            routes.RoundReviewController.file(round.getId, pageId, _, region, country).url))
+        }
     }
 
   /** The Disqualified files page's old address, `…/conflicts` (before design D's step 4, part 2): to Matching files'
@@ -114,7 +117,8 @@ class RetiredRoundPages @Inject() (
     withAuthOn(blocking)(rolePermission(User.RoundConflictsRoles, derived = true)) { sessionUser => implicit request =>
       Round.findById(id) match {
         case None =>
-          NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
+          NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found")(
+            messagesApi.preferred(request), request))
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           if (!user.canViewRoundConflicts(round.contestId))
@@ -141,7 +145,8 @@ class RetiredRoundPages @Inject() (
     withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
       RoundSourceController.visibleList(sessionUser, id) match {
         case None =>
-          NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.not.found")(messagesApi.preferred(request), request))
+          NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.not.found")(
+            messagesApi.preferred(request), request))
         case Some((round, _, _)) =>
           used(SourceLines)
           val shown = services.distribution.RoundSourceSnapshot.Show.Values.find(_ == show)
@@ -163,26 +168,29 @@ class RetiredRoundPages @Inject() (
     * builder and permission first (the contest's admins and root, a series grant's derived role, in the contest the
     * address names), so a refusal is the old page's.
     */
-  def editRound(id: Option[Long], contestId: Long, topImages: Option[Int], submitToken: Option[String]): EssentialAction =
-    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
-      used(EditRound)
-      val filter = RoundsFilter.fromRequest(request)
-      id.flatMap(Round.findById).filter(_.contestId == contestId) match {
-        case Some(round) =>
-          request.getQueryString("section").filter(RoundRulesPage.OldSections) match {
-            case Some("rating") =>
-              Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId).url) + "#" + RoundJurorsPage.RatingAnchor)
-            case section =>
-              Redirect(filter.addTo(routes.RoundController.rules(round.getId).url + section.fold("")("?section=" + _)))
-          }
-        case None =>
-          val token = if (id.isDefined) None else RoundController.validToken(submitToken)
-          token.flatMap(Round.findBySubmitToken).filter(_.contestId == contestId) match {
-            case Some(saved) => RoundController.toSavedRound(saved, messagesApi.preferred(request),
-              RoundFormDraft.saved(user.getId, contestId, None, token): _*)
-            case None => Redirect(filter.addTo(routes.RoundController.newRound(contestId, topImages, token).url))
-          }
-      }
+  def editRound(id: Option[Long], contestId: Long, topImages: Option[Int], submitToken: Option[String])
+      : EssentialAction =
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
+      user => implicit request =>
+        used(EditRound)
+        val filter = RoundsFilter.fromRequest(request)
+        id.flatMap(Round.findById).filter(_.contestId == contestId) match {
+          case Some(round) =>
+            request.getQueryString("section").filter(RoundRulesPage.OldSections) match {
+              case Some("rating") =>
+                Redirect(filter.addTo(
+                  routes.RoundReviewController.jurors(round.getId).url) + "#" + RoundJurorsPage.RatingAnchor)
+              case section =>
+                Redirect(filter.addTo(routes.RoundController.rules(round.getId).url + section.fold("")("?section=" + _)))
+            }
+          case None =>
+            val token = if (id.isDefined) None else RoundController.validToken(submitToken)
+            token.flatMap(Round.findBySubmitToken).filter(_.contestId == contestId) match {
+              case Some(saved) => RoundController.toSavedRound(saved, messagesApi.preferred(request),
+                  RoundFormDraft.saved(user.getId, contestId, None, token): _*)
+              case None => Redirect(filter.addTo(routes.RoundController.newRound(contestId, topImages, token).url))
+            }
+        }
     }
 
   /** Round info's old address, `…/info` (before design D's step 5): to File rules (`…/{id}/rules`), where an organizer
@@ -193,19 +201,21 @@ class RetiredRoundPages @Inject() (
     * 403 (logged), the 404 page for no round.
     */
   def info(id: Long): EssentialAction =
-    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
-      Round.findById(id) match {
-        case None =>
-          NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
-        case Some(round) =>
-          val user = Secured.inContest(sessionUser, round.contestId)
-          if (!user.canViewOrgInfo(round))
-            onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
-          else {
-            used(RoundInfoPage)
-            Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundController.rules(round.getId).url))
-          }
-      }
+    withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) {
+      sessionUser => implicit request =>
+        Round.findById(id) match {
+          case None =>
+            NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found")(
+              messagesApi.preferred(request), request))
+          case Some(round) =>
+            val user = Secured.inContest(sessionUser, round.contestId)
+            if (!user.canViewOrgInfo(round))
+              onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
+            else {
+              used(RoundInfoPage)
+              Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundController.rules(round.getId).url))
+            }
+        }
     }
 
   /** The source edit page's old address, `…/source/edit` (before design D's step 5, part 2): to File rules' Which files
@@ -219,9 +229,10 @@ class RetiredRoundPages @Inject() (
     */
   def sourceEdit(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
-      def notFound = NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.not.found")(messagesApi.preferred(request), request))
+      def notFound = NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.not.found")(
+        messagesApi.preferred(request), request))
       Round.findById(id) match {
-        case None => notFound
+        case None        => notFound
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           if (RoundSourcePreviewController.mayEditSource(sessionUser, round)) {
@@ -246,7 +257,8 @@ class RetiredRoundPages @Inject() (
   ): Result =
     Round.findById(id) match {
       case None =>
-        NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
+        NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request),
+          request))
       case Some(round) =>
         if (Secured.administersRound(user, round)) f(Secured.inContest(user, round.contestId), round)
         else onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES))
@@ -259,19 +271,22 @@ class RetiredRoundPages @Inject() (
       implicit request: Request[AnyContent]): Result =
     Round.findById(id) match {
       case None =>
-        NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
+        NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found")(
+          messagesApi.preferred(request), request))
       case Some(round) =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        if (!contestPermission(roles, Some(round.contestId))(user)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, roles))
+        if (!contestPermission(roles, Some(round.contestId))(user))
+          onUnAuthorized(sessionUser, request, Secured.Denial.round(round, roles))
         else f(user, round)
     }
 
   /** The round, if `user` may open Matching files ([[RoundReviewController.mayOpen]]): `f` with the user in its contest;
     * the 404 page for no round, the 403 page (logged) otherwise. As the page's own check.
     */
-  private def withReviewRound(user: User, id: Long)(f: (User, Round) => Result)(implicit request: Request[AnyContent]): Result =
+  private def withReviewRound(user: User, id: Long)(f: (User, Round) => Result)(
+      implicit request: Request[AnyContent]): Result =
     Round.findById(id) match {
-      case None => NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found"))
+      case None        => NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found"))
       case Some(round) =>
         val inRound = Secured.inContest(user, round.contestId)
         if (RoundReviewController.mayOpen(inRound, round)) f(inRound, round)
@@ -285,16 +300,16 @@ object RetiredRoundPages {
   val Log: play.api.Logger = play.api.Logger("round.retired")
 
   /** The fixed names of the retired addresses, as their log lines name them. */
-  val AddJuror      = "add-juror"
+  val AddJuror = "add-juror"
   val ReassignJuror = "reassign-juror"
-  val Quorum        = "quorum"
-  val Review        = "review"
-  val ReviewFile    = "review-file"
-  val Conflicts     = "conflicts"
-  val SourceLines   = "source-lines"
-  val EditRound     = "edit-round"
+  val Quorum = "quorum"
+  val Review = "review"
+  val ReviewFile = "review-file"
+  val Conflicts = "conflicts"
+  val SourceLines = "source-lines"
+  val EditRound = "edit-round"
   val RoundInfoPage = "round-info"
-  val SourceEdit    = "source-edit"
+  val SourceEdit = "source-edit"
 
   /** Writes that the retired address `name` (one of the fixed names above) was used: never its query, nor the account. */
   def used(name: String): Unit = Log.info(s"retired_round_page name=$name")
@@ -312,7 +327,7 @@ object RetiredRoundPages {
         ticks.toSeq.flatMap(name => query.getOrElse(name, Nil).filter(_.toLongOption.isDefined).map(name -> _)))
     val path = routes.RoundReviewController.jurors(round.getId).url
     val url = if (params.isEmpty) path
-      else path + "?" + params.map { case (k, v) => k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }.mkString("&")
+    else path + "?" + params.map { case (k, v) => k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }.mkString("&")
     RoundOrigin.filterOf(request).addTo(url) + "#" + anchor
   }
 
@@ -323,5 +338,6 @@ object RetiredRoundPages {
     * filter's own encoding from parsed values, never a URL taken from the request.
     */
   def movedTo(request: RequestHeader, status: Option[String])(at: String => String): String =
-    RoundsFilter.fromRequest(request).addTo(at(status.filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)))
+    RoundsFilter.fromRequest(request).addTo(
+      at(status.filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)))
 }

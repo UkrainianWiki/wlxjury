@@ -13,7 +13,7 @@ import spray.util.pimpFuture
 import javax.inject.Inject
 import scala.concurrent.duration._
 
-class DistributeImages @Inject()(imageRepo: ImageRepo) extends Logging {
+class DistributeImages @Inject() (imageRepo: ImageRepo) extends Logging {
 
   def newSelection(round: Round, images: Seq[Image], jurors: Seq[User]): Seq[Vote] =
     DistributeImages.assign(round, images, jurors.sorted.toIndexedSeq, startPosition = 0L)
@@ -81,22 +81,22 @@ class DistributeImages @Inject()(imageRepo: ImageRepo) extends Logging {
     categoryRule.requireValid()
     new DistributeImages.PerImageFilters(
       Seq(CategoryImages(categoryRule, firstCategoryIds.toSet, secondCategoryIds.toSet)) ++
-      Option.when(excludeAuthors.nonEmpty)(ExcludeAuthors(excludeAuthors)).toSeq ++
-      ImageWithRatingSeqFilter.funGenerators(
-        prevRound,
-        includeRegionIds = round.regionIds.toSet,
-        includeMonumentIds = round.monumentIds.toSet,
-        selectMinAvgRating =
-          prevRound.flatMap(_ => round.prevMinAvgRate.filter(_ => !prevRound.exists(_.isBinary))),
-        selectTopByRating = None,
-        selectedAtLeast = prevRound.flatMap(_ => round.selectedByFilter),
-        mpxAtLeast = round.minMpx,
-        sizeAtLeast = round.minImageSize.map(_ * 1024 * 1024),
-        specialNomination = round.specialNomination,
-        mediaType = round.mediaType,
-        // a candidate row is evaluated in its own previous round (it is tagged with it)
-        prevRounds = prevRounds
-      ),
+        Option.when(excludeAuthors.nonEmpty)(ExcludeAuthors(excludeAuthors)).toSeq ++
+        ImageWithRatingSeqFilter.funGenerators(
+          prevRound,
+          includeRegionIds = round.regionIds.toSet,
+          includeMonumentIds = round.monumentIds.toSet,
+          selectMinAvgRating =
+            prevRound.flatMap(_ => round.prevMinAvgRate.filter(_ => !prevRound.exists(_.isBinary))),
+          selectTopByRating = None,
+          selectedAtLeast = prevRound.flatMap(_ => round.selectedByFilter),
+          mpxAtLeast = round.minMpx,
+          sizeAtLeast = round.minImageSize.map(_ * 1024 * 1024),
+          specialNomination = round.specialNomination,
+          mediaType = round.mediaType,
+          // a candidate row is evaluated in its own previous round (it is tagged with it)
+          prevRounds = prevRounds
+        ),
       distinctFiles = prevRounds.nonEmpty && distinctFiles
     )
   }
@@ -168,7 +168,8 @@ class DistributeImages @Inject()(imageRepo: ImageRepo) extends Logging {
     def rowsOf(r: Round): Seq[ImageWithRating] = {
       val read =
         if (binaryTop)
-          DistributeImages.binaryCandidates(imageRepo.byRoundMerged(r.getId, tally = true), rated = selectedAtLeast.isDefined)
+          DistributeImages.binaryCandidates(imageRepo.byRoundMerged(r.getId, tally = true),
+            rated = selectedAtLeast.isDefined)
         else
           imageRepo.byRoundMerged(r.getId, rated = Option.when(selectedAtLeast.isDefined)(true), tally = true,
             grades = !r.isBinary)
@@ -188,29 +189,29 @@ class DistributeImages @Inject()(imageRepo: ImageRepo) extends Logging {
 
     val funGens = Seq(CategoryImages(categoryRule, firstCategoryIds, secondCategoryIds)) ++
       ImageWithRatingSeqFilter.funGenerators(
-      prevRound,
-      includeRegionIds = includeRegionIds,
-      excludeRegionIds = excludeRegionIds,
-      includeMonumentIds = includeMonumentIds,
-      includePageIds = includePageIds,
-      excludePageIds = excludePageIds ++ existingImageIds ++ excludedRoundFiles,
-      includeTitles = includeTitles,
-      excludeTitles = excludeTitles,
-      includeJurorId = includeJurorId,
-      excludeJurorId = excludeJurorId /*++ existingJurorIds*/,
-      selectMinAvgRating =
-        prevRound.flatMap(_ => selectMinAvgRating.filter(_ => !prevRound.exists(_.isBinary))),
-      selectTopByRating = prevRound.flatMap(_ => selectTopByRating),
-      topOrder = round.topBinaryOrder,
-      selectedAtLeast = prevRound.flatMap(_ => selectedAtLeast),
-      rejectedBy = notRejected,
-      rejectedMode = round.prevRejectedMode,
-      mpxAtLeast = mpxAtLeast,
-      sizeAtLeast = sizeAtLeast,
-      specialNomination = round.specialNomination,
-      mediaType = round.mediaType,
-      prevRounds = prevRounds
-    )
+        prevRound,
+        includeRegionIds = includeRegionIds,
+        excludeRegionIds = excludeRegionIds,
+        includeMonumentIds = includeMonumentIds,
+        includePageIds = includePageIds,
+        excludePageIds = excludePageIds ++ existingImageIds ++ excludedRoundFiles,
+        includeTitles = includeTitles,
+        excludeTitles = excludeTitles,
+        includeJurorId = includeJurorId,
+        excludeJurorId = excludeJurorId /*++ existingJurorIds*/,
+        selectMinAvgRating =
+          prevRound.flatMap(_ => selectMinAvgRating.filter(_ => !prevRound.exists(_.isBinary))),
+        selectTopByRating = prevRound.flatMap(_ => selectTopByRating),
+        topOrder = round.topBinaryOrder,
+        selectedAtLeast = prevRound.flatMap(_ => selectedAtLeast),
+        rejectedBy = notRejected,
+        rejectedMode = round.prevRejectedMode,
+        mpxAtLeast = mpxAtLeast,
+        sizeAtLeast = sizeAtLeast,
+        specialNomination = round.specialNomination,
+        mediaType = round.mediaType,
+        prevRounds = prevRounds
+      )
 
     val filterChain = ImageWithRatingSeqFilter.makeFunChain(funGens)
 

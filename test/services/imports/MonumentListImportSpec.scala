@@ -72,10 +72,12 @@ class MonumentListImportSpec extends DbSpec {
       val otherYear = contest("Wiki Loves Monuments", 2024)
       val updating = scalikejdbc.DB.localTx(implicit s =>
         JobJdbc.insert(services.monumentLists.newJob(otherYear, None).get, None))
-      services.imageService.updateMonuments(wlm, "Category:X").map(_.left.map(_.id)) === Seq(Left(updating), Left(importing))
+      services.imageService.updateMonuments(wlm, "Category:X").map(_.left.map(_.id)) === Seq(Left(updating),
+        Left(importing))
       jobs(MonumentListImportHandler.Kind) === 1
       jobs(ImageImportHandler.Kind) === 1
-      Seq(importing, updating).map(JobJdbc.findById(_).map(_.status)) === Seq(Some(JobStatus.Queued), Some(JobStatus.Queued))
+      Seq(importing, updating).map(JobJdbc.findById(_).map(_.status)) === Seq(Some(JobStatus.Queued),
+        Some(JobStatus.Queued))
     }
 
     "queue neither when an import of the contest is queued at the same moment (its key taken while both are queued)" in {
@@ -98,7 +100,8 @@ class MonumentListImportSpec extends DbSpec {
         // the lists' job goes in, then the files' insert waits for the import's key
         val updating = Future(services.imageService.updateMonuments(wlm, "Category:X"))
         // the import commits whatever the wait found, so that a failure is reported at once
-        val waited = try LockWaits.lockWait(updating) finally go.countDown()
+        val waited = try LockWaits.lockWait(updating)
+        finally go.countDown()
         val running = Await.result(importing, 30.seconds)
         waited === "LOCK WAIT"
         Await.result(updating, 30.seconds).map(_.left.map(_.id)) === Seq(Left(running))
@@ -208,11 +211,12 @@ class MonumentListImportSpec extends DbSpec {
       MonumentJdbc.batchInsert(Seq(m("92-232-4801", "Стара церква (old row)", germanPage),
         m("94-232-0001", "Кірха", germanPage), m("23-248-0004", "Церква", "Lists A")))
 
-      run(Map(german -> Seq(germanPage), bulgarian -> Seq(bulgarianPage)), Map(
-        "Lists A" -> Seq(m("23-248-0004", "Церква", "Lists A")),
-        germanPage -> Seq(m("94-232-0001", "Кірха", germanPage)),
-        bulgarianPage -> Seq(m("92-232-4801", "Стара церква", bulgarianPage),
-          m("23-248-0004", "Церква, as in the nomination", bulgarianPage))))
+      run(Map(german -> Seq(germanPage), bulgarian -> Seq(bulgarianPage)),
+        Map(
+          "Lists A" -> Seq(m("23-248-0004", "Церква", "Lists A")),
+          germanPage -> Seq(m("94-232-0001", "Кірха", germanPage)),
+          bulgarianPage -> Seq(m("92-232-4801", "Стара церква", bulgarianPage),
+            m("23-248-0004", "Церква, as in the nomination", bulgarianPage))))
 
       page("92-232-4801") === Some(bulgarianPage)
       name("92-232-4801") === Some("Стара церква")
@@ -223,14 +227,16 @@ class MonumentListImportSpec extends DbSpec {
     }
 
     "keep them from their own list when another nomination's list has them too, whichever is read last" in {
-      run(Map(german -> Seq(germanPage), bulgarian -> Seq(bulgarianPage)), Map(
-        germanPage -> Seq(m("92-232-4801", "Стара церква, as on the German list", germanPage)),
-        bulgarianPage -> Seq(m("92-232-4801", "Стара церква", bulgarianPage))))
+      run(Map(german -> Seq(germanPage), bulgarian -> Seq(bulgarianPage)),
+        Map(
+          germanPage -> Seq(m("92-232-4801", "Стара церква, as on the German list", germanPage)),
+          bulgarianPage -> Seq(m("92-232-4801", "Стара церква", bulgarianPage))))
       page("92-232-4801") === Some(bulgarianPage)
 
       // imported again: the German list, read before the Bulgarian one, doesn't take it over
-      run(Map(german -> Seq(germanPage)), Map(
-        germanPage -> Seq(m("92-232-4801", "Стара церква, as on the German list", germanPage))))
+      run(Map(german -> Seq(germanPage)),
+        Map(
+          germanPage -> Seq(m("92-232-4801", "Стара церква, as on the German list", germanPage))))
       page("92-232-4801") === Some(bulgarianPage)
       name("92-232-4801") === Some("Стара церква")
     }
@@ -245,7 +251,8 @@ class MonumentListImportSpec extends DbSpec {
     }
 
     "give each nomination's lists the id prefix of its own monuments" in {
-      val sources = handler.newJob(contest("Wiki Loves Monuments", 2026), None).get.params.as[MonumentImportParams].sources
+      val sources =
+        handler.newJob(contest("Wiki Loves Monuments", 2026), None).get.params.as[MonumentImportParams].sources
       sources must contain(ListSource("Template:WLM Болгарська спадщина", Some("WLM-рядок"), Some("92")))
       sources must contain(ListSource("Template:WLM Німецька спадщина", Some("WLM-рядок"), Some("94")))
       sources.head === ListSource("Template:ВЛП-рядок")

@@ -1,7 +1,7 @@
 package flow
 
-import org.specs2.mutable.Specification
 import Fixtures._
+import org.specs2.mutable.Specification
 
 class ModelSpec extends Specification {
 
@@ -16,7 +16,8 @@ class ModelSpec extends Specification {
     }
     "keep a control's own viewers and phases" in {
       val model = small.copy(pages = small.pages.map(p =>
-        if (p.id == Form) p.copy(controls = Seq(Back("cancel", Label("back"), Shown(phases = Some(Phase.setup))))) else p))
+        if (p.id == Form) p.copy(controls = Seq(Back("cancel", Label("back"), Shown(phases = Some(Phase.setup)))))
+        else p))
       model.resolved.page(Form).get.controls.find(_.id == "cancel").get.shown.phases must_== Some(Phase.setup)
     }
     "give a control its page's first view when it names none" in {
@@ -58,21 +59,26 @@ class ModelSpec extends Specification {
     }
     "keep a link of a widened page within the viewers the model walks, and give a button all of its page's" in {
       val wide = small.copy(pages = small.pages.map(p => p.copy(viewers = p.viewers + Viewer.Root)))
-      def links(m: FlowModel, id: PageId) = m.resolved.page(id).get.controls.collect { case l: Link => l.shown.viewers.get }.distinct
+      def links(m: FlowModel, id: PageId) = m.resolved.page(id).get.controls.collect { case l: Link =>
+        l.shown.viewers.get
+      }.distinct
       links(wide, List) must_== Seq(Set[Viewer](Viewer.Admin))
       links(wide, Form) must_== Seq(Set[Viewer](Viewer.Admin)) // the menu's
-      wide.resolved.page(Form).get.controls.find(_.id == "save").get.shown.viewers must_== Some(Set[Viewer](Viewer.Admin, Viewer.Root))
+      wide.resolved.page(Form).get.controls.find(_.id == "save").get.shown.viewers must_== Some(
+        Set[Viewer](Viewer.Admin, Viewer.Root))
       links(wide.copy(walkedBy = Viewer.all.toSet), List) must_== Seq(Set[Viewer](Viewer.Admin, Viewer.Root))
       links(wide.copy(walkedBy = Viewer.all.toSet), Form) must_== Seq(Set[Viewer](Viewer.Admin, Viewer.Root))
     }
     "give a menu page no origin names no button, and pass on another page as the way back where a tab would name its own" in {
-      val m = small.copy(menu = small.menu.map(menu => menu.copy(
-        items = menu.items.map(i => if (i.to == Files2) i.copy(carries = Some(Carries.OriginAndFilter)) else i),
-        noOrigin = Set(Form))))
-      val form  = m.resolved.page(Form).get
+      val m = small.copy(menu = small.menu.map(menu =>
+        menu.copy(
+          items = menu.items.map(i => if (i.to == Files2) i.copy(carries = Some(Carries.OriginAndFilter)) else i),
+          noOrigin = Set(Form))))
+      val form = m.resolved.page(Form).get
       val files = m.resolved.page(Files2).get
       (form.controls.collect { case b: Button if b.shown.fromMenu => b } must beEmpty) and
-        (form.controls.collect { case l: Link if l.shown.fromMenu => l.carries }.distinct must_== Seq(Carries.PassAndFilter)) and
+        (form.controls.collect { case l: Link if l.shown.fromMenu => l.carries }.distinct must_== Seq(
+          Carries.PassAndFilter)) and
         // a page with an origin keeps the button
         (files.controls.collect { case b: Button if b.shown.fromMenu => b.id } must_== Seq("stop"))
     }

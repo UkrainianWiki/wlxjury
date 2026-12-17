@@ -34,7 +34,8 @@ object QueryPlanReport {
     write("summary.md", s"## Query plans (QueryPlanSpec)\n\n**Skipped:** $reason\n")
 
   def failed(error: Throwable): Unit =
-    write("summary.md", s"## Query plans (QueryPlanSpec)\n\n**Failed before the checks:** `${oneLine(error.toString)}`\n")
+    write("summary.md",
+      s"## Query plans (QueryPlanSpec)\n\n**Failed before the checks:** `${oneLine(error.toString)}`\n")
 
   private def oneLine(s: String) = s.replaceAll("\\s+", " ").replace("|", "\\|").take(400)
 
@@ -70,7 +71,8 @@ object QueryPlanReport {
     md ++= s"| R3: named groups' constant-bound vote access uses the expected key | ${mark(r3)}: ${run.named.size} groups |\n"
     md ++= s"| Canary: V100's indexes back, snapshot injected | ${mark(canary)}: $canaryIntersects plans with the intersection |\n"
     md ++= s"| Canary with real statistics (seed size, decision 2) | $realIntersects plans with the intersection; " +
-      run.canaryReal.toSeq.sortBy(_._1).map { case (g, fired) => s"$g ${if (fired) "fires" else "doesn't"}" }.mkString(", ") + " |\n"
+      run.canaryReal.toSeq.sortBy(_._1).map { case (g, fired) => s"$g ${if (fired) "fires" else "doesn't"}" }.mkString(
+        ", ") + " |\n"
     md ++= s"| The vote moves read vote and vote_aside by their own key | ${mark(moves)}: ${run.moveShapes.size} statements in " +
       s"${run.moveScenarios.size} scenarios, with the tables' own statistics and with vote's injected |\n"
     md ++= s"| Statistics read back | ${run.injections.size} injections (${run.injections.map(_._1).mkString(", ")}); " +
@@ -88,8 +90,9 @@ object QueryPlanReport {
     run.named.foreach { n =>
       val now = run.shapesOf(n.group, "v100")
       val can = run.shapesOf(n.group, "canary")
-      def keys(ps: Seq[PlanCheck.Plan]) = ps.flatMap(p => PlanCheck.voteRows(p, run.voteIndexes ++ PlanSeed.CanaryIndexes.map(_._1))
-        .map(r => s"${r.accessType} ${Option(r.key).getOrElse("-")}")).distinct.mkString("<br>")
+      def keys(ps: Seq[PlanCheck.Plan]) = ps.flatMap(p =>
+        PlanCheck.voteRows(p, run.voteIndexes ++ PlanSeed.CanaryIndexes.map(_._1))
+          .map(r => s"${r.accessType} ${Option(r.key).getOrElse("-")}")).distinct.mkString("<br>")
       md ++= s"| `${n.group}` | ${now.size} | ${keys(now)} | ${if (n.canary) keys(can) else "—"} |\n"
     }
 
@@ -105,18 +108,22 @@ object QueryPlanReport {
     md ++= s"\n`optimizer_switch`: `${run.optimizerSwitch}`\n"
     write("summary.md", md.toString)
     // one line in the test log too
-    println(f"[query-plans] R1 ${if (r1.isEmpty) "pass" else s"FAIL ${r1.size}"}, R3 ${if (r3.isEmpty) "pass" else s"FAIL ${r3.size}"}, " +
-      f"canary ${if (canary.isEmpty) "pass" else s"FAIL ${canary.size}"} ($canaryIntersects plans; real statistics $realIntersects), " +
-      f"vote moves ${if (moves.isEmpty) "pass" else s"FAIL ${moves.size}"}; " +
-      f"${shapes.size} shapes; start $startSeconds%.1fs, migrations $migrateSeconds%.1fs, insert ${t.insertSeconds}%.1fs, " +
-      f"index build ${t.indexSeconds}%.1fs, " + run.seconds.map { case (k, v) => f"$k $v%.1fs" }.mkString(", "))
+    println(
+      f"[query-plans] R1 ${if (r1.isEmpty) "pass" else s"FAIL ${r1.size}"}, R3 ${if (r3.isEmpty) "pass" else s"FAIL ${r3.size}"}, " +
+        f"canary ${if (canary.isEmpty) "pass" else s"FAIL ${canary.size}"} ($canaryIntersects plans; real statistics $realIntersects), " +
+        f"vote moves ${if (moves.isEmpty) "pass" else s"FAIL ${moves.size}"}; " +
+        f"${shapes.size} shapes; start $startSeconds%.1fs, migrations $migrateSeconds%.1fs, insert ${t.insertSeconds}%.1fs, " +
+        f"index build ${t.indexSeconds}%.1fs, " + run.seconds.map { case (k, v) => f"$k $v%.1fs" }.mkString(", "))
 
     val catalog = shapes.map { s =>
-      def plan(stage: String) = run.plans.get(stage).flatMap(_.get(s.id)).map(p => Json.obj(
-        "sql" -> p.sql, "error" -> p.error, "unbound" -> p.unbound, "withSample" -> p.withSample,
-        "rows" -> p.rows.map(r => Json.obj("id" -> r.id, "select_type" -> r.selectType, "table" -> r.table, "type" -> r.accessType,
-          "possible_keys" -> Option(r.possibleKeys), "key" -> Option(r.key), "ref" -> Option(r.ref), "rows" -> Option(r.rows),
-          "extra" -> Option(r.extra)))))
+      def plan(stage: String) = run.plans.get(stage).flatMap(_.get(s.id)).map(p =>
+        Json.obj(
+          "sql" -> p.sql, "error" -> p.error, "unbound" -> p.unbound, "withSample" -> p.withSample,
+          "rows" -> p.rows.map(r =>
+            Json.obj("id" -> r.id, "select_type" -> r.selectType, "table" -> r.table, "type" -> r.accessType,
+              "possible_keys" -> Option(r.possibleKeys), "key" -> Option(r.key), "ref" -> Option(r.ref),
+              "rows" -> Option(r.rows),
+              "extra" -> Option(r.extra)))))
       Json.obj(
         "group" -> s.group, "hash" -> s.hash, "count" -> s.count, "failures" -> s.failures, "batch" -> s.batch,
         "contexts" -> JsObject(s.contexts.toSeq.map { case (k, v) => k -> JsNumber(v) }),
@@ -126,17 +133,20 @@ object QueryPlanReport {
       ).toString
     }
     write("catalog.jsonl", catalog.mkString("", "\n", "\n"))
-    write("timings.json", Json.prettyPrint(Json.obj(
-      "server" -> run.serverVersion, "voteRows" -> t.rows, "seedMode" -> PlanSeed.SeedMode.name, "fillerRounds" -> PlanSeed.FillerRounds,
-      "containerStart" -> startSeconds, "migrations" -> migrateSeconds, "insert" -> t.insertSeconds, "indexBuild" -> t.indexSeconds, "analyze" -> t.analyzeSeconds,
-      "steps" -> JsObject(run.seconds.toSeq.map { case (k, v) => k -> JsNumber(BigDecimal(v)) }),
-      "canaryReal" -> JsObject(run.canaryReal.toSeq.map { case (k, v) => k -> JsBoolean(v) }))))
+    write("timings.json",
+      Json.prettyPrint(Json.obj(
+        "server" -> run.serverVersion, "voteRows" -> t.rows, "seedMode" -> PlanSeed.SeedMode.name,
+        "fillerRounds" -> PlanSeed.FillerRounds,
+        "containerStart" -> startSeconds, "migrations" -> migrateSeconds, "insert" -> t.insertSeconds,
+        "indexBuild" -> t.indexSeconds, "analyze" -> t.analyzeSeconds,
+        "steps" -> JsObject(run.seconds.toSeq.map { case (k, v) => k -> JsNumber(BigDecimal(v)) }),
+        "canaryReal" -> JsObject(run.canaryReal.toSeq.map { case (k, v) => k -> JsBoolean(v) }))))
   }
 
   private def unwrap(v: Any): Any = v match {
     case b: scalikejdbc.ParameterBinderWithValue => unwrap(b.value)
-    case Some(x) => unwrap(x)
-    case None => null
-    case x => x
+    case Some(x)                                 => unwrap(x)
+    case None                                    => null
+    case x                                       => x
   }
 }

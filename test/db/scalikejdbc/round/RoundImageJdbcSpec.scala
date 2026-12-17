@@ -27,12 +27,14 @@ class RoundImageJdbcSpec extends DbSpec {
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     val images = (1L to 3L).map(image(_))
     imageDao.batchInsert(images)
-    for (img <- images; j <- jurors) selectionDao.create(img.pageId, rate = 0, juryId = j, roundId = r1, monumentId = img.monumentId)
+    for (img <- images; j <- jurors)
+      selectionDao.create(img.pageId, rate = 0, juryId = j, roundId = r1, monumentId = img.monumentId)
     for (p <- Seq(1L, 2L)) selectionDao.create(p, rate = 0, juryId = jurors.head, roundId = r2)
     (r1, r2, jurors)
   }
 
-  private def statuses(roundId: Long): Seq[(Long, String)] = RoundImageJdbc.byRound(roundId).map(r => r.pageId -> r.status)
+  private def statuses(
+      roundId: Long): Seq[(Long, String)] = RoundImageJdbc.byRound(roundId).map(r => r.pageId -> r.status)
 
   private def clean(rounds: Long*) = forall(rounds)(r => RoundImageInvariants.violations(r) must beEmpty)
 
@@ -45,8 +47,10 @@ class RoundImageJdbcSpec extends DbSpec {
       val row = RoundImageJdbc.find(r2, 1L).get
       (statuses(r1) === Seq(1L -> "in", 2L -> "in", 3L -> "in")) and
         (statuses(r2) === Seq(1L -> "in", 2L -> "in")) and
-        ((row.addedHow, row.addedByJobId, row.monumentId, row.region) === (("manual", None, Some("07-101-0001"), Some("07")))) and
-        (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_image WHERE added_at IS NULL".map(_.int(1)).single()) === Some(0)) and
+        ((row.addedHow, row.addedByJobId, row.monumentId, row.region) === (("manual", None, Some("07-101-0001"),
+          Some("07")))) and
+        (DB.readOnly(implicit s =>
+          sql"SELECT COUNT(*) FROM round_image WHERE added_at IS NULL".map(_.int(1)).single()) === Some(0)) and
         clean(r1, r2)
     }
 
@@ -61,7 +65,8 @@ class RoundImageJdbcSpec extends DbSpec {
       VoteJdbc.batchInsert(Seq(Vote(4L, jurors.head, r1, 0), Vote(4L, jurors(1), r1, 0)),
         Origin(RoundImageJdbc.AddedHow.NewFiles, Some(78L)))
       (rolledBack must beNone) and
-        (RoundImageJdbc.find(r1, 4L).map(r => (r.status, r.addedHow, r.addedByJobId)) === Some(("in", "new_files", Some(78L)))) and
+        (RoundImageJdbc.find(r1, 4L).map(r => (r.status, r.addedHow, r.addedByJobId)) === Some(
+          ("in", "new_files", Some(78L)))) and
         clean(r1)
     }
   }
@@ -71,7 +76,8 @@ class RoundImageJdbcSpec extends DbSpec {
     "keep a file's row, with no votes, when its votes go (removeImage, P3-1), and only its round's" in {
       val (r1, r2, _) = setUp()
       TestVoteWrites.removeImage(1L, r1)
-      (statuses(r1) === Seq(1L -> "in", 2L -> "in", 3L -> "in")) and (VoteJdbc.byRound(r1).map(_.pageId).toSet === Set(2L, 3L)) and (statuses(r2) === Seq(1L -> "in", 2L -> "in")) and clean(r1, r2)
+      (statuses(r1) === Seq(1L -> "in", 2L -> "in", 3L -> "in")) and (VoteJdbc.byRound(r1).map(_.pageId).toSet === Set(
+        2L, 3L)) and (statuses(r2) === Seq(1L -> "in", 2L -> "in")) and clean(r1, r2)
     }
 
     "keep the files with a rated vote left when the unrated votes go (removeUnrated)" in {
@@ -79,7 +85,8 @@ class RoundImageJdbcSpec extends DbSpec {
       VoteJdbc.rate(2L, jurors.head, r1, 1)
       TestVoteWrites.removeUnrated(r1)
       // the others keep their rows with no votes (P3-1)
-      (statuses(r1) === Seq(1L -> "in", 2L -> "in", 3L -> "in")) and (VoteJdbc.byRound(r1).map(_.pageId).toSet === Set(2L)) and
+      (statuses(r1) === Seq(1L -> "in", 2L -> "in", 3L -> "in")) and (VoteJdbc.byRound(r1).map(_.pageId).toSet === Set(
+        2L)) and
         clean(r1)
     }
 
@@ -153,7 +160,9 @@ class RoundImageJdbcSpec extends DbSpec {
       (result === SyncResult(added = 1, statusChanged = 1)) and
         (statuses(r1) === Seq(1L -> "deleted", 2L -> "in", 3L -> "in", 4L -> "deleted", 5L -> "dq")) and
         (RoundImageJdbc.find(r1, 4L).map(r => (r.addedHow, r.addedByJobId)) === Some(("repair", Some(5L)))) and
-        (DB.localTx { implicit s => RoundWrites.lock(Seq(r1)); RoundImageJdbc.sync(r1, Seq(1L, 2L, 3L, 4L, 5L)) } === SyncResult())
+        (DB.localTx { implicit s =>
+          RoundWrites.lock(Seq(r1)); RoundImageJdbc.sync(r1, Seq(1L, 2L, 3L, 4L, 5L))
+        } === SyncResult())
     }
 
     "add no row in a round that doesn't exist" in {
@@ -243,7 +252,8 @@ class RoundImageJdbcSpec extends DbSpec {
 
     "refuse a row of no round or no image (its foreign keys; their cascades: \"go with a deleted round or image\")" in {
       val r = oneRound()
-      (scala.util.Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES (${r + 100}, 1)")) must beFailedTry) and
+      (scala.util.Try(
+        exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES (${r + 100}, 1)")) must beFailedTry) and
         (scala.util.Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 7)")) must beFailedTry) and
         (RoundImageJdbc.byRound(r) must beEmpty)
     }
@@ -252,7 +262,9 @@ class RoundImageJdbcSpec extends DbSpec {
       val r = oneRound()
       imageDao.batchInsert((2L to 4L).map(image(_)))
       val ids = Seq(1L -> "x" * 190, 2L -> "UA-12", 3L -> "-", 4L -> "1234-5")
-      ids.foreach { case (p, m) => exec(sqls"INSERT INTO round_image (round_id, page_id, monument_id) VALUES ($r, $p, $m)") }
+      ids.foreach { case (p, m) =>
+        exec(sqls"INSERT INTO round_image (round_id, page_id, monument_id) VALUES ($r, $p, $m)")
+      }
       val regionOf = SQLSyntax.createUnsafely(db.scalikejdbc.rewrite.ImageDbNew.regionOf("ri.monument_id"))
       DB.readOnly { implicit s =>
         sql"SELECT ri.region <=> $regionOf, ri.region FROM round_image ri WHERE ri.round_id = $r ORDER BY ri.page_id"

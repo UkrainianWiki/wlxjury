@@ -14,10 +14,10 @@ import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob, Progress}
 import testkit.AppDbSpec
+import testkit.SignIn._
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
-import testkit.SignIn._
 
 /** What the add of a juror and the reassign of a juror's files show an admin who judges the open round, who sees only
   * their own votes in it (docs/security/secure-coding.md §22, `GalleryService.othersVotesVisible`), beside an admin who
@@ -58,7 +58,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     val candidate = member("candidate", "jury")
     val root = User.create(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     def round(number: Int, name: String, distribution: Int, rates: Rates): Round = {
-      val r = roundDao.create(Round(None, number, Some(name), contestId, distribution = distribution, rates = rates, active = true))
+      val r = roundDao.create(
+        Round(None, number, Some(name), contestId, distribution = distribution, rates = rates, active = true))
       r.addUsers(Seq(juror1, juror2, judge).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))
       roundDao.findById(r.getId).get
     }
@@ -114,10 +115,12 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     val t = d.selectFirst("table.wlx-stat-table")
     val rows = t.select("tbody tr").asScala.map { tr =>
       val cells = tr.select("td").asScala.map(_.text).toSeq
-      val lists = tr.select("a").asScala.count(a => !a.hasClass("round-juror-reassign") && !a.hasClass("round-juror-share"))
+      val lists =
+        tr.select("a").asScala.count(a => !a.hasClass("round-juror-reassign") && !a.hasClass("round-juror-share"))
       s"${cells(1)}: ${cells.drop(4).mkString(" | ")} [lists $lists]"
     }
-    val total = t.select("tfoot th").asScala.map(_.text).toSeq.drop(1).mkString(" | ") + s" [lists ${t.select("tfoot a").size}]"
+    val total =
+      t.select("tfoot th").asScala.map(_.text).toSeq.drop(1).mkString(" | ") + s" [lists ${t.select("tfoot a").size}]"
     (rows.toSeq :+ s"total: $total").mkString("\n")
   }
 
@@ -154,25 +157,30 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
   }
 
   /** A `round_rebalance` job of the round, running as its row says (never run here). */
-  private def jobRow(r: Round, by: User, params: JsObject, state: JsObject, progress: Progress): Long = DB.autoCommit { implicit s =>
-    val id = JobJdbc.insert(NewJob(RoundRebalanceHandler.Kind, Some(contestId), Some(RoundDistributionHandler.SubjectType), r.id,
-      Some(RoundDistributionHandler.dedupeKey(r.getId)), params = params, state = state, progress = progress,
-      createdBy = by.id), owner = None)
-    sql"UPDATE job SET status = 'running' WHERE id = $id".update()
-    id
+  private def jobRow(r: Round, by: User, params: JsObject, state: JsObject, progress: Progress): Long = DB.autoCommit {
+    implicit s =>
+      val id = JobJdbc.insert(
+        NewJob(RoundRebalanceHandler.Kind, Some(contestId), Some(RoundDistributionHandler.SubjectType), r.id,
+          Some(RoundDistributionHandler.dedupeKey(r.getId)), params = params, state = state, progress = progress,
+          createdBy = by.id),
+        owner = None)
+      sql"UPDATE job SET status = 'running' WHERE id = $id".update()
+      id
   }
 
   private def pages(r: Round, u: User, aside: Boolean = false): Seq[Long] = DB.readOnly { implicit s =>
     val from = if (aside) sqls"vote_aside" else sqls"vote"
-    sql"SELECT page_id FROM $from WHERE round_id = ${r.getId} AND jury_id = ${u.getId} ORDER BY page_id".map(_.long(1)).list()
+    sql"SELECT page_id FROM $from WHERE round_id = ${r.getId} AND jury_id = ${u.getId} ORDER BY page_id".map(
+      _.long(1)).list()
   }
 
   /** The user as a session in the contest has them ([[Secured.sessionUser]]). */
   private def sessionOf(user: User): User = Secured.withSeries(User.findById(user.getId).get, Some(contestId.toString))
 
-  private val AddShown      = "#round-juror-add-figures, #round-juror-add-refused, #round-juror-add-locked"
-  private val ReassignShown = "#round-juror-reassign-figures, #round-juror-reassign-refused, #round-juror-reassign-locked"
-  private val ChangeLog     = "#round-setting-changes li"
+  private val AddShown = "#round-juror-add-figures, #round-juror-add-refused, #round-juror-add-locked"
+  private val ReassignShown =
+    "#round-juror-reassign-figures, #round-juror-reassign-refused, #round-juror-reassign-locked"
+  private val ChangeLog = "#round-setting-changes li"
 
   /** What the page and the two changes show `viewer`, each under a name, in the order an admin meets them: the page,
     * the previews, the confirms with their jobs' answers and the change log, Pause/Resume, then a job that runs.
@@ -183,9 +191,11 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     def see(name: String, text: String): Unit = seen += name -> text
 
     val actions = RoundJurorsPage.actionsOf(sessionOf(viewer), all)
-    see("actions", Seq("round-juror-add-form", "round-juror-reassign-form", "round-juror-pause", "round-start-stop",
-      "round-texts-save", "round-quorum-form", "round-rating-save", "round-source-preview-submit", "round-source-apply-submit")
-      .map(a => s"$a=${actions(a)}").mkString("\n"))
+    see("actions",
+      Seq("round-juror-add-form", "round-juror-reassign-form", "round-juror-pause", "round-start-stop",
+        "round-texts-save", "round-quorum-form", "round-rating-save", "round-source-preview-submit",
+        "round-source-apply-submit")
+        .map(a => s"$a=${actions(a)}").mkString("\n"))
     val pageRated = doc(get(app, viewer, jurorsPath(rated)))
     see("all: table", table(doc(get(app, viewer, jurorsPath(all)))))
     see("shares: table", table(doc(get(app, viewer, jurorsPath(shares)))))
@@ -214,7 +224,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     val (addAction, addFields) = hidden(addAll, "round-juror-add-form")
     val added = post(app, viewer, addAction, addFields)
     see("all: add, confirm", said(added))
-    see("all: add, on the page", textOf(doc(get(app, viewer, jurorsPath(all), flash(added).data.toSeq)), "#flash-success"))
+    see("all: add, on the page",
+      textOf(doc(get(app, viewer, jurorsPath(all), flash(added).data.toSeq)), "#flash-success"))
     see("all: add, job", jobSeen(app, viewer, latestJob()))
     see("all: add, change log", textOf(doc(get(app, viewer, s"/roundstat/${all.getId}")), ChangeLog))
 
@@ -226,7 +237,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     see("shares: reassign, job", jobSeen(app, viewer, latestJob()))
     see("shares: reassign, table after", table(doc(get(app, viewer, jurorsPath(shares)))))
     see("shares: reassign, change log", textOf(doc(get(app, viewer, s"/roundstat/${shares.getId}")), ChangeLog))
-    val (allAction, allFields) = hidden(doc(get(app, viewer, jurorsPath(all) + s"?reassign=${juror1.getId}")), "round-juror-reassign-form")
+    val (allAction, allFields) =
+      hidden(doc(get(app, viewer, jurorsPath(all) + s"?reassign=${juror1.getId}")), "round-juror-reassign-form")
     val removed = post(app, viewer, allAction, allFields)
     see("all: reassign, confirm", said(removed))
     see("all: reassign, job", jobSeen(app, viewer, latestJob()))
@@ -235,12 +247,15 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     val pause = pageRated.select("""form[action^="/round/setrounduser"]""").asScala
       .find(_.select(s"""input[value="${juror2.getId}"]""").size > 0).get
     val paused = post(app, viewer, pause.attr("action"),
-      pause.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSeq.filterNot(_._1 == "csrfToken"))
+      pause.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSeq.filterNot(
+        _._1 == "csrfToken"))
     see("rated: pause", status(paused).toString)
-    see("rated: resume with a fair share", textOf(doc(get(app, viewer, jurorsPath(rated) + s"?add=${juror2.getId}")), AddShown))
+    see("rated: resume with a fair share",
+      textOf(doc(get(app, viewer, jurorsPath(rated) + s"?add=${juror2.getId}")), AddShown))
 
     // a job as it runs: a reassign's, its poll and its Cancel; then a change of the jurors per file's
-    val running = jobRow(rated, admin, Json.obj("roundId" -> rated.getId, "from" -> juror1.getId, "receivers" -> Seq(juror2.getId),
+    val running = jobRow(rated, admin,
+      Json.obj("roundId" -> rated.getId, "from" -> juror1.getId, "receivers" -> Seq(juror2.getId),
         "by" -> admin.getId),
       Json.obj("phase" -> "move", "stopped" -> true, "given" -> Json.obj(juror2.getId.toString -> 1), "waiting" -> 1,
         "movedAny" -> true, "total" -> 3),
@@ -248,16 +263,22 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     see("rated: running reassign, job", jobSeen(app, viewer, running))
     val cancelled = post(app, viewer, s"/admin/jobs/$running/cancel", Seq("returnTo" -> jurorsPath(rated)))
     see("rated: running reassign, Cancel", s"${status(cancelled)} ${flash(cancelled).get("success").isDefined}")
-    val quorum = jobRow(rated, admin, Json.obj("roundId" -> rated.getId, "action" -> "quorum", "from" -> 0, "to" -> 1,
-      "by" -> admin.getId), Json.obj("added" -> 0, "removed" -> 4), Progress(Some(2), Some(7), Some("tasks")))
+    val quorum = jobRow(rated, admin,
+      Json.obj("roundId" -> rated.getId, "action" -> "quorum", "from" -> 0, "to" -> 1,
+        "by" -> admin.getId),
+      Json.obj("added" -> 0, "removed" -> 4), Progress(Some(2), Some(7), Some("tasks")))
     see("rated: running jurors per file, job", jobSeen(app, viewer, quorum))
     seen.result()
   }
 
   /** The walk of the admin who judges the rounds, and of the admin who does not: each on the same contest, made anew. */
   private lazy val (judgeSaw, adminSaw) = (
-    testDbApp { app => val fx = setUp(); walk(app, fx, fx.judge) },
-    testDbApp { app => val fx = setUp(); walk(app, fx, fx.admin) }
+    testDbApp { app =>
+      val fx = setUp(); walk(app, fx, fx.judge)
+    },
+    testDbApp { app =>
+      val fx = setUp(); walk(app, fx, fx.admin)
+    }
   )
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -271,7 +292,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
   private final case class Walker(viewer: Fx => User, judging: Fx => User)
 
   private val AsJudge = Walker(_.judge, _.judge)
-  private val AsRoot  = Walker(_.root, _.root)
+  private val AsRoot = Walker(_.root, _.root)
   private val AsAdmin = Walker(_.admin, _.judge)
 
   /** `x` takes `fx.judge`'s place in every round (its juror rows, its votes, its name). No membership: as the judge, an
@@ -294,8 +315,11 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     val found = d.select("#round-setting-changes li, #round-juror-changes li").asScala
       .map(_.text.replaceFirst("^.*? — ", "").replaceAll(s"\\bby $name\\b", "by VIEWER"))
       // a list of names in the order of the accounts' ids, which differ by walk: sorted
-      .map(t => "Files taken from: ([^;‖]+)".r.replaceAllIn(t, m =>
-        java.util.regex.Matcher.quoteReplacement("Files taken from: " + m.group(1).split(", ").map(_.trim).sorted.mkString(", "))))
+      .map(t =>
+        "Files taken from: ([^;‖]+)".r.replaceAllIn(t,
+          m =>
+            java.util.regex.Matcher.quoteReplacement(
+              "Files taken from: " + m.group(1).split(", ").map(_.trim).sorted.mkString(", "))))
       .toSeq
     if (found.isEmpty) Absent else found.mkString(" ‖ ")
   }
@@ -335,9 +359,12 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
       ImageJdbc.findByPageIds(1L to 8L).values.toSeq)
     User.create(User("board", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), Some(contestId),
       wikiAccount = Some("Board member")))
-    val fresh = roundDao.create(Round(None, 4, Some("Fresh"), contestId, distribution = 0, rates = Round.binaryRound, active = true))
-    fresh.addUsers(Seq(juror1, juror2, walker.judging(fx)).map(u => RoundUser(fresh.getId, u.getId, "jury", active = true)))
-    Seq(juror1, juror2, walker.judging(fx)).foreach(u => (1L to 3L).foreach(p => VoteJdbc.create(p, 0, u.getId, fresh.getId)))
+    val fresh = roundDao.create(
+      Round(None, 4, Some("Fresh"), contestId, distribution = 0, rates = Round.binaryRound, active = true))
+    fresh.addUsers(
+      Seq(juror1, juror2, walker.judging(fx)).map(u => RoundUser(fresh.getId, u.getId, "jury", active = true)))
+    Seq(juror1, juror2, walker.judging(fx)).foreach(u =>
+      (1L to 3L).foreach(p => VoteJdbc.create(p, 0, u.getId, fresh.getId)))
     def inRound(r: Round) = RoundImageJdbc.pageIds(r.getId, RoundImageJdbc.Status.In).sorted.mkString(",")
 
     // the jurors per file's effect on the scores of the yes/no `all` and the rated `rated`, before anything changes
@@ -352,24 +379,35 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     // 1. the source and filters of `all`: File rules' Which files, the preview (its page, its job), the apply (its job)
     val rules = doc(get(app, viewer, s"/admin/rounds/${all.getId}/rules"))
     // the button and Which files' reason, if any (a refusal would say it there)
-    see("source: File rules", s"${rules.select("#round-source-preview-submit").size} " +
-      textOf(rules, "#round-rules-files-reason"))
-    val previewed = post(app, viewer, s"/admin/rounds/${all.getId}/source/preview", Seq("sourceMode" -> "all",
-      "sourceControlsShown" -> "true", "minMpx" -> "1", "minSize" -> "No", "mediaType" -> MediaType.All, "sourcePreview" -> "true"))
+    see("source: File rules",
+      s"${rules.select("#round-source-preview-submit").size} " +
+        textOf(rules, "#round-rules-files-reason"))
+    val previewed = post(app, viewer, s"/admin/rounds/${all.getId}/source/preview",
+      Seq("sourceMode" -> "all",
+        "sourceControlsShown" -> "true", "minMpx" -> "1", "minSize" -> "No", "mediaType" -> MediaType.All,
+        "sourcePreview" -> "true"))
     val previewStatus = status(previewed)
     val preview = services.distribution.SourcePreview.latestPreview(all.getId)
     see("source: preview", s"$previewStatus ${preview.map(_.status).getOrElse(Absent)}")
-    val previewPage = preview.map(j => get(app, viewer, s"/admin/rounds/${all.getId}/source/preview/${j.id}?show=unvoted"))
-    see("source: preview page", previewPage.fold(Absent)(p => s"${status(p)} " +
-      (if (status(p) == OK) s"${doc(p).select("[data-tasks]").size} tiles; " + textOf(doc(p), "#round-source-apply-counts") else "")))
+    val previewPage = preview.map(j =>
+      get(app, viewer, s"/admin/rounds/${all.getId}/source/preview/${j.id}?show=unvoted"))
+    see("source: preview page",
+      previewPage.fold(Absent)(p =>
+        s"${status(p)} " +
+          (if (status(p) == OK)
+             s"${doc(p).select("[data-tasks]").size} tiles; " + textOf(doc(p), "#round-source-apply-counts")
+           else "")))
     see("source: preview job", preview.fold(Absent)(j => jobSeen(app, viewer, j.id)))
-    val applied = for (p <- previewPage if status(p) == OK; form <- Option(doc(p).getElementById("round-source-apply-form"))) yield {
-      val (action, fields) = hidden(doc(p), "round-source-apply-form")
-      val voted = if (form.select("input[name=voted]").isEmpty) Nil else Seq("voted" -> "keep")
-      answered(post(app, viewer, action, fields ++ voted :+ ("reason" -> "a change")))
-    }
+    val applied =
+      for (p <- previewPage if status(p) == OK; form <- Option(doc(p).getElementById("round-source-apply-form")))
+        yield {
+          val (action, fields) = hidden(doc(p), "round-source-apply-form")
+          val voted = if (form.select("input[name=voted]").isEmpty) Nil else Seq("voted" -> "keep")
+          answered(post(app, viewer, action, fields ++ voted :+ ("reason" -> "a change")))
+        }
     see("source: apply", applied.getOrElse(Absent))
-    see("source: apply job", latestOf(services.distribution.RoundMembershipHandler.Kind, all).fold(Absent)(jobSeen(app, viewer, _)))
+    see("source: apply job",
+      latestOf(services.distribution.RoundMembershipHandler.Kind, all).fold(Absent)(jobSeen(app, viewer, _)))
     see("source: files after", inRound(all))
 
     // 2. the jurors per file of `rated`: the preview on Jurors and voting, its confirm, its job
@@ -385,69 +423,90 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
 
     // 3. the vote type and highest rate of `fresh` (no vote cast): its section, its save
     val rating = doc(get(app, viewer, jurorsPath(fresh)))
-    see("rating: section", textOf(rating, "#round-jurors-rating") + s" [form ${rating.select("form#round-rating-save").size}]")
+    see("rating: section",
+      textOf(rating, "#round-jurors-rating") + s" [form ${rating.select("form#round-rating-save").size}]")
     val ratingSave = Option(rating.getElementById("round-rating-save")).map { _ =>
       val (action, fields) = hidden(rating, "round-rating-save")
-      answered(post(app, viewer, action, fields.filterNot(f => Set("voteType", "maxRate")(f._1)) ++
-        Seq("voteType" -> "rated", "maxRate" -> "5")))
+      answered(post(app, viewer, action,
+        fields.filterNot(f => Set("voteType", "maxRate")(f._1)) ++
+          Seq("voteType" -> "rated", "maxRate" -> "5")))
     }
     see("rating: save", ratingSave.getOrElse(Absent))
     see("rating: after", roundDao.findById(fresh.getId).get.rates.id.toString)
 
     // 4. disqualifying `shares`' file of a contest member: the File rules' box, the Disqualified tab, the press, its job
     val coiRules = doc(get(app, viewer, s"/admin/rounds/${shares.getId}/rules"))
-    see("coi: File rules' box", textOf(coiRules, "#round-rules-coi .wlx-rules-reason") +
-      s" [disabled ${coiRules.select("#round-rules-coi input[name=excludeCoi][disabled]").size}]")
+    see("coi: File rules' box",
+      textOf(coiRules, "#round-rules-coi .wlx-rules-reason") +
+        s" [disabled ${coiRules.select("#round-rules-coi input[name=excludeCoi][disabled]").size}]")
     val dqTab = doc(get(app, viewer, s"/admin/rounds/${shares.getId}/files?tab=dq"))
-    see("coi: tab", s"${dqTab.select("form#coi-disqualify").size} " + textOf(dqTab, "#coi-disqualify-refused, #coi-requalify-refused"))
-    see("coi: disqualify", answered(post(app, viewer, s"/admin/rounds/${shares.getId}/conflicts/disqualify", Seq("all" -> "true"))))
-    see("coi: job", latestOf(services.distribution.RoundConflictsHandler.Kind, shares).fold(Absent)(jobSeen(app, viewer, _)))
+    see("coi: tab",
+      s"${dqTab.select("form#coi-disqualify").size} " + textOf(dqTab, "#coi-disqualify-refused, #coi-requalify-refused"))
+    see("coi: disqualify",
+      answered(post(app, viewer, s"/admin/rounds/${shares.getId}/conflicts/disqualify", Seq("all" -> "true"))))
+    see("coi: job",
+      latestOf(services.distribution.RoundConflictsHandler.Kind, shares).fold(Absent)(jobSeen(app, viewer, _)))
     see("coi: disqualified", RoundImageJdbc.disqualified(shares.getId).map(_.pageId).mkString(","))
 
     // 5. those jobs failed: their poll, Cancel and Retry, and the pages that draw them (the Rounds page, the Disqualified tab);
     // asked by another admin, whose name the change log's entries then show to each walker alike
     val other = member("other", "admin")
     val failed = Seq(
-      "source edit" -> failedRow(other, fresh, services.distribution.RoundMembershipHandler.Kind, Json.obj("roundId" -> fresh.getId,
-        "previewJobId" -> 0, "action" -> "source_edit", "voted" -> "keep", "reason" -> "Why")),
+      "source edit" -> failedRow(other, fresh, services.distribution.RoundMembershipHandler.Kind,
+        Json.obj("roundId" -> fresh.getId,
+          "previewJobId" -> 0, "action" -> "source_edit", "voted" -> "keep", "reason" -> "Why")),
       "preview" -> failedRow(other, fresh, services.distribution.SourcePreview.Kind, Json.obj("roundId" -> fresh.getId)),
-      "jurors per file" -> failedRow(other, fresh, RoundRebalanceHandler.Kind, Json.obj("roundId" -> fresh.getId,
-        "action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 2)),
-      "conflicts" -> failedRow(other, fresh, services.distribution.RoundConflictsHandler.Kind, Json.obj("roundId" -> fresh.getId,
-        "action" -> services.distribution.RoundConflictsHandler.Action.Disqualify, "asked" -> 1)))
+      "jurors per file" -> failedRow(other, fresh, RoundRebalanceHandler.Kind,
+        Json.obj("roundId" -> fresh.getId,
+          "action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 2)),
+      "conflicts" -> failedRow(other, fresh, services.distribution.RoundConflictsHandler.Kind,
+        Json.obj("roundId" -> fresh.getId,
+          "action" -> services.distribution.RoundConflictsHandler.Action.Disqualify, "asked" -> 1)))
     val conflictsId = failed.last._2
-    val row = doc(get(app, viewer, s"/admin/rounds?contestId=$contestId")).selectFirst(s"tbody tr.round-row[data-round=${fresh.getId}]")
-    see("jobs: Rounds page", Seq(s""".job-status[data-src="/admin/jobs/$conflictsId"]""",
-      s"""form[action="/admin/jobs/$conflictsId/cancel"]""", s"""form[action="/admin/jobs/$conflictsId/retry"]""")
-      .map(css => row.select(css).size).mkString(" "))
-    see("jobs: Disqualified tab", doc(get(app, viewer, s"/admin/rounds/${fresh.getId}/files?tab=dq"))
-      .select("#coi-job .job-status, #coi-job form").size.toString)
-    see("jobs: answers", failed.map { case (name, id) =>
-      val poll = status(get(app, viewer, s"/admin/jobs/$id"))
-      val retry = status(post(app, viewer, s"/admin/jobs/$id/retry", Seq("returnTo" -> "/admin/rounds")))
-      val cancel = status(post(app, viewer, s"/admin/jobs/$id/cancel", Seq("returnTo" -> "/admin/rounds")))
-      s"$name: poll $poll, retry $retry, cancel $cancel"
-    }.mkString("\n"))
+    val row = doc(get(app, viewer, s"/admin/rounds?contestId=$contestId")).selectFirst(
+      s"tbody tr.round-row[data-round=${fresh.getId}]")
+    see("jobs: Rounds page",
+      Seq(s""".job-status[data-src="/admin/jobs/$conflictsId"]""",
+        s"""form[action="/admin/jobs/$conflictsId/cancel"]""", s"""form[action="/admin/jobs/$conflictsId/retry"]""")
+        .map(css => row.select(css).size).mkString(" "))
+    see("jobs: Disqualified tab",
+      doc(get(app, viewer, s"/admin/rounds/${fresh.getId}/files?tab=dq"))
+        .select("#coi-job .job-status, #coi-job form").size.toString)
+    see("jobs: answers",
+      failed.map { case (name, id) =>
+        val poll = status(get(app, viewer, s"/admin/jobs/$id"))
+        val retry = status(post(app, viewer, s"/admin/jobs/$id/retry", Seq("returnTo" -> "/admin/rounds")))
+        val cancel = status(post(app, viewer, s"/admin/jobs/$id/cancel", Seq("returnTo" -> "/admin/rounds")))
+        s"$name: poll $poll, retry $retry, cancel $cancel"
+      }.mkString("\n"))
 
     // 6. the change log on Statistics: the viewer's changes above, and an add of a juror by another admin
-    val (addAction, addFields) = hidden(doc(get(app, other, jurorsPath(shares) + s"?add=${candidate.getId}")), "round-juror-add-form")
+    val (addAction, addFields) =
+      hidden(doc(get(app, other, jurorsPath(shares) + s"?add=${candidate.getId}")), "round-juror-add-form")
     status(post(app, other, addAction, addFields))
     Seq(all, shares, rated, fresh).foreach(r =>
       see(s"change log: ${r.name.getOrElse("")}", entries(doc(get(app, viewer, s"/roundstat/${r.getId}")), viewer)))
 
     // and of the votes: the galleries of all jurors and of another juror, the statistics' table
-    see("votes: galleries", Seq(s"/gallery/round/${all.getId}/user/0/page/1",
-      s"/gallery/round/${all.getId}/user/${juror1.getId}/page/1", s"/byrate/round/${all.getId}/user/0/page/1")
-      .map(p => status(get(app, viewer, p))).mkString(" "))
+    see("votes: galleries",
+      Seq(s"/gallery/round/${all.getId}/user/0/page/1",
+        s"/gallery/round/${all.getId}/user/${juror1.getId}/page/1", s"/byrate/round/${all.getId}/user/0/page/1")
+        .map(p => status(get(app, viewer, p))).mkString(" "))
     see("votes: statistics' table", table(doc(get(app, viewer, s"/roundstat/${rated.getId}"))))
     seen.result()
   }
 
   /** The walks of the admin who judges the rounds, of root in the judge's place, and of the admin who does not judge. */
   private lazy val (judgeDid, rootDid, adminDid) = (
-    testDbApp { app => val fx = setUp(); administer(app, fx, AsJudge) },
-    testDbApp { app => val fx = setUp(); administer(app, fx, AsRoot) },
-    testDbApp { app => val fx = setUp(); administer(app, fx, AsAdmin) }
+    testDbApp { app =>
+      val fx = setUp(); administer(app, fx, AsJudge)
+    },
+    testDbApp { app =>
+      val fx = setUp(); administer(app, fx, AsRoot)
+    },
+    testDbApp { app =>
+      val fx = setUp(); administer(app, fx, AsAdmin)
+    }
   )
 
   /** The lines of an area of the walk where the admin who judges, or root who judges, saw other than the admin who does
@@ -461,8 +520,10 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
 
   /** What the two changes themselves show: their previews, confirmations and jobs' answers. */
   private val Changes = Seq("all: add", "shares: add, donors", "shares: add", "all: reassign, files", "all: reassign",
-    "shares: reassign, files", "shares: reassign, receivers", "shares: reassign", "all: add, confirm", "all: add, on the page",
-    "all: add, job", "shares: reassign, confirm", "shares: reassign, job", "all: reassign, confirm", "all: reassign, job",
+    "shares: reassign, files", "shares: reassign, receivers", "shares: reassign", "all: add, confirm",
+    "all: add, on the page",
+    "all: add, job", "shares: reassign, confirm", "shares: reassign, job", "all: reassign, confirm",
+    "all: reassign, job",
     "rated: pause", "rated: resume with a fair share", "rated: running reassign, job", "rated: running reassign, Cancel",
     "shares: waiting")
 
@@ -471,7 +532,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     "be offered every action of the round an admin who does not judge it is: the add, the reassign, Pause/Resume, the jurors per file, the source and filters; the rating refused for the same reason, a vote cast [2026-12-10]" in {
       (judgeSaw("actions") === adminSaw("actions")) and
         // the other admin: only the rating refused, as a vote is cast
-        (adminSaw("actions").linesIterator.filterNot(_.endsWith("=Offered")).toSeq === Seq("round-rating-save=Refused(round.rates.locked.voted)"))
+        (adminSaw("actions").linesIterator.filterNot(_.endsWith("=Offered")).toSeq === Seq(
+          "round-rating-save=Refused(round.rates.locked.voted)"))
     }
 
     "see in the jurors' table each juror's progress (files and unrated; rated in a rated round), never the others' selections, rejections, lists or totals by vote" in {
@@ -532,23 +594,28 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
         (judgeSaw("shares: reassign, receivers") === "judge no active membership 1 unrated ‖ juror2 2 unrated") and
         (judgeSaw("shares: reassign") must startWith("2 unrated files → 1 juror: juror2 +2.")) and
         (judgeSaw("shares: reassign") must contain("1 unrated files set aside go to ticked jurors too (1 of them")) and
-        (judgeSaw("shares: reassign, confirm") must startWith("303 juror1's files in round “Shares” reassigned: 3 given, 0 waiting for a juror.")) and
-        (judgeSaw("shares: reassign, job") === "200 done 3/3 files: aside=1, given=2, moved=2, removed=0, waiting=0") and
+        (judgeSaw("shares: reassign, confirm") must startWith(
+          "303 juror1's files in round “Shares” reassigned: 3 given, 0 waiting for a juror.")) and
+        (judgeSaw(
+          "shares: reassign, job") === "200 done 3/3 files: aside=1, given=2, moved=2, removed=0, waiting=0") and
         (judgeSaw("all: reassign, confirm") must contain("5 unrated files were removed from them.")) and
         (judgeSaw("all: reassign, job") === "200 done 5/5 files: aside=0, given=0, moved=0, removed=5, waiting=0")
     }
 
     "be answered the poll and the Cancel of a reassign's job as it runs, and the poll of a change of the jurors per file, as the other admin [2026-12-10]" in {
-      (judgeSaw("rated: running reassign, job") === "200 running 2/3 files: aside=0, given=1, moved=1, removed=0, waiting=1") and
+      (judgeSaw(
+        "rated: running reassign, job") === "200 running 2/3 files: aside=0, given=1, moved=1, removed=0, waiting=1") and
         (judgeSaw("rated: running reassign, Cancel") === "303 true") and
         (judgeSaw("rated: running jurors per file, job") === adminSaw("rated: running jurors per file, job")) and
-        (adminSaw("rated: running jurors per file, job") === "200 running 2/7 tasks: above=0, added=0, from=0, removed=4, short=0, to=1")
+        (adminSaw(
+          "rated: running jurors per file, job") === "200 running 2/7 tasks: above=0, added=0, from=0, removed=4, short=0, to=1")
     }
 
     "see the changes' entries in the round's change log while it is open, with their names and counts, as the other admin [2026-12-10]" in {
       forall(Seq(judgeSaw, adminSaw)) { saw =>
         (saw("all: add, change log") must contain("adding a juror finished: candidate; Files given out: 8")) and
-          (saw("shares: reassign, change log") must contain("reassigning a juror's files finished: juror1; Files moved: 3"))
+          (saw("shares: reassign, change log") must contain(
+            "reassigning a juror's files finished: juror1; Files moved: 3"))
       }
     }
   }
@@ -557,7 +624,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
 
     "change its source and filters as an admin who does not judge it: File rules' Which files, the preview's page, tiles and job, the apply and its job [area 1]" in {
       (differing("source: ") must beEmpty) and
-        (adminDid("source: File rules") === s"1 $Absent") and (adminDid("source: preview page") must startWith("200 ")) and
+        (adminDid("source: File rules") === s"1 $Absent") and (adminDid("source: preview page") must startWith(
+          "200 ")) and
         (adminDid("source: apply") must startWith("303")) and (adminDid("source: files after") === "1,2,3,8")
     }
 
@@ -593,7 +661,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     "read the round's change log on Statistics, with its entries' names, as an admin who does not judge it [area 6]" in {
       (differing("change log: ") must beEmpty) and
         (adminDid("change log: Shares") must contain("adding a juror finished: candidate")) and
-        (adminDid("change log: Shares") must contain("juror added by other: candidate; Files taken from: judge, juror1, juror2"))
+        (adminDid("change log: Shares") must contain(
+          "juror added by other: candidate; Files taken from: judge, juror1, juror2"))
     }
 
     "still see no other juror's votes: the galleries of all jurors and of another juror refused, the statistics' table without the others' votes [what must hold, 2]" in {
@@ -604,7 +673,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
         (adminDid("votes: galleries") === "200 200 200") and
         // the same rows of the others, in each account's order (root, in the judge's place without the judge's
         // membership, has no row of its own)
-        (Seq(judgeDid, rootDid).map(_("votes: statistics' table").linesIterator.filterNot(_.startsWith("judge:")).toSeq.sorted)
+        (Seq(judgeDid, rootDid).map(
+          _("votes: statistics' table").linesIterator.filterNot(_.startsWith("judge:")).toSeq.sorted)
           .distinct.size === 1) and
         (othersListed(judgeDid("votes: statistics' table")) must beFalse) and
         (othersListed(adminDid("votes: statistics' table")) must beTrue)
@@ -620,7 +690,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
         UserContestJdbc.createMembership(root.getId, contestId, User.JURY_ROLE)
         shares.addUsers(Seq(RoundUser(shares.getId, root.getId, "jury", active = true)))
         val judges = !services.GalleryService.othersVotesVisible(sessionOf(root), shares)
-        val preview = doc(get(app, root, jurorsPath(shares) + s"?reassign=${juror1.getId}&picked=1&receiver=${root.getId}"))
+        val preview =
+          doc(get(app, root, jurorsPath(shares) + s"?reassign=${juror1.getId}&picked=1&receiver=${root.getId}"))
         val (action, fields) = hidden(preview, "round-juror-reassign-form")
         val before = pages(shares, root)
         // awaited before the pages below are read
@@ -631,7 +702,8 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
           (textOf(preview, ReassignShown) must startWith("2 unrated files → 1 juror: root +2.")) and
           (confirmed must startWith("303 juror1's files in round “Shares” reassigned: 3 given")) and
           // the files juror1 had and had not voted on: now root's own
-          (before must beEmpty) and (pages(shares, root) === Seq(2L, 3L)) and (pages(shares, root, aside = true) === Seq(10L)) and
+          (before must beEmpty) and (pages(shares, root) === Seq(2L, 3L)) and (pages(shares, root, aside = true) === Seq(
+            10L)) and
           (pages(shares, juror1) === Seq(1L)) and
           (log must contain("Round 2: juror1; Files moved: 3; Files left waiting for a juror: 0"))
       }

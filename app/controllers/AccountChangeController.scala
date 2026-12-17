@@ -13,7 +13,7 @@ import javax.inject.Inject
   * denied (403, logged on `security.authz`), the session's contest never switched by it but for
   * a page GET as every page ([[Secured.withAuth]]).
   */
-class AccountChangeController @Inject()(cc: ControllerComponents) extends Secured(cc) with I18nSupport {
+class AccountChangeController @Inject() (cc: ControllerComponents) extends Secured(cc) with I18nSupport {
 
   /** A page of the contest's entries, the newest first ([[AccountChangeLog.PageSize]] a page; a
     * page past the last shows the last). A contest that doesn't exist (for root) is not found.
@@ -31,7 +31,8 @@ class AccountChangeController @Inject()(cc: ControllerComponents) extends Secure
         val shown = math.min(math.max(page, 1), pages)
         val rows = AccountChangeLog.rows(AccountChangeJdbc.findByContest(contestId, size, (shown - 1) * size, series))
         // email addresses: never kept by a cache
-        Ok(views.html.accountChanges(user, contest, contestId, rows, shown, pages)).withHeaders(CACHE_CONTROL -> "no-store")
+        Ok(views.html.accountChanges(user, contest, contestId, rows, shown, pages)).withHeaders(
+          CACHE_CONTROL -> "no-store")
       }
     }
 }

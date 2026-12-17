@@ -9,9 +9,9 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData.memberOf
 
 import scala.concurrent.Future
-import testkit.TestData.memberOf
 
 /** The denial page of a page of a contest the account has no role in (a link to a round of
   * another contest): it says so first, without naming that contest, lists the account's own
@@ -26,7 +26,8 @@ class DenialContestReasonSpec extends AppDbSpec {
   ): Future[Result] =
     route(app,
       FakeRequest(GET, path)
-        .withSession(Seq(Secured.UserName -> user.email) ++ currentContest.map(Secured.CurrentContestId -> _.toString): _*)
+        .withSession(
+          Seq(Secured.UserName -> user.email) ++ currentContest.map(Secured.CurrentContestId -> _.toString): _*)
         .withHeaders(headers: _*)
         .withCSRFToken
     ).get
@@ -78,7 +79,8 @@ class DenialContestReasonSpec extends AppDbSpec {
         html must contain("Sign out and sign in with another account")
         // the log line has the target contest and the reason
         log.count(line =>
-          line.contains("currentContestId=10 targetContestId=20 ") && line.contains(s"resource=\"round:${round.getId}\"") &&
+          line.contains("currentContestId=10 targetContestId=20 ") && line.contains(
+            s"resource=\"round:${round.getId}\"") &&
             line.contains("targetContestMembershipState=missing") && line.endsWith("reason=not_member")) === 1
       }
     }
@@ -99,19 +101,22 @@ class DenialContestReasonSpec extends AppDbSpec {
         uk must contain("Ролі цього облікового запису:")
         uk must contain("<li>Член журі у «contest10 2010 in Andorra»</li>")
         uk must contain("<li>Організатор у «contest30 2030 in Andorra»</li>")
-        uk must contain("Якщо вам потрібна ця сторінка, попросіть адміністратора того конкурсу додати до нього цей обліковий запис.")
+        uk must contain(
+          "Якщо вам потрібна ця сторінка, попросіть адміністратора того конкурсу додати до нього цей обліковий запис.")
         val ru = page("ru")
         ru must contain("Запрошенная страница относится к конкурсу, в котором у этой учётной записи нет роли.")
         ru must contain("Роли этой учётной записи:")
         ru must contain("<li>Член жюри в «contest10 2010 in Andorra»</li>")
         ru must contain("<li>Организатор в «contest30 2030 in Andorra»</li>")
-        ru must contain("Если вам нужна эта страница, попросите администратора того конкурса добавить в него эту учётную запись.")
+        ru must contain(
+          "Если вам нужна эта страница, попросите администратора того конкурса добавить в него эту учётную запись.")
         val fr = page("fr")
         fr must contain("La page demandée appartient à un concours dans lequel ce compte n’a aucun rôle.")
         fr must contain("Rôles de ce compte :")
         fr must contain("<li>Juré dans « contest10 2010 in Andorra »</li>")
         fr must contain("<li>Organisateur dans « contest30 2030 in Andorra »</li>")
-        fr must contain("Si vous avez besoin de cette page, demandez à un administrateur de ce concours d’y ajouter ce compte.")
+        fr must contain(
+          "Si vous avez besoin de cette page, demandez à un administrateur de ce concours d’y ajouter ce compte.")
         Seq(uk, ru, fr).foreach(_ must not(contain("contest20")))
         ok
       }
@@ -253,8 +258,9 @@ class DenialContestReasonSpec extends AppDbSpec {
         html must not(contain("database down"))
         html must not(contain("This account’s roles"))
         val reference = "Reference: ([0-9a-f]{8})".r.findFirstMatchIn(html).map(_.group(1)).get
-        log.count(line => line.startsWith(s"denial_roles_unavailable ref=$reference ") &&
-          line.contains("error=\"java.lang.IllegalStateException\"") && !line.contains("database down")) === 1
+        log.count(line =>
+          line.startsWith(s"denial_roles_unavailable ref=$reference ") &&
+            line.contains("error=\"java.lang.IllegalStateException\"") && !line.contains("database down")) === 1
       }
     }
 
@@ -279,8 +285,9 @@ class DenialContestReasonSpec extends AppDbSpec {
         html must not(contain(routes.GalleryController.contestFiles(10).url))
         html must not(contain("database down"))
         val reference = "Reference: ([0-9a-f]{8})".r.findFirstMatchIn(html).map(_.group(1)).get
-        log.count(line => line.startsWith(s"denial_suggestion_unavailable ref=$reference ") &&
-          line.contains("error=\"java.lang.IllegalStateException\"") && !line.contains("database down")) === 1
+        log.count(line =>
+          line.startsWith(s"denial_suggestion_unavailable ref=$reference ") &&
+            line.contains("error=\"java.lang.IllegalStateException\"") && !line.contains("database down")) === 1
       }
     }
 

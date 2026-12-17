@@ -53,6 +53,7 @@ object RoundImageJdbc {
   object DqCode {
     val Coi = "coi"
     val Manual = "manual"
+
     /** Left by R4's apply of a source or filter change (`round_membership`), `dq_detail` "job <id>". */
     val Source = "source"
     val All: Seq[String] = Seq(Coi, "min_mpx", "category", "date", Manual, Source)
@@ -114,10 +115,10 @@ object RoundImageJdbc {
     */
   private[scalikejdbc] def inTransaction[A](session: DBSession)(f: DBSession => A): A =
     session match {
-      case _: AutoSession                                      => WriteTx.write(f)
-      case NamedAutoSession(name, _)                           => WriteTx.retry(NamedDB(name).localTx(f))
+      case _: AutoSession                                        => WriteTx.write(f)
+      case NamedAutoSession(name, _)                             => WriteTx.retry(NamedDB(name).localTx(f))
       case s if !s.isReadOnly && RoundWrites.inAutoCommitMode(s) => WriteTx.write(f)
-      case s                                                   => f(s)
+      case s                                                     => f(s)
     }
 
   /** Adds the files of vote rows just inserted to their rounds, status `in`, after the
@@ -183,7 +184,8 @@ object RoundImageJdbc {
     * written. A missing row is added with `missing` as its origin, with its image's monument
     * id.
     */
-  def sync(roundId: Long, pageIds: Seq[Long], missing: Origin = Origin.Manual)(implicit session: DBSession): SyncResult =
+  def sync(roundId: Long, pageIds: Seq[Long], missing: Origin = Origin.Manual)(
+      implicit session: DBSession): SyncResult =
     syncWith(roundId, pageIds, missing, requalify = Set.empty)._1
 
   /** [[sync]] of the round's files `pageIds` with their `dq` lifted (a requalify,
@@ -231,7 +233,8 @@ object RoundImageJdbc {
   }
 
   /** [[sync]] of each round's pairs, rounds in id order. */
-  def syncPairs(pairs: Iterable[(Long, Long)], missing: Origin = Origin.Manual)(implicit session: DBSession): SyncResult =
+  def syncPairs(pairs: Iterable[(Long, Long)], missing: Origin = Origin.Manual)(
+      implicit session: DBSession): SyncResult =
     pairs.groupBy(_._1).toSeq.sortBy(_._1).foldLeft(SyncResult()) { case (acc, (roundId, ofRound)) =>
       acc + sync(roundId, ofRound.map(_._2).toSeq, missing)
     }
@@ -636,8 +639,9 @@ object RoundImageJdbc {
           FROM round_image ri JOIN images i ON i.page_id = ri.page_id
           LEFT JOIN round_source_file sf ON sf.source_id = $source AND sf.page_id = ri.page_id
           WHERE ri.round_id = $roundId AND ri.page_id > $after ORDER BY ri.page_id LIMIT $limit"""
-      .map(rs => Entry(rs.long(1), rs.string(2), rs.string(3), rs.string(4), rs.longOpt(5), DbTime.instantOpt(rs, 6),
-        rs.stringOpt(7), DbTime.instantOpt(rs, 8), rs.stringOpt(9)))
+      .map(rs =>
+        Entry(rs.long(1), rs.string(2), rs.string(3), rs.string(4), rs.longOpt(5), DbTime.instantOpt(rs, 6),
+          rs.stringOpt(7), DbTime.instantOpt(rs, 8), rs.stringOpt(9)))
       .list()
   }
 
@@ -654,8 +658,9 @@ object RoundImageJdbc {
   def disqualified(roundId: Long)(implicit session: DBSession = AutoSession): Seq[DqRow] =
     sql"""SELECT page_id, dq_code, dq_detail, dq_by, UNIX_TIMESTAMP(dq_at) FROM round_image
           WHERE round_id = $roundId AND status = ${Status.Dq} ORDER BY page_id"""
-      .map(rs => DqRow(rs.long(1), rs.stringOpt(2), rs.stringOpt(3), rs.longOpt(4),
-        DbTime.instantOpt(rs, 5).map(DbTime.local))) // whatever the zones (DbTime)
+      .map(rs =>
+        DqRow(rs.long(1), rs.stringOpt(2), rs.stringOpt(3), rs.longOpt(4),
+          DbTime.instantOpt(rs, 5).map(DbTime.local))) // whatever the zones (DbTime)
       .list()
 
   /** A page of [[disqualified]]: `limit` of the round's disqualified files after the first `offset`, by page id (the
@@ -664,8 +669,9 @@ object RoundImageJdbc {
   def disqualifiedPage(roundId: Long, offset: Int, limit: Int)(implicit session: DBSession = AutoSession): Seq[DqRow] =
     sql"""SELECT page_id, dq_code, dq_detail, dq_by, UNIX_TIMESTAMP(dq_at) FROM round_image
           WHERE round_id = $roundId AND status = ${Status.Dq} ORDER BY page_id LIMIT $limit OFFSET ${math.max(offset, 0)}"""
-      .map(rs => DqRow(rs.long(1), rs.stringOpt(2), rs.stringOpt(3), rs.longOpt(4),
-        DbTime.instantOpt(rs, 5).map(DbTime.local)))
+      .map(rs =>
+        DqRow(rs.long(1), rs.stringOpt(2), rs.stringOpt(3), rs.longOpt(4),
+          DbTime.instantOpt(rs, 5).map(DbTime.local)))
       .list()
 
   private def row(rs: WrappedResultSet): Row =

@@ -34,7 +34,8 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
     */
   private def setUp(n: Int = 6, perFile: Int = 0, jurors: Int = 3): (ContestJury, Round, Seq[User], User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val imgs = (1 to n).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
+    val imgs = (1 to n).map(i =>
+      Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
@@ -61,7 +62,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
 
   private def queued(outcome: RoundRebalanceService.Outcome): Job = outcome match {
     case RoundRebalanceService.Queued(job) => job
-    case other                            => throw new IllegalStateException(s"not queued: $other")
+    case other                             => throw new IllegalStateException(s"not queued: $other")
   }
 
   /** No entry's detail holds an account's name or email: ids only. */
@@ -93,8 +94,9 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
     "write its line once its job starts and its end once it finishes (queued)" in {
       val (_, round, _, y, admin) = setUp(perFile = 1)
       val h = new RoundRebalanceHandler(play.api.Configuration())
-      val s = new JobScheduler(Seq(h), JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
-        heartbeatInterval = 200.millis, lease = 60.seconds))
+      val s = new JobScheduler(Seq(h),
+        JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
+          heartbeatInterval = 200.millis, lease = 60.seconds))
       schedulers += s
       val service = new RoundRebalanceService(s)
       val donors = User.findRoundJurors(round.getId).map(_.getId).sorted.take(2)
@@ -148,7 +150,8 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
       // a handler whose first "give" fails: the job stops failed after its "stop", then Cancel
       val h = new RoundRebalanceHandler(play.api.Configuration("jobs.roundRebalance.chunkRows" -> 2)) {
         @volatile var failed = false
-        override protected def beforeGive(roundId: Long, pageIds: Seq[Long])(implicit session: scalikejdbc.DBSession): Unit =
+        override protected def beforeGive(roundId: Long, pageIds: Seq[Long])(
+            implicit session: scalikejdbc.DBSession): Unit =
           if (!failed) { failed = true; throw new IllegalStateException("simulated failure") }
       }
       val scheduler = TestRoundServices.inlineScheduler(h)
@@ -196,7 +199,8 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
             once = false
             ctx.afterCommit {
               import scalikejdbc._
-              sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${y.getId} AND page_id = 4".update.apply()(autoSession): Unit
+              sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${y.getId} AND page_id = 4".update.apply()(
+                autoSession): Unit
             }
           }
           result
@@ -209,7 +213,8 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
       val retried = scheduler.retry(job.id, by = Some(admin.getId))
       val logged = entries(round)
       (failed must beSome(RoundRebalanceHandler.VerifyKey)) and (retried.map(_.status) must beRight(JobStatus.Done)) and
-        (logged.map(path) === Seq(RoundChanges.Path.JurorAdd, RoundChanges.Path.JurorAddEnd, RoundChanges.Path.JurorAddEnd)) and
+        (logged.map(path) === Seq(RoundChanges.Path.JurorAdd, RoundChanges.Path.JurorAddEnd,
+          RoundChanges.Path.JurorAddEnd)) and
         (ended(logged(1)) === Json.obj("outcome" -> "failed", "juror" -> y.getId)) and
         (ended(logged(2)) === Json.obj("outcome" -> "finished", "juror" -> y.getId))
     }
@@ -222,7 +227,8 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
       val other = createUsers("admin", 201)(contest, autoSession).head
       val h = new RoundRebalanceHandler(play.api.Configuration()) {
         @volatile var failed = false
-        override protected def beforeReassign(roundId: Long, voteIds: Seq[Long])(implicit session: scalikejdbc.DBSession): Unit =
+        override protected def beforeReassign(roundId: Long, voteIds: Seq[Long])(
+            implicit session: scalikejdbc.DBSession): Unit =
           if (!failed) { failed = true; throw new IllegalStateException("simulated failure") }
       }
       val scheduler = TestRoundServices.inlineScheduler(h)
@@ -234,7 +240,8 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
       (reference must beSome) and
         (logged.map(e => (path(e), e.actorId)) === Seq(RoundChanges.Path.JurorReassign -> admin.getId,
           RoundChanges.Path.JurorReassignEnd -> admin.getId, RoundChanges.Path.JurorReassignEnd -> other.getId)) and
-        (ended(logged(1)) === Json.obj("outcome" -> "failed", "juror" -> js.head.getId, "reference" -> reference.get)) and
+        (ended(logged(1)) === Json.obj("outcome" -> "failed", "juror" -> js.head.getId,
+          "reference" -> reference.get)) and
         (ended(logged(2)) === Json.obj("outcome" -> "cancelled", "juror" -> js.head.getId)) and
         (views.RoundChangeText.headKey(logged(1)) === "round.change.juror.reassign.failed") and
         (views.RoundChangeText.headKey(logged(2)) === "round.change.juror.reassign.cancelled")
@@ -266,7 +273,8 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
     "write nothing when refused (the jury changed since the page)" in {
       val (_, round, js, _, admin) = setUp(n = 6, perFile = 1)
       val service = inline()
-      (service.reassign(round, js.head.getId, admin, "stale", Seq(js(1).getId)) === RoundRebalanceService.JuryChanged) and
+      (service.reassign(round, js.head.getId, admin, "stale",
+        Seq(js(1).getId)) === RoundRebalanceService.JuryChanged) and
         (entries(round) must beEmpty)
     }
   }
@@ -295,7 +303,8 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
       val idle = new RoundRebalanceService(new JobScheduler(Seq(new RoundRebalanceHandler(play.api.Configuration())),
         JobScheduler.Settings(mode = JobScheduler.Mode.Background)))
       queued(idle.add(round, y.getId, admin, signature(idle, round)))
-      val refused = RoundRebalanceService.setJurorActive(round.getId, js.head.getId, active = false, by = Some(admin.getId))
+      val refused =
+        RoundRebalanceService.setJurorActive(round.getId, js.head.getId, active = false, by = Some(admin.getId))
       (refused must beFalse) and (entries(round) must beEmpty)
     }
   }

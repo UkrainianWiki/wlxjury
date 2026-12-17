@@ -8,11 +8,11 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import testkit.Fixtures.adminContest
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.jdk.CollectionConverters._
-import testkit.Fixtures.adminContest
 
 /** The maintainer's decision of 2026-11-12: the edit page has no Sort field any more and
   * users.sort (V34) is neither read nor written; lists of users are in account id order, also
@@ -58,7 +58,8 @@ class UserOrderSpec extends AppDbSpec with AccountTestSupport {
         // a round held in review: the new-round form has no jurors (2026-11-16), its jurors form has
         val round = services.TestRoundServices.roundService()
           .submit(db.scalikejdbc.Round(None, 0, Some("R"), 10, active = true), Nil, None, review = true).round
-        val html = contentAsString(route(app, FakeRequest(GET, s"/admin/rounds/${round.getId}/jurors").signedInAs(admin, Some(10)).withCSRFToken).get)
+        val html = contentAsString(route(app,
+          FakeRequest(GET, s"/admin/rounds/${round.getId}/jurors").signedInAs(admin, Some(10)).withCSRFToken).get)
         val options = Jsoup.parse(html).select("select[name^=jurors] option").asScala.map(_.attr("value"))
           .filter(_.nonEmpty).toSeq
         options === jurors.map(_.getId.toString)
@@ -85,9 +86,10 @@ class UserOrderSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val (admin, jurors) = fixture()
         val juror = jurors.head
-        val result = call(userController(new RecordingMail).saveUser(), FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))
-          .withFormUrlEncodedBody("id" -> juror.getId.toString, "fullname" -> "Renamed Juror", "email" -> juror.email,
-            "wikiAccount" -> "", "roles" -> "jury", "contest" -> "10", "sort" -> "99").withCSRFToken)
+        val result = call(userController(new RecordingMail).saveUser(),
+          FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))
+            .withFormUrlEncodedBody("id" -> juror.getId.toString, "fullname" -> "Renamed Juror", "email" -> juror.email,
+              "wikiAccount" -> "", "roles" -> "jury", "contest" -> "10", "sort" -> "99").withCSRFToken)
         (status(result) === SEE_OTHER) and
           (User.findById(juror.getId).map(_.fullname) must beSome("Renamed Juror")) and
           (storedSort(juror.getId) must beSome(3))

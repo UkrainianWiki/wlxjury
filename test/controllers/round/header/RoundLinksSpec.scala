@@ -29,11 +29,15 @@ class RoundLinksSpec extends AppDbSpec {
   private def setUp(): (Seq[Round], Map[String, User]) = {
     createContests(contestId)
     val users = Map("admin" -> member("admin@example.com", "admin", contestId),
-      "organizer" -> member("organizer@example.com", "organizer", contestId), "juror" -> member("juror@example.com", "jury", contestId))
+      "organizer" -> member("organizer@example.com", "organizer", contestId),
+      "juror" -> member("juror@example.com", "jury", contestId))
     val first = roundDao.create(Round(None, 1, Some("First"), contestId, distribution = 0))
-    val second = roundDao.create(Round(None, 2, Some("Second"), contestId, distribution = 0, previous = Some(first.getId.toString)))
-    val third = roundDao.create(Round(None, 3, Some("Third"), contestId, distribution = 0, previous = Some(second.getId.toString)))
-    val cancelled = roundDao.create(Round(None, 4, Some("Gone"), contestId, distribution = 0, previous = Some(second.getId.toString)))
+    val second =
+      roundDao.create(Round(None, 2, Some("Second"), contestId, distribution = 0, previous = Some(first.getId.toString)))
+    val third =
+      roundDao.create(Round(None, 3, Some("Third"), contestId, distribution = 0, previous = Some(second.getId.toString)))
+    val cancelled =
+      roundDao.create(Round(None, 4, Some("Gone"), contestId, distribution = 0, previous = Some(second.getId.toString)))
     sql"UPDATE round SET status = ${Round.Status.Cancelled}, distributing = 1 WHERE id = ${cancelled.getId}".update()
     val lone = roundDao.create(Round(None, 5, None, contestId, distribution = 0))
     second.addUsers(Seq(RoundUser(second.getId, users("juror").getId, "jury", active = true)))
@@ -41,12 +45,16 @@ class RoundLinksSpec extends AppDbSpec {
   }
 
   private def get(app: Application, email: String, path: String, contest: Long = contestId): Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString).withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString).withCSRFToken)
+      .get
 
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
-    route(app, FakeRequest(POST, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get
+    route(app,
+      FakeRequest(POST, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken)
+      .get
 
   private def link(r: Round, label: String) =
     s"""<a href="/roundstat/${r.getId}" data-round="${r.getId}">$label</a>"""
@@ -87,8 +95,10 @@ class RoundLinksSpec extends AppDbSpec {
         val firstLinks = block(contentAsString(get(app, "admin@example.com", stat(first))))
         val thirdLinks = block(contentAsString(get(app, "admin@example.com", stat(third))))
         // round 2's only next round is its cancelled one: round 3 has none
-        (firstLinks must not(contain("round-links-from"))) and (firstLinks must contain(link(second, "Round “Second”"))) and
-          (thirdLinks must contain(link(second, "Round “Second”"))) and (thirdLinks must not(contain("round-links-next"))) and
+        (firstLinks must not(contain("round-links-from"))) and (firstLinks must contain(
+          link(second, "Round “Second”"))) and
+          (thirdLinks must contain(link(second, "Round “Second”"))) and (thirdLinks must not(
+            contain("round-links-next"))) and
           Seq(stat(lone), review(lone), edit(lone)).map { p =>
             contentAsString(get(app, "admin@example.com", p)) aka p must not(contain("id=\"round-links\""))
           }.reduce(_ and _)
@@ -100,8 +110,10 @@ class RoundLinksSpec extends AppDbSpec {
         val (Seq(first, second, third, _, _), _) = setUp()
         Seq("admin@example.com", "organizer@example.com").map { email =>
           val links = block(contentAsString(get(app, email, stat(second) + "?status=active")))
-          (links aka email must contain(s"""<a href="/roundstat/${first.getId}?status=active" data-round="${first.getId}">""")) and
-            (links aka email must contain(s"""<a href="/roundstat/${third.getId}?status=active" data-round="${third.getId}">"""))
+          (links aka email must contain(
+            s"""<a href="/roundstat/${first.getId}?status=active" data-round="${first.getId}">""")) and
+            (links aka email must contain(
+              s"""<a href="/roundstat/${third.getId}?status=active" data-round="${third.getId}">"""))
         }.reduce(_ and _)
       }
     }
@@ -111,7 +123,8 @@ class RoundLinksSpec extends AppDbSpec {
         val (Seq(_, second, _, _, _), users) = setUp()
         val statPage = get(app, "juror@example.com", stat(second))
         val reviewPage = get(app, "juror@example.com", review(second))
-        val gallery = get(app, "juror@example.com", s"/gallery/round/${second.getId}/user/${users("juror").getId}/page/1")
+        val gallery =
+          get(app, "juror@example.com", s"/gallery/round/${second.getId}/user/${users("juror").getId}/page/1")
         (status(statPage) === FORBIDDEN) and (contentAsString(statPage) must not(contain("round-links"))) and
           (status(reviewPage) === FORBIDDEN) and (contentAsString(reviewPage) must not(contain("round-links"))) and
           (contentAsString(gallery) must not(contain("round-links")))
@@ -141,7 +154,8 @@ class RoundLinksSpec extends AppDbSpec {
         setUp()
         createContests(20)
         val elsewhere = roundDao.create(Round(None, 1, Some("Elsewhere"), 20L, distribution = 0))
-        val local = roundDao.create(Round(None, 6, Some("Local"), contestId, distribution = 0, previous = Some(elsewhere.getId.toString)))
+        val local = roundDao.create(
+          Round(None, 6, Some("Local"), contestId, distribution = 0, previous = Some(elsewhere.getId.toString)))
         Seq(stat(local), review(local), edit(local)).map { p =>
           contentAsString(get(app, "admin@example.com", p)) aka p must not(contain(s"data-round=\"${elsewhere.getId}\""))
         }.reduce(_ and _)
@@ -153,7 +167,8 @@ class RoundLinksSpec extends AppDbSpec {
         val (Seq(first, second, third, _, _), _) = setUp()
         // Name and track's own form of the round given out (task B5) with a track label over its length: it comes back
         // with its errors
-        val edited = post(app, "admin@example.com", "/admin/rounds/save", "id" -> second.getId.toString, "contest" -> contestId.toString,
+        val edited = post(app, "admin@example.com", "/admin/rounds/save", "id" -> second.getId.toString,
+          "contest" -> contestId.toString,
           "section" -> "name", "name" -> "Second", "trackLabel" -> "x" * 300, "trackShown" -> "true")
         val created = post(app, "admin@example.com", "/admin/rounds/save", "id" -> "", "contest" -> contestId.toString)
         val links = block(contentAsString(edited))
@@ -170,7 +185,8 @@ class RoundLinksSpec extends AppDbSpec {
         Seq(stat(cancelled), review(cancelled)).map { p =>
           val result = get(app, "admin@example.com", p)
           val links = block(contentAsString(result))
-          (status(result) aka p must_== OK) and (links aka p must contain("Created from: " + link(second, "Round “Second”"))) and
+          (status(result) aka p must_== OK) and (links aka p must contain(
+            "Created from: " + link(second, "Round “Second”"))) and
             (links aka p must not(contain("round-links-next")))
         }.reduce(_ and _)
       }

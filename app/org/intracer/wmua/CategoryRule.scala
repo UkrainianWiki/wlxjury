@@ -40,11 +40,11 @@ case class CategoryRule(operation: CategoryOperation, first: Option[String], sec
 
   def accepts(pageId: Long, firstIds: Set[Long], secondIds: Set[Long]): Boolean = operation match {
     case Unrestricted => true
-    case Include => firstIds.contains(pageId)
-    case Exclude => !firstIds.contains(pageId)
-    case And => firstIds.contains(pageId) && secondIds.contains(pageId)
-    case Union => firstIds.contains(pageId) || secondIds.contains(pageId)
-    case Minus => firstIds.contains(pageId) && !secondIds.contains(pageId)
+    case Include      => firstIds.contains(pageId)
+    case Exclude      => !firstIds.contains(pageId)
+    case And          => firstIds.contains(pageId) && secondIds.contains(pageId)
+    case Union        => firstIds.contains(pageId) || secondIds.contains(pageId)
+    case Minus        => firstIds.contains(pageId) && !secondIds.contains(pageId)
   }
 }
 
@@ -62,11 +62,11 @@ object CategoryRule {
         CategoryRule(operation, Option.when(operation.requiresFirst)(a).flatten,
           Option.when(operation.requiresSecond)(b).flatten)
       case None => (a, b) match {
-        case (Some(_), Some(_)) => CategoryRule(Minus, a, b)
-        case (Some(_), None) => CategoryRule(Include, a, None)
-        case (None, Some(_)) => CategoryRule(Exclude, b, None)
-        case _ => CategoryRule(Unrestricted, None, None)
-      }
+          case (Some(_), Some(_)) => CategoryRule(Minus, a, b)
+          case (Some(_), None)    => CategoryRule(Include, a, None)
+          case (None, Some(_))    => CategoryRule(Exclude, b, None)
+          case _                  => CategoryRule(Unrestricted, None, None)
+        }
     }
   }
 }

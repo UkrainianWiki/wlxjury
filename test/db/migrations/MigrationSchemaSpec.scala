@@ -188,12 +188,14 @@ object MigrationSchemaSpec {
   // a table, perhaps qualified by its database (db.t): the last name is the table's
   private val TableId = """(?:`?\w+`?\s*\.\s*)?""" + Id
   // groups: 1 CREATE (else ALTER), 2 TEMPORARY, 3 the table
-  private val TableContext = ("""(?i)\b(?:(CREATE)\s+(?:OR\s+REPLACE\s+)?(TEMPORARY\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|""" +
-    """ALTER\s+(?:ONLINE\s+)?(?:IGNORE\s+)?TABLE(?:\s+IF\s+EXISTS)?)\s+""" + TableId).r
+  private val TableContext =
+    ("""(?i)\b(?:(CREATE)\s+(?:OR\s+REPLACE\s+)?(TEMPORARY\s+)?TABLE(?:\s+IF\s+NOT\s+EXISTS)?|""" +
+      """ALTER\s+(?:ONLINE\s+)?(?:IGNORE\s+)?TABLE(?:\s+IF\s+EXISTS)?)\s+""" + TableId).r
   // `KEY name (col`, `UNIQUE INDEX IF NOT EXISTS name (col`: a column list starts with a
   // letter, so a column named `key VARCHAR(100)` isn't one, nor `PRIMARY KEY (id)` (no name),
   // nor `CREATE INDEX name ON t (…)` (ON before the list: CreateIndex)
-  private val KeyDef = ("""(?i)\b(UNIQUE\s+)?(?:KEY|INDEX)\s+(?:IF\s+NOT\s+EXISTS\s+)?""" + Id + """\s*\(\s*`?[a-z_]""").r
+  private val KeyDef =
+    ("""(?i)\b(UNIQUE\s+)?(?:KEY|INDEX)\s+(?:IF\s+NOT\s+EXISTS\s+)?""" + Id + """\s*\(\s*`?[a-z_]""").r
   private val CreateIndex = ("""(?i)\bCREATE\s+(?:OR\s+REPLACE\s+)?(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?""" +
     Id + """\s+ON\s+""" + TableId).r
   private val Constraint = ("""(?i)\bCONSTRAINT\s+""" + Id + """\s+(FOREIGN\s+KEY|CHECK|UNIQUE|PRIMARY)""").r
@@ -266,9 +268,9 @@ object MigrationSchemaSpec {
     while (i < end && found < 0) {
       s(i) match {
         case '\'' | '"' => i = literalEnd(s, i) - 1
-        case '(' => depth += 1
-        case ')' => depth -= 1; if (depth == 0) found = i
-        case _ =>
+        case '('        => depth += 1
+        case ')'        => depth -= 1; if (depth == 0) found = i
+        case _          =>
       }
       i += 1
     }
@@ -293,9 +295,9 @@ object MigrationSchemaSpec {
     val constraints = Constraint.findAllMatchIn(s).flatMap { m =>
       val kind = m.group(2).toUpperCase.split("\\s+").head match {
         case "FOREIGN" => Some("foreign key")
-        case "CHECK" => Some("check")
-        case "UNIQUE" => Some("unique constraint")
-        case _ => None
+        case "CHECK"   => Some("check")
+        case "UNIQUE"  => Some("unique constraint")
+        case _         => None
       }
       kind.map(k => m.start -> Named(tableAt(ts, m.start), m.group(1), k))
     }
@@ -307,11 +309,13 @@ object MigrationSchemaSpec {
     val ts = tables(s)
     def before(pos: Int) = s.substring(math.max(0, pos - 200), pos)
     def after(pos: Int) = s.substring(pos, math.min(s.length, pos + 200))
-    def problem(kind: String)(m: scala.util.matching.Regex.Match) = m.start -> Problem(tableAt(ts, m.start), "unnamed", kind)
+    def problem(kind: String)(m: scala.util.matching.Regex.Match) =
+      m.start -> Problem(tableAt(ts, m.start), "unnamed", kind)
     val uniques = Unique.findAllMatchIn(s).filterNot { m =>
       NamedBefore.matches(before(m.start)) || CreateBefore.matches(before(m.start)) || NamedKeyAfter.matches(after(m.end))
     }.map(problem("unique key"))
-    val foreign = ForeignKey.findAllMatchIn(s).filterNot(m => NamedBefore.matches(before(m.start))).map(problem("foreign key"))
+    val foreign =
+      ForeignKey.findAllMatchIn(s).filterNot(m => NamedBefore.matches(before(m.start))).map(problem("foreign key"))
     val checks = Check.findAllMatchIn(s).filterNot(m => NamedBefore.matches(before(m.start))).map(problem("check"))
     (uniques ++ foreign ++ checks).toSeq
   }
@@ -328,8 +332,9 @@ object MigrationSchemaSpec {
         Seq(
           """(?i)\bENGINE\s*=?\s*InnoDB\b""" -> "InnoDB engine",
           """(?i)\b(?:CHARSET|CHARACTER\s+SET)\s*=?\s*utf8mb4\b""" -> "utf8mb4 charset"
-        ).collect { case (pattern, what) if pattern.r.findFirstIn(options).isEmpty =>
-          end -> Problem(m.group(3), what, "table options")
+        ).collect {
+          case (pattern, what) if pattern.r.findFirstIn(options).isEmpty =>
+            end -> Problem(m.group(3), what, "table options")
         }
       }
     }

@@ -37,12 +37,16 @@ object ShareLinkService {
 
   /** Why no link is created; `forbidden` ones are authorization denials (403). */
   sealed abstract class Refusal(val reason: String, val forbidden: Boolean)
+
   /** Not a member or pending invitee of the contest, or deleted (404). */
   case object NotInContest extends Refusal("not_in_contest", forbidden = false)
+
   /** An invitation for an account whose email is verified and has a usable password (400). */
   case object NotNeeded extends Refusal("invitation_not_needed", forbidden = false)
+
   /** Without an email and a wiki account that names it alone: nobody could sign in (400). */
   case object NoLogin extends Refusal("no_login_name", forbidden = false)
+
   /** Without an email while Wikimedia sign-in is offered: it signs in with Wikimedia (400). */
   case object SignsInWithWikimedia extends Refusal("signs_in_with_wikimedia", forbidden = false)
   case object NotAdmin extends Refusal("share_link_not_admin", forbidden = true)
@@ -50,8 +54,10 @@ object ShareLinkService {
   case object TargetRoot extends Refusal("share_link_target_root", forbidden = true)
   case object TargetRole extends Refusal("share_link_target_role", forbidden = true)
   case object OtherContest extends Refusal("share_link_other_contest", forbidden = true)
+
   /** The account is in an account join (J-2): no password set by an admin meanwhile (409's page). */
   case object InJoin extends Refusal("account_in_join", forbidden = false)
+
   /** A reset by an admin for an account without an active membership of the contest. */
   case object NotActiveMember extends Refusal("share_link_reset_not_active_member", forbidden = true)
 
@@ -77,7 +83,7 @@ object ShareLinkService {
       contestId: Option[Long]): Option[Refusal] = {
     val Ties(memberships, invitations, workedIn) = ties
     lazy val admins = adminOf // read once, and not for root
-    val member =contestId.exists(c => memberships.exists(_.contestId == c))
+    val member = contestId.exists(c => memberships.exists(_.contestId == c))
     val inContest = member || contestId.exists(c => invitations.exists(_.contestId.contains(c)))
     val invitation = purpose == AccountTokenJdbc.Invitation
     if (account.deletedAt.nonEmpty) Some(NotInContest)
@@ -90,9 +96,10 @@ object ShareLinkService {
     else if (User.isProtectedTarget(account)) Some(TargetRoot)
     else if (!inContest) Some(NotInContest)
     else if (memberships.exists(m => m.active && !ShareableRoles.contains(m.role)) ||
-      invitations.exists(_.role.exists(r => User.ACCESS_ROLES.contains(r) && !ShareableRoles.contains(r))))
+        invitations.exists(_.role.exists(r => User.ACCESS_ROLES.contains(r) && !ShareableRoles.contains(r))))
       Some(TargetRole)
-    else if ((memberships.map(_.contestId) ++ workedIn ++ invitations.flatMap(_.contestId)).exists(c => !admins.contains(c)))
+    else if ((memberships.map(_.contestId) ++ workedIn ++ invitations.flatMap(_.contestId)).exists(c =>
+        !admins.contains(c)))
       Some(OtherContest)
     // a reset only for an active member: a pending invitee gets the invitation's link
     else if (!invitation && !contestId.exists(c => memberships.exists(m => m.contestId == c && m.active)))
@@ -133,9 +140,10 @@ object ShareLinkService {
       else if (actor.id == account.id) Some(OwnAccount)
       else if (User.isProtectedTarget(account)) Some(TargetRoot)
       else if (memberships.exists(m => m.active && !ShareableRoles.contains(m.role)) ||
-        invitations.exists(_.role.exists(r => User.ACCESS_ROLES.contains(r) && !ShareableRoles.contains(r))))
+          invitations.exists(_.role.exists(r => User.ACCESS_ROLES.contains(r) && !ShareableRoles.contains(r))))
         Some(TargetRole)
-      else if ((memberships.map(_.contestId) ++ workedIn ++ invitations.flatMap(_.contestId)).exists(c => !admins.contains(c)))
+      else if ((memberships.map(_.contestId) ++ workedIn ++ invitations.flatMap(_.contestId)).exists(c =>
+          !admins.contains(c)))
         Some(OtherContest)
       else None
     }
@@ -223,7 +231,8 @@ object ShareLinkService {
             contestId.fold("")(c => s" contestId=$c") + s" linksRevoked=$revoked")
         Right((link, token, account))
       case Left(refused) =>
-        logger.info(s"account_link_share_refused reason=${refused.reason} accountId=$accountId byAccountId=${actor.getId}")
+        logger.info(
+          s"account_link_share_refused reason=${refused.reason} accountId=$accountId byAccountId=${actor.getId}")
         Left(refused)
     }
   }

@@ -59,7 +59,7 @@ object ContestCountries {
     candidates match {
       case Seq()          => None
       case Seq((_, only)) => Some(only)
-      case several =>
+      case several        =>
         val categories = several.map(_._2)
         categories
           .find(c => categories.filter(_ != c).forall(o => parents.getOrElse(o, Nil).contains(c)))

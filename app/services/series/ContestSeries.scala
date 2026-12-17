@@ -48,7 +48,8 @@ object ContestSeries {
   }
 
   /** When and by whom each contest was created (V109; None before it): one query. */
-  def createdInfo(contestIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, (Option[Long], Option[Instant])] =
+  def createdInfo(contestIds: Seq[Long])(implicit session: DBSession =
+        AutoSession): Map[Long, (Option[Long], Option[Instant])] =
     if (contestIds.isEmpty) Map.empty
     else
       sql"SELECT id, created_by, UNIX_TIMESTAMP(created_at) FROM contest_jury WHERE id IN (${contestIds.distinct})"
@@ -69,11 +70,14 @@ object ContestSeries {
     * transaction, after the contest's row), so a round started meanwhile waits for the retirement or
     * is seen by it.
     */
-  def liveRoundRefusal(contestId: Long, lock: Boolean = false)(implicit session: DBSession = AutoSession): Option[Refusal] = {
+  def liveRoundRefusal(contestId: Long, lock: Boolean = false)(implicit session: DBSession =
+        AutoSession): Option[Refusal] = {
     val rows =
-      (if (lock) sql"""SELECT active, freeze_count > 0 AND active_before_freeze = 1, distributing, freeze_count > 0 FROM round
+      (if (lock)
+         sql"""SELECT active, freeze_count > 0 AND active_before_freeze = 1, distributing, freeze_count > 0 FROM round
                        WHERE contest_id = $contestId AND (status IS NULL OR BINARY status <> 'cancelled') FOR UPDATE"""
-       else sql"""SELECT active, freeze_count > 0 AND active_before_freeze = 1, distributing, freeze_count > 0 FROM round
+       else
+         sql"""SELECT active, freeze_count > 0 AND active_before_freeze = 1, distributing, freeze_count > 0 FROM round
                   WHERE contest_id = $contestId AND (status IS NULL OR BINARY status <> 'cancelled')""")
         .map(rs => (rs.boolean(1), rs.boolean(2), rs.boolean(3), rs.boolean(4))).list.apply()
     if (rows.exists { case (active, frozenOpen, distributing, _) => !distributing && (active || frozenOpen) })
@@ -100,9 +104,10 @@ object ContestSeries {
   def createSeries(name: String, contestType: Option[String], country: Option[String], campaign: Option[String],
       actorId: Long, batchId: Option[Long] = None)(implicit session: DBSession): Either[Refusal, Long] =
     cleanName(name) match {
-      case None => Left("series.name.invalid")
+      case None                                          => Left("series.name.invalid")
       case Some(n) if SeriesJdbc.liveByName(n).isDefined => Left("series.name.taken")
-      case Some(_) if blankToNone(contestType).exists(t => SeriesIdentity.typedCode(t).isEmpty) => Left("series.type.invalid")
+      case Some(_) if blankToNone(contestType).exists(t => SeriesIdentity.typedCode(t).isEmpty) =>
+        Left("series.type.invalid")
       case Some(n) =>
         val kind = blankToNone(contestType).flatMap(SeriesIdentity.typedCode)
         val (place, camp) = (blankToNone(country), blankToNone(campaign))
@@ -129,19 +134,19 @@ object ContestSeries {
   def rename(seriesId: Long, name: String, actorId: Long): Either[Refusal, Unit] =
     DB.localTx { implicit s =>
       SeriesJdbc.lock(seriesId) match {
-        case None => Left("series.not.found")
+        case None         => Left("series.not.found")
         case Some(series) =>
           cleanName(name) match {
-            case None                          => Left("series.name.invalid")
-            case Some(n) if n == series.name   => Right(())
+            case None                                                         => Left("series.name.invalid")
+            case Some(n) if n == series.name                                  => Right(())
             case Some(n) if SeriesJdbc.liveByName(n).exists(_.id != seriesId) => Left("series.name.taken")
-            case Some(n) => nameTaken {
-              SeriesJdbc.rename(seriesId, n)
-              ContestChangeJdbc.create(None, Some(seriesId), actorId, ContestChangeJdbc.Identity,
-                detail = Json.obj("old" -> series.name, "new" -> n))
-              log.info(s"series_renamed seriesId=$seriesId name=${Secured.logValue(n)} by=$actorId")
-              Right(())
-            }
+            case Some(n)                                                      => nameTaken {
+                SeriesJdbc.rename(seriesId, n)
+                ContestChangeJdbc.create(None, Some(seriesId), actorId, ContestChangeJdbc.Identity,
+                  detail = Json.obj("old" -> series.name, "new" -> n))
+                log.info(s"series_renamed seriesId=$seriesId name=${Secured.logValue(n)} by=$actorId")
+                Right(())
+              }
           }
       }
     }
@@ -152,9 +157,9 @@ object ContestSeries {
   def retireSeries(seriesId: Long, actorId: Long, comment: Option[String]): Either[Refusal, Unit] =
     DB.localTx { implicit s =>
       SeriesJdbc.lock(seriesId) match {
-        case None                    => Left("series.not.found")
-        case Some(se) if se.retired  => Left("series.already.retired")
-        case Some(_) =>
+        case None                   => Left("series.not.found")
+        case Some(se) if se.retired => Left("series.already.retired")
+        case Some(_)                =>
           SeriesJdbc.setRetired(seriesId, Some(actorId))
           ContestChangeJdbc.create(None, Some(seriesId), actorId, ContestChangeJdbc.Retired, comment = comment)
           log.info(s"series_retired seriesId=$seriesId by=$actorId")
@@ -168,17 +173,17 @@ object ContestSeries {
   def unretireSeries(seriesId: Long, actorId: Long, comment: Option[String]): Either[Refusal, Unit] =
     DB.localTx { implicit s =>
       SeriesJdbc.lock(seriesId) match {
-        case None                   => Left("series.not.found")
-        case Some(se) if se.live    => Left("series.not.retired")
+        case None                                                 => Left("series.not.found")
+        case Some(se) if se.live                                  => Left("series.not.retired")
         case Some(se) if SeriesJdbc.liveByName(se.name).isDefined => Left("series.name.taken")
-        case Some(_) => nameTaken {
-          SeriesJdbc.setRetired(seriesId, None)
-          // its grants come back waiting for root's confirmation, giving nothing until then (§3.1)
-          SeriesAdmins.onSeriesUnretired(actorId, seriesId)
-          ContestChangeJdbc.create(None, Some(seriesId), actorId, ContestChangeJdbc.Unretired, comment = comment)
-          log.info(s"series_unretired seriesId=$seriesId by=$actorId")
-          Right(())
-        }
+        case Some(_)                                              => nameTaken {
+            SeriesJdbc.setRetired(seriesId, None)
+            // its grants come back waiting for root's confirmation, giving nothing until then (§3.1)
+            SeriesAdmins.onSeriesUnretired(actorId, seriesId)
+            ContestChangeJdbc.create(None, Some(seriesId), actorId, ContestChangeJdbc.Unretired, comment = comment)
+            log.info(s"series_unretired seriesId=$seriesId by=$actorId")
+            Right(())
+          }
       }
     }
 
@@ -212,9 +217,9 @@ object ContestSeries {
     if (locked.size != ids.size) Left("series.not.found")
     else
       lockContest(contestId) match {
-        case None                                   => Left("contest.not.found")
-        case Some(c) if c.seriesId != expected      => Left("series.changed.meanwhile")
-        case Some(c)                                => Right((c, locked))
+        case None                              => Left("contest.not.found")
+        case Some(c) if c.seriesId != expected => Left("series.changed.meanwhile")
+        case Some(c)                           => Right((c, locked))
       }
   }
 
@@ -227,18 +232,20 @@ object ContestSeries {
     * as `series_assigned`, `series_changed` or `series_unassigned`.
     */
   def setSeriesIn(contestId: Long, target: Option[Long], actorId: Long, comment: Option[String] = None,
-      batchId: Option[Long] = None, detail: JsObject = Json.obj())(implicit session: DBSession): Either[Refusal, Option[Long]] = {
+      batchId: Option[Long] = None, detail: JsObject = Json.obj())(
+      implicit session: DBSession): Either[Refusal, Option[Long]] = {
     val current = ContestJuryJdbc.findById(contestId).map(_.seriesId)
     current match {
-      case None => Left("contest.not.found")
+      case None                         => Left("contest.not.found")
       case Some(from) if from == target => Left("series.unchanged")
-      case Some(from) =>
+      case Some(from)                   =>
         lockFor(contestId, from, target).flatMap { case (contest, locked) =>
           val to = target.flatMap(locked.get)
           (target, to) match {
-            case (Some(_), Some(se)) if se.retired => Left("series.retired.closed")
+            case (Some(_), Some(se)) if se.retired                           => Left("series.retired.closed")
             case (Some(_), Some(se)) if SeriesIdentity.mismatch(se, contest) => Left("series.identity.mismatch")
-            case (Some(t), _) if !contest.retired && holder(t, contest.year, contestId).isDefined => Left("series.year.taken")
+            case (Some(t), _) if !contest.retired && holder(t, contest.year, contestId).isDefined =>
+              Left("series.year.taken")
             case _ =>
               try {
                 sql"UPDATE contest_jury SET series_id = $target WHERE id = $contestId".update.apply()
@@ -250,7 +257,8 @@ object ContestSeries {
                 val unrecognised = to.exists(se => !SeriesIdentity.recognised(se, contest))
                 val id = ContestChangeJdbc.create(Some(contestId), target.orElse(from), actorId, kind, batchId,
                   detail ++ opt("from", from) ++ opt("to", target) ++
-                    opt("identity", Option.when(unrecognised)(UnrecognisedIdentity)), comment)
+                    opt("identity", Option.when(unrecognised)(UnrecognisedIdentity)),
+                  comment)
                 log.info(s"$kind contestId=$contestId seriesId=${target.orElse(from).getOrElse("")} " +
                   s"from=${from.getOrElse("")} by=$actorId${batchId.fold("")(b => s" batch=$b")}")
                 Right(Some(id))
@@ -328,13 +336,15 @@ object ContestSeries {
     * another series ([[SeriesIdentity.mismatch]]; root moves it first, §3.1) or the new year is
     * taken in its series (checked, and the key's refusal read as the same). Logged (`identity`).
     */
-  def editIdentity(contestId: Long, after: ContestJury, actorId: Option[Long])(write: DBSession => Unit): Either[Refusal, Unit] =
+  def editIdentity(contestId: Long, after: ContestJury, actorId: Option[Long])(
+      write: DBSession => Unit): Either[Refusal, Unit] =
     inTx { implicit s =>
       val seriesId = ContestJuryJdbc.findById(contestId).flatMap(_.seriesId)
       lockFor(contestId, seriesId, None).flatMap { case (before, locked) =>
         val series = seriesId.flatMap(locked.get)
         if (series.exists(SeriesIdentity.mismatch(_, after))) Left("series.identity.mismatch")
-        else if (!before.retired && after.year != before.year && seriesId.exists(holder(_, after.year, contestId).isDefined))
+        else if (!before.retired && after.year != before.year && seriesId.exists(
+            holder(_, after.year, contestId).isDefined))
           Left("series.year.taken")
         else
           try {
@@ -347,7 +357,8 @@ object ContestSeries {
 
   /** Logs an identity edit's old and new values (`identity`). */
   def recordIdentity(before: ContestJury, after: ContestJury, actorId: Long)(implicit session: DBSession): Unit = {
-    def fields(c: ContestJury) = Json.obj("name" -> c.name, "year" -> c.year, "country" -> c.country) ++ opt("campaign", c.campaign)
+    def fields(c: ContestJury) =
+      Json.obj("name" -> c.name, "year" -> c.year, "country" -> c.country) ++ opt("campaign", c.campaign)
     if (fields(before) != fields(after)) {
       ContestChangeJdbc.create(Some(before.getId), before.seriesId, actorId, ContestChangeJdbc.Identity,
         detail = Json.obj("old" -> fields(before), "new" -> fields(after)))
@@ -385,10 +396,10 @@ object ContestSeries {
             }
             choice.contestIds.distinct.foreach { contestId =>
               ContestJuryJdbc.findById(contestId) match {
-                case None                         => throw Refused("contest.not.found", Some(contestId))
+                case None                            => throw Refused("contest.not.found", Some(contestId))
                 case Some(c) if c.seriesId.isDefined => throw Refused("series.assign.already", Some(contestId))
-                case Some(c) if c.retired          => throw Refused("contest.already.retired", Some(contestId))
-                case Some(_) =>
+                case Some(c) if c.retired            => throw Refused("contest.already.retired", Some(contestId))
+                case Some(_)                         =>
                   setSeriesIn(contestId, Some(seriesId), actorId, batchId = batch)
                     .fold(k => throw Refused(k, Some(contestId)), _.foreach(started))
               }
@@ -396,8 +407,9 @@ object ContestSeries {
           }
           batch.get
         } match {
-        case id => Right(id)
-      } catch { case Refused(k, c) => Left((k, c)) }
+          case id => Right(id)
+        }
+      catch { case Refused(k, c) => Left((k, c)) }
   }
 
   /** "Undo batch": takes each contest of the batch out of the series it assigned it to, as one new

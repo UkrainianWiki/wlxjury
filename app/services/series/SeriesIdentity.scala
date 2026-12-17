@@ -17,8 +17,10 @@ object SeriesIdentity {
 
   sealed trait Place { def key: String }
   case object International extends Place { val key = "international" }
+
   /** A country scalawiki knows, by its ISO code in lower case. */
   final case class Code(code: String) extends Place { def key: String = code }
+
   /** Any other country text: empty, a misspelling, "Ukraine, Animals". Never proposed. */
   final case class Unusual(text: String) extends Place { def key: String = "?" + text }
 
@@ -39,11 +41,13 @@ object SeriesIdentity {
   /** The type of a code as stored: scalawiki's, else "Wiki Loves <Code>". */
   def typeOfCode(code: String): SeriesType =
     ContestType.byCode(code.toLowerCase(Locale.ROOT)).map(of)
-      .getOrElse(SeriesType(code.toLowerCase(Locale.ROOT), s"Wiki Loves ${code.take(1).toUpperCase(Locale.ROOT)}${code.drop(1)}"))
+      .getOrElse(
+        SeriesType(code.toLowerCase(Locale.ROOT), s"Wiki Loves ${code.take(1).toUpperCase(Locale.ROOT)}${code.drop(1)}"))
 
   /** A type code root typed, if it is one: letters only, at most [[TypeCodeMaxLength]]. */
   def validCode(code: String): Option[String] =
-    Option(code.trim.toLowerCase(Locale.ROOT)).filter(c => c.nonEmpty && c.length <= TypeCodeMaxLength && c.forall(_.isLetter))
+    Option(code.trim.toLowerCase(Locale.ROOT)).filter(c =>
+      c.nonEmpty && c.length <= TypeCodeMaxLength && c.forall(_.isLetter))
 
   /** Commons' one-letter abbreviations of the types (as [[ContestIdentity]] reads "WL<x>"). */
   private val Abbreviations = Map("m" -> "Monuments", "e" -> "Earth", "f" -> "Folklore", "s" -> "Science")
@@ -92,7 +96,8 @@ object SeriesIdentity {
   /** A country text's place, as [[placeOf]] reads a contest's without a campaign. */
   def placeOfText(text: String): Place =
     if (text.trim.equalsIgnoreCase(InternationalText)) International
-    else ContestKind.country(text).filter(_.code.nonEmpty).fold[Place](Unusual(text.trim))(c => Code(c.code.toLowerCase(Locale.ROOT)))
+    else ContestKind.country(text).filter(_.code.nonEmpty).fold[Place](Unusual(text.trim))(c =>
+      Code(c.code.toLowerCase(Locale.ROOT)))
 
   /** The country's name as series name it: scalawiki's English name, or "International". */
   def countryName(place: Place): String = place match {
@@ -116,7 +121,7 @@ object SeriesIdentity {
   def mismatch(series: Series, contest: ContestJury): Boolean = {
     val typeDiffers = series.contestType.exists(t => typeOf(contest).exists(!_.code.equalsIgnoreCase(t)))
     val placeDiffers = series.country.map(_.trim).filter(_.nonEmpty).map(placeOfText).exists {
-      case _: Unusual => false
+      case _: Unusual  => false
       case seriesPlace =>
         placeOf(contest) match {
           case _: Unusual => false

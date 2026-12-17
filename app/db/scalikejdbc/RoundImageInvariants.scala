@@ -47,25 +47,31 @@ object RoundImageInvariants {
       val inVote = sqls"EXISTS (SELECT 1 FROM vote s WHERE s.round_id = ri.round_id AND s.page_id = ri.page_id)"
       val aside = Seq(Status.Deleted, Status.Dq)
       Seq(
-        pages(1, sql"""SELECT DISTINCT v.page_id FROM vote v JOIN images i ON i.page_id = v.page_id
+        pages(1,
+          sql"""SELECT DISTINCT v.page_id FROM vote v JOIN images i ON i.page_id = v.page_id
                        WHERE v.round_id = $roundId AND NOT EXISTS (SELECT 1 FROM round_image ri
                          WHERE ri.round_id = v.round_id AND ri.page_id = v.page_id AND ri.status = ${Status.In})
                        ORDER BY v.page_id"""),
-        pages(2, sql"""SELECT DISTINCT d.page_id FROM vote_aside d JOIN images i ON i.page_id = d.page_id
+        pages(2,
+          sql"""SELECT DISTINCT d.page_id FROM vote_aside d JOIN images i ON i.page_id = d.page_id
                        WHERE d.round_id = $roundId
                          AND NOT EXISTS (SELECT 1 FROM vote s WHERE s.round_id = d.round_id AND s.page_id = d.page_id)
                          AND NOT EXISTS (SELECT 1 FROM round_image ri
                            WHERE ri.round_id = d.round_id AND ri.page_id = d.page_id AND ri.status IN ($aside))
                        ORDER BY d.page_id"""),
-        pages(3, sql"""SELECT ri.page_id FROM round_image ri
+        pages(3,
+          sql"""SELECT ri.page_id FROM round_image ri
                        WHERE ri.round_id = $roundId AND ri.status IN ($aside) AND $inVote ORDER BY ri.page_id"""),
-        pages(4, sql"""SELECT ri.page_id FROM round_image ri JOIN images i ON i.page_id = ri.page_id
+        pages(4,
+          sql"""SELECT ri.page_id FROM round_image ri JOIN images i ON i.page_id = ri.page_id
                        WHERE ri.round_id = $roundId AND ri.status = ${Status.Deleted} AND i.deleted_at IS NULL
                        ORDER BY ri.page_id"""),
-        pages(6, sql"""SELECT ri.page_id FROM round_image ri JOIN images i ON i.page_id = ri.page_id
+        pages(6,
+          sql"""SELECT ri.page_id FROM round_image ri JOIN images i ON i.page_id = ri.page_id
                        WHERE ri.round_id = $roundId AND NOT (ri.monument_id <=> i.monument_id)
                        ORDER BY ri.page_id"""),
-        pages(9, sql"""SELECT ri.page_id FROM round_image ri
+        pages(9,
+          sql"""SELECT ri.page_id FROM round_image ri
                        WHERE ri.round_id = $roundId
                          AND (ri.status = ${Status.Dq} AND (ri.dq_code IS NULL OR ri.dq_at IS NULL)
                            OR ri.status <> ${Status.Dq} AND (ri.dq_code IS NOT NULL OR ri.dq_detail IS NOT NULL

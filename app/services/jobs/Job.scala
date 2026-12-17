@@ -270,7 +270,8 @@ object JobJdbc {
     * `contest_id IS NULL` the contest index narrows the scan (no index covers `dedupe_key`).
     */
   def latestByDedupeKey(key: String)(implicit session: DBSession = AutoSession): Option[Job] =
-    sql"SELECT $columns FROM job WHERE contest_id IS NULL AND dedupe_key = $key ORDER BY id DESC LIMIT 1".map(extract).single()
+    sql"SELECT $columns FROM job WHERE contest_id IS NULL AND dedupe_key = $key ORDER BY id DESC LIMIT 1".map(
+      extract).single()
 
   /** The latest finished (`done`) job with the dedupe key, of no contest (as [[latestByDedupeKey]]):
     * results a running, failed or cancelled job hasn't completed are never read from it.

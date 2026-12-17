@@ -1,8 +1,8 @@
 package services.series
 
 import db.scalikejdbc.User
-import play.api.{Configuration, Logging}
 import play.api.libs.json._
+import play.api.{Configuration, Logging}
 import scalikejdbc._
 import services.jobs._
 
@@ -66,7 +66,9 @@ class ReuseScanHandler @Inject() (config: Configuration) extends JobHandler with
   def step(job: Job, ctx: StepContext): StepResult = {
     implicit val session: DBSession = ctx.session
     val st0 = stateOf(job)
-    val st = if (st0.total == 0L) st0.copy(total = sql"SELECT COUNT(*) FROM contest_jury".map(_.long(1)).single.apply().getOrElse(0L)) else st0
+    val st = if (st0.total == 0L)
+      st0.copy(total = sql"SELECT COUNT(*) FROM contest_jury".map(_.long(1)).single.apply().getOrElse(0L))
+    else st0
     val next = sql"SELECT MIN(id) FROM contest_jury WHERE id > ${st.cursor}".map(_.longOpt(1)).single.apply().flatten
       .flatMap(id => db.scalikejdbc.ContestJuryJdbc.findById(id))
     (st.phase, next) match {
@@ -118,8 +120,9 @@ object ReuseScanHandler {
   def stateOf(job: Job): ReuseScanState =
     job.state.validate[ReuseScanState].fold(
       errors => {
-        log.warn(s"contest_reuse_scan job ${job.id}: its state doesn't parse (${errors.map(_._1.toString).mkString(", ")}); " +
-          "read as empty")
+        log.warn(
+          s"contest_reuse_scan job ${job.id}: its state doesn't parse (${errors.map(_._1.toString).mkString(", ")}); " +
+            "read as empty")
         ReuseScanState()
       },
       identity)

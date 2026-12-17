@@ -1,16 +1,16 @@
 package controllers
 package account.duplicates
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import DuplicateAccountsFixture.{delete, groups, idsOf, keptRows, loaded}
 import db.scalikejdbc.User
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test._
 import services.DuplicateAccounts
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec}
-import DuplicateAccountsFixture.{delete, groups, idsOf, keptRows, loaded}
 
 import scala.concurrent.Future
 
@@ -24,14 +24,17 @@ import scala.concurrent.Future
 class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
 
   private def page(by: User, contestId: Long)(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(GET, s"/admin/duplicates?contestId=$contestId").withSession(sessionFor(by, Some(contestId)): _*)).get
+    route(app,
+      FakeRequest(GET, s"/admin/duplicates?contestId=$contestId").withSession(sessionFor(by, Some(contestId)): _*)).get
 
   private def keep(by: User, contestId: Option[Long], accounts: Seq[User], apartFrom: Option[User] = None)(implicit
       app: Application): Future[Result] =
-    route(app, FakeRequest(POST, s"/admin/duplicates/keep-separate${contestId.fold("")(c => s"?contestId=$c")}")
-      .withSession(sessionFor(by, contestId): _*)
-      .withFormUrlEncodedBody(accounts.map(a => "account" -> a.getId.toString) ++
-        apartFrom.map(a => "apartFrom" -> a.getId.toString): _*)).get
+    route(app,
+      FakeRequest(POST, s"/admin/duplicates/keep-separate${contestId.fold("")(c => s"?contestId=$c")}")
+        .withSession(sessionFor(by, contestId): _*)
+        .withFormUrlEncodedBody(accounts.map(a => "account" -> a.getId.toString) ++
+          apartFrom.map(a => "apartFrom" -> a.getId.toString): _*))
+      .get
 
   "the duplicates report [A-24]" should {
 
@@ -116,7 +119,8 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         keptRows() === List(
           (a.getId, b.getId, "kept_apart", admin.getId, Some(admin.getId), Some(10L)),
           (a.getId, c.getId, "kept_apart", admin.getId, Some(admin.getId), Some(10L)))
-        lines === Seq(s"accounts_kept_apart byAccountId=${admin.getId} contestId=10 pairs=${a.getId}:${b.getId},${a.getId}:${c.getId}")
+        lines === Seq(
+          s"accounts_kept_apart byAccountId=${admin.getId} contestId=10 pairs=${a.getId}:${b.getId},${a.getId}:${c.getId}")
         groups(admin, Some(10)) === Seq(idsOf(b, c))
 
         // the same POST again: the group has changed, nothing recorded
@@ -153,8 +157,10 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         val d = person("D", "d@example.org", Some(20), wiki = Some("Elsewhere"))
         flash(keep(admin, Some(10), Seq(c, d))).get("duplicates") must beSome("duplicates.changed")
         flash(keep(admin, Some(10), Seq(a, c))).get("duplicates") must beSome("duplicates.changed")
-        status(route(app, FakeRequest(POST, "/admin/duplicates/keep-separate?contestId=10")
-          .withSession(sessionFor(admin, Some(10)): _*).withFormUrlEncodedBody("account" -> "x")).get) === BAD_REQUEST
+        status(route(app,
+          FakeRequest(POST, "/admin/duplicates/keep-separate?contestId=10")
+            .withSession(sessionFor(admin, Some(10)): _*).withFormUrlEncodedBody("account" -> "x"))
+          .get) === BAD_REQUEST
         keptRows() must beEmpty
       }
     }
@@ -169,8 +175,10 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
         val signedOut = route(app, FakeRequest(GET, "/admin/duplicates?contestId=10")).get
         status(signedOut) === SEE_OTHER
         redirectLocation(signedOut) must beSome(startWith("/auth"))
-        val signedOutPost = route(app, FakeRequest(POST, "/admin/duplicates/keep-separate?contestId=10")
-          .withFormUrlEncodedBody("account" -> a.getId.toString, "account" -> b.getId.toString)).get
+        val signedOutPost = route(app,
+          FakeRequest(POST, "/admin/duplicates/keep-separate?contestId=10")
+            .withFormUrlEncodedBody("account" -> a.getId.toString, "account" -> b.getId.toString))
+          .get
         status(signedOutPost) === SEE_OTHER
         redirectLocation(signedOutPost) must beSome(startWith("/auth"))
 
@@ -183,24 +191,30 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
           status(r) === FORBIDDEN
           contentAsString(r) must not(contain("Anna"))
           status(keep(user, Some(10), Seq(a, b))) === FORBIDDEN
-          status(route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(sessionFor(user, Some(10)): _*)).get) ===
+          status(
+            route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(sessionFor(user, Some(10)): _*)).get) ===
             FORBIDDEN
         }
         // an admin of another contest, from its session's contest or this one's
         val otherAdmin = person("Other Admin", "admin20@example.com", Some(20), "admin")
         for (current <- Seq(20L, 10L)) {
-          val r = route(app, FakeRequest(GET, "/admin/duplicates?contestId=10")
-            .withSession(sessionFor(otherAdmin, Some(current)): _*)).get
+          val r = route(app,
+            FakeRequest(GET, "/admin/duplicates?contestId=10")
+              .withSession(sessionFor(otherAdmin, Some(current)): _*))
+            .get
           status(r) === FORBIDDEN
           contentAsString(r) must not(contain("Anna"))
-          val k = route(app, FakeRequest(POST, "/admin/duplicates/keep-separate?contestId=10")
-            .withSession(sessionFor(otherAdmin, Some(current)): _*)
-            .withFormUrlEncodedBody("account" -> a.getId.toString, "account" -> b.getId.toString)).get
+          val k = route(app,
+            FakeRequest(POST, "/admin/duplicates/keep-separate?contestId=10")
+              .withSession(sessionFor(otherAdmin, Some(current)): _*)
+              .withFormUrlEncodedBody("account" -> a.getId.toString, "account" -> b.getId.toString))
+            .get
           status(k) === FORBIDDEN
         }
         // an admin of contest 10 has no full report, nor its Keep separate (root's)
         val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
-        status(route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(sessionFor(admin, Some(10)): _*)).get) ===
+        status(
+          route(app, FakeRequest(GET, "/admin/duplicates/all").withSession(sessionFor(admin, Some(10)): _*)).get) ===
           FORBIDDEN
         status(keep(admin, None, Seq(a, b))) === FORBIDDEN
         keptRows() must beEmpty

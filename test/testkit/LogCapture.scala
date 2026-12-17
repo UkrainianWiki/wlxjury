@@ -23,13 +23,14 @@ object LogCapture {
     }
     try {
       val result = f
-      (result, attached.map { case (name, _, appender, _) =>
-        name -> appender.list.asScala.toSeq.map(_.getFormattedMessage)
-      }.toMap)
+      (result,
+        attached.map { case (name, _, appender, _) =>
+          name -> appender.list.asScala.toSeq.map(_.getFormattedMessage)
+        }.toMap)
     } finally attached.foreach { case (_, logger, appender, level) =>
-      logger.detachAppender(appender)
-      logger.setLevel(level)
-    }
+        logger.detachAppender(appender)
+        logger.setLevel(level)
+      }
   }
 
   /** The events logged at ERROR on any logger while `f` runs (the root logger's appender, its levels unchanged):
@@ -42,9 +43,10 @@ object LogCapture {
     root.addAppender(appender)
     try {
       val result = f
-      (result, appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(Level.ERROR)).map { e =>
-        e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(t => s" ${t.getClassName}: ${t.getMessage}")
-      })
+      (result,
+        appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(Level.ERROR)).map { e =>
+          e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(t => s" ${t.getClassName}: ${t.getMessage}")
+        })
     } finally root.detachAppender(appender)
   }
 }

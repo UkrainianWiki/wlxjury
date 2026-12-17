@@ -13,7 +13,7 @@ class TestForksSpec extends Specification {
 
   // the forks without recycling, which a memory-limited run would otherwise get ("the groups")
   private def forks(property: Option[String], cores: Int, admittedGb: Option[String] = None,
-                    admittedAlone: Option[String] = None): Either[String, Int] =
+      admittedAlone: Option[String] = None): Either[String, Int] =
     TestForks.plan(property, Some("off"), cores, admittedGb, admittedAlone).map(_.forks)
 
   "the number of forks" should {
@@ -30,7 +30,7 @@ class TestForksSpec extends Specification {
         (forks(None, cores = 64) must beRight(TestForks.DefaultMax))
     }
     "be capped by the memory agent-check admitted a shared run with" in {
-      val oneFork   = TestForks.SbtGb + TestForks.PerForkGb
+      val oneFork = TestForks.SbtGb + TestForks.PerForkGb
       val threeFork = TestForks.SbtGb + 3 * TestForks.PerForkGb
       (forks(None, cores = 12, Some(oneFork.toString), Some("no")) must beRight(1)) and
         (forks(None, cores = 12, Some((oneFork + TestForks.PerForkGb).toString), Some("no")) must beRight(2)) and
@@ -57,7 +57,7 @@ class TestForksSpec extends Specification {
   "the groups" should {
     import TestForks.Plan
     def plan(recycle: Option[String], property: Option[String] = None, cores: Int = 12,
-             admittedGb: Option[String] = None, admittedAlone: Option[String] = None) =
+        admittedGb: Option[String] = None, admittedAlone: Option[String] = None) =
       TestForks.plan(property, recycle, cores, admittedGb, admittedAlone)
 
     "be twice the forks in a memory-limited run (shared, room for fewer forks than the cores give), as many as fit recycled" in {
@@ -83,7 +83,8 @@ class TestForksSpec extends Specification {
         (plan(None, cores = 4, admittedGb = Some("5"), admittedAlone = Some("no")) must beRight(Plan(1, 1))) and
         (plan(None, admittedGb = Some("5"), admittedAlone = Some("yes")) must beRight(Plan(3, 3))) and
         (plan(None) must beRight(Plan(3, 3))) and
-        (plan(None, property = Some("2"), admittedGb = Some("5"), admittedAlone = Some("no")) must beRight(Plan(2, 2))) and
+        (plan(None, property = Some("2"), admittedGb = Some("5"), admittedAlone = Some("no")) must beRight(
+          Plan(2, 2))) and
         (Plan(3, 3).recycled must beFalse)
     }
     "be what -Dwlxjury.test.recycle forces, with the forks of that mode" in {
@@ -124,7 +125,8 @@ class TestForksSpec extends Specification {
       val known = many.map(_ -> 1.0).toMap
       (TestForks.staleWarning(many, known) must beNone) and
         (TestForks.staleWarning(many ++ (1 to 5).map(i => s"y.New$i"), known) must beNone) and
-        (TestForks.staleWarning(many ++ (1 to 6).map(i => s"y.New$i"), known) must beSome(contain("sbt testDurations"))) and
+        (TestForks.staleWarning(many ++ (1 to 6).map(i => s"y.New$i"), known) must beSome(
+          contain("sbt testDurations"))) and
         (TestForks.staleWarning(many.tail, known) must beSome(contain("x.S1")))
     }
   }
@@ -154,7 +156,8 @@ class TestForksSpec extends Specification {
         (TestForks.defaultSeconds(Map.empty) === 1.0)
     }
     "find a moved spec's time by its class name, unless two recorded specs share it" in {
-      val recorded = Map("controllers.RoundEditSpec" -> 30.0, "controllers.ASpec" -> 2.0, "db.ASpec" -> 4.0, "x.B" -> 0.1)
+      val recorded =
+        Map("controllers.RoundEditSpec" -> 30.0, "controllers.ASpec" -> 2.0, "db.ASpec" -> 4.0, "x.B" -> 0.1)
       val seconds = TestForks.secondsOf(recorded)
       (seconds("controllers.round.edit.RoundEditSpec") === 30.0) and
         (seconds("controllers.account.ASpec") === TestForks.defaultSeconds(recorded)) and
@@ -175,7 +178,8 @@ class TestForksSpec extends Specification {
         try TestForks.render(Map("controllers.ASpec" -> 12.34, "db.BSpec" -> 0.04))
         finally java.util.Locale.setDefault(saved)
       (text must contain("12.3\tcontrollers.ASpec")) and
-        (TestForks.parseDurations(text.split("\n").toSeq) must beRight(Map("controllers.ASpec" -> 12.3, "db.BSpec" -> 0.0)))
+        (TestForks.parseDurations(text.split("\n").toSeq) must beRight(
+          Map("controllers.ASpec" -> 12.3, "db.BSpec" -> 0.0)))
     }
     "refuse a malformed line, naming it" in {
       TestForks.parseDurations(Seq("# a comment", "", "1.5\ta.Spec", "slow\tb.Spec")) must beLeft(contain(":4:"))
@@ -189,7 +193,8 @@ class TestForksSpec extends Specification {
 
   "a JUnit report's head" should {
     "give the spec's name and time" in {
-      val head = """<?xml version='1.0' encoding='UTF-8'?>
+      val head =
+        """<?xml version='1.0' encoding='UTF-8'?>
                    |<testsuite hostname="h" name="controllers.round.source.RoundListCsvSpec" tests="29" errors="0" failures="0" skipped="0" time="29.955" timestamp="2026-12-15T16:00:57">""".stripMargin
       (TestForks.reportDuration(head) must beSome(("controllers.round.source.RoundListCsvSpec", 29.955))) and
         (TestForks.reportDuration("<testsuites/>") must beNone)

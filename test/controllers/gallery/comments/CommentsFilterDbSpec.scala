@@ -49,7 +49,8 @@ class CommentsFilterDbSpec extends DbSpec {
     "count the region nav's files with comments, every region kept" in {
       val f = fixture()
       list(f, f.juror1.getId).jurorCounts().map(_.regions(VoteFilter.All)) === Some(Map("12" -> 3))
-      list(f, f.juror1.getId, VoteFilter.Rate(1)).jurorCounts().map(_.regions(VoteFilter.Rate(1))) === Some(Map("12" -> 1))
+      list(f, f.juror1.getId, VoteFilter.Rate(1)).jurorCounts().map(_.regions(VoteFilter.Rate(1))) === Some(
+        Map("12" -> 1))
       list(f, 0).regionCounts() === Map("12" -> 4)
       list(f, 0, VoteFilter.Rate(1)).regionCounts() === Map("12" -> 3)
     }
@@ -139,7 +140,8 @@ class CommentsFilterDbSpec extends DbSpec {
       }
       l.withComments(false).largeUrl(1) must not(contain("comments="))
       def of(query: String) =
-        RoundList.of(f.round, f.juror1, f.juror1.getId, "all", GalleryView.Gallery)(FakeRequest(GET, "/x" + query)).comments
+        RoundList.of(f.round, f.juror1, f.juror1.getId, "all", GalleryView.Gallery)(
+          FakeRequest(GET, "/x" + query)).comments
       (of("?comments=1"), of(""), of("?comments=0"), of("?filter=selected&comments=1")) === ((true, false, false, true))
     }
   }
@@ -205,6 +207,6 @@ private[comments] object CommentsFilterFixture extends TestDb {
   }
 
   def list(f: Fixture, asUserId: Long, filter: VoteFilter = VoteFilter.All, order: ListOrder = ListOrder.FileOrder,
-                   view: GalleryView = GalleryView.Gallery) =
+      view: GalleryView = GalleryView.Gallery) =
     RoundList(f.round, asUserId, filter = filter, order = order, view = view, comments = true)
 }

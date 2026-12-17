@@ -62,9 +62,10 @@ class RoundStartBlockSpec extends AppDbSpec {
 
   /** A queued round_distribution job of `round` (never run here). */
   private def job(f: Fixture, round: Round, params: (String, play.api.libs.json.Json.JsValueWrapper)*): Long =
-    JobJdbc.insert(NewJob(RoundDistributionHandler.Kind, contestId = Some(f.contestId),
-      subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = round.id,
-      dedupeKey = Some(RoundDistributionHandler.dedupeKey(round.getId)), params = Json.obj(params: _*)),
+    JobJdbc.insert(
+      NewJob(RoundDistributionHandler.Kind, contestId = Some(f.contestId),
+        subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = round.id,
+        dedupeKey = Some(RoundDistributionHandler.dedupeKey(round.getId)), params = Json.obj(params: _*)),
       owner = None)(scalikejdbc.AutoSession)
 
   /** `round`'s files matched: `in` it, as its fill leaves them (two of the contest's files). */
@@ -78,14 +79,18 @@ class RoundStartBlockSpec extends AppDbSpec {
   }
 
   private def roundsPage(app: Application, f: Fixture, user: User): Future[Result] =
-    route(app, FakeRequest(GET, s"/admin/rounds?contestId=${f.contestId}")
-      .withSession(Secured.UserName -> user.email).withCSRFToken).get
+    route(app,
+      FakeRequest(GET, s"/admin/rounds?contestId=${f.contestId}")
+        .withSession(Secured.UserName -> user.email).withCSRFToken)
+      .get
 
   private def setRound(app: Application, user: User, round: Round, active: Boolean): Future[Result] =
-    route(app, FakeRequest(POST, "/admin/setround")
-      .withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> round.contestId.toString)
-      .withFormUrlEncodedBody("currentId" -> round.getId.toString, "setActive" -> active.toString)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, "/admin/setround")
+        .withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> round.contestId.toString)
+        .withFormUrlEncodedBody("currentId" -> round.getId.toString, "setActive" -> active.toString)
+        .withCSRFToken)
+      .get
 
   private def row(html: String, round: Round) =
     Jsoup.parse(html).select(s"tr.round-row[data-round=${round.getId}]").first()
@@ -107,7 +112,7 @@ class RoundStartBlockSpec extends AppDbSpec {
         // one next step to its jurors page per row: its name and its menu's step 3 lead there too (design D, step 6); the
         // review block keeps the count of its matching files, as text: the menu's Matching files leads there (one way to
         // each page)
-        val jurors      = s"a[href='/admin/rounds/${review.getId}/jurors']"
+        val jurors = s"a[href='/admin/rounds/${review.getId}/jurors']"
         val distributes = row(html, review).select(s"$jurors:not(.round-name-link):not(.dropdown-item)")
 
         (hasStart(html, review) must beFalse) and
@@ -116,14 +121,16 @@ class RoundStartBlockSpec extends AppDbSpec {
           (link.attr("href") === s"/admin/rounds/${review.getId}/jurors") and
           (link.text() === "Next: jurors and voting") and
           // the state wraps in its cell, the button on a line of its own under it (the maintainer, 2026-12-02)
-          (row(html, review).select("> td.wlx-round-active-state > .wlx-round-start-state + .wlx-round-next-step > a.round-start-distribute")
+          (row(html, review).select(
+            "> td.wlx-round-active-state > .wlx-round-start-state + .wlx-round-next-step > a.round-start-distribute")
             .size() === 1) and
           (distributes.size() === 1) and
           (row(html, review).select(s"$jurors.round-name-link").size() === 1) and
           (row(html, review).select(s".round-tabs-menu li[data-tab=jurors] > $jurors").size() === 1) and
           (row(html, review).select(s"#round-review-${review.getId} a").size() === 0) and
           (row(html, review).select(s"#round-review-${review.getId}").text === "Matching files: 2") and
-          (row(html, review).select(s".round-tabs-menu li[data-tab=files] > a").attr("href") === s"/admin/rounds/${review.getId}/files") and
+          (row(html, review).select(s".round-tabs-menu li[data-tab=files] > a").attr(
+            "href") === s"/admin/rounds/${review.getId}/files") and
           (html must not(contain("waiting for distribution")))
       }
     }
@@ -140,11 +147,13 @@ class RoundStartBlockSpec extends AppDbSpec {
         foreach(Seq(none -> "not.distributed", selecting -> "selecting")) { case (r, state) =>
           (hasStart(html, r) must beFalse) and
             (stateOf(html, r) must beSome(state -> "Step 2 of 3: check the files")) and
-            (check(r).attr("href") === s"/admin/rounds/${r.getId}/files") and (check(r).text() === "Next: matching files") and
+            (check(r).attr("href") === s"/admin/rounds/${r.getId}/files") and (check(
+              r).text() === "Next: matching files") and
             (row(html, r).select("a.round-start-distribute").isEmpty must beTrue) and
             // (and its source line, a link to Matching files too since design D's step 4, task 7; its name and its menu's
             // Matching files since design D's step 6)
-            (row(html, r).select(s"a[href='/admin/rounds/${r.getId}/files']:not(.round-source-link):not(.round-name-link):not(.dropdown-item)").size() === 1) and
+            (row(html, r).select(
+              s"a[href='/admin/rounds/${r.getId}/files']:not(.round-source-link):not(.round-name-link):not(.dropdown-item)").size() === 1) and
             (row(html, r).select("a.round-source-link").size() === 1)
         }
       }
@@ -306,8 +315,10 @@ class RoundStartBlockSpec extends AppDbSpec {
   }
 
   "a round in review whose latest job didn't finish" should {
+
     /** A job of `round` queued from its review (a re-apply of its filters, or its distribute), ended with `status`. */
-    def endedReviewJob(f: Fixture, round: Round, status: String, params: (String, play.api.libs.json.Json.JsValueWrapper)*) = {
+    def endedReviewJob(f: Fixture, round: Round, status: String,
+        params: (String, play.api.libs.json.Json.JsValueWrapper)*) = {
       val id = job(f, round, params: _*)
       scalikejdbc.DB.autoCommit { implicit s =>
         scalikejdbc.SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update.apply()

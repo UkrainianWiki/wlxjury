@@ -28,7 +28,7 @@ class RoundHeadingsSpec extends AppDbSpec with RoundPhaseFixtures {
   /** The page's status for the viewer, and the page where it opens (200). */
   private def page(app: Application, user: User, path: String): (Int, Option[Document]) = {
     val result = get(app, user, path)
-    val code   = status(result)
+    val code = status(result)
     code -> Option.when(code == OK)(Jsoup.parse(contentAsString(result)))
   }
 
@@ -48,20 +48,22 @@ class RoundHeadingsSpec extends AppDbSpec with RoundPhaseFixtures {
     */
   private def outline(d: Document): Seq[(Int, String)] =
     d.select("h1, h2, h3, h4, h5, h6, [role=heading]").asScala.toSeq
-      .filterNot(_.parents.asScala.exists(p => p.tagName == "nav" && p.hasClass("navbar") && p.parent == d.body)).map { h =>
-      // an h1-h6 its own level, else aria-level, else 2 (ARIA's default for role=heading)
-      val level = h.tagName match {
-        case t if t.matches("h[1-6]") && !h.hasAttr("aria-level") => t.drop(1).toInt
-        case _ => h.attr("aria-level").toIntOption.getOrElse(2)
+      .filterNot(_.parents.asScala.exists(p => p.tagName == "nav" && p.hasClass("navbar") && p.parent == d.body)).map {
+        h =>
+          // an h1-h6 its own level, else aria-level, else 2 (ARIA's default for role=heading)
+          val level = h.tagName match {
+            case t if t.matches("h[1-6]") && !h.hasAttr("aria-level") => t.drop(1).toInt
+            case _                                                    => h.attr("aria-level").toIntOption.getOrElse(2)
+          }
+          level -> s"${h.tagName}#${h.id} ${h.text.take(40)}"
       }
-      level -> s"${h.tagName}#${h.id} ${h.text.take(40)}"
-    }
 
   /** What is wrong with the outline: not one h1, the h1 not the round's name, a level skipped going down. */
   private def problems(where: String, d: Document): Seq[String] = {
-    val o   = outline(d)
+    val o = outline(d)
     val h1s = o.filter(_._1 == 1)
-    val one = Option.when(h1s.size != 1 || d.select("h1#round-header-name").size != 1)(s"$where: the h1s ${h1s.map(_._2)}")
+    val one =
+      Option.when(h1s.size != 1 || d.select("h1#round-header-name").size != 1)(s"$where: the h1s ${h1s.map(_._2)}")
     val skips = (((1, "the start") +: o) zip o).collect {
       case ((prev, p), (level, h)) if level > prev + 1 => s"$where: $h (h$level) after $p (h$prev)"
     }
@@ -82,9 +84,9 @@ class RoundHeadingsSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val seen = for {
           phase <- Phase.all
-          r      = roundIn(c, phase)
-          who   <- Seq(c.admin, c.adminJuror, c.organizer)
-          path  <- paths(r)
+          r = roundIn(c, phase)
+          who <- Seq(c.admin, c.adminJuror, c.organizer)
+          path <- paths(r)
         } yield checked(s"${phase.id}, ${who.email.takeWhile(_ != '.')}, $path", page(app, who, path),
           expected(who, c.organizer, path))
         seen.flatten must beEmpty
@@ -93,13 +95,13 @@ class RoundHeadingsSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "have the same outline on a preview of a round given out and on the List lines tab of a round of a list" in {
       testDbApp { app =>
-        val c       = phaseContest()
-        val open    = roundIn(c, Phase.Open)
+        val c = phaseContest()
+        val open = roundIn(c, Phase.Open)
         val preview = s"/admin/rounds/${open.getId}/source/preview/${previewJob(c, open)}"
         val version = listVersion(c, open)
-        val lines   = s"/admin/rounds/${open.getId}/files?tab=lines&version=$version"
+        val lines = s"/admin/rounds/${open.getId}/files?tab=lines&version=$version"
         val seen = for {
-          who  <- Seq(c.admin, c.organizer)
+          who <- Seq(c.admin, c.organizer)
           path <- Seq(preview, lines)
         } yield checked(s"${who.email.takeWhile(_ != '.')}, $path", page(app, who, path), OK)
         seen.flatten must beEmpty

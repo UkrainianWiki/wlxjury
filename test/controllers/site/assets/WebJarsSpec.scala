@@ -36,10 +36,10 @@ class WebJarsSpec extends Specification {
   "the pages' webjars" should {
     "be served and cached for a year" in {
       forall(Seq("bootstrap/5.3.8/css/bootstrap.min.css", "bootstrap/5.3.8/js/bootstrap.bundle.min.js",
-          "jquery/3.7.1/jquery.min.js", "bootstrap-icons/1.13.1/font/bootstrap-icons.min.css",
-          "bootstrap-icons/1.13.1/font/fonts/bootstrap-icons.woff2",
-          "tom-select/2.6.2/dist/js/tom-select.complete.min.js",
-          "tom-select/2.6.2/dist/css/tom-select.bootstrap5.min.css")) { file =>
+        "jquery/3.7.1/jquery.min.js", "bootstrap-icons/1.13.1/font/bootstrap-icons.min.css",
+        "bootstrap-icons/1.13.1/font/fonts/bootstrap-icons.woff2",
+        "tom-select/2.6.2/dist/js/tom-select.complete.min.js",
+        "tom-select/2.6.2/dist/css/tom-select.bootstrap5.min.css")) { file =>
         val result = get(file)
         result.header.status === 200
         result.header.headers.get("Cache-Control") must beSome("public, max-age=31536000, immutable")
@@ -49,7 +49,8 @@ class WebJarsSpec extends Specification {
 
   "another webjar" should {
     "be a 404 although it is on the classpath" in {
-      val props = Option(getClass.getClassLoader.getResourceAsStream("META-INF/maven/org.webjars/swagger-ui/pom.properties"))
+      val props =
+        Option(getClass.getClassLoader.getResourceAsStream("META-INF/maven/org.webjars/swagger-ui/pom.properties"))
       props must beSome
       val version = { val p = new Properties(); p.load(props.get); p.getProperty("version") }
       val file = s"swagger-ui/$version/index.html"

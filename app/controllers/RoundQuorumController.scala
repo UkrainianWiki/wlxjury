@@ -33,9 +33,9 @@ class RoundQuorumController @Inject() (
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport {
 
-  import RoundRebalanceService._
   import RoundJurorsController.{sharesChanged, sharesWillChange}
   import RoundJurorsPage.{Choice, Notice, Section}
+  import RoundRebalanceService._
 
   /** Queues the change if the preview's figures still hold (`from`, `jury`, `outcome`); otherwise the page again with
     * the preview of the round as it is now. Done: the page at the jurors per file, with its message (and, when tasks
@@ -52,7 +52,8 @@ class RoundQuorumController @Inject() (
             // the page again with the round as it is now: its N, so that the figures and the form's `from` are current
             // (a page built on the N the admin saw would be refused again; review of #261)
             def again(notice: String) =
-              view(Conflict, sessionUser, user, Round.findById(round.getId).getOrElse(round), Some(Choice.PerFile(to)), notice)
+              view(Conflict, sessionUser, user, Round.findById(round.getId).getOrElse(round), Some(Choice.PerFile(to)),
+                notice)
             rebalance.quorum(round, from, to, user, shownJury, shownOutcome) match {
               case Queued(job) =>
                 // the new number as the messages' choice pattern words it (0: all jurors), F37 of the workflow review
@@ -61,11 +62,13 @@ class RoundQuorumController @Inject() (
                     val st = RoundRebalanceHandler.quorumStateOf(job)
                     messages("round.quorum.done", views.RoundLabel.of(round)(messages), to, st.added, st.removed) +
                       sharesChanged(st.added + st.removed > 0)(messages)
-                  } else messages("round.quorum.queued", views.RoundLabel.of(round)(messages), to) + sharesWillChange(messages)
+                  } else messages("round.quorum.queued", views.RoundLabel.of(round)(messages), to) + sharesWillChange(
+                    messages)
                 Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.PerFile))
                   .flashing(RoundJurorsPage.succeeded(Section.PerFile.anchor, text): _*)
-              case JuryChanged    => again(messages(RoundQuorum.StaleKey))
-              case Busy(_)        => again(JobError(RoundQuorum.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
+              case JuryChanged => again(messages(RoundQuorum.StaleKey))
+              case Busy(_)     =>
+                again(JobError(RoundQuorum.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
               case Refused(error) => again(views.RoundLabel.message(error, Seq(round))(messages))
               case AddedToReview  => again(messages("error.invalid"))
             }
@@ -86,17 +89,20 @@ class RoundQuorumController @Inject() (
   /** The round, if `sessionUser` administers it in its own contest: `f` with the user in that contest; the 404 page for
     * no round, the 403 page (logged) otherwise.
     */
-  private def withRound(sessionUser: User, id: Long)(f: (User, Round) => Result)(implicit request: Request[AnyContent]): Result =
+  private def withRound(sessionUser: User, id: Long)(f: (User, Round) => Result)(
+      implicit request: Request[AnyContent]): Result =
     Round.findById(id) match {
-      case None => notFound(sessionUser)
+      case None        => notFound(sessionUser)
       case Some(round) =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        if (!Secured.administersRound(sessionUser, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+        if (!Secured.administersRound(sessionUser, round))
+          onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
         else f(user, round)
     }
 
   private def notFound(user: User)(implicit request: Request[AnyContent]): Result =
-    NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
+    NotFound(
+      views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
 
   /** The N the page showed, the N chosen (0: every file to all jurors), the jury and the plan's outcome as shown. */
   private val changeForm: Form[(Int, Int, String, String)] = Form(tuple(

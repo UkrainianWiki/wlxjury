@@ -9,8 +9,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
 
-import scala.jdk.CollectionConverters._
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** A juror sees only their own votes: a round's gallery, file list, CSV and large view
   * show another user's votes (`asUserId`), or all jurors' together (`asUserId` 0), only
@@ -41,13 +41,16 @@ class OwnVotesSpec extends AppDbSpec {
   private def fixture(): Fixture = {
     val a = contestDao.create(None, "WLE", 2024, "Ukraine")
     val b = contestDao.create(None, "WLM", 2024, "Poland")
-    val roundA = roundDao.create(Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
+    val roundA =
+      roundDao.create(Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
     val orgViewRound = roundDao.create(Round(None, 2, Some("A open round"), contestId = a.getId,
       rates = Round.ratesById(5), active = true))
     LegacyJuryOrgView.set(orgViewRound.getId)
-    val roundB = roundDao.create(Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
+    val roundB =
+      roundDao.create(Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
     def user(name: String, role: String, contest: ContestJury) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
+      userDao.create(
+        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
     val juror1 = user("Juror 1", "jury", a)
     val juror2 = user("Juror 2", "jury", a)
     val member = user("Member", "jury", a)
@@ -67,10 +70,12 @@ class OwnVotesSpec extends AppDbSpec {
   }
 
   private def get(app: Application, viewer: User, path: String, json: Boolean = false): Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> viewer.email)
-      .withHeaders("Accept" -> (if (json) "application/json" else "text/html"))
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> viewer.email)
+        .withHeaders("Accept" -> (if (json) "application/json" else "text/html"))
+        .withCSRFToken)
+      .get
 
   /** The round's views with `asUserId`'s votes: its gallery, file list, CSV and a file's
     * large view.
@@ -261,7 +266,8 @@ class OwnVotesSpec extends AppDbSpec {
           s"/gallery/round/${f.roundA.getId}/user/${f.juror1.getId}/page/1?sort=oldest-vote"))
         val kept = Seq(f.orgViewRound, assigned, votesOnly)
         forall(kept) { round =>
-          roundLinks(page, round) === Seq(s"/gallery/round/${round.getId}/user/${f.juror1.getId}/page/1?sort=oldest-vote")
+          roundLinks(page, round) === Seq(
+            s"/gallery/round/${round.getId}/user/${f.juror1.getId}/page/1?sort=oldest-vote")
         } and forall(kept.flatMap(roundLinks(page, _))) { link =>
           (link, status(get(app, f.organizer, link))) === (link, OK)
         }

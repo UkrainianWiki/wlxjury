@@ -67,23 +67,31 @@ class CommonsLogin(
   import CommonsLogin._
 
   @volatile private var status: Status = Status.Anonymous
+
   /** When [[ensure]] asks again; None: at the next call. */
   @volatile private var nextCheck: Option[Long] = None
+
   /** Logins the wiki refused, or that threw, in a row (not counting [[TransientLoginResults]]). */
   @volatile private var refusals: Int = 0
+
   /** No login before this time, even when a check finds the session anonymous. */
   @volatile private var nextLogin: Option[Long] = None
+
   /** How and when the last login failed ("refused", or one that threw), and when the next
     * login may start: for [[state]].
     */
   @volatile private var refusedAt: Option[(String, Instant)] = None
   @volatile private var nextLoginAt: Option[Instant] = None
+
   /** When the last check couldn't ask the API, and when the next one is due: for [[state]]. */
   @volatile private var checkFailed: Option[(Instant, Instant)] = None
+
   /** Set once a check has finished. */
   @volatile private var checkedOnce = false
+
   /** Set while a caller checks. */
   private val checking = new AtomicBoolean(false)
+
   /** Counts [[invalidate]] calls, so a check knows whether one came while it ran. */
   private val invalidations = new AtomicLong()
 
@@ -112,11 +120,12 @@ class CommonsLogin(
         val last = if (status.anonymous) "" else s" (last answer: $loggedIn)"
         s"could not check Commons at ${iso(at)}, next check at ${iso(next)}$last"
       case None if !status.anonymous => loggedIn
-      case None =>
-        val next = nextLoginAt.filter(_.isAfter(clock())).map(t => s", next try at ${iso(t)} at the earliest").getOrElse("")
+      case None                      =>
+        val next =
+          nextLoginAt.filter(_.isAfter(clock())).map(t => s", next try at ${iso(t)} at the earliest").getOrElse("")
         refusedAt.filter(_ => refusals > 0) match {
           case Some((how, at)) => s"$how at ${iso(at)}$next"
-          case None => s"anonymous$next"
+          case None            => s"anonymous$next"
         }
     }
   }
@@ -207,14 +216,16 @@ class CommonsLogin(
           }
       } catch {
         case NonFatal(e) if !answered =>
-          logger.warn(s"${bot.host}: could not check the account: ${controllers.Secured.logValue(String.valueOf(e.getMessage))}; " +
-            s"keeping the last answer (${status.describe}), checking again in $recheck")
+          logger.warn(
+            s"${bot.host}: could not check the account: ${controllers.Secured.logValue(String.valueOf(e.getMessage))}; " +
+              s"keeping the last answer (${status.describe}), checking again in $recheck")
           failedCheck = true
           status
         case NonFatal(e) =>
           // only the check after a successful login gets here
-          logger.warn(s"${bot.host}: logged in, but could not check the account: ${controllers.Secured.logValue(String.valueOf(e.getMessage))}; " +
-            s"keeping the last answer (${status.describe}), checking again in ${describe(recheck)}")
+          logger.warn(
+            s"${bot.host}: logged in, but could not check the account: ${controllers.Secured.logValue(String.valueOf(e.getMessage))}; " +
+              s"keeping the last answer (${status.describe}), checking again in ${describe(recheck)}")
           failedCheck = true
           status
       }
@@ -324,7 +335,8 @@ object CommonsLogin {
     } yield Credentials(user, password)
     if (mode != Mode.Test || config.getOptional[Boolean](AllowTestLoginKey).contains(true)) configured
     else {
-      configured.foreach(c => credentialsLogger.warn(s"Not logging in as ${c.user} in Mode.Test: set -D$AllowTestLoginKey=true to allow it"))
+      configured.foreach(c =>
+        credentialsLogger.warn(s"Not logging in as ${c.user} in Mode.Test: set -D$AllowTestLoginKey=true to allow it"))
       None
     }
   }
@@ -334,7 +346,8 @@ object CommonsLogin {
     */
   final case class Status(user: Option[String], highLimits: Boolean) {
     def anonymous: Boolean = user.isEmpty
-    def describe: String = user.fold("anonymous requests")(u => s"logged in as $u, apihighlimits: ${if (highLimits) "yes" else "no"}")
+    def describe: String = user.fold("anonymous requests")(u =>
+      s"logged in as $u, apihighlimits: ${if (highLimits) "yes" else "no"}")
   }
 
   object Status {

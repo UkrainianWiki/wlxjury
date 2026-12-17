@@ -34,7 +34,8 @@ class PagerSpec extends Specification {
     }
 
     "give a list's page URL with {page} in place of the number, for its page box" in {
-      Pager.urlTemplate(p => s"/gallery/round/7/user/3/page/$p?sort=file") === "/gallery/round/7/user/3/page/{page}?sort=file"
+      Pager.urlTemplate(p =>
+        s"/gallery/round/7/user/3/page/$p?sort=file") === "/gallery/round/7/user/3/page/{page}?sort=file"
       Pager.urlTemplate(p => s"/contest/7/files?page=$p&region=07") === "/contest/7/files?page={page}&region=07"
     }
 

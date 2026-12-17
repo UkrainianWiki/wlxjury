@@ -30,7 +30,8 @@ class LogSafeSpec extends Specification {
 
     "keep a suppressed exception's class, not its message" in {
       val e = new RuntimeException("first: person@example.com")
-      e.addSuppressed(new java.sql.SQLException("closing: person@example.com", new java.io.IOException("io: other@example.com")))
+      e.addSuppressed(
+        new java.sql.SQLException("closing: person@example.com", new java.io.IOException("io: other@example.com")))
       val text = printed(LogSafe.withoutMessages(e))
       (text must contain("Suppressed: java.lang.Exception: java.sql.SQLException (message not logged)")) and
         (text must contain("java.io.IOException (message not logged)")) and

@@ -31,6 +31,7 @@ class LargeViewUrlsSpec extends Specification {
       doc: Document,
       html: String
   ) {
+
     /** The votes, with a sample score for the stars'. */
     def votes: Seq[String] = keyVotes ++ dataVoteUrls ++ ratyVotePrefixes.map(_ + "3?sort=rate")
   }
@@ -78,7 +79,8 @@ class LargeViewUrlsSpec extends Specification {
     u.doc.select("body script:not([src])").asScala.map(_.data().trim)
       .filterNot(_ == "if (window.wlxLargeSections) wlxLargeSections.restore(document);") must beEmpty
     (u.votes ++ u.locations ++ u.formActions).filterNot(isPath) must beEmpty
-    u.hrefs.filterNot { case (a, _) => roundView && isUpDownButton(a) }.map(_._2).filterNot(isFineHref).map(h => s"'$h'") must beEmpty
+    u.hrefs.filterNot { case (a, _) => roundView && isUpDownButton(a) }.map(_._2).filterNot(isFineHref).map(h =>
+      s"'$h'") must beEmpty
 
     // a vote routes as a POST to the vote action; a GET of it doesn't vote
     u.votes.map(v => v -> AppRoutes.actionFor("POST", v)).filterNot(_._2.contains(VoteAction)) must beEmpty
@@ -209,7 +211,8 @@ class LargeViewUrlsSpec extends Specification {
     Fragment.foreach(Seq("contest file", "round")) { name =>
       s"have the round view's button row, not a button group, in the $name view" in {
         val doc = Jsoup.parse(if (name == "round") large(binaryRound, middle) else contestFile(middle))
-        (doc.select(".large-nav").size === 1) and (doc.select(".large-nav.btn-group, .large-nav .btn-group").size === 0) and
+        (doc.select(".large-nav").size === 1) and (doc.select(
+          ".large-nav.btn-group, .large-nav .btn-group").size === 0) and
           (doc.select(".large-nav > a.btn[data-nav]").size === 3)
       }
     }

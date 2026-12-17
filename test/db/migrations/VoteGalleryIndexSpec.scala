@@ -26,9 +26,9 @@ import scala.util.Using
   */
 class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 
-  private val ascending  = "vote_jury_round_rate_mon_page_idx"
+  private val ascending = "vote_jury_round_rate_mon_page_idx"
   private val descending = "vote_jury_round_ratedesc_mon_page_idx"
-  private val scratch    = "v85_rerun"
+  private val scratch = "v85_rerun"
 
   override def afterAll(): Unit = Using.resource(root("")) { c =>
     Using.resource(c.createStatement())(_.execute(s"DROP DATABASE IF EXISTS $scratch"))
@@ -37,7 +37,8 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
   private def url(database: String): String =
     SharedTestDb.jdbcUrl.replaceFirst("/wlxjury(\\?|$)", s"/$database$$1")
 
-  private def root(database: String): Connection = DriverManager.getConnection(url(database), "root", SharedTestDb.password)
+  private def root(
+      database: String): Connection = DriverManager.getConnection(url(database), "root", SharedTestDb.password)
 
   /** The gallery indexes of a vote table: (index, column, collation A/D). */
   private def galleryIndexes(c: Connection, database: String): List[(String, String, String)] =
@@ -52,13 +53,15 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
   private def index(name: String, rate: String) = List(
-    (name, "jury_id", "A"), (name, "round_id", "A"), (name, "rate", rate), (name, "monument_id", "A"), (name, "page_id", "A"))
+    (name, "jury_id", "A"), (name, "round_id", "A"), (name, "rate", rate), (name, "monument_id", "A"),
+    (name, "page_id", "A"))
 
   /** The index since V99: voted_at last. */
   private def indexV99(name: String, rate: String) = index(name, rate) :+ ((name, "voted_at", "A"))
 
   /** A scratch vote table (wlxjury.vote's columns and other indexes) with these gallery indexes,
-    * as ALTER TABLE clauses, instead of the test database's. */
+    * as ALTER TABLE clauses, instead of the test database's.
+    */
   private def scratchVote(indexes: String*): Unit = Using.resource(root("")) { c =>
     Using.resource(c.createStatement()) { st =>
       st.execute(s"DROP DATABASE IF EXISTS $scratch")
@@ -89,13 +92,14 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 
   /** The ALTER TABLE statements the session has run so far (EXECUTE IMMEDIATE's included). */
   private def alters(c: Connection): Long =
-    Using.resource(c.createStatement())(st => Using.resource(st.executeQuery("SHOW SESSION STATUS LIKE 'Com_alter_table'")) { rs =>
-      rs.next(); rs.getLong(2)
-    })
+    Using.resource(c.createStatement())(st =>
+      Using.resource(st.executeQuery("SHOW SESSION STATUS LIKE 'Com_alter_table'")) { rs =>
+        rs.next(); rs.getLong(2)
+      })
 
-  private val oldIndex   = s"ADD INDEX $ascending (jury_id, round_id, rate, monument_id, page_id)"
+  private val oldIndex = s"ADD INDEX $ascending (jury_id, round_id, rate, monument_id, page_id)"
   private val oldIndexV99 = s"ADD INDEX $ascending (jury_id, round_id, rate, monument_id, page_id, voted_at)"
-  private val newIndex   = s"ADD INDEX $descending (jury_id, round_id, rate DESC, monument_id, page_id)"
+  private val newIndex = s"ADD INDEX $descending (jury_id, round_id, rate DESC, monument_id, page_id)"
   private val newIndexV99 = s"ADD INDEX $descending (jury_id, round_id, rate DESC, monument_id, page_id, voted_at)"
 
   "V85" should {
@@ -121,7 +125,8 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
         val second = galleryIndexes(c, scratch)
         if (SharedTestDb.descendingIndexKeys)
           (flaggedBefore must beTrue) and (leftAscending must beFalse) and
-            (first === index(descending, "D")) and (second === first) and (warnings must beEmpty) and (again must beEmpty)
+            (first === index(descending,
+              "D")) and (second === first) and (warnings must beEmpty) and (again must beEmpty)
         else
           (flaggedBefore must beFalse) and (leftAscending must beFalse) and
             (first === index(ascending, "A")) and (second === first) and (again === warnings) and
@@ -136,7 +141,8 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
         // the new index descending, the old one still there
         "both" -> Seq(s"ADD INDEX $descending (jury_id, round_id, rate DESC, monument_id, page_id)", oldIndex),
         // the new index ascending (built before 10.8), with and without the old one
-        "ascending new and old" -> Seq(s"ADD INDEX $descending (jury_id, round_id, rate, monument_id, page_id)", oldIndex),
+        "ascending new and old" -> Seq(s"ADD INDEX $descending (jury_id, round_id, rate, monument_id, page_id)",
+          oldIndex),
         "ascending new alone" -> Seq(s"ADD INDEX $descending (jury_id, round_id, rate, monument_id, page_id)"))
       foreach(states) { case (state, indexes) =>
         scratchVote(indexes: _*)
@@ -275,7 +281,8 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
         // V85 swapped part-way, V99 not yet
         "descending and old" -> Seq(newIndex, oldIndex),
         // the descending-named index built before 10.8 (a dump of a 10.6 database after V99)
-        "ascending new with voted_at" -> Seq(s"ADD INDEX $descending (jury_id, round_id, rate, monument_id, page_id, voted_at)"),
+        "ascending new with voted_at" -> Seq(
+          s"ADD INDEX $descending (jury_id, round_id, rate, monument_id, page_id, voted_at)"),
         "ascending new and old with voted_at" ->
           Seq(s"ADD INDEX $descending (jury_id, round_id, rate, monument_id, page_id)", oldIndexV99))
       foreach(states) { case (name, indexes) =>
@@ -286,7 +293,8 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
           val after = galleryIndexes(c, scratch)
           val altersAgain = alters(c)
           val again = runV99(c)
-          (flaggedBefore aka s"$name: flagged before" must not(beEqualTo(Migrations.GalleryIndexState(false, false)))) and
+          (flaggedBefore aka s"$name: flagged before" must not(
+            beEqualTo(Migrations.GalleryIndexState(false, false)))) and
             (after aka s"$name: the indexes after" must_== indexV99(descending, "D")) and
             (state aka s"$name: flagged after" must_== Migrations.GalleryIndexState(false, false)) and
             ((warnings ++ again) aka s"$name: warnings" must beEmpty) and
@@ -361,11 +369,13 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     /** The scratch vote table with production's foreign key to a scratch images table, served by
       * vote_page_id_idx: the unique key (page_id first) is dropped while the foreign key is added
       * and then added back, so V100 has to move the key. (Production's key is most likely on the unique
-      * key already, as V91 rebuilt the table; this is the harder state for V100.) */
+      * key already, as V91 rebuilt the table; this is the harder state for V100.)
+      */
     def withImagesKey(): Unit = Using.resource(root(scratch)) { c =>
       execute(c, "CREATE TABLE images LIKE wlxjury.images")
       execute(c, "ALTER TABLE vote DROP INDEX vote_page_jury_round_uidx")
-      execute(c, "ALTER TABLE vote ADD CONSTRAINT vote_page_id_fk FOREIGN KEY (page_id) REFERENCES images (page_id) ON DELETE CASCADE")
+      execute(c,
+        "ALTER TABLE vote ADD CONSTRAINT vote_page_id_fk FOREIGN KEY (page_id) REFERENCES images (page_id) ON DELETE CASCADE")
       execute(c, "ALTER TABLE vote ADD UNIQUE INDEX vote_page_jury_round_uidx (page_id, jury_id, round_id)")
     }
 
@@ -394,7 +404,8 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
         runV100(c)
         val alteredAgain = alters(c) - altersAgain
         // the foreign key still works: an image's delete takes its votes, a vote needs its image
-        execute(c, "INSERT INTO images (page_id, title, width, height) VALUES (1, 'File:1.jpg', 1, 1), (2, 'File:2.jpg', 1, 1)")
+        execute(c,
+          "INSERT INTO images (page_id, title, width, height) VALUES (1, 'File:1.jpg', 1, 1), (2, 'File:2.jpg', 1, 1)")
         execute(c, "INSERT INTO vote (jury_id, round_id, page_id, rate) VALUES (1, 1, 1, 0), (1, 1, 2, 1), (2, 1, 1, 1)")
         execute(c, "DELETE FROM images WHERE page_id = 1")
         val left = count(c, "SELECT COUNT(*) FROM vote")
@@ -417,7 +428,8 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
       Using.resource(root(scratch)) { c =>
         val altersBefore = alters(c)
         runV100(c)
-        ((alters(c) - altersBefore) === 1L) and ((leadingColumns(c, scratch).map(_._1).toSet intersect singles) must beEmpty) and
+        ((alters(c) - altersBefore) === 1L) and ((leadingColumns(c, scratch).map(
+          _._1).toSet intersect singles) must beEmpty) and
           (leading(c, scratch, "jury_id") must not(beEmpty)) and (leading(c, scratch, "page_id") must not(beEmpty)) and
           (foreignKeys(c, scratch) === List(("vote_page_id_fk", "images", "CASCADE")))
       }

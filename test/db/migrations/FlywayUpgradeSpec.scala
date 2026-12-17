@@ -49,7 +49,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
   private val flywayVersion: String =
     Using.resource(Source.fromInputStream(
       classOf[org.flywaydb.core.Flyway].getClassLoader.getResourceAsStream("org/flywaydb/core/internal/version.txt"),
-      "UTF-8"))(_.mkString.trim)
+      "UTF-8"))(
+      _.mkString.trim)
 
   private val fixture = Paths.get("test/resources/db/flyway-9.16.3-v70.sql")
   private val evidence = Paths.get("target/flyway-evidence", flywayVersion)
@@ -88,11 +89,13 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
   }
 
   private def dump(db: String): String =
-    inContainer(s"mariadb-dump --skip-dump-date --skip-lock-tables --no-tablespaces -uroot -p${SharedTestDb.password} $db")
+    inContainer(
+      s"mariadb-dump --skip-dump-date --skip-lock-tables --no-tablespaces -uroot -p${SharedTestDb.password} $db")
 
   private def restore(file: Path, db: String): Unit = {
     emptyDb(db)
-    SharedTestDb.container.container.copyFileToContainer(MountableFile.forHostPath(file.toAbsolutePath.toString), s"/tmp/$db.sql")
+    SharedTestDb.container.container.copyFileToContainer(MountableFile.forHostPath(file.toAbsolutePath.toString),
+      s"/tmp/$db.sql")
     inContainer(s"mariadb -uroot -p${SharedTestDb.password} $db < /tmp/$db.sql")
     ()
   }
@@ -102,8 +105,10 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     * row count (the rows migrations seed).
     */
   private def schema(db: String): String = Using.resource(connect(db)) { c =>
-    val tables = rows(c, "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() " +
-      "AND TABLE_NAME <> 'flyway_schema_history' ORDER BY TABLE_NAME")(rs => (rs.getString(1), rs.getString(2)))
+    val tables = rows(c,
+      "SELECT TABLE_NAME, TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() " +
+        "AND TABLE_NAME <> 'flyway_schema_history' ORDER BY TABLE_NAME")(
+      rs => (rs.getString(1), rs.getString(2)))
     val creates = tables.map { case (t, kind) =>
       val create = rows(c, s"SHOW CREATE ${if (kind == "VIEW") "VIEW" else "TABLE"} `$t`")(_.getString(2)).head
       create.replaceAll(" AUTO_INCREMENT=\\d+", "").replaceAll(" DEFINER=`[^`]*`@`[^`]*`", "")
@@ -111,18 +116,22 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     val counts = tables.collect { case (t, "BASE TABLE") =>
       s"$t: ${rows(c, s"SELECT COUNT(*) FROM `$t`")(_.getLong(1)).head} rows"
     }
-    val others = rows(c, "SELECT CONCAT('trigger ', TRIGGER_NAME, ' ', ACTION_TIMING, ' ', EVENT_MANIPULATION, ' ', " +
-      "EVENT_OBJECT_TABLE, ': ', ACTION_STATEMENT) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() " +
-      "UNION ALL SELECT CONCAT(ROUTINE_TYPE, ' ', ROUTINE_NAME, ': ', ROUTINE_DEFINITION) FROM information_schema.ROUTINES " +
-      "WHERE ROUTINE_SCHEMA = DATABASE() UNION ALL SELECT CONCAT('event ', EVENT_NAME, ': ', EVENT_DEFINITION) " +
-      "FROM information_schema.EVENTS WHERE EVENT_SCHEMA = DATABASE()")(_.getString(1)).sorted
+    val others = rows(c,
+      "SELECT CONCAT('trigger ', TRIGGER_NAME, ' ', ACTION_TIMING, ' ', EVENT_MANIPULATION, ' ', " +
+        "EVENT_OBJECT_TABLE, ': ', ACTION_STATEMENT) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() " +
+        "UNION ALL SELECT CONCAT(ROUTINE_TYPE, ' ', ROUTINE_NAME, ': ', ROUTINE_DEFINITION) FROM information_schema.ROUTINES " +
+        "WHERE ROUTINE_SCHEMA = DATABASE() UNION ALL SELECT CONCAT('event ', EVENT_NAME, ': ', EVENT_DEFINITION) " +
+        "FROM information_schema.EVENTS WHERE EVENT_SCHEMA = DATABASE()")(
+      _.getString(1)).sorted
     (creates ++ others ++ counts).mkString("", ";\n\n", ";\n")
   }
 
   /** flyway_schema_history without its times: rank, version, description, type, script, checksum, success. */
   private def history(db: String): List[String] = Using.resource(connect(db)) { c =>
-    rows(c, "SELECT installed_rank, version, description, type, script, checksum, success FROM flyway_schema_history " +
-      "ORDER BY installed_rank")(rs => (1 to 7).map(rs.getString).mkString(" | "))
+    rows(c,
+      "SELECT installed_rank, version, description, type, script, checksum, success FROM flyway_schema_history " +
+        "ORDER BY installed_rank")(
+      rs => (1 to 7).map(rs.getString).mkString(" | "))
   }
 
   private def write(name: String, text: String): Unit = {
@@ -222,12 +231,14 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       history("fw_v84_back").map(_.split(" \\| ")(1)) === upTo("83")
       schema("fw_v84_back") === schema("fw_v83")
       // what the previous release writes meanwhile: votes, with no round_image
-      Using.resource(connect("fw_v84_back"))(c => run(c, Seq(
-        // created_at given: a database created on MariaDB 10.10+ has no default for it before V86
-        "INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (1, 1, 1, 1, NOW())",
-        "INSERT INTO images (page_id, title, monument_id) VALUES (1, 'File:1.jpg', '07-101-1'), (2, 'File:2.jpg', NULL)",
-        "INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, 1, 1, 0), (2, 1, 1, 1), (2, 2, 1, -1)",
-        "INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (1, 2, 1, 1)")))
+      Using.resource(connect("fw_v84_back"))(c =>
+        run(c,
+          Seq(
+            // created_at given: a database created on MariaDB 10.10+ has no default for it before V86
+            "INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (1, 1, 1, 1, NOW())",
+            "INSERT INTO images (page_id, title, monument_id) VALUES (1, 'File:1.jpg', '07-101-1'), (2, 'File:2.jpg', NULL)",
+            "INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, 1, 1, 0), (2, 1, 1, 1), (2, 2, 1, -1)",
+            "INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (1, 2, 1, 1)")))
       flyway("fw_v84_back", production.copy(target = Some("84"))).migrate().success must beTrue
       history("fw_v84_back").map(_.split(" \\| ")(1)) === upTo("84")
       Using.resource(connect("fw_v84_back")) { c =>
@@ -251,8 +262,10 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       history("fw_v88_back").map(_.split(" \\| ")(1)) === upTo("87")
       schema("fw_v88_back") === schema("fw_v87")
       // a rerun of V88 alone on a database that has it is a no-op (IF NOT EXISTS)
-      val v88 = new String(java.nio.file.Files.readAllBytes(
-        java.nio.file.Paths.get("conf/db/migration/default/V88__Round_image_event.sql")), "UTF-8")
+      val v88 = new String(
+        java.nio.file.Files.readAllBytes(
+          java.nio.file.Paths.get("conf/db/migration/default/V88__Round_image_event.sql")),
+        "UTF-8")
         .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").trim.stripSuffix(";")
       flyway("fw_v88_back", production.copy(target = Some("88"))).migrate().success must beTrue
       history("fw_v88_back").map(_.split(" \\| ")(1)) === upTo("88")
@@ -280,13 +293,15 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       emptyDb("fw_v89_back")
       flyway("fw_v89_back", production.copy(target = Some("89"))).migrate().success must beTrue
       // counts written and a round recounted before the rollback
-      Using.resource(connect("fw_v89_back"))(c => run(c, Seq(
-        "INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (1, 1, 1, 1, NOW())",
-        "INSERT INTO images (page_id, title) VALUES (1, 'File:1.jpg')",
-        "INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, 1, 1, 1)",
-        "INSERT INTO round_image (round_id, page_id, assigned, voted, approvals, rate_sum) VALUES (1, 1, 1, 1, 1, 1)",
-        "INSERT INTO round_image_dirty (round_id, page_id) VALUES (1, 1)",
-        "UPDATE round SET counts_gen_done = 1 WHERE id = 1")))
+      Using.resource(connect("fw_v89_back"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (1, 1, 1, 1, NOW())",
+            "INSERT INTO images (page_id, title) VALUES (1, 'File:1.jpg')",
+            "INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, 1, 1, 1)",
+            "INSERT INTO round_image (round_id, page_id, assigned, voted, approvals, rate_sum) VALUES (1, 1, 1, 1, 1, 1)",
+            "INSERT INTO round_image_dirty (round_id, page_id) VALUES (1, 1)",
+            "UPDATE round SET counts_gen_done = 1 WHERE id = 1")))
       Using.resource(connect("fw_v89_back"))(c => run(c, v89Rollback))
       history("fw_v89_back").map(_.split(" \\| ")(1)) === upTo("88")
       val back = schema("fw_v89_back")
@@ -300,12 +315,17 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       val once = schema("fw_v89_back")
       Using.resource(connect("fw_v89_back")) { c =>
         // every round dirty again, its counts back to 0: the recompute recounts them from the votes
-        (rows(c, "SELECT counts_gen, counts_gen_done FROM round")(rs => rs.getLong(1) -> rs.getLong(2)) === List(1L -> 0L)) and
-          (rows(c, "SELECT assigned, rate_sum FROM round_image")(rs => rs.getInt(1) -> rs.getInt(2)) === List(0 -> 0)) and {
+        (rows(c, "SELECT counts_gen, counts_gen_done FROM round")(rs => rs.getLong(1) -> rs.getLong(2)) === List(
+          1L -> 0L)) and
+          (rows(c, "SELECT assigned, rate_sum FROM round_image")(rs => rs.getInt(1) -> rs.getInt(2)) === List(
+            0 -> 0)) and {
             // a rerun of V89's statements on a database that has them changes nothing (IF NOT EXISTS)
-            val v89 = new String(java.nio.file.Files.readAllBytes(
-              java.nio.file.Paths.get("conf/db/migration/default/V89__Round_image_counts.sql")), "UTF-8")
-              .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(_.nonEmpty).toSeq
+            val v89 = new String(
+              java.nio.file.Files.readAllBytes(
+                java.nio.file.Paths.get("conf/db/migration/default/V89__Round_image_counts.sql")),
+              "UTF-8")
+              .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(
+                _.nonEmpty).toSeq
             run(c, v89)
             schema("fw_v89_back") === once
           }
@@ -325,10 +345,12 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v89", production.copy(target = Some("89"))).migrate()
       emptyDb("fw_v90_back")
       flyway("fw_v90_back", production.copy(target = Some("89"))).migrate().success must beTrue
-      Using.resource(connect("fw_v90_back"))(c => run(c, Seq(
-        "INSERT INTO round (id, number, contest_id, rates, optional_rate, created_at) VALUES " +
-          "(1, 1, 1, 10, 1, '2020-01-01 00:00:00'), (2, 2, 1, 10, NULL, '2020-01-01 00:00:00'), " +
-          "(3, 3, 1, 1, 0, '2020-01-01 00:00:00')")))
+      Using.resource(connect("fw_v90_back"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round (id, number, contest_id, rates, optional_rate, created_at) VALUES " +
+              "(1, 1, 1, 10, 1, '2020-01-01 00:00:00'), (2, 2, 1, 10, NULL, '2020-01-01 00:00:00'), " +
+              "(3, 3, 1, 1, 0, '2020-01-01 00:00:00')")))
       flyway("fw_v90_back", production.copy(target = Some("90"))).migrate().success must beTrue
       val migrated = Using.resource(connect("fw_v90_back")) { c =>
         val rules = rows(c, "SELECT id, average_rule, CAST(created_at AS CHAR) FROM round ORDER BY id")(rs =>
@@ -342,9 +364,12 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         (3L, "rated", "2020-01-01 00:00:00"))) and (migrated._2 === Seq(true, true)) and {
         val once = schema("fw_v90_back")
         // a rerun of V90's statements on a database that has them changes nothing
-        val v90 = new String(java.nio.file.Files.readAllBytes(
-          java.nio.file.Paths.get("conf/db/migration/default/V90__Round_average_rule.sql")), "UTF-8")
-          .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(_.nonEmpty).toSeq
+        val v90 = new String(
+          java.nio.file.Files.readAllBytes(
+            java.nio.file.Paths.get("conf/db/migration/default/V90__Round_average_rule.sql")),
+          "UTF-8")
+          .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(
+            _.nonEmpty).toSeq
         Using.resource(connect("fw_v90_back"))(c => run(c, v90))
         schema("fw_v90_back") === once
       } and {
@@ -380,18 +405,22 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v90", production.copy(target = Some("90"))).migrate()
       emptyDb("fw_v91_back")
       flyway("fw_v91_back", production.copy(target = Some("90"))).migrate().success must beTrue
-      Using.resource(connect("fw_v91_back"))(c => run(c, Seq(
-        "INSERT INTO images (page_id, title) VALUES (1, 'File:1.jpg'), (2, 'File:2.jpg'), (3, 'File:3.jpg')",
-        "INSERT INTO vote (id, page_id, jury_id, round_id, rate) VALUES (1, 1, 1, 1, NULL), (2, 2, 1, 1, 7), (3, 3, 1, 1, -1)",
-        "INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate) VALUES (4, 1, 2, 1, NULL), (5, 2, 2, 1, 1)")))
+      Using.resource(connect("fw_v91_back"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO images (page_id, title) VALUES (1, 'File:1.jpg'), (2, 'File:2.jpg'), (3, 'File:3.jpg')",
+            "INSERT INTO vote (id, page_id, jury_id, round_id, rate) VALUES (1, 1, 1, 1, NULL), (2, 2, 1, 1, 7), (3, 3, 1, 1, -1)",
+            "INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate) VALUES (4, 1, 2, 1, NULL), (5, 2, 2, 1, 1)")))
       flyway("fw_v91_back", production.copy(target = Some("91"))).migrate().success must beTrue
       val once = schema("fw_v91_back")
       val migrated = Using.resource(connect("fw_v91_back")) { c =>
         val rates = rows(c, "SELECT id, rate FROM vote UNION ALL SELECT id, rate FROM vote_aside ORDER BY 1")(rs =>
           rs.getLong(1) -> rs.getInt(2))
-        val columns = rows(c, "SELECT TABLE_NAME, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS " +
-          "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('vote', 'vote_aside') AND COLUMN_NAME = 'rate' " +
-          "ORDER BY TABLE_NAME")(rs => (rs.getString(1), rs.getString(2), rs.getString(3)))
+        val columns = rows(c,
+          "SELECT TABLE_NAME, IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS " +
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('vote', 'vote_aside') AND COLUMN_NAME = 'rate' " +
+            "ORDER BY TABLE_NAME")(
+          rs => (rs.getString(1), rs.getString(2), rs.getString(3)))
         // a vote written without a rate is unrated; a NULL one is refused (strict mode)
         run(c, Seq("INSERT INTO vote (id, page_id, jury_id, round_id) VALUES (6, 3, 2, 1)"))
         val default = rows(c, "SELECT rate FROM vote WHERE id = 6")(_.getInt(1))
@@ -414,15 +443,18 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
               Using.resource(connect("fw_v91_back"))(c => run(c, Seq("UPDATE vote SET rate = NULL WHERE id = 2")))
               flyway("fw_v91_back", production.copy(target = Some("91"))).migrate().success must beTrue
               (schema("fw_v91_back") === once) and
-                (Using.resource(connect("fw_v91_back"))(c => rows(c, "SELECT rate FROM vote WHERE id = 2")(_.getInt(1))) === List(0))
+                (Using.resource(connect("fw_v91_back"))(c =>
+                  rows(c, "SELECT rate FROM vote WHERE id = 2")(_.getInt(1))) === List(0))
             } and {
               // V91's ALTERs add strict mode for themselves (SET STATEMENT): back once more, then the
               // script on a session without strict mode makes both columns NOT NULL all the same
               Using.resource(connect("fw_v91_back")) { c =>
                 run(c, v91Rollback.init)
                 run(c, Seq("SET SESSION sql_mode = ''") ++ statements("V91__Vote_rate_not_null.sql"))
-                rows(c, "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() " +
-                  "AND TABLE_NAME IN ('vote', 'vote_aside') AND COLUMN_NAME = 'rate'")(_.getString(1)) === List("NO", "NO")
+                rows(c,
+                  "SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() " +
+                    "AND TABLE_NAME IN ('vote', 'vote_aside') AND COLUMN_NAME = 'rate'")(
+                  _.getString(1)) === List("NO", "NO")
               } and (schema("fw_v91_back") === once)
             }
         }
@@ -440,8 +472,10 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v91", production.copy(target = Some("91"))).migrate()
       emptyDb("fw_v92_back")
       flyway("fw_v92_back", production.copy(target = Some("91"))).migrate().success must beTrue
-      Using.resource(connect("fw_v92_back"))(c => run(c, Seq(
-        "INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (1, 1, 1, 10, '2020-01-01 00:00:00')")))
+      Using.resource(connect("fw_v92_back"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (1, 1, 1, 10, '2020-01-01 00:00:00')")))
       flyway("fw_v92_back", production.copy(target = Some("92"))).migrate().success must beTrue
       val once = schema("fw_v92_back")
       val stored = Using.resource(connect("fw_v92_back"))(c =>
@@ -472,9 +506,11 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v92", production.copy(target = Some("92"))).migrate()
       emptyDb("fw_v93_back")
       flyway("fw_v93_back", production.copy(target = Some("92"))).migrate().success must beTrue
-      Using.resource(connect("fw_v93_back"))(c => run(c, Seq(
-        "INSERT INTO round (id, number, contest_id, rates, prev_rejected_by, created_at) VALUES " +
-          "(1, 1, 1, 1, 2, '2020-01-01 00:00:00')")))
+      Using.resource(connect("fw_v93_back"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round (id, number, contest_id, rates, prev_rejected_by, created_at) VALUES " +
+              "(1, 1, 1, 1, 2, '2020-01-01 00:00:00')")))
       flyway("fw_v93_back", production.copy(target = Some("93"))).migrate().success must beTrue
       val once = schema("fw_v93_back")
       val (stored, refused) = Using.resource(connect("fw_v93_back")) { c =>
@@ -516,10 +552,12 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v93", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v94_back")
       flyway("fw_v94_back", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v94_back"))(c => run(c, Seq(
-        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com')",
-        "INSERT INTO account_token (id, user_id, purpose, token_hash, email, created_at, expires_at) " +
-          s"VALUES (1, 1, 'invitation', '${"a" * 64}', 'a@example.com', '2020-01-01 00:00:00', '2020-01-08 00:00:00')")))
+      Using.resource(connect("fw_v94_back"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com')",
+            "INSERT INTO account_token (id, user_id, purpose, token_hash, email, created_at, expires_at) " +
+              s"VALUES (1, 1, 'invitation', '${"a" * 64}', 'a@example.com', '2020-01-01 00:00:00', '2020-01-08 00:00:00')")))
       flyway("fw_v94_back", production.copy(target = Some("94"))).migrate().success must beTrue
       val once = schema("fw_v94_back")
       val stored = Using.resource(connect("fw_v94_back"))(c =>
@@ -552,9 +590,11 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v95_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v95_back")
       flyway("fw_v95_back", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v95_back"))(c => run(c, Seq(
-        "INSERT INTO round (id, number, contest_id, rates, previous, created_at) VALUES " +
-          "(1, 1, 1, 1, NULL, '2020-01-01 00:00:00'), (2, 2, 1, 1, '1', '2020-01-02 00:00:00')")))
+      Using.resource(connect("fw_v95_back"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round (id, number, contest_id, rates, previous, created_at) VALUES " +
+              "(1, 1, 1, 1, NULL, '2020-01-01 00:00:00'), (2, 2, 1, 1, '1', '2020-01-02 00:00:00')")))
       flyway("fw_v95_back", production.copy(target = Some("95"))).migrate().success must beTrue
       val once = schema("fw_v95_back")
       val (stored, refused, taken) = Using.resource(connect("fw_v95_back")) { c =>
@@ -611,11 +651,11 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         "db.default.migration.ignoreMigrationPatterns" -> Seq.empty[String])
       Migrations.onStart(config, Mode.Prod) must throwA[Migrations.PendingMigrations]
       Using.resource(connect("fw_pending")) { c =>
-        rows(c, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()")(_.getInt(1)) === List(0)
+        rows(c, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()")(_.getInt(1)) === List(
+          0)
       }
     }
   }
-
 
   "V104's author index, with V103 reserved for round lineage" should {
 
@@ -626,9 +666,11 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v104", production.copy(target = Some("104"))).migrate().success must beTrue
       val once = schema("fw_v104")
       def indexes(db: String) = Using.resource(connect(db)) { c =>
-        rows(c, "SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME, SUB_PART FROM information_schema.STATISTICS " +
-          "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'images' AND INDEX_NAME = 'images_author_idx'")(rs =>
-          (rs.getString(1), rs.getInt(2), rs.getString(3), Option(rs.getString(4))))
+        rows(c,
+          "SELECT INDEX_NAME, NON_UNIQUE, COLUMN_NAME, SUB_PART FROM information_schema.STATISTICS " +
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'images' AND INDEX_NAME = 'images_author_idx'")(
+          rs =>
+            (rs.getString(1), rs.getInt(2), rs.getString(3), Option(rs.getString(4))))
       }
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
       // the history goes from V102 to V104 while there is no V103 file (Flyway needs no
@@ -639,9 +681,11 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
           Using.resource(connect("fw_v104"))(c => run(c, statements("V104__Images_author_index.sql")))
           schema("fw_v104") === once
         } and {
-          Using.resource(connect("fw_v104"))(c => run(c, Seq(
-            "ALTER TABLE images DROP INDEX images_author_idx, ALGORITHM = INPLACE, LOCK = NONE",
-            "DELETE FROM flyway_schema_history WHERE version = '104'")))
+          Using.resource(connect("fw_v104"))(c =>
+            run(c,
+              Seq(
+                "ALTER TABLE images DROP INDEX images_author_idx, ALGORITHM = INPLACE, LOCK = NONE",
+                "DELETE FROM flyway_schema_history WHERE version = '104'")))
           (tablesOnly(schema("fw_v104")) === tablesOnly(schema("fw_v104_prev"))) and
             (flyway("fw_v104", production.copy(target = Some("104"))).migrate().success must beTrue) and
             (schema("fw_v104") === once)
@@ -661,7 +705,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         val before = history("fw_v103_late")
         (flyway("fw_v103_late", withV103).validate() must throwA[org.flywaydb.core.api.exception.FlywayValidateException](
           message = "103")) and
-          (flyway("fw_v103_late", withV103).migrate() must throwA[org.flywaydb.core.api.exception.FlywayValidateException]) and
+          (flyway("fw_v103_late", withV103).migrate() must throwA[
+            org.flywaydb.core.api.exception.FlywayValidateException]) and
           (history("fw_v103_late") === before).toResult
       }
     }
@@ -713,19 +758,24 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v106_prev", production.copy(target = Some("105"))).migrate()
       emptyDb("fw_v106")
       flyway("fw_v106", production.copy(target = Some("105"))).migrate().success must beTrue
-      Using.resource(connect("fw_v106"))(c => run(c, Seq(
-        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com'), " +
-          "(3, 'C', 'c@example.com')")))
+      Using.resource(connect("fw_v106"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com'), " +
+              "(3, 'C', 'c@example.com')")))
       flyway("fw_v106", production.copy(target = Some("106"))).migrate().success must beTrue
       val once = schema("fw_v106")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
-      def refused(sql: String): Boolean = Using.resource(connect("fw_v106"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+      def refused(
+          sql: String): Boolean = Using.resource(connect("fw_v106"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
       val insert = "INSERT INTO account_join_request (first_account_id, second_account_id, state, requested_by) VALUES "
-      Using.resource(connect("fw_v106"))(c => run(c, Seq(
-        insert + "(1, 2, 'kept_apart', 1)", insert + "(1, 2, 'pending', 1)", insert + "(1, 2, 'cancelled', 1)",
-        insert + "(1, 3, 'kept_apart', 2)",
-        "UPDATE account_join_request SET first_proof = 'mail_link', second_proof = 'session' WHERE state = 'pending'",
-        "INSERT INTO account_change (user_id, actor_id, field, comment) VALUES (1, 3, 'account_joined', '2')")))
+      Using.resource(connect("fw_v106"))(c =>
+        run(c,
+          Seq(
+            insert + "(1, 2, 'kept_apart', 1)", insert + "(1, 2, 'pending', 1)", insert + "(1, 2, 'cancelled', 1)",
+            insert + "(1, 3, 'kept_apart', 2)",
+            "UPDATE account_join_request SET first_proof = 'mail_link', second_proof = 'session' WHERE state = 'pending'",
+            "INSERT INTO account_change (user_id, actor_id, field, comment) VALUES (1, 3, 'account_joined', '2')")))
       (history("fw_v106").map(_.split(" \\| ")(1)) === upTo("106")) and
         // a pair kept apart once; ordered; the states and proofs as listed, byte for byte
         (refused(insert + "(1, 2, 'kept_apart', 3)") must beTrue) and
@@ -735,9 +785,12 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         (refused(insert + "(1, 2, 'merged', 1)") must beTrue) and
         (refused("UPDATE account_join_request SET first_proof = 'mail' WHERE id = 1") must beTrue) and
         (refused(insert + "(1, 9, 'pending', 1)") must beTrue) and
-        (refused("INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 3, 'Account_joined')") must beTrue) and {
-          Using.resource(connect("fw_v106"))(c => run(c, Seq("DELETE FROM account_join_request",
-            "DELETE FROM account_change")))
+        (refused(
+          "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 3, 'Account_joined')") must beTrue) and {
+          Using.resource(connect("fw_v106"))(c =>
+            run(c,
+              Seq("DELETE FROM account_join_request",
+                "DELETE FROM account_change")))
           val reset = schema("fw_v106")
           Using.resource(connect("fw_v106"))(c => run(c, statements("V106__Account_join_request.sql")))
           schema("fw_v106") === reset
@@ -768,39 +821,49 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v107_prev", production.copy(target = Some("106"))).migrate()
       emptyDb("fw_v107")
       flyway("fw_v107", production.copy(target = Some("106"))).migrate().success must beTrue
-      def refused(sql: String): Boolean = Using.resource(connect("fw_v107"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
-      Using.resource(connect("fw_v107"))(c => run(c, Seq(
-        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')",
-        // rows of fields V106 allowed, kept by the new CHECK as it is added
-        "INSERT INTO account_change (user_id, actor_id, field, comment) VALUES (1, 2, 'account_joined', '#2')",
-        "INSERT INTO account_change (user_id, actor_id, field, old_value) VALUES (1, 2, 'email', 'a@example.com')")))
+      def refused(
+          sql: String): Boolean = Using.resource(connect("fw_v107"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+      Using.resource(connect("fw_v107"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')",
+            // rows of fields V106 allowed, kept by the new CHECK as it is added
+            "INSERT INTO account_change (user_id, actor_id, field, comment) VALUES (1, 2, 'account_joined', '#2')",
+            "INSERT INTO account_change (user_id, actor_id, field, old_value) VALUES (1, 2, 'email', 'a@example.com')")))
       // V106's CHECK refuses the new field
       val before = refused("INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')")
       flyway("fw_v107", production.copy(target = Some("107"))).migrate().success must beTrue
       val once = schema("fw_v107")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
-      Using.resource(connect("fw_v107"))(c => run(c, Seq(
-        "UPDATE users SET deleted_at = NOW(3), email = NULL WHERE id = 1",
-        "INSERT INTO account_change (user_id, actor_id, field, old_value, comment) VALUES (1, 2, 'account_retired', " +
-          "'a@example.com', '#2')",
-        "INSERT INTO account_change (user_id, actor_id, field, comment) VALUES (2, 2, 'account_joined', '#1')")))
+      Using.resource(connect("fw_v107"))(c =>
+        run(c,
+          Seq(
+            "UPDATE users SET deleted_at = NOW(3), email = NULL WHERE id = 1",
+            "INSERT INTO account_change (user_id, actor_id, field, old_value, comment) VALUES (1, 2, 'account_retired', " +
+              "'a@example.com', '#2')",
+            "INSERT INTO account_change (user_id, actor_id, field, comment) VALUES (2, 2, 'account_joined', '#1')")))
       (before must beTrue) and
         (history("fw_v107").map(_.split(" \\| ")(1)) === upTo("107")) and
         // byte for byte: the field as listed only
-        (refused("INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'Account_retired')") must beTrue) and
-        (refused("INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retire')") must beTrue) and
+        (refused(
+          "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'Account_retired')") must beTrue) and
+        (refused(
+          "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retire')") must beTrue) and
         (refused("INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'retired')") must beTrue) and {
           Using.resource(connect("fw_v107"))(c => run(c, Seq("DELETE FROM account_change")))
           val reset = schema("fw_v107")
           Using.resource(connect("fw_v107"))(c => run(c, statements("V107__Account_retired.sql")))
           schema("fw_v107") === reset
         } and {
-          Using.resource(connect("fw_v107"))(c => run(c, Seq(
-            "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')",
-            "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_joined')")))
+          Using.resource(connect("fw_v107"))(c =>
+            run(c,
+              Seq(
+                "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')",
+                "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_joined')")))
           Using.resource(connect("fw_v107"))(c => run(c, v107Rollback))
           (history("fw_v107").map(_.split(" \\| ")(1)) === upTo("106")) and
-            (refused("INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')") must beTrue) and
+            (refused(
+              "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')") must beTrue) and
             (tablesOnly(schema("fw_v107")) === tablesOnly(schema("fw_v107_prev"))) and
             (flyway("fw_v107", production.copy(target = Some("107"))).migrate().success must beTrue) and
             (tablesOnly(schema("fw_v107")) === tablesOnly(once))
@@ -821,21 +884,28 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v108_prev", production.copy(target = Some("107"))).migrate()
       emptyDb("fw_v108")
       flyway("fw_v108", production.copy(target = Some("107"))).migrate().success must beTrue
-      Using.resource(connect("fw_v108"))(c => run(c, Seq(
-        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com'), " +
-          "(3, 'C', 'c@example.com'), (4, 'D', 'd@example.com')",
-        "INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (1, 1, 1, 1, NOW())",
-        "INSERT INTO round_user (user_id, round_id, role, active) VALUES (1, 1, 'jury', NULL), (2, 1, 'jury', TRUE), " +
-          "(3, 1, 'jury', FALSE)")))
+      Using.resource(connect("fw_v108"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com'), " +
+              "(3, 'C', 'c@example.com'), (4, 'D', 'd@example.com')",
+            "INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (1, 1, 1, 1, NOW())",
+            "INSERT INTO round_user (user_id, round_id, role, active) VALUES (1, 1, 'jury', NULL), (2, 1, 'jury', TRUE), " +
+              "(3, 1, 'jury', FALSE)")))
       flyway("fw_v108", production.copy(target = Some("108"))).migrate().success must beTrue
       val once = schema("fw_v108")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
       val migrated = Using.resource(connect("fw_v108")) { c =>
-        val actives = rows(c, "SELECT user_id, active FROM round_user ORDER BY user_id")(rs => rs.getLong(1) -> rs.getBoolean(2))
-        val column = rows(c, "SELECT IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = " +
-          "DATABASE() AND TABLE_NAME = 'round_user' AND COLUMN_NAME = 'active'")(rs => (rs.getString(1), rs.getString(2)))
-        val index = rows(c, "SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() " +
-          "AND TABLE_NAME = 'round_user' AND INDEX_NAME = 'idx_round_user_round_active' ORDER BY SEQ_IN_INDEX")(_.getString(1))
+        val actives =
+          rows(c, "SELECT user_id, active FROM round_user ORDER BY user_id")(rs => rs.getLong(1) -> rs.getBoolean(2))
+        val column = rows(c,
+          "SELECT IS_NULLABLE, COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = " +
+            "DATABASE() AND TABLE_NAME = 'round_user' AND COLUMN_NAME = 'active'")(
+          rs => (rs.getString(1), rs.getString(2)))
+        val index = rows(c,
+          "SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() " +
+            "AND TABLE_NAME = 'round_user' AND INDEX_NAME = 'idx_round_user_round_active' ORDER BY SEQ_IN_INDEX")(
+          _.getString(1))
         // a row written without `active` is active; a NULL one is refused (strict mode)
         run(c, Seq("INSERT INTO round_user (user_id, round_id, role) VALUES (4, 1, 'jury')"))
         val default = rows(c, "SELECT active FROM round_user WHERE user_id = 4")(_.getBoolean(1))
@@ -878,44 +948,58 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v109_prev", production.copy(target = Some("108"))).migrate()
       emptyDb("fw_v109")
       flyway("fw_v109", production.copy(target = Some("108"))).migrate().success must beTrue
-      Using.resource(connect("fw_v109"))(c => run(c, Seq(
-        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'Wiki Loves Monuments', 2025, 'Nepal'), " +
-          "(2, 'Wiki Loves Monuments', 2025, 'Nepal'), (3, 'Wiki Loves Monuments', 2026, 'Nepal')")))
+      Using.resource(connect("fw_v109"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'Wiki Loves Monuments', 2025, 'Nepal'), " +
+              "(2, 'Wiki Loves Monuments', 2025, 'Nepal'), (3, 'Wiki Loves Monuments', 2026, 'Nepal')")))
       flyway("fw_v109", production.copy(target = Some("109"))).migrate().success must beTrue
       val once = schema("fw_v109")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
-      def refused(sql: String): Boolean = Using.resource(connect("fw_v109"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+      def refused(
+          sql: String): Boolean = Using.resource(connect("fw_v109"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
       val migrated = Using.resource(connect("fw_v109")) { c =>
-        val kept = rows(c, "SELECT id, series_id IS NULL, created_at IS NULL, retired_at IS NULL FROM contest_jury ORDER BY id")(rs =>
+        val kept = rows(c,
+          "SELECT id, series_id IS NULL, created_at IS NULL, retired_at IS NULL FROM contest_jury ORDER BY id")(rs =>
           (rs.getLong(1), rs.getBoolean(2), rs.getBoolean(3), rs.getBoolean(4)))
-        run(c, Seq("INSERT INTO series (id, name) VALUES (1, 'Wiki Loves Monuments in Nepal')",
-          "UPDATE contest_jury SET series_id = 1 WHERE id IN (1, 3)"))
+        run(c,
+          Seq("INSERT INTO series (id, name) VALUES (1, 'Wiki Loves Monuments in Nepal')",
+            "UPDATE contest_jury SET series_id = 1 WHERE id IN (1, 3)"))
         // a created_at written once stays: no ON UPDATE
-        run(c, Seq("UPDATE contest_jury SET created_at = '2020-01-01 00:00:00' WHERE id = 1",
-          "UPDATE contest_jury SET name = 'Wiki Loves Monuments ' WHERE id = 1"))
-        val createdKept = rows(c, "SELECT created_at = '2020-01-01 00:00:00' FROM contest_jury WHERE id = 1")(_.getBoolean(1))
+        run(c,
+          Seq("UPDATE contest_jury SET created_at = '2020-01-01 00:00:00' WHERE id = 1",
+            "UPDATE contest_jury SET name = 'Wiki Loves Monuments ' WHERE id = 1"))
+        val createdKept =
+          rows(c, "SELECT created_at = '2020-01-01 00:00:00' FROM contest_jury WHERE id = 1")(_.getBoolean(1))
         kept -> createdKept
       }
       // contest 2 is 2025 too: the key refuses it while 1 is live, takes it once 1 is retired
       val keyRefused = refused("UPDATE contest_jury SET series_id = 1 WHERE id = 2")
-      Using.resource(connect("fw_v109"))(c => run(c, Seq(
-        "UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 1",
-        "UPDATE contest_jury SET series_id = 1 WHERE id = 2",
-        "INSERT INTO contest_change (contest_id, series_id, actor_id, kind, batch_id, detail) VALUES (2, 1, 9, 'series_assigned', 1, '{\"to\":1}')")))
+      Using.resource(connect("fw_v109"))(c =>
+        run(c,
+          Seq(
+            "UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 1",
+            "UPDATE contest_jury SET series_id = 1 WHERE id = 2",
+            "INSERT INTO contest_change (contest_id, series_id, actor_id, kind, batch_id, detail) VALUES (2, 1, 9, 'series_assigned', 1, '{\"to\":1}')")))
       (history("fw_v109").map(_.split(" \\| ")(1)) === upTo("109")) and
         (migrated._1 === List((1L, true, true, true), (2L, true, true, true), (3L, true, true, true))) and
         (migrated._2 === List(true)) and (keyRefused must beTrue) and
         // the series can't go while contests are in it; unknown kinds and invalid JSON are refused
         (refused("DELETE FROM series WHERE id = 1") must beTrue) and
         (refused("INSERT INTO contest_change (actor_id, kind) VALUES (9, 'Series_assigned')") must beTrue) and
-        (refused("INSERT INTO contest_change (series_id, actor_id, kind, detail) VALUES (1, 9, 'created', 'not json')") must beTrue) and
+        (refused(
+          "INSERT INTO contest_change (series_id, actor_id, kind, detail) VALUES (1, 9, 'created', 'not json')") must beTrue) and
         // every row is about a contest or a series
         (refused("INSERT INTO contest_change (actor_id, kind) VALUES (9, 'created')") must beTrue) and
         // one live series per name, case aside; a retired one may share it
         (refused("INSERT INTO series (name) VALUES ('wiki loves monuments in nepal')") must beTrue) and
-        (refused("INSERT INTO series (name, retired_at) VALUES ('Wiki Loves Monuments in Nepal', NOW(3))") must beFalse) and {
-          Using.resource(connect("fw_v109"))(c => run(c, Seq("DELETE FROM contest_change", "UPDATE contest_jury SET series_id = NULL",
-            "DELETE FROM series", "ALTER TABLE series AUTO_INCREMENT = 1", "UPDATE contest_jury SET retired_at = NULL, created_at = NULL")))
+        (refused(
+          "INSERT INTO series (name, retired_at) VALUES ('Wiki Loves Monuments in Nepal', NOW(3))") must beFalse) and {
+          Using.resource(connect("fw_v109"))(c =>
+            run(c,
+              Seq("DELETE FROM contest_change", "UPDATE contest_jury SET series_id = NULL",
+                "DELETE FROM series", "ALTER TABLE series AUTO_INCREMENT = 1",
+                "UPDATE contest_jury SET retired_at = NULL, created_at = NULL")))
           val reset = schema("fw_v109")
           Using.resource(connect("fw_v109"))(c => run(c, statements("V109__Series.sql")))
           schema("fw_v109") === reset
@@ -943,13 +1027,16 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v110_prev", production.copy(target = Some("109"))).migrate()
       emptyDb("fw_v110")
       flyway("fw_v110", production.copy(target = Some("109"))).migrate().success must beTrue
-      Using.resource(connect("fw_v110"))(c => run(c, Seq(
-        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com')",
-        s"INSERT INTO api_token (id, user_id, name, token_hash, prefix) VALUES (1, 1, 'old', '${"a" * 64}', 'wlxj_aaaaaa')")))
+      Using.resource(connect("fw_v110"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com')",
+            s"INSERT INTO api_token (id, user_id, name, token_hash, prefix) VALUES (1, 1, 'old', '${"a" * 64}', 'wlxj_aaaaaa')")))
       flyway("fw_v110", production.copy(target = Some("110"))).migrate().success must beTrue
       val once = schema("fw_v110")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
-      def refused(sql: String): Boolean = Using.resource(connect("fw_v110"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+      def refused(
+          sql: String): Boolean = Using.resource(connect("fw_v110"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
       def insert(id: Int, scope: String) =
         s"INSERT INTO api_token (id, user_id, name, token_hash, prefix, scope) VALUES ($id, 1, 't$id', '${"b" * 63}$id', 'wlxj_b', '$scope')"
       val existing = Using.resource(connect("fw_v110"))(c => rows(c, "SELECT scope FROM api_token")(_.getString(1)))
@@ -964,7 +1051,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         (refused(insert(5, "read")) must beTrue) and {
           Using.resource(connect("fw_v110"))(c => run(c, v110Rollback))
           val revoked = Using.resource(connect("fw_v110"))(c =>
-            rows(c, "SELECT id, revoked_at IS NOT NULL FROM api_token ORDER BY id")(rs => rs.getLong(1) -> rs.getBoolean(2)))
+            rows(c, "SELECT id, revoked_at IS NOT NULL FROM api_token ORDER BY id")(rs =>
+              rs.getLong(1) -> rs.getBoolean(2)))
           (revoked === List(1L -> false, 2L -> true)) and
             (history("fw_v110").map(_.split(" \\| ")(1)) === upTo("109")) and
             (tablesOnly(schema("fw_v110")) === tablesOnly(schema("fw_v110_prev"))) and
@@ -996,56 +1084,70 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
   "V112's series admins" should {
     "run after V110 (V111 held by CY-4), keep one live grant per account and series, take the series fields and the " +
       "rounds' juror kinds, rerun, roll back" in {
-      emptyDb("fw_v112_prev")
-      flyway("fw_v112_prev", production.copy(target = Some("110"))).migrate()
-      emptyDb("fw_v112")
-      flyway("fw_v112", production.copy(target = Some("110"))).migrate().success must beTrue
-      Using.resource(connect("fw_v112"))(c => run(c, Seq(
-        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')",
-        "INSERT INTO series (id, name) VALUES (1, 'Wiki Loves Monuments in Nepal')",
-        "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')")))
-      flyway("fw_v112", production.copy(target = Some("112"))).migrate().success must beTrue
-      val once = schema("fw_v112")
-      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
-      def refused(sql: String): Boolean = Using.resource(connect("fw_v112"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
-      def grant(user: Int) =
-        s"INSERT INTO series_admin (series_id, user_id, admin_from_year, granted_by) VALUES (1, $user, 2025, 2)"
-      val firstTaken = !refused(grant(1))
-      // a second live grant of the account on the series: the key; once revoked, a new one fits
-      val secondRefused = refused(grant(1))
-      Using.resource(connect("fw_v112"))(c => run(c, Seq("UPDATE series_admin SET revoked_at = NOW(3) WHERE user_id = 1")))
-      val regranted = !refused(grant(1))
-      val fields = Seq("series_admin_granted", "series_admin_revoked", "series_admin_from_year", "series_admin_confirmed")
-        .map(f => !refused(s"INSERT INTO account_change (user_id, actor_id, field, comment) VALUES (1, 2, '$f', 'series #1')"))
-      val kinds = Seq("round_juror_stopped", "round_juror_reopened", "round_juror_closed", "series_assigned")
-        .map(k => !refused(s"INSERT INTO contest_change (series_id, actor_id, kind, detail) VALUES (1, 2, '$k', '{\"round\":1}')"))
-      (history("fw_v112").map(_.split(" \\| ")(1)) === upTo("112")) and
-        (history("fw_v112").map(_.split(" \\| ")(1)) must not(contain("111"))) and
-        (firstTaken must beTrue) and (secondRefused must beTrue) and (regranted must beTrue) and
-        (fields === Seq(true, true, true, true)) and
-        // V109's kinds kept; the new ones in this case only
-        (kinds === Seq(true, true, true, true)) and
-        (refused("INSERT INTO contest_change (series_id, actor_id, kind) VALUES (1, 2, 'Round_juror_stopped')") must beTrue) and
-        // V107's field kept; another value, or another case, refused
-        (refused("INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')") must beFalse) and
-        (refused("INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'Series_admin_granted')") must beTrue) and
-        // a series with grants can't be deleted
-        (refused("DELETE FROM series WHERE id = 1") must beTrue) and {
-          Using.resource(connect("fw_v112"))(c => run(c, Seq(
-            "DELETE FROM account_change WHERE field LIKE 'series_admin%'", "DELETE FROM series_admin",
-            "ALTER TABLE series_admin AUTO_INCREMENT = 1", "DELETE FROM contest_change",
-            "ALTER TABLE contest_change AUTO_INCREMENT = 1")))
-          val reset = schema("fw_v112")
-          Using.resource(connect("fw_v112"))(c => run(c, statements("V112__Series_admin.sql")))
-          schema("fw_v112") === reset
-        } and {
-          Using.resource(connect("fw_v112"))(c => run(c, v112Rollback))
-          (history("fw_v112").map(_.split(" \\| ")(1)) === upTo("110")) and
-            (tablesOnly(schema("fw_v112")) === tablesOnly(schema("fw_v112_prev"))) and
-            (flyway("fw_v112", production.copy(target = Some("112"))).migrate().success must beTrue) and
-            (tablesOnly(schema("fw_v112")) === tablesOnly(once))
-        }
-    }
+        emptyDb("fw_v112_prev")
+        flyway("fw_v112_prev", production.copy(target = Some("110"))).migrate()
+        emptyDb("fw_v112")
+        flyway("fw_v112", production.copy(target = Some("110"))).migrate().success must beTrue
+        Using.resource(connect("fw_v112"))(c =>
+          run(c,
+            Seq(
+              "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')",
+              "INSERT INTO series (id, name) VALUES (1, 'Wiki Loves Monuments in Nepal')",
+              "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')")))
+        flyway("fw_v112", production.copy(target = Some("112"))).migrate().success must beTrue
+        val once = schema("fw_v112")
+        def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+        def refused(
+            sql: String): Boolean = Using.resource(connect("fw_v112"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+        def grant(user: Int) =
+          s"INSERT INTO series_admin (series_id, user_id, admin_from_year, granted_by) VALUES (1, $user, 2025, 2)"
+        val firstTaken = !refused(grant(1))
+        // a second live grant of the account on the series: the key; once revoked, a new one fits
+        val secondRefused = refused(grant(1))
+        Using.resource(connect("fw_v112"))(c =>
+          run(c, Seq("UPDATE series_admin SET revoked_at = NOW(3) WHERE user_id = 1")))
+        val regranted = !refused(grant(1))
+        val fields = Seq("series_admin_granted", "series_admin_revoked", "series_admin_from_year",
+          "series_admin_confirmed")
+          .map(f =>
+            !refused(s"INSERT INTO account_change (user_id, actor_id, field, comment) VALUES (1, 2, '$f', 'series #1')"))
+        val kinds = Seq("round_juror_stopped", "round_juror_reopened", "round_juror_closed", "series_assigned")
+          .map(k =>
+            !refused(
+              s"INSERT INTO contest_change (series_id, actor_id, kind, detail) VALUES (1, 2, '$k', '{\"round\":1}')"
+            ))
+        (history("fw_v112").map(_.split(" \\| ")(1)) === upTo("112")) and
+          (history("fw_v112").map(_.split(" \\| ")(1)) must not(contain("111"))) and
+          (firstTaken must beTrue) and (secondRefused must beTrue) and (regranted must beTrue) and
+          (fields === Seq(true, true, true, true)) and
+          // V109's kinds kept; the new ones in this case only
+          (kinds === Seq(true, true, true, true)) and
+          (refused(
+            "INSERT INTO contest_change (series_id, actor_id, kind) VALUES (1, 2, 'Round_juror_stopped')") must beTrue) and
+          // V107's field kept; another value, or another case, refused
+          (refused(
+            "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')") must beFalse) and
+          (refused(
+            "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'Series_admin_granted')") must beTrue) and
+          // a series with grants can't be deleted
+          (refused("DELETE FROM series WHERE id = 1") must beTrue) and {
+            Using.resource(connect("fw_v112"))(c =>
+              run(c,
+                Seq(
+                  "DELETE FROM account_change WHERE field LIKE 'series_admin%'", "DELETE FROM series_admin",
+                  "ALTER TABLE series_admin AUTO_INCREMENT = 1", "DELETE FROM contest_change",
+                  "ALTER TABLE contest_change AUTO_INCREMENT = 1")))
+            val reset = schema("fw_v112")
+            Using.resource(connect("fw_v112"))(c => run(c, statements("V112__Series_admin.sql")))
+            schema("fw_v112") === reset
+          } and {
+            Using.resource(connect("fw_v112"))(c => run(c, v112Rollback))
+            (history("fw_v112").map(_.split(" \\| ")(1)) === upTo("110")) and
+              (tablesOnly(schema("fw_v112")) === tablesOnly(schema("fw_v112_prev"))) and
+              (flyway("fw_v112", production.copy(target = Some("112"))).migrate().success must beTrue) and
+              (tablesOnly(schema("fw_v112")) === tablesOnly(once))
+          }
+      }
   }
 
   /** V114's rollback SQL after reopen (the script's last comment): the rounds' settings entries,
@@ -1069,18 +1171,22 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v114", production.copy(target = Some("114"))).migrate().success must beTrue
       val once = schema("fw_v114")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
-      def refused(sql: String): Boolean = Using.resource(connect("fw_v114"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+      def refused(
+          sql: String): Boolean = Using.resource(connect("fw_v114"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
       def entry(kind: String) =
         s"INSERT INTO contest_change (contest_id, actor_id, kind, detail) VALUES (1, 2, '$kind', '{\"round\":1}')"
-      val kinds = Seq("round_created", "round_changed", "round_filters_reapplied", "round_juror_stopped", "series_assigned")
-        .map(k => !refused(entry(k)))
+      val kinds =
+        Seq("round_created", "round_changed", "round_filters_reapplied", "round_juror_stopped", "series_assigned")
+          .map(k => !refused(entry(k)))
       (history("fw_v114").map(_.split(" \\| ")(1)) === upTo("114")) and
         (kinds === Seq.fill(5)(true)) and
         (refused(entry("Round_changed")) must beTrue) and (refused(entry("round_renamed")) must beTrue) and
         // the list repair's kinds (draft #174, renumbered after this) are not this script's
         (refused(entry("files_repaired")) must beTrue) and {
-          Using.resource(connect("fw_v114"))(c => run(c, Seq("DELETE FROM contest_change",
-            "ALTER TABLE contest_change AUTO_INCREMENT = 1")))
+          Using.resource(connect("fw_v114"))(c =>
+            run(c,
+              Seq("DELETE FROM contest_change",
+                "ALTER TABLE contest_change AUTO_INCREMENT = 1")))
           val reset = schema("fw_v114")
           Using.resource(connect("fw_v114"))(c => run(c, statements("V114__Round_change_log.sql")))
           schema("fw_v114") === reset
@@ -1114,8 +1220,10 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v115_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v115")
       flyway("fw_v115", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v115"))(c => run(c, Seq(
-        "INSERT INTO round (id, number, contest_id, created_at) VALUES (1, 1, 1, '2020-01-02 03:04:05')")))
+      Using.resource(connect("fw_v115"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round (id, number, contest_id, created_at) VALUES (1, 1, 1, '2020-01-02 03:04:05')")))
       flyway("fw_v115", production.copy(target = Some("115"))).migrate().success must beTrue
       val once = schema("fw_v115")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
@@ -1124,7 +1232,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         run(c, Seq("UPDATE round SET track = 'Друга лінія', created_at = created_at WHERE id = 1"))
         (existing, rows(c, "SELECT track FROM round")(_.getString(1)))
       }
-      def refused(sql: String): Boolean = Using.resource(connect("fw_v115"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+      def refused(
+          sql: String): Boolean = Using.resource(connect("fw_v115"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
       def entry(kind: String) =
         s"INSERT INTO contest_change (contest_id, actor_id, kind, detail) VALUES (1, 2, '$kind', '{\"round\":1}')"
       val kinds = Seq("round_track_changed", "round_changed", "round_created", "round_filters_reapplied",
@@ -1134,8 +1243,10 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         (existing === List(true -> "2020-01-02 03:04:05")) and (stored === List("Друга лінія")) and
         (kinds === Seq.fill(6)(true)) and (refused(entry("Round_track_changed")) must beTrue) and
         (refused(entry("round_track")) must beTrue) and {
-          Using.resource(connect("fw_v115"))(c => run(c, Seq("UPDATE round SET track = NULL, created_at = created_at",
-            "DELETE FROM contest_change", "ALTER TABLE contest_change AUTO_INCREMENT = 1")))
+          Using.resource(connect("fw_v115"))(c =>
+            run(c,
+              Seq("UPDATE round SET track = NULL, created_at = created_at",
+                "DELETE FROM contest_change", "ALTER TABLE contest_change AUTO_INCREMENT = 1")))
           Using.resource(connect("fw_v115"))(c => run(c, statements("V115__Round_track.sql")))
           schema("fw_v115") === once
         } and {
@@ -1164,9 +1275,11 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v116_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v116")
       flyway("fw_v116", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v116"))(c => run(c, Seq(
-        "INSERT INTO round (id, number, contest_id, prev_min_avg_rate, created_at) " +
-          "VALUES (1, 1, 1, 7.25, '2020-01-02 03:04:05'), (2, 2, 1, NULL, '2020-01-02 03:04:05')")))
+      Using.resource(connect("fw_v116"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round (id, number, contest_id, prev_min_avg_rate, created_at) " +
+              "VALUES (1, 1, 1, 7.25, '2020-01-02 03:04:05'), (2, 2, 1, NULL, '2020-01-02 03:04:05')")))
       flyway("fw_v116", production.copy(target = Some("116"))).migrate().success must beTrue
       val once = schema("fw_v116")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
@@ -1174,9 +1287,11 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         rows(c, "SELECT prev_min_avg_rate, created_at FROM round ORDER BY id")(rs =>
           Option(rs.getBigDecimal(1)).map(_.toPlainString) -> rs.getString(2)))
       val existing = values("fw_v116")
-      Using.resource(connect("fw_v116"))(c => run(c, Seq(
-        "INSERT INTO round (id, number, contest_id, prev_min_avg_rate) VALUES (3, 3, 1, 9.9091), (4, 4, 1, 123.4567), " +
-          "(5, 5, 1, 999999.9999)")))
+      Using.resource(connect("fw_v116"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round (id, number, contest_id, prev_min_avg_rate) VALUES (3, 3, 1, 9.9091), (4, 4, 1, 123.4567), " +
+              "(5, 5, 1, 999999.9999)")))
       val stored = values("fw_v116").map(_._1)
       (history("fw_v116").map(_.split(" \\| ")(1)) === upTo("116")) and
         (history("fw_v116").map(_.split(" \\| ")(1)) must contain("115")) and
@@ -1186,8 +1301,10 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
           Using.resource(connect("fw_v116"))(c => run(c, statements("V116__Round_prev_min_avg_rate_precision.sql")))
           (schema("fw_v116") === once) and (values("fw_v116").map(_._1) === List(Some("7.2500"), None))
         } and {
-          Using.resource(connect("fw_v116"))(c => run(c, Seq(
-            "INSERT INTO round (id, number, contest_id, prev_min_avg_rate) VALUES (3, 3, 1, 9.9091)")))
+          Using.resource(connect("fw_v116"))(c =>
+            run(c,
+              Seq(
+                "INSERT INTO round (id, number, contest_id, prev_min_avg_rate) VALUES (3, 3, 1, 9.9091)")))
           Using.resource(connect("fw_v116"))(c => run(c, v116Rollback))
           (history("fw_v116").map(_.split(" \\| ")(1)) === upTo(before)) and
             (values("fw_v116").map(_._1) === List(Some("7.25"), None, Some("9.91"))) and {
@@ -1213,8 +1330,10 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v119_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v119")
       flyway("fw_v119", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v119"))(c => run(c, Seq(
-        "INSERT INTO round (id, number, contest_id, name, created_at) VALUES (1, 1, 1, 'R1', '2020-01-02 03:04:05')")))
+      Using.resource(connect("fw_v119"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round (id, number, contest_id, name, created_at) VALUES (1, 1, 1, 'R1', '2020-01-02 03:04:05')")))
       flyway("fw_v119", production.copy(target = Some("119"))).migrate().success must beTrue
       val once = schema("fw_v119")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
@@ -1222,19 +1341,25 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         rows(c, "SELECT name, directions, coordinator_note, deadline, created_at FROM round ORDER BY id")(rs =>
           (rs.getString(1), Option(rs.getString(2)), Option(rs.getString(3)), Option(rs.getString(4)), rs.getString(5))))
       val existing = values("fw_v119")
-      Using.resource(connect("fw_v119"))(c => run(c, Seq(
-        "UPDATE round SET directions = 'Дивіться уважно 📷', coordinator_note = 'Note', deadline = '2026-12-15', " +
-          "created_at = created_at WHERE id = 1")))
+      Using.resource(connect("fw_v119"))(c =>
+        run(c,
+          Seq(
+            "UPDATE round SET directions = 'Дивіться уважно 📷', coordinator_note = 'Note', deadline = '2026-12-15', " +
+              "created_at = created_at WHERE id = 1")))
       val stored = values("fw_v119")
       // instant, as V118: a server that would copy `round` refuses it (it ran here, on 10.6)
-      (statements("V119__Round_directions_deadline.sql").exists(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) must beTrue) and
+      (statements("V119__Round_directions_deadline.sql").exists(
+        _.contains("ALGORITHM=INSTANT, LOCK=NONE")) must beTrue) and
         (history("fw_v119").map(_.split(" \\| ")(1)) === upTo("119")) and
         (history("fw_v119").map(_.split(" \\| ")(1)) must contain("118")) and
         (existing === List(("R1", None, None, None, "2020-01-02 03:04:05"))) and
-        (stored === List(("R1", Some("Дивіться уважно 📷"), Some("Note"), Some("2026-12-15"), "2020-01-02 03:04:05"))) and
+        (stored === List(
+          ("R1", Some("Дивіться уважно 📷"), Some("Note"), Some("2026-12-15"), "2020-01-02 03:04:05"))) and
         {
-          Using.resource(connect("fw_v119"))(c => run(c, Seq(
-            "UPDATE round SET directions = NULL, coordinator_note = NULL, deadline = NULL, created_at = created_at")))
+          Using.resource(connect("fw_v119"))(c =>
+            run(c,
+              Seq(
+                "UPDATE round SET directions = NULL, coordinator_note = NULL, deadline = NULL, created_at = created_at")))
           Using.resource(connect("fw_v119"))(c => run(c, statements("V119__Round_directions_deadline.sql")))
           schema("fw_v119") === once
         } and {
@@ -1259,60 +1384,70 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
   "V120's proposed source versions" should {
     "run after V119 without copying round_source, keep its versions applied, cascade from the job, rerun as a no-op, " +
       "and roll back" in {
-      val before = versions.takeWhile(_ != "120").last
-      emptyDb("fw_v120_prev")
-      flyway("fw_v120_prev", production.copy(target = Some(before))).migrate()
-      emptyDb("fw_v120")
-      flyway("fw_v120", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v120"))(c => run(c, Seq(
-        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLM', 2026, 'Ukraine')",
-        "INSERT INTO round (id, number, contest_id, created_at) VALUES (1, 1, 1, '2020-01-02 03:04:05')",
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')",
-        "INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (1, 1, 'File:A.jpg', 'pending')")))
-      flyway("fw_v120", production.copy(target = Some("120"))).migrate().success must beTrue
-      val once = schema("fw_v120")
-      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
-      def versionsOf(db: String) = Using.resource(connect(db))(c =>
-        rows(c, "SELECT id, preview_job_id FROM round_source ORDER BY id")(rs => rs.getLong(1) -> Option(rs.getObject(2)).map(_.toString)))
-      val existing = versionsOf("fw_v120")
-      def refused(sql: String): Boolean = Using.resource(connect("fw_v120"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
-      // a proposed version of a job: deleted with its job, its lines with it; no job, refused
-      val noJob = refused("INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) " +
-        "VALUES (3, 1, 1, 7, 'list', 999)")
-      Using.resource(connect("fw_v120"))(c => run(c, Seq(
-        "INSERT INTO job (id, kind, status, params, state) VALUES (5, 'round_source_preview', 'done', '{}', '{}')",
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES (2, 1, 1, 7, 'list', 5)",
-        "INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (2, 1, 'File:B.jpg', 'pending')")))
-      val proposed = versionsOf("fw_v120")
-      val statements120 = statements("V120__Round_source_preview_version.sql")
-      // replayed with a proposed version stored: kept, still its job's, the key still there (the cascade below)
-      Using.resource(connect("fw_v120"))(c => run(c, statements120))
-      val replayed = versionsOf("fw_v120")
-      Using.resource(connect("fw_v120"))(c => run(c, Seq("DELETE FROM job WHERE id = 5")))
-      val afterJobDeleted = versionsOf("fw_v120")
-      val lines = Using.resource(connect("fw_v120"))(c => rows(c, "SELECT source_id FROM round_source_input")(_.getLong(1)))
-      (statements120.exists(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) must beTrue) and
-        (statements120.count(_.contains("ALGORITHM=INSTANT")) === 2) and
-        (history("fw_v120").map(_.split(" \\| ")(1)) === upTo("120")) and
-        (history("fw_v120").map(_.split(" \\| ")(1)) must contain("119")) and
-        (existing === List(1L -> None)) and (noJob must beTrue) and
-        (proposed === List(1L -> None, 2L -> Some("5"))) and (replayed === proposed) and
-        (afterJobDeleted === List(1L -> None)) and
-        (lines === List(1L)) and {
-          Using.resource(connect("fw_v120"))(c => run(c, statements120))
-          tablesOnly(schema("fw_v120")) === tablesOnly(once)
-        } and {
-          Using.resource(connect("fw_v120"))(c => run(c, Seq(
-            "INSERT INTO job (id, kind, status, params, state) VALUES (6, 'round_source_preview', 'done', '{}', '{}')",
-            "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES (4, 1, 1, 7, 'list', 6)")))
-          Using.resource(connect("fw_v120"))(c => run(c, v120Rollback))
-          (history("fw_v120").map(_.split(" \\| ")(1)) === upTo(before)) and
-            (Using.resource(connect("fw_v120"))(c => rows(c, "SELECT id FROM round_source")(_.getLong(1))) === List(1L)) and
-            (tablesOnly(schema("fw_v120")) === tablesOnly(schema("fw_v120_prev"))) and
-            (flyway("fw_v120", production.copy(target = Some("120"))).migrate().success must beTrue) and
-            (tablesOnly(schema("fw_v120")) === tablesOnly(once))
-        }
-    }
+        val before = versions.takeWhile(_ != "120").last
+        emptyDb("fw_v120_prev")
+        flyway("fw_v120_prev", production.copy(target = Some(before))).migrate()
+        emptyDb("fw_v120")
+        flyway("fw_v120", production.copy(target = Some(before))).migrate().success must beTrue
+        Using.resource(connect("fw_v120"))(c =>
+          run(c,
+            Seq(
+              "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLM', 2026, 'Ukraine')",
+              "INSERT INTO round (id, number, contest_id, created_at) VALUES (1, 1, 1, '2020-01-02 03:04:05')",
+              "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')",
+              "INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (1, 1, 'File:A.jpg', 'pending')")))
+        flyway("fw_v120", production.copy(target = Some("120"))).migrate().success must beTrue
+        val once = schema("fw_v120")
+        def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+        def versionsOf(db: String) = Using.resource(connect(db))(c =>
+          rows(c, "SELECT id, preview_job_id FROM round_source ORDER BY id")(rs =>
+            rs.getLong(1) -> Option(rs.getObject(2)).map(_.toString)))
+        val existing = versionsOf("fw_v120")
+        def refused(
+            sql: String): Boolean = Using.resource(connect("fw_v120"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+        // a proposed version of a job: deleted with its job, its lines with it; no job, refused
+        val noJob = refused("INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) " +
+          "VALUES (3, 1, 1, 7, 'list', 999)")
+        Using.resource(connect("fw_v120"))(c =>
+          run(c,
+            Seq(
+              "INSERT INTO job (id, kind, status, params, state) VALUES (5, 'round_source_preview', 'done', '{}', '{}')",
+              "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES (2, 1, 1, 7, 'list', 5)",
+              "INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (2, 1, 'File:B.jpg', 'pending')")))
+        val proposed = versionsOf("fw_v120")
+        val statements120 = statements("V120__Round_source_preview_version.sql")
+        // replayed with a proposed version stored: kept, still its job's, the key still there (the cascade below)
+        Using.resource(connect("fw_v120"))(c => run(c, statements120))
+        val replayed = versionsOf("fw_v120")
+        Using.resource(connect("fw_v120"))(c => run(c, Seq("DELETE FROM job WHERE id = 5")))
+        val afterJobDeleted = versionsOf("fw_v120")
+        val lines =
+          Using.resource(connect("fw_v120"))(c => rows(c, "SELECT source_id FROM round_source_input")(_.getLong(1)))
+        (statements120.exists(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) must beTrue) and
+          (statements120.count(_.contains("ALGORITHM=INSTANT")) === 2) and
+          (history("fw_v120").map(_.split(" \\| ")(1)) === upTo("120")) and
+          (history("fw_v120").map(_.split(" \\| ")(1)) must contain("119")) and
+          (existing === List(1L -> None)) and (noJob must beTrue) and
+          (proposed === List(1L -> None, 2L -> Some("5"))) and (replayed === proposed) and
+          (afterJobDeleted === List(1L -> None)) and
+          (lines === List(1L)) and {
+            Using.resource(connect("fw_v120"))(c => run(c, statements120))
+            tablesOnly(schema("fw_v120")) === tablesOnly(once)
+          } and {
+            Using.resource(connect("fw_v120"))(c =>
+              run(c,
+                Seq(
+                  "INSERT INTO job (id, kind, status, params, state) VALUES (6, 'round_source_preview', 'done', '{}', '{}')",
+                  "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES (4, 1, 1, 7, 'list', 6)")))
+            Using.resource(connect("fw_v120"))(c => run(c, v120Rollback))
+            (history("fw_v120").map(_.split(" \\| ")(1)) === upTo(before)) and
+              (Using.resource(connect("fw_v120"))(c => rows(c, "SELECT id FROM round_source")(_.getLong(1))) === List(
+                1L)) and
+              (tablesOnly(schema("fw_v120")) === tablesOnly(schema("fw_v120_prev"))) and
+              (flyway("fw_v120", production.copy(target = Some("120"))).migrate().success must beTrue) and
+              (tablesOnly(schema("fw_v120")) === tablesOnly(once))
+          }
+      }
   }
 
   /** V121's rollback SQL after reopen (the script's last comment): a list's date dispositions made
@@ -1335,11 +1470,13 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v121_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v121")
       flyway("fw_v121", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v121"))(c => run(c, Seq(
-        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
-        "INSERT INTO round (id, number, contest_id, name, created_at) VALUES (1, 1, 1, 'R1', '2020-01-02 03:04:05')",
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 1, 'list')",
-        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 10, 'eligible')")))
+      Using.resource(connect("fw_v121"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
+            "INSERT INTO round (id, number, contest_id, name, created_at) VALUES (1, 1, 1, 'R1', '2020-01-02 03:04:05')",
+            "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 1, 'list')",
+            "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 10, 'eligible')")))
       flyway("fw_v121", production.copy(target = Some("121"))).migrate().success must beTrue
       val once = schema("fw_v121")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
@@ -1347,23 +1484,31 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         rows(c, "SELECT upload_first_day, upload_last_day, timezone FROM contest_jury ORDER BY id")(rs =>
           (Option(rs.getString(1)), Option(rs.getString(2)), rs.getString(3))))
       def rounds(db: String) = Using.resource(connect(db))(c =>
-        rows(c, "SELECT upload_rule, upload_start_ms, upload_end_ms, upload_zone, created_at FROM round ORDER BY id")(rs =>
-          (Option(rs.getString(1)), Option(rs.getString(2)), Option(rs.getString(3)), Option(rs.getString(4)), rs.getString(5))))
+        rows(c, "SELECT upload_rule, upload_start_ms, upload_end_ms, upload_zone, created_at FROM round ORDER BY id")(
+          rs =>
+            (Option(rs.getString(1)), Option(rs.getString(2)), Option(rs.getString(3)), Option(rs.getString(4)),
+              rs.getString(5))))
       val existing = (contests("fw_v121"), rounds("fw_v121"))
-      Using.resource(connect("fw_v121"))(c => run(c, Seq(
-        "INSERT INTO contest_jury (id, name, year, country) VALUES (2, 'WLM', 2026, 'Nepal')",
-        "UPDATE contest_jury SET upload_first_day = '2026-05-01', upload_last_day = '2026-05-31', timezone = 'Asia/Kathmandu' WHERE id = 1",
-        "UPDATE round SET upload_rule = 'custom', upload_start_ms = 1777582800000, upload_end_ms = 1780261200000, " +
-          "upload_zone = 'Europe/Kyiv', created_at = created_at WHERE id = 1",
-        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 11, 'early'), (1, 12, 'late'), (1, 13, 'unknown'), (1, 14, 'no_time')")))
+      Using.resource(connect("fw_v121"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO contest_jury (id, name, year, country) VALUES (2, 'WLM', 2026, 'Nepal')",
+            "UPDATE contest_jury SET upload_first_day = '2026-05-01', upload_last_day = '2026-05-31', timezone = 'Asia/Kathmandu' WHERE id = 1",
+            "UPDATE round SET upload_rule = 'custom', upload_start_ms = 1777582800000, upload_end_ms = 1780261200000, " +
+              "upload_zone = 'Europe/Kyiv', created_at = created_at WHERE id = 1",
+            "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 11, 'early'), (1, 12, 'late'), (1, 13, 'unknown'), (1, 14, 'no_time')")))
       val stored = (contests("fw_v121"), rounds("fw_v121"))
-      val refusesOther = scala.util.Try(Using.resource(connect("fw_v121"))(c => run(c, Seq(
-        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 15, 'held')"))))
+      val refusesOther = scala.util.Try(Using.resource(connect("fw_v121"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 15, 'held')"
+          ))))
       (statements("V121__Upload_period.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 2) and
         (history("fw_v121").map(_.split(" \\| ")(1)) === upTo("121")) and
         (existing === ((List((None, None, "Europe/Kyiv")), List((None, None, None, None, "2020-01-02 03:04:05"))))) and
         (stored === ((List((Some("2026-05-01"), Some("2026-05-31"), "Asia/Kathmandu"), (None, None, "Europe/Kyiv")),
-          List((Some("custom"), Some("1777582800000"), Some("1780261200000"), Some("Europe/Kyiv"), "2020-01-02 03:04:05"))))) and
+          List((Some("custom"), Some("1777582800000"), Some("1780261200000"), Some("Europe/Kyiv"),
+            "2020-01-02 03:04:05"))))) and
         (refusesOther must beFailedTry) and
         {
           // the rows the next test's rollback turns back: a rerun keeps them and the schema as it was
@@ -1372,7 +1517,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         } and {
           Using.resource(connect("fw_v121"))(c => run(c, v121Rollback))
           val dispositions = Using.resource(connect("fw_v121"))(c =>
-            rows(c, "SELECT page_id, disposition FROM round_source_file ORDER BY page_id")(rs => (rs.getLong(1), rs.getString(2))))
+            rows(c, "SELECT page_id, disposition FROM round_source_file ORDER BY page_id")(rs =>
+              (rs.getLong(1), rs.getString(2))))
           (history("fw_v121").map(_.split(" \\| ")(1)) === upTo(before)) and
             (dispositions === List(10L -> "eligible", 11L -> "ineligible", 12L -> "ineligible", 13L -> "ineligible",
               14L -> "ineligible")) and
@@ -1399,22 +1545,32 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v122_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v122")
       flyway("fw_v122", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v122"))(c => run(c, Seq(
-        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
-        "INSERT INTO round (id, number, contest_id, name) VALUES (1, 1, 1, 'R1')",
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')")))
-      val refusedBefore = scala.util.Try(Using.resource(connect("fw_v122"))(c => run(c, Seq(
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')"))))
+      Using.resource(connect("fw_v122"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
+            "INSERT INTO round (id, number, contest_id, name) VALUES (1, 1, 1, 'R1')",
+            "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')")))
+      val refusedBefore = scala.util.Try(Using.resource(connect("fw_v122"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')"))))
       flyway("fw_v122", production.copy(target = Some("122"))).migrate().success must beTrue
       val once = schema("fw_v122")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
-      def modes = Using.resource(connect("fw_v122"))(c => rows(c, "SELECT id, mode FROM round_source ORDER BY id")(rs =>
-        rs.getLong(1) -> rs.getString(2)))
-      Using.resource(connect("fw_v122"))(c => run(c, Seq(
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')")))
+      def modes = Using.resource(connect("fw_v122"))(c =>
+        rows(c, "SELECT id, mode FROM round_source ORDER BY id")(rs =>
+          rs.getLong(1) -> rs.getString(2)))
+      Using.resource(connect("fw_v122"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')")))
       val stored = modes
-      val refusesOther = scala.util.Try(Using.resource(connect("fw_v122"))(c => run(c, Seq(
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (3, 1, 1, 7, 'Commons_category')"))))
+      val refusesOther = scala.util.Try(Using.resource(connect("fw_v122"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (3, 1, 1, 7, 'Commons_category')"
+          ))))
       (refusedBefore must beFailedTry) and (history("fw_v122").map(_.split(" \\| ")(1)) === upTo("122")) and
         (stored === List(1L -> "list", 2L -> "commons_category")) and (refusesOther must beFailedTry) and
         {
@@ -1453,26 +1609,29 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
           (if (ticked) play.api.libs.json.Json.obj("listToContest" -> true) else play.api.libs.json.Json.obj())
         s"($id, 'round_distribution', '$status', 'round', $round, '${play.api.libs.json.Json.stringify(params)}', '{}')"
       }
-      Using.resource(connect("fw_v123"))(c => run(c, Seq(
-        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
-        "INSERT INTO round (id, number, contest_id, name, created_at) VALUES " +
-          (1 to 7).map(i => s"($i, $i, 1, 'R$i', '2020-01-02 03:04:05')").mkString(", "),
-        "INSERT INTO job (id, kind, status, subject_type, subject_id, params, state) VALUES " + Seq(
-          fill(1, 1, "done", ticked = true), fill(2, 1, "done", ticked = false, mode = "distribute"),
-          fill(3, 2, "done", ticked = true), fill(4, 3, "done", ticked = true),
-          fill(5, 5, "done", ticked = true), fill(6, 5, "done", ticked = false),
-          fill(7, 6, "done", ticked = false), fill(8, 6, "failed", ticked = true),
-          fill(9, 7, "done", ticked = true)).mkString(", "),
-        "INSERT INTO job (id, kind, status, params, state) VALUES (10, 'round_source_preview', 'done', '{}', '{}')",
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES " +
-          "(1, 1, 1, 7, 'list', NULL), (2, 2, 1, 7, 'commons_category', NULL), (3, 3, 1, 7, 'list', NULL), " +
-          "(4, 3, 1, 7, 'all', NULL), (5, 5, 1, 7, 'list', NULL), (6, 6, 1, 7, 'list', NULL), (7, 7, 1, 7, 'list', NULL), " +
-          "(8, 7, 1, 7, 'all', 10)")))
+      Using.resource(connect("fw_v123"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
+            "INSERT INTO round (id, number, contest_id, name, created_at) VALUES " +
+              (1 to 7).map(i => s"($i, $i, 1, 'R$i', '2020-01-02 03:04:05')").mkString(", "),
+            "INSERT INTO job (id, kind, status, subject_type, subject_id, params, state) VALUES " + Seq(
+              fill(1, 1, "done", ticked = true), fill(2, 1, "done", ticked = false, mode = "distribute"),
+              fill(3, 2, "done", ticked = true), fill(4, 3, "done", ticked = true),
+              fill(5, 5, "done", ticked = true), fill(6, 5, "done", ticked = false),
+              fill(7, 6, "done", ticked = false), fill(8, 6, "failed", ticked = true),
+              fill(9, 7, "done", ticked = true)).mkString(", "),
+            "INSERT INTO job (id, kind, status, params, state) VALUES (10, 'round_source_preview', 'done', '{}', '{}')",
+            "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES " +
+              "(1, 1, 1, 7, 'list', NULL), (2, 2, 1, 7, 'commons_category', NULL), (3, 3, 1, 7, 'list', NULL), " +
+              "(4, 3, 1, 7, 'all', NULL), (5, 5, 1, 7, 'list', NULL), (6, 6, 1, 7, 'list', NULL), (7, 7, 1, 7, 'list', NULL), " +
+              "(8, 7, 1, 7, 'all', 10)")))
       flyway("fw_v123", production.copy(target = Some("123"))).migrate().success must beTrue
       val once = schema("fw_v123")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
       def rounds = Using.resource(connect("fw_v123"))(c =>
-        rows(c, "SELECT id, also_to_contest, created_at FROM round ORDER BY id")(rs => (rs.getLong(1), rs.getInt(2), rs.getString(3))))
+        rows(c, "SELECT id, also_to_contest, created_at FROM round ORDER BY id")(rs =>
+          (rs.getLong(1), rs.getInt(2), rs.getString(3))))
       val migrated = rounds
       (statements("V123__Round_also_to_contest.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 1) and
         (history("fw_v123").map(_.split(" \\| ")(1)) === upTo("123")) and
@@ -1503,12 +1662,14 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v124_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v124")
       flyway("fw_v124", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v124"))(c => run(c, Seq(
-        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
-        "INSERT INTO round (id, number, contest_id, name) VALUES (1, 1, 1, 'R1')",
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')",
-        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 10, 'eligible'), (1, 11, 'ineligible'), " +
-          "(1, 12, 'deleted'), (1, 13, 'early')")))
+      Using.resource(connect("fw_v124"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
+            "INSERT INTO round (id, number, contest_id, name) VALUES (1, 1, 1, 'R1')",
+            "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')",
+            "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 10, 'eligible'), (1, 11, 'ineligible'), " +
+              "(1, 12, 'deleted'), (1, 13, 'early')")))
       flyway("fw_v124", production.copy(target = Some("124"))).migrate().success must beTrue
       val once = schema("fw_v124")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
@@ -1519,15 +1680,21 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       // as org.intracer.wmua.cmd.FilterReason.Order has them (PerImageFiltersSpec holds the two equal)
       val reasons = Seq("coi", "excluded_round", "category", "region", "monument", "nomination", "media_type", "size",
         "mpx", "previous", "other")
-      Using.resource(connect("fw_v124"))(c => run(c, Seq(
-        "INSERT INTO round_source_file (source_id, page_id, disposition, reason) VALUES " +
-          reasons.zipWithIndex.map { case (r, i) => s"(1, ${20 + i}, 'ineligible', '$r')" }.mkString(", "))))
+      Using.resource(connect("fw_v124"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO round_source_file (source_id, page_id, disposition, reason) VALUES " +
+              reasons.zipWithIndex.map { case (r, i) => s"(1, ${20 + i}, 'ineligible', '$r')" }.mkString(", "))))
       val stored = files.filter(_._1 >= 20).map(_._3)
-      def refused(reason: String) = scala.util.Try(Using.resource(connect("fw_v124"))(c => run(c, Seq(
-        s"INSERT INTO round_source_file (source_id, page_id, disposition, reason) VALUES (1, 99, 'ineligible', '$reason')"))))
+      def refused(reason: String) = scala.util.Try(Using.resource(connect("fw_v124"))(c =>
+        run(c,
+          Seq(
+            s"INSERT INTO round_source_file (source_id, page_id, disposition, reason) VALUES (1, 99, 'ineligible', '$reason')"
+          ))))
       (statements("V124__Round_source_file_reason.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 1) and
         (history("fw_v124").map(_.split(" \\| ")(1)) === upTo("124")) and
-        (existing === List((10L, "eligible", None), (11L, "ineligible", None), (12L, "deleted", None), (13L, "early", None))) and
+        (existing === List((10L, "eligible", None), (11L, "ineligible", None), (12L, "deleted", None),
+          (13L, "early", None))) and
         (stored === reasons.map(Some(_))) and
         (refused("held") must beFailedTry) and (refused("COI") must beFailedTry) and
         {
@@ -1559,14 +1726,19 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v125_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v125")
       flyway("fw_v125", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v125"))(c => run(c, Seq(
-        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')",
-        "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')")))
+      Using.resource(connect("fw_v125"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')",
+            "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'account_retired')")))
       flyway("fw_v125", production.copy(target = Some("125"))).migrate().success must beTrue
       val once = schema("fw_v125")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
-      def refused(field: String): Boolean = Using.resource(connect("fw_v125"))(c => scala.util.Try(run(c, Seq(
-        s"INSERT INTO account_change (user_id, actor_id, contest_id, field, old_value) VALUES (1, 2, NULL, '$field', 'jury')"))).isFailure)
+      def refused(field: String): Boolean = Using.resource(connect("fw_v125"))(c =>
+        scala.util.Try(run(c,
+          Seq(
+            s"INSERT INTO account_change (user_id, actor_id, contest_id, field, old_value) VALUES (1, 2, NULL, '$field', 'jury')")))
+          .isFailure)
       val kept = db.scalikejdbc.AccountChangeJdbc.Fields.filterNot(_ == "membership_removed").filter(refused)
       (history("fw_v125").map(_.split(" \\| ")(1)) === upTo("125")) and
         (kept must beEmpty) and (refused("membership_removed") must beFalse) and
@@ -1596,16 +1768,20 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v126_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v126")
       flyway("fw_v126", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v126"))(c => run(c, Seq(
-        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')")))
+      Using.resource(connect("fw_v126"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com'), (2, 'B', 'b@example.com')")))
       flyway("fw_v126", production.copy(target = Some("126"))).migrate().success must beTrue
       val once = schema("fw_v126")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
       def styles = Using.resource(connect("fw_v126"))(c =>
         rows(c, "SELECT id, style FROM users ORDER BY id")(rs => (rs.getLong(1), Option(rs.getString(2)))))
       val existing = styles
-      def set(value: String) = scala.util.Try(Using.resource(connect("fw_v126"))(c => run(c, Seq(
-        s"UPDATE users SET style = $value WHERE id = 1"))))
+      def set(value: String) = scala.util.Try(Using.resource(connect("fw_v126"))(c =>
+        run(c,
+          Seq(
+            s"UPDATE users SET style = $value WHERE id = 1"))))
       // the last one NULL, so that the rerun below checks the rows as the migration left them
       val taken = Seq("'codex'", "'spring'", "'autumn'", "NULL").map(v => set(v).isSuccess)
       (history("fw_v126").map(_.split(" \\| ")(1)) === upTo("126")) and
@@ -1644,19 +1820,26 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       flyway("fw_v96_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v96_back")
       flyway("fw_v96_back", production.copy(target = Some(before))).migrate().success must beTrue
-      Using.resource(connect("fw_v96_back"))(c => run(c, Seq(
-        "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com')",
-        "INSERT INTO account_token (id, user_id, purpose, token_hash, email, created_at, expires_at) " +
-          s"VALUES (1, 1, 'invitation', '${"a" * 64}', 'a@example.com', '2020-01-01 00:00:00', '2020-01-08 00:00:00')")))
+      Using.resource(connect("fw_v96_back"))(c =>
+        run(c,
+          Seq(
+            "INSERT INTO users (id, fullname, email) VALUES (1, 'A', 'a@example.com')",
+            "INSERT INTO account_token (id, user_id, purpose, token_hash, email, created_at, expires_at) " +
+              s"VALUES (1, 1, 'invitation', '${"a" * 64}', 'a@example.com', '2020-01-01 00:00:00', '2020-01-08 00:00:00')")))
       flyway("fw_v96_back", production.copy(target = Some("96"))).migrate().success must beTrue
       val once = schema("fw_v96_back")
       val (stored, refused) = Using.resource(connect("fw_v96_back")) { c =>
-        run(c, Seq("INSERT INTO account_change (user_id, actor_id, contest_id, field, old_value, new_value, mail_sent) " +
-          "VALUES (1, 2, NULL, 'email', 'a@example.com', 'b@example.com', 1)"))
-        val refused = scala.util.Try(run(c, Seq(
-          "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'Email')"))).isFailure
-        (rows(c, "SELECT unsent FROM account_token")(_.getBoolean(1)) ++
-          rows(c, "SELECT email_set_by_admin_at IS NOT NULL FROM users")(_.getBoolean(1)), refused)
+        run(c,
+          Seq("INSERT INTO account_change (user_id, actor_id, contest_id, field, old_value, new_value, mail_sent) " +
+            "VALUES (1, 2, NULL, 'email', 'a@example.com', 'b@example.com', 1)"))
+        val refused = scala.util.Try(run(c,
+          Seq(
+            "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'Email')")))
+          .isFailure
+        (
+          rows(c, "SELECT unsent FROM account_token")(_.getBoolean(1)) ++
+            rows(c, "SELECT email_set_by_admin_at IS NOT NULL FROM users")(_.getBoolean(1)),
+          refused)
       }
       (stored === List(false, false)) and (refused must beTrue) and {
         Using.resource(connect("fw_v96_back"))(c => run(c, Seq("DELETE FROM account_change")))

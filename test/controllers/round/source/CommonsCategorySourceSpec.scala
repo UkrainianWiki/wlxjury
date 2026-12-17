@@ -29,7 +29,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
 
   /** Commons: the contest's files 1-3 and file 101, outside the contest; the category has 1 and 101. */
   private class Commons extends FakeCommonsSource((Seq(1L, 2L, 3L, 101L)).map(i => FakeFile(image(i))),
-      members = Map(Intake -> Seq(1L, 101L), Empty -> Nil)) {
+        members = Map(Intake -> Seq(1L, 101L), Empty -> Nil)) {
+
     /** The category Intake with no file on Commons now (a newer reading of it fails). */
     @volatile var intakeEmptied = false
     override def listFileTitles(source: services.imports.ImportSource, cursor: play.api.libs.json.JsObject,
@@ -72,7 +73,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     "be saved with the one button, take the category's files from Commons and link the outside ones when ticked" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
-        val saved = postAs(app, Some(admin.email), fields(contest.getId) ++ Seq("categoryToContest" -> "true", "categoryToContestConfirmed" -> "true"))
+        val saved = postAs(app, Some(admin.email),
+          fields(contest.getId) ++ Seq("categoryToContest" -> "true", "categoryToContestConfirmed" -> "true"))
         // the save (and its inline fill) done before the round is read
         status(saved) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -87,9 +89,11 @@ class CommonsCategorySourceSpec extends AppDbSpec {
           (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
           (review.select(s"#round-review-source a[href^='/admin/rounds/${round.getId}/files?tab=lines']").text ===
             messages("round.source.summary.commons_category", 2, 0, 0)) and
-          (browse.select("h2#round-source-title").text must startWith(messages("round.source.page.title.commons_category",
-            views.RoundLabel.of(round)(messages)))) and
-          (browse.select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq === Seq("found", "found")) and
+          (browse.select("h2#round-source-title").text must startWith(
+            messages("round.source.page.title.commons_category",
+              views.RoundLabel.of(round)(messages)))) and
+          (browse.select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq === Seq("found",
+            "found")) and
           (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
       }
     }
@@ -156,7 +160,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         val review = Jsoup.parse(contentAsString(getAs(app, admin, redirectLocation(saved).get)))
         val reason = messages(RoundDistributionHandler.CategoryEmptyKey, Empty, 1L)
         (status(saved) === SEE_OTHER) and
-          (review.select(".round-source-unread").text must startWith(messages("round.source.summary.commons_category.failed", reason))) and
+          (review.select(".round-source-unread").text must startWith(
+            messages("round.source.summary.commons_category.failed", reason))) and
           (review.text must not(contain(messages("round.source.summary.commons_category", 0, 0, 0))))
       }
     }
@@ -165,21 +170,26 @@ class CommonsCategorySourceSpec extends AppDbSpec {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
         // the database's clock around the reading (DbTime: whatever the JVM's and the session's zones)
-        def dbNow = DB.readOnly(implicit s => sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs =>
-          db.scalikejdbc.DbTime.fromEpochSeconds(rs.bigDecimal(1))).single().get)
+        def dbNow = DB.readOnly(implicit s =>
+          sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs =>
+            db.scalikejdbc.DbTime.fromEpochSeconds(rs.bigDecimal(1))).single().get)
         val from = dbNow.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
         status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
         val to = dbNow
         val round = Round.findByContest(contest.getId).head
-        status(postAs(app, Some(admin.email), fields(contest.getId, Empty).map {
-          case ("name", _) => "name" -> "Empty"; case p => p })) must_== SEE_OTHER
+        status(postAs(app, Some(admin.email),
+          fields(contest.getId, Empty).map {
+            case ("name", _) => "name" -> "Empty"; case p => p
+          })) must_== SEE_OTHER
         val empty = Round.findByContest(contest.getId).find(_.name.contains("Empty")).get
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        def note(r: Round) = (contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${r.getId}")) \ "note").asOpt[String]
+        def note(r: Round) =
+          (contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${r.getId}")) \ "note").asOpt[String]
         val Time = """.*(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC).*""".r
         val read = note(round)
         val at = read.collect { case Time(t) => java.time.Instant.from(RoundController.ReadAtFormat.parse(t)) }
-        (read must beSome(messages(RoundController.CategoryReadCountKey, at.map(RoundController.ReadAtFormat.format).getOrElse("?")))) and
+        (read must beSome(messages(RoundController.CategoryReadCountKey,
+          at.map(RoundController.ReadAtFormat.format).getOrElse("?")))) and
           (at must beSome[java.time.Instant].which(t => !t.isBefore(from) && !t.isAfter(to))) and
           (note(empty) must beSome(messages(RoundController.CategoryReadCountKey + ".failed")))
       }
@@ -265,7 +275,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         val first = DistributionSource.currentList(round.getId).get
         // a newer reading, read too: the first one is an older version now
         app.injector.instanceOf[services.RoundService].distributeNewFiles(round.getId, Some(admin.getId))
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines&version=$first")))
+        val page =
+          Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines&version=$first")))
         (DistributionSource.currentList(round.getId).get must be_>(first)) and
           (page.select("h2#round-source-title").text must startWith(messages("round.source.page.title.commons_category",
             views.RoundLabel.of(round)(messages))))
@@ -276,7 +287,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        def note(r: Round) = (contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${r.getId}")) \ "note").asOpt[String]
+        def note(r: Round) =
+          (contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${r.getId}")) \ "note").asOpt[String]
         def setStatus(jobId: Long, status: String) =
           DB.autoCommit(implicit s => sql"UPDATE job SET status = $status WHERE id = $jobId".update())
         status(postAs(app, Some(admin.email), fields(contest.getId, Empty))) must_== SEE_OTHER
@@ -299,8 +311,10 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     "be refused without the CSRF token, writing nothing" in {
       CsrfTestApp.withCsrfApp { implicit app =>
         val (contest, admin) = contestWithFiles()
-        val response = route(app, FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields(contest.getId): _*)
-          .withSession(Secured.UserName -> admin.email)).get
+        val response = route(app,
+          FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields(contest.getId): _*)
+            .withSession(Secured.UserName -> admin.email))
+          .get
         (status(response) === FORBIDDEN) and (Round.findByContest(contest.getId) must beEmpty) and
           (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get) === 0)
       }
@@ -314,7 +328,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     val images = Seq(1L, 2L, 3L).map(image)
     imageDao.batchInsert(images)
     db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
-    (contest, userDao.create(User("Admin", s"admin${contest.getId}@example.com", None, Set("admin"), contestId = contest.id)))
+    (contest,
+      userDao.create(User("Admin", s"admin${contest.getId}@example.com", None, Set("admin"), contestId = contest.id)))
   }
 
   private def fields(contestId: Long, category: String = Intake): Seq[(String, String)] =
@@ -325,9 +340,11 @@ class CommonsCategorySourceSpec extends AppDbSpec {
   private def getAs(app: Application, user: User, path: String) =
     route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email)).get
 
-  private def postAs(app: Application, email: Option[String], fields: Seq[(String, String)], session: (String, String)*) = {
+  private def postAs(app: Application, email: Option[String], fields: Seq[(String, String)],
+      session: (String, String)*) = {
     val request = FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields: _*)
-    route(app, email.fold(request)(e => request.withSession(((Secured.UserName -> e) +: session): _*)).withCSRFToken).get
+    route(app,
+      email.fold(request)(e => request.withSession(((Secured.UserName -> e) +: session): _*)).withCSRFToken).get
   }
 
   /** Of `pageIds`, those in the category `categoryId` (its `category_members`): read here, as #258's specs do. */

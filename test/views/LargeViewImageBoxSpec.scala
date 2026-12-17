@@ -22,10 +22,11 @@ class LargeViewImageBoxSpec extends Specification {
 
   /** The image's width and height attributes, None without. */
   private def box(doc: Document): Option[(String, String)] =
-    Option.when(img(doc).hasAttr("width") || img(doc).hasAttr("height"))(img(doc).attr("width") -> img(doc).attr("height"))
+    Option.when(img(doc).hasAttr("width") || img(doc).hasAttr("height"))(
+      img(doc).attr("width") -> img(doc).attr("height"))
 
   private val landscape = Map(middle -> (4000, 3000)) // shown 1280 wide
-  private val portrait  = Map(middle -> (3300, 4400)) // 825
+  private val portrait = Map(middle -> (3300, 4400)) // 825
 
   /** The image fitted into the column, no inline style (UI §2.1), main.css's rule for the box (its selector). */
   private def fitted(doc: Document) =
@@ -54,7 +55,8 @@ class LargeViewImageBoxSpec extends Specification {
 
     "leave a video's box the column's" in {
       val video = Jsoup.parse(large(ratedRound, middle, videos = Set(middle))).selectFirst("#mainContent video")
-      (video.attr("width") must_== "100%") and (video.attr("height") must_== "100%") and (video.hasAttr("style") must beFalse)
+      (video.attr("width") must_== "100%") and (video.attr("height") must_== "100%") and (video.hasAttr(
+        "style") must beFalse)
     }
   }
 

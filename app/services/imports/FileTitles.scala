@@ -118,9 +118,9 @@ object FileTitles {
     */
   private def withoutNamespace(title: String): String =
     title.indexOf(':') match {
-      case -1 => title
+      case -1                                                           => title
       case i if FileNamespaces.contains(title.take(i).trim.toLowerCase) => title.drop(i + 1).trim
-      case _ => title
+      case _                                                            => title
     }
 
   /** The file namespace's names and aliases in the languages of the wikis (lower case). */

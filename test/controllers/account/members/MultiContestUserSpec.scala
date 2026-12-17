@@ -36,7 +36,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
     val created = User.create(
       // verified: an organizer's add joins it directly (an unverified one is invited, AccountInvitationSpec)
       User(email, email, None, Set(firstRole), Some("hash"), Some(firstContest),
-           emailVerifiedAt = Some(java.time.ZonedDateTime.now))
+        emailVerifiedAt = Some(java.time.ZonedDateTime.now))
     )
     memberships.tail.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
     created
@@ -105,7 +105,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         val carol = member("carol@example.com", 10L -> "jury")
 
         val result = save(admin, 20, "id" -> "0", "fullname" -> "Carol", "email" -> "carol@example.com",
-                          "roles" -> "jury", "contest" -> "20")
+          "roles" -> "jury", "contest" -> "20")
 
         status(result) === SEE_OTHER
         User.findAll().size === 2
@@ -269,7 +269,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
         // refused before anything is written (N1: root only from root, RoleAssignmentSpec)
         (status(save(admin, 10, "id" -> "0", "fullname" -> "Mallory", "email" -> "mallory@example.com",
-                     "roles" -> User.ROOT_ROLE, "contest" -> "10")) === BAD_REQUEST) and
+          "roles" -> User.ROOT_ROLE, "contest" -> "10")) === BAD_REQUEST) and
           (User.findByEmail("mallory@example.com") === Nil) and
           (User.findAll().count(_.isRoot) === 0)
       }
@@ -364,7 +364,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         UserContestJdbc.delete(mia.getId, 20)
 
         status(save(admin, 10, "id" -> "0", "fullname" -> "Mia", "email" -> "mia@example.com",
-                    "roles" -> "jury", "contest" -> "10")) === SEE_OTHER
+          "roles" -> "jury", "contest" -> "10")) === SEE_OTHER
         // the shared link's rule: a contest worked in counts as a tie (share_link_other_contest)
         status(save(admin, 10, form(mia, 10, "jury", Some("taken-over")): _*)) === FORBIDDEN
 
@@ -376,7 +376,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         val admin = adminContest(unusablePassword = true).admin
         val board = User.create(User("Board", "", None, Set("board"), Some("hash"), Some(10L),
-                                     wikiAccount = Some("BoardMember")))
+          wikiAccount = Some("BoardMember")))
         val fields = form(board, 10, "staff") :+ ("wikiAccount" -> "BoardMember")
 
         status(save(admin, 10, fields: _*)) === SEE_OTHER
@@ -396,7 +396,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         status(save(admin, 10, form(erin.copy(email = "not-an-email"), 10, "jury"): _*)) === BAD_REQUEST
         status(save(admin, 10, form(erin.copy(email = ""), 10, "jury"): _*)) === BAD_REQUEST
         status(save(admin, 10, "id" -> "0", "fullname" -> "Nobody", "email" -> "",
-                    "roles" -> "jury", "contest" -> "10")) === BAD_REQUEST
+          "roles" -> "jury", "contest" -> "10")) === BAD_REQUEST
 
         User.findById(erin.getId).map(_.email) === Some("erin@example.com")
         User.findByContest(10).map(_.fullname).toSet === Set("admin@example.com", "erin@example.com")

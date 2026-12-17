@@ -72,12 +72,12 @@ class WikimediaProvider @Inject() (settings: OAuthSettings) extends OAuthProvide
     }.getOrElse(throw new OAuthException("profile without sub"))
 
     ExternalProfile(
-      provider      = id,
-      subject       = subject,
-      email         = (json \ "email").asOpt[String].filter(_.trim.nonEmpty),
+      provider = id,
+      subject = subject,
+      email = (json \ "email").asOpt[String].filter(_.trim.nonEmpty),
       emailVerified = (json \ "confirmed_email").asOpt[Boolean].getOrElse(false),
-      username      = (json \ "username").asOpt[String].filter(_.trim.nonEmpty),
-      name          = (json \ "realname").asOpt[String].filter(_.trim.nonEmpty)
+      username = (json \ "username").asOpt[String].filter(_.trim.nonEmpty),
+      name = (json \ "realname").asOpt[String].filter(_.trim.nonEmpty)
     )
   }
 }

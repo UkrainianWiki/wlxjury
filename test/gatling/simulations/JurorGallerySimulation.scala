@@ -10,10 +10,9 @@ import scala.util.Random
 class JurorGallerySimulation extends Simulation {
 
   private val baseUrl = GatlingTestFixture.baseUrl
-  private val cfg     = gatling.setup.GatlingConfig
+  private val cfg = gatling.setup.GatlingConfig
   // the gallery's order (sort=file or rate), to compare them; the juror's default if none
   private val sortQuery = sys.props.get("gatling.gallerySort").fold("")("?sort=" + _)
-
 
   private val jurorFeeder = Iterator.continually(GatlingTestFixture.jurorsIn(None)).flatten.map {
     case (id, email, pass) =>
@@ -30,9 +29,9 @@ class JurorGallerySimulation extends Simulation {
     .exitHereIfFailed // no unauthenticated requests "succeeding" on the login page
     .repeat(10) {
       exec { session =>
-        val own   = GatlingTestFixture.roundsOf(session("userId").as[String].toLong)
+        val own = GatlingTestFixture.roundsOf(session("userId").as[String].toLong)
         val round = own(Random.nextInt(own.length))
-        val page  = Random.nextInt(5) + 1
+        val page = Random.nextInt(5) + 1
         session
           .set("roundId", round)
           .set("page", page)

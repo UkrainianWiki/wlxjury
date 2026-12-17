@@ -30,7 +30,8 @@ class RoundAuthorFilterSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, round: Round, juror: User, juror2: User, organizer: User,
       admin: User, otherOrganizer: User, root: User) {
-    def list(view: String, user: Long, query: String = ""): String = s"/$view/round/${round.getId}/user/$user/page/1$query"
+    def list(view: String, user: Long, query: String = ""): String =
+      s"/$view/round/${round.getId}/user/$user/page/1$query"
     def gallery(user: Long, query: String = ""): String = list("gallery", user, query)
     def large(user: Long, pageId: Long, query: String = ""): String =
       s"/large/round/${round.getId}/user/$user/pageid/$pageId$query"
@@ -69,17 +70,20 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     DB.localTx { implicit s =>
       val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Round authors')".updateAndReturnGeneratedKey()
       sql"UPDATE contest_jury SET category_id = $categoryId WHERE id = ${contest.getId}".update()
-      images.keys.foreach(id => sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, $id)".update())
+      images.keys.foreach(id =>
+        sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, $id)".update())
     }
     CommentJdbc.create(juror.getId, "juror", round.getId, contest.id, 3L, "a comment")
     Fixture(contest, round, juror, juror2, organizer, admin, otherOrganizer, root)
   }
 
   private def get(path: String, user: User, script: Boolean = false)(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> user.contestId.fold("")(_.toString))
-      .withHeaders((ACCEPT -> (if (script) "application/json" else "text/html")) +:
-        (if (script) Seq("X-Requested-With" -> "XMLHttpRequest") else Nil): _*)).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> user.contestId.fold("")(_.toString))
+        .withHeaders((ACCEPT -> (if (script) "application/json" else "text/html")) +:
+          (if (script) Seq("X-Requested-With" -> "XMLHttpRequest") else Nil): _*))
+      .get
 
   private def page(path: String, user: User)(implicit app: Application): String = {
     val result = get(path, user)
@@ -166,9 +170,11 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         files(page(f.gallery(f.juror.getId, s"?$Q&comments=1&sort=file"), f.organizer)) === List(3L)
         files(page(f.gallery(f.juror.getId, s"?$Q&monument=$M&comments=1&sort=file"), f.organizer)) === Nil
         // the region menu stays, its regions counted within the author
-        val regions = contentAsJson(get(s"/regions/round/${f.round.getId}/user/0/region/all?$Q", f.organizer, script = true))
+        val regions =
+          contentAsJson(get(s"/regions/round/${f.round.getId}/user/0/region/all?$Q", f.organizer, script = true))
         (regions \ "all" \ "url").as[String] must contain(Q)
-        (regions \ "regions").as[Seq[play.api.libs.json.JsObject]].map(r => ((r \ "id").as[String], (r \ "count").as[Int])) ===
+        (regions \ "regions").as[Seq[play.api.libs.json.JsObject]].map(r =>
+          ((r \ "id").as[String], (r \ "count").as[Int])) ===
           Seq("07" -> 4)
       }
     }
@@ -205,13 +211,16 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         obrien.attr("href") must startWith(f.list("filelist", 0, s"?$Q&sort="))
         // two links in a row: no contest files icon
         fileList.select("td.file-author a.author-files").asScala must beEmpty
-        val roundAuthors = Jsoup.parse(page(routes.AuthorsController.list(f.contest.getId, f.round.id, None).url, f.organizer))
+        val roundAuthors =
+          Jsoup.parse(page(routes.AuthorsController.list(f.contest.getId, f.round.id, None).url, f.organizer))
         val row = roundAuthors.select(".author-links").asScala.find(_.selectFirst("a.author-round-files").text == A).get
         row.selectFirst("a.author-round-files").attr("href") === f.gallery(0, s"?$Q&sort=rate")
-        row.selectFirst("a.author-files").attr("href") === routes.GalleryController.contestFiles(f.contest.getId, author = Some(A)).url
+        row.selectFirst("a.author-files").attr("href") === routes.GalleryController.contestFiles(f.contest.getId,
+          author = Some(A)).url
         // the round list it opens: all the jurors' files by the author
         files(page(f.gallery(0, s"?$Q&sort=rate"), f.organizer)).sorted === List(1L, 2L, 3L, 7L)
-        val contestAuthors = Jsoup.parse(page(routes.AuthorsController.list(f.contest.getId, None, None).url, f.organizer))
+        val contestAuthors =
+          Jsoup.parse(page(routes.AuthorsController.list(f.contest.getId, None, None).url, f.organizer))
         contestAuthors.select("a.author-round-files").asScala must beEmpty
         contestAuthors.select("a.author-files").asScala.map(_.attr("href")) must
           contain(routes.GalleryController.contestFiles(f.contest.getId, author = Some(A)).url)
@@ -226,7 +235,8 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         status(get(f.gallery(0, s"?$Q"), f.otherOrganizer)) === FORBIDDEN
         status(get(f.large(0, 1L, s"?$Q"), f.otherOrganizer)) === FORBIDDEN
         status(get(f.list("filelist", 0, s"?$Q"), f.otherOrganizer)) === FORBIDDEN
-        status(get(s"/regions/round/${f.round.getId}/user/0/region/all?$Q", f.otherOrganizer, script = true)) === FORBIDDEN
+        status(
+          get(s"/regions/round/${f.round.getId}/user/0/region/all?$Q", f.otherOrganizer, script = true)) === FORBIDDEN
         // a user who isn't a juror of the round: the existing refusal
         status(get(f.gallery(f.admin.getId, s"?$Q"), f.organizer)) === status(get(f.gallery(f.admin.getId), f.organizer))
       }
@@ -249,7 +259,8 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         // its tabs count all their files
         page(f.gallery(u, s"?$Q&sort=file"), f.juror) must contain("""All <span class="wlx-menu-count">6</span>""")
         // the region menu's links
-        val regions = contentAsString(get(s"/regions/round/${f.round.getId}/user/$u/region/all?$Q", f.juror, script = true))
+        val regions =
+          contentAsString(get(s"/regions/round/${f.round.getId}/user/$u/region/all?$Q", f.juror, script = true))
         regions must not(contain("author"))
       }
     }
@@ -265,15 +276,20 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         // a file by another author is still in their list
         status(get(f.large(u, 5L, s"?$Q&sort=file"), f.juror)) === OK
         // the vote form, its field naming the page's rating, the round's (every vote names it)
-        val vote = route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/2/select/-1?$Q&sort=file")
-          .withSession(Secured.UserName -> f.juror.email)
-          .withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
+        val vote = route(app,
+          FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/2/select/-1?$Q&sort=file")
+            .withSession(Secured.UserName -> f.juror.email)
+            .withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
+          .get
         redirectLocation(vote) must beSome(f.large(u, 4L, "?sort=file"))
         VoteJdbc.findBy(2L, u, f.round.getId).map(_.rate) must beSome(-1)
         // a comment's way back
-        val comment = route(app, FakeRequest(POST,
-          s"/comment/region/all/pageid/2?round=${f.round.getId}&user=$u&$Q&sort=file")
-          .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody("id" -> "0", "text" -> "hi").withCSRFToken).get
+        val comment = route(app,
+          FakeRequest(POST,
+            s"/comment/region/all/pageid/2?round=${f.round.getId}&user=$u&$Q&sort=file")
+            .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody("id" -> "0",
+              "text" -> "hi").withCSRFToken)
+          .get
         redirectLocation(comment) must beSome(f.large(u, 2L, "?sort=file") + "#comments")
       }
     }
@@ -299,9 +315,11 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         UserContestJdbc.createMembership(u.getId, f.contest.getId, "jury") must beTrue
         f.round.addUsers(Seq(RoundUser(f.round.getId, u.getId, "jury", active = true)))
         val authors = Map(1L -> A, 2L -> A, 5L -> "Ivan")
-        selectionDao.batchInsert(Seq(1L, 2L, 5L).map(id => Vote(
-          Image(id, s"File:Image$id.jpg", None, None, 640, 480, if (id == 3L) Some("07-101-0002") else Some(M),
-            author = authors.get(id)), u, f.round, 0)))
+        selectionDao.batchInsert(Seq(1L, 2L, 5L).map(id =>
+          Vote(
+            Image(id, s"File:Image$id.jpg", None, None, 640, 480, if (id == 3L) Some("07-101-0002") else Some(M),
+              author = authors.get(id)),
+            u, f.round, 0)))
         val plain = page(f.gallery(u.getId, "?sort=file"), u)
         val withAuthor = page(f.gallery(u.getId, s"?$Q&sort=file"), u)
         val large = page(f.large(u.getId, 2L, s"?$Q&sort=file"), u)

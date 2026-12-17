@@ -2,8 +2,8 @@ package services
 
 import com.typesafe.config.ConfigFactory
 import org.specs2.mutable.Specification
-import play.api.data.Forms.{single, text}
 import play.api.data.Form
+import play.api.data.Forms.{single, text}
 
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
@@ -204,7 +204,9 @@ class PasswordHasherSpec extends Specification {
       limited.check(Some(fast.hash("pw")), "pw", System.nanoTime() - 1) === Accepted(None)
       val holding = new CountDownLatch(1)
       val release = new CountDownLatch(1)
-      val holder = Future(limited.withPermit(limited.deadline()) { holding.countDown(); release.await(10, TimeUnit.SECONDS) })
+      val holder = Future(limited.withPermit(limited.deadline()) {
+        holding.countDown(); release.await(10, TimeUnit.SECONDS)
+      })
       holding.await(10, TimeUnit.SECONDS) must beTrue
       val stored = Some(fast.hash("pw"))
       limited.check(stored, "pw", System.nanoTime() - 1) must throwA[Busy]

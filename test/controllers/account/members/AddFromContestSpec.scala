@@ -1,20 +1,28 @@
 package controllers
 package account.members
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, User, UserContest, UserContestJdbc,
-  UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{
+  AccountChangeJdbc,
+  AccountTokenJdbc,
+  ContestJuryJdbc,
+  User,
+  UserContest,
+  UserContestJdbc,
+  UserIdentity,
+  UserIdentityJdbc
+}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test._
 import scalikejdbc._
 import services.{AccountNotices, AddFromContest, UserService}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
-import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** "Add people from another of your contests" on the users page ([[AddFromContest]], asked for on
   * 2026-11-18): the contest's admins pick one of their other contests (root: any), see its members
@@ -31,15 +39,20 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
   }
 
   private def page(by: User, contestId: Long, query: String = "")(implicit app: Application): Future[Result] =
-    route(app, FakeRequest(GET, s"/admin/users/add-from?contestId=$contestId$query")
-      .withSession(sessionFor(by, Some(contestId)): _*)).get
+    route(app,
+      FakeRequest(GET, s"/admin/users/add-from?contestId=$contestId$query")
+        .withSession(sessionFor(by, Some(contestId)): _*))
+      .get
 
   private def add(by: User, contestId: Long, from: String, picks: Seq[(String, String)], send: Boolean = false)(
       implicit app: Application): Future[Result] =
-    route(app, FakeRequest(POST, s"/admin/users/add-from?contestId=$contestId")
-      .withSession(sessionFor(by, Some(contestId)): _*)
-      .withFormUrlEncodedBody(Seq("from" -> from) ++ picks.flatMap { case (id, role) =>
-        Seq("accountId" -> id, s"role-$id" -> role) } ++ (if (send) Seq("sendInvitation" -> "true") else Nil): _*)).get
+    route(app,
+      FakeRequest(POST, s"/admin/users/add-from?contestId=$contestId")
+        .withSession(sessionFor(by, Some(contestId)): _*)
+        .withFormUrlEncodedBody(Seq("from" -> from) ++ picks.flatMap { case (id, role) =>
+          Seq("accountId" -> id, s"role-$id" -> role)
+        } ++ (if (send) Seq("sendInvitation" -> "true") else Nil): _*))
+      .get
 
   /** The summary's count of one invitation (users.add.from.result). */
   private val Invited1 =
@@ -90,11 +103,14 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         listLines === Seq(s"add_from_list byAccountId=${admin.getId} contestId=10 sourceContestId=20 rows=6")
         val html = contentAsString(listed)
         // a row whose role here would be Admin is bold
-        html must beMatching(s"""(?s).*<tr class="add-from-row add-from-blocked fw-bold">\\s*<td>\\s*<input[^>]*value="${admin.getId}".*""")
-        rows(html).toMap === Map(anna.getId -> false, bohdan.getId -> false, member.getId -> true, wikiOnly.getId -> false,
+        html must beMatching(
+          s"""(?s).*<tr class="add-from-row add-from-blocked fw-bold">\\s*<td>\\s*<input[^>]*value="${admin.getId}".*""")
+        rows(html).toMap === Map(anna.getId -> false, bohdan.getId -> false, member.getId -> true,
+          wikiOnly.getId -> false,
           elsewhere.getId -> false, admin.getId -> true)
         // nothing ticked: no checked box, "Send an invitation email" included
-        val form = html.substring(html.indexOf("id=\"add-from-form\""), html.indexOf("</form>", html.indexOf("id=\"add-from-form\"")))
+        val form = html.substring(html.indexOf("id=\"add-from-form\""),
+          html.indexOf("</form>", html.indexOf("id=\"add-from-form\"")))
         form must not(contain("checked"))
         html must contain("""id="add-from-send"""")
         // each with the role they have there, as their select's default
@@ -129,13 +145,17 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val html = contentAsString(page(root, 10, "&from=20"))
         rows(html).map(_._1).toSet === Set(other.getId, anna.getId)
 
-        val users = contentAsString(route(app, FakeRequest(GET, "/admin/users?contestId=10")
-          .withSession(sessionFor(root, Some(10)): _*)).get)
+        val users = contentAsString(route(app,
+          FakeRequest(GET, "/admin/users?contestId=10")
+            .withSession(sessionFor(root, Some(10)): _*))
+          .get)
         users must contain("""href="/admin/users/add-from?contestId=10"""")
         // an admin of this contest only: no link
         val lone = person("Lone Admin", "lone@example.com", Some(10), "admin")
-        val loneUsers = contentAsString(route(app, FakeRequest(GET, "/admin/users?contestId=10")
-          .withSession(sessionFor(lone, Some(10)): _*)).get)
+        val loneUsers = contentAsString(route(app,
+          FakeRequest(GET, "/admin/users?contestId=10")
+            .withSession(sessionFor(lone, Some(10)): _*))
+          .get)
         loneUsers must not(contain("/admin/users/add-from"))
         contentAsString(page(lone, 10)) must contain("You are an admin of no other contest.")
       }
@@ -157,9 +177,10 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val wikiPassword = person("Wiki Password", "", Some(20), "board", verified = false, wiki = Some("WikiPassword"))
 
         val (r, lines) = accountLog {
-          val r = add(admin, 10, "20", Seq(verified.getId -> "organizer", unverified.getId -> "jury",
-            member.getId -> "admin", wikiOnly.getId -> "jury", wikiPassword.getId -> "jury")
-            .map { case (id, role) => id.toString -> role })
+          val r = add(admin, 10, "20",
+            Seq(verified.getId -> "organizer", unverified.getId -> "jury",
+              member.getId -> "admin", wikiOnly.getId -> "jury", wikiPassword.getId -> "jury")
+              .map { case (id, role) => id.toString -> role })
           status(r)
           r
         }
@@ -217,12 +238,14 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
 
-        val unmailed = AddFromContest.add(service, admin, source, contest, Seq(first.getId -> "jury", joined.getId -> "jury"),
-          sendInvitation = false)
+        val unmailed =
+          AddFromContest.add(service, admin, source, contest, Seq(first.getId -> "jury", joined.getId -> "jury"),
+            sendInvitation = false)
         (unmailed.joined, unmailed.invited, unmailed.notMailed) === ((1, 1, 1))
         mail.sent must beEmpty
 
-        val mailed = AddFromContest.add(service, admin, source, contest, Seq(second.getId -> "jury"), sendInvitation = true)
+        val mailed =
+          AddFromContest.add(service, admin, source, contest, Seq(second.getId -> "jury"), sendInvitation = true)
         (mailed.invited, mailed.notMailed, mailed.mailFailed) === ((1, 0, 0))
         mail.recipients === Seq("second@example.org")
         mail.sent.head._1.email === service.systemSender.email
@@ -265,10 +288,12 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         // an admin of the source only, for this contest: from its own session's contest or this one's
         val otherAdmin = person("Other Admin", "admin20@example.com", Some(20), "admin")
         for (current <- Seq(20L, 10L)) {
-          val r = route(app, FakeRequest(POST, "/admin/users/add-from?contestId=10")
-            .withSession(sessionFor(otherAdmin, Some(current)): _*)
-            .withFormUrlEncodedBody("from" -> "20", "accountId" -> target.getId.toString,
-              s"role-${target.getId}" -> "jury")).get
+          val r = route(app,
+            FakeRequest(POST, "/admin/users/add-from?contestId=10")
+              .withSession(sessionFor(otherAdmin, Some(current)): _*)
+              .withFormUrlEncodedBody("from" -> "20", "accountId" -> target.getId.toString,
+                s"role-${target.getId}" -> "jury"))
+            .get
           status(r) === FORBIDDEN
         }
         UserContestJdbc.find(target.getId, 10) must beNone
@@ -321,9 +346,11 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val get = route(app, FakeRequest(GET, "/admin/users/add-from?contestId=10&from=20")).get
         status(get) === SEE_OTHER
         redirectLocation(get) must beSome(startWith("/auth"))
-        val post = route(app, FakeRequest(POST, "/admin/users/add-from?contestId=10")
-          .withFormUrlEncodedBody("from" -> "20", "accountId" -> target.getId.toString,
-            s"role-${target.getId}" -> "jury")).get
+        val post = route(app,
+          FakeRequest(POST, "/admin/users/add-from?contestId=10")
+            .withFormUrlEncodedBody("from" -> "20", "accountId" -> target.getId.toString,
+              s"role-${target.getId}" -> "jury"))
+          .get
         status(post) === SEE_OTHER
         redirectLocation(post) must beSome(startWith("/auth"))
         UserContestJdbc.find(target.getId, 10) must beNone
@@ -358,22 +385,31 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true).admin
         val anna = person("Anna", "anna@example.org", Some(20))
         status(add(admin, 10, "20", Seq(anna.getId.toString -> "jury"))) === SEE_OTHER
-        val shown = """<a href="/admin/users?contestId=20" class="account-change-from">from contest20 2020 in Andorra (#20)</a>"""
-        val changes = route(app, FakeRequest(GET, "/admin/account-changes?contestId=10")
-          .withSession(sessionFor(admin, Some(10)): _*)).get
+        val shown =
+          """<a href="/admin/users?contestId=20" class="account-change-from">from contest20 2020 in Andorra (#20)</a>"""
+        val changes = route(app,
+          FakeRequest(GET, "/admin/account-changes?contestId=10")
+            .withSession(sessionFor(admin, Some(10)): _*))
+          .get
         status(changes) === OK
         contentAsString(changes) must contain(shown)
-        val edit = route(app, FakeRequest(GET, s"/users/edit/${anna.getId}?contestId=10")
-          .withSession(sessionFor(admin, Some(10)): _*)).get
+        val edit = route(app,
+          FakeRequest(GET, s"/users/edit/${anna.getId}?contestId=10")
+            .withSession(sessionFor(admin, Some(10)): _*))
+          .get
         status(edit) === OK
         contentAsString(edit) must contain(shown)
         AccountNotices.pending(anna.getId, 0L).map(_.fromContest) === Seq(Some("contest20 2020 in Andorra (#20)"))
-        val own = route(app, FakeRequest(GET, s"/users/edit/${anna.getId}").withSession(sessionFor(anna, Some(20)): _*)).get
+        val own =
+          route(app, FakeRequest(GET, s"/users/edit/${anna.getId}").withSession(sessionFor(anna, Some(20)): _*)).get
         contentAsString(own) must contain("You were added from contest20 2020 in Andorra (#20).")
         // the contest gone: the comment as written
-        DB.autoCommit(implicit s => sql"UPDATE account_change SET comment = 'from contest #999' WHERE user_id = ${anna.getId}".update.apply())
-        val after = contentAsString(route(app, FakeRequest(GET, "/admin/account-changes?contestId=10")
-          .withSession(sessionFor(admin, Some(10)): _*)).get)
+        DB.autoCommit(implicit s =>
+          sql"UPDATE account_change SET comment = 'from contest #999' WHERE user_id = ${anna.getId}".update.apply())
+        val after = contentAsString(route(app,
+          FakeRequest(GET, "/admin/account-changes?contestId=10")
+            .withSession(sessionFor(admin, Some(10)): _*))
+          .get)
         after must contain("from contest #999").and(not(contain("/admin/users?contestId=999")))
       }
     }
@@ -421,9 +457,11 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
         contest.greeting.use must beTrue
-        AddFromContest.add(service, admin, source, contest, Seq(first.getId -> "jury"), sendInvitation = false).joined === 1
+        AddFromContest.add(service, admin, source, contest, Seq(first.getId -> "jury"),
+          sendInvitation = false).joined === 1
         mail.sent must beEmpty
-        AddFromContest.add(service, admin, source, contest, Seq(second.getId -> "jury"), sendInvitation = true).joined === 1
+        AddFromContest.add(service, admin, source, contest, Seq(second.getId -> "jury"),
+          sendInvitation = true).joined === 1
         mail.recipients === Seq("second@example.org")
       }
     }
@@ -439,15 +477,17 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val juror = person("Juror", "juror@example.org", Some(20))
         val mail = new RecordingMail
         // Google offered on the configured host (wlxjury.host's: no request here)
-        val service = userServiceWith(mail, app.configuration ++ play.api.Configuration(
-          "oauth.google.clientId" -> "google-client", "oauth.google.clientSecret" -> "google-secret",
-          "oauth.google.hosts" -> Seq("jury.wle.org.ua")))
+        val service = userServiceWith(mail,
+          app.configuration ++ play.api.Configuration(
+            "oauth.google.clientId" -> "google-client", "oauth.google.clientSecret" -> "google-secret",
+            "oauth.google.hosts" -> Seq("jury.wle.org.ua")))
         implicit val messages: play.api.i18n.Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
 
-        val outcome = AddFromContest.add(service, admin, source, contest, Seq(noPassword.getId -> "jury",
-          google.getId -> "jury", noRole.getId -> User.NO_ROLE, board.getId -> User.BOARD_ROLE, juror.getId -> "jury"),
+        val outcome = AddFromContest.add(service, admin, source, contest,
+          Seq(noPassword.getId -> "jury",
+            google.getId -> "jury", noRole.getId -> User.NO_ROLE, board.getId -> User.BOARD_ROLE, juror.getId -> "jury"),
           sendInvitation = true)
         (outcome.joined, outcome.invited, outcome.noPassword, outcome.noticed) === ((5, 0, 1, 4))
         val message = outcome.message
@@ -489,7 +529,8 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val html = contentAsString(page(admin, 10, "&from=20"))
         html must beMatching(s"""(?s).*id="add-from-role-${noRole.getId}".*?<option value="no" selected>.*""")
         html must contain("""aria-describedby="add-from-all-help"""")
-        html must contain("""<div class="form-text" id="add-from-all-help" >Leaves out people whose role here is No role""")
+        html must contain(
+          """<div class="form-text" id="add-from-all-help" >Leaves out people whose role here is No role""")
         // without anyone with No role there: the hint is there for the script, hidden, describing nothing
         UserContestJdbc.updateRole(noRole.getId, 20, "jury")
         val without = contentAsString(page(admin, 10, "&from=20"))
@@ -552,7 +593,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         case "unverified-legacy" => (email, Some(legacy("secret")), false)
         case "unverified-modern" => (email, Some(hash("secret")), false)
         // created by an add, and nothing since / a link accepted / Google sign-in
-        case _                   => (email, None, false)
+        case _ => (email, None, false)
       }
       val u = User.create(User(s"$role $state", mail, None, Set(role), password, Some(contestId),
         wikiAccount = Option.when(mail.isEmpty)(s"Wiki $role $state"),
@@ -560,9 +601,10 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       def invitation(shared: Boolean) = services.AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation,
         email, Some(contestId), None, setter.id, shared = shared, unsent = !shared, logCreated = false)._2
       state match {
-        case "fresh-invitee" => invitation(shared = false)
+        case "fresh-invitee"              => invitation(shared = false)
         case "mailed-invitation-accepted" =>
-          services.AccountTokenService.acceptPasswordLink(invitation(shared = false), hash("chosen")).isRight must beTrue
+          services.AccountTokenService.acceptPasswordLink(invitation(shared = false),
+            hash("chosen")).isRight must beTrue
         case "shared-link-accepted" =>
           services.AccountTokenService.acceptPasswordLink(invitation(shared = true), hash("chosen")).isRight must beTrue
         case "google-only" =>
@@ -601,8 +643,10 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       val people = for (role <- Seq("admin", "jury"); state <- states)
         yield (s"$role/$state", role, inState(state, role, 20, setter))
       // the states as built: a shared link leaves the address unverified, a mailed invitation proves it
-      people.collect { case (key, _, u) if key.endsWith("link-accepted") || key.endsWith("invitation-accepted") =>
-        key -> describeState(u) }.toMap.view.mapValues(_.contains("verified=true")).toMap ===
+      people.collect {
+        case (key, _, u) if key.endsWith("link-accepted") || key.endsWith("invitation-accepted") =>
+          key -> describeState(u)
+      }.toMap.view.mapValues(_.contains("verified=true")).toMap ===
         Map("admin/shared-link-accepted" -> false, "jury/shared-link-accepted" -> false,
           "admin/mailed-invitation-accepted" -> true, "jury/mailed-invitation-accepted" -> true)
       val r = add(actor, 10, "20", people.map { case (_, role, u) => u.getId.toString -> role }, send = send)
@@ -688,10 +732,13 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
     "a membership of the source gone after the list was read: an invitation" in {
       testDbApp { implicit app =>
         val (admin, target, contest, source) = setUp()
-        val stale = serviceWith(new RecordingMail, before = id =>
-          DB.autoCommit(implicit s => sql"DELETE FROM user_contest WHERE user_id = $id AND contest_id = 20".update.apply()))
+        val stale = serviceWith(new RecordingMail,
+          before = id =>
+            DB.autoCommit(implicit s =>
+              sql"DELETE FROM user_contest WHERE user_id = $id AND contest_id = 20".update.apply()))
         implicit val messages: play.api.i18n.Messages = messagesOf
-        AddFromContest.add(stale, admin, source, contest, Seq(target.getId -> "admin"), sendInvitation = false).invited === 1
+        AddFromContest.add(stale, admin, source, contest, Seq(target.getId -> "admin"),
+          sendInvitation = false).invited === 1
         invitedOnly(target)
       }
     }
@@ -722,7 +769,8 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         DB.autoCommit(implicit s => sql"DELETE FROM account_token WHERE user_id = ${target.getId}".update.apply())
         val raced = serviceWith(new RecordingMail, before = _ => UserContestJdbc.setMembership(admin.getId, 20, "no"))
         implicit val messages: play.api.i18n.Messages = messagesOf
-        val outcome = AddFromContest.add(raced, admin, source, contest, Seq(target.getId -> "admin"), sendInvitation = false)
+        val outcome =
+          AddFromContest.add(raced, admin, source, contest, Seq(target.getId -> "admin"), sendInvitation = false)
         (outcome.joined, outcome.invited) === ((0, 1))
         invitedOnly(target)
       }
@@ -767,9 +815,11 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val (_, target, _, _) = setUp()
         val organizer = join(person("Org", "org@example.com", Some(10), "organizer"), 20, "organizer")
         status(add(organizer, 10, "20", Seq(target.getId.toString -> "admin"))) === FORBIDDEN
-        val signedOut = route(app, FakeRequest(POST, "/admin/users/add-from?contestId=10")
-          .withFormUrlEncodedBody("from" -> "20", "accountId" -> target.getId.toString,
-            s"role-${target.getId}" -> "admin")).get
+        val signedOut = route(app,
+          FakeRequest(POST, "/admin/users/add-from?contestId=10")
+            .withFormUrlEncodedBody("from" -> "20", "accountId" -> target.getId.toString,
+              s"role-${target.getId}" -> "admin"))
+          .get
         status(signedOut) must beOneOf(SEE_OTHER, UNAUTHORIZED, FORBIDDEN)
         UserContestJdbc.find(target.getId, 10) must beNone
         AccountTokenJdbc.findByUser(target.getId) must beEmpty
@@ -818,9 +868,14 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
         implicit val messages: play.api.i18n.Messages = messagesOf
         // another add's invitation as Juror, made between this add's check and its add
-        val racing = serviceWith(mail, before = id =>
-          { userService(new RecordingMail).invite(admin, User.findById(id).get, Some(contest), Some("jury"), mail = false); () })
-        AddFromContest.add(racing, admin, source, contest, Seq(target.getId -> "admin"), sendInvitation = false).joined === 1
+        val racing = serviceWith(mail,
+          before = id => {
+            userService(new RecordingMail).invite(admin, User.findById(id).get, Some(contest), Some("jury"),
+              mail = false);
+            ()
+          })
+        AddFromContest.add(racing, admin, source, contest, Seq(target.getId -> "admin"),
+          sendInvitation = false).joined === 1
         UserContestJdbc.find(target.getId, 10) must beSome(UserContest(target.getId, 10, "admin"))
         // no live invitation left to set Juror on acceptance
         AccountTokenJdbc.findByUser(target.getId).filter(t => t.live && t.role.nonEmpty) must beEmpty
@@ -838,11 +893,14 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
         // the join committed; the account retired before its invitation (A-4)
-        val retiring = serviceWith(new RecordingMail, after = r => r.copy(added = r.added match {
-          case UserService.JoinedContest(u, _) => UserService.JoinedContest(u, UserService.Mail.Retired)
-          case other                           => other
-        }))
-        val outcome = AddFromContest.add(retiring, admin, source, contest, Seq(gone.getId -> "jury"), sendInvitation = true)
+        val retiring = serviceWith(new RecordingMail,
+          after = r =>
+            r.copy(added = r.added match {
+              case UserService.JoinedContest(u, _) => UserService.JoinedContest(u, UserService.Mail.Retired)
+              case other                           => other
+            }))
+        val outcome =
+          AddFromContest.add(retiring, admin, source, contest, Seq(gone.getId -> "jury"), sendInvitation = true)
         (outcome.joined, outcome.noPassword, outcome.skipped) === ((0, 0, Map(AddFromContest.Skip.Retired -> 1)))
         outcome.message must contain("retired meanwhile: 1")
       }
@@ -857,8 +915,12 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
         // the other add's invitation, made between this add's check and its add
-        val racing = serviceWith(mail, before = id =>
-          { userService(new RecordingMail).invite(admin, User.findById(id).get, Some(contest), Some("jury"), mail = false); () })
+        val racing = serviceWith(mail,
+          before = id => {
+            userService(new RecordingMail).invite(admin, User.findById(id).get, Some(contest), Some("jury"),
+              mail = false);
+            ()
+          })
         val outcome = AddFromContest.add(racing, admin, source, contest, Seq(unverified.getId -> "organizer"),
           sendInvitation = true)
         (outcome.joined, outcome.invited, outcome.skipped) === ((0, 0, Map(AddFromContest.Skip.Invited -> 1)))
@@ -891,15 +953,18 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
         // an account without an id: the read of its membership after the add fails
-        val failing = serviceWith(new RecordingMail, after = r => r.copy(added = r.added match {
-          case UserService.JoinedContest(u, m) => UserService.JoinedContest(u.copy(id = None), m)
-          case other                           => other
-        }))
+        val failing = serviceWith(new RecordingMail,
+          after = r =>
+            r.copy(added = r.added match {
+              case UserService.JoinedContest(u, m) => UserService.JoinedContest(u.copy(id = None), m)
+              case other                           => other
+            }))
         val (outcome, lines) = accountLog(AddFromContest.add(failing, admin, source, contest,
           Seq(anna.getId -> "jury"), sendInvitation = false))
         (outcome.joined, outcome.skippedCount, outcome.reference.nonEmpty) === ((1, 0, true))
         UserContestJdbc.find(anna.getId, 10) must beSome(UserContest(anna.getId, 10, "jury"))
-        lines.exists(_.startsWith(s"add_from_contest_failed ref=${outcome.reference.get} accountId=${anna.getId} ")) must
+        lines.exists(
+          _.startsWith(s"add_from_contest_failed ref=${outcome.reference.get} accountId=${anna.getId} ")) must
           beTrue
         lines.exists(_.contains("step=summary")) must beTrue
         lines.exists(_.startsWith(s"add_from_contest byAccountId=${admin.getId} contestId=10 sourceContestId=20 " +

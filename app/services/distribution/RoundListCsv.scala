@@ -114,7 +114,7 @@ object RoundListCsv {
         if (line.trim.nonEmpty) first = Some(line) else blank += 1
       }
       first match {
-        case None => Left(Refused(EmptyKey))
+        case None       => Left(Refused(EmptyKey))
         case Some(line) =>
           val out = new ListText
           header(line) match {
@@ -136,7 +136,8 @@ object RoundListCsv {
       while (end < text.length && text.charAt(end) != '\n' && text.charAt(end) != '\r') end += 1
       val line = text.substring(at, end)
       if (end >= text.length) done = true
-      else at = if (text.charAt(end) == '\r' && end + 1 < text.length && text.charAt(end + 1) == '\n') end + 2 else end + 1
+      else
+        at = if (text.charAt(end) == '\r' && end + 1 < text.length && text.charAt(end + 1) == '\n') end + 2 else end + 1
       line
     }
   }
@@ -169,9 +170,9 @@ object RoundListCsv {
       else if (bom(0xfe, 0xff)) (StandardCharsets.UTF_16BE, 2)
       else (StandardCharsets.UTF_8, 0)
     try Right(charset.newDecoder()
-      .onMalformedInput(CodingErrorAction.REPORT)
-      .onUnmappableCharacter(CodingErrorAction.REPORT)
-      .decode(ByteBuffer.wrap(bytes, skip, bytes.length - skip)).toString)
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(bytes, skip, bytes.length - skip)).toString)
     catch { case _: CharacterCodingException => Left(Refused(EncodingKey)) }
   }
 
@@ -252,7 +253,8 @@ object RoundListCsv {
       }
       // a file of one data row: its first row decides
       val best = if (rest.isEmpty) (0 until width).find(at => first.lift(at).exists(looksLikeFile)).map(at => (at, 1, 1))
-        else scored.filter { case (_, files, filled) => files > 0 && files * 2 >= filled }.sortBy(c => (-c._2, c._1)).headOption
+      else scored.filter { case (_, files, filled) => files > 0 && files * 2 >= filled }.sortBy(c =>
+        (-c._2, c._1)).headOption
       best.map { case (nameAt, _, _) =>
         val headed = !first.lift(nameAt).exists(looksLikeFile)
         val keys = first.map(key)
@@ -296,7 +298,7 @@ object RoundListCsv {
     } catch {
       // the record after the last one read began at its quote: FastCSV's only failure at the end of the input
       case e: CsvParseException if unclosedQuote(e) => Left(Refused(UnclosedKey, Seq(row + 1)))
-      case NonFatal(_) => Left(Refused(UnreadableKey))
+      case NonFatal(_)                              => Left(Refused(UnreadableKey))
     }
   }
 
@@ -315,8 +317,9 @@ object RoundListCsv {
       line(all.next(), out.rows + 1) match {
         // never an entries export's marker (Q8): only its status column writes one. The tab is kept (a name is read
         // up to it, `FileTitles.title`); a space after it stops the marker matching
-        case Right(text) => if (!out.add(text.replace(RoundSourceSnapshot.SkippedMarker, "\t round_status="))) refused = Some(tooLong)
-        case Left(r)     => refused = Some(r)
+        case Right(text) =>
+          if (!out.add(text.replace(RoundSourceSnapshot.SkippedMarker, "\t round_status="))) refused = Some(tooLong)
+        case Left(r) => refused = Some(r)
       }
     refused.toLeft(out.result)
   }
@@ -349,9 +352,9 @@ object RoundListCsv {
     if (!trimmed.startsWith("\"")) Right(clean(trimmed))
     else
       try Right(clean(reader(',').ofSingleCsvRecord(handler(), trimmed).getFields.asScala.toSeq match {
-        case Seq(only) => only
-        case _         => trimmed
-      }))
+          case Seq(only) => only
+          case _         => trimmed
+        }))
       catch {
         case NonFatal(e) if unclosedQuote(e) => Left(Refused(UnclosedKey, Seq(row)))
         case NonFatal(_)                     => Right(clean(trimmed))

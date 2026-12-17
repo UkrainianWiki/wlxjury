@@ -60,21 +60,25 @@ class GraphQLRoundsSpec extends AppDbSpec {
     UserContestJdbc.createMembership(account(inactiveEmail).getId, 10, User.NO_ROLE)
 
     def round(contest: Long, number: Long, jurors: Seq[User], rates: db.scalikejdbc.Rates = Round.binaryRound,
-              distributing: Boolean = false) = {
+        distributing: Boolean = false) = {
       val r = Round.create(Round(None, number, Some(s"round $number of $contest"), contest, rates = rates,
         active = !distributing, distributing = distributing))
       r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-      if (distributing) DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 1 WHERE id = ${r.getId}".update.apply())
+      if (distributing) DB.autoCommit(implicit s =>
+        sql"UPDATE round SET distributing = 1 WHERE id = ${r.getId}".update.apply())
       r
     }
     val binary = round(10, 1, Seq(a, b))
     val rated = round(10, 2, Seq(a), rates = Round.ratesById(5))
     val distributing = round(10, 3, Seq(a), distributing = true)
     val other20 = round(20, 1, Seq(outsider))
-    val images = (1 to 6).map(i => Image(i.toLong, s"File:Image$i.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Image$i.jpg"),
-      None, 640, 480, Some(f"80-361-${(i + 1) / 2}%04d")))
+    val images = (1 to 6).map(i =>
+      Image(i.toLong, s"File:Image$i.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Image$i.jpg"),
+        None, 640, 480, Some(f"80-361-${(i + 1) / 2}%04d")))
     imageDao.batchInsert(images)
-    def votes(r: Round, juror: User, rates: Seq[Int]) = images.zip(rates).map { case (image, rate) => Vote(image, juror, r, rate) }
+    def votes(r: Round, juror: User, rates: Seq[Int]) = images.zip(rates).map { case (image, rate) =>
+      Vote(image, juror, r, rate)
+    }
     selectionDao.batchInsert(
       votes(binary, a, Seq(1, -1, 0, 1, 0, 0)) ++ votes(binary, b, Seq(1, 1, -1, 0, 0, 0)) ++
         votes(rated, a, Seq(5, 3, -1, 0, 0, 0)) ++ votes(distributing, a, Seq.fill(6)(0)) ++
@@ -86,9 +90,11 @@ class GraphQLRoundsSpec extends AppDbSpec {
     Seq(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString)
 
   private def post(app: Application, query: String, session: Seq[(String, String)] = Nil,
-                   headers: Seq[(String, String)] = Nil, variables: JsObject = Json.obj()): Future[Result] = {
-    val result = route(app, FakeRequest(POST, "/api/graphql").withHeaders(headers: _*).withSession(session: _*)
-      .withJsonBody(Json.obj("query" -> query, "variables" -> variables))).get
+      headers: Seq[(String, String)] = Nil, variables: JsObject = Json.obj()): Future[Result] = {
+    val result = route(app,
+      FakeRequest(POST, "/api/graphql").withHeaders(headers: _*).withSession(session: _*)
+        .withJsonBody(Json.obj("query" -> query, "variables" -> variables)))
+      .get
     Await.ready(result, 30.seconds)
     result
   }
@@ -336,8 +342,9 @@ class GraphQLRoundsSpec extends AppDbSpec {
       val coi = round(2, Seq(seriesAdmin, juror))
       val images = (1 to 3).map(i => Image(i.toLong, s"File:S$i.jpg", None, None, 640, 480, None))
       imageDao.batchInsert(images)
-      selectionDao.batchInsert(images.flatMap(i => Seq(Vote(i, juror, free, 1), Vote(i, juror, coi, -1),
-        Vote(i, seriesAdmin, coi, 0))))
+      selectionDao.batchInsert(images.flatMap(i =>
+        Seq(Vote(i, juror, free, 1), Vote(i, juror, coi, -1),
+          Vote(i, seriesAdmin, coi, 0))))
       Series(seriesAdmin, juror, free.getId, coi.getId)
     }
 
@@ -383,8 +390,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
       |    pageInfo { endCursor hasNextPage } nodes { pageId } } }""".stripMargin
 
   private def images(app: Application, as: String, round: Long, user: Option[Long] = None, filter: Option[String] = None,
-                     order: Option[String] = None, first: Option[Int] = None, after: Option[String] = None,
-                     query: String = imagesQuery, session: Option[Seq[(String, String)]] = None): Future[Result] = {
+      order: Option[String] = None, first: Option[Int] = None, after: Option[String] = None,
+      query: String = imagesQuery, session: Option[Seq[(String, String)]] = None): Future[Result] = {
     val variables = Json.obj("round" -> round.toString) ++
       user.fold(Json.obj())(u => Json.obj("user" -> u.toString)) ++
       filter.fold(Json.obj())(v => Json.obj("filter" -> v)) ++ order.fold(Json.obj())(v => Json.obj("order" -> v)) ++
@@ -406,13 +413,14 @@ class GraphQLRoundsSpec extends AppDbSpec {
 
   /** All pages of a list, `first` at a time, following the cursors: each page's page ids. */
   private def allPages(app: Application, as: String, round: Long, first: Int, filter: Option[String],
-                       order: Option[String]): Seq[Seq[Long]] = {
+      order: Option[String]): Seq[Seq[Long]] = {
     val pages = Seq.newBuilder[Seq[Long]]
     var after = Option.empty[String]
     var more = true
     var n = 0
     while (more && n < 100) {
-      val result = images(app, as, round, filter = filter, order = order, first = Some(first), after = after, query = idsQuery)
+      val result =
+        images(app, as, round, filter = filter, order = order, first = Some(first), after = after, query = idsQuery)
       errors(result) must beEmpty
       val ids = pageIdsOf(result)
       val (end, hasNext) = pageInfo(result)
@@ -423,7 +431,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
       n += 1
     }
     // past the last page: nothing, no cursor
-    val past = images(app, as, round, filter = filter, order = order, first = Some(first), after = after, query = idsQuery)
+    val past =
+      images(app, as, round, filter = filter, order = order, first = Some(first), after = after, query = idsQuery)
     pageIdsOf(past) must beEmpty
     pageInfo(past) === ((None, false))
     pages.result()
@@ -489,8 +498,9 @@ class GraphQLRoundsSpec extends AppDbSpec {
         setUp()
         val round = pagingRound()
         val a = userId(jurorAEmail)
-        val orders = Seq("FILE" -> ListOrder.FileOrder, "RATE" -> ListOrder.ByRate, "LATEST_VOTE" -> ListOrder.LatestVote,
-          "OLDEST_VOTE" -> ListOrder.OldestVote)
+        val orders =
+          Seq("FILE" -> ListOrder.FileOrder, "RATE" -> ListOrder.ByRate, "LATEST_VOTE" -> ListOrder.LatestVote,
+            "OLDEST_VOTE" -> ListOrder.OldestVote)
         val filters = Seq("ALL" -> VoteFilter.All, "UNRATED" -> VoteFilter.Unrated, "RATED" -> VoteFilter.Rated)
         // file order on its own: no monument id first, then by monument id, ties by page id
         val byFile = (101L to 113L).sortBy(i => (if (i == 104 || i == 109) "" else f"80-361-${(i - 101) / 3}%04d", i))
@@ -529,7 +539,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
           while (more) {
             requests += 1
             if (requests > bound) stop(s"more than $bound requests: the cursor never reached the last page")
-            val r = images(app, jurorAEmail, round.getId, order = Some(order), filter = filter, first = Some(3), after = cursor,
+            val r = images(app, jurorAEmail, round.getId, order = Some(order), filter = filter, first = Some(3),
+              after = cursor,
               query = idsQuery)
             val page = pageIdsOf(r)
             ids ++= page
@@ -569,21 +580,25 @@ class GraphQLRoundsSpec extends AppDbSpec {
         messages(images(app, jurorAEmail, round.getId, after = Some("garbage"))) === Seq("bad_cursor")
         codes(images(app, jurorAEmail, round.getId, after = Some("garbage"))) === Seq("BAD_INPUT")
         val fileCursor = pageInfo(images(app, jurorAEmail, round.getId, first = Some(2), query = idsQuery))._1.get
-        messages(images(app, jurorAEmail, round.getId, order = Some("RATE"), after = Some(fileCursor))) === Seq("bad_cursor")
-        messages(images(app, jurorAEmail, round.getId, filter = Some("UNRATED"), after = Some(fileCursor))) === Seq("bad_cursor")
+        messages(images(app, jurorAEmail, round.getId, order = Some("RATE"), after = Some(fileCursor))) === Seq(
+          "bad_cursor")
+        messages(images(app, jurorAEmail, round.getId, filter = Some("UNRATED"), after = Some(fileCursor))) === Seq(
+          "bad_cursor")
         // another round's list of the same juror, order and tab
         messages(images(app, jurorAEmail, f.rated, after = Some(fileCursor))) === Seq("bad_cursor")
         codes(images(app, jurorAEmail, f.rated, after = Some(fileCursor))) === Seq("BAD_INPUT")
         // another juror's list
         round.addUsers(Seq(RoundUser(round.getId, userId(jurorBEmail), "jury", active = true)))
-        messages(images(app, organizerEmail, round.getId, user = Some(userId(jurorBEmail)), after = Some(fileCursor))) ===
+        messages(
+          images(app, organizerEmail, round.getId, user = Some(userId(jurorBEmail)), after = Some(fileCursor))) ===
           Seq("bad_cursor")
         // a cursor of the juror's list, its values tampered: another slice of the same list, never an error
         val tampered = {
           val json = Json.parse(java.util.Base64.getUrlDecoder.decode(fileCursor)).as[JsObject]
           val k = (json \ "k").as[JsArray].value.toSeq
           java.util.Base64.getUrlEncoder.withoutPadding.encodeToString(
-            Json.stringify(json ++ Json.obj("k" -> (Seq(JsString("80-361-0002' OR 1=1 --")) ++ k.tail))).getBytes("UTF-8"))
+            Json.stringify(json ++ Json.obj("k" -> (Seq(JsString("80-361-0002' OR 1=1 --")) ++ k.tail))).getBytes(
+              "UTF-8"))
         }
         val slice = images(app, jurorAEmail, round.getId, after = Some(tampered), query = idsQuery)
         errors(slice) must beEmpty
@@ -613,14 +628,17 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val a = User.findByEmail(jurorAEmail).head
         val round = Round.create(Round(None, 5, Some("big"), 10, rates = Round.ratesById(5), active = true))
         round.addUsers(Seq(RoundUser(round.getId, a.getId, "jury", active = true)))
-        val files = (1001 to 1080).map(i => Image(i.toLong, s"File:B$i.jpg",
-          Some(s"https://upload.wikimedia.org/wikipedia/commons/b/bc/B$i.jpg"), None, 800, 600, Some(f"80-361-${i % 7}%04d")))
+        val files = (1001 to 1080).map(i =>
+          Image(i.toLong, s"File:B$i.jpg",
+            Some(s"https://upload.wikimedia.org/wikipedia/commons/b/bc/B$i.jpg"), None, 800, 600,
+            Some(f"80-361-${i % 7}%04d")))
         imageDao.batchInsert(files)
         selectionDao.batchInsert(files.map(image => Vote(image, a, round, (image.pageId % 6).toInt)))
         val counter = new java.util.concurrent.atomic.AtomicInteger
         def statements(first: Int, after: Option[String] = None): (Int, Future[Result]) = {
           val previous = GlobalSettings.queryCompletionListener
-          GlobalSettings.queryCompletionListener = (sql, params, ms) => { counter.incrementAndGet(); previous(sql, params, ms) }
+          GlobalSettings.queryCompletionListener =
+            (sql, params, ms) => { counter.incrementAndGet(); previous(sql, params, ms) }
           counter.set(0)
           try {
             val result = images(app, jurorAEmail, round.getId, order = Some("RATE"), first = Some(first), after = after)
@@ -653,10 +671,12 @@ class GraphQLRoundsSpec extends AppDbSpec {
         deniedAs("roundImages", "FORBIDDEN")(images(app, jurorAEmail, f.binary, user = Some(0)))
         val (r, lines) = withLog("security.authz")(images(app, jurorAEmail, f.binary, user = Some(userId(jurorBEmail))))
         lines.head must contain("reason=other_users_votes")
-        val imageQuery = "query I($r: ID!, $p: ID!, $u: ID) { image(roundId: $r, pageId: $p, userId: $u) { pageId vote { rate } } }"
+        val imageQuery =
+          "query I($r: ID!, $p: ID!, $u: ID) { image(roundId: $r, pageId: $p, userId: $u) { pageId vote { rate } } }"
         def image(as: String, page: Long, user: Option[Long] = None) =
-          gql(app, imageQuery, as, Json.obj("r" -> f.binary.toString, "p" -> page.toString) ++
-            user.fold(Json.obj())(u => Json.obj("u" -> u.toString)))
+          gql(app, imageQuery, as,
+            Json.obj("r" -> f.binary.toString, "p" -> page.toString) ++
+              user.fold(Json.obj())(u => Json.obj("u" -> u.toString)))
         (data(image(jurorAEmail, 2), "image") \ "vote" \ "rate").as[Int] === -1
         (data(image(organizerEmail, 2, Some(userId(jurorBEmail))), "image") \ "vote" \ "rate").as[Int] === 1
         deniedAs("image", "FORBIDDEN")(image(jurorAEmail, 2, Some(userId(jurorBEmail))))
@@ -674,7 +694,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
         // their own list: they are not its jurors
         val own = images(app, organizerEmail, f.binary)
         (pageIdsOf(own), (data(own, "roundImages") \ "totalCount").as[Int]) === ((Nil, 0))
-        val (notJuror, lines) = withLog("security.authz")(images(app, organizerEmail, f.binary, user = Some(userId(adminEmail))))
+        val (notJuror, lines) =
+          withLog("security.authz")(images(app, organizerEmail, f.binary, user = Some(userId(adminEmail))))
         (codes(notJuror), messages(notJuror), lines) === ((Seq("NOT_FOUND"), Seq("juror_not_found"), Nil))
         messages(images(app, organizerEmail, f.binary, user = Some(0))) === Seq("all_jurors_not_supported")
         ratesOf(images(app, rootEmail, f.other20, user = Some(userId(outsiderEmail)))).map(_._2) === Seq.fill(6)(0)
@@ -701,14 +722,16 @@ class GraphQLRoundsSpec extends AppDbSpec {
           sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply())
         def state(as: String, round: Long) = {
           val ((r, authz), access) = withLog("round.access")(withLog("security.authz")(images(app, as, round)))
-          (data(r, "roundImages") === JsNull) and (codes(r) === Seq("CONFLICT")) and (messages(r) === Seq("round_closed")) and
+          (data(r, "roundImages") === JsNull) and (codes(r) === Seq("CONFLICT")) and (messages(r) === Seq(
+            "round_closed")) and
             (authz must beEmpty) and (access must haveSize(1)) and
             ((errors(r).head \ "extensions" \ "reason").as[String] must beOneOf("juror_stopped", "round_distributing"))
         }
         state(jurorBEmail, f.binary)
         (errors(images(app, jurorBEmail, f.binary)).head \ "extensions" \ "reason").as[String] === "juror_stopped"
         state(jurorAEmail, f.distributing)
-        (errors(images(app, jurorAEmail, f.distributing)).head \ "extensions" \ "reason").as[String] === "round_distributing"
+        (errors(images(app, jurorAEmail, f.distributing)).head \ "extensions" \ "reason").as[
+          String] === "round_distributing"
       }
     }
 
@@ -767,11 +790,13 @@ class GraphQLRoundsSpec extends AppDbSpec {
         // the rated round paused by a rebalance: frozen while open, the job holding its key
         val rated = Round.findById(f.rated).get
         DB.localTx { s => Round.freeze(Seq(f.rated))(s) }
-        services.jobs.JobJdbc.insert(services.jobs.NewJob(services.distribution.RoundRebalanceHandler.Kind,
-          Some(rated.contestId), Some("round"), rated.id,
-          Some(services.distribution.RoundDistributionHandler.dedupeKey(f.rated)),
-          params = Json.obj("roundId" -> f.rated, "add" -> userId(jurorBEmail)),
-          state = Json.obj("frozen" -> Seq(f.rated))), owner = None)(AutoSession)
+        services.jobs.JobJdbc.insert(
+          services.jobs.NewJob(services.distribution.RoundRebalanceHandler.Kind,
+            Some(rated.contestId), Some("round"), rated.id,
+            Some(services.distribution.RoundDistributionHandler.dedupeKey(f.rated)),
+            params = Json.obj("roundId" -> f.rated, "add" -> userId(jurorBEmail)),
+            state = Json.obj("frozen" -> Seq(f.rated))),
+          owner = None)(AutoSession)
         reasons(images(app, jurorAEmail, f.rated)) === ((Seq("CONFLICT"), Seq("round_closed"), Seq("round_paused")))
         reasons(gql(app, imageQuery, jurorAEmail, Json.obj("r" -> f.rated.toString, "p" -> "1"))) ===
           ((Seq("CONFLICT"), Seq("round_closed"), Seq("round_paused")))
@@ -801,7 +826,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
         DB.autoCommit(implicit s =>
           sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply())
         val stopped = image(jurorBEmail, None)
-        (codes(stopped), (errors(stopped).head \ "extensions" \ "reason").as[String]) === (("CONFLICT" :: Nil, "juror_stopped"))
+        (codes(stopped), (errors(stopped).head \ "extensions" \ "reason").as[String]) === (("CONFLICT" :: Nil,
+          "juror_stopped"))
       }
     }
 
@@ -826,8 +852,9 @@ class GraphQLRoundsSpec extends AppDbSpec {
       testDbApp { app =>
         val root = account(rootEmail, root = true)
         val thisYear = java.time.Year.now().getValue
-        val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
-          .toOption.get
+        val seriesId =
+          services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+            .toOption.get
         val now = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
         services.series.ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
         val seriesAdmin = account("seriesadmin@example.com")
@@ -845,8 +872,9 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val coi = round(2, Seq(seriesAdmin, juror))
         val files = (1 to 3).map(i => Image(i.toLong, s"File:S$i.jpg", None, None, 640, 480, None))
         imageDao.batchInsert(files)
-        selectionDao.batchInsert(files.flatMap(i => Seq(Vote(i, juror, free, 1), Vote(i, juror, coi, -1),
-          Vote(i, seriesAdmin, coi, 0))))
+        selectionDao.batchInsert(files.flatMap(i =>
+          Seq(Vote(i, juror, free, 1), Vote(i, juror, coi, -1),
+            Vote(i, seriesAdmin, coi, 0))))
         val session = Some(Seq(Secured.UserName -> seriesAdmin.email, Secured.CurrentContestId -> now.toString))
         ratesOf(images(app, "", free.getId, user = Some(juror.getId), session = session)).map(_._2) === Seq(1, 1, 1)
         ratesOf(images(app, "", coi.getId, session = session)).map(_._2) === Seq(0, 0, 0)

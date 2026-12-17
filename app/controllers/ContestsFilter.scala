@@ -136,7 +136,7 @@ object ContestsFilter {
       Option(normalize(s)).filter(_.nonEmpty) match {
         case None                                             => All
         case Some(v) if v.equalsIgnoreCase(InternationalText) => International
-        case Some(v) => knownCode(v).fold[Country](Other(v))(Code)
+        case Some(v)                                          => knownCode(v).fold[Country](Other(v))(Code)
       }
 
     /** Runs of white space (a no-break space too) as one space, none at the ends. */
@@ -286,10 +286,12 @@ final case class ContestsFilterBar(
 
   /** The contests of the Series and Status choices: the other menus choose among these only. */
   private val rows: Seq[(ContestJury, Country)] =
-    contests.filter(c => SeriesChoice.matches(filter.series, c) && Status.matches(filter.status, c)).map(c => c -> placeOf(c))
+    contests.filter(c => SeriesChoice.matches(filter.series, c) && Status.matches(filter.status, c)).map(c =>
+      c -> placeOf(c))
 
   /** How many contests a Series choice keeps, within the Status choice (the other menus aside). */
-  def countSeries(s: SeriesChoice): Int = contests.count(c => SeriesChoice.matches(s, c) && Status.matches(filter.status, c))
+  def countSeries(
+      s: SeriesChoice): Int = contests.count(c => SeriesChoice.matches(s, c) && Status.matches(filter.status, c))
 
   /** How many contests a Status choice keeps, within the Series choice (the other menus aside). */
   def countStatus(s: Status): Int = contests.count(c => SeriesChoice.matches(filter.series, c) && Status.matches(s, c))
@@ -316,20 +318,22 @@ final case class ContestsFilterBar(
     val kept = rows.filter(r => kindOk(filter.kind, r._1) && countryOk(filter.country, r) && yearOk(year, r._1))
     val byYear = Ordering.by[(ContestJury, Country), (Int, Long)] { case (c, _) => (c.year, c.id.getOrElse(Long.MaxValue)) }
     filter.order match {
-      case Order.Oldest => kept.sorted(byYear).map(_._1)
-      case Order.Newest => kept.sorted(byYear).reverse.map(_._1)
+      case Order.Oldest    => kept.sorted(byYear).map(_._1)
+      case Order.Newest    => kept.sorted(byYear).reverse.map(_._1)
       case Order.ByCountry =>
         // the Country menu's name of each contest's entry (one country's spellings as one); International last
         val named = kept.map { case r @ (_, place) =>
-          val entry = if (place == Country.International) None else Some(countries.find(Country.matches(_, place)).getOrElse(place))
+          val entry =
+            if (place == Country.International) None else Some(countries.find(Country.matches(_, place)).getOrElse(place))
           (r, entry.map(name))
         }
-        val byName: Ordering[Option[String]] = (a, b) => (a, b) match {
-          case (Some(x), Some(y)) => collator.compare(x, y)
-          case (Some(_), None)    => -1
-          case (None, Some(_))    => 1
-          case (None, None)       => 0
-        }
+        val byName: Ordering[Option[String]] = (a, b) =>
+          (a, b) match {
+            case (Some(x), Some(y)) => collator.compare(x, y)
+            case (Some(_), None)    => -1
+            case (None, Some(_))    => 1
+            case (None, None)       => 0
+          }
         named.sorted(Ordering.Tuple2(byName, byYear).on[((ContestJury, Country), Option[String])](n => (n._2, n._1)))
           .map(_._1._1)
     }
@@ -364,13 +368,15 @@ final case class ContestsFilterBar(
   val years: Seq[Int] = contests.map(_.year).distinct.sorted(Ordering[Int].reverse)
 
   /** How many contests a Type choice keeps, within the current country and year. */
-  def countKind(k: Option[String]): Int = rows.count(r => kindOk(k, r._1) && countryOk(filter.country, r) && yearOk(year, r._1))
+  def countKind(
+      k: Option[String]): Int = rows.count(r => kindOk(k, r._1) && countryOk(filter.country, r) && yearOk(year, r._1))
 
   /** How many contests a Country choice keeps, within the current type and year. */
   def countCountry(c: Country): Int = rows.count(r => kindOk(filter.kind, r._1) && countryOk(c, r) && yearOk(year, r._1))
 
   /** How many contests a Year choice keeps, within the current type and country. */
-  def countYear(y: Option[Int]): Int = rows.count(r => kindOk(filter.kind, r._1) && countryOk(filter.country, r) && yearOk(y, r._1))
+  def countYear(
+      y: Option[Int]): Int = rows.count(r => kindOk(filter.kind, r._1) && countryOk(filter.country, r) && yearOk(y, r._1))
 
   /** The current country as the menu lists it: another text as the contests spell it. */
   val country: Country = filter.country match {

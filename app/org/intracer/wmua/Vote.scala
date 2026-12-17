@@ -1,8 +1,8 @@
 package org.intracer.wmua
 
-import java.time.ZonedDateTime
+import db.scalikejdbc.{Round, User, VoteJdbc}
 
-import db.scalikejdbc.{Round, VoteJdbc, User}
+import java.time.ZonedDateTime
 
 /** A juror's vote on a file in a round. Its `rate` (`vote.rate`, NOT NULL DEFAULT 0, V91): 0
   * unrated, a yes/no round's 1 (yes) and -1 (no), a rated round's stars 1…N in stored units, and
@@ -15,12 +15,12 @@ import db.scalikejdbc.{Round, VoteJdbc, User}
   * the database clock; None for an unrated vote, and for one rated before V97 (untimed).
   */
 case class Vote(pageId: Long, juryId: Long, roundId: Long,
-                     var rate: Int = 0, id: Option[Long] = None,
-                     createdAt: Option[ZonedDateTime] = None,
-                     deletedAt: Option[ZonedDateTime] = None,
-                     criteriaId: Option[Int] = None,
-                     monumentId: Option[String] = None,
-                     votedAt: Option[ZonedDateTime] = None) extends HasId {
+    var rate: Int = 0, id: Option[Long] = None,
+    createdAt: Option[ZonedDateTime] = None,
+    deletedAt: Option[ZonedDateTime] = None,
+    criteriaId: Option[Int] = None,
+    monumentId: Option[String] = None,
+    votedAt: Option[ZonedDateTime] = None) extends HasId {
 
   def isPositive: Boolean = Vote.isPositive(rate)
 

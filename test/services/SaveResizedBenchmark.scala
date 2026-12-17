@@ -47,7 +47,7 @@ class SaveResizedBenchmark {
     targetWidths = Global.thumbnailWidths(imageW, imageH)
       .filter(px => px > 0 && px < imageW)
       .distinct
-      .sorted(Ordering[Int].reverse)   // largest first (needed for cascade later)
+      .sorted(Ordering[Int].reverse) // largest first (needed for cascade later)
   }
 
   @TearDown(Level.Trial)

@@ -31,15 +31,17 @@ import scala.jdk.CollectionConverters._
 class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private val Header = "# RETIRED ROUND PAGES"
-  private val End    = "# END OF RETIRED ROUND PAGES"
+  private val End = "# END OF RETIRED ROUND PAGES"
 
   /** The route lines of `conf/routes` (no comment, no blank), each with whether it is inside the block. */
   private lazy val routeLines: Seq[(String, Boolean)] = {
     val lines = Files.readAllLines(Paths.get("conf/routes"), UTF_8).asScala.toSeq
     val start = lines.indexWhere(_.startsWith(Header))
-    val end   = lines.indexWhere(_.startsWith(End))
+    val end = lines.indexWhere(_.startsWith(End))
     require(start >= 0 && end > start, "the block of retired round pages, with its header and its end, in conf/routes")
-    lines.zipWithIndex.collect { case (l, i) if l.trim.nonEmpty && !l.trim.startsWith("#") => (l.trim, i > start && i < end) }
+    lines.zipWithIndex.collect {
+      case (l, i) if l.trim.nonEmpty && !l.trim.startsWith("#") => (l.trim, i > start && i < end)
+    }
   }
 
   /** The block's lines, header and end marker apart, as written. */
@@ -63,13 +65,13 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
   private def written(path: String): Seq[scala.util.matching.Regex] = {
     def quote(t: String) = java.util.regex.Pattern.quote(t)
     val segments = path.split("/").toSeq
-    val param    = """[^/\s"'`]++"""
-    val end      = """(?![\w/-])"""
-    val whole    = segments.map(s => if (s.startsWith(":")) param else quote(s)).mkString("/")
-    val first    = segments.indexWhere(_.startsWith(":"))
-    val prefix   = segments.take(first).mkString("/") + "/"
-    val fixed    = segments.drop(first + 1).takeWhile(!_.startsWith(":"))
-    val more     = segments.drop(first + 1 + fixed.size).nonEmpty
+    val param = """[^/\s"'`]++"""
+    val end = """(?![\w/-])"""
+    val whole = segments.map(s => if (s.startsWith(":")) param else quote(s)).mkString("/")
+    val first = segments.indexWhere(_.startsWith(":"))
+    val prefix = segments.take(first).mkString("/") + "/"
+    val fixed = segments.drop(first + 1).takeWhile(!_.startsWith(":"))
+    val more = segments.drop(first + 1 + fixed.size).nonEmpty
     val concat =
       if (fixed.isEmpty && !more) quote(prefix) + """['"`]\s*\+\s*[^\s+;,)'"`]++(?!\s*\+\s*['"`]/)"""
       else quote(prefix) + """['"`]\s*\+[^\n]*['"`]""" + quote("/" + fixed.mkString("/")) + (if (more) "/" else end)
@@ -81,28 +83,32 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
     * redirect (`Redirect(`, `SeeOther(`) on its line.
     */
   private def usedAsForm(path: String, before: String, line: String): Boolean =
-    if (path.endsWith(".html")) before.contains("Call(\"POST\"") || (before.contains("<form") && before.contains("action="))
+    if (path.endsWith(".html"))
+      before.contains("Call(\"POST\"") || (before.contains("<form") && before.contains("action="))
     else !line.contains("Redirect(") && !line.contains("SeeOther(")
 
   /** The public actions of the class, by name. */
   private lazy val actions: Set[String] =
     classOf[RetiredRoundPages].getDeclaredMethods.toSeq
-      .filter(m => Modifier.isPublic(m.getModifiers) && !m.isSynthetic && !m.getName.contains("$") &&
-        classOf[EssentialAction].isAssignableFrom(m.getReturnType))
+      .filter(m =>
+        Modifier.isPublic(m.getModifiers) && !m.isSynthetic && !m.getName.contains("$") &&
+          classOf[EssentialAction].isAssignableFrom(m.getReturnType))
       .map(_.getName).toSet
 
   private val Target = """@?controllers\.RetiredRoundPages\.(\w+)\(""".r
 
   private def get(app: Application, user: User, contestId: Long, path: String): Future[Result] =
-    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> contestId.toString)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path).withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> contestId.toString)
+        .withCSRFToken)
+      .get
 
   "the block of retired round pages in conf/routes" should {
 
     "route only GETs to RetiredRoundPages inside it, nothing to it outside it, and every action of the class" in {
-      val inside  = routeLines.filter(_._2).map(_._1)
+      val inside = routeLines.filter(_._2).map(_._1)
       val outside = routeLines.filterNot(_._2).map(_._1)
-      val routed  = inside.flatMap(l => Target.findFirstMatchIn(l).map(_.group(1)))
+      val routed = inside.flatMap(l => Target.findFirstMatchIn(l).map(_.group(1)))
       (inside must not(beEmpty)) and
         (inside.filterNot(l => l.startsWith("GET ") && Target.findFirstIn(l).isDefined) must beEmpty) and
         (outside.filter(_.contains("RetiredRoundPages")) must beEmpty) and
@@ -113,19 +119,23 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "be linked by no template or script: no reverse route of RetiredRoundPages in app/, no retired address written as text in app/ or a script" in {
-      val sources = security.SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
+      val sources =
+        security.SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
       val scripts = security.SourceScan.files("public/javascripts", ".js")
       val patterns = retiredPaths.flatMap(written)
       val texts = for {
-        source  <- sources ++ scripts
+        source <- sources ++ scripts
         pattern <- patterns
-        hit     <- pattern.findAllMatchIn(source.text).toSeq
+        hit <- pattern.findAllMatchIn(source.text).toSeq
       } yield s"${source.path}:${source.lineOf(hit.start)}: ${hit.matched}"
-      (sources.filter(_.text.contains("routes.RetiredRoundPages")).map(_.path) must beEmpty) and (texts must beEmpty) and
+      (sources.filter(_.text.contains("routes.RetiredRoundPages")).map(
+        _.path) must beEmpty) and (texts must beEmpty) and
         (sources must not(beEmpty)) and (scripts must not(beEmpty)) and
         // not vacuous: the patterns find the forms they are for
-        (patterns.exists(_.findFirstIn("""href="/admin/rounds/@round.getId/review?status=dq"""").isDefined) must beTrue) and
-        (patterns.exists(_.findFirstIn("""fetch('/admin/rounds/' + id + '/review/file/' + page)""").isDefined) must beTrue) and
+        (patterns.exists(
+          _.findFirstIn("""href="/admin/rounds/@round.getId/review?status=dq"""").isDefined) must beTrue) and
+        (patterns.exists(
+          _.findFirstIn("""fetch('/admin/rounds/' + id + '/review/file/' + page)""").isDefined) must beTrue) and
         (patterns.exists(_.findFirstIn("""href="/admin/rounds/7/review-notes"""").isDefined) must beFalse)
     }
 
@@ -138,25 +148,30 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         (hit("""fetch('/admin/rounds/source/' + id)""") must beTrue) and
         (hit("""href="/admin/rounds/source/5/report"""") must beFalse) and
         (hit("""fetch('/admin/rounds/source/' + id + '/report')""") must beFalse) and
-        (retiredPaths must contain("/admin/rounds/source/:id")) and (retiredPaths must not(contain("/admin/rounds/source/:id/report"))) and
+        (retiredPaths must contain("/admin/rounds/source/:id")) and (retiredPaths must not(
+          contain("/admin/rounds/source/:id/report"))) and
         // the paths of the block today, likewise
-        (retiredPaths.flatMap(written).exists(_.findFirstIn("""fetch('/admin/rounds/' + id + '/review/file/' + page)""").isDefined) must beTrue) and
-        (retiredPaths.flatMap(written).exists(_.findFirstIn("""href="/admin/rounds/7/review/notes"""").isDefined) must beFalse)
+        (retiredPaths.flatMap(written).exists(
+          _.findFirstIn("""fetch('/admin/rounds/' + id + '/review/file/' + page)""").isDefined) must beTrue) and
+        (retiredPaths.flatMap(written).exists(
+          _.findFirstIn("""href="/admin/rounds/7/review/notes"""").isDefined) must beFalse)
     }
 
     "use the reverse route of a live POST that shares a retired GET's path only as a form's action, never as a link or a redirect" in {
       // `…/add-juror`, `…/reassign-juror`, `…/quorum`: their POSTs stay live; a link (or a redirect) built from the
       // POST's reverse route would be a GET of the retired address
       val sharing = routeLines.filterNot(_._2).map(_._1.split("\\s+")).collect {
-        case Array("POST", path, target, _*) if retiredPaths.contains(path) => "routes." + target.stripPrefix("@").stripPrefix("controllers.").takeWhile(_ != '(') + "("
+        case Array("POST", path, target, _*) if retiredPaths.contains(path) =>
+          "routes." + target.stripPrefix("@").stripPrefix("controllers.").takeWhile(_ != '(') + "("
       }
-      val sources = security.SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
+      val sources =
+        security.SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
       val misused = for {
         source <- sources
-        route  <- sharing
-        at     <- java.util.regex.Pattern.quote(route).r.findAllMatchIn(source.text).toSeq
-        line    = source.text.linesIterator.drop(source.lineOf(at.start) - 1).next()
-        before  = line.substring(0, math.max(0, line.indexOf(route)))
+        route <- sharing
+        at <- java.util.regex.Pattern.quote(route).r.findAllMatchIn(source.text).toSeq
+        line = source.text.linesIterator.drop(source.lineOf(at.start) - 1).next()
+        before = line.substring(0, math.max(0, line.indexOf(route)))
         if !usedAsForm(source.path, before, line)
       } yield s"${source.path}:${source.lineOf(at.start)}: ${line.trim.take(160)}"
       (sharing.size === 3) and (misused must beEmpty) and
@@ -169,8 +184,9 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "say before each route the release that retired it: a comment line `# retired in <release>`" in {
       val missing = blockLines.zipWithIndex.collect {
-        case (l, i) if l.trim.nonEmpty && !l.trim.startsWith("#") &&
-            !(i > 0 && """# retired in \d+\.\d+(\.\d+)*\b.*""".r.matches(blockLines(i - 1).trim)) => l.trim
+        case (l, i)
+            if l.trim.nonEmpty && !l.trim.startsWith("#") &&
+              !(i > 0 && """# retired in \d+\.\d+(\.\d+)*\b.*""".r.matches(blockLines(i - 1).trim)) => l.trim
       }
       (missing must beEmpty) and (blockLines.count(l => l.trim.nonEmpty && !l.trim.startsWith("#")) must beGreaterThan(0))
     }
@@ -180,9 +196,9 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "answer an account that may open its target a redirect to an address of this application that answers 200" in {
       testDbApp { app =>
-        val c     = phaseContest()
-        val r     = roundIn(c, Phase.Open).getId
-        val file  = c.id * 1000 + 1
+        val c = phaseContest()
+        val r = roundIn(c, Phase.Open).getId
+        val file = c.id * 1000 + 1
         val juror = c.jurors.head.getId
         val lines = listVersion(c, Round.findById(r).get)
         val old = Seq(
@@ -199,19 +215,22 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
           s"/admin/rounds/$r/info?status=active",
           s"/admin/rounds/$r/source/edit?from=review&status=active")
         val seen = old.map { path =>
-          val res      = get(app, c.admin, c.id, path)
+          val res = get(app, c.admin, c.id, path)
           val location = redirectLocation(res).getOrElse("")
-          val target   = location.takeWhile(_ != '#')
-          val local    = target.startsWith("/") && !target.startsWith("//")
-          val opened   = if (local) status(get(app, c.admin, c.id, target)) else 0
+          val target = location.takeWhile(_ != '#')
+          val local = target.startsWith("/") && !target.startsWith("//")
+          val opened = if (local) status(get(app, c.admin, c.id, target)) else 0
           (path, status(res), local, opened)
         }
         // each of the class's actions tried (the paths above route to them all)
-        val tried = old.map(p => routeLines.filter(_._2).map(_._1).find { l =>
-          val pattern = l.split("\\s+")(1).replaceAll(":\\w+", "[^/]+")
-          p.takeWhile(_ != '?').matches(pattern)
-        }.flatMap(l => Target.findFirstMatchIn(l).map(_.group(1)))).flatten.toSet
-        (seen.filterNot { case (_, code, local, opened) => code == SEE_OTHER && local && opened == OK } must beEmpty) and
+        val tried = old.map(p =>
+          routeLines.filter(_._2).map(_._1).find { l =>
+            val pattern = l.split("\\s+")(1).replaceAll(":\\w+", "[^/]+")
+            p.takeWhile(_ != '?').matches(pattern)
+          }.flatMap(l => Target.findFirstMatchIn(l).map(_.group(1)))).flatten.toSet
+        (seen.filterNot { case (_, code, local, opened) =>
+          code == SEE_OTHER && local && opened == OK
+        } must beEmpty) and
           (tried === actions)
       }
     }
@@ -224,12 +243,15 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
           val ok = status(get(app, c.admin, c.id, s"/admin/rounds/$r/review?status=dq&type=rated&page=2"))
           ok
         } -> retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/review")))
-        val conflicts = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/conflicts?from=stat&status=active")))
+        val conflicts =
+          retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/conflicts?from=stat&status=active")))
         val refusedConflicts = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/conflicts")))
         val lines = listVersion(c, Round.findById(r).get)
-        val sourceLines = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/source/$lines?show=all&status=active")))
+        val sourceLines =
+          retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/source/$lines?show=all&status=active")))
         val refusedLines = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/source/$lines")))
-        val editRound = retiredLog(status(get(app, c.admin, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}&from=info")))
+        val editRound =
+          retiredLog(status(get(app, c.admin, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}&from=info")))
         val refusedEdit = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/edit?id=$r&contestId=${c.id}")))
         val info = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/info?status=active")))
         val refusedInfo = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/info")))
@@ -253,9 +275,9 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** The lines the `round.retired` logger writes while `f` runs, at INFO whatever the configuration says. */
   private def retiredLog[T](f: => T): (T, Seq[String]) = {
-    val logger   = org.slf4j.LoggerFactory.getLogger("round.retired").asInstanceOf[ch.qos.logback.classic.Logger]
+    val logger = org.slf4j.LoggerFactory.getLogger("round.retired").asInstanceOf[ch.qos.logback.classic.Logger]
     val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    val level    = logger.getLevel
+    val level = logger.getLevel
     logger.setLevel(ch.qos.logback.classic.Level.INFO)
     appender.start()
     logger.addAppender(appender)

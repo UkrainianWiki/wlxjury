@@ -15,9 +15,11 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
   private val credentials = CommonsLogin.Credentials("ExampleBot@jury", "secret")
 
   private val anonymous = """{"batchcomplete":"","query":{"userinfo":{"id":0,"name":"203.0.113.7","anon":""}}}"""
-  private val bot = """{"batchcomplete":"","query":{"userinfo":{"id":678,"name":"ExampleBot","rights":["read","bot","apihighlimits"]}}}"""
+  private val bot =
+    """{"batchcomplete":"","query":{"userinfo":{"id":678,"name":"ExampleBot","rights":["read","bot","apihighlimits"]}}}"""
   private val readOnly = """{"error":{"code":"readonly","info":"The wiki is currently in read-only mode."}}"""
-  private val noHighLimits = """{"batchcomplete":"","query":{"userinfo":{"id":679,"name":"Someone","rights":["read","edit"]}}}"""
+  private val noHighLimits =
+    """{"batchcomplete":"","query":{"userinfo":{"id":679,"name":"Someone","rights":["read","edit"]}}}"""
 
   /** A login over `bot` on a clock the spec moves (`clock(0) += ...`). */
   private def login(bot: MwBot, clock: Array[Long] = Array(0L)) =
@@ -280,7 +282,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "check again after recheck when the API couldn't be asked" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.failed(new java.io.IOException("connection reset")) thenReturns
+      mw.post(CommonsLogin.UserInfoParams) returns Future.failed(
+        new java.io.IOException("connection reset")) thenReturns
         Future.successful(bot)
       val clock = Array(0L)
       val l = login(mw, clock)
@@ -293,7 +296,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) thenReturns
         Future.successful(anonymous) thenReturns Future.successful(bot)
-      mw.login("ExampleBot@jury", "secret") returns Future.successful("WrongToken") thenReturns Future.successful("Success")
+      mw.login("ExampleBot@jury", "secret") returns Future.successful("WrongToken") thenReturns Future.successful(
+        "Success")
       val clock = Array(0L)
       val l = login(mw, clock)
       l.idsPerRequest === 50
@@ -500,7 +504,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "say when Commons couldn't be checked, and keep the last answer" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.failed(new java.io.IOException("connection reset")) thenReturns
+      mw.post(CommonsLogin.UserInfoParams) returns Future.failed(
+        new java.io.IOException("connection reset")) thenReturns
         Future.successful(bot) thenReturns Future.successful(readOnly)
       val clock = Array(0L)
       val l = clocked(mw, clock)
@@ -532,7 +537,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
   "credentials" should {
 
     "need both the user and the password" in {
-      CommonsLogin.credentials(Configuration("commons.user" -> "ExampleBot@jury", "commons.password" -> "secret"), Mode.Prod) ===
+      CommonsLogin.credentials(Configuration("commons.user" -> "ExampleBot@jury", "commons.password" -> "secret"),
+        Mode.Prod) ===
         Some(credentials)
       CommonsLogin.credentials(Configuration("commons.user" -> "ExampleBot@jury"), Mode.Prod) === None
       CommonsLogin.credentials(Configuration("commons.user" -> "", "commons.password" -> ""), Mode.Prod) === None
@@ -542,7 +548,8 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "be None in Mode.Test, unless commons.allowTestLogin is true" in {
       val set = Configuration("commons.user" -> "ExampleBot@jury", "commons.password" -> "secret")
       (CommonsLogin.credentials(set, Mode.Test) must beNone) and
-        (CommonsLogin.credentials(set ++ Configuration(CommonsLogin.AllowTestLoginKey -> false), Mode.Test) must beNone) and
+        (CommonsLogin.credentials(set ++ Configuration(CommonsLogin.AllowTestLoginKey -> false),
+          Mode.Test) must beNone) and
         (CommonsLogin.credentials(set ++ Configuration(CommonsLogin.AllowTestLoginKey -> true), Mode.Test) must
           beSome(credentials)) and
         (CommonsLogin.credentials(set, Mode.Dev) must beSome(credentials))

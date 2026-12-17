@@ -11,17 +11,17 @@ object SharedTestDb {
     * these keep their row counts.
     */
   private[scalikejdbc] val keptTables: Map[String, String] = Map(
-    "flyway_schema_history"      -> "Flyway's record of the migrations run",
-    "criterion"                  -> "the criteria V83 ships; rows a test adds (id above them) are deleted",
+    "flyway_schema_history" -> "Flyway's record of the migrations run",
+    "criterion" -> "the criteria V83 ships; rows a test adds (id above them) are deleted",
     "legacy_password_retirement" -> "V81's one row, the grace period's end, which PasswordStorageSpec moves and puts back",
-    "session_upgrade_window"     -> "V80's one row, the window's end, which SessionsSpec sets"
+    "session_upgrade_window" -> "V80's one row, the window's end, which SessionsSpec sets"
   )
 
   /** A table the cleanup empties, or the part of a kept table it deletes (`where`), named in the
     * count's result by `label`.
     */
   private final case class Cleaned(name: String, where: Option[String] = None, autoIncrement: Boolean = false) {
-    def rows: String  = s"`$name`" + where.fold("")(" WHERE " + _)
+    def rows: String = s"`$name`" + where.fold("")(" WHERE " + _)
     def label: String = name + where.fold("")(_ => " (added rows)")
   }
 
@@ -42,12 +42,14 @@ object SharedTestDb {
     * the migrations: a table a migration adds is cleaned without a change here.
     */
   private final case class Schema(cleaned: Seq[Cleaned], kept: Map[String, Long]) {
+
     /** One statement: each cleaned table's rows (counted up to DeleteAtMost + 1) and each kept
       * table's, so that an empty table costs an index probe, not a TRUNCATE.
       */
     val countSql: String = (
-      cleaned.map(c => s"SELECT '${c.label}' AS t, (SELECT COUNT(*) FROM (SELECT 1 FROM ${c.rows} LIMIT ${DeleteAtMost + 1}) x) AS n") ++
-      kept.keys.toSeq.sorted.map(t => s"SELECT '$t' AS t, (SELECT COUNT(*) FROM `$t`) AS n")
+      cleaned.map(c =>
+        s"SELECT '${c.label}' AS t, (SELECT COUNT(*) FROM (SELECT 1 FROM ${c.rows} LIMIT ${DeleteAtMost + 1}) x) AS n") ++
+        kept.keys.toSeq.sorted.map(t => s"SELECT '$t' AS t, (SELECT COUNT(*) FROM `$t`) AS n")
     ).mkString(" UNION ALL ")
     val byLabel: Map[String, Cleaned] = cleaned.map(c => c.label -> c).toMap
   }
@@ -62,8 +64,10 @@ object SharedTestDb {
     require(missing.isEmpty, s"kept tables not in the schema: ${missing.mkString(", ")}")
     tables.collect { case (t, true) => SQL(s"ALTER TABLE `$t` AUTO_INCREMENT = $FirstId").execute.apply() }
     val criterion = Cleaned("criterion", Some(s"id > ${org.intracer.wmua.Criterion.Shipped.size}"))
-    val cleaned = tables.collect { case (t, ai) if !keptTables.contains(t) => Cleaned(t, autoIncrement = ai) } :+ criterion
-    val kept = keptTables.keys.toSeq.map(t => t -> SQL(s"SELECT COUNT(*) FROM `$t`").map(_.long(1)).single.apply().getOrElse(0L)).toMap
+    val cleaned =
+      tables.collect { case (t, ai) if !keptTables.contains(t) => Cleaned(t, autoIncrement = ai) } :+ criterion
+    val kept = keptTables.keys.toSeq.map(t =>
+      t -> SQL(s"SELECT COUNT(*) FROM `$t`").map(_.long(1)).single.apply().getOrElse(0L)).toMap
     Schema(cleaned, kept)
   }
 
@@ -120,19 +124,20 @@ object SharedTestDb {
   }
 
   // Exposed so that the test apps (SharedDbApp) can reuse this container (one container per JVM).
-  private var _url: String            = _
-  private var _user: String           = _
-  private var _password: String       = _
+  private var _url: String = _
+  private var _user: String = _
+  private var _password: String = _
   private var _driverClassName: String = _
 
-  def jdbcUrl: String        = { require(initialized); _url }
-  def username: String       = { require(initialized); _user }
-  def password: String       = { require(initialized); _password }
+  def jdbcUrl: String = { require(initialized); _url }
+  def username: String = { require(initialized); _user }
+  def password: String = { require(initialized); _password }
   def driverClassName: String = { require(initialized); _driverClassName }
 
   /** Lazily starts the container and wires the default ScalikeJDBC pool.
-   *  Calling `init()` multiple times is safe — initialization happens once. A failure to
-   *  start (Docker not answering, [[db.TestDocker]]) is kept: every spec fails at once. */
+    *  Calling `init()` multiple times is safe — initialization happens once. A failure to
+    *  start (Docker not answering, [[db.TestDocker]]) is kept: every spec fails at once.
+    */
   lazy val initialized: Boolean = started.get
 
   private lazy val started: scala.util.Try[Boolean] = scala.util.Try(start())
@@ -140,7 +145,8 @@ object SharedTestDb {
   @volatile private var _started = false
 
   /** Whether the container has been started in this JVM, without starting it: a spec that runs
-    * its own Play app (and so closes the default pool) re-registers the pool only then. */
+    * its own Play app (and so closes the default pool) re-registers the pool only then.
+    */
   def isStarted: Boolean = _started
 
   /** The test server's settings, for the shared container and the specs that start a
@@ -181,7 +187,8 @@ object SharedTestDb {
       "--lock-wait-timeout=60"
     )
     // an opt-in profile's server options, after the suite's (MariaDbProfile)
-    MariaDbProfile.extraServerArgs.foreach(args => container.container.withCommand(container.container.getCommandParts ++ args: _*))
+    MariaDbProfile.extraServerArgs.foreach(args =>
+      container.container.withCommand(container.container.getCommandParts ++ args: _*))
     container
   }
 
@@ -213,9 +220,9 @@ object SharedTestDb {
   private def start(): Boolean = {
     val container = forTests(MariaDBContainer(
       dockerImageName = DockerImageName.parse(Image),
-      dbName         = "wlxjury",
-      dbUsername     = "WLXJURY_DB_USER",
-      dbPassword     = "WLXJURY_DB_PASSWORD"
+      dbName = "wlxjury",
+      dbUsername = "WLXJURY_DB_USER",
+      dbPassword = "WLXJURY_DB_PASSWORD"
     ))
     db.TestDocker.start("the test database", container)
     // a failure after the start (Flyway, the pool) stops the container: `started` keeps the
@@ -230,10 +237,10 @@ object SharedTestDb {
   private[db] def container: MariaDBContainer = { require(initialized); _container }
 
   private def configure(container: MariaDBContainer): Boolean = {
-    _container       = container
-    _url             = container.jdbcUrl
-    _user            = container.username
-    _password        = container.password
+    _container = container
+    _url = container.jdbcUrl
+    _user = container.username
+    _password = container.password
     _driverClassName = container.driverClassName
 
     Class.forName(container.driverClassName)
@@ -281,9 +288,10 @@ object SharedTestDb {
     ConnectionPool.isInitialized() && (ConnectionPool.get() eq pool) && !pool.hikari.isClosed
 
   /** Makes the shared container's pool ScalikeJDBC's default again, after an app that kept
-   *  `PlayDBApiAdapterModule` (which made its Play pool the default, and closed it at its stop)
-   *  or a spec's own pool replaced it. A no-op while the shared pool is still the default, as
-   *  after an app of [[SharedDbApp]]: a registration sleeps 100 ms. */
+    *  `PlayDBApiAdapterModule` (which made its Play pool the default, and closed it at its stop)
+    *  or a spec's own pool replaced it. A no-op while the shared pool is still the default, as
+    *  after an app of [[SharedDbApp]]: a registration sleeps 100 ms.
+    */
   def reregisterDefault(): Unit = {
     require(initialized, "SharedTestDb must be initialized before reregisterDefault()")
     if (!isDefault) registerPools()

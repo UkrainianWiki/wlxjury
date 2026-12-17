@@ -28,7 +28,8 @@ class RoundCreatedAtSpec extends DbSpec {
 
   /** `created_at` back to [[Past]], "Leave out conflicts of interest" off: so the next write changes the flag. */
   private def reset(id: Long): Unit =
-    DB.autoCommit(implicit autoSession => sql"UPDATE round SET created_at = $Past, exclude_coi = 0 WHERE id = $id".update())
+    DB.autoCommit(implicit autoSession =>
+      sql"UPDATE round SET created_at = $Past, exclude_coi = 0 WHERE id = $id".update())
 
   /** An admin of the round's contest (the disqualify's `by`). */
   private def admin(id: Long): User =
@@ -79,7 +80,8 @@ class RoundCreatedAtSpec extends DbSpec {
       val contestId = Round.findById(id).get.contestId
       imageDao.batchInsert(Seq(org.intracer.wmua.Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"),
         author = Some("Board member"))))
-      User.create(User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), Some(contestId), wikiAccount = Some("Board member")))
+      User.create(
+        User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), Some(contestId), wikiAccount = Some("Board member")))
       val juror = User.create(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), Some(contestId)))
       selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = id)
       Round.setActive(id, active = false)

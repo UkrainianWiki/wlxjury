@@ -89,7 +89,8 @@ object GraphQLSchema {
     */
   def emailVisible(viewer: User, targetContests: Seq[Long]): Boolean =
     viewer.hasRole(User.ROOT_ROLE) || {
-      val administered = viewer.userContests.filter(m => m.opens && m.roles.contains(User.ADMIN_ROLE)).map(_.contestId).toSet
+      val administered =
+        viewer.userContests.filter(m => m.opens && m.roles.contains(User.ADMIN_ROLE)).map(_.contestId).toSet
       targetContests.exists(administered)
     }
 
@@ -139,7 +140,7 @@ object GraphQLSchema {
   def contestById(ctx: GraphQLContext, id: String): ContestView = {
     ctx.checkDeadline()
     id.toLongOption.flatMap(ContestJuryJdbc.findById) match {
-      case None => throw GraphQLError.missing("contest")
+      case None          => throw GraphQLError.missing("contest")
       case Some(contest) =>
         ctx.asMemberOf(contest.getId)
           .filter(_ => ctx.callerIsRoot || !contest.retired)
@@ -174,7 +175,8 @@ object GraphQLSchema {
     Some("A round's lifecycle state."),
     List(
       EnumValue("DRAFT", Some("Being created: its files are being distributed."), Round.Status.Draft),
-      EnumValue("PAUSED", Some("Not open to its jurors: stopped, finished, or filled and in review."), Round.Status.Paused),
+      EnumValue("PAUSED", Some("Not open to its jurors: stopped, finished, or filled and in review."),
+        Round.Status.Paused),
       EnumValue("ACTIVE", Some("Open to its jurors."), Round.Status.Active),
       EnumValue("FINALIZED", Some("Finalized."), Round.Status.Finalized),
       EnumValue("CANCELLED", Some("Its creation was cancelled."), Round.Status.Cancelled)
@@ -258,10 +260,12 @@ object GraphQLSchema {
       Field("files", IntType, Some("Their files in the round."), resolve = _.value.files),
       Field("unrated", IntType, Some("Their files without a vote yet."), resolve = _.value.unrated),
       Field("rated", OptionType(IntType),
-        Some("A rated round's files they voted on (any vote: stars, or the cross that is the worst mark); null in a yes/no round."), resolve = _.value.rated),
+        Some("A rated round's files they voted on (any vote: stars, or the cross that is the worst mark); null in a yes/no round."),
+        resolve = _.value.rated),
       Field("selected", OptionType(IntType),
         Some("A yes/no round's yes votes; null in a rated round, and for another juror's row while the caller " +
-          "sees only their own votes (the round's othersVotesVisible)."), resolve = _.value.selected),
+          "sees only their own votes (the round's othersVotesVisible)."),
+        resolve = _.value.selected),
       Field("rejected", OptionType(IntType),
         Some("A yes/no round's no votes; null as for selected."), resolve = _.value.rejected)
     )
@@ -275,7 +279,8 @@ object GraphQLSchema {
       Field("totalFiles", IntType, Some("The round's files."), resolve = _.value.stat.total),
       Field("selectedFiles", OptionType(IntType),
         Some("A yes/no round's files with at least one yes vote; null in a rated round and while the caller sees " +
-          "only their own votes."), resolve = _.value.totalByRate(org.intracer.wmua.Vote.Selected)),
+          "only their own votes."),
+        resolve = _.value.totalByRate(org.intracer.wmua.Vote.Selected)),
       Field("unratedFiles", OptionType(IntType),
         Some("A yes/no round's files with at least one vote still to come; null as for selectedFiles."),
         resolve = _.value.totalByRate(org.intracer.wmua.Vote.Unrated)),
@@ -375,7 +380,8 @@ object GraphQLSchema {
         resolve = _.value.rate),
       Field("voted", BooleanType, Some("Whether it is a vote (rate not 0)."), resolve = _.value.isVoted),
       Field("votedAt", OptionType(StringType),
-        Some("When the rate was last changed (ISO-8601, UTC); null for one not voted yet, or voted before times were kept."),
+        Some(
+          "When the rate was last changed (ISO-8601, UTC); null for one not voted yet, or voted before times were kept."),
         resolve = _.value.votedAt.map(_.toInstant.toString))
     )
   )
@@ -392,7 +398,8 @@ object GraphQLSchema {
       Field("isVideo", BooleanType, resolve = _.value.image.isVideo),
       Field("thumbnail", ThumbnailType, Some("Its thumbnail in one of the web galleries' boxes."),
         arguments = ThumbnailSizeArg :: Nil,
-        resolve = c => RoundQueries.thumbnail(c.value.image, c.arg(ThumbnailSizeArg).getOrElse(RoundQueries.Thumbs.Gallery))),
+        resolve = c =>
+          RoundQueries.thumbnail(c.value.image, c.arg(ThumbnailSizeArg).getOrElse(RoundQueries.Thumbs.Gallery))),
       Field("largeImage", LargeImageType, Some("The file as the large view loads it."),
         resolve = c => controllers.Global.largeImage(c.value.image)),
       Field("vote", OptionType(VoteType),
@@ -450,7 +457,8 @@ object GraphQLSchema {
     fields[GraphQLContext, ContestPage](
       Field("totalCount", IntType, Some("How many contests the caller may see."), resolve = _.value.totalCount),
       Field("offset", IntType, resolve = _.value.offset),
-      Field("limit", IntType, Some("The page size applied (the limit asked, clamped to 1..200)."), resolve = _.value.limit),
+      Field("limit", IntType, Some("The page size applied (the limit asked, clamped to 1..200)."),
+        resolve = _.value.limit),
       Field("items", ListType(ContestType), resolve = _.value.items)
     )
   )
@@ -467,10 +475,11 @@ object GraphQLSchema {
       Field("currentContestId", OptionType(IDType),
         Some("The session's current contest; for a token, the account's latest contest."),
         resolve = _.value.user.contestId.map(_.toString)),
-      Field("authMethod", AuthMethodType, resolve = _.value.via match {
-        case ApiAuth.BySession => "session"
-        case _: ApiAuth.ByToken => "token"
-      })
+      Field("authMethod", AuthMethodType,
+        resolve = _.value.via match {
+          case ApiAuth.BySession  => "session"
+          case _: ApiAuth.ByToken => "token"
+        })
     )
   )
 
@@ -482,7 +491,8 @@ object GraphQLSchema {
   val UserIdArg: Argument[Option[String]] = Argument("userId", OptionInputType(IDType),
     "Whose list: omitted, the caller's own; a juror of the round's, for root and the contest's admins and organizers " +
       "who are not a juror of the open round.")
-  val FilterArg: Argument[Option[VoteFilter]] = Argument("filter", OptionInputType(ImageFilterType), "The tab; ALL if omitted.")
+  val FilterArg: Argument[Option[VoteFilter]] =
+    Argument("filter", OptionInputType(ImageFilterType), "The tab; ALL if omitted.")
   val OrderArg: Argument[Option[ListOrder]] = Argument("order", OptionInputType(ImageOrderType),
     "The order; FILE if omitted.")
   val FirstArg: Argument[Int] = Argument("first", OptionInputType(IntType), "The page size, at most 200.",
@@ -529,9 +539,10 @@ object GraphQLSchema {
         arguments = RoundIdArg :: UserIdArg :: FilterArg :: OrderArg :: FirstArg :: AfterArg :: Nil,
         complexity = Some((_: GraphQLContext, args: Args, child: Double) =>
           1 + child * RoundQueries.imagePageSize(args.arg(FirstArg))),
-        resolve = c => RoundQueries.roundImages(c.ctx, c.arg(RoundIdArg), c.arg(UserIdArg),
-          c.arg(FilterArg).getOrElse(VoteFilter.All), c.arg(OrderArg).getOrElse(ListOrder.FileOrder), c.arg(FirstArg),
-          c.arg(AfterArg))),
+        resolve = c =>
+          RoundQueries.roundImages(c.ctx, c.arg(RoundIdArg), c.arg(UserIdArg),
+            c.arg(FilterArg).getOrElse(VoteFilter.All), c.arg(OrderArg).getOrElse(ListOrder.FileOrder), c.arg(FirstArg),
+            c.arg(AfterArg))),
       Field("image", OptionType(RoundImageType),
         Some("One file of the list roundImages gives with the same roundId and userId (whatever its vote), with " +
           "the vote; the same errors, and NOT_FOUND for a file the list has not."),

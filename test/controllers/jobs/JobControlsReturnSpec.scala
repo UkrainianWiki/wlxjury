@@ -37,12 +37,14 @@ class JobControlsReturnSpec extends AppDbSpec {
       User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), Some(contestId)))
     val juror = member("juror@example.com", "jury")
     member("admin@example.com", "admin")
-    TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))
+    TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), contestId, active = true),
+      Seq(juror.getId))
   }
 
   private def request(method: String, path: String, body: Seq[(String, String)]) =
     FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
-      .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString).withCSRFToken
+      .withSession(Secured.UserName -> "admin@example.com",
+        Secured.CurrentContestId -> contestId.toString).withCSRFToken
 
   private def get(app: Application, path: String): Future[Result] = route(app, request(GET, path, Nil)).get
 
@@ -56,7 +58,8 @@ class JobControlsReturnSpec extends AppDbSpec {
 
   private def returnTos(doc: Document, job: Long): Seq[String] = {
     val status = doc.select(s".job-status[data-src='/admin/jobs/$job']")
-    Seq(status.select(".job-retry input[name=returnTo]").attr("value"), status.select(".job-cancel input[name=returnTo]").attr("value"))
+    Seq(status.select(".job-retry input[name=returnTo]").attr("value"),
+      status.select(".job-cancel input[name=returnTo]").attr("value"))
   }
 
   /** Where job-status.js opens the page when the job ends: the job's status element's data-reload-url (a page a POST
@@ -78,7 +81,8 @@ class JobControlsReturnSpec extends AppDbSpec {
       testDbApp { app =>
         val round = setUp()
         val r = round.getId
-        val fill = failedJob(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, r, """{"mode": "fill"}""")
+        val fill =
+          failedJob(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, r, """{"mode": "fill"}""")
         val formUrl = s"/admin/rounds/$r/rules"
         // a refused save: an invalid number (a distributed round's form ignores the texts for its jurors, which are on
         // Jurors and voting, so an invalid deadline no longer refuses it)
@@ -113,8 +117,9 @@ class JobControlsReturnSpec extends AppDbSpec {
           "uploadLastDay" -> "", "timezone" -> "Nowhere/Nothing")
         val periodDoc = Jsoup.parse(contentAsString(period))
         // a pasted list with a line that names no file: refused before anything is checked or queued
-        val imported = post(app, s"/contest/$contestId/importimages", "source" -> "Category:Some files", "list" -> "[[]]",
-          "action" -> "import.files")
+        val imported =
+          post(app, s"/contest/$contestId/importimages", "source" -> "Category:Some files", "list" -> "[[]]",
+            "action" -> "import.files")
         val importDoc = Jsoup.parse(contentAsString(imported))
         val (back, backStatus) = cancelled(app, job, returnTos(periodDoc, job).last)
         (status(period) === BAD_REQUEST) and (returnTos(periodDoc, job).distinct === Seq(page)) and

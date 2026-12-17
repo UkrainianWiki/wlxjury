@@ -23,7 +23,8 @@ class LargeViewSideSpec extends Specification {
 
   /** The page ids the strip of following files links, in order; empty without the strip. */
   private def strip(doc: Document): Seq[Long] =
-    doc.select("#large-next a[href]").asScala.toSeq.map(a => a.attr("href").replaceAll(".*/(\\d+)(\\?.*)?$", "$1").toLong)
+    doc.select("#large-next a[href]").asScala.toSeq.map(a =>
+      a.attr("href").replaceAll(".*/(\\d+)(\\?.*)?$", "$1").toLong)
 
   private def checkSections(doc: Document, stripShown: Boolean) = {
     val info = doc.getElementById("large-info")
@@ -76,7 +77,8 @@ class LargeViewSideSpec extends Specification {
 
     "show its details under the buttons in a binary round" in {
       val doc = Jsoup.parse(large(binaryRound, middle))
-      (doc.selectFirst(".large-nav").nextElementSibling must_== doc.selectFirst("button[aria-controls=large-info]").parent) and
+      (doc.selectFirst(".large-nav").nextElementSibling must_== doc.selectFirst(
+        "button[aria-controls=large-info]").parent) and
         checkSections(doc, stripShown = true)
     }
 
@@ -86,7 +88,8 @@ class LargeViewSideSpec extends Specification {
 
     "show five at the list's start and fewer near its end" in {
       (strip(Jsoup.parse(large(binaryRound, 0))) must_== (1 to 5).map(pageIdAt)) and
-        (strip(Jsoup.parse(large(binaryRound, fileCount - 3))) must_== Seq(pageIdAt(fileCount - 2), pageIdAt(fileCount - 1)))
+        (strip(Jsoup.parse(large(binaryRound, fileCount - 3))) must_== Seq(pageIdAt(fileCount - 2),
+          pageIdAt(fileCount - 1)))
     }
 
     "have no strip at the list's last file" in {
@@ -109,7 +112,8 @@ class LargeViewSideSpec extends Specification {
           db.scalikejdbc.User(s"Juror $id", s"j$id@example.org", id = Some(id.toLong)))
       }
       val items = Jsoup.parse(views.html.large.juryStat(votes, list).body).select(".large-line li").asScala
-      items.map(li => (li.select(".bi-check-lg").size, li.select(".bi-x-lg").size, li.select(".visually-hidden").text)) must_==
+      items.map(li =>
+        (li.select(".bi-check-lg").size, li.select(".bi-x-lg").size, li.select(".visually-hidden").text)) must_==
         Seq((1, 0, "selected"), (0, 1, "rejected"), (0, 0, "unrated"))
       items.last.select(".wlx-vote-unrated").text must_== "·"
     }
@@ -130,7 +134,8 @@ class LargeViewSideSpec extends Specification {
 
     "show the file's details under its buttons, then the files after it" in {
       val doc = Jsoup.parse(contestFile(middle))
-      (doc.selectFirst(".large-nav").nextElementSibling must_== doc.selectFirst("button[aria-controls=large-info]").parent) and
+      (doc.selectFirst(".large-nav").nextElementSibling must_== doc.selectFirst(
+        "button[aria-controls=large-info]").parent) and
         (doc.select("#large-info .file-title").size must_== 1) and
         checkSections(doc, stripShown = true) and
         (strip(doc) must_== (middle + 1 to middle + 5).map(pageIdAt))
@@ -153,7 +158,8 @@ class LargeViewSideSpec extends Specification {
     val video = pageIdAt(middle + 1)
 
     /** The strip's first item (the video after the file): its link, as an image's, and its
-      * still thumbnail. */
+      * still thumbnail.
+      */
     def checkStripVideo(doc: Document) = {
       val link = doc.select("#large-next a[href]").first
       val img = link.selectFirst("img.cropped")
@@ -161,7 +167,8 @@ class LargeViewSideSpec extends Specification {
         (doc.select("#large-next video").size must_== 0) and
         (img.attr("alt") must_== s"video: File:Video $video.webm") and
         // the image proxy's thumbnail, as the gallery's tiles have it
-        (img.attr("src") must beMatching(raw"/wikipedia/commons/thumb/c/cd/Video_$video\.webm/\d+px--Video_$video\.webm\.jpg")) and
+        (img.attr("src") must beMatching(
+          raw"/wikipedia/commons/thumb/c/cd/Video_$video\.webm/\d+px--Video_$video\.webm\.jpg")) and
         (img.attr("srcset") must contain(" 2x")) and
         (link.select(".wlx-video-mark[aria-hidden=true] i.bi-play-fill").size must_== 1) and
         // the images after it have none

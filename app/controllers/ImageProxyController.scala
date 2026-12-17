@@ -54,7 +54,9 @@ class ImageProxyController(
     request.session.get(Secured.UserName).filter(_ => SessionLifetime.live(request.session)) match {
       case None       => Future.successful(Unauthorized)
       case Some(name) =>
-        mayView(viewerKey(name, request.session.get(Secured.AuthVersion), request.session.get(Secured.AccountId))).flatMap(allowed => if (allowed) serveThumbnail(path) else Future.successful(Unauthorized))
+        mayView(
+          viewerKey(name, request.session.get(Secured.AuthVersion), request.session.get(Secured.AccountId))).flatMap(
+          allowed => if (allowed) serveThumbnail(path) else Future.successful(Unauthorized))
     }
   }
 
@@ -87,13 +89,13 @@ class ImageProxyController(
     // Expect at least: X/XX/filename/Npx-filename (or page1-Npx-filename for PDF/TIF)
     val parsed = for {
       // the last segment is the thumbnail's name, here and in the redirects ([[wikimedia]])
-      _           <- Option.when(!path.endsWith("/"))(())
+      _ <- Option.when(!path.endsWith("/"))(())
       rawFilename <- if (segments.length >= 2) Some(segments(segments.length - 2)) else None
       // Replace '+' before URLDecoding: '+' in path segments is a literal plus,
       // not a space (URLDecoder follows query-param convention by default).
-      filename    = URLDecoder.decode(rawFilename.replace("+", "%2B"), "UTF-8").replace('_', ' ')
-      lastSeg    <- segments.lastOption
-      px         <- LocalImageCacheService.thumbnailPx(lastSeg)
+      filename = URLDecoder.decode(rawFilename.replace("+", "%2B"), "UTF-8").replace('_', ' ')
+      lastSeg <- segments.lastOption
+      px <- LocalImageCacheService.thumbnailPx(lastSeg)
       if px <= MaxAllowedPx
     } yield (filename, px)
 
@@ -137,8 +139,9 @@ class ImageProxyController(
   private def atServedWidth(image: Image, px: Int, path: String): Result = {
     val slash = path.lastIndexOf('/')
     val redirect = for {
-      width <- LocalImageCacheService.nearestWidth(LocalImageCacheService.servedWidths(image).filter(_ <= MaxAllowedPx), px)
-      name  <- LocalImageCacheService.withThumbnailPx(path.substring(slash + 1), width)
+      width <-
+        LocalImageCacheService.nearestWidth(LocalImageCacheService.servedWidths(image).filter(_ <= MaxAllowedPx), px)
+      name <- LocalImageCacheService.withThumbnailPx(path.substring(slash + 1), width)
     } yield Redirect(ThumbPrefix + path.substring(0, slash + 1) + name, FOUND)
     if (LocalImageCacheService.servedWidths(image).isEmpty) wikimedia(path, px) else redirect.getOrElse(NotFound)
   }
@@ -194,7 +197,8 @@ class ImageProxyController(
   private def serveCurrent(current: Image, px: Int, path: String): Future[Result] = {
     val width = if (current.width > 0 && !current.thumbnailOnly) math.min(px, current.width) else px
     // At one of Wikimedia's sizes: it refuses others
-    def onWikimedia = cache.wikimediaUrl(current, Global.wikimediaStep(width)).fold[Result](NotFound)(Redirect(_, SEE_OTHER))
+    def onWikimedia =
+      cache.wikimediaUrl(current, Global.wikimediaStep(width)).fold[Result](NotFound)(Redirect(_, SEE_OTHER))
     if (!cache.cacheable(current, width)) Future.successful(onWikimedia)
     else serveImage(current, width, path)(_ => Future.successful(onWikimedia))
   }

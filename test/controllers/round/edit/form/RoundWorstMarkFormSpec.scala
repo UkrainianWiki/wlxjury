@@ -43,10 +43,12 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
       Option.when(worst)("worstMark" -> "true").toSeq ++ Option.when(shown)("worstMarkShown" -> "true").toSeq ++ extra
 
   private def save(app: Application, email: String, body: Seq[(String, String)]): Future[Result] =
-    route(app, FakeRequest(POST, "/admin/rounds/save")
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, "/admin/rounds/save")
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+        .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
+        .withCSRFToken)
+      .get
 
   /** The Rating section's fields as its page posts them: the rating as stored, `worst` the checkbox, `shown` the hidden
     * field the section has with it.
@@ -57,15 +59,19 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
 
   /** The Rating section's save of a round given out. */
   private def saveRating(app: Application, email: String, round: Round, body: Seq[(String, String)]): Future[Result] =
-    route(app, FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating")
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withFormUrlEncodedBody(body: _*)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating")
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+        .withFormUrlEncodedBody(body: _*)
+        .withCSRFToken)
+      .get
 
   private def page(app: Application, email: String, path: String): Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+        .withCSRFToken)
+      .get
 
   private def stored(round: Round): Boolean = Round.findById(round.getId).get.worstMark
 
@@ -74,7 +80,8 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
     "be offered unchecked for a new round, with its help and the hidden field" in {
       testDbApp { app =>
         setUp()
-        CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
+        CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get,
+          Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
         val round = services.TestRoundServices.roundService()
           .submit(Round(None, 2, Some("New"), contestId, active = true), Nil, None, review = true).round
         val doc = org.jsoup.Jsoup.parse(contentAsString(page(app, "admin@example.com",
@@ -94,9 +101,11 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
         (status(saveRating(app, "admin@example.com", round, rating(round, worst = true))) === SEE_OTHER) and
           (stored(round) must beTrue) and
           (org.jsoup.Jsoup.parse(contentAsString(page(app, "admin@example.com",
-            s"/admin/rounds/${round.getId}/jurors"))).getElementById("worstMark")
+            s"/admin/rounds/${round.getId}/jurors")))
+            .getElementById("worstMark")
             .hasAttr("checked") must beTrue) and
-          (status(saveRating(app, "admin@example.com", round, rating(round, worst = false, shown = false))) === SEE_OTHER) and
+          (status(
+            saveRating(app, "admin@example.com", round, rating(round, worst = false, shown = false))) === SEE_OTHER) and
           (stored(round) must beTrue) and
           (status(saveRating(app, "admin@example.com", round, rating(round, worst = false))) === SEE_OTHER) and
           (stored(round) must beFalse)
@@ -122,8 +131,11 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
         val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(10), active = true,
           criterionIds = criteria))
         round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-        val withSelects = saveRating(app, "admin@example.com", round, rating(round, worst = true,
-          extra = Seq("criteriaShown" -> "true") ++ criteria.zipWithIndex.map { case (id, i) => s"criteria[$i]" -> id.toString }))
+        val withSelects = saveRating(app, "admin@example.com", round,
+          rating(round, worst = true,
+            extra = Seq("criteriaShown" -> "true") ++ criteria.zipWithIndex.map { case (id, i) =>
+              s"criteria[$i]" -> id.toString
+            }))
         val withoutSelects = saveRating(app, "admin@example.com", round, rating(round, worst = true))
         (criteria.size === 2) and (status(withSelects) === CONFLICT) and (status(withoutSelects) === CONFLICT) and
           (contentAsString(withoutSelects) must contain("only for a rated round without criteria")) and
@@ -140,7 +152,8 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
         VoteJdbc.rate(1, juror.getId, rated.getId, -1) // the file's ✗, which "only" keeps
         def newRound(previous: Seq[Round], mode: String) =
           Seq("number" -> "3", "name" -> "Next", "contest" -> contestId.toString, "roles" -> "jury",
-            "distributeAfter" -> "true", "distribution" -> "0", "rates" -> "5", "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
+            "distributeAfter" -> "true", "distribution" -> "0", "rates" -> "5", "minMpx" -> "", "minSize" -> "",
+            "mediaType" -> "all",
             "jurors[0]" -> juror.getId.toString, "rejectedMode" -> mode, "rejectedBy" -> "1") ++
             previous.zipWithIndex.map { case (r, i) => s"previousRound[$i]" -> r.getId.toString }
         // counted before the saves are sent: a route's result is a Future
@@ -158,8 +171,9 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
     "ignore an unknown rejected-by mode posted with Name and track of a round given out, a field of Which files (task B5: a section's POST changes its own fields; the preview and a round being set up refuse it, V93)" in {
       testDbApp { app =>
         val round = setUp()
-        (status(save(app, "admin@example.com", form(round, worst = false,
-          extra = Seq("rejectedBy" -> "1", "rejectedMode" -> "everything")))) === SEE_OTHER) and
+        (status(save(app, "admin@example.com",
+          form(round, worst = false,
+            extra = Seq("rejectedBy" -> "1", "rejectedMode" -> "everything")))) === SEE_OTHER) and
           (roundDao.findById(round.getId).flatMap(_.prevRejectedBy) must beNone)
       }
     }
@@ -168,7 +182,8 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
       testDbApp { app =>
         val round = setUp()
         (Seq("juror@example.com", "organizer@example.com", "other-admin@example.com").map(email =>
-          status(saveRating(app, email, round, rating(round, worst = true)))) === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and
+          status(saveRating(app, email, round, rating(round, worst = true)))) === Seq(FORBIDDEN, FORBIDDEN,
+          FORBIDDEN)) and
           (stored(round) must beFalse)
       }
     }

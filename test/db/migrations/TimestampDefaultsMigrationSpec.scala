@@ -66,9 +66,11 @@ class TimestampDefaultsMigrationSpec extends Specification with BeforeAll with A
     val c = root(database)
     exec(c, s"SET SESSION explicit_defaults_for_timestamp = ${if (explicitDefaults) "ON" else "OFF"}")
     exec(c, "CREATE TABLE round (id SERIAL PRIMARY KEY, created_at TIMESTAMP NOT NULL, deleted_at TIMESTAMP NULL)")
-    exec(c, "CREATE TABLE users (id SERIAL PRIMARY KEY, created_at timestamp DEFAULT CURRENT_TIMESTAMP, deleted_at timestamp NULL)")
-    exec(c, "CREATE TABLE account_token (id SERIAL PRIMARY KEY, created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), " +
-      "expires_at TIMESTAMP(3) NOT NULL, used_at TIMESTAMP(3) NULL DEFAULT NULL)")
+    exec(c,
+      "CREATE TABLE users (id SERIAL PRIMARY KEY, created_at timestamp DEFAULT CURRENT_TIMESTAMP, deleted_at timestamp NULL)")
+    exec(c,
+      "CREATE TABLE account_token (id SERIAL PRIMARY KEY, created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), " +
+        "expires_at TIMESTAMP(3) NOT NULL, used_at TIMESTAMP(3) NULL DEFAULT NULL)")
     c
   }
 
@@ -97,7 +99,8 @@ class TimestampDefaultsMigrationSpec extends Specification with BeforeAll with A
     "change nothing on a database created on 10.6" in {
       Using.resource(scratch("v86_implicit", explicitDefaults = false)) { c =>
         // production's users.created_at also updates on update (an older schema's): kept
-        exec(c, "ALTER TABLE users MODIFY created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP")
+        exec(c,
+          "ALTER TABLE users MODIFY created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP")
         val before = tables.map(showCreate(c, _))
         MigrationScript.run(c, "V86__Timestamp_defaults_as_on_10_6.sql")
         (createdAt(c, "v86_implicit").take(2) === as10_6.take(2)) and

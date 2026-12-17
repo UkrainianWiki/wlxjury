@@ -1,7 +1,6 @@
 package controllers
 package account.own
 
-import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
@@ -10,11 +9,12 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{AccountTokenService, ApiTokenService, PasswordHasher}
+import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
-import testkit.Fixtures.{adminContest, verifiedRoot}
 
 /** Security batch S2: no sign-up; accounts come from an organizer's invitation, whose link sets
   * the password and proves the email; an access role never goes to an account whose holder has
@@ -35,10 +35,12 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
   private def add(mail: RecordingMail, admin: User, contestId: Long, email: String, role: String = "jury")(implicit
       app: Application
   ): Future[Result] =
-    save(mail, admin, contestId, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person", "email" -> email, "roles" -> role)
+    save(mail, admin, contestId, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person", "email" -> email,
+      "roles" -> role)
 
   /** As [[add]], with Google sign-in offered on `hosts` (the request's host is `localhost`). */
-  private def addWithGoogle(mail: RecordingMail, admin: User, contestId: Long, email: String, hosts: Seq[String])(implicit
+  private def addWithGoogle(mail: RecordingMail, admin: User, contestId: Long, email: String, hosts: Seq[String])(
+      implicit
       app: Application
   ): Future[Result] = {
     implicit val mat: Materializer = app.materializer
@@ -90,8 +92,10 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "be gone: no route, and no link on the login page" in {
       testDbApp { implicit app =>
         status(route(app, FakeRequest(GET, "/signup")).get) === NOT_FOUND
-        status(route(app, FakeRequest(POST, "/signup").withFormUrlEncodedBody(
-          "login" -> "new@example.com", "password" -> "p", "repeat.password" -> "p")).get) === NOT_FOUND
+        status(route(app,
+          FakeRequest(POST, "/signup").withFormUrlEncodedBody(
+            "login" -> "new@example.com", "password" -> "p", "repeat.password" -> "p"))
+          .get) === NOT_FOUND
         User.count() === 0L
 
         val login = route(app, FakeRequest(GET, "/auth").withCSRFToken).get
@@ -117,8 +121,9 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         mail.recipients === Seq("new@example.com")
         val token = mail.lastToken
         tokenRows === List((AccountTokenService.hash(token), AccountTokenJdbc.Invitation, None))
-        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
-          .map(_.long(1)).single()) === Some(0L)
+        DB.readOnly(implicit s =>
+          sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
+            .map(_.long(1)).single()) === Some(0L)
         User.login("new@example.com", "") must beNone
       }
     }
@@ -181,7 +186,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         val mail = new RecordingMail
         Seq("a@example.com", "b@example.com", "c@example.com").foreach(e => status(add(mail, admin, 10, e)))
-        val Seq(expired, revoked, moved) = mail.sent.toSeq.map(m => RecordingMail.Link.findFirstMatchIn(m._4).get.group(2))
+        val Seq(expired, revoked, moved) =
+          mail.sent.toSeq.map(m => RecordingMail.Link.findFirstMatchIn(m._4).get.group(2))
         DB.autoCommit { implicit s =>
           sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE token_hash = ${AccountTokenService.hash(expired)}".update.apply()
           sql"UPDATE account_token SET revoked_at = NOW(3) WHERE token_hash = ${AccountTokenService.hash(revoked)}".update.apply()
@@ -207,10 +213,12 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val (_, token) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(10L))
         val sessionToken = csrfToken(app)
         def post(fields: (String, String)*) =
-          route(app, FakeRequest(POST, "/invitation")
-            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-            .withSession("csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(fields: _*)).get
+          route(app,
+            FakeRequest(POST, "/invitation")
+              .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+              .withSession("csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(fields: _*))
+            .get
         val form = Seq("token" -> token, "password" -> "new-password", "repeat.password" -> "new-password")
 
         status(post(form: _*)) === FORBIDDEN
@@ -255,7 +263,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         Secured.sessionUser("victim@example.com", Some("10"), None, None) must beNone
         Secured.sessionUser("victim@example.com", Some("10"), Some("1"), None).map(_.contestRole) === Some(Some("jury"))
         ApiTokenService.authenticate(claimersToken) must beNone
-        status(route(app, FakeRequest(GET, "/").withSession(Secured.UserName -> "victim@example.com")).get) === SEE_OTHER
+        status(
+          route(app, FakeRequest(GET, "/").withSession(Secured.UserName -> "victim@example.com")).get) === SEE_OTHER
       }
     }
 
@@ -272,7 +281,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         // a hand-made request: the users page always sends `contest`
         val added = call(userController(mail).saveUser(),
           FakeRequest(POST, "/users/save").signedInAs(root, Some(10))
-            .withFormUrlEncodedBody("id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person", "email" -> "victim@example.com",
+            .withFormUrlEncodedBody("id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person",
+              "email" -> "victim@example.com",
               "roles" -> "jury").withCSRFToken)
         status(added) === SEE_OTHER
         flash(added).get("users-added") must beSome(contain("Invited (role given once they accept): 1."))
@@ -297,7 +307,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
         def addTo(contest: String, email: String) = call(userController(mail).saveUser(),
           FakeRequest(POST, "/users/save").signedInAs(root, Some(10))
-            .withFormUrlEncodedBody("contest" -> contest, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Person",
+            .withFormUrlEncodedBody("contest" -> contest, "id" -> "0", "sendInvitation" -> "true",
+              "fullname" -> "Person",
               "email" -> email, "roles" -> "jury").withCSRFToken)
         val refused = addTo("999", "victim@example.com")
         status(refused) === NOT_FOUND
@@ -455,7 +466,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
         val result = importUsers(mail, admin, 10, "User:Victim_wiki")
         status(result) === SEE_OTHER
-        flash(result).get("users-added") must beSome(contain("Not added yet, as the wiki account is on an account that has not verified it: 1."))
+        flash(result).get("users-added") must beSome(
+          contain("Not added yet, as the wiki account is on an account that has not verified it: 1."))
         roles(claimer.getId) must beEmpty
         mail.sent must beEmpty
         User.findAll().size === 2
@@ -543,7 +555,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
         def reinvite(as: User, id: Long, contestId: Long) =
           call(userController(mail).reinvite(id, contestId),
-            FakeRequest(POST, s"/users/$id/invite?contestId=$contestId").signedInAs(as, Some(as.contestId.getOrElse(contestId)))
+            FakeRequest(POST, s"/users/$id/invite?contestId=$contestId").signedInAs(as,
+              Some(as.contestId.getOrElse(contestId)))
               .withCSRFToken)
 
         status(reinvite(admin20, member.getId, 10)) === FORBIDDEN
@@ -683,9 +696,11 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val root = verifiedRoot()
         val juror = account("juror@example.com", None, "no", password = Some("old-password"), verified = true)
         val sessionToken = csrfToken(app)
-        val refused = route(app, FakeRequest(POST, s"/users/resetpasswd/${juror.getId}")
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)).get
+        val refused = route(app,
+          FakeRequest(POST, s"/users/resetpasswd/${juror.getId}")
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken))
+          .get
         status(refused) === FORBIDDEN
         AccountTokenJdbc.findByUser(juror.getId) must beEmpty
       }
@@ -698,7 +713,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val invitee = User.create(User("Invitee", "invitee@example.com"))
         val (_, token) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email)
         val request = FakeRequest(POST, "/invitation")
-          .withFormUrlEncodedBody("token" -> token, "password" -> "p4ssword", "repeat.password" -> "p4ssword").withCSRFToken
+          .withFormUrlEncodedBody("token" -> token, "password" -> "p4ssword",
+            "repeat.password" -> "p4ssword").withCSRFToken
         val hasher = PasswordHasher.default
         val limit = hasher.settings.maxQueued
         (1 to limit).map(_ => hasher.admit()).forall(identity) must beTrue
@@ -731,7 +747,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val (result, entries) = accountLogWithThrowables {
           val r = call(controller.importUsers(Some(10L)),
             FakeRequest(POST, "/admin/importusers?contestId=10").signedInAs(admin, Some(10L))
-              .withFormUrlEncodedBody("sendInvitation" -> "true", "userstoimport" -> "first@example.com\nbroken@example.com\nlast@example.com",
+              .withFormUrlEncodedBody("sendInvitation" -> "true",
+                "userstoimport" -> "first@example.com\nbroken@example.com\nlast@example.com",
                 "role" -> "jury").withCSRFToken)
           status(r)
           r
@@ -753,8 +770,9 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         User.findByEmail("first@example.com") must not(beEmpty)
         User.findByEmail("last@example.com") must not(beEmpty)
         User.findByEmail("broken@example.com") must beEmpty
-        failed === Seq(s"user_import_line_failed ref=${reference.head} line=2 byAccountId=${admin.getId} contestId=10 " +
-          "error=java.sql.SQLException")
+        failed === Seq(
+          s"user_import_line_failed ref=${reference.head} line=2 byAccountId=${admin.getId} contestId=10 " +
+            "error=java.sql.SQLException")
         // the exception's class and stack are logged, never its message (R220-1)
         logged must contain("java.lang.Exception: java.sql.SQLException (message not logged)")
         logged must contain("UserController")

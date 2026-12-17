@@ -40,10 +40,12 @@ class StoredAuthorDisplaySpec extends AppDbSpec {
   }
 
   private def get(app: Application, viewer: User, path: String, json: Boolean = false): Future[Result] =
-    route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
-      .withHeaders("Accept" -> (if (json) "application/json" else "text/html"))
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> viewer.contestId.fold("")(_.toString))
+        .withHeaders("Accept" -> (if (json) "application/json" else "text/html"))
+        .withCSRFToken)
+      .get
 
   private def authors(json: Future[Result]): Seq[Option[String]] =
     contentAsJson(json).as[Seq[JsValue]].map(f => (f \ "image" \ "author").asOpt[String])

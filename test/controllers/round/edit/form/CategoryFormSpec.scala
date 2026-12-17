@@ -2,8 +2,8 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc.{Round, User}
-import org.jsoup.Jsoup
 import org.intracer.wmua.{CategoryBoxes, CategoryCombine, CategoryOperation, CategoryRule}
+import org.jsoup.Jsoup
 import play.api.data.Form
 import play.api.test.Helpers
 import testkit.AppSpec
@@ -108,7 +108,8 @@ class CategoryFormSpec extends AppSpec {
           (stored(bound.value.get.round) === stored(before.value.get.round)) and
           (stored(bound.value.get.round.withCanonicalCategoryRule) === stored(round.withCanonicalCategoryRule)) and
           (filteringOpen(html) === (rule.operation != CategoryOperation.Unrestricted)) and
-          (moreOpen(html) === Set[CategoryOperation](CategoryOperation.And, CategoryOperation.Union).contains(rule.operation))
+          (moreOpen(html) === Set[CategoryOperation](CategoryOperation.And, CategoryOperation.Union).contains(
+            rule.operation))
       }
     }
 
@@ -127,7 +128,8 @@ class CategoryFormSpec extends AppSpec {
 
     "label the boxes, describe the first by its hint, and keep the operation select out" in {
       val html = categoryHtml(EditRound.editRoundForm)
-      (Option(Jsoup.parseBodyFragment(html).selectFirst("label[for=source]")).map(_.text()) === Some("category.only")) and
+      (Option(Jsoup.parseBodyFragment(html).selectFirst("label[for=source]")).map(_.text()) === Some(
+        "category.only")) and
         (secondLabel(html) === Some("category.leave.out")) and
         (input(html, "source") must contain("""aria-describedby="source_help"""")) and
         (html must contain("""id="source_help"""")) and
@@ -201,15 +203,18 @@ class CategoryFormSpec extends AppSpec {
       val described = invalid.attr("aria-describedby").split(" ").toSeq.filter(_.nonEmpty)
       (invalid.attr("role") === "radiogroup") and (invalid.attr("aria-invalid") === "true") and
         (described === Seq("category-combine-error-0")) and
-        (described.map(id => Option(invalid.getElementById(id)).map(_.text)) === Seq(Some("error.category.operation"))) and
+        (described.map(id => Option(invalid.getElementById(id)).map(_.text)) === Seq(
+          Some("error.category.operation"))) and
         (invalid.ownerDocument.getElementById(invalid.attr("aria-labelledby")).text === "category.combine") and
         (valid.hasAttr("aria-invalid") must beFalse) and (valid.hasAttr("aria-describedby") must beFalse) and
         (valid.attr("role") === "radiogroup") and (valid.select("[id^=category-combine-error]").isEmpty must beTrue)
     }
 
     "let an older client's operation win over a choice posted with it" in {
-      val include = bind("categoryClause" -> "include", "categoryCombine" -> "or", "source" -> "A", "excludeCategory" -> "B")
-      val minus = bind("categoryClause" -> "minus", "categoryCombine" -> "and", "source" -> "A", "excludeCategory" -> "B")
+      val include =
+        bind("categoryClause" -> "include", "categoryCombine" -> "or", "source" -> "A", "excludeCategory" -> "B")
+      val minus =
+        bind("categoryClause" -> "minus", "categoryCombine" -> "and", "source" -> "A", "excludeCategory" -> "B")
       (include.hasErrors must beFalse) and
         (stored(include.value.get.round) === (Some("Category:A"), None, Some("include"))) and
         (stored(minus.value.get.round) === (Some("Category:A"), Some("Category:B"), Some("minus")))

@@ -47,7 +47,8 @@ class CutPickerRankingSpec extends DbSpec {
     * ranks them: without the round's threshold.
     */
   private def ranked(round: Round, skipDqOf: Option[Long] = None): Seq[Long] =
-    TestRoundServices.handler().topNRanking(round.copy(prevMinAvgRate = None).withFixedCategories.withCanonicalCategoryRule,
+    TestRoundServices.handler().topNRanking(
+      round.copy(prevMinAvgRate = None).withFixedCategories.withCanonicalCategoryRule,
       keep = 1000, skipDqOf).get.files.map(_.file.pageId)
 
   /** A round's files `in` it (round_image), whatever their votes. */
@@ -181,7 +182,8 @@ class CutPickerRankingSpec extends DbSpec {
         None).get
       // approvals then rejections: 1 (3, 0), 4 (2, 0), 2–3 (2, 1), 5 (1, 2)
       (default.levels must beTrue) and
-        (ranked(next(contest, prev, _.copy(topBinaryOrder = Some(BinaryOrder.Default)))) === Seq(1L, 4L, 2L, 3L, 5L)) and
+        (ranked(next(contest, prev, _.copy(topBinaryOrder = Some(BinaryOrder.Default)))) === Seq(1L, 4L, 2L, 3L,
+          5L)) and
         (default.result.validUpTo(10) === Seq(1, 2, 4, 5)) and
         // approvals only: 1 (3), then 2, 3, 4 (2) tie, 5 (1)
         (approvals.result.validUpTo(10) === Seq(1, 4, 5))
@@ -206,6 +208,7 @@ class CutPickerRankingSpec extends DbSpec {
   }
 
   "the job's Rank step (the save's backstop)" should {
+
     /** How the round form's check records a top N (CutPicker.basis): its presence marks the job. */
     val Checked = play.api.libs.json.Json.obj("chosen" -> 1)
 
@@ -218,7 +221,8 @@ class CutPickerRankingSpec extends DbSpec {
         topImagesBasis = Some(Checked)).round
       val failed = job(held.getId)
       (failed.status === JobStatus.Failed) and
-        (failed.error.map(JobError.decode) must beSome(JobError(TopNCandidates.InTieKey, Seq("3", "2", "4", "1", "4")))) and
+        (failed.error.map(JobError.decode) must beSome(
+          JobError(TopNCandidates.InTieKey, Seq("3", "2", "4", "1", "4")))) and
         (inRound(held.getId) must beEmpty)
     }
 
@@ -281,7 +285,8 @@ class CutPickerRankingSpec extends DbSpec {
     "say Commons didn't give them, not fail as a server error" in {
       val (contest, jurors) = setUp(8, 3)
       val prev = prevRound(contest, Round.ratesById(10), jurors)(ratedVotes: _*)
-      val service = TestRoundServices.roundService(TestRoundServices.handler(distributeImages = new Categories(fail = true)))
+      val service =
+        TestRoundServices.roundService(TestRoundServices.handler(distributeImages = new Categories(fail = true)))
       service.cutPicker(next(contest, prev, _.copy(category = Some("Category:Down"))), Some(3)) must
         throwA[RoundDistributionHandler.CategoryFilesUnavailable]
     }
@@ -306,7 +311,8 @@ class CutPickerRankingSpec extends DbSpec {
     "be stored with its 4 places and large sums exactly (V116)" in {
       val (contest, _) = setUp(1, 1)
       val stored = Seq(BigDecimal("9.9091"), BigDecimal("123.4567"), BigDecimal("999999.9999")).map { x =>
-        val r = roundDao.create(Round(None, 0, Some("Cut"), contest.getId, rates = Round.ratesById(10), prevMinAvgRate = Some(x)))
+        val r = roundDao.create(
+          Round(None, 0, Some("Cut"), contest.getId, rates = Round.ratesById(10), prevMinAvgRate = Some(x)))
         roundDao.findById(r.getId).get.prevMinAvgRate
       }
       stored === Seq(Some(BigDecimal("9.9091")), Some(BigDecimal("123.4567")), Some(BigDecimal("999999.9999")))
@@ -363,7 +369,8 @@ class CutPickerRankingSpec extends DbSpec {
     }
 
     "show them for a yes/no round under each order" in {
-      val binaryVotes = Seq((1L, 0, 1), (1L, 1, 1), (1L, 2, 1), (2L, 0, 1), (2L, 1, 1), (2L, 2, -1), (3L, 0, 1), (3L, 1, 1),
+      val binaryVotes = Seq((1L, 0, 1), (1L, 1, 1), (1L, 2, 1), (2L, 0, 1), (2L, 1, 1), (2L, 2, -1), (3L, 0, 1),
+        (3L, 1, 1),
         (3L, 2, -1), (4L, 0, 1), (4L, 1, 1), (5L, 0, 1), (5L, 1, -1), (5L, 2, -1), (6L, 0, -1), (6L, 1, 0), (7L, 0, 0))
       forall(BinaryOrder.all) { order =>
         SharedTestDb.truncateAll()

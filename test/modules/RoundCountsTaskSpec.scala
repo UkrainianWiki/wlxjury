@@ -33,7 +33,8 @@ class RoundCountsTaskSpec extends DbSpec {
       val dirtyBefore = RoundCounts.isClean(r)
       val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
       val timer = new RoundCountsTimer(100.millis, () => { recompute.runOnce(); () }, name = "round-counts-spec")
-      val clean = try eventually(15.seconds)(RoundCounts.isClean(r)) finally timer.stop(1.second)
+      val clean = try eventually(15.seconds)(RoundCounts.isClean(r))
+      finally timer.stop(1.second)
       (dirtyBefore must beFalse) and (clean must beTrue) and
         (RoundCounts.of(r, 1L) === Some(RoundCounts.Counts(2, 2, 2, 0, 2))) and
         (RoundImageInvariants.violations(r) must beEmpty)
@@ -42,12 +43,16 @@ class RoundCountsTaskSpec extends DbSpec {
     "run the next tick after one that throws, an Exception or an Error that isn't the VM's" in {
       val calls = new AtomicInteger()
       val ran = new AtomicInteger()
-      val timer = new RoundCountsTimer(50.millis, () => calls.incrementAndGet() match {
-        case 1 => throw new IllegalStateException("tick 1")
-        case 2 => throw new NoClassDefFoundError("tick 2") // a LinkageError: not NonFatal
-        case _ => ran.incrementAndGet(); ()
-      }, name = "round-counts-spec")
-      val later = try eventually(10.seconds)(ran.get >= 2) finally timer.stop(1.second)
+      val timer = new RoundCountsTimer(50.millis,
+        () =>
+          calls.incrementAndGet() match {
+            case 1 => throw new IllegalStateException("tick 1")
+            case 2 => throw new NoClassDefFoundError("tick 2") // a LinkageError: not NonFatal
+            case _ => ran.incrementAndGet(); ()
+          },
+        name = "round-counts-spec")
+      val later = try eventually(10.seconds)(ran.get >= 2)
+      finally timer.stop(1.second)
       (later must beTrue) and (calls.get must be_>=(4))
     }
 

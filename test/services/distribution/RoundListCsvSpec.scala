@@ -42,7 +42,8 @@ class RoundListCsvSpec extends Specification {
 
     "keep a quoted name with a comma, a quote and a line break, numbering rows as records" in {
       lines("filename,file_id\n\"Kyiv, \"\"old\"\" town.jpg\",1\n\"Two\nlines.jpg\",2\nC.jpg,3\n") ===
-        Seq((2, "Kyiv, \"old\" town.jpg", Some(Some(1L))), (3, "Two lines.jpg", Some(Some(2L))), (4, "C.jpg", Some(Some(3L))))
+        Seq((2, "Kyiv, \"old\" town.jpg", Some(Some(1L))), (3, "Two lines.jpg", Some(Some(2L))),
+          (4, "C.jpg", Some(Some(3L))))
     }
 
     "read a one-column file whole per line, an unquoted comma kept" in {
@@ -93,7 +94,8 @@ class RoundListCsvSpec extends Specification {
         // a link to the file's page or to the file itself (full size, a thumbnail), and wiki markup, count too
         (lines("n,link\n1,https://commons.wikimedia.org/wiki/File:A.jpg\n" +
           "2,https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/B.jpg/800px-B.jpg\n" +
-          "3,https://upload.wikimedia.org/wikipedia/commons/c/cd/C.jpg\n4,[[File:D.jpg|thumb]]\n").map(_._1) === Seq(2, 3, 4, 5))
+          "3,https://upload.wikimedia.org/wikipedia/commons/c/cd/C.jpg\n4,[[File:D.jpg|thumb]]\n")
+          .map(_._1) === Seq(2, 3, 4, 5))
     }
 
     "find a column of names with a localised namespace, or none" in {
@@ -105,13 +107,15 @@ class RoundListCsvSpec extends Specification {
     }
 
     "keep a file_id column the header names, and a column most of whose cells are files" in {
-      (lines("photo,file_id\nA.jpg,101\nB.jpg,102\n") === Seq((2, "A.jpg", Some(Some(101L))), (3, "B.jpg", Some(Some(102L))))) and
+      (lines("photo,file_id\nA.jpg,101\nB.jpg,102\n") === Seq((2, "A.jpg", Some(Some(101L))),
+        (3, "B.jpg", Some(Some(102L))))) and
         // a column of notes with one file name in it loses to the column of files
         (lines("note,photo\nsee A.jpg,A.jpg\nok,B.jpg\nok,C.jpg\n").map(_._2) === Seq("A.jpg", "B.jpg", "C.jpg"))
     }
 
     "still read one name per line as a list: a name with a comma stays whole" in {
-      lines("File:Kyiv, Ukraine.jpg\nFile:Lviv, Ukraine.jpg\n").map(_._2) === Seq("File:Kyiv, Ukraine.jpg", "File:Lviv, Ukraine.jpg")
+      lines("File:Kyiv, Ukraine.jpg\nFile:Lviv, Ukraine.jpg\n").map(_._2) === Seq("File:Kyiv, Ukraine.jpg",
+        "File:Lviv, Ukraine.jpg")
     }
 
     "refuse a quote that doesn't close, naming its row, never with the parser's text" in {
@@ -147,13 +151,14 @@ class RoundListCsvSpec extends Specification {
         Seq((2, s"A${separator}B.jpg", Some(Some(1L))), (3, "C.jpg", Some(Some(2L))))
     }
 
-
     "refuse more rows naming a file than a list takes, with the list's limits" in {
       val rows = "filename\n" + (1 to RoundSourceSnapshot.MaxLines + 1).map(i => s"F$i.jpg").mkString("\n")
       val headerless = (1 to RoundSourceSnapshot.MaxLines + 1).map(i => s"F$i.jpg").mkString("\n")
       val columns = "filename,file_id\n" + (1 to RoundSourceSnapshot.MaxLines + 1).map(i => s"F$i.jpg,$i").mkString("\n")
-      val tooLong = RoundListCsv.Refused(RoundListCsv.TooLongKey, Seq(RoundSourceSnapshot.MaxLines, RoundSourceSnapshot.MaxChars))
-      (RoundListCsv.toList(utf8(rows)) must beLeft(tooLong)) and (RoundListCsv.toList(utf8(headerless)) must beLeft(tooLong)) and
+      val tooLong =
+        RoundListCsv.Refused(RoundListCsv.TooLongKey, Seq(RoundSourceSnapshot.MaxLines, RoundSourceSnapshot.MaxChars))
+      (RoundListCsv.toList(utf8(rows)) must beLeft(tooLong)) and (RoundListCsv.toList(utf8(headerless)) must beLeft(
+        tooLong)) and
         (RoundListCsv.toList(utf8(columns)) must beLeft(tooLong)) and
         (RoundListCsv.toList(utf8(columns.split("\n").dropRight(1).mkString("\n"))) must beRight) and
         (RoundSourceSnapshot.MaxLines === 100000)
@@ -172,7 +177,8 @@ class RoundListCsvSpec extends Specification {
       def line(n: Int) = RoundSourceSnapshot.Line(n, parsed.find(_._1 == n).get._2, parsed.find(_._1 == n).get._3, None)
       // a file's own status column, not an export's (no added_how): read as any other column, ignored
       val own = RoundListCsv.toList(utf8("filename,status\nE.jpg,dq\n")).toOption.get
-      (parsed.map(l => l._1 -> l._3) === Seq(2 -> "pending", 3 -> "unreadable", 4 -> "unreadable", 5 -> "unreadable")) and
+      (parsed.map(l => l._1 -> l._3) === Seq(2 -> "pending", 3 -> "unreadable", 4 -> "unreadable",
+        5 -> "unreadable")) and
         (Seq(3, 4, 5).map(line(_).shownOutcome) === Seq("skipped_dq", "skipped_deleted", "skipped_other")) and
         (line(3).name === "B.jpg") and (line(3).givenPageId must beSome(102L)) and
         (line(3).statusKey === "round.source.outcome.skipped_dq") and
@@ -181,7 +187,8 @@ class RoundListCsvSpec extends Specification {
 
     "read the marker as it is written, case and all: another case is no marker (#269)" in {
       val upper = RoundSourceSnapshot.Line(1, "A.jpg\tROUND_STATUS=dq", "pending", None)
-      (RoundSourceSnapshot.skippedStatus(upper.submitted) must beNone) and (RoundSourceSnapshot.titleOf(upper.submitted) must
+      (RoundSourceSnapshot.skippedStatus(upper.submitted) must beNone) and (RoundSourceSnapshot.titleOf(
+        upper.submitted) must
         beSome) and (upper.shownOutcome === "pending")
     }
 
@@ -219,7 +226,8 @@ class RoundListCsvSpec extends Specification {
     "refuse a line that opens a quote and never closes it, naming its row; a quote inside a name kept (#258)" in {
       (RoundListCsv.toList(utf8("File:A.jpg\n\n\"File:Broken.jpg\nC.jpg\n")) must
         beLeft(RoundListCsv.Refused(RoundListCsv.UnclosedKey, Seq(3)))) and
-        (RoundListCsv.toList(utf8("\"File:Broken.jpg\n")) must beLeft(RoundListCsv.Refused(RoundListCsv.UnclosedKey, Seq(1)))) and
+        (RoundListCsv.toList(utf8("\"File:Broken.jpg\n")) must beLeft(
+          RoundListCsv.Refused(RoundListCsv.UnclosedKey, Seq(1)))) and
         // a file headed by only filename alike
         (RoundListCsv.toList(utf8("filename\nA.jpg\n\"Broken.jpg\n")) must
           beLeft(RoundListCsv.Refused(RoundListCsv.UnclosedKey, Seq(3)))) and
@@ -258,12 +266,14 @@ class RoundListCsvSpec extends Specification {
     }
 
     "show a file_id Commons disagrees with as a mismatch, and one that is no page id as such" in {
-      val mismatch = RoundSourceSnapshot.Line(2, "A.jpg" + RoundSourceSnapshot.GivenIdMarker + "5", "unresolved", None, Some(6L))
+      val mismatch =
+        RoundSourceSnapshot.Line(2, "A.jpg" + RoundSourceSnapshot.GivenIdMarker + "5", "unresolved", None, Some(6L))
       val unresolved = RoundSourceSnapshot.Line(3, "B.jpg", "unresolved", None, None)
       val badId = RoundSourceSnapshot.Line(4, "C.jpg" + RoundSourceSnapshot.GivenIdMarker + "x", "unreadable", None)
       (mismatch.statusKey === "round.source.outcome.mismatch") and (mismatch.status === RoundSourceSnapshot.Mismatch) and
         (unresolved.statusKey === "round.source.outcome.unresolved") and
-        (badId.statusKey === "round.source.outcome.badid") and (mismatch.name === "A.jpg") and (mismatch.givenPageId must beSome(5L))
+        (badId.statusKey === "round.source.outcome.badid") and (mismatch.name === "A.jpg") and (mismatch.givenPageId must beSome(
+          5L))
     }
   }
 }

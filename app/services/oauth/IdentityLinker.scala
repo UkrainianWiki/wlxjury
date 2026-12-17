@@ -81,18 +81,18 @@ object IdentityLinker {
     UserIdentityJdbc.findAny(profile.provider, profile.subject) match {
       case Some((identity, false)) => known(identity, profile)
       case Some((_, true))         => Left(LinkError.UnlinkedBefore)
-      case None =>
-        val byEmail   = emailUsers(profile)
+      case None                    =>
+        val byEmail = emailUsers(profile)
         val byAccount = accountUsers(profile)
         // a protected account (root, a series admin: contest series plan §3.3) is never linked here
         val choosable = byAccount.filterNot(User.isProtectedTarget(_))
         if (byAccount.size > 1 && choosable.nonEmpty) Left(LinkError.Choose(choosable))
         else (byAccount ++ byEmail).distinctBy(_.id) match {
           case Seq() if profile.emailNotAuthoritative => Left(LinkError.EmailNotAuthoritative)
-          case Seq() => Left(LinkError.NoAccount)
-          case Seq(user) =>
+          case Seq()                                  => Left(LinkError.NoAccount)
+          case Seq(user)                              =>
             val email = byEmail.exists(_.id == user.id)
-            val name  = byAccount.exists(_.id == user.id)
+            val name = byAccount.exists(_.id == user.id)
             if (email && user.emailVerified)
               link(user.getId, profile).map { _ =>
                 verifyWikiAccount(user, profile)
@@ -113,7 +113,7 @@ object IdentityLinker {
   /** An identity signed in with before. */
   private def known(identity: UserIdentity, profile: ExternalProfile): Either[LinkError, User] =
     User.findById(identity.userId).filter(_.deletedAt.isEmpty) match {
-      case None => Left(LinkError.NoAccount)
+      case None       => Left(LinkError.NoAccount)
       case Some(user) =>
         renamedAway(user, identity, profile)
         UserIdentityJdbc.touch(identityOf(profile, user.getId))
@@ -213,7 +213,8 @@ object IdentityLinker {
     * first letter, as MediaWiki tells "FooBar" from "Foobar" and "José" from "Jose".
     */
   def sameWikiAccount(user: User, profile: ExternalProfile): Boolean =
-    wikiName(profile).exists(name => user.wikiAccount.flatMap(User.normalizeWikiAccount(_).toOption.flatten).contains(name))
+    wikiName(profile).exists(name =>
+      user.wikiAccount.flatMap(User.normalizeWikiAccount(_).toOption.flatten).contains(name))
 
   /** A Wikimedia sign-in by the account's own wiki account proves it. */
   def verifyWikiAccount(user: User, profile: ExternalProfile): Unit =
@@ -248,10 +249,10 @@ object IdentityLinker {
 
   private def identityOf(profile: ExternalProfile, userId: Long): UserIdentity =
     UserIdentity(
-      provider  = profile.provider,
-      subject   = profile.subject,
-      userId    = userId,
-      email     = profile.email.map(LoginText.email).filter(_.nonEmpty),
-      username  = profile.username
+      provider = profile.provider,
+      subject = profile.subject,
+      userId = userId,
+      email = profile.email.map(LoginText.email).filter(_.nonEmpty),
+      username = profile.username
     )
 }

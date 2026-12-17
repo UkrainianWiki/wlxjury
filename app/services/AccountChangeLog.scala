@@ -1,7 +1,14 @@
 package services
 
-import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountToken, AccountTokenJdbc, ContestJuryJdbc, User,
-  UserContestJdbc}
+import db.scalikejdbc.{
+  AccountChange,
+  AccountChangeJdbc,
+  AccountToken,
+  AccountTokenJdbc,
+  ContestJuryJdbc,
+  User,
+  UserContestJdbc
+}
 import org.intracer.wmua.ContestJury
 import scalikejdbc.{AutoSession, DBSession}
 
@@ -68,8 +75,8 @@ object AccountChangeLog {
     val users = User.findByIds(ids).flatMap(u => u.id.map(_ -> u)).toMap
     val sources = changes.flatMap(_.comment).flatMap(UserService.fromContestId).distinct
     val contests = if (sources.isEmpty) Map.empty[Long, ContestJury]
-      else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, sources))
-        .flatMap(c => c.id.map(_ -> c)).toMap
+    else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, sources))
+      .flatMap(c => c.id.map(_ -> c)).toMap
     changes.map { c =>
       val from = c.comment.flatMap(UserService.fromContestId).map(id => id -> contests.get(id))
       Row(c, users.get(c.actorId), users.get(c.userId), from)

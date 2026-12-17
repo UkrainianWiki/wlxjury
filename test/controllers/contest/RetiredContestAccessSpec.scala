@@ -21,9 +21,11 @@ class RetiredContestAccessSpec extends AppDbSpec {
 
   private def send(method: String, path: String, by: User, current: Long, form: (String, String)*)(implicit
       app: Application): Future[Result] =
-    route(app, FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")
-      .withSession(Secured.UserName -> by.email, Secured.CurrentContestId -> current.toString)
-      .withFormUrlEncodedBody(form: _*).withCSRFToken).get
+    route(app,
+      FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")
+        .withSession(Secured.UserName -> by.email, Secured.CurrentContestId -> current.toString)
+        .withFormUrlEncodedBody(form: _*).withCSRFToken)
+      .get
 
   private def votes(): Long =
     DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM vote".map(_.long(1)).single.apply().getOrElse(0L))
@@ -66,10 +68,12 @@ class RetiredContestAccessSpec extends AppDbSpec {
       CsrfTestApp.withCsrfApp { implicit app =>
         SharedTestDb.truncateAll()
         val root = User.create(User("Root", "root.csrf@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
-        val refused = route(app, FakeRequest(POST, "/admin/series")
-          .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
-          .withSession(Secured.UserName -> root.email, "csrfToken" -> CsrfTestApp.token(app))
-          .withFormUrlEncodedBody("name" -> "Sneaky")).get
+        val refused = route(app,
+          FakeRequest(POST, "/admin/series")
+            .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> root.email, "csrfToken" -> CsrfTestApp.token(app))
+            .withFormUrlEncodedBody("name" -> "Sneaky"))
+          .get
         status(refused) === FORBIDDEN
         db.scalikejdbc.SeriesJdbc.findAll() must beEmpty
       }

@@ -37,7 +37,8 @@ class RoundTrackSpec extends AppDbSpec {
     val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:Images from Wiki Loves Monuments 2026 in Ukraine"))
     val other = contestDao.create(None, "WLE", 2026, "Ukraine")
-    def round(n: Int, name: String, previous: Seq[Round] = Nil, category: Option[String] = None, active: Boolean = false) =
+    def round(n: Int, name: String, previous: Seq[Round] = Nil, category: Option[String] = None,
+        active: Boolean = false) =
       roundDao.create(Round(None, n, Some(name), contest.getId, active = active, category = category,
         previous = Option.when(previous.nonEmpty)(previous.map(_.getId).mkString(","))))
     val q00 = round(1, "Q-00", category = Some(Prefix + "Quality"))
@@ -58,8 +59,10 @@ class RoundTrackSpec extends AppDbSpec {
   }
 
   private def get(app: Application, viewer: User, path: String, lang: String = "en"): Future[Result] =
-    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
-      .withHeaders(ACCEPT_LANGUAGE -> lang).withCSRFToken).get
+    route(app,
+      FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email)
+        .withHeaders(ACCEPT_LANGUAGE -> lang).withCSRFToken)
+      .get
 
   private def page(app: Application, viewer: User, path: String, lang: String = "en"): Document = {
     val result = get(app, viewer, path, lang)
@@ -70,15 +73,17 @@ class RoundTrackSpec extends AppDbSpec {
   /** The round form as the edit page posts it, with `extra` fields. */
   private def save(app: Application, viewer: User, round: Option[Round], contestId: Long,
       extra: (String, String)*): Future[Result] =
-    route(app, FakeRequest(POST, "/admin/rounds/save")
-      .withSession(Secured.UserName -> viewer.email)
-      .withFormUrlEncodedBody(RoundFormSource.withSource(
-        (Seq("number" -> round.fold("0")(_.number.toString), "name" -> round.flatMap(_.name).getOrElse("New"),
-          "contest" -> contestId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "",
-          "minSize" -> "", "mediaType" -> "all") ++ round.map("id" -> _.getId.toString) ++
-          Option.when(round.isEmpty)("submitToken" -> java.util.UUID.randomUUID().toString))
-          .filterNot(f => extra.exists(_._1 == f._1)) ++ extra): _*)
-      .withCSRFToken).get
+    route(app,
+      FakeRequest(POST, "/admin/rounds/save")
+        .withSession(Secured.UserName -> viewer.email)
+        .withFormUrlEncodedBody(RoundFormSource.withSource(
+          (Seq("number" -> round.fold("0")(_.number.toString), "name" -> round.flatMap(_.name).getOrElse("New"),
+            "contest" -> contestId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "",
+            "minSize" -> "", "mediaType" -> "all") ++ round.map("id" -> _.getId.toString) ++
+            Option.when(round.isEmpty)("submitToken" -> java.util.UUID.randomUUID().toString))
+            .filterNot(f => extra.exists(_._1 == f._1)) ++ extra): _*)
+        .withCSRFToken)
+      .get
 
   private def label(r: Round): Option[String] = roundDao.findById(r.getId).flatMap(_.track)
 
@@ -106,7 +111,8 @@ class RoundTrackSpec extends AppDbSpec {
   /** The build identity's version, as the test classpath has it (build.sbt's `version`). */
   private lazy val buildVersion: String = {
     val stream = getClass.getClassLoader.getResourceAsStream("wlxjury-build.json")
-    try (play.api.libs.json.Json.parse(stream) \ "version").as[String] finally stream.close()
+    try (play.api.libs.json.Json.parse(stream) \ "version").as[String]
+    finally stream.close()
   }
 
   "the admin guide's link (views.Guide)" should {
@@ -114,13 +120,15 @@ class RoundTrackSpec extends AppDbSpec {
     "point at the guide as of a version tag" in {
       (views.Guide.admin("a-tracks", "26.11.17.1") ===
         "https://github.com/UkrainianWiki/wlxjury/blob/26.11.17.1/docs/user/admin-guide.md#a-tracks") and
-        (views.Guide.versionOf("""{"buildId":"26.11.17.1-02474aa68d91","version":"26.11.17.1","schemaVersion":"115"}""") ===
+        (views.Guide.versionOf(
+          """{"buildId":"26.11.17.1-02474aa68d91","version":"26.11.17.1","schemaVersion":"115"}""") ===
           Some("26.11.17.1")) and
         (views.Guide.versionOf("{}") must beNone) and (views.Guide.versionOf("not json") must beNone)
     }
 
     "point a snapshot's link at master, whose tag doesn't exist" in {
-      val snapshot = views.Guide.versionOf("""{"buildId":"26.11.18-SNAPSHOT-0123456789ab","version":"26.11.18-SNAPSHOT"}""")
+      val snapshot =
+        views.Guide.versionOf("""{"buildId":"26.11.18-SNAPSHOT-0123456789ab","version":"26.11.18-SNAPSHOT"}""")
       (snapshot must beNone) and
         (views.Guide.admin("a-tracks", snapshot.getOrElse(views.Guide.Fallback)) ===
           "https://github.com/UkrainianWiki/wlxjury/blob/master/docs/user/admin-guide.md#a-tracks")
@@ -156,11 +164,14 @@ class RoundTrackSpec extends AppDbSpec {
         val ungrouped = page(app, f.organizer, s"/roundstat/${f.merge.getId}?group=none")
         val toggle = ungrouped.getElementById("rounds-group-track")
         (ungrouped.select("#round-stat-rounds .wlx-round-tabs-group").size === 0) and
-          (ungrouped.select("#round-stat-rounds .page-link").asScala.map(_.attr("href")).forall(_.contains("group=none")) must beTrue) and
+          (ungrouped.select("#round-stat-rounds .page-link").asScala.map(_.attr("href")).forall(
+            _.contains("group=none")) must beTrue) and
           (toggle.attr("data-grouped") === "false") and (toggle.attr("href") must contain("group=track")) and
-          (page(app, f.organizer, s"/roundstat/${f.merge.getId}").getElementById("rounds-group-track").attr("data-grouped") === "true") and
+          (page(app, f.organizer, s"/roundstat/${f.merge.getId}").getElementById("rounds-group-track").attr(
+            "data-grouped") === "true") and
           // the Rounds page's table has no tabs, and its Order menu no "Group by track"
-          (page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}").getElementById("rounds-group-track") must beNull)
+          (page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}").getElementById(
+            "rounds-group-track") must beNull)
       }
     }
 
@@ -184,12 +195,14 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val longName = "A long track name that is longer than the badge limit"
-        status(save(app, f.admin, Some(f.q00), f.contest.getId, "trackLabel" -> longName, "trackShown" -> "true")) must_== SEE_OTHER
+        status(save(app, f.admin, Some(f.q00), f.contest.getId, "trackLabel" -> longName,
+          "trackShown" -> "true")) must_== SEE_OTHER
         val flat = page(app, f.organizer, s"/roundstat/${f.q00.getId}?group=none")
         val grouped = page(app, f.organizer, s"/roundstat/${f.q00.getId}?group=track")
         val tab = flat.selectFirst(s"#round-stat-rounds [data-round='${f.q00.getId}'] .page-link")
         val badge = tab.selectFirst(".wlx-track")
-        val group = grouped.select("#round-stat-rounds .wlx-round-tabs-label").asScala.find(_.attr("aria-label") == longName)
+        val group =
+          grouped.select("#round-stat-rounds .wlx-round-tabs-label").asScala.find(_.attr("aria-label") == longName)
         (badge.text must not(contain(longName))) and
           (badge.parent().attr("aria-hidden") === "true") and
           (tab.selectFirst(".wlx-round-track-note").text must contain(longName)) and
@@ -234,15 +247,18 @@ class RoundTrackSpec extends AppDbSpec {
           (toStats must contain("track=category%3AQuality")) and
           (toStats must contain("group=none")) and
           (toStats must contain("order=newest")) and
-          (authors.select("#authors-rounds .page-item[data-round]").asScala.map(_.attr("data-round")).toSeq === Seq(f.q01.getId.toString, f.q00.getId.toString)) and
+          (authors.select("#authors-rounds .page-item[data-round]").asScala.map(_.attr("data-round")).toSeq === Seq(
+            f.q01.getId.toString, f.q00.getId.toString)) and
           (authors.select("#rounds-order-menu").size === 0) and
           (quantityUrl must contain("track=category%3AQuantity")) and
           (quantityUrl must contain("order=newest")) and
           (quantity.select("#authors-rounds .page-item[data-round]").size === 1) and
           (quantity.select("#authors-rounds .page-item.active").attr("data-round") === f.qn00.getId.toString) and
           (back.select("#rounds-track-menu .dropdown-item.active").text must contain("Quantity")) and
-          (quantity.select("#authors-rounds .page-link").asScala.forall(_.attr("href").contains("track=category%3AQuantity")) must beTrue) and
-          (page(app, f.organizer, s"/contest/${f.contest.getId}/authors?track=unknown").select("#rounds-track-menu .dropdown-item.active").text must contain("All tracks"))
+          (quantity.select("#authors-rounds .page-link").asScala.forall(
+            _.attr("href").contains("track=category%3AQuantity")) must beTrue) and
+          (page(app, f.organizer, s"/contest/${f.contest.getId}/authors?track=unknown").select(
+            "#rounds-track-menu .dropdown-item.active").text must contain("All tracks"))
       }
     }
 
@@ -257,12 +273,14 @@ class RoundTrackSpec extends AppDbSpec {
         val firstDenied = status(get(app, f.organizer, s"/contest/${f.contest.getId}/authors?round=${f.q00.getId}"))
         Round.setActive(f.q01.getId, active = true)
         f.q01.addUsers(Seq(RoundUser(f.q01.getId, f.organizer.getId, "jury", active = true)))
-        val restricted = page(app, f.organizer, s"/contest/${f.contest.getId}/authors?round=${f.qn00.getId}&track=category%3AQuality")
+        val restricted =
+          page(app, f.organizer, s"/contest/${f.contest.getId}/authors?round=${f.qn00.getId}&track=category%3AQuality")
         (qualityUrl must contain(s"round=${f.q01.getId}")) and
           (selected.select("#authors-rounds .page-item.active").attr("data-round") === f.q01.getId.toString) and
           (firstDenied === FORBIDDEN) and
           (trackMenu(restricted).map(_._1) must not(contain("Quality"))) and
-          (restricted.select(s"#authors-rounds [data-round='${f.q00.getId}'], #authors-rounds [data-round='${f.q01.getId}']").size === 0)
+          (restricted.select(
+            s"#authors-rounds [data-round='${f.q00.getId}'], #authors-rounds [data-round='${f.q01.getId}']").size === 0)
       }
     }
 
@@ -278,7 +296,8 @@ class RoundTrackSpec extends AppDbSpec {
           (doc.select("#authors-rounds .page-link .wlx-track").size === 0) and
           (flat.select("#authors-rounds .page-link .wlx-track").size === 4) and
           (flat.select("#authors-rounds .wlx-round-tabs-group").size === 0) and
-          (flat.select("#authors-rounds .page-link").asScala.map(_.attr("href")).forall(_.contains("group=none")) must beTrue)
+          (flat.select("#authors-rounds .page-link").asScala.map(_.attr("href")).forall(
+            _.contains("group=none")) must beTrue)
       }
     }
 
@@ -312,10 +331,12 @@ class RoundTrackSpec extends AppDbSpec {
         val f = fixture()
         // a round alone on a track named after it: no label of its own, in a last group
         roundDao.create(Round(None, 5, Some("Solo"), f.contest.getId))
-        def otherOf(d: Document, sel: String, label: String, list: String) = d.select(s"$sel $label").asScala.toSeq.map { g =>
-          val name = g.selectFirst(".visually-hidden")
-          (name.text, g.selectFirst(list).attr("aria-labelledby") == name.id, g.select(".page-link, .dropdown-item").size)
-        }
+        def otherOf(d: Document, sel: String, label: String, list: String) =
+          d.select(s"$sel $label").asScala.toSeq.map { g =>
+            val name = g.selectFirst(".visually-hidden")
+            (name.text, g.selectFirst(list).attr("aria-labelledby") == name.id,
+              g.select(".page-link, .dropdown-item").size)
+          }
         val stat = page(app, f.organizer, s"/roundstat/${f.merge.getId}")
         val authors = page(app, f.organizer, s"/contest/${f.contest.getId}/authors")
         val gallery = page(app, f.organizer, s"/gallery/round/${f.q00.getId}/user/0/page/1")
@@ -360,8 +381,10 @@ class RoundTrackSpec extends AppDbSpec {
         val doc = page(app, f.admin, s"/admin/rounds/${f.q01.getId}/rules")
         val input = doc.getElementById("trackLabel")
         // the column's length as its maxlength, from the constraint, as the name's (controllers.ColumnLength)
-        (input must not(beNull)) and (input.attr("maxlength") === Round.TrackMaxLength.toString) and (input.attr("value") === "Second look") and
-          (doc.select("datalist#round-track-labels option").eachAttr("value").asScala.toSeq === Seq("Main", "Second look")) and
+        (input must not(beNull)) and (input.attr("maxlength") === Round.TrackMaxLength.toString) and (input.attr(
+          "value") === "Second look") and
+          (doc.select("datalist#round-track-labels option").eachAttr("value").asScala.toSeq === Seq("Main",
+            "Second look")) and
           (doc.select("input[name=trackShown][type=hidden]").attr("value") === "true") and
           // the automatic track in the field (Q-01's from its previous round), the help one short line
           (input.attr("placeholder") === "Automatic: Quality, from its previous rounds") and
@@ -374,8 +397,10 @@ class RoundTrackSpec extends AppDbSpec {
             s"https://github.com/UkrainianWiki/wlxjury/blob/${views.Guide.version}/docs/user/tracks.md#a-track-label") and
           (doc.select("#trackLabel_field a[data-help-topic=tracks]").attr("target") === "_blank") and
           (doc.select("#trackLabel_field a[data-help-topic=tracks]").text must startWith("More about tracks")) and
-          (views.ExternalLinksCheck.newTab(doc.selectFirst("#trackLabel_field a[data-help-topic=tracks]")) must beTrue) and
-          (views.ExternalLinksCheck.marked(doc.selectFirst("#trackLabel_field a[data-help-topic=tracks]")) must beTrue) and
+          (views.ExternalLinksCheck.newTab(
+            doc.selectFirst("#trackLabel_field a[data-help-topic=tracks]")) must beTrue) and
+          (views.ExternalLinksCheck.marked(
+            doc.selectFirst("#trackLabel_field a[data-help-topic=tracks]")) must beTrue) and
           (new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("docs/user/tracks.md")), "UTF-8") must
             contain("<a id=\"a-tracks\"></a>")) and
           // a new round: its automatic track comes once saved
@@ -396,18 +421,24 @@ class RoundTrackSpec extends AppDbSpec {
         DB.autoCommit(implicit s => sql"UPDATE round SET created_at = $created".update())
         def createdAt(r: Round) = DB.readOnly(implicit s =>
           sql"SELECT created_at FROM round WHERE id = ${r.getId}".map(_.timestamp(1)).single())
-        (status(save(app, f.admin, Some(f.merge), f.contest.getId, "trackLabel" -> "  Final   line ", "trackShown" -> "true")) ===
+        (status(save(app, f.admin, Some(f.merge), f.contest.getId, "trackLabel" -> "  Final   line ",
+          "trackShown" -> "true")) ===
           SEE_OTHER) and (label(f.merge) === Some("Final   line")) and (createdAt(f.merge) === Some(created)) and
-          (status(save(app, f.admin, Some(f.q00), f.contest.getId, "trackLabel" -> "main", "trackShown" -> "true")) === SEE_OTHER) and
+          (status(save(app, f.admin, Some(f.q00), f.contest.getId, "trackLabel" -> "main",
+            "trackShown" -> "true")) === SEE_OTHER) and
           (label(f.q00) === Some("Main")) and
-          (status(save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> "Основний", "trackShown" -> "true")) ===
+          (status(
+            save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> "Основний", "trackShown" -> "true")) ===
             SEE_OTHER) and (label(f.q01) === Some("Main")) and
           // a client without the field keeps it; an empty field clears it
-          (status(save(app, f.admin, Some(f.q01), f.contest.getId)) === SEE_OTHER) and (label(f.q01) === Some("Main")) and
-          (status(save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> "", "trackShown" -> "true")) === SEE_OTHER) and
+          (status(save(app, f.admin, Some(f.q01), f.contest.getId)) === SEE_OTHER) and (label(f.q01) === Some(
+            "Main")) and
+          (status(save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> "",
+            "trackShown" -> "true")) === SEE_OTHER) and
           (label(f.q01) must beNone) and (createdAt(f.q01) === Some(created)) and
           // longer than 64 characters: refused, the form again
-          (status(save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> "x" * 65, "trackShown" -> "true")) ===
+          (status(
+            save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> "x" * 65, "trackShown" -> "true")) ===
             BAD_REQUEST) and (label(f.q01) must beNone)
       }
     }
@@ -415,9 +446,11 @@ class RoundTrackSpec extends AppDbSpec {
     "count code points, not UTF-16 units: 64 emoji saved; over 64 refused with the field's label and link at the top" in {
       testDbApp { app =>
         val f = fixture()
-        val emoji = new String(Character.toChars(0x1F600))
-        val saved = status(save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> emoji * 64, "trackShown" -> "true"))
-        val refused = save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> ("y" * 65), "trackShown" -> "true")
+        val emoji = new String(Character.toChars(0x1f600))
+        val saved =
+          status(save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> emoji * 64, "trackShown" -> "true"))
+        val refused =
+          save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> ("y" * 65), "trackShown" -> "true")
         val doc = Jsoup.parse(contentAsString(refused))
         val line = doc.select("#round-form-errors li").asScala.find(_.text.contains("64"))
         (saved === SEE_OTHER) and (label(f.q01) === Some(emoji * 64)) and (status(refused) === BAD_REQUEST) and
@@ -431,7 +464,8 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val steps = Seq("Second look", "second look", "Étape", "Etape").map { l =>
-          status(save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> l, "trackShown" -> "true")) -> label(f.q01)
+          status(save(app, f.admin, Some(f.q01), f.contest.getId, "trackLabel" -> l, "trackShown" -> "true")) -> label(
+            f.q01)
         }
         val logged = ContestChangeJdbc.findByRound(f.contest.getId, f.q01.getId, 50)
           .filter(_.kind == ContestChangeJdbc.RoundTrackChanged).reverse
@@ -444,12 +478,16 @@ class RoundTrackSpec extends AppDbSpec {
     "keep the Rounds page's Track filter through a save, whatever the label" in {
       testDbApp { app =>
         val f = fixture()
-        def saved(l: String) = route(app, FakeRequest(POST, "/admin/rounds/save?track=category%3AQuality")
-          .withSession(Secured.UserName -> f.admin.email)
-          .withFormUrlEncodedBody(RulesSection.withSection(Seq("id" -> f.q01.getId.toString, "number" -> "3", "name" -> "Q-01",
-            "contest" -> f.contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "",
-            "minSize" -> "", "mediaType" -> "all", "trackLabel" -> l, "trackShown" -> "true")): _*)
-          .withCSRFToken).get
+        def saved(l: String) = route(app,
+          FakeRequest(POST, "/admin/rounds/save?track=category%3AQuality")
+            .withSession(Secured.UserName -> f.admin.email)
+            .withFormUrlEncodedBody(RulesSection.withSection(Seq("id" -> f.q01.getId.toString, "number" -> "3",
+              "name" -> "Q-01",
+              "contest" -> f.contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1",
+              "minMpx" -> "",
+              "minSize" -> "", "mediaType" -> "all", "trackLabel" -> l, "trackShown" -> "true")): _*)
+            .withCSRFToken)
+          .get
         // back on File rules (design D, step 5), the filter kept
         val back = s"/admin/rounds/${f.q01.getId}/rules?track=category%3AQuality"
         forall(Seq("main", "", "Second look")) { l =>
@@ -479,10 +517,12 @@ class RoundTrackSpec extends AppDbSpec {
         }
         // an organizer's File rules: Round info's content, no form (design D, step 5)
         (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (forms === Seq(FORBIDDEN, OK, FORBIDDEN)) and
-          (contentAsString(get(app, f.organizer, s"/admin/rounds/${f.q00.getId}/rules")) must not(contain("id=\"round-form\""))) and
+          (contentAsString(get(app, f.organizer, s"/admin/rounds/${f.q00.getId}/rules")) must not(
+            contain("id=\"round-form\""))) and
           (label(f.q00) === Some("Main")) and
           // another contest's admin posting their own contest with this round: refused too
-          (status(save(app, f.adminB, Some(f.q00), f.adminB.currentContest.get, "trackLabel" -> "X", "trackShown" -> "true")) ===
+          (status(save(app, f.adminB, Some(f.q00), f.adminB.currentContest.get, "trackLabel" -> "X",
+            "trackShown" -> "true")) ===
             FORBIDDEN) and (label(f.q00) === Some("Main"))
       }
     }
@@ -509,8 +549,9 @@ class RoundTrackSpec extends AppDbSpec {
           // the same label again: nothing
           () => save(app, f.admin, Some(f.q00), f.contest.getId, "trackLabel" -> "main", "trackShown" -> "true"),
           // a name and a label: two entries
-          () => save(app, f.admin, Some(f.q00), f.contest.getId, "name" -> "Q-00 first", "trackLabel" -> "",
-            "trackShown" -> "true")
+          () =>
+            save(app, f.admin, Some(f.q00), f.contest.getId, "name" -> "Q-00 first", "trackLabel" -> "",
+              "trackShown" -> "true")
         ).map(send => status(send()))
         val logged = entries(f, f.q00)
         (codes === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
@@ -527,7 +568,8 @@ class RoundTrackSpec extends AppDbSpec {
     "show on the round's statistics to an organizer, read only, Main in the page's language" in {
       testDbApp { app =>
         val f = fixture()
-        status(save(app, f.admin, Some(f.merge), f.contest.getId, "trackLabel" -> "Main", "trackShown" -> "true")) === SEE_OTHER
+        status(save(app, f.admin, Some(f.merge), f.contest.getId, "trackLabel" -> "Main",
+          "trackShown" -> "true")) === SEE_OTHER
         val lines = page(app, f.organizer, s"/roundstat/${f.merge.getId}", "uk")
           .select("#round-setting-changes li.round-setting-change").eachText().asScala.toSeq
         (lines.size === 1) and (lines.head must contain("Мітка треку")) and (lines.head must contain("Основний"))
@@ -577,7 +619,8 @@ class RoundTrackSpec extends AppDbSpec {
         // Quality and Quantity share a hash token: Quality (first by name) keeps it, Quantity takes
         // the next free one, after Film's and Харків's, which keep theirs
         (chipsByTrack === Map("main" -> "wlx-track-main", "category:Quality" -> "wlx-track-2",
-          "category:Quantity" -> "wlx-track-5", "category:Film" -> "wlx-track-3", "nomination:Харків" -> "wlx-track-4")) and
+          "category:Quantity" -> "wlx-track-5", "category:Film" -> "wlx-track-3",
+          "nomination:Харків" -> "wlx-track-4")) and
           (chipsByTrack.values.toSet.size === 5) and (swatches === chipsByTrack)
       }
     }
@@ -588,7 +631,8 @@ class RoundTrackSpec extends AppDbSpec {
         val quality = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=category%3AQuality")
         val unknown = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=label%3ANope")
         (rows(quality) === Seq("Q-00", "Q-01")) and
-          (quality.select("tbody .round-tabs-menu li[data-tab=rules] > a").first().attr("href") must contain("track=category%3AQuality")) and
+          (quality.select("tbody .round-tabs-menu li[data-tab=rules] > a").first().attr("href") must contain(
+            "track=category%3AQuality")) and
           (quality.select("tbody a.round-name-link").first().attr("href") must contain("track=category%3AQuality")) and
           (quality.select("#rounds-track-menu .dropdown-item.active").text must contain("Quality")) and
           (rows(unknown) === Seq("Q-00", "Qn-00", "Q-01", "Q-02"))
@@ -599,9 +643,11 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val orphan = roundDao.create(Round(None, 5, Some("Orphan"), f.contest.getId, previous = Some("987654")))
-        val next = roundDao.create(Round(None, 6, Some("Orphan 2"), f.contest.getId, previous = Some(orphan.getId.toString)))
+        val next =
+          roundDao.create(Round(None, 6, Some("Orphan 2"), f.contest.getId, previous = Some(orphan.getId.toString)))
         // one of two previous rounds gone: its track comes from the other, so it starts none of its own
-        val half = roundDao.create(Round(None, 7, Some("Half"), f.contest.getId, previous = Some(s"${f.q00.getId},987653")))
+        val half =
+          roundDao.create(Round(None, 7, Some("Half"), f.contest.getId, previous = Some(s"${f.q00.getId},987653")))
         // both of its previous rounds gone; two of three gone
         val both = roundDao.create(Round(None, 8, Some("Both"), f.contest.getId, previous = Some("987652,987651")))
         val twoOf = roundDao.create(Round(None, 9, Some("Two of three"), f.contest.getId,
@@ -610,9 +656,11 @@ class RoundTrackSpec extends AppDbSpec {
         def warning(r: Round) = doc.select(s".wlx-round-missing-previous[data-round=${r.getId}]").text
         val warnings = Seq(orphan, half, both, twoOf).map(warning)
         (warning(orphan) === "Its previous round no longer exists: this round starts a track of its own.") and
-          (warning(half) === "One of its previous rounds no longer exists: it is left out when this round's track is chosen.") and
+          (warning(
+            half) === "One of its previous rounds no longer exists: it is left out when this round's track is chosen.") and
           (warning(both) === "Its previous rounds no longer exist: this round starts a track of its own.") and
-          (warning(twoOf) === "2 of its previous rounds no longer exist: they are left out when this round's track is chosen.") and
+          (warning(
+            twoOf) === "2 of its previous rounds no longer exist: they are left out when this round's track is chosen.") and
           (warnings.filter(w => "9876\\d\\d".r.findFirstIn(w).isDefined) aka "a deleted round's id" must beEmpty) and
           (rowChips(doc).get("Orphan") === Some("Orphan")) and (rowChips(doc).get("Orphan 2") === Some("Orphan"))
       }
@@ -642,7 +690,8 @@ class RoundTrackSpec extends AppDbSpec {
         val admin = userDao.create(User("AdminI", "admini@example.com", None, Set("admin"), contestId = contest.id))
         val organizer = userDao.create(User("OrgI", "orgi@example.com", None, Set("organizer"), contestId = contest.id))
         def round(n: Int, name: String, previous: Option[Round] = None, active: Boolean = false) =
-          roundDao.create(Round(None, n, Some(name), contest.getId, active = active, previous = previous.map(_.getId.toString)))
+          roundDao.create(
+            Round(None, n, Some(name), contest.getId, active = active, previous = previous.map(_.getId.toString)))
         val r1 = round(1, "Round 1")
         round(2, "2")
         val r3 = round(3, "Photography, Round 2", Some(r1))
@@ -656,7 +705,8 @@ class RoundTrackSpec extends AppDbSpec {
         // the track's key stays its name's: old links and the menu's links keep it
         val old = page(app, admin, s"$path&track=name%3ARound%201")
         val stat = page(app, organizer, s"/roundstat/${last.getId}")
-        (rowChips(doc) === Map("Round 1" -> "Main", "Photography, Round 2" -> "Main", "Photography, Final Round 3" -> "Main",
+        (rowChips(doc) === Map("Round 1" -> "Main", "Photography, Round 2" -> "Main",
+          "Photography, Final Round 3" -> "Main",
           repeatTrack -> repeatTrack, "Heritage, Repeat Round 2" -> repeatTrack)) and
           // its own colour, not Main's (display only)
           (doc.select(".wlx-track[data-track=main]").size === 0) and
@@ -690,7 +740,8 @@ class RoundTrackSpec extends AppDbSpec {
           Some("Category:Images from Wiki Loves Monuments 2026 in Testland"))
         val admin = userDao.create(User("AdminC", "adminc@example.com", None, Set("admin"), contestId = contest.id))
         def round(n: Int, name: String, previous: Option[Round] = None, category: Option[String] = None) =
-          roundDao.create(Round(None, n, Some(name), contest.getId, category = category, previous = previous.map(_.getId.toString)))
+          roundDao.create(
+            Round(None, n, Some(name), contest.getId, category = category, previous = previous.map(_.getId.toString)))
         val q00 = round(1, "Q-00", category = Some(Prefix + "Quality"))
         round(2, "Q-01", Some(q00))
         round(3, "Qn-00", category = Some(Prefix + "Quantity"))
@@ -724,7 +775,8 @@ class RoundTrackSpec extends AppDbSpec {
           Some("Category:Prejury selection for Wiki Loves Monuments 2026 in Serbia/Second round"))
         val admin = userDao.create(User("AdminS", "admins@example.com", None, Set("admin"), contestId = contest.id))
         val organizer = userDao.create(User("OrgS", "orgs@example.com", None, Set("organizer"), contestId = contest.id))
-        val rounds = Seq("Гласање за најбољу фотографију: 1", "РУНДА 2", "РУНДА ДРУГА", "Вики воли споменике 2026. - РУНДА 2")
+        val rounds = Seq("Гласање за најбољу фотографију: 1", "РУНДА 2", "РУНДА ДРУГА",
+          "Вики воли споменике 2026. - РУНДА 2")
           .zipWithIndex.map { case (n, i) => roundDao.create(Round(None, i + 1L, Some(n), contest.getId, active = i == 3)) }
         val list = page(app, admin, s"/admin/rounds?contestId=${contest.getId}")
         val stat = page(app, organizer, s"/roundstat/${rounds.last.getId}")
@@ -744,11 +796,14 @@ class RoundTrackSpec extends AppDbSpec {
             previous: Option[Round] = None) =
           roundDao.create(Round(None, n, Some(name), contest.getId, category = category, mediaType = media,
             previous = previous.map(_.getId.toString)))
-        round(1, "Wiki Loves Earth 2026 in Kyrgyzstan 1 round", Some("Category:Images from Wiki Loves Earth 2026 in Kyrgyzstan"))
+        round(1, "Wiki Loves Earth 2026 in Kyrgyzstan 1 round",
+          Some("Category:Images from Wiki Loves Earth 2026 in Kyrgyzstan"))
         round(2, "Wiki Loves Earth 2026 in Kyrgyzstan 2 round",
           Some("Category:Quality images from Wiki Loves Earth 2026 in Kyrgyzstan"), Some("image"))
-        round(3, "Wiki Loves Earth 2026 in Kyrgyzstan real round", Some("Category:Images from Wiki Loves Earth 2026 in Kyrgyzstan"))
-        round(5, "шорт лист Wiki Loves Earth 2026 in Kyrgyzstan", Some("Category:Commons:Wiki Loves Earth 2026 in Kyrgyzstan/Long list"))
+        round(3, "Wiki Loves Earth 2026 in Kyrgyzstan real round",
+          Some("Category:Images from Wiki Loves Earth 2026 in Kyrgyzstan"))
+        round(5, "шорт лист Wiki Loves Earth 2026 in Kyrgyzstan",
+          Some("Category:Commons:Wiki Loves Earth 2026 in Kyrgyzstan/Long list"))
         val longList = round(6, "6", Some("Category:Wiki Loves Earth 2026 in Kyrgyzstan long list"), Some("image"))
         round(9, "Топ 10 раунд", previous = Some(longList))
         val doc = page(app, admin, s"/admin/rounds?contestId=${contest.getId}")
@@ -768,16 +823,20 @@ class RoundTrackSpec extends AppDbSpec {
 
     "show no chips and no Track menu in a contest with one track (WLM Nepal 2026, WLE Slovakia 2026, WLE international)" in {
       testDbApp { app =>
-        def contestOf(name: String, country: String, images: String, rounds: Seq[(String, Boolean, Option[String], Option[String])]) = {
+        def contestOf(name: String, country: String, images: String,
+            rounds: Seq[(String, Boolean, Option[String], Option[String])]) = {
           val contest = contestDao.create(None, name, 2026, country, Some(images))
-          val admin = userDao.create(User(s"Admin $country", s"admin-${country.toLowerCase}@example.com", None, Set("admin"),
-            contestId = contest.id))
-          val organizer = userDao.create(User(s"Org $country", s"org-${country.toLowerCase}@example.com", None, Set("organizer"),
-            contestId = contest.id))
-          val created = rounds.zipWithIndex.foldLeft(Seq.empty[Round]) { case (done, ((n, fromFirst, category, media), i)) =>
-            done :+ roundDao.create(Round(None, i + 1L, Some(n), contest.getId, category = category, mediaType = media,
-              active = i == rounds.size - 1,
-              previous = Option.when(fromFirst)(done.head.getId.toString)))
+          val admin =
+            userDao.create(User(s"Admin $country", s"admin-${country.toLowerCase}@example.com", None, Set("admin"),
+              contestId = contest.id))
+          val organizer =
+            userDao.create(User(s"Org $country", s"org-${country.toLowerCase}@example.com", None, Set("organizer"),
+              contestId = contest.id))
+          val created = rounds.zipWithIndex.foldLeft(Seq.empty[Round]) {
+            case (done, ((n, fromFirst, category, media), i)) =>
+              done :+ roundDao.create(Round(None, i + 1L, Some(n), contest.getId, category = category, mediaType = media,
+                active = i == rounds.size - 1,
+                previous = Option.when(fromFirst)(done.head.getId.toString)))
           }
           (contest, admin, organizer, created)
         }
@@ -786,7 +845,8 @@ class RoundTrackSpec extends AppDbSpec {
             Seq(("WLM 2026 Primary", false, None, None), ("Round 2", true, None, None))),
           contestOf("Wiki Loves Earth", "Slovakia", "Category:Images from Wiki Loves Earth 2026 in Slovakia",
             Seq(("First round", false, Some("Category:Images from Wiki Loves Earth 2026 in Slovakia"), None),
-              ("Second round", true, None, Some("image")), ("Jury round", true, None, None), ("Final round", true, None, Some("image")))),
+              ("Second round", true, None, Some("image")), ("Jury round", true, None, None),
+              ("Final round", true, None, Some("image")))),
           contestOf("Wiki Loves Earth", "International", "Commons:Wiki Loves Earth 2026/Winners",
             Seq(("1 round: main category", false, None, Some("image")))))
         forall(shapes) { case (contest, admin, organizer, rounds) =>
@@ -818,10 +878,12 @@ class RoundTrackSpec extends AppDbSpec {
           (groups(doc, "#round-stat-rounds") === Seq("Main" -> Seq("Q-02"), "Quality" -> Seq("Q-00", "Q-01"),
             "Quantity" -> Seq("Qn-00"))) and
           (trackMenu(doc).map(_._1) === Seq("All tracks", "Main", "Quality", "Quantity")) and
-          (trackMenu(doc).find(_._1 == "Quality").get._3 must contain(s"/roundstat/${f.q00.getId}?track=category%3AQuality")) and
+          (trackMenu(doc).find(_._1 == "Quality").get._3 must contain(
+            s"/roundstat/${f.q00.getId}?track=category%3AQuality")) and
           (main.select("#round-stat-rounds .page-link").size === 1) and
           // read only: no label field, no round form link
-          (doc.getElementById("trackLabel") must beNull) and (doc.select("a[href*=/rules]:not(#round-header-tab-rules)").size === 0)
+          (doc.getElementById("trackLabel") must beNull) and (doc.select(
+            "a[href*=/rules]:not(#round-header-tab-rules)").size === 0)
       }
     }
 
@@ -851,7 +913,9 @@ class RoundTrackSpec extends AppDbSpec {
         val org = page(app, f.organizer, s"/gallery/round/${f.q00.getId}/user/0/page/1")
         val flat = page(app, f.organizer, s"/gallery/round/${f.q00.getId}/user/0/page/1?group=none")
         val juror = page(app, f.juror, s"/gallery/round/${f.merge.getId}/user/${f.juror.getId}/page/1")
-        def name(a: Element): String = { val c = a.clone(); c.select(".wlx-round-spoken, .wlx-round-icon, .wlx-track").remove(); c.text.trim }
+        def name(a: Element): String = {
+          val c = a.clone(); c.select(".wlx-round-spoken, .wlx-round-icon, .wlx-track").remove(); c.text.trim
+        }
         def menuGroups(d: Document): Seq[(String, Seq[String])] =
           d.select("#round-menu .wlx-menu-group").asScala.toSeq.map { g =>
             val header = g.selectFirst(".dropdown-header")
@@ -859,7 +923,8 @@ class RoundTrackSpec extends AppDbSpec {
           }
         val labelled = org.select("#round-menu .wlx-menu-group").asScala.toSeq
           .forall(g => g.selectFirst("ul").attr("aria-labelledby") == g.selectFirst("h6.dropdown-header").id)
-        (menuGroups(org) === Seq("Main" -> Seq("Q-02"), "Quality" -> Seq("Q-00", "Q-01"), "Quantity" -> Seq("Qn-00"))) and
+        (menuGroups(org) === Seq("Main" -> Seq("Q-02"), "Quality" -> Seq("Q-00", "Q-01"),
+          "Quantity" -> Seq("Qn-00"))) and
           (labelled must beTrue) and
           (org.select("#round-menu .wlx-track").size === 0) and
           // the current round marked

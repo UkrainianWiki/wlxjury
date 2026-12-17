@@ -5,8 +5,13 @@ import db.scalikejdbc._
 import flow.Phase
 import play.api.libs.json.Json
 import scalikejdbc._
-import services.distribution.{RoundDistributionHandler, RoundJobHold, RoundMembershipHandler, RoundRebalanceHandler,
-  RoundStartBlock}
+import services.distribution.{
+  RoundDistributionHandler,
+  RoundJobHold,
+  RoundMembershipHandler,
+  RoundRebalanceHandler,
+  RoundStartBlock
+}
 import services.jobs.{Job, JobJdbc}
 import testkit.{DbSpec, RoundPhaseFixtures}
 
@@ -48,14 +53,17 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
 
     "be read in one statement, each round's latest of each kind by id, as one read per kind gives them" in {
       val (_, rs) = rounds()
-      val ids     = rs.flatMap(_.id)
+      val ids = rs.flatMap(_.id)
       val perKind = kinds.map(k => k -> JobJdbc.latestBySubjects(k, subject, ids)).toMap
       val oneRead = RoundStartBlock.latestByKind(ids)
-      val ofTwo   = JobJdbc.latestBySubjectsOfKinds(Seq(RoundRebalanceHandler.Kind, RoundMembershipHandler.Kind), subject, ids)
+      val ofTwo =
+        JobJdbc.latestBySubjectsOfKinds(Seq(RoundRebalanceHandler.Kind, RoundMembershipHandler.Kind), subject, ids)
       (rs.size === 15) and (perKind.values.map(_.size).sum must be_>(rs.size)) and
         (oneRead === perKind) and
         (RoundStartBlock.latestOf(oneRead) === RoundStartBlock.latestOf(perKind)) and
-        (ofTwo === perKind.filter { case (k, _) => k == RoundRebalanceHandler.Kind || k == RoundMembershipHandler.Kind }) and
+        (ofTwo === perKind.filter { case (k, _) =>
+          k == RoundRebalanceHandler.Kind || k == RoundMembershipHandler.Kind
+        }) and
         (RoundStartBlock.latestByKind(Nil) === kinds.map(_ -> Map.empty[Long, Job]).toMap)
     }
   }
@@ -86,8 +94,8 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
       cancelled.addUsers(Seq(RoundUser(cancelled.getId, c.jurors.head.getId, "jury", active = true)))
       val incomplete = roundIn(c, Phase.CreationIncomplete)
       incomplete.addUsers(Seq(RoundUser(incomplete.getId, c.jurors.head.getId, "jury", active = false)))
-      val all  = Round.findByContest(c.id)
-      val ids  = all.flatMap(_.id)
+      val all = Round.findByContest(c.id)
+      val ids = all.flatMap(_.id)
       val each = ids.filter(id => User.findRoundJurors(id).nonEmpty).toSet
       val dist = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, subject, ids)
       val offered = all.filter(RoundStartBlock.mayFindFilesAgain(_)).flatMap(_.id).toSet
@@ -118,11 +126,12 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
       DB.autoCommit { implicit s =>
         sql"UPDATE contest_change SET created_at = '2025-12-31 00:00:00' WHERE JSON_EXTRACT(detail, '$$.round') = ${held(2).getId}".update()
       }
-      val all     = Round.findByContest(c.id)
-      val latest  = RoundStartBlock.latestJobs(all.flatMap(_.id))
-      val holds   = RoundJobHold.of(all, latest)
+      val all = Round.findByContest(c.id)
+      val latest = RoundStartBlock.latestJobs(all.flatMap(_.id))
+      val holds = RoundJobHold.of(all, latest)
       // each held round's job: the active one on its key, as the read of before found it (JobJdbc.activeByDedupeKey)
-      val onKey   = holds.keys.map(id => id -> JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).map(_.id)).toMap
+      val onKey =
+        holds.keys.map(id => id -> JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).map(_.id)).toMap
       (holds.map { case (id, h) => id -> Option(h.job.id) } === onKey) and (holds.size === 5) and
         (held.map(r => holds(r.getId).savedStop) === Seq(true, false, false)) and
         (held.map(r => holds(r.getId).afterKey) === Seq(RoundJobHold.AfterStoppedKey, RoundJobHold.AfterStaysStoppedKey,
@@ -133,19 +142,22 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
       val c = phaseContest()
       // held open by a juror's add (an active job on its key), then a newer job of a pausing kind with no key, ended:
       // the round's latest job, not the one holding it
-      val r      = roundIn(c, Phase.HeldOpen)
+      val r = roundIn(c, Phase.HeldOpen)
       val holder = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(r.getId)).get
-      val newer  = DB.autoCommit { implicit s =>
-        val id = JobJdbc.insert(services.jobs.NewJob(RoundRebalanceHandler.Kind, c.contest.id, Some(subject), r.id,
-          dedupeKey = None, params = Json.obj("add" -> c.jurors.last.getId), createdBy = c.admin.id), owner = None)
+      val newer = DB.autoCommit { implicit s =>
+        val id = JobJdbc.insert(
+          services.jobs.NewJob(RoundRebalanceHandler.Kind, c.contest.id, Some(subject), r.id,
+            dedupeKey = None, params = Json.obj("add" -> c.jurors.last.getId), createdBy = c.admin.id),
+          owner = None)
         sql"UPDATE job SET status = 'done' WHERE id = $id".update()
         id
       }
       val rounds = Round.findByContest(c.id)
       val latest = RoundStartBlock.latestJobs(rounds.flatMap(_.id))
-      val holds  = RoundJobHold.of(rounds, latest)
+      val holds = RoundJobHold.of(rounds, latest)
       (latest.get(r.getId).map(_.id) must beSome(newer)) and (newer must be_>(holder.id)) and
-        (holds.keySet === Set(r.getId)) and (holds(r.getId).job.id === holder.id) and (holds(r.getId).open must beTrue) and
+        (holds.keySet === Set(r.getId)) and (holds(r.getId).job.id === holder.id) and (holds(
+          r.getId).open must beTrue) and
         (holds(r.getId).whatKey === RoundJobHold.AddKey) and (holds(r.getId).savedStop must beFalse)
     }
   }

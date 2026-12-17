@@ -57,8 +57,9 @@ final case class RoundRulesPage(
     * [[RoundSourcePreviewController.RetiredKey]]; an organizer, offered nothing anywhere, none.
     */
   def reason(section: String): Option[String] = sections.get(section) match {
-    case Some(Availability.Refused(k)) => Some(k)
-    case Some(Availability.Hidden) if section == Files && administers && Phase.setup(phase) => Some(RoundEditState.FiltersLockedKey)
+    case Some(Availability.Refused(k))                                                      => Some(k)
+    case Some(Availability.Hidden) if section == Files && administers && Phase.setup(phase) =>
+      Some(RoundEditState.FiltersLockedKey)
     // a round given out of a retired contest: what the source edit page answered (task B5's fix round, F7)
     case Some(Availability.Hidden) if section == Files && administers && givenOut && contestRetired =>
       Some(RoundSourcePreviewController.RetiredKey)
@@ -77,11 +78,11 @@ final case class RoundRulesPage(
 
 object RoundRulesPage {
 
-  val Name     = "name"
-  val Files    = "files"
-  val Coi      = "coi"
+  val Name = "name"
+  val Files = "files"
+  val Coi = "coi"
   val NewFiles = "new-files"
-  val Cache    = "cache"
+  val Cache = "cache"
 
   /** The sections, in their order on the page. */
   val Sections: Seq[String] = Seq(Name, Files, Coi, NewFiles, Cache)
@@ -114,14 +115,16 @@ object RoundRulesPage {
     */
   def availability(phase: Phase, viewer: Viewer, facts: RoundFacts): Map[String, Availability] = {
     val actions = RoundActions.of(phase, viewer, facts)
-    val button  = if (actions("round-form-reapply") == Availability.Offered) actions("round-form-reapply") else actions("round-form-save")
+    val button = if (actions("round-form-reapply") == Availability.Offered) actions("round-form-reapply")
+    else actions("round-form-save")
     if (Phase.setup(phase) || Phase.creating(phase))
       Map(Name -> button, Files -> (if (Phase.setup(phase)) actions("round-form-reapply") else button), Coi -> button,
         NewFiles -> button, Cache -> actions("round-cache-start"))
     // given out, each section's own button (task B5): the name's Save, "Preview the change", the conflicts' own Save,
     // "Give out the files"
     else
-      Map(Name -> actions("round-form-save"), Files -> actions("round-source-preview-submit"), Coi -> actions("round-coi-save"),
+      Map(Name -> actions("round-form-save"), Files -> actions("round-source-preview-submit"),
+        Coi -> actions("round-coi-save"),
         NewFiles -> actions("round-new-files"), Cache -> actions("round-cache-start"))
   }
 
@@ -131,8 +134,8 @@ object RoundRulesPage {
     * (RoundSourcePreviewController.FilterKeys).
     */
   val SavedFields: Map[String, Set[String]] = Map(
-    Name     -> Set("name", "trackLabel", "trackShown"),
-    Coi      -> Set("excludeCoi"),
+    Name -> Set("name", "trackLabel", "trackShown"),
+    Coi -> Set("excludeCoi"),
     NewFiles -> Set("fileList", "extrasToContest", "extrasToContestConfirmed", "newImages", "topUpWaiting"))
 
   /** The field naming the section a form of a round given out posts. */
@@ -175,7 +178,8 @@ object RoundRulesPage {
       contestRetired = contestRetired,
       hasJurors = hasJurors,
       coiLeftOut = round.excludeCoi,
-      busy = reading.latestJob.exists(j => j.isActive && j.dedupeKey.contains(RoundDistributionHandler.dedupeKey(round.getId))),
+      busy = reading.latestJob.exists(j =>
+        j.isActive && j.dedupeKey.contains(RoundDistributionHandler.dedupeKey(round.getId))),
       halfApplied = edit.halfApplied.map(RoundJobGate.keyOf),
       realAdmin = contestRetired || edit.sourceEdit.isDefined || !RoundEditState.givenOut(round),
       hasVotes = !edit.reapply,
@@ -189,13 +193,15 @@ object RoundRulesPage {
       hasJurors: Boolean = true): RoundRulesPage =
     RoundRulesPage(round, rounds, reading.phase,
       availability(reading.phase, viewer, factsOf(round, edit, contestRetired, reading, hasJurors)),
-      source, RoundChanges.values(round, Nil), disqualified, administers = viewer == Viewer.Admin || viewer == Viewer.Root,
+      source, RoundChanges.values(round, Nil), disqualified,
+      administers = viewer == Viewer.Admin || viewer == Viewer.Root,
       contestRetired = contestRetired)
 
   /** The page of `round` read only, for one who sees its organizer info but does not administer it (an organizer: every
     * action hidden), with the phase's `reading`, its files by status (`counts`) and the contest's `rounds` the page read.
     */
-  def forReader(round: Round, rounds: Seq[Round], reading: RoundPhases.Reading, counts: Map[String, Int]): RoundRulesPage =
+  def forReader(round: Round, rounds: Seq[Round], reading: RoundPhases.Reading, counts: Map[String, Int])
+      : RoundRulesPage =
     RoundRulesPage(round, rounds, reading.phase, availability(reading.phase, Viewer.Organizer, RoundFacts()),
       RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId), RoundChanges.values(round, Nil),
       Option.when(reading.phase != Phase.Matching)(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)))

@@ -56,8 +56,10 @@ object AccountSearch {
       editable: Boolean)
 
   sealed trait Outcome
+
   /** The text is shorter than [[MinLength]] or longer than [[MaxLength]]: nothing searched. */
   case object Unsearchable extends Outcome
+
   /** At most [[MaxResults]] accounts; `more`: others matched too. */
   final case class Results(found: Seq[Found], more: Boolean) extends Outcome
 
@@ -92,8 +94,8 @@ object AccountSearch {
     val contestIds = memberships.values.flatten.map(_.contestId).toSeq.distinct
       .filter(id => adminOf.forall(_.contains(id)))
     val contests = if (contestIds.isEmpty) Map.empty[Long, ContestJury]
-      else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds))
-        .flatMap(c => c.id.map(_ -> c)).toMap
+    else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds))
+      .flatMap(c => c.id.map(_ -> c)).toMap
     val root = adminOf.isEmpty
     // series admins are listed like anyone (CA21), but no one but root acts on a protected account
     val protectedIds = if (root) Set.empty[Long] else User.protectedTargets(rows.map(_._1))

@@ -24,7 +24,8 @@ final case class RoundJobHold(job: Job, open: Boolean, savedStop: Boolean = fals
 
   /** What happens when the job ends. */
   def afterKey: String =
-    if (open) RoundJobHold.AfterOpenKey else if (savedStop) RoundJobHold.AfterStoppedKey else RoundJobHold.AfterStaysStoppedKey
+    if (open) RoundJobHold.AfterOpenKey
+    else if (savedStop) RoundJobHold.AfterStoppedKey else RoundJobHold.AfterStaysStoppedKey
 
   /** What the job does, a clause ("a juror is being added"). */
   def whatKey: String = RoundJobHold.whatKey(job)
@@ -53,8 +54,10 @@ object RoundJobHold {
   val ReassignKey = "round.held.reassign"
   val AddKey = "round.held.add"
   val OtherKey = "round.held.other"
+
   /** A `round_conflicts` job ([[RoundConflictsHandler]]) disqualifying the round's conflicts of interest. */
   val CoiDisqualifyKey = "round.held.coi.disqualify"
+
   /** A `round_conflicts` job requalifying the round's disqualified files. */
   val CoiRequalifyKey = "round.held.coi.requalify"
   val WhatKeys: Seq[String] = Seq(SourceKey, QuorumKey, ReassignKey, AddKey, OtherKey, CoiDisqualifyKey, CoiRequalifyKey)
@@ -83,7 +86,7 @@ object RoundJobHold {
         case RoundRebalanceHandler.Action.Reassign => ReassignKey
         case RoundRebalanceHandler.Action.Add      => AddKey
         // an action this binary doesn't know (a later one's job): said in general
-        case _                                     => OtherKey
+        case _ => OtherKey
       }
 
   /** Of `rounds`, those held ([[Round.heldByJob]], one read), each with its job: the Rounds page's latest one of the
@@ -91,10 +94,12 @@ object RoundJobHold {
     * key (one read for those rounds); and, for a stopped one, whether a Stop was saved during the job (one read per
     * contest), so that the reads do not grow with the rounds.
     */
-  def of(rounds: Seq[Round], latestJobs: Map[Long, Job])(implicit session: DBSession = AutoSession): Map[Long, RoundJobHold] = {
+  def of(rounds: Seq[Round], latestJobs: Map[Long, Job])(implicit session: DBSession =
+        AutoSession): Map[Long, RoundJobHold] = {
     val byId = rounds.flatMap(r => r.id.map(_ -> r)).toMap
     val held = Round.heldByJob(byId.keys.toSeq)
-    def pausing(id: Long) = latestJobs.get(id).filter(j => j.isActive && RoundRebalanceHandler.PausingKinds.contains(j.kind))
+    def pausing(
+        id: Long) = latestJobs.get(id).filter(j => j.isActive && RoundRebalanceHandler.PausingKinds.contains(j.kind))
     val keys = held.keys.toSeq.filter(pausing(_).isEmpty).map(RoundDistributionHandler.dedupeKey)
     val byKey = JobJdbc.activeByDedupeKeys(keys)
     val jobs = held.flatMap { case (id, _) =>
@@ -107,7 +112,8 @@ object RoundJobHold {
     }
     jobs.map { case (id, job) =>
       val open = held(id)
-      id -> RoundJobHold(job, open, savedStop = !open && saved.get(id).contains(db.scalikejdbc.RoundChanges.Path.StopDuringJob))
+      id -> RoundJobHold(job, open,
+        savedStop = !open && saved.get(id).contains(db.scalikejdbc.RoundChanges.Path.StopDuringJob))
     }
   }
 
@@ -116,9 +122,11 @@ object RoundJobHold {
     * take a stopped round). A Stop applies at once, and such a job is refused when it runs, and can be retried (F11).
     */
   def queuedNeedingRunning(round: Round)(implicit session: DBSession = AutoSession): Option[Job] =
-    round.id.filterNot(Round.isHeldByJob(_)).flatMap(id => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)))
-      .filter(j => j.kind == RoundRebalanceHandler.Kind &&
-        RoundRebalanceHandler.actionOf(j) == RoundRebalanceHandler.Action.Reassign)
+    round.id.filterNot(Round.isHeldByJob(_)).flatMap(id =>
+      JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)))
+      .filter(j =>
+        j.kind == RoundRebalanceHandler.Kind &&
+          RoundRebalanceHandler.actionOf(j) == RoundRebalanceHandler.Action.Reassign)
 
   /** [[of]] for one round, read now. */
   def of(round: Round): Option[RoundJobHold] =

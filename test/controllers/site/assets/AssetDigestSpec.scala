@@ -37,14 +37,15 @@ class AssetDigestSpec extends Specification {
   private def resource(name: String): Option[URL] =
     name.stripPrefix("/public/") match {
       case rel if rel != name && Files.isRegularFile(public.resolve(rel)) => Some(public.resolve(rel).toUri.toURL)
-      case _                                                               => None
+      case _                                                              => None
     }
 
   // the production settings: AssetsConfiguration.fromConfiguration in Mode.Prod
   private lazy val meta = new DefaultAssetsMetadata(
     AssetsConfiguration(enableCacheControl = true),
     resource _,
-    new DefaultFileMimeTypes(FileMimeTypesConfiguration(Map("js" -> "text/javascript", "png" -> "image/png", "ico" -> "image/x-icon")))
+    new DefaultFileMimeTypes(
+      FileMimeTypesConfiguration(Map("js" -> "text/javascript", "png" -> "image/png", "ico" -> "image/x-icon")))
   )
   private lazy val assets = new Assets(new DefaultHttpErrorHandler(), meta, Environment.simple(mode = Mode.Prod))
 

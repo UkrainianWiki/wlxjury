@@ -108,7 +108,8 @@ class ApiTokenJdbcSpec extends DbSpec {
       val expired = ApiTokenService.create(user.getId, "expired", Some(30))
       setColumn(tokenId(expired), "expires_at", sqls"NOW(3) - INTERVAL 1 SECOND")
       val unknown = ApiTokenService.generate()
-      val malformed = Seq("", "wlxj_", "wlxj_short", ApiTokenService.generate() + "x", "abc" + ApiTokenService.generate().drop(3))
+      val malformed =
+        Seq("", "wlxj_", "wlxj_short", ApiTokenService.generate() + "x", "abc" + ApiTokenService.generate().drop(3))
 
       ApiTokenService.authenticate(revoked) must beNone
       ApiTokenService.authenticate(expired) must beNone

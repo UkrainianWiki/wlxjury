@@ -2,9 +2,7 @@ package controllers
 
 import java.io.FileReader
 import java.util.Properties
-
 import scala.collection.JavaConverters._
-
 
 object KOATUU {
   final val REGION_PROPERTIES: String = "conf/KOATUU.properties"

@@ -106,19 +106,19 @@ object MonumentJdbc extends SQLSyntaxSupport[Monument] {
   private def columnDefs: Seq[(SQLSyntax, ParameterBinder)] = {
     val c = MonumentJdbc.column
     Seq(
-      c.id          -> sqls.?,
-      c.name        -> sqls.?,
+      c.id -> sqls.?,
+      c.name -> sqls.?,
       c.description -> sqls.?,
-      c.year        -> sqls.?,
-      c.city        -> sqls.?,
-      c.place       -> sqls.?,
-      c.typ         -> sqls.?,
-      c.subType     -> sqls.?,
-      c.photo       -> sqls.?,
-      c.gallery     -> sqls.?,
-      c.page        -> sqls.?,
-      c.contest     -> sqls.?,
-      sqls"adm0"    -> sqls.?,
+      c.year -> sqls.?,
+      c.city -> sqls.?,
+      c.place -> sqls.?,
+      c.typ -> sqls.?,
+      c.subType -> sqls.?,
+      c.photo -> sqls.?,
+      c.gallery -> sqls.?,
+      c.page -> sqls.?,
+      c.contest -> sqls.?,
+      sqls"adm0" -> sqls.?,
       sqls"wikidata" -> sqls.?
     )
   }
@@ -126,9 +126,9 @@ object MonumentJdbc extends SQLSyntaxSupport[Monument] {
   // ── Public API ─────────────────────────────────────────────────────────────
 
   /** Upsert monuments — inserts new rows, updates all columns on duplicate id.
-   *  Use for production data refresh (MonumentListImportHandler).
-   *  More efficient than REPLACE INTO: no delete step, no auto-increment side-effects.
-   */
+    *  Use for production data refresh (MonumentListImportHandler).
+    *  More efficient than REPLACE INTO: no delete step, no auto-increment side-effects.
+    */
   def batchInsert(monuments: Seq[Monument])(implicit session: DBSession = AutoSession): Unit =
     withSQL {
       insertInto
@@ -138,9 +138,9 @@ object MonumentJdbc extends SQLSyntaxSupport[Monument] {
     }.batch(toBatchParams(monuments): _*).apply()
 
   /** Insert monuments, ignoring rows with duplicate id.
-   *  Use when the target table is known to be empty (e.g., Gatling fixture load).
-   *  Avoids the update overhead of ON DUPLICATE KEY UPDATE when no conflicts exist.
-   */
+    *  Use when the target table is known to be empty (e.g., Gatling fixture load).
+    *  Avoids the update overhead of ON DUPLICATE KEY UPDATE when no conflicts exist.
+    */
   def batchInsertFresh(monuments: Seq[Monument])(implicit session: DBSession = AutoSession): Unit =
     withSQL {
       insertIgnore

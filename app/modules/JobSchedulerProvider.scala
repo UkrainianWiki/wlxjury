@@ -3,9 +3,20 @@ package modules
 import play.api.Configuration
 import play.api.db.DBApi
 import play.api.inject.ApplicationLifecycle
-import services.distribution.{RoundConflictsHandler, RoundDistributionHandler, RoundImageCheckHandler, RoundMembershipHandler,
-  RoundRebalanceHandler, RoundSourcePreviewHandler}
-import services.imports.{AuthorNormalizeHandler, FirstUploadBackfillHandler, ImageImportHandler, MonumentListImportHandler}
+import services.distribution.{
+  RoundConflictsHandler,
+  RoundDistributionHandler,
+  RoundImageCheckHandler,
+  RoundMembershipHandler,
+  RoundRebalanceHandler,
+  RoundSourcePreviewHandler
+}
+import services.imports.{
+  AuthorNormalizeHandler,
+  FirstUploadBackfillHandler,
+  ImageImportHandler,
+  MonumentListImportHandler
+}
 import services.jobs.JobScheduler
 
 import javax.inject.{Inject, Provider, Singleton}
@@ -39,8 +50,9 @@ class JobSchedulerProvider @Inject() (
 ) extends Provider[JobScheduler] {
 
   lazy val get: JobScheduler = {
-    val scheduler = new JobScheduler(Seq(roundDistribution, imageImport, monumentLists, roundImageCheck, authorNormalize,
-      firstUploadBackfill, roundRebalance, accountJoin, reuseScan, sourcePreview, membership, conflicts),
+    val scheduler = new JobScheduler(
+      Seq(roundDistribution, imageImport, monumentLists, roundImageCheck, authorNormalize,
+        firstUploadBackfill, roundRebalance, accountJoin, reuseScan, sourcePreview, membership, conflicts),
       JobScheduler.Settings.from(config))
     scheduler.start()
     lifecycle.addStopHook(() => Future.successful(scheduler.stop()))

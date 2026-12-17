@@ -16,7 +16,8 @@ object NavMenus {
 
   private def item(e: Element): Item = {
     // the count shown: a pill's number (snippets/count `spoken`), else the count's text, grouped
-    val shown = Option(e.selectFirst(".wlx-menu-count [aria-hidden=true]")).orElse(Option(e.selectFirst(".wlx-menu-count")))
+    val shown =
+      Option(e.selectFirst(".wlx-menu-count [aria-hidden=true]")).orElse(Option(e.selectFirst(".wlx-menu-count")))
     val count = shown.map(_.text.replaceAll("[^0-9]", "").toInt)
     // the name: the text before the count, which follows it after a space ("Unrated 19")
     val name = { val c = e.clone(); c.select(".wlx-menu-count").remove(); c.text.trim }
@@ -30,17 +31,20 @@ object NavMenus {
   def votes(doc: Document): Seq[Item] = items(doc, "votes-menu")
 
   /** The Comments menu's items, in order: its states (the files, those with comments, the list), not
-    * the organisers' comments list's "Comments by" section ([[commentsBy]]). */
+    * the organisers' comments list's "Comments by" section ([[commentsBy]]).
+    */
   def comments(doc: Document): Seq[Item] =
     doc.select("#comments-menu ul.dropdown-menu .dropdown-item:not(.wlx-comments-by-item)").asScala.toSeq.map(item)
 
   /** The Comments menu's "Comments by" section (the organisers' comments list): everyone, then each
-    * author, in order. */
+    * author, in order.
+    */
   def commentsBy(doc: Document): Seq[Item] =
     doc.select("#comments-menu ul.dropdown-menu .dropdown-item.wlx-comments-by-item").asScala.toSeq.map(item)
 
   /** A menu's button text, with what only screen readers read ("Votes: All 6 · 3 unrated"), without what they don't
-    * (`aria-hidden`: the Pages button's reserved names of a round's other tabs). */
+    * (`aria-hidden`: the Pages button's reserved names of a round's other tabs).
+    */
   def button(doc: Document, menuId: String): Option[String] =
     Option(doc.selectFirst(s"#$menuId > button")).map { b =>
       val read = b.clone()

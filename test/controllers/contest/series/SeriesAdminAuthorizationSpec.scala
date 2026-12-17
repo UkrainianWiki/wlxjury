@@ -1,7 +1,6 @@
 package controllers
 package contest.series
 
-import testkit.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
@@ -12,10 +11,11 @@ import play.api.test._
 import services.AccountTokenService
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
+import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData.createRoot
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
-import testkit.TestData.createRoot
 
 /** Series admins' authorization (contest series plan §3.3, §6; CY-2). The series page, the grant
   * page and the grant: root and the series' admins only (signed out: the login page; a contest's
@@ -34,8 +34,9 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
   private def send(method: String, path: String, by: Option[User], current: Option[Long], form: (String, String)*)(
       implicit app: Application): Future[Result] = {
     val base = FakeRequest(method, path).withHeaders(ACCEPT -> "text/html")
-    val withSession = by.fold(base)(u => base.withSession(Seq(Secured.UserName -> u.email) ++
-      current.map(Secured.CurrentContestId -> _.toString): _*))
+    val withSession = by.fold(base)(u =>
+      base.withSession(Seq(Secured.UserName -> u.email) ++
+        current.map(Secured.CurrentContestId -> _.toString): _*))
     route(app, withSession.withFormUrlEncodedBody(form: _*).withCSRFToken).get
   }
 
@@ -66,7 +67,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     SeriesAdmins.grant(root, s, sa.getId, None, None) must beRight
     SeriesAdmins.grant(root, t, saT.getId, None, None) must beRight
     UserContestJdbc.delete(sa.getId, cNow.getId)
-    Fixture(root, s, cOld, cLast, cNow, t, tNow, sa, saT, member("Juror", cNow, "jury"), member("Organizer", cNow, "organizer"),
+    Fixture(root, s, cOld, cLast, cNow, t, tNow, sa, saT, member("Juror", cNow, "jury"),
+      member("Organizer", cNow, "organizer"),
       member("Admin", cNow, "admin"), member("Candidate", cLast, "jury"))
   }
 
@@ -106,15 +108,19 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         val g = SeriesAdminJdbc.liveGrant(f.sa.getId, f.s).get
         val gT = SeriesAdminJdbc.liveGrant(f.saT.getId, f.t).get
         (status(send(POST, s"/admin/series/grants/${gT.id}/revoke", Some(f.sa), None)) === FORBIDDEN) and
-          (status(send(POST, s"/admin/series/grants/${g.id}/from-year", Some(f.sa), None, "fromYear" -> "2000")) === FORBIDDEN) and
-          (status(send(POST, s"/admin/series/grants/${g.id}/revoke", Some(f.admin), Some(f.cNow.getId))) === FORBIDDEN) and
+          (status(send(POST, s"/admin/series/grants/${g.id}/from-year", Some(f.sa), None,
+            "fromYear" -> "2000")) === FORBIDDEN) and
+          (status(
+            send(POST, s"/admin/series/grants/${g.id}/revoke", Some(f.admin), Some(f.cNow.getId))) === FORBIDDEN) and
           (SeriesAdminJdbc.findById(g.id).map(_.adminFromYear) must beSome(thisYear - 1)) and
           (status(send(GET, s"/admin/rounds?contestId=${f.cNow.getId}", Some(f.sa), Some(f.cNow.getId))) === OK) and
-          (status(send(POST, s"/admin/series/grants/${g.id}/from-year", Some(f.root), None, "fromYear" -> "2019")) === SEE_OTHER) and
+          (status(send(POST, s"/admin/series/grants/${g.id}/from-year", Some(f.root), None,
+            "fromYear" -> "2019")) === SEE_OTHER) and
           (SeriesAdminJdbc.findById(g.id).map(_.adminFromYear) must beSome(2019)) and
           (status(send(POST, s"/admin/series/grants/${g.id}/revoke", Some(f.root), None)) === SEE_OTHER) and
           (status(send(GET, s"/series/${f.s}", Some(f.sa), None)) === FORBIDDEN) and
-          (status(send(GET, s"/admin/rounds?contestId=${f.cNow.getId}", Some(f.sa), Some(f.cNow.getId))) === FORBIDDEN) and
+          (status(
+            send(GET, s"/admin/rounds?contestId=${f.cNow.getId}", Some(f.sa), Some(f.cNow.getId))) === FORBIDDEN) and
           (status(send(POST, s"/admin/series/grants/999999/revoke", Some(f.root), None)) === NOT_FOUND)
       }
     }
@@ -124,10 +130,12 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         val f = fixture()
         val sessionToken = token(app)
         def post(body: (String, String)*) =
-          route(app, FakeRequest(POST, s"/series/${f.s}/admins")
-            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> f.sa.email, "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+          route(app,
+            FakeRequest(POST, s"/series/${f.s}/admins")
+              .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+              .withSession(Secured.UserName -> f.sa.email, "csrfToken" -> sessionToken)
+              .withFormUrlEncodedBody(body: _*))
+            .get
         val account = "account" -> f.candidate.getId.toString
         (status(post(account)) === FORBIDDEN) and (status(post(account, "csrfToken" -> "forged")) === FORBIDDEN) and
           (SeriesAdminJdbc.liveGrant(f.candidate.getId, f.s) must beNone) and
@@ -174,7 +182,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         def formResult(r: Round, c: ContestJury) =
           send(GET, s"/admin/rounds/${r.getId}/rules", Some(f.sa), Some(c.getId))
         def form(r: Round, c: ContestJury) = status(formResult(r, c))
-        def rules(page: org.jsoup.nodes.Document) = Option(page.selectFirst("a#round-header-tab-rules")).map(_.attr("href"))
+        def rules(
+            page: org.jsoup.nodes.Document) = Option(page.selectFirst("a#round-header-tab-rules")).map(_.attr("href"))
         val (nowStatus, nowPage) = stat(now, f.cNow)
         val (oldStatus, oldPage) = stat(old, f.cOld)
         // from the start year on: derived Admin, the header's File rules tab leads to the form, which opens (the page's
@@ -227,8 +236,10 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         (session.contestId must beSome(f.cNow.getId)) and
           (Secured.ContestPermission(User.ADMIN_ROLES, Some(f.cNow.getId))(session) must beFalse) and
           (Secured.ContestPermission(User.ADMIN_ROLES, Some(f.cNow.getId), derived = true)(session) must beTrue) and
-          (Secured.ContestPermission(User.ADMIN_ROLES, Some(f.cOld.getId), derived = true)(Secured.inContest(session, f.cOld.getId)) must beFalse) and
-          (Secured.ContestPermission(User.ORG_COM_ROLES, Some(f.cOld.getId), derived = true)(Secured.inContest(session, f.cOld.getId)) must beTrue) and
+          (Secured.ContestPermission(User.ADMIN_ROLES, Some(f.cOld.getId), derived = true)(
+            Secured.inContest(session, f.cOld.getId)) must beFalse) and
+          (Secured.ContestPermission(User.ORG_COM_ROLES, Some(f.cOld.getId), derived = true)(
+            Secured.inContest(session, f.cOld.getId)) must beTrue) and
           (raw.seriesContests must beEmpty) and (raw.contestId must beNone) and
           (Secured.ContestPermission(User.ADMIN_ROLES, Some(f.cNow.getId), accountReach = true)(raw) must beFalse)
       }
@@ -299,9 +310,11 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         (g.toConfirm must beTrue) and
           (rootPage.select(s"form[action=/admin/series/grants/${g.id}/confirm] input[name=csrfToken]").size === 1) and
           (status(send(GET, s"/series/${f.s}", Some(f.sa), None)) === FORBIDDEN) and
-          (status(send(GET, s"/admin/rounds?contestId=${f.cNow.getId}", Some(f.sa), Some(f.cNow.getId))) === FORBIDDEN) and
+          (status(
+            send(GET, s"/admin/rounds?contestId=${f.cNow.getId}", Some(f.sa), Some(f.cNow.getId))) === FORBIDDEN) and
           (status(send(POST, s"/admin/series/grants/${g.id}/confirm", Some(f.sa), None)) === FORBIDDEN) and
-          (status(send(POST, s"/admin/series/grants/${g.id}/confirm", Some(f.admin), Some(f.cNow.getId))) === FORBIDDEN) and
+          (status(
+            send(POST, s"/admin/series/grants/${g.id}/confirm", Some(f.admin), Some(f.cNow.getId))) === FORBIDDEN) and
           (status(send(POST, s"/admin/series/grants/${g.id}/confirm", None, None)) must be_!=(OK)) and
           (SeriesAdminJdbc.findById(g.id).exists(_.toConfirm) must beTrue) and
           (status(send(POST, s"/admin/series/grants/${g.id}/confirm", Some(f.root), None)) === SEE_OTHER) and
@@ -322,9 +335,12 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         (status(denied) === FORBIDDEN) and
           (Jsoup.parse(contentAsString(denied)).select(".access-denied-series").text() must
             contain("As series admin of Nepal, your role here is: Organizer")) and
-          (own.select(s".contest-series-moved[data-series=${f.s}][data-gain=false]").text() must contain("SeriesAdminS (Admin)")) and
-          (own.select(s".contest-series-moved[data-series=${f.t}][data-gain=true]").text() must contain("SeriesAdminT")) and
-          (other.select(s".contest-series-moved[data-series=${f.s}][data-gain=true]").text() must contain("SeriesAdminS (Admin)"))
+          (own.select(s".contest-series-moved[data-series=${f.s}][data-gain=false]").text() must contain(
+            "SeriesAdminS (Admin)")) and
+          (own.select(s".contest-series-moved[data-series=${f.t}][data-gain=true]").text() must contain(
+            "SeriesAdminT")) and
+          (other.select(s".contest-series-moved[data-series=${f.s}][data-gain=true]").text() must contain(
+            "SeriesAdminS (Admin)"))
       }
     }
   }
@@ -350,7 +366,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         val c = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
           app.injector.instanceOf[services.UserService], app.injector.instanceOf[modules.BlockingExecutionContext])
         writes and (UserController.seriesRoleWriteAllowed(f.admin, inLast, User.JURY_ROLE) must beFalse) and
-          (c.canEditAccount(Secured.inCurrentContest(User.findById(f.admin.getId).get, Some(f.cNow.getId.toString)), f.sa) must beFalse)
+          (c.canEditAccount(Secured.inCurrentContest(User.findById(f.admin.getId).get, Some(f.cNow.getId.toString)),
+            f.sa) must beFalse)
       }
     }
   }
@@ -360,8 +377,9 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     "stop working: the password and share links they made in the series' contests are revoked (L2)" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val (linkId, _) = AccountTokenService.create(f.juror.getId, AccountTokenJdbc.PasswordReset, f.juror.email, f.cNow.id,
-          None, f.sa.id, shared = true)
+        val (linkId, _) =
+          AccountTokenService.create(f.juror.getId, AccountTokenJdbc.PasswordReset, f.juror.email, f.cNow.id,
+            None, f.sa.id, shared = true)
         val (elsewhereId, _) = AccountTokenService.create(f.juror.getId, AccountTokenJdbc.PasswordReset, f.juror.email,
           f.tNow.id, None, f.sa.id, shared = true)
         SeriesAdmins.revoke(f.root, SeriesAdminJdbc.liveGrant(f.sa.getId, f.s).get.id, chain = true) must beRight

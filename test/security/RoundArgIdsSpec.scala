@@ -92,12 +92,12 @@ class RoundArgIdsSpec extends Specification {
     var quoted = false
     text.indices.foreach { i =>
       text.charAt(i) match {
-        case '"'                         => quoted = !quoted
-        case _ if quoted                 =>
-        case '(' | '[' | '{'             => depth += 1
-        case ')' | ']' | '}'             => depth -= 1
-        case ',' if depth == 0           => parts += text.substring(start, i); start = i + 1
-        case _                           =>
+        case '"'               => quoted = !quoted
+        case _ if quoted       =>
+        case '(' | '[' | '{'   => depth += 1
+        case ')' | ']' | '}'   => depth -= 1
+        case ',' if depth == 0 => parts += text.substring(start, i); start = i + 1
+        case _                 =>
       }
     }
     (parts += text.substring(start)).toSeq.map(_.trim)
@@ -124,10 +124,10 @@ class RoundArgIdsSpec extends Specification {
   private def violations(found: Seq[(String, Seq[String], Seq[String])]): Seq[String] =
     for {
       (where, keys, args) <- found
-      key                 <- keys
-      pattern             <- english.get(key).toSeq
-      i                   <- roundPositions(pattern).toSeq.sorted
-      arg                 <- args.lift(i).toSeq
+      key <- keys
+      pattern <- english.get(key).toSeq
+      i <- roundPositions(pattern).toSeq.sorted
+      arg <- args.lift(i).toSeq
       if IdLike.findFirstIn(arg).isDefined
     } yield s"$where: $key's {$i} is $arg"
 
@@ -144,7 +144,7 @@ class RoundArgIdsSpec extends Specification {
 
   /** Messages shown with an argument right after "round(s)" that reads as neither, each where and why it is fine. */
   private val Allowed: Map[(String, String), String] = Map(
-    ("app/views/editUser.scala.html", "wiki.taken.activity")     -> "\"rounds {2}\" is a count of the account's rounds",
+    ("app/views/editUser.scala.html", "wiki.taken.activity") -> "\"rounds {2}\" is a count of the account's rounds",
     ("app/views/editUser.scala.html", "wiki.taken.activity.all") -> "\"rounds {2}\" is a count of the account's rounds",
     ("app/views/round/jurorsForm.scala.html", "round.average.rule.change.later") ->
       "ScoreRuleWarning.laterRoundsText: each later round by RoundLabel.of",
@@ -156,8 +156,9 @@ class RoundArgIdsSpec extends Specification {
   private def lookupsIn(s: SourceScan.Source): Seq[(String, String, Seq[String], Seq[String])] =
     Lookup.findAllMatchIn(s.text).toSeq.flatMap { m =>
       split(SourceScan.callText(s.text, m.end).stripSuffix(")")) match {
-        case key +: args if key.nonEmpty => Some((s"${s.path}:${s.lineOf(m.start)}", s.path, keysOf(key, s.path, s.text), args))
-        case _                           => None
+        case key +: args if key.nonEmpty =>
+          Some((s"${s.path}:${s.lineOf(m.start)}", s.path, keysOf(key, s.path, s.text), args))
+        case _ => None
       }
     }
 
@@ -169,10 +170,10 @@ class RoundArgIdsSpec extends Specification {
   private def lookupViolations(found: Seq[(String, String, Seq[String], Seq[String])]): Seq[String] =
     for {
       (where, path, keys, args) <- found
-      key                       <- keys
-      pattern                   <- english.get(key).toSeq
-      i                         <- roundPositions(pattern).toSeq.sorted
-      arg                       <- args.lift(i).toSeq
+      key <- keys
+      pattern <- english.get(key).toSeq
+      i <- roundPositions(pattern).toSeq.sorted
+      arg <- args.lift(i).toSeq
       if NamesRound.findFirstIn(arg).isEmpty && !Allowed.contains(path -> key)
     } yield s"$where: $key's {$i} is $arg"
 
@@ -194,9 +195,9 @@ class RoundArgIdsSpec extends Specification {
   private def titleViolations(found: Seq[(String, String, Seq[String])]): Seq[String] =
     for {
       (where, kind, keys) <- found
-      key                 <- keys
-      pattern             <- english.get(key).toSeq
-      i                   <- roundPositions(pattern).toSeq.sorted
+      key <- keys
+      pattern <- english.get(key).toSeq
+      i <- roundPositions(pattern).toSeq.sorted
       if kind == "Plain" || i != 0
     } yield s"$where: $key's {$i} is the job's argument, not the round's label ($kind)"
 
@@ -222,8 +223,10 @@ class RoundArgIdsSpec extends Specification {
 
     "read the constructions it guards (a scan that finds nothing guards nothing), and list those it skips" in {
       val unresolved = built.filterNot(_._2.exists(english.contains))
-      println(s"RoundArgIdsSpec: ${unresolved.size} of ${built.size} constructions with a key not resolved, not checked:" +
-        unresolved.map { case (where, keys, _) => s"\n  $where ${keys.mkString("[", ", ", "]")}" }.mkString)
+      println(
+        s"RoundArgIdsSpec: ${unresolved.size} of ${built.size} constructions with a key not resolved, not checked:" +
+          unresolved.map { case (where, keys, _) => s"\n  $where ${keys.mkString("[", ", ", "]")}" }.mkString
+      )
       (built.size must beGreaterThan(50)) and (built.size - unresolved.size must beGreaterThan(40))
     }
   }
@@ -239,7 +242,8 @@ class RoundArgIdsSpec extends Specification {
       def scan(call: String) =
         lookupViolations(lookupsIn(SourceScan.Source("app/views/example.scala.html", s"<p>@$call</p>")))
       (english.get("round.wait.link").toSeq.flatMap(roundPositions) === Seq(0)) and
-        (roundPositions("Round #{0}, round ({1}), rounds {2}–{3}; the round: {4}, round {5,number}") === Set(0, 1, 2)) and
+        (roundPositions("Round #{0}, round ({1}), rounds {2}–{3}; the round: {4}, round {5,number}") === Set(0, 1,
+          2)) and
         (scan("""m("round.wait.link", r.getId)""") must haveSize(1)) and
         (scan("""Messages("round.wait.link", round.getId)""") must haveSize(1)) and
         // the shape of round.track.previous.missing before fix/round-names-not-ids: ids in a name that says nothing
@@ -254,8 +258,11 @@ class RoundArgIdsSpec extends Specification {
     "read the lookups it guards, templates' too, and list the allowed ones it no longer finds" in {
       val checked = looked.filter(_._3.exists(english.contains))
       println(s"RoundArgIdsSpec: ${checked.size} of ${looked.size} message lookups with a key it resolves, checked")
-      val stale = Allowed.keySet.filterNot { case (path, key) => looked.exists(l => l._2 == path && l._3.contains(key)) }
-      (looked.count(_._2.endsWith(".scala.html")) must beGreaterThan(1000)) and (checked.size must beGreaterThan(1000)) and
+      val stale = Allowed.keySet.filterNot { case (path, key) =>
+        looked.exists(l => l._2 == path && l._3.contains(key))
+      }
+      (looked.count(_._2.endsWith(".scala.html")) must beGreaterThan(1000)) and (checked.size must beGreaterThan(
+        1000)) and
         (stale aka "allowed lookups no longer in app/" must beEmpty)
     }
   }
@@ -270,9 +277,15 @@ class RoundArgIdsSpec extends Specification {
       // "job.title.round.distribute" is "Distributing images to round {0}"; "comments.report.author.gallery" is
       // "Gallery of juror {0} in round {1}"
       def scan(title: String) =
-        titleViolations(titlesIn(SourceScan.Source("app/Example.scala", s"object Example { def title(job: Job) = $title }")))
-      (scan("""JobTitle.Plain("job.title.round.distribute", Seq(job.subjectId.getOrElse("?").toString))""") must haveSize(1)) and
-        (scan("""JobTitle.OfRound("comments.report.author.gallery", job.subjectId, Seq(roundId.toString))""") must haveSize(1)) and
+        titleViolations(
+          titlesIn(SourceScan.Source("app/Example.scala", s"object Example { def title(job: Job) = $title }"))
+        )
+      (scan(
+        """JobTitle.Plain("job.title.round.distribute", Seq(job.subjectId.getOrElse("?").toString))""") must haveSize(
+        1)) and
+        (scan(
+          """JobTitle.OfRound("comments.report.author.gallery", job.subjectId, Seq(roundId.toString))""") must haveSize(
+          1)) and
         (scan("""JobTitle.OfRound("job.title.round.distribute", job.subjectId)""") must beEmpty) and
         (scan("""JobTitle.OfRound("job.title.round.reassign", job.subjectId, Seq(from.toString))""") must beEmpty) and
         (scan("""JobTitle.Plain("job.title.import", Seq(p.source))""") must beEmpty)
@@ -283,7 +296,9 @@ class RoundArgIdsSpec extends Specification {
       // the handlers' titles: at least one construction each
       val handlers = """override def title\(job: Job\): JobTitle""".r.findAllMatchIn(sources.map(_.text).mkString).size
       println(s"RoundArgIdsSpec: ${titles.size - resolved.size} of ${titles.size} job titles with a key not resolved:" +
-        titles.filterNot(resolved.contains).map { case (where, _, keys) => s"\n  $where ${keys.mkString("[", ", ", "]")}" }.mkString)
+        titles.filterNot(resolved.contains).map { case (where, _, keys) =>
+          s"\n  $where ${keys.mkString("[", ", ", "]")}"
+        }.mkString)
       (handlers must beGreaterThanOrEqualTo(12)) and (titles.size must beGreaterThanOrEqualTo(handlers + 10)) and
         (titles.filterNot(resolved.contains) aka "titles whose key isn't resolved" must beEmpty)
     }

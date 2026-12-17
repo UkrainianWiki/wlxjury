@@ -71,7 +71,7 @@ class SessionLifetimeFilter(
         SessionLifetime.expiry(session, at, settings) match {
           case Some(reason)                                   => Some(Left(reason))
           case None if !SessionLifetime.needsUpgrade(session) => Some(Right(session))
-          case None =>
+          case None                                           =>
             upgradeWindow.state(at) match {
               case SessionUpgradeWindow.Unknown => None
               case SessionUpgradeWindow.Closed  => Some(Left("old_cookie_expired"))
@@ -79,14 +79,15 @@ class SessionLifetimeFilter(
             }
         }
       checked match {
-        case None => next(request).map(respond(_, None, at))
+        case None               => next(request).map(respond(_, None, at))
         case Some(Left(reason)) =>
           logger.info(s"session_expired reason=$reason accountId=${session.get(Secured.AccountId).getOrElse("none")}")
           val signedOut = session -- SessionLifetime.SignInKeys
           next(withSession(request, signedOut)).map(respond(_, Some(signedOut), at))
         case Some(Right(live)) =>
           val touched =
-            if (SessionLifetime.needsTouch(live, at, settings)) live + (SessionLifetime.LastSeen -> at.toString) else live
+            if (SessionLifetime.needsTouch(live, at, settings)) live + (SessionLifetime.LastSeen -> at.toString)
+            else live
           // a script's request runs with the session as the browser has it (which still passes
           // Secured.sessionUserOf: a pre-S3 one resolves as before), so that nothing in it (the CSRF
           // filter adding its token, say) writes the upgrade or the refresh either

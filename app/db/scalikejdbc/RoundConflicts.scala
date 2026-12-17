@@ -131,7 +131,6 @@ object RoundConflicts {
     * A requalified file is offered again by a later re-check while its author still matches (no
     * overrides yet, plan §7).
     *
-    *
     * @param by      the account that asked: the events' `created_by`
     * @param openNow the round is open now ([[Round.openCond]], read by the caller under the round's lock: active, or
     *                held by a job while open or started since): every file whose image is deleted on Commons now stays
@@ -176,7 +175,9 @@ object RoundConflicts {
     val keepAside = {
       val wasDeleted =
         if (openNow) dq
-        else RoundImageEventJdbc.latestDisqualify(roundId, dq).collect { case (pageId, Status.Deleted) => pageId }.toSeq.sorted
+        else RoundImageEventJdbc.latestDisqualify(roundId, dq).collect { case (pageId, Status.Deleted) =>
+          pageId
+        }.toSeq.sorted
       if (wasDeleted.isEmpty) Set.empty[Long]
       else
         sql"SELECT page_id FROM images WHERE page_id IN ($wasDeleted) AND deleted_at IS NOT NULL"
@@ -280,15 +281,15 @@ object RoundConflicts {
       implicit session: DBSession = AutoSession): Review = {
     val roundId = round.getId
     val members = CoiMembers.forContest(round.contestId)
-    val people  = CoiMembers.roundPeople(roundId, members)
-    val coiAt   = pageWithin(coiPage, people.map(_.files).sum)
+    val people = CoiMembers.roundPeople(roundId, members)
+    val coiAt = pageWithin(coiPage, people.map(_.files).sum)
     val matches =
       if (people.isEmpty) Nil else CoiMembers.roundFilesPage(roundId, members, (coiAt - 1) * PageSize, PageSize)
     val dqCount = dqTotal.getOrElse(RoundImageJdbc.statusCounts(roundId).getOrElse(Status.Dq, 0))
-    val dqAt    = pageWithin(dqPage, dqCount)
-    val rows    = if (dqCount == 0) Nil else RoundImageJdbc.disqualifiedPage(roundId, (dqAt - 1) * PageSize, PageSize)
-    val ended   = if (dqCount == 0 || !withEnded) 0 else endedCount(roundId, members)
-    val events  = RoundImageEventJdbc.byRound(roundId, HistoryLimit)
+    val dqAt = pageWithin(dqPage, dqCount)
+    val rows = if (dqCount == 0) Nil else RoundImageJdbc.disqualifiedPage(roundId, (dqAt - 1) * PageSize, PageSize)
+    val ended = if (dqCount == 0 || !withEnded) 0 else endedCount(roundId, members)
+    val events = RoundImageEventJdbc.byRound(roundId, HistoryLimit)
     val pageIds = (rows.map(_.pageId) ++ events.map(_.pageId)).distinct
     val files =
       if (pageIds.isEmpty) Map.empty[Long, (String, Option[String])]
@@ -307,7 +308,7 @@ object RoundConflicts {
     def title(pageId: Long) = files.get(pageId).map(_._1).getOrElse(s"#$pageId")
     // each shown file's status in the round now, for the tables' links to its large view: the pages' from their own
     // reads, the history's other files in one read (chunked)
-    val known    = matches.map { case (p, _, _, st) => p -> st }.toMap ++ rows.map(_.pageId -> Status.Dq)
+    val known = matches.map { case (p, _, _, st) => p -> st }.toMap ++ rows.map(_.pageId -> Status.Dq)
     val statuses = known ++ RoundImageJdbc.statuses(roundId, events.map(_.pageId).distinct.filterNot(known.contains))
     Review(
       matches.map { case (p, t, m, _) => (p, t, m) },

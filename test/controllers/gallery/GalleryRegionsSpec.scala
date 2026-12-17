@@ -50,8 +50,10 @@ class GalleryRegionsSpec extends AppDbSpec {
   private def regions(path: String, user: User)(implicit app: Application): Seq[JsObject] = {
     val page = get(path, user)
     val url = """data-regions-url="([^"]*)"""".r.findFirstMatchIn(page).get.group(1).replace("&amp;", "&")
-    val result = route(app, FakeRequest(GET, url).withSession(Secured.UserName -> user.email)
-      .withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
+    val result = route(app,
+      FakeRequest(GET, url).withSession(Secured.UserName -> user.email)
+        .withHeaders("X-Requested-With" -> "XMLHttpRequest"))
+      .get
     status(result) === OK
     (contentAsJson(result) \ "regions").as[Seq[JsObject]]
   }
@@ -79,8 +81,10 @@ class GalleryRegionsSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("99-141-2306", "14-101-0001", "07-101-0001", "91-101-0001"))
-        regionNames(gallery(f), f.admin) === List("Volyn O. (1)", "Donetsk O. (1)", "Єврейська спадщина (1)", "Other (91) (1)")
-        regions(gallery(f), f.admin).map(r => (r \ "kind").as[String]) === List("Geographic", "Geographic", "Nomination", "Other")
+        regionNames(gallery(f), f.admin) === List("Volyn O. (1)", "Donetsk O. (1)", "Єврейська спадщина (1)",
+          "Other (91) (1)")
+        regions(gallery(f), f.admin).map(r => (r \ "kind").as[String]) === List("Geographic", "Geographic", "Nomination",
+          "Other")
       }
     }
 

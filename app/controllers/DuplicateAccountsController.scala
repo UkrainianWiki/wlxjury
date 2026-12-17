@@ -15,7 +15,7 @@ import javax.inject.Inject
   * `security.authz`); signed out, the login page. Keep separate is a form POST with the CSRF token;
   * nothing is mailed.
   */
-class DuplicateAccountsController @Inject()(cc: ControllerComponents, blocking: BlockingExecutionContext)
+class DuplicateAccountsController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext)
     extends Secured(cc)
     with I18nSupport {
 
@@ -63,8 +63,9 @@ class DuplicateAccountsController @Inject()(cc: ControllerComponents, blocking: 
           case DuplicateAccounts.Changed =>
             Redirect(back).flashing("duplicates" -> "duplicates.changed")
           case DuplicateAccounts.NotAllowed =>
-            onUnAuthorized(user, request, Secured.Denial(contestId, Some(s"accounts:${accounts.flatten.distinct.sorted.mkString(",")}"),
-              Set(User.ADMIN_ROLE), Some("not_an_admin_of_every_contest")))
+            onUnAuthorized(user, request,
+              Secured.Denial(contestId, Some(s"accounts:${accounts.flatten.distinct.sorted.mkString(",")}"),
+                Set(User.ADMIN_ROLE), Some("not_an_admin_of_every_contest")))
         }
     }
 }

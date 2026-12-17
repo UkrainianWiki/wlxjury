@@ -37,9 +37,11 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
   }
 
   private def page(app: Application, path: String): Document =
-    Jsoup.parse(contentAsString(route(app, FakeRequest(GET, path)
-      .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
-      .withCSRFToken).get))
+    Jsoup.parse(contentAsString(route(app,
+      FakeRequest(GET, path)
+        .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+        .withCSRFToken)
+      .get))
 
   /** Where a given-out round's score rule is changed: "Jurors and voting". */
   private def editPage(app: Application, round: Round): Document =
@@ -76,7 +78,8 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
         roundDao.create(Round(None, 4, Some("All"), contestId, rates = Round.ratesById(5), previous = prev))
         val later = editPage(app, round).getElementById("averageRule_warning_later")
         (later must not(beNull)) and
-          (later.text must startWith("These rounds took their files by the scores of this round: Round “Top”, Round 3. ")) and
+          (later.text must startWith(
+            "These rounds took their files by the scores of this round: Round “Top”, Round 3. ")) and
           (later.text must contain("the new rule"))
       }
     }

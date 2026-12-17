@@ -21,7 +21,8 @@ case class Criterion(id: Long, messageKey: String, fallbackName: String) {
 object Criterion {
 
   /** A criteria round has 1 to 10 criteria, each once (one: a rated round that shows the
-    * criterion's name, its rate the file's). */
+    * criterion's name, its rate the file's).
+    */
   val MinPerRound = 1
   val MaxPerRound = 10
 
