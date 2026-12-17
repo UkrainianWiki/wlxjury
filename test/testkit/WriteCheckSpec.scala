@@ -14,11 +14,14 @@ import scala.util.Try
 
 /** The write check of [[ReadOnlyFixtureSpec]] ([[WriteCheck]], testing practices §2.1b): what a
   * write changes fails the example, naming the tables, and has the fixture built again (an insert,
-  * an update a row count would miss, a delete, a `TRUNCATE`, an index added, a table created; a write
-  * between examples fails the next before it runs); what changes nothing passes (page GETs, DAO
+  * an update a row count would miss, a delete, a `TRUNCATE`, an index added, a foreign key dropped, a
+  * table created or dropped, two rows changed alike in a table with a generated column, a write
+  * committed implicitly, a transaction left open; a write between examples fails the next before it
+  * runs; a schema change stops the examples after it); what changes nothing passes (page GETs, DAO
   * reads, a window function's read, which moves `Handler_update`, a write rolled back), and the
   * check's own reads move no counter. The base itself, through [[ReadOnlyFixtureProbe]]: a cleanup in
-  * an example refused, a failed build every example's error with its own cause. Each example cleans
+  * an example refused, a schema change every later example's error, a failed build every example's
+  * error with its own cause. Each example cleans
   * first (an [[AppDbSpec]]), since these write.
   */
 class WriteCheckSpec extends AppDbSpec {
@@ -96,14 +99,38 @@ class WriteCheckSpec extends AppDbSpec {
         (rebuilt === 1)
     }
 
-    "fail an index added, which changes no row" in testDbApp { _ =>
+    "fail an index added, which changes no row, and stop the examples after it, building nothing again" in
+      testDbApp { _ =>
+        createContest()
+        try {
+          var rebuilt = 0
+          val check = new WriteCheck(() => { rebuilt += 1; None })
+          check.reset()
+          val first = check { execute(sql"ALTER TABLE api_token ADD INDEX write_check_probe (name)"); ok }
+          val next = check(ok)
+          (first.isFailure must beTrue) and
+            (first.message must contain("tables changed: api_token (its definition)")) and
+            (next.isError must beTrue) and
+            (next.message must contain(
+              "example 1 of this spec (in the order run) changed the schema in this example")) and
+            (next.message must contain("api_token (its definition)")) and
+            (rebuilt === 0)
+        } finally execute(sql"ALTER TABLE api_token DROP INDEX IF EXISTS write_check_probe")
+      }
+
+    "fail a foreign key dropped, which changes no row and no index" in testDbApp { _ =>
       createContest()
       try {
-        val (result, rebuilt) = checked { execute(sql"ALTER TABLE api_token ADD INDEX write_check_probe (name)"); ok }
+        execute(sql"CREATE TABLE write_check_parent (id INT PRIMARY KEY)")
+        execute(sql"""CREATE TABLE write_check_child (id INT PRIMARY KEY, parent_id INT, KEY (parent_id),
+                      CONSTRAINT write_check_fk FOREIGN KEY (parent_id) REFERENCES write_check_parent (id))""")
+        val (result, _) = checked { execute(sql"ALTER TABLE write_check_child DROP FOREIGN KEY write_check_fk"); ok }
         (result.isFailure must beTrue) and
-          (result.message must contain("tables changed: api_token (its definition)")) and
-          (rebuilt === 1)
-      } finally execute(sql"ALTER TABLE api_token DROP INDEX IF EXISTS write_check_probe")
+          (result.message must contain("tables changed: write_check_child (its definition)"))
+      } finally {
+        execute(sql"DROP TABLE IF EXISTS write_check_child")
+        execute(sql"DROP TABLE IF EXISTS write_check_parent")
+      }
     }
 
     "fail a table created, and one dropped" in testDbApp { _ =>
@@ -114,6 +141,43 @@ class WriteCheckSpec extends AppDbSpec {
         (created.message must contain("tables changed: write_check_probe (created)")) and
           (dropped.message must contain("tables changed: write_check_probe (dropped)"))
       } finally execute(sql"DROP TABLE IF EXISTS write_check_probe")
+    }
+
+    "fail two rows of a table with a generated column changed the same way, which an XOR of CRC32s misses" in
+      testDbApp { _ =>
+        createContest()
+        def xor(): Long = DB.readOnly { implicit s =>
+          sql"SELECT BIT_XOR(CRC32(CONCAT_WS('|', HEX(id), HEX(v)))) FROM write_check_gen".map(_.long(1)).single
+            .apply().getOrElse(0L)
+        }
+        try {
+          execute(sql"""CREATE TABLE write_check_gen (id INT PRIMARY KEY, v VARCHAR(8),
+                        g VARCHAR(8) AS (UPPER(v)) STORED)""")
+          execute(sql"INSERT INTO write_check_gen (id, v) VALUES (1, 'a'), (2, 'a')")
+          val xorBefore = xor()
+          val (result, _) = checked { execute(sql"UPDATE write_check_gen SET v = 'b'"); ok }
+          (xor() === xorBefore) and (result.isFailure must beTrue) and
+            (result.message must contain("tables changed: write_check_gen;"))
+        } finally execute(sql"DROP TABLE IF EXISTS write_check_gen")
+      }
+
+    "fail a write committed implicitly (SET autocommit=1), which moves only the redo log" in testDbApp { _ =>
+      val user = createUser("Juror", "jury", None)
+      val check = new WriteCheck(() => None)
+      check.reset()
+      val db = DB(ConnectionPool.borrow())
+      try {
+        db.begin()
+        db.withinTx { implicit s => ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None) }
+        check(ok) // sees the open transaction, or the counters of its insert and the tables unchanged
+        val before = DbWrites.counters()
+        db.conn.setAutoCommit(true) // ends the transaction: its row now committed
+        val moved = DbWrites.counters() - before
+        val result = check(ok)
+        (moved.write + moved.update + moved.delete + moved.ended + moved.ddl === 0L) and
+          (moved.lsn must beGreaterThan(0L)) and
+          (result.isFailure must beTrue) and (result.message must contain("tables changed: api_token;"))
+      } finally db.close()
     }
 
     "pass a window function's read, though it moves Handler_update" in testDbApp { _ =>
@@ -210,6 +274,20 @@ class WriteCheckSpec extends AppDbSpec {
         (result.isSuccess must beTrue) and (ContestJuryJdbc.findAll() must haveSize(1)) and
           (SharedTestDb.truncateAll() must not(throwAn[Exception]))
       }
+
+    "stop after an example that created a table: each later one an error naming it" in testDbApp { _ =>
+      val p = probe()
+      p.beforeAll()
+      try {
+        val first = p.example { execute(sql"CREATE TABLE write_check_probe (id INT PRIMARY KEY)"); ok }
+        val later = Seq(p.example(ok), p.example(ok))
+        (first.isFailure must beTrue) and forall(later) { r =>
+          (r.isError must beTrue) and
+            (r.message must contain("example 1 of this spec (in the order run) changed the schema")) and
+            (r.message must contain("write_check_probe (created)"))
+        }
+      } finally execute(sql"DROP TABLE IF EXISTS write_check_probe")
+    }
 
     "report a failed build as each example's error, with the build's own cause" in testDbApp { _ =>
       val p = new ReadOnlyFixtureProbe[Unit] {

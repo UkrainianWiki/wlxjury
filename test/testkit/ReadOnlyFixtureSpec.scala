@@ -109,11 +109,13 @@ private[testkit] object ReadOnlyFixtureSpec {
   * differs fails the example, naming it, and so does a transaction of another connection left open
   * with rows written ([[DbWrites.openWrites]], waited for a moment first; `INNODB_TRX`'s cache, so
   * one opened within 100 ms may not show), whose rows would show or go when it ends. The state is
-  * read only when MariaDB's counters ([[DbWrites.Counters]]) moved since the last check, its
+  * read only when MariaDB's counters ([[DbWrites.Counters]], InnoDB's redo log among them) moved since the last check, its
   * definitions only when DDL ran: without, nothing could have changed. The counters decide nothing
   * else (a read can move them) and are detail in the message. On a failure `rebuild` runs (the
   * cleanup and the fixture again, which ends in [[reset]], or the error that stopped it): before the
-  * example for a change before it, after it for one in it.
+  * example for a change before it, after it for one in it. A rebuild restores rows, not a schema:
+  * after a definition changed or a table came or went, no rebuild runs and every remaining example
+  * is an error naming the change and the example that made it.
   */
 final class WriteCheck(rebuild: () => Option[Throwable]) {
   import WriteCheck._
@@ -144,25 +146,40 @@ final class WriteCheck(rebuild: () => Option[Throwable]) {
     take(Tries)
   }
 
+  /** The examples checked so far, to name the one that changed the schema. */
+  @volatile private var examples = 0
+
+  /** Why the remaining examples can't run: an example changed the schema, which a rebuild (the
+    * cleanup and the fixture, rows only) doesn't restore.
+    */
+  @volatile private var broken: Option[String] = None
+
   def apply[R: AsResult](r: => R): Result = {
     if (base == null) return Error("the write check has no baseline: the fixture's build ends in reset()")
+    broken.foreach(b => return Error(b))
+    examples += 1
     val before = changes("since the last check, before this example")
-    before.flatMap(_ => rebuild()) match {
-      case Some(e) => Error(s"${before.getOrElse("")}; the fixture's build again failed: $e", e)
-      case None    =>
+    before.filterNot(_.schema).flatMap(_ => rebuild()) match {
+      case Some(e) => Error(s"${before.fold("")(_.message)}; the fixture's build again failed: $e", e)
+      case None if before.exists(_.schema) => Failure(before.fold("")(_.message))
+      case None                            =>
         val result = AsResult(r)
         val during = changes("in this example")
-        during.foreach(_ => rebuild())
-        val found = before.toSeq ++ during
+        during.filterNot(_.schema).foreach(_ => rebuild())
+        val found = (before.toSeq ++ during).map(_.message)
         if (found.isEmpty) result
         else Failure(((if (result.isSuccess) Nil else Seq(result.message)) ++ found).mkString("; "))
     }
   }
 
-  /** A failure's message if a table differs from the baseline or a transaction is left open with
-    * rows written; the counters' baseline moves on.
+  /** What a check found: its message, and whether a definition changed or a table came or went. */
+  private final case class Change(message: String, schema: Boolean)
+
+  /** What changed since the baseline, if anything: a table, or a transaction left open with rows
+    * written; the counters' baseline moves on. A schema change also stops the remaining examples
+    * ([[broken]]): the rebuild would take the changed schema as its baseline.
     */
-  private def changes(when: String): Option[String] = {
+  private def changes(when: String): Option[Change] = {
     @tailrec def open(left: Int): Seq[String] = {
       val o = DbWrites.openWrites(fresh = false)
       if (o.isEmpty || left <= 1) o else { Thread.sleep(PauseMs); open(left - 1) }
@@ -171,14 +188,22 @@ final class WriteCheck(rebuild: () => Option[Throwable]) {
     val now = DbWrites.counters()
     val moved = now - counters
     counters = now
-    val tables =
-      if (moved.isZero) Nil
-      else DbWrites.state(Option.when(moved.ddl == 0)(base)).changedSince(base)
+    val state = Option.when(!moved.isZero)(DbWrites.state(Option.when(moved.ddl == 0)(base)))
+    val tables = state.fold(Seq.empty[String])(_.changedSince(base))
+    val schema = state.exists(_.definitions != base.definitions)
     val found = Option.when(tables.nonEmpty)(s"tables changed: ${tables.mkString(", ")}; $moved").toSeq ++
       Option.when(left.nonEmpty)(left.mkString("a transaction left open with rows written: ", ", ", ""))
+    if (schema)
+      broken = Some(
+        s"example $examples of this spec (in the order run) changed the schema $when (tables changed: " +
+          s"${tables.mkString(", ")}): a ReadOnlyFixtureSpec rebuilds rows, not a schema, so its remaining " +
+          "examples don't run; that example goes to a spec that cleans per example (testing practices §2.1b)")
     Option.when(found.nonEmpty) {
-      s"the database was written $when (${found.mkString("; ")}): a ReadOnlyFixtureSpec's examples only read, " +
-        "an example that writes goes to a spec that cleans per example (testing practices §2.1b)"
+      Change(
+        s"the database was written $when (${found.mkString("; ")}): a ReadOnlyFixtureSpec's examples only read, " +
+          "an example that writes goes to a spec that cleans per example (testing practices §2.1b)" +
+          (if (schema) "; the schema changed, so the spec's remaining examples don't run" else ""),
+        schema)
     }
   }
 }

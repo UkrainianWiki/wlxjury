@@ -277,25 +277,32 @@ error, with the build's own exception. A spec that mixes reads and writes splits
 - **The write check** (`testkit.WriteCheck`, before and after every example, on a connection of
   its own as root, `testkit.DbWrites`): the database's state against its baseline after the
   build. The state is every table's checksum (`CHECKSUM TABLE`; for `job` and `round_image`, whose
-  generated column made it come out different for the same rows now and then, a query's CRC32 over
-  their other columns) and every table's definition (columns and indexes from `information_schema`,
-  the tables listed when read, so one created or dropped counts). A row inserted, updated or deleted,
+  generated column made it come out different for the same rows now and then, a query's count and
+  sum of each row's MD5 over their other columns: no order, and no two rows changed alike cancel,
+  as in an XOR of CRC32s) and every table's definition (its `SHOW CREATE TABLE` without
+  `AUTO_INCREMENT`: columns, generated expressions, collations, indexes, foreign keys, checks; the
+  tables listed when read, so one created or dropped counts). A row inserted, updated or deleted,
   a `TRUNCATE` and an `ALTER` fail the example: "the database was written in this example (tables
-  changed: api_token; Handler_update +1)". So does a transaction of another connection left open
-  with rows written (`INNODB_TRX`, which needs root; it is a cache, filled again at most every
-  100 ms, so the baseline waits for a fresh read and an example's check may miss one opened in the
-  last 100 ms). The fixture is then built again, so the next example starts from it; a change
-  between two examples (a thread left running) fails the next one, before it runs. A write rolled
-  back changes nothing and passes.
+  changed: api_token; Handler_update +1, …)". So does a transaction of another
+  connection left open with rows written (`INNODB_TRX`, which needs root; it is a cache, filled
+  again at most every 100 ms, so the baseline waits for a fresh read and an example's check may
+  miss one opened in the last 100 ms; its commit is then seen at the next check). The fixture is
+  then built again, so the next example starts from it; a change between two examples (a thread
+  left running) fails the next one, before it runs. A write rolled back changes nothing and passes.
+  A rebuild restores rows, not a schema: after an example changed a definition or created or
+  dropped a table, the spec's remaining examples are errors naming the change and the example.
 - **The counters only gate it.** MariaDB's global counters (`Handler_write`, `Handler_update`,
   `Handler_delete`; `Com_commit`, `Com_rollback` and the XA ones; `Com_truncate`, `Com_alter_table`
-  and the other DDL) are read at each check: a row changes only by a statement that moves a
-  handler counter or by a `COMMIT` of one, a definition or a `TRUNCATE` only by DDL, so with none
-  moved the state isn't read (about 1 ms a check), and with no DDL its definitions aren't (a
-  checksum read about 5 ms, the baseline with its definitions 12–25 ms a build). Moved, they decide
-  nothing: a read moves them too (a window function, `ROW_NUMBER() OVER`, counts about one
-  `Handler_update` a row: the large view's `RoundImageQuery.imageRank`), and a `TRUNCATE` or DDL
-  moves no handler counter. In the message they are detail.
+  and the other DDL; InnoDB's redo log, `Innodb_lsn_current`) are read at each check. No committed
+  row and no definition changes without the redo log moving: the change itself writes it, and so
+  does the end of the transaction that made it, an implicit end too (`SET autocommit=1`, which no
+  `Com_commit` counts). So with none moved the state isn't read (about 1 ms a check), and with no
+  DDL its definitions aren't (a checksum read about 5 ms; the baseline with its definitions, a
+  `SHOW CREATE TABLE` a table, 14–40 ms a build). Moved, they decide nothing: a read moves the
+  handler counters too (a window function, `ROW_NUMBER() OVER`, counts about one `Handler_update`
+  a row: the large view's `RoundImageQuery.imageRank`), InnoDB's background work (purge, statistics)
+  the redo log, about once a spec in the converted ones, and a `TRUNCATE` or DDL moves no handler
+  counter. In the message they are detail.
 - **Why the whole server:** a fork's specs run one at a time on its own container, and the tests'
   config starts no timer that writes (jobs inline, `roundCounts.mode = manual`, the legacy password
   retirement off), so what the check sees is the running spec's: the app's pool, the shared pool
