@@ -649,7 +649,8 @@ are not compared or recorded as results; rerun it (`WallTimeCheckSpec`).
 **8.2 sbt runs take a slot of the shared lock** across worktrees and agents
 ([workflow](../workflow/practices.md) §4.2): as many runs at once as the host's memory and cores
 allow (one per 4 cores, 5 GB each), one on a small host, on macOS and on Windows. The full suite
-shares the lock, admitted at its forks' memory (`--run-gb 7` for the default 3 forks, §8.5); the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
+shares the lock, admitted at its forks' memory (`--run-gb 7` for the default 3 forks, §8.5), or
+runs alone in 5 forks on a host of 12 or more cores (`--lock --exclusive --run-gb 10`, §8.5); the fixture server (§10.6) takes an ordinary slot admitted as 8 GB (`--run-gb
 8`). A benchmark, a load test and the live specs (§5.3) run alone (`agent-check.py --lock
 --exclusive`, or the lock taken by hand).
 
@@ -677,7 +678,8 @@ batches; before, its build held about 0.5 GB and set the heap at 768m (plan §12
 heap" and "The Gatling fixture in batches, the forks' heap in the build"):
 - **N** is `-Dwlxjury.test.forks=N` on sbt's command line, read when the build loads (not by `set`);
   without it, one fork per 4 cores, at most 3 (3 on a 12-core host, 1 on CI's 4 cores, which sets
-  its own: §8.3), and no more than a shared lock slot has room for ("Choosing N", "Recycled forks"). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.
+  its own: §8.3), and no more than a shared lock slot has room for ("Choosing N", "Recycled forks");
+  5 for a run alone on the lock with the room for them on 12 or more cores ("Choosing N"). `-Dwlxjury.test.forks=1` is the one JVM of before, in the same order.
 - **The groups** are balanced by the specs' times in `project/test-durations.tsv` (committed;
   seconds per spec from sbt's JUnit reports, `target/test-reports/TEST-*.xml`): longest first, each
   to the group with the least time so far. A spec not there by its full name takes the time of
@@ -711,7 +713,13 @@ heap" and "The Gatling fixture in batches, the forks' heap in the build"):
   least one (`AGENT_CHECK_ADMITTED_GB`; the default 5 GB slot: one, `--run-gb 6`: two, `--run-gb
   7`: three); if that is fewer than the cores give, the run is recycled instead ("Recycled forks":
   the default slot two, `--run-gb 6` three). A run alone on the lock (`--exclusive`, or one slot)
-  and a run without the script get the cores' number. The full suite in one JVM grew to about 1.75 GB at 768m, so in one fork it takes
+  gets 5 forks on a host of 12 or more cores when its figure has room for them (`--run-gb 10`: 2.5
+  + 1.35 × 5 = 9.25; `TestForks.AloneForks`), else the cores' number; a run alone doesn't wait for
+  memory, so `agent-check.py` admits it as no more than the memory available then
+  (`alone_room`; Linux), and with less than 10 GB it falls back to the cores' number. 5 forks took
+  a quiet full run about 50 s under 3 forks' 307 s, at a peak of 7.0–7.3 GB; 6 forks no more than 5
+  (plan §12, "Run levers (2026-12-17)" and "5 forks alone on the lock"). A run without the script
+  (CI) gets the cores' number. The full suite in one JVM grew to about 1.75 GB at 768m, so in one fork it takes
   about 4.5 GB after its compile (sbt, the fork, its container and the Gatling fixture's): the
   default slot. An explicit `-Dwlxjury.test.forks=N` always wins and is not capped: the lock still
   counts the run at its `--run-gb`, so a run that names N reserves 2.5 + 1.35 × N GB for it, rounded

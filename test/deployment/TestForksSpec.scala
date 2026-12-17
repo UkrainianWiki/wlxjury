@@ -47,6 +47,26 @@ class TestForksSpec extends Specification {
         (forks(Some("4"), cores = 12, Some("5"), Some("no")) must beRight(4)) and
         (forks(None, cores = 12, Some("much"), Some("no")) must beRight(3))
     }
+    "be 5 in a run alone on the lock with --run-gb 10 on 12 cores or more, else the default" in {
+      (forks(None, cores = 12, Some("10"), Some("yes")) must beRight(TestForks.AloneForks)) and
+        (forks(None, cores = 32, Some("10"), Some(" yes ")) must beRight(5)) and
+        // the 5-fork figure exactly: 2.5 + 1.35 x 5
+        (forks(None, cores = 12, Some((TestForks.SbtGb + 5 * TestForks.PerForkGb).toString), Some("yes")) must
+          beRight(5)) and
+        // fewer cores: the default
+        (forks(None, cores = 8, Some("10"), Some("yes")) must beRight(2)) and
+        (forks(None, cores = 11, Some("10"), Some("yes")) must beRight(2)) and
+        // too little room (a smaller --run-gb, or agent-check found less memory available): the default
+        (forks(None, cores = 12, Some("9"), Some("yes")) must beRight(3)) and
+        (forks(None, cores = 12, Some("5"), Some("yes")) must beRight(3)) and
+        (forks(None, cores = 12, None, Some("yes")) must beRight(3)) and
+        // shared: the slot's room, at most the default
+        (forks(None, cores = 12, Some("10"), Some("no")) must beRight(3)) and
+        (forks(None, cores = 12, Some("10"), None) must beRight(3)) and
+        // the property wins
+        (forks(Some("3"), cores = 12, Some("10"), Some("yes")) must beRight(3)) and
+        (forks(Some("6"), cores = 12, Some("10"), Some("yes")) must beRight(6))
+    }
     "give the default slot one fork, and the documented 3-fork figure three" in {
       (TestForks.forksFor(5.0) === 1) and (TestForks.forksFor(6.0) === 2) and (TestForks.forksFor(7.0) === 3) and
         // what a run that names N reserves, rounded up: the docs' `--run-gb 7` for 3
@@ -89,6 +109,8 @@ class TestForksSpec extends Specification {
     }
     "be what -Dwlxjury.test.recycle forces, with the forks of that mode" in {
       (plan(Some("on")) must beRight(Plan(3, 6))) and
+        (plan(Some("on"), admittedGb = Some("10"), admittedAlone = Some("yes")) must beRight(Plan(5, 10))) and
+        (plan(None, admittedGb = Some("10"), admittedAlone = Some("yes")) must beRight(Plan(5, 5))) and
         (plan(Some(" ON "), property = Some("2")) must beRight(Plan(2, 4))) and
         (plan(Some("on"), admittedGb = Some("6"), admittedAlone = Some("no")) must beRight(Plan(3, 6))) and
         (plan(Some("on"), admittedGb = Some("7"), admittedAlone = Some("no")) must beRight(Plan(3, 6))) and

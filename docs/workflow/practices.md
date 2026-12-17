@@ -134,7 +134,8 @@ the total memory less 8 GB, one for every 4 cores, at least 1, with no fixed cap
 time on that host); `--run-gb` or `AGENT_CHECK_RUN_GB` and `--reserve-gb` or
 `AGENT_CHECK_RESERVE_GB` change the two memory figures. The memory is read from Linux's
 `/proc/meminfo`. The command learns what it was admitted as: `AGENT_CHECK_ADMITTED_GB` (its
-`--run-gb`) and `AGENT_CHECK_ADMITTED_ALONE` (`yes` when it holds the whole lock), which the build
+`--run-gb`; for a run alone, which doesn't wait for memory, no more than the memory available when
+it was admitted) and `AGENT_CHECK_ADMITTED_ALONE` (`yes` when it holds the whole lock), which the build
 reads to size the test forks (testing §8.5). macOS and Windows have none, and there the test database's memory is the Docker
 VM's, not the host's: one slot, unless `AGENT_CHECK_SLOTS` says otherwise, and then the slots
 alone count. The figures were measured with three runs side by side on 2026-12-10, full suites
@@ -299,7 +300,9 @@ otherwise, 8 GB for the fixture server; a test run of several forks takes about 
 (about 4 GB while it compiles, 1.6–1.8 GB once the build has given the compile's heap back before
 the forks start, with the Gatling fixture's container near the end) and about 1.35 GB a fork (its
 JVM and its MariaDB container: testing §8.5), so 7 GB for the default 3 forks, given to the lock as
-`--run-gb 7`, and about 5 GB (the default slot) for the full suite in one fork. Without `-Dwlxjury.test.forks`, a run that shares the lock gets
+`--run-gb 7`, 10 GB for the 5 forks a full run alone on the lock gets on 12 or more cores
+(`--lock --exclusive --run-gb 10`; with less available, `agent-check.py` says so and the build
+falls back to the default forks), and about 5 GB (the default slot) for the full suite in one fork. Without `-Dwlxjury.test.forks`, a run that shares the lock gets
 only the forks its `--run-gb` has room for, at least one; if that is fewer than the cores give, it
 runs recycled forks instead, twice as many groups at about 1.15 GB a fork (on 12 cores the default
 5 GB slot, for a few specs, runs two, `--run-gb 6` three; testing §8.5). An explicit `-Dwlxjury.test.forks=N` is not capped, and the lock still counts the run
