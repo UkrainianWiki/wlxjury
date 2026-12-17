@@ -68,7 +68,35 @@ decided.
 | `round-hold-once` | One spec of the round hold over the pausing job kinds (Start or Stop while a job holds the round, takeover, Abandon versus Retry) with a minimal handler, one integration example per handler | `RoundMembershipHandlerSpec`, `RoundQuorumJobSpec`, `RoundRebalanceJobSpec`, `RoundReassignJobSpec`, partly `RoundConflictsHandlerSpec` | 10–20 s | M |
 | `phase-pages-once` | The 14-phase round fixture and its page loads built once and shared by the specs that read them | `RoundActionsPagesSpec`, `RoundMenuParitySpec`, `RoundHeadingsSpec`, `RoundLabelPagesSpec`, `RoundRulesPageSpec`, `RoundJurorsPageSpec` | overlaps `round-header-view` | M |
 | `shared-fixtures` | Named fixtures in `testkit` for the scenarios specs rebuild inline (found 2026-12-16 by a second read-only pass): an authorization cast (contests 10 and 20; juror, organizer, admin, inactive, the other contest's admin and juror, root; the `other-*` request helper), a contest with its admin (`adminContest`), the viewers of a phase contest; and the existing `LogCapture`, `TestData.createFiles`/`addToContestCategory` adopted where specs copy them. Deliberate differences (four kinds of "inactive", which contest is "the other", verified or not) are parameters, never hidden; a scenario that is the example's point stays inline | the cast: 24 specs (14 copy the request helper); `adminContest`: about 150 examples in 20 account specs (`AccountJoinSpec` 23, `RoleAssignmentSpec` 21, `AccountSearchSpec` 19); the viewers: 4 round specs and parts of 2; log capture 24 specs; files in a category 57 specs | clarity: about 950 lines of setup; little time | M (one PR per fixture) |
-| `fixture-once-per-spec` | A spec whose examples only read builds its fixture once (one truncate before it, none per example), with a write check after each example so any write fails the spec: MariaDB's write counters (`Handler_write`, `Handler_update`, `Handler_delete`; one container per fork, so they are the spec's own) compared before and after, or the app on a SELECT-only account (the GET audit's `GetReadOnlySpec` design); a row count would miss an update such as `ApiTokenJdbc.touch`; a spec that mixes reads and writes splits in two. Page GETs write nothing to the database (the contest switch and `last_seen` are the cookie); Bearer requests and OAuth sign-in touch their rows | about 40 specs, about 335 truncations: `CommentsReportSpec`, `RoundsFilterSpec`, `CommentsFilterSpec`, `NavbarMenusSpec`, `RoundFrameSpec`, `OwnVotesSpec`, `RoundInfoPageSpec`, … | about 9 s of truncation plus the skipped per-example builds (57–186 ms an example in these specs); sized by the time profile (test-cost plan §12) before it is built | M |
+| `fixture-once-per-spec` | A spec whose examples only read builds its fixture once (one truncate before it, none per example), with a write check after each example so any write fails the spec: MariaDB's write counters (`Handler_write`, `Handler_update`, `Handler_delete`; one container per fork, so they are the spec's own) compared before and after, or the app on a SELECT-only account (the GET audit's `GetReadOnlySpec` design); a row count would miss an update such as `ApiTokenJdbc.touch`; a spec that mixes reads and writes splits in two. Page GETs write nothing to the database (the contest switch and `last_seen` are the cookie); Bearer requests and OAuth sign-in touch their rows | about 40 specs, about 335 truncations: `CommentsReportSpec`, `RoundsFilterSpec`, `CommentsFilterSpec`, `NavbarMenusSpec`, `RoundFrameSpec`, `OwnVotesSpec`, `RoundInfoPageSpec`, … | about 9 s of truncation plus the skipped per-example builds (57–186 ms an example in these specs); sized by the time profile (test-cost plan §12) before it is built. *Top ten done 2026-12-17 in #453 (`testkit.ReadOnlyFixtureSpec`, testing practices §2.1b): sized below; 146 of their 280 examples moved to ten `…ReadSpec`s; the ten went from 36.3 s to 33.5 s in one fork (medians of 4 alternating runs alone on the lock). Left: the next specs of the sizing (about 7 s in all), and those of `round-header-view`/`phase-pages-once`* | M |
+
+**`fixture-once-per-spec`, sized (2026-12-17).** A one-fork full run with a scratch hook (not
+committed) timed each `testDbApp` call: the cleanup, the time to its first request (the fixture),
+the rest, and MariaDB's global write counters at each point. The cleanup is about 5 ms a call since
+#424; a fixture 20–230 ms. An example qualifies when it writes nothing after its first request and
+builds the spec's common fixture (the most frequent rows-written count); the saving is that group's
+cleanups and builds less one. All specs: about 11.6 s of the 712 s run (33 specs above 0.1 s). The
+largest, without the nine specs of `round-header-view`/`phase-pages-once` (`RoundActionsPagesSpec`
+0.67 s, `RoundMenuParitySpec` 0.32, `RoundRulesPageSpec` 0.27, `RoundInfoPageSpec` 0.19,
+`RoundJurorsPageSpec` 0.17, and smaller):
+
+| Spec | Saving (s) | Examples | Read-only | On the common fixture |
+|---|---:|---:|---:|---:|
+| `RoundSourcePreviewSpec` | 0.92 | 45 | 20 | 13 |
+| `RoundFrameSpec` | 0.88 | 13 | 11 | 10 |
+| `RoundQuorumAuthorizationSpec` | 0.59 | 20 | 12 | 7 |
+| `VoteRatingGuardSpec` | 0.47 | 35 | 21 | 9 |
+| `GraphQLApiSpec` | 0.44 | 36 | 24 | 21 |
+| `RoundsFilterSpec` | 0.40 | 25 | 20 | 20 |
+| `NavbarMenusSpec` | 0.36 | 20 | 17 | 16 |
+| `CutPickerFormSpec` | 0.34 | 32 | 11 | 6 |
+| `GraphQLRoundsSpec` | 0.27 | 28 | 19 | 11 |
+| `AuthorsSpec` | 0.23 | 13 | 12 | 11 |
+| next: `RoundFormRefusalSpec` 0.23, `RoundListCsvSpec` 0.19, `RoundTrackSpec` 0.19, `CriteriaResultsPageSpec` 0.18, `RoundStatCountsSpec` 0.18 | | | | |
+
+The counts are the hook's `testDbApp` calls (an example on an app of its own has none). The ten
+together: about 4.9 s estimated; measured, 2.8 s (8 %) in one fork, less than estimated by the write
+check's reads and the ten more spec classes.
 
 Smaller findings, done alongside the specs they touch: HTML read by regex where Jsoup is used
 elsewhere (`LayoutSpec`, `GalleryRegionsSpec`), view specs selecting by CSS class, an app started
