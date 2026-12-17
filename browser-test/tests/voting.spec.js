@@ -19,7 +19,7 @@
 // test reads the file's vote first and casts one that changes it, so a rerun votes again.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
-import { galleryPath, largePath, one } from '../lib/actions.js';
+import { galleryPath, largePath, one, openCollapse } from '../lib/actions.js';
 import { png } from '../lib/placeholder.js';
 import { SESSION_TOUCH_MINUTES } from '../lib/server.js';
 
@@ -764,8 +764,7 @@ test.describe('the large view\'s comments link', () => {
     const up = await page.locator('[data-nav=up]').getAttribute('href');
     expect(up, 'the comment file has a file before it in its list').not.toBe('#');
     await page.goto(up);
-    const toggle = page.locator('button[aria-controls=large-next]');
-    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+    await openCollapse(page.locator('button[aria-controls=large-next]'));
     const stripChip = page.locator(`#large-next .thumb_small a.wlx-chip-comments[href*="/pageid/${other.pageId}?"]`);
     await expect(stripChip).toBeVisible();
     await expect(stripChip).toHaveAccessibleName(/^\d+ comments?: open the comments$/);

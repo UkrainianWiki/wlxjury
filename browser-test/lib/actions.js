@@ -28,6 +28,18 @@ export async function one(locator) {
   return locator;
 }
 
+/** Opens the collapsible that `toggle` controls (its `aria-controls`), unless it is open, and waits for its opening to
+  * end (Bootstrap's `show` on the panel, the transition done). While it opens, the panel clips its content and Playwright
+  * scrolls inside it to reach an element, so the panel's growth moves that element between the press and the release: a
+  * click lands elsewhere, a `check()` fails with "did not change its state" (A-42's flake, testing §10.7). Returns the
+  * panel. */
+export async function openCollapse(toggle) {
+  const panel = toggle.page().locator(`#${await toggle.getAttribute('aria-controls')}`);
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(panel).toHaveClass(/\bshow\b/);
+  return panel;
+}
+
 /** The juror's large view of a file in a round. */
 export const largePath = (round, juror, pageId) => `/large/round/${round}/user/${juror}/pageid/${pageId}`;
 export const galleryPath = (round, juror, page = 1) => `/gallery/round/${round}/user/${juror}/page/${page}`;

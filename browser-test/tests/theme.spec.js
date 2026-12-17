@@ -4,7 +4,7 @@
 // flash" check of the roadmap's "Every release", now in all three engines).
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
-import { allowFirefoxLeavingGallery, galleryPath, signIn } from '../lib/actions.js';
+import { allowFirefoxLeavingGallery, galleryPath, openCollapse, signIn } from '../lib/actions.js';
 
 /** Before the page's scripts: from the first animation frame (whose callbacks run before it is
   * painted) until the page has loaded, each frame's mode attribute, the root's computed
@@ -391,7 +391,7 @@ test.describe('Tom Select', { tag: '@J-30' }, () => {
       await context.addCookies([{ name: 'theme', value: mode, url: baseURL }]);
       // the new round form's Filters section, opened: its rounds to leave out
       await page.goto(`/admin/rounds/new?contestId=${fixture.contestId}`);
-      await page.locator('a[href="#collapseImageFiltering"]').click();
+      await openCollapse(page.locator('a[href="#collapseImageFiltering"]'));
       const wrapper = page.locator('#collapseImageFiltering .ts-wrapper.wlx-multi:not(.disabled)').first();
       await expect(wrapper).toBeVisible();
       const box = await wrapper.evaluate((el) => {
