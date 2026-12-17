@@ -78,7 +78,11 @@ object GatlingTestFixture {
       "--skip-name-resolve"
     )
     db.TestDocker.start("the Gatling fixture database", container)
-    val url = db.TestDbAddress.jdbcUrl("the Gatling fixture database", container)
+    // a failed choice (-Dwlxjury.test.db-direct=true where it can't be used) stops the container,
+    // whose stop isn't registered yet
+    val url =
+      try db.TestDbAddress.jdbcUrl("the Gatling fixture database", container)
+      catch { case e: Throwable => scala.util.Try(container.stop()); throw e }
 
     val port = freePort()
     val app = new GuiceApplicationBuilder()
