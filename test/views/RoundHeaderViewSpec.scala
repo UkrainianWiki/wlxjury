@@ -351,7 +351,8 @@ class RoundHeaderViewSpec extends AppSpec {
 
     "show the new-round form three numbered steps, the first current, no link but the help, no state and no form; a section named by its h1" in {
       val doc = render(RoundHeader.forNewRound(filter))
-      (doc.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq("round-header-name" -> "Add round")) and
+      (doc.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq(
+        "round-header-name" -> messages("add.round"))) and
         (doc.select("section#round-header[aria-labelledby=round-header-name]").size === 1) and
         (doc.select("header").size === 0) and
         (doc.select("#round-header-menu > ol > li[data-tab]").size === 3) and
@@ -376,8 +377,10 @@ class RoundHeaderViewSpec extends AppSpec {
       val doc = render(h)
       (doc.getElementById("round-header-state").text === messages("round.freeze.left", RoundLabel.of(named)) + " · " +
         messages("round.badge.inactive")) and
-        (doc.getElementById("round-header-state").text must startWith("Round “Final”")) and
-        (doc.select("h1").text === "Round “Final”") and
+        // the round as its h1 names it (views.RoundLabel: a named round by its name in quotes)
+        (doc.getElementById("round-header-state").text must startWith(
+          messages("round.links.round", RoundLabel.of(named)))) and
+        (doc.select("h1").text === messages("round.links.round", RoundLabel.of(named))) and
         // its release names what it does, the state line which round and why
         (doc.select("#round-header-release button").attr("aria-describedby") === "round-header-state")
     }
@@ -423,10 +426,13 @@ class RoundHeaderViewSpec extends AppSpec {
           here, Some(RoundOrigin.Stat), filter).get
       val plain = header(roundIn(Phase.Open), MenuTab.Statistics)
       val named = header(roundIn(Phase.Open, Some("Final")), MenuTab.Rules)
-      (plain.pageTitle === "Statistics: round 3") and (named.pageTitle === "File rules: round “Final”") and
-        (plain.title === PageTitle("statistics", Some("Statistics: round 3"), plain.round, filter)) and
+      def titled(key: String, r: Round) = messages(RoundHeader.TitleKey, messages(key), RoundLabel.of(r))
+      val statistics = titled(RoundHeader.labelKey(MenuTab.Statistics), plain.round.get)
+      (plain.pageTitle === statistics) and
+        (named.pageTitle === titled(RoundHeader.labelKey(MenuTab.Rules), named.round.get)) and
+        (plain.title === PageTitle(RoundHeader.labelKey(MenuTab.Statistics), Some(statistics), plain.round, filter)) and
         (plain.titleOf("round.source.edit.link") === PageTitle("round.source.edit.link",
-          Some("Edit source and filters…: round 3"), plain.round, filter)) and
+          Some(titled("round.source.edit.link", plain.round.get)), plain.round, filter)) and
         (RoundHeader.forNewRound(filter).title === PageTitle("add.round")) and
         (Seq(Some(RoundOrigin.Review), Some(RoundOrigin.Rules), None).map(RoundHeader.tabOf) ===
           Seq(MenuTab.Files, MenuTab.Rules, MenuTab.Files))
