@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.RoundPhaseFixtures.Who
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, CsrfTestApp, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -1055,7 +1056,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "change on each section's POST only that section's columns, in each of the six phases given out, the box off and on, on a round of non-default values everywhere else: the whole row, its jurors, its criteria and its jobs [F9]" in {
       // the new files' jobs run inline and read the round's categories and upload dates: never on the live Commons
       // (testing §5.3)
-      testDbAppWith(services.NoLiveWikimedia.bindings: _*) { app =>
+      testDbAppFaking(Fakes.offline) { app =>
         val c = phaseContest()
         val admin = Who("admin", Some(c.admin), Some(c.id))
         val criterion = CriterionJdbc.add("Composition", None).toOption.get.id

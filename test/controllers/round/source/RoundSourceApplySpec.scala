@@ -5,7 +5,6 @@ import db.scalikejdbc._
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
-import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -18,9 +17,10 @@ import services.distribution.{
   RoundSourceSnapshot,
   SourcePreview
 }
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.imports.{FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast}
@@ -293,7 +293,7 @@ class RoundSourceApplySpec extends AppDbSpec {
     "with a changed upload-date rule, be refused to an organizer, a juror, an inactive member (403), another contest's " +
       "admin, a missing round (404); sign-in when signed out; nothing written; " +
       "applied by the admin, the window saved (design D, step 5, part 3) [A-37]" in {
-        testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        testDbAppFaking(Fakes.commons(commons)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           val dated = narrowed.filterNot(_._1 == "minMpx") ++ Seq("minMpx" -> "No", "uploadRuleShown" -> "true",
@@ -658,7 +658,7 @@ class RoundSourceApplySpec extends AppDbSpec {
   "a file list's preview (V120)" should {
 
     "be applied: the files the list doesn't name out, the list's version the round's source" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _) = setUp()
         val r = open.getId
         require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
@@ -675,7 +675,7 @@ class RoundSourceApplySpec extends AppDbSpec {
 
     "offer Preview again on an out-of-date list preview, naming the preview, not posting its lines: a new list " +
       "preview of the same lines, however long the list" in {
-        testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        testDbAppFaking(Fakes.commons(commons)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           // the two files and some thousands of lines Commons doesn't know: the form posts back none of them
@@ -698,7 +698,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
     "take a list's lines for Preview again only from a preview of the same round, for those who may preview it" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _) = setUp()
         val r = open.getId
         val juror = User.findByEmail("juror@example.com").head
@@ -753,7 +753,7 @@ class RoundSourceApplySpec extends AppDbSpec {
 
     "show the preview's page again with the refusal and its own Preview again, which then succeeds, however long " +
       "the list (over the form's inline size)" in {
-        testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        testDbAppFaking(Fakes.commons(commons)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           // long lines Commons doesn't know, over RoundSourceSnapshot.InlineChars together
@@ -788,7 +788,7 @@ class RoundSourceApplySpec extends AppDbSpec {
 
     "refuse a cut inside a tie with its message and Edit source and filters, without a Preview again that would " +
       "repeat it" in {
-        testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        testDbAppFaking(Fakes.commons(commons)) { app =>
           val (open, _) = setUp()
           val juror = User.findByEmail("juror@example.com").head
           // file 3 approved in the open round: it ranks first, the others tie at 0 below it
@@ -822,7 +822,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
     "refuse while the round is busy with its message, Edit source and filters, and Preview again kept" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _) = setUp()
         val r = open.getId
         require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
@@ -845,7 +845,7 @@ class RoundSourceApplySpec extends AppDbSpec {
     }
 
     "say the change was applied, not replaced, when the list it names was applied" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _) = setUp()
         val r = open.getId
         require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
@@ -862,7 +862,7 @@ class RoundSourceApplySpec extends AppDbSpec {
     }
 
     "say replaced, not applied, when the list's apply ended out of date and Preview again replaced it" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _) = setUp()
         val r = open.getId
         require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
@@ -883,7 +883,7 @@ class RoundSourceApplySpec extends AppDbSpec {
     }
 
     "say when a newer preview replaced the list it names: Edit source and filters, not the generic refusal" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _) = setUp()
         val r = open.getId
         require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
@@ -1281,7 +1281,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "not be on the apply form: the preview page shows it as part of the change, for a list, not for another source" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           val all = previewed(app, r)
@@ -1297,7 +1297,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "turned on without \u201cYes, add them\u201d, refuse the preview (400, its message at the box); nothing queued or written" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           val before = snapshot(r)
@@ -1312,7 +1312,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "turned on and confirmed on the edit page, be saved by the apply, its search linking the round's file from outside the contest" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           val pv = listPreview(app, r, WithOutside, box(on = true, confirmed = true))
@@ -1328,7 +1328,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "turned on by a change that adds no file, link the round's files already in it by the follow-up search (Q7b)" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           // file 7 taken by a first change, the box unticked: the round's only
@@ -1345,7 +1345,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "turned on for a round with no juror, end its follow-up search with no distribute to refuse (CodeRabbit on #275)" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           DB.autoCommit(implicit s => sql"DELETE FROM round_user WHERE round_id = $r".update())
@@ -1364,7 +1364,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "be kept on by the apply of a list preview posted without the box (an older page)" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
@@ -1381,7 +1381,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "be kept as the round has it by an older preview job without the value (from before 2026-12-02)" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
@@ -1397,7 +1397,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "refuse the apply of a preview carrying it on unconfirmed once the round has it off (409); nothing written" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
@@ -1414,7 +1414,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "say nothing would be added, and ask no confirmation, for a contest whose files are a shared category" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           val shared = DB.autoCommit { implicit s =>
@@ -1433,7 +1433,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "send a signed-out POST to sign in; nothing written" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           val pv = listPreview(app, r, TwoFiles, box(on = true, confirmed = true))
@@ -1445,7 +1445,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "be turned off by a source that isn't a list, whatever is posted" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
@@ -1459,7 +1459,7 @@ class RoundSourceApplySpec extends AppDbSpec {
       }
 
       "not be changed by an organizer or another contest's admin (403, 404), on the edit page or the apply; nothing written" in {
-        testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
           val pv = listPreview(app, r, TwoFiles, box(on = false))

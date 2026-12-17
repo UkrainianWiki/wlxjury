@@ -1,21 +1,20 @@
 package controllers
 package round.source
 
-import db.scalikejdbc.{ImageJdbc, Round, RoundImageJdbc, TestDb, User}
+import db.scalikejdbc.{Round, RoundImageJdbc, TestDb, User}
 import org.intracer.wmua.Image
-import org.intracer.wmua.cmd.DistributeImages
 import org.jsoup.Jsoup
 import org.scalawiki.dto.Page
 import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
-import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.RoundService
 import services.distribution.{DistributionSource, RoundSourceSnapshot}
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.AppDbSpec
+import testkit.SharedWikimedia.Fakes
 
 /** "Re-apply filters" of a round in review posted without the source choice (no `sourceControlsShown`, no
   * `sourceMode`: an older page or a hand-made request; the round form always posts the choice when the filters are
@@ -49,13 +48,11 @@ class RoundReapplySourceSpec extends AppDbSpec {
   }
 
   /** The category filter's files, from the same members. */
-  private val distributeImages = new DistributeImages(ImageJdbc) {
-    override def categoryFileIds(category: Option[String]): Iterable[Long] =
-      category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(1L, 101L))
-  }
+  private def categoryFiles(category: Option[String]): Iterable[Long] =
+    category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(1L, 101L))
 
   private def app[T](body: Application => T): T =
-    testDbAppWith(bind[CommonsSource].toInstance(commons), bind[DistributeImages].toInstance(distributeImages))(body)
+    testDbAppFaking(Fakes.commons(commons).withCategoryFiles(categoryFiles))(body)
 
   private def messages(
       implicit app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
@@ -79,7 +76,7 @@ class RoundReapplySourceSpec extends AppDbSpec {
 
     "be refused for a list round whose creation's fill failed, given previous rounds, nothing saved" in {
       val flaky = new FlakyCommons
-      testDbAppWith(bind[CommonsSource].toInstance(flaky), bind[DistributeImages].toInstance(distributeImages)) {
+      testDbAppFaking(Fakes.commons(flaky).withCategoryFiles(categoryFiles)) {
         implicit app =>
           val (contest, admin) = contestWithFiles()
           val earlier = earlierRound(contest.getId)

@@ -36,7 +36,7 @@ milliseconds; a spec through the router starts an app and truncates tables.
 |---|---|---|
 | Unit | specs2/munit without a database (`views.*` renders, `CsvSpec`, `CommonsLoginSpec`) | pure logic, a template's output, parsing |
 | DB spec | `SharedTestDb`: `testkit.RollbackDbSpec` with `AutoRollbackDb` (or `dbTest`), or `testkit.DbSpec`'s truncation (§1.4, §2) | DAOs, SQL, transactions, migrations |
-| Play-app spec | `testkit.AppDbSpec` (§1.4): `testDbApp { implicit app => }`; a custom config by an implicit `cfg` map | controllers, services wired by Guice |
+| Play-app spec | `testkit.AppDbSpec` (§1.4): `testDbApp { implicit app => }`; a fake Commons by `testDbAppFaking` (§2.6); a custom config by an implicit `cfg` map, or one app a spec's examples share: `db.scalikejdbc.OwnDbApp` | controllers, services wired by Guice |
 | Router + CSRF | `CsrfTestApp.withCsrfApp` (the CSRF filter on; the test config has it off) | POSTs with and without the token, `Csrf-Token` headers |
 | Production filters | `security.ProductionFilters.withSharedApp`; `withApp` / `withAppWith` / `OwnApp` for app-level state | CSP, allowed hosts, security headers, `SecurityHeadersSpec`, `LoginCsrfSpec` |
 | Jest | `javascript-test/*.test.js` on `public/javascripts/`, jsdom; `sbt test` runs it (`jsTest`, `npm ci`) | page scripts: votes, keys, menus, pager |
@@ -46,7 +46,8 @@ milliseconds; a spec through the router starts an app and truncates tables.
 
 **1.2 One Play app per JVM.** `SharedPlayApp` and `ProductionFilters.withSharedApp` reuse one app
 and the shared container; a spec never stops them (no `running`, no `TestServer` around the shared
-app). A spec that needs its own app uses `withApp`/`OwnApp` and stops it in `afterAll`. *Why:*
+app). A spec that needs its own app uses `withApp`/`OwnApp` (`OwnDbApp` without the release's
+filters) and stops it in `afterAll`. *Why:*
 each app start costs seconds; one not built by `SharedDbApp` also replaces the default pool (§2.4).
 
 **1.2a The test apps share one `MessagesApi`.** A per-test app (`testDbAppWith`, `testDbApp` with
@@ -233,7 +234,7 @@ transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Ro
 | Pure DAO tests (session explicitly threaded) | extend `testkit.RollbackDbSpec`, `new AutoRollbackDb { }` (specs2); or `dbTest { session => }` (`AutoRollbackMunitDb`) |
 | Service/controller tests (`autoSession` internally) | extend `testkit.DbSpec`: `BeforeAll` + `BeforeEach(SharedTestDb.truncateAll())` |
 | Tests needing a running Play app | extend `testkit.AppDbSpec` (`PlayTestDb`), call `testDbApp { implicit app => }` |
-| Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app |
+| Tests needing custom Play config | add `implicit val cfg: Map[String, String] = Map(...)` before `testDbApp` call — starts a fresh per-test app; for examples that share the config, `private val own = new OwnDbApp(cfg)`, `own { app => }`, stopped in `afterAll` (`own.stop()`; several: `OwnDbApp.stopAll`): one app per spec, truncated per call (§2.6) |
 | Tests through the release's filters (CSP, allowed hosts, CSRF on) | `ProductionFilters.withSharedApp { app => }` (or `CsrfTestApp.withCsrfApp`): one JVM-wide app, truncated per call, never stopped by a spec (no `running`, no `TestServer`); an example that moves app-level state (the pre-S3 upgrade window), binds modules or serves the app uses `ProductionFilters.withApp` / `withAppWith`; one config shared by a spec's examples: `ProductionFilters.OwnApp`, stopped in `afterAll` |
 
 **2.1a The cleanup and its guard.** `SharedTestDb.truncateAll()` (and `SharedPlayApp.truncateAll()`,
@@ -361,9 +362,15 @@ anonymous source (§5.3). A spec sets its fakes with
 - **Sequential specs only:** the setting is JVM-wide, so `testDbAppFaking` is for a `sequential`
   spec (`AppDbSpec` is); a fork runs its specs one after another, and each fork has its own shared
   app.
-- **Only the shared app:** a per-test app and `ProductionFilters`' apps keep the app's own sources or
-  their overrides. A spec that needs another config key, or binds something else, keeps
-  `testDbAppWith(bind[CommonsSource].toInstance(fake), …)` and its own app.
+- **Only the shared app:** a per-test app, an `OwnDbApp` and `ProductionFilters`' apps keep the
+  app's own sources or their overrides. A spec that binds something else keeps
+  `testDbAppWith(bind[CommonsSource].toInstance(fake), …)` and its own app; one that needs another
+  config key for several examples shares one app among them (`db.scalikejdbc.OwnDbApp`, stopped in
+  `afterAll`), which forgets the caches of Wikimedia's answers before each, as the shared app does.
+- **Any fake:** `Fakes.commons` takes any `CommonsSource`: a spec's subclass of `FakeCommonsSource`
+  with state of its own (`FlakyCommons`' `down`, `RoundUploadDatesSpec`'s answers) works as it did on
+  an app of its own. A spec's `DistributeImages` that overrides only `categoryFileIds` is a
+  `.withCategoryFiles(category => ids)`.
 
 `testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, and the
 reset.

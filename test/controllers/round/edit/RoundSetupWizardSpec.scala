@@ -242,10 +242,10 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     }
     def checked(doc: Document): Seq[String] =
       doc.select("#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq
-    val noCommons = play.api.inject.bind[services.imports.CommonsSource].toInstance(TestRoundServices.emptyCommons)
+    val noCommons = testkit.SharedWikimedia.Fakes.commons(TestRoundServices.emptyCommons)
 
     "start at the contest's upload dates where it has them, at no date rule where it has none, also with a top N asked [A-34]" in {
-      testDbAppWith(noCommons) { app =>
+      testDbAppFaking(noCommons) { app =>
         val contest = setUp()
         val without = page(app, "admin@example.com", contest, formPath(contest, None))
         withDates(contest)
@@ -256,7 +256,7 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "keep what was posted when the form comes back refused, and save the contest's dates for a round from previous rounds" in {
-      testDbAppWith(noCommons) { app =>
+      testDbAppFaking(noCommons) { app =>
         val contest = setUp()
         val previous = distributed(contest)
         withDates(contest)
@@ -281,7 +281,7 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "leave a saved round's rule as it is: none on its re-apply form and on File rules once given out" in {
-      testDbAppWith(noCommons) { app =>
+      testDbAppFaking(noCommons) { app =>
         val contest = setUp()
         val held = inReview(contest)
         val given = distributed(contest)

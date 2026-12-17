@@ -7,7 +7,8 @@ import play.api.inject.bind
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.imports.{FakeCommonsSource, FakeFile}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 /** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
@@ -468,7 +469,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "add the pasted files to the round [A-14]" in {
       // Commons as the files are stored; real Commons has other files of these names
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource((1L to 4L).map(i => FakeFile(image(i)))))) {
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource((1L to 4L).map(i => FakeFile(image(i)))))) {
         implicit app =>
           val (contest, admin, round) = fixture()
           round.addUsers(User.findRoundJurors(round.getId).map(u =>

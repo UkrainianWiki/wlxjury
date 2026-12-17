@@ -5,7 +5,6 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image, UploadWindow}
 import org.jsoup.Jsoup
 import play.api.Application
-import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -14,6 +13,7 @@ import services.TestRoundServices
 import services.distribution.SourcePreview
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
+import testkit.SharedWikimedia.Fakes
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -117,19 +117,19 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
             ((json \ "error").asOpt[String] must beSome(text))
         }
         // Commons dates every file in June: no file of the previous round in May
-        val none = testDbAppWith(bind[CommonsSource].toInstance(commons((1L to 8L).map(_ -> inJune).toMap))) { app =>
+        val none = testDbAppFaking(Fakes.commons(commons((1L to 8L).map(_ -> inJune).toMap))) { app =>
           val (contest, prev, jurors) = setUp()
           refused(app, topFour(contest, prev, jurors), contest, prev, 4, services.TopNCandidates.NoCandidatesKey)
         }
         // only files 1-3 in May: fewer than 4
-        val above = testDbAppWith(
-          bind[CommonsSource].toInstance(commons((1L to 8L).map(i => i -> (if (i <= 3) inMay else inJune)).toMap))) {
+        val above = testDbAppFaking(
+          Fakes.commons(commons((1L to 8L).map(i => i -> (if (i <= 3) inMay else inJune)).toMap))) {
           app =>
             val (contest, prev, jurors) = setUp()
             refused(app, topFour(contest, prev, jurors), contest, prev, 4, services.TopNCandidates.AboveAllKey, "4", "3")
         }
         // file 4 (8) not checked when posted, dated in May by the lookup: a top 3 falls inside the tie of 8 (places 2-4)
-        val tie = testDbAppWith(bind[CommonsSource].toInstance(commons(Map(4L -> inMay)))) { app =>
+        val tie = testDbAppFaking(Fakes.commons(commons(Map(4L -> inMay)))) { app =>
           val (contest, prev, jurors) = setUp()
           uploads(unchecked = Set(4L))
           val r = TestRoundServices.roundService().createNewRound(
@@ -143,7 +143,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
       }
 
     "offer on the failed preview's page the way back to File rules' Which files, before its Retry" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons((1L to 8L).map(_ -> inJune).toMap))) { app =>
+      testDbAppFaking(Fakes.commons(commons((1L to 8L).map(_ -> inJune).toMap))) { app =>
         val (contest, prev, jurors) = setUp()
         val r = topFour(contest, prev, jurors)
         require(status(post(app, s"/admin/rounds/$r/source/preview" + "?status=active",
@@ -169,7 +169,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "stay a threshold: the form left as it is changes nothing, also when Commons never answers for the file, " +
       "as the cut control posts it and as a plain post" in {
-        testDbAppWith(bind[CommonsSource].toInstance(commons(Map.empty))) { app =>
+        testDbAppFaking(Fakes.commons(commons(Map.empty))) { app =>
           val (contest, prev, jurors) = setUp()
           uploads(unchecked = Set(8L))
           val r = thresholdRound(contest, prev, jurors)
@@ -188,7 +188,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
       }
 
     "stay a threshold, never checked as a top N inside a tie, when Commons dates the file at the cut's score" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons(Map(4L -> inMay)))) { app =>
+      testDbAppFaking(Fakes.commons(commons(Map(4L -> inMay)))) { app =>
         val (contest, prev, jurors) = setUp()
         uploads(unchecked = Set(4L))
         val r = thresholdRound(contest, prev, jurors)

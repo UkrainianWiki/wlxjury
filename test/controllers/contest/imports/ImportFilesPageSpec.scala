@@ -10,11 +10,11 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.{Application, Configuration}
 import scalikejdbc.{AutoSession, DB}
-import services.NoLiveWikimedia
 import services.diagnostics.HealthFixtures
 import services.imports.{FakeCommonsSource, ImageImportHandler, ImportParams, ImportState}
 import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.AppDbSpec
+import testkit.SharedWikimedia.Fakes
 
 /** The contest files page: its imports start background jobs and show their status. Over a
   * fake Commons with no files (nothing to import), never the live one (testing §5.3).
@@ -25,7 +25,7 @@ class ImportFilesPageSpec extends AppDbSpec {
 
   /** An app whose imports read a fake Commons: the shared app's is the live one. */
   private def withFakeCommons[T](body: Application => T): T =
-    testDbAppWith(NoLiveWikimedia.bindings: _*)(body)
+    testDbAppFaking(Fakes.offline)(body)
 
   private def fixture(): (ContestJury, User) = {
     val contest = contestDao.create(None, "WLE", 2024, "Ukraine")

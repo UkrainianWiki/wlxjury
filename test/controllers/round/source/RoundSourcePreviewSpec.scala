@@ -4,7 +4,6 @@ package round.source
 import db.scalikejdbc._
 import org.intracer.wmua.Image
 import play.api.Application
-import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -14,6 +13,7 @@ import services.distribution.{DistributionSource, RoundDistributionHandler, Roun
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast}
@@ -149,7 +149,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
 
     "keep a saved list too long for the form on the server, its box empty, and take it on the POST (#258)" in {
       // Commons stubbed (the preview's lookup of the 40,000 lines runs inline), 5,000 titles a step
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil, 5000))) { app =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil, 5000))) { app =>
         val (open, _, _) = setUp()
         val admin = User.findByEmail("admin@example.com").head
         val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
@@ -336,7 +336,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
 
     "queue a dated top N's preview whose ranked files include one with no recorded upload time, and say so [A-34]" in {
       // file 5's first upload is looked up, on a Commons that has no files: never the live one (testing §5.3)
-      testDbAppWith(services.NoLiveWikimedia.bindings: _*) { app =>
+      testDbAppFaking(Fakes.offline) { app =>
         val (open, _, _) = setUp()
         val juror = User.findByEmail("juror@example.com").head
         // file 3 approved in the open round: it ranks first, the others tie at 0 below it
@@ -420,7 +420,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "have no Cancel on File rules, a tab; a refused form shown again on File rules, its Which files with the errors and this page as the preview's origin [task B5]" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         val page = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r) + "?from=review")))
@@ -438,7 +438,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
 
     "queue a file list's preview with its proposed version (R2b PR 2), refuse an empty list and a round in review, " +
       "with nothing queued" in {
-        testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        testDbAppFaking(Fakes.commons(commons)) { app =>
           val (open, review, _) = setUp()
           val r = open.getId
           val empty = status(post(app, Some("admin@example.com"), submit(r), listed("https://example.org/x"): _*))
@@ -476,7 +476,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     "show a list preview's proposed version on Matching files' lines tab: the page's 403 to another contest's admin, a " +
       "juror and an inactive member; to its admins, organizers and root with a link back, to an organizer who judges " +
       "the open round without it (the maintainer, 2026-12-08), to an admin who judges it with it (2026-12-10); its line report the same" in {
-        testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        testDbAppFaking(Fakes.commons(commons)) { app =>
           val (open, _, _) = setUp()
           val r = open.getId
           val judging = member("organizer-juror@example.com", "organizer", contestId)
@@ -527,7 +527,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
 
     "say on its proposed version's page why a listed file is not eligible, as a round's own list does (V124)" in {
       val small = FakeFile(Image(101L, "File:Small.jpg", None, None, 1000, 800))
-      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(((1L to 6L) :+ 100L).map(i =>
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(((1L to 6L) :+ 100L).map(i =>
         FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")))) :+ small))) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
@@ -633,7 +633,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         app: Application) = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
 
     "show the rule as fields in Which files' form, never the distributed round's lock; an organizer the stored rule as a row" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         val m = messages(app)
@@ -653,7 +653,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "judge the preview by the posted window: the files outside it a tab and a count of their own, the rule's change in the settings [A-37]" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         uploaded()
@@ -680,7 +680,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "refuse a first day after the last, a malformed day, the contest's dates where it has none: File rules again with what was posted, nothing queued" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         val m = messages(app)
@@ -703,7 +703,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "take the contest's dates as they are when previewed, and say when they differ from the round's saved window" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         uploaded()
@@ -727,7 +727,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "be refused with a changed window to an organizer (403), a juror, an inactive member, another contest's admin, a missing round (404); sign-in when signed out; nothing queued (an admin who judges the open round: as the admin, 2026-12-10)" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         def as(email: Option[String], round: Long = r) = status(post(app, email, submit(round), may: _*))
@@ -747,7 +747,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job, tab))))
 
     "count in the apply form's voted row every voted file that leaves, by a filter or by the dates, the dates' row its own" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         uploaded()
@@ -771,7 +771,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "show the tab and the row of the files outside the dates only where the preview sets other dates: not for a filter's change, nor for the rule removed; their address the first tab then" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         uploaded()
@@ -793,7 +793,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "say under the fields of a round saved with the contest's dates that the contest has no upload period now" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         val contestDates = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Contest, day("2026-04-01"),
@@ -807,7 +807,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "preview a form without the choice by the round's own window; Preview again of a preview out of date carries its rule" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         uploaded()
@@ -833,7 +833,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "refuse a stale post of File rules (no section) with a crafted upload rule: 400, the round's window kept" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         storeWindow(r, april)
@@ -871,7 +871,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "queue a top N's preview that sets upload dates while its candidates' first uploads are not checked: the job looks them up, then checks the cut [A-37]" in {
-      testDbAppWith(bind[CommonsSource].toInstance(answering(None))) { app =>
+      testDbAppFaking(Fakes.commons(answering(None))) { app =>
         val (r, result) = topOneDated(app)
         val code = status(result)
         val job = previews(r).headOption.flatMap(p => JobJdbc.findById(p._1))
@@ -882,7 +882,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "end that preview with the cut's refusal when the files looked up put the cut inside a tie: nothing proposed, the page says why" in {
-      testDbAppWith(bind[CommonsSource].toInstance(answering(june = Some(3L)))) { app =>
+      testDbAppFaking(Fakes.commons(answering(june = Some(3L)))) { app =>
         val (r, result) = topOneDated(app)
         val code = status(result)
         val job = previews(r).headOption.flatMap(p => JobJdbc.findById(p._1))
@@ -1105,7 +1105,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "take an uploaded CSV file as the proposed list, with its refusals on the page again, nothing queued" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         val fields = listed("") ++ toContest(on = false)
@@ -1148,7 +1148,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "carry the box with the preview and show it as part of the change; ask \u201cYes, add them\u201d to turn it on" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         val unconfirmed =
@@ -1175,7 +1175,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     }
 
     "carry nothing for a form posted without the box (an older page), nor for another source" in {
-      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+      testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
         require(status(post(app, Some("admin@example.com"), submit(r),

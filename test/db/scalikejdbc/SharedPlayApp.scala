@@ -47,10 +47,16 @@ object SharedPlayApp {
   private[scalikejdbc] def resetWikimedia(): Unit = {
     testkit.SharedWikimedia.reset()
     val app = _app
-    if (app != null) {
-      app.injector.instanceOf[services.distribution.RoundDistributionHandler].forgetCategoryIds()
-      app.injector.instanceOf[services.imports.CommonsFileCheck].forget()
-    }
+    if (app != null) forgetAnswers(app)
+  }
+
+  /** What `app`'s singletons keep of Wikimedia's answers, forgotten: the category files of the cut picker
+    * and "Count new files", and the file checks' answers. The shared app's before each example, and an
+    * [[OwnDbApp]]'s, whose examples share it.
+    */
+  private[scalikejdbc] def forgetAnswers(app: Application): Unit = {
+    app.injector.instanceOf[services.distribution.RoundDistributionHandler].forgetCategoryIds()
+    app.injector.instanceOf[services.imports.CommonsFileCheck].forget()
   }
 
   /** Cleans the tables so each test starts with an empty database: [[SharedTestDb.truncateAll]]. */

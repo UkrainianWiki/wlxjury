@@ -4,20 +4,13 @@ package contest.imports
 import db.scalikejdbc.User
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
-import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import services.imports.{
-  CommonsSource,
-  FakeCommonsSource,
-  FakeFile,
-  FakeMonumentListSource,
-  ImageImportHandler,
-  MonumentListSource
-}
+import services.imports.{FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler}
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
+import testkit.SharedWikimedia.Fakes
 
 import scala.concurrent.Future
 
@@ -29,8 +22,8 @@ class WikiLinkSourceSpec extends AppDbSpec {
   private val file = FakeFile(Image(9001L, "File:Brazil 1.jpg", None, None, 640, 480, None))
 
   private def withCommons[T](body: Application => T): T =
-    testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(file))),
-      bind[MonumentListSource].toInstance(new FakeMonumentListSource()))(body)
+    testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(file))).withMonumentLists(new FakeMonumentListSource()))(
+      body)
 
   private def fixture(): (ContestJury, User) = {
     val contest = contestDao.create(None, "Wiki Loves Earth", 2020, "Brazil")
