@@ -2666,7 +2666,8 @@ wrapper. Not worth its own PR; a note for the runner's design.
   50 s of 307 (−16 %), 1.4 GB more at the peak, a third more CPU; the fourth fork alone saves only
   15 s. Options: `alone-five` (recommended), `four` (any run with the room gets 4), `keep-three`.
   **Decided 2026-12-17 (the maintainer), as recommended: `alone-five`;** its own PR, which
-  measures 5 against 6 again on its base.
+  measures 5 against 6 again on its base. **Done 2026-12-17 in #448** ("5 forks alone on the lock",
+  below: 5 kept).
 - **db-direct.** Connect the tests to the container's own address on Linux, with a probe and the
   mapped port as the fallback and `-Dwlxjury.test.db-direct=off` to force it (test code only, its
   own PR)? About 25 s of a 3-fork run (8 %), no memory, `docker-proxy`'s 90–130 CPU s gone.
@@ -2682,6 +2683,59 @@ wrapper. Not worth its own PR; a note for the runner's design.
   own? Recommended: `runner-note`; `none` drops it. **Decided 2026-12-17 (the maintainer), as
   recommended: `runner-note`;** the note is in the [explicit sessions plan](2026-12-16-explicit-db-sessions.md),
   §3 item 1.
+
+#### 5 forks alone on the lock (2026-12-17, #448)
+
+`fork-cap` = `alone-five` built: `TestForks.plan` gives 5 forks to a run that `agent-check.py`
+admitted alone (`AGENT_CHECK_ADMITTED_ALONE=yes`) on 12 or more cores when its figure has room for
+5 (`forksFor`: `--run-gb 10`); `-Dwlxjury.test.forks` still wins, shared runs and CI keep one per
+4 cores, at most 3. A run alone never waited for memory, so `agent-check.py` now admits it as no
+more than the memory available then (`alone_room`): with less than 9.25 GB free the build falls
+back to 3 instead of overcommitting.
+
+**How it was measured.** As above: the full suite after a warm `Test/compile`, each run
+`--lock --exclusive --run-gb 10 --timeout 2400`, `data/cache` deleted before each,
+`-Dwlxjury.test.recycle=off` and `-Dwlxjury.test.forks=N` (the `*d` runs without it: the new
+default, whose log line said 5 groups), alternating 3, 5 and 6 with the db-direct builder's runs
+between. A lighter sampler: the run's process tree's RSS and its new containers' cgroup memory
+every second (peak in all), `/usr/bin/time` for the CPU of sbt and its children, the containers'
+and `docker-proxy`'s CPU, and the host's busy CPU, so that "others" is the host's less the run's.
+"At a quiet host" uses the line above (0.0488 s per CPU s of others above 130). Two bases: first
+on #446 (`a`–`c`), then, once the container's own address (#449, `db-direct`) was merged, on that
+base (`d`–`f`; no `docker-proxy` CPU, 10 more tests). Every run passed: 5,618 tests (5,628 on
+#449) and `flow`'s 217.
+
+| Run | Base | Forks | `sbt test` | Others (CPU s) | At a quiet host | CPU: sbt and children, containers, `docker-proxy` | Peak in all |
+|---|---|---:|---:|---:|---:|---|---:|
+| a3 | #446 | 3 | 359 s | 1,300 | 302 s | 1,064 s, 318 s, 104 s | 5.59 GB |
+| a5 | #446 | 5 | 249 s | 67 | 249 s | 1,183 s, 316 s, 102 s | 6.97 GB |
+| a6 | #446 | 6 | 309 s | 1,085 | 262 s | 1,410 s, 362 s, 129 s | 7.67 GB |
+| b3 | #446 | 3 | 350 s | 1,078 | 304 s | 1,023 s, 309 s, 101 s | 5.79 GB |
+| b5d | #446 | 5 | 267 s | 422 | 253 s | 1,222 s, 325 s, 106 s | 7.11 GB |
+| b6 | #446 | 6 | 306 s | 967 | 265 s | 1,411 s, 357 s, 127 s | 7.60 GB |
+| c5 | #446 | 5 | 275 s | 589 | 253 s | 1,229 s, 336 s, 111 s | 7.17 GB |
+| c6 | #446 | 6 | 260 s | 152 | 259 s | 1,341 s, 338 s, 114 s | 7.78 GB |
+| c3 | #446 | 3 | 317 s | 488 | 300 s | 953 s, 295 s, 95 s | 5.70 GB |
+| d3 | #449 | 3 | 279 s | 365 | 268 s | 899 s, 270 s, 0 s | 5.59 GB |
+| d5 | #449 | 5 | 254 s | 612 | 230 s | 1,220 s, 328 s, 0 s | 6.75 GB |
+| d6 | #449 | 6 | 249 s | 196 | 246 s | 1,326 s, 329 s, 0 s | 7.84 GB |
+| e3 | #449 | 3 | 290 s | 597 | 267 s | 940 s, 281 s, 0 s | 5.83 GB |
+| e5d | #449 | 5 | 277 s | 942 | 237 s | 1,258 s, 330 s, 0 s | 6.76 GB |
+| e6 | #449 | 6 | 247 s | 280 | 240 s | 1,327 s, 335 s, 0 s | 7.53 GB |
+| f5 | #449 | 5 | 266 s | 779 | 234 s | 1,242 s, 328 s, 0 s | 6.72 GB |
+| f6 | #449 | 6 | 249 s | 208 | 245 s | 1,329 s, 330 s, 0 s | 7.57 GB |
+
+- **On #449's base** 3 forks take 279–290 s (267–268 s at a quiet host), 5 forks 254–277 s
+  (230–237 s), 6 forks 247–249 s (240–246 s). No two runs of 5 and 6 had equal load: the 6-fork
+  runs were the quiet ones (others 196–280 CPU s), the 5-fork runs had 612–942. Raw, 6 is 5–30 s
+  faster; at a quiet host 5 is 5–15 s faster. On #446's base the two quietest runs were a 5 and a
+  6 at about equal load: `a5` 249 s at 67, `c6` 260 s at 152.
+- **5 against 3:** about 35 s (−13 %) at a quiet host on #449's base, about 50 s (−17 %) on #446's,
+  as "Run levers" found.
+- **Memory:** peak in all 6.7–7.2 GB at 5 forks, 7.5–7.8 GB at 6, 5.6–5.8 GB at 3; within
+  `--run-gb 10` for 5 (and 11 for 6). 6 forks take about 0.8 GB and 100 CPU s more than 5.
+- **So 5 stays the default:** 6 is not clearly better (faster only in the runs that had less of
+  the others' load, slower at equal or adjusted load), and costs memory and CPU.
 
 The scripts, sampler files, GC logs, the trial patch and the archive are in the builder's ignored
 scratch folder of the worktree, not in the repository.

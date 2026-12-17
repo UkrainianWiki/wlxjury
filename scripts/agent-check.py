@@ -43,8 +43,9 @@ slot counted at its own run_gb (memory_refusal; Linux's /proc/meminfo). A slot 0
 whose owner file has no `slots=` line (a run that must be alone, a lock taken by hand, a script
 that knows the one lock only) admits nobody else, and a run that must be alone holds slot 0
 while it waits for the other slots to empty. The command learns what it was admitted as from
-$AGENT_CHECK_ADMITTED_GB (its --run-gb) and $AGENT_CHECK_ADMITTED_ALONE (yes when it holds the
-whole lock): build.sbt sizes the test forks by them (testing practices §8.5).
+$AGENT_CHECK_ADMITTED_GB (its --run-gb; a run alone, which doesn't wait for memory, no more than
+the memory available when it was admitted: alone_room) and $AGENT_CHECK_ADMITTED_ALONE (yes when
+it holds the whole lock): build.sbt sizes the test forks by them (testing practices §8.5).
 
 A held slot is waited for (--lock-wait), and so is memory. Not waited for, but reported
 (exit 75), and never removed: a slot whose owner file names a PID on this host that no longer
@@ -454,6 +455,17 @@ def _run_with_timeout(command, output, timeout, use_job=True, stop_file=None):
 
 class LockError(Exception):
     """The lock can't be taken at all (e.g. its parent directory is missing)."""
+
+
+def alone_room(run_gb, memory):
+    """The figure a run alone on the lock is admitted as: its --run-gb, but no more than the memory
+    available when it is admitted (read_memory), to a tenth below; its --run-gb where the memory is
+    unknown. A run alone doesn't wait for memory (nothing else in the lock takes it), so the build
+    sizes its test forks by what is there instead: a full run's `--run-gb 10` gets 5 forks only
+    with 10 GB available, else the default (project/TestForks.scala, testing practices §8.5)."""
+    if memory is None:
+        return run_gb
+    return min(run_gb, max(0.1, math.floor(memory[1] * 10) / 10))
 
 
 def admitted_environment(run_gb, alone):
@@ -1185,8 +1197,14 @@ def main():
                 return LOCK_EXIT
             if slots > 1:
                 print("lock: {} (of {} slots)".format(held[0], slots))
+            admitted_gb = args.run_gb
+            if slots == 1:
+                admitted_gb = alone_room(args.run_gb, read_memory())
+                if admitted_gb < args.run_gb:
+                    print("lock: alone, admitted as {:g} GB of --run-gb {:g}: the memory available".format(
+                        admitted_gb, args.run_gb))
             # the command and its children (sbt, which sizes its test forks by them) inherit these
-            os.environ.update(admitted_environment(args.run_gb, slots == 1))
+            os.environ.update(admitted_environment(admitted_gb, slots == 1))
         check_stop(args.stop_file)  # a stop asked for before the command starts: it never starts
         started = time.monotonic()
         try:

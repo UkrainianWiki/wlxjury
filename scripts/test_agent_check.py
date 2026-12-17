@@ -319,6 +319,27 @@ class LockTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("gb=- alone=-", log.read_text())
 
+    def test_a_run_alone_is_admitted_as_no_more_than_the_memory_available(self):
+        self.assertEqual(helper.alone_room(10.0, (62.0, 30.0)), 10.0)
+        self.assertEqual(helper.alone_room(10.0, (62.0, 10.0)), 10.0)
+        # less available: the build is told so, and gives the run the default forks, not 5
+        self.assertEqual(helper.alone_room(10.0, (62.0, 8.27)), 8.2)
+        self.assertEqual(helper.alone_room(5.0, (16.0, 0.01)), 0.1)
+        # unknown memory (macOS, Windows): the run's own figure
+        self.assertEqual(helper.alone_room(10.0, None), 10.0)
+
+    @unittest.skipUnless(helper.read_memory(), "memory that can be read (/proc/meminfo)")
+    def test_a_run_alone_that_asks_for_more_than_is_available_is_told_what_is(self):
+        show = "import os; print('gb=' + os.environ['AGENT_CHECK_ADMITTED_GB'])"
+        with tempfile.TemporaryDirectory() as directory:
+            lock = Path(directory) / "jvm.lock"
+            log = Path(directory) / "check.log"
+            result = run_check("--lock", str(lock), "--log", str(log), "--exclusive", "--run-gb", "1000000", "--",
+                               sys.executable, "-c", show)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("lock: alone, admitted as ", result.stdout)
+            self.assertLess(float(log.read_text().split("gb=")[1].split()[0]), 1000000)
+
     def test_admitted_environment_names_the_figure_and_whether_the_run_is_alone(self):
         self.assertEqual(helper.admitted_environment(8.0, False),
                          {"AGENT_CHECK_ADMITTED_GB": "8", "AGENT_CHECK_ADMITTED_ALONE": "no"})

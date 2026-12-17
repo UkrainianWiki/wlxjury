@@ -454,7 +454,8 @@ Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "
 // the specs' times in project/test-durations.tsv (`sbt testDurations` writes it after a full run; a spec
 // not in it by name counts by its class name, else at the median).
 // N is -Dwlxjury.test.forks=N, else one per 4 cores, at most 3, and in a run that agent-check admitted
-// beside others no more than its --run-gb has room for (project/TestForks.scala). N=1 is the one JVM of
+// beside others no more than its --run-gb has room for; 5 in a run admitted alone with the room for them
+// (--lock --exclusive --run-gb 10) on 12 or more cores (project/TestForks.scala). N=1 is the one JVM of
 // before, in the same order. The groups are N, or in a memory-limited run (admitted beside others with
 // room for fewer forks than the cores give) 2N, each JVM running half as many specs and peaking lower, N
 // then being the forks its slot has room for so (recycled forks: the default 5 GB slot 2, --run-gb 6 3);

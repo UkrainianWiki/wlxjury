@@ -11,14 +11,25 @@ object TestForks {
   /** The system property that sets the number of forks: `sbt -Dwlxjury.test.forks=3 test`. */
   val Property = "wlxjury.test.forks"
 
-  /** The most forks the default picks; a larger number is taken when asked for. */
+  /** The most forks the default picks by the cores; a larger number is taken when asked for, and a
+    * run alone on the lock with the room gets [[AloneForks]].
+    */
   val DefaultMax = 3
+
+  /** The forks of a run admitted alone on the lock (`agent-check.py --lock --exclusive`) whose
+    * figure has room for them ([[forksFor]]: `--run-gb 10`, 2.5 + 1.35 × 5 = 9.25), on a host of
+    * [[AloneMinCores]] cores or more. 5 forks took a quiet full run 35–50 s (13–17 %) under 3 forks',
+    * 6 forks no faster (plan §12, "Run levers (2026-12-17)" and "5 forks alone on the lock").
+    */
+  val AloneForks = 5
+  val AloneMinCores = 12
 
   /** The committed spec times, relative to the repository's root. */
   val DurationsFile = "project/test-durations.tsv"
 
   /** What `scripts/agent-check.py --lock` admitted the run as: the memory it reserved (`--run-gb`)
-    * and whether it holds the whole lock (yes or no).
+    * (a run alone: no more than the memory available when it was admitted) and whether it holds the
+    * whole lock (yes or no).
     */
   val AdmittedGbVariable = "AGENT_CHECK_ADMITTED_GB"
   val AdmittedAloneVariable = "AGENT_CHECK_ADMITTED_ALONE"
@@ -86,7 +97,10 @@ object TestForks {
   /** The forks and their groups. The cores' number is one fork per 4 cores, at most [[DefaultMax]]
     * and at least 1.
     *  - With the property: its forks (a whole number of at least 1), one group each.
-    *  - A run alone on the lock, or one without agent-check: the cores' number, one group each.
+    *  - A run alone on the lock whose figure has room for [[AloneForks]], on [[AloneMinCores]] cores
+    *    or more: [[AloneForks]], one group each.
+    *  - Another run alone on the lock, or one without agent-check (CI): the cores' number, one group
+    *    each.
     *  - A run that agent-check admitted beside others: as many forks as its slot has room for
     *    ([[forksFor]]), within the cores' number, one group each. If that is fewer than the cores'
     *    number, the run is memory-limited and recycled: [[RecycledGroupsPerFork]] groups a fork, and
@@ -104,9 +118,13 @@ object TestForks {
       case Some("off")         => Right(Some(false))
       case Some(other)         => Left(s"-D$RecycleProperty=$other: on, off or auto")
     }
+    val alone = admittedAlone.map(_.trim).contains("yes")
+    val admitted = admittedGb.flatMap(gb => scala.util.Try(gb.trim.toDouble).toOption)
+      .filter(gb => gb > 0 && !gb.isInfinite)
     val byCores = math.max(1, math.min(DefaultMax, cores / 4))
-    val slot = admittedGb.filterNot(_ => admittedAlone.map(_.trim).contains("yes"))
-      .flatMap(gb => scala.util.Try(gb.trim.toDouble).toOption).filter(gb => gb > 0 && !gb.isInfinite)
+    val byDefault =
+      if (alone && cores >= AloneMinCores && admitted.exists(forksFor(_) >= AloneForks)) AloneForks else byCores
+    val slot = admitted.filterNot(_ => alone)
     def recycled(forks: Int) = Plan(forks, forks * RecycledGroupsPerFork)
     mode.flatMap { forced =>
       property.map(_.trim) match {
@@ -116,7 +134,7 @@ object TestForks {
             .map(n => if (forced.contains(true)) recycled(n) else Plan(n, n))
         case None =>
           slot match {
-            case None     => Right(if (forced.contains(true)) recycled(byCores) else Plan(byCores, byCores))
+            case None     => Right(if (forced.contains(true)) recycled(byDefault) else Plan(byDefault, byDefault))
             case Some(gb) =>
               val plain = math.min(byCores, forksFor(gb))
               Right(
