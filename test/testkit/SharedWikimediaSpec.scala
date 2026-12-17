@@ -11,6 +11,7 @@ import testkit.SharedWikimedia.Fakes
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import scala.jdk.CollectionConverters._
 
 /** The shared app's Commons as each example sets it (testing practices §2.6): the shared app's sources
   * are [[SharedWikimedia]]'s, the app's services answer from the example's fakes, and the cleanup before
@@ -20,6 +21,10 @@ class SharedWikimediaSpec extends AppDbSpec {
 
   /** A Commons file, as stored. */
   private val file = Image(501L, "File:Wired.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Wired.jpg"),
+    None, 1000, 800)
+
+  /** Another Commons file, as stored. */
+  private val other = Image(502L, "File:Other.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/c/cd/Other.jpg"),
     None, 1000, 800)
 
   private val category = "Category:Wired"
@@ -96,6 +101,31 @@ class SharedWikimediaSpec extends AppDbSpec {
         // a kept answer would be the first one, Unchanged, without asking
         (first === FileCheck.Unchanged) and (fileCheck(app) must beAnInstanceOf[FileCheck.Changed]) and
           (after.detailCalls.get === 1)
+      }
+    }
+
+    "have a file check still waiting for its batch dropped by the cleanup, never asking the next fake" in {
+      val before = new FakeCommonsSource(Seq(FakeFile(file)))
+      val asked = new java.util.concurrent.ConcurrentLinkedQueue[Long]()
+      // Commons has 501 at another size now: a check of it would store that size
+      val after = new FakeCommonsSource(Seq(FakeFile(file.copy(width = 2000, height = 1600)), FakeFile(other))) {
+        override def files(pageIds: Seq[Long], info: Boolean, text: Boolean): Seq[org.scalawiki.dto.Page] = {
+          pageIds.foreach(asked.add)
+          super.files(pageIds, info, text)
+        }
+      }
+      testDbAppFaking(Fakes.commons(before)) { implicit app =>
+        val checks = app.injector.instanceOf[CommonsFileCheck]
+        // Unknown at once; the check itself waits for the batch window (200 ms)
+        val left = Await.result(checks.check(file, 1.milli), 5.seconds)
+        SharedTestDb.truncateAll()
+        SharedWikimedia.set(Fakes.commons(after))
+        TestData.createFiles(Seq(501L))(_ => "01-101-0001")
+        // the next example's check, in the next batch: one that kept 501 would ask for it too and store its size
+        val next = Await.result(checks.check(other, 10.seconds), 15.seconds)
+        (left === FileCheck.Unknown) and (next === FileCheck.Unchanged) and
+          (asked.asScala.toSeq === Seq(other.pageId)) and
+          (imageDao.findByPageIds(Seq(501L)).get(501L).map(_.width) must beSome(640))
       }
     }
 
