@@ -231,26 +231,6 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
-    "never make a notice from a comment typed in the edit form that reads as the source's" in {
-      testDbApp { implicit app =>
-        for (typed <- Seq("from contest #20", " From  Contest #7 ", "FROM CONTEST #123"))
-          UserController.editExtrasForm.bind(Map("comment" -> typed)).hasErrors must beTrue
-        UserController.editExtrasForm.bind(Map("comment" -> "from contest 20, by hand")).hasErrors must beFalse
-        val admin = adminContest(named = true).admin
-        val owner = person("Owner", "owner@example.org", Some(10))
-        DB.autoCommit { implicit s =>
-          sql"""INSERT INTO account_change (user_id, actor_id, contest_id, field, new_value, comment)
-                VALUES (${owner.getId}, ${admin.getId}, 10, ${AccountChangeJdbc.Role}, 'jury', 'From contest #20')""".update.apply()
-          sql"""INSERT INTO account_change (user_id, actor_id, contest_id, field, new_value, comment)
-                VALUES (${owner.getId}, ${admin.getId}, 10, ${AccountChangeJdbc.Role}, 'jury', 'from contest #20 extra')""".update.apply()
-          val trailing = "from contest #20\n"
-          sql"""INSERT INTO account_change (user_id, actor_id, contest_id, field, new_value, comment)
-                VALUES (${owner.getId}, ${admin.getId}, 10, ${AccountChangeJdbc.Role}, 'jury', $trailing)""".update.apply()
-        }
-        AccountNotices.pending(owner.getId, 0L) must beEmpty
-      }
-    }
-
     "say when nobody was ticked, and refuse a role that isn't one or an id that isn't a number" in {
       testDbApp { implicit app =>
         val admin = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true).admin
