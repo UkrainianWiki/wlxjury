@@ -136,13 +136,13 @@ class RoundHeaderViewSpec extends AppSpec {
     Option(doc.getElementById(id)).toSeq.flatMap(e =>
       if (e.tagName == "form") Seq(e) else e.select("form").asScala.toSeq)
 
-  /** A button as the header has it: where offered one POST form to `action`, with the CSRF field, the page as its
-    * origin, the filter, and on Matching files its tab (and on its lines tab the version); where refused its reason in
-    * its place, no form; where hidden nothing.
+  /** A button as the header has it: where offered one POST form to exactly `action` (of the forms whose action starts
+    * with `kind`), with the CSRF field, the page as its origin, the filter, and on Matching files its tab (and on its
+    * lines tab the version); where refused its reason in its place, no such form; where hidden nothing.
     */
-  private def button(doc: Document, id: String, action: String, expected: Availability, page: Page, label: String)
-      : Option[String] = {
-    val forms = doc.select(s"""#round-header form[action^="$action"]""").asScala.toSeq
+  private def button(doc: Document, id: String, kind: String, action: Option[String], expected: Availability,
+      page: Page, label: String): Option[String] = {
+    val forms = doc.select(s"""#round-header form[action^="$kind"]""").asScala.toSeq
     val place = Option(doc.getElementById(id))
     expected match {
       case Availability.Offered =>
@@ -153,6 +153,7 @@ class RoundHeaderViewSpec extends AppSpec {
         val version = page.version.filter(_ => tab.contains(RoundReviewController.LinesTab))
         Option.when(
           !(forms.size == 1 && formsOf(doc, id) == forms && f.exists(_.attr("method").equalsIgnoreCase("post")) &&
+            action.isDefined && f.map(_.attr("action")) == action &&
             values("csrfToken").size == 1 && values("from") == page.origin.map(_.name).toSeq &&
             values("status") == Seq("active") && values("type") == Seq("rated") && values("tab") == tab.toSeq &&
             values("version") == version.map(_.toString).toSeq)
@@ -263,14 +264,21 @@ class RoundHeaderViewSpec extends AppSpec {
             "the badge"),
           Option.when((doc.getElementById("round-header-state-after") != null) != held)("what happens next"),
           Option.when(ids.distinct.size != ids.size)(s"ids twice: ${ids.diff(ids.distinct)}"),
-          button(doc, "round-header-start-stop", "/admin/setround", startStop, page, label),
+          button(doc, "round-header-start-stop", "/admin/setround", Some(controllers.routes.RoundController.setRound.url),
+            startStop, page, label),
           // Start of a round not open (Stop of one open, or held to open again)
           Option.when(startStop == Availability.Offered && doc.select(
             s"#round-header-start-stop input[name=setActive][value=${!active}]").size != 1)(
             "Start or Stop's action"),
-          button(doc, "round-header-release", s"/admin/rounds/$RoundId/release-freeze", expected("round-release-freeze"),
-            page, label),
-          button(doc, "round-header-abandon", s"/admin/jobs/", expected("round-job-abandon"), page, label),
+          button(doc, "round-header-release", s"/admin/rounds/$RoundId/",
+            Some(
+              controllers.routes.RoundJurorsController.releaseFreeze(RoundId).url),
+            expected("round-release-freeze"), page,
+            label),
+          // the round's latest job, the one its facts found abandonable
+          button(doc, "round-header-abandon", "/admin/jobs/",
+            reading.latestJob.map(j => controllers.routes.RoundMembershipJobController.abandon(j.id).url),
+            expected("round-job-abandon"), page, label),
           // the facts change nothing where the header does not read them (RoundHeader.factsNeeded)
           Option.when(!RoundHeader.factsNeeded(viewer, phase) &&
             RoundHeader.of(round, viewer, reading, None, page.here, page.origin, filter, page.tab, page.version) !=

@@ -783,7 +783,8 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         val series = seriesAdmin(c)
         val frozen = roundIn(c, Phase.LeftFrozen)
         val open = roundIn(c, Phase.Open)
-        RoundHeaderFixture.failedChange(c, open)
+        val failed = RoundHeaderFixture.failedChange(c, open)
+        val abandon = routes.RoundMembershipJobController.abandon(failed).url
         val seen = for {
           round <- Seq(frozen, open)
           id = round.getId
@@ -804,7 +805,15 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
           val header = headerOf(c, account, round, here, from, tab, Some(lines))
           val problems =
             if (status(result) != OK) Seq(s"answers ${status(result)}")
-            else header.fold(Seq("no header"))(h => wired(app, Jsoup.parse(contentAsString(result)), h).toSeq)
+            else {
+              val d = Jsoup.parse(contentAsString(result))
+              // root's Abandon on the open round posts to the failed job itself, on a page an origin names (not on a
+              // preview): the job the header reads, not one the job's own fields name
+              val abandons = d.select("#round-header form#round-header-abandon").asScala.map(_.attr("action")).toSeq
+              val wanted = if (account == c.root && round == open && from.nonEmpty) Seq(abandon) else Nil
+              header.fold(Seq("no header"))(h => wired(app, d, h).toSeq) ++
+                Option.when(abandons != wanted)(s"Abandon posts to $abandons, not $wanted")
+            }
           (account, header, problems.map(p => s"$path, ${account.email}: $p"))
         }
         // not by comparing nothing: root's release and abandon offered, the series admin's Start or Stop
