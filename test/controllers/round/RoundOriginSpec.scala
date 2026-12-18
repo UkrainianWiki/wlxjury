@@ -100,7 +100,7 @@ class RoundOriginSpec extends AppDbSpec {
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     TestData.addRoundUsers(stars, Seq(RoundUser(stars.getId, juror.getId, "jury", active = true)))
-    selectionDao.batchInsert(images.map(i => Vote(i, juror, stars, 0)))
+    TestData.insertVotes(images.map(i => Vote(i, juror, stars, 0)))
     Fixture(a, stars, admin, juror)
   }
 

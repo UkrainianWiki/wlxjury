@@ -64,23 +64,23 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
 
     "get the time when its rate changes, keep it for the same rate, and lose it when unrated" in {
       val f = fixture()
-      selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, f.round.getId)))
+      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId)))
       val unrated = votedAt(1L, f)
 
       val start = dbNow
-      VoteJdbc.rate(1L, f.juror.getId, f.round.getId, 3) === 1
+      TestData.rateVote(1L, f.juror.getId, f.round.getId, 3) === 1
       val rated = votedAt(1L, f)
 
       setVotedAt(1L, f, Some(old))
-      VoteJdbc.rate(1L, f.juror.getId, f.round.getId, 3)
+      TestData.rateVote(1L, f.juror.getId, f.round.getId, 3)
       val same = votedAt(1L, f)
 
-      VoteJdbc.rate(1L, f.juror.getId, f.round.getId, 4)
+      TestData.rateVote(1L, f.juror.getId, f.round.getId, 4)
       val changed = votedAt(1L, f)
 
-      VoteJdbc.rate(1L, f.juror.getId, f.round.getId, 0)
+      TestData.rateVote(1L, f.juror.getId, f.round.getId, 0)
       val cleared = votedAt(1L, f)
-      VoteJdbc.rate(1L, f.juror.getId, f.round.getId, 0)
+      TestData.rateVote(1L, f.juror.getId, f.round.getId, 0)
 
       (unrated must beNone) and
         (rated must beSome((t: Instant) => !t.isBefore(start.minusSeconds(1)))) and
@@ -94,22 +94,22 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
 
     "get the time for a yes and a no in a yes/no round, and for a rejection after a yes" in {
       val f = fixture(Round.binaryRound)
-      selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, f.round.getId), Vote(2L, f.juror.getId, f.round.getId)))
-      VoteJdbc.rate(1L, f.juror.getId, f.round.getId, 1)
-      VoteJdbc.rate(2L, f.juror.getId, f.round.getId, -1)
+      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId), Vote(2L, f.juror.getId, f.round.getId)))
+      TestData.rateVote(1L, f.juror.getId, f.round.getId, 1)
+      TestData.rateVote(2L, f.juror.getId, f.round.getId, -1)
       setVotedAt(1L, f, Some(old))
-      VoteJdbc.rate(1L, f.juror.getId, f.round.getId, -1)
+      TestData.rateVote(1L, f.juror.getId, f.round.getId, -1)
       (votedAt(2L, f) must beSome) and (votedAt(1L, f) must beSome((t: Instant) => t.isAfter(oldInstant))) and
         (VoteJdbc.findBy(1L, f.juror.getId, f.round.getId).flatMap(_.votedAt).map(_.toInstant) === votedAt(1L, f))
     }
 
     "change nothing for a juror stopped on the round" in {
       val f = fixture()
-      selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, f.round.getId)))
+      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId)))
       DB.autoCommit { implicit s =>
         sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.round.getId} AND user_id = ${f.juror.getId}".update()
       }
-      (VoteJdbc.rate(1L, f.juror.getId, f.round.getId, 3) === 0) and (votedAt(1L, f) must beNone)
+      (TestData.rateVote(1L, f.juror.getId, f.round.getId, 3) === 0) and (votedAt(1L, f) must beNone)
     }
   }
 
@@ -119,13 +119,13 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
       val f = fixture()
       val given = ZonedDateTime.of(2026, 3, 4, 5, 6, 7, 891000000, ZoneId.systemDefault())
       val start = dbNow
-      selectionDao.batchInsert(Seq(
+      TestData.insertVotes(Seq(
         Vote(1L, f.juror.getId, f.round.getId, 0),
         Vote(2L, f.juror.getId, f.round.getId, 0, votedAt = Some(given)),
         Vote(3L, f.juror.getId, f.round.getId, 2),
         Vote(4L, f.juror.getId, f.round.getId, 2, votedAt = Some(given))
       ))
-      VoteJdbc.create(5L, 4, f.juror.getId, f.round.getId)
+      TestData.insertVote(5L, 4, f.juror.getId, f.round.getId)
       (votedAt(1L, f) must beNone) and
         (votedAt(2L, f) must beNone) and
         (votedAt(3L, f) must beSome((t: Instant) => !t.isBefore(start.minusSeconds(1)))) and
@@ -135,7 +135,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
 
     "be untimed when created unrated" in {
       val f = fixture()
-      VoteJdbc.create(1L, 0, f.juror.getId, f.round.getId)
+      TestData.insertVote(1L, 0, f.juror.getId, f.round.getId)
       votedAt(1L, f) must beNone
     }
   }
@@ -153,7 +153,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
     "read back as the instant written, whatever the session's and the JVM's time zones" in {
       val f = fixture()
       val instant = Instant.parse("2026-11-12T14:05:00.123Z")
-      selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, f.round.getId, 3), Vote(2L, f.juror.getId, f.round.getId, 4)))
+      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId, 3), Vote(2L, f.juror.getId, f.round.getId, 4)))
       // written as wall time in +05:00: 19:05:00.123 there is 14:05:00.123Z
       inZone("+05:00") { implicit s =>
         sql"UPDATE vote SET voted_at = '2026-11-12 19:05:00.123' WHERE page_id = 1".update()
@@ -161,7 +161,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
       // given to batchInsert in a +05:00 session, read in -03:00
       val given = instant.plusSeconds(3600).atZone(ZoneId.of("Asia/Tokyo"))
       inZone("+05:00") { implicit s =>
-        VoteJdbc.batchInsert(Seq(Vote(3L, f.juror.getId, f.round.getId, 2, votedAt = Some(given))))
+        TestData.insertVotes(Seq(Vote(3L, f.juror.getId, f.round.getId, 2, votedAt = Some(given))))
       }
       def read(zone: String) = inZone(zone) { implicit s =>
         // the finders' select (VoteJdbc.singleSelectQuery)
@@ -181,7 +181,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
   "a vote moved aside and back" should {
     "keep its time" in {
       val f = fixture()
-      selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, f.round.getId, 3)))
+      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId, 3)))
       setVotedAt(1L, f, Some(old))
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(f.round.getId))
@@ -202,7 +202,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
   "a criteria round's vote" should {
     "get the time when its total changes, none while partly rated, and keep it for the same rate" in {
       val f = fixture(Round.ratesById(10), criteria = Seq(1L, 2L))
-      selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, f.round.getId)))
+      TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId)))
       val voteId = VoteJdbc.findBy(1L, f.juror.getId, f.round.getId).get.getId
 
       CriteriaRate.updateRate(voteId, 1L, 4) must beTrue

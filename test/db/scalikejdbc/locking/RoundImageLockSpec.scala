@@ -47,7 +47,7 @@ class RoundImageLockSpec extends DbSpec {
         RoundCriterion.updateIn(round.getId, Seq(2L, 1L))
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
-      val chunk = Future(VoteJdbc.batchInsert(votes, Origin(AddedHow.Fill, Some(1L))))
+      val chunk = Future(TestData.insertVotes(votes, Origin(AddedHow.Fill, Some(1L))))
       (LockWaits.rowLockWaits("round", round.getId, Seq("X"), chunk) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(change, 30.seconds) must beRight(true)) and
@@ -66,7 +66,7 @@ class RoundImageLockSpec extends DbSpec {
       val r1 = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
       images(1L)
-      jurors.foreach(j => selectionDao.create(1L, rate = 0, juryId = j.getId, roundId = r1))
+      jurors.foreach(j => TestData.insertVote(1L, rate = 0, juryId = j.getId, roundId = r1))
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // updateMonumentIdIn: the image's row, then (here once the move waits) its votes

@@ -14,6 +14,7 @@ import services.TestRoundServices
 import services.places.PlaceScheme
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.concurrent.Future
@@ -187,7 +188,7 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         // they are, no picker; Distribute refuses
         val j = f.jurors.head.getId
         DB.localTx { implicit s =>
-          RoundWrites.lock(Seq(r)); VoteJdbc.create(1L, 0, j, r)
+          RoundWrites.lock(Seq(r)); TestData.insertVote(1L, 0, j, r)
           sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES ($j, $r, 'jury', FALSE)".update()
         }
         val form = contentAsString(get(app, "admin@example.com", jurorsForm(r)))

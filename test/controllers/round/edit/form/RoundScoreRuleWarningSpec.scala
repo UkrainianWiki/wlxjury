@@ -33,7 +33,7 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(rates), active = true,
       averageRule = rule))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    VoteJdbc.create(1, rate, juror.getId, round.getId)
+    TestData.insertVote(1, rate, juror.getId, round.getId)
     round
   }
 
@@ -101,10 +101,10 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
         val worstOnly =
           TestData.insertRound(Round(None, 3, Some("W"), contestId, rates = Round.ratesById(5), active = true,
             worstMark = true))
-        VoteJdbc.create(1, -1, User.findByEmail("juror@example.com").head.getId, worstOnly.getId)
+        TestData.insertVote(1, -1, User.findByEmail("juror@example.com").head.getId, worstOnly.getId)
         val newForm = page(app, s"/admin/rounds/new?contestId=$contestId")
         val binary = TestData.insertRound(Round(None, 2, Some("B"), contestId, rates = Round.binaryRound, active = true))
-        VoteJdbc.create(1, 1, User.findByEmail("juror@example.com").head.getId, binary.getId)
+        TestData.insertVote(1, 1, User.findByEmail("juror@example.com").head.getId, binary.getId)
         val absent = (doc: Document) =>
           (doc.getElementById("averageRule") must not(beNull)) and
             (doc.getElementById("averageRule_warning_row") must beNull) and

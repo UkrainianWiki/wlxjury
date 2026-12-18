@@ -42,7 +42,7 @@ class CutPickerFormSpec extends AppDbSpec {
         TestData.addRoundUsers(binary, jurors.map(u => RoundUser(binary.getId, u.getId, "jury", active = true)))
         for ((page, rates) <- Seq(1L -> Seq(1, 1), 2L -> Seq(1, -1), 3L -> Seq(-1, -1), 4L -> Seq(0, 0));
           (rate, juror) <- rates.zip(jurors))
-          VoteJdbc.create(page, rate, juror.getId, binary.getId)
+          TestData.insertVote(page, rate, juror.getId, binary.getId)
 
         def counts(field: String, extra: (String, String)*): Map[String, String] = {
           val page = doc(preview(app, "admin@example.com", newRound(contest, binary, extra: _*): _*))
@@ -69,7 +69,7 @@ class CutPickerFormSpec extends AppDbSpec {
             rates = Round.ratesById(10), active = false, worstMark = true))
           TestData.addRoundUsers(source, jurors.map(u => RoundUser(source.getId, u.getId, "jury", active = true)))
           for ((page, rates) <- marks; (rate, juror) <- rates.zip(jurors))
-            VoteJdbc.create(page, rate, juror.getId, source.getId)
+            TestData.insertVote(page, rate, juror.getId, source.getId)
           source
         }
         val first = withMarks(2, Seq(1L -> Seq(-1, -1), 2L -> Seq(-1, 5), 3L -> Seq(3)))

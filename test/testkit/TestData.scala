@@ -276,6 +276,36 @@ object TestData {
   def votes(round: Round, juror: User, images: Seq[Image], rates: Int*): Seq[Vote] =
     images.zip(rates).map { case (image, rate) => Vote(image, juror, round, rate) }
 
+  /** A vote inserted as given ([[VoteJdbc.create]]: its file added to the round with it), in the caller's session, else
+    * the auto session (then `create` opens a retried transaction of its own, as its default did).
+    */
+  def insertVote(pageId: Long, rate: Int, juryId: Long, roundId: Long,
+      createdAt: Option[java.time.ZonedDateTime] = None, monumentId: Option[String] = None)(implicit
+      session: DBSession = AutoSession): Vote =
+    VoteJdbc.create(pageId, rate, juryId, roundId, createdAt, monumentId)
+
+  /** Vote rows inserted in one batch ([[VoteJdbc.batchInsert]]: their files added to their rounds as `origin` added
+    * them), in the caller's session, else the auto session (then `batchInsert` opens a retried transaction of its own,
+    * as its default did).
+    */
+  def insertVotes(selections: Iterable[Vote],
+      origin: db.scalikejdbc.RoundImageJdbc.Origin = db.scalikejdbc.RoundImageJdbc.Origin.Manual)(implicit
+      session: DBSession = AutoSession): Unit =
+    VoteJdbc.batchInsert(selections, origin)
+
+  /** A juror's vote on the file in the round rated ([[VoteJdbc.rate]]): in the caller's session; with none in scope (the
+    * auto session) in a transaction of its own, retried on a deadlock ([[db.scalikejdbc.WriteTx]]), as `rate`'s former
+    * default did. The specs rely on that retried transaction: `rateVote(page, juror, round, 5)` outside a transaction is
+    * one vote committed at once, retried like a juror's vote, beside the requests of a running app; the app never calls
+    * `rate` (the gallery and the large view vote through `VoteJdbc.rateIfOpen`, a transaction of its own).
+    */
+  def rateVote(pageId: Long, juryId: Long, roundId: Long, rate: Int = 1)(implicit
+      session: DBSession = AutoSession): Int =
+    session match {
+      case _: AutoSession => db.scalikejdbc.WriteTx.write(tx => VoteJdbc.rate(pageId, juryId, roundId, rate)(tx))
+      case s              => VoteJdbc.rate(pageId, juryId, roundId, rate)(s)
+    }
+
   /** The votes written in one batch, in their order. */
   def saveVotes(votes: Seq[Vote]*)(implicit session: DBSession = AutoSession): Unit =
     VoteJdbc.batchInsert(votes.flatten)

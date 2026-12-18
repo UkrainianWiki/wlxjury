@@ -40,7 +40,7 @@ class AuthorStatsSpec extends RollbackDbSpec {
   private def round(round: Round)(implicit session: DBSession): Round = TestData.insertRound(round)
 
   private def votes(round: Round, rates: (Long, Long, Int)*)(implicit session: DBSession): Unit =
-    selectionDao.batchInsert(rates.map { case (page, juror, rate) => Vote(page, juror, round.getId, rate) })
+    TestData.insertVotes(rates.map { case (page, juror, rate) => Vote(page, juror, round.getId, rate) })
 
   private def byAuthor(rows: Seq[AuthorStats.Row]): Map[Option[String], AuthorStats.Row] = {
     rows.map(_.author).distinct.size === rows.size

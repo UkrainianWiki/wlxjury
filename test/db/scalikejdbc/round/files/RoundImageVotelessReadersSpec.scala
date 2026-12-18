@@ -34,7 +34,7 @@ class RoundImageVotelessReadersSpec extends DbSpec {
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     imageDao.batchInsert((1L to 3L).map(i =>
       Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"), author = Some(s"Author$i"))))
-    VoteJdbc.batchInsert(for (p <- Seq(1L, 2L); j <- jurors) yield Vote(p, j, r, if (p == 1L) 1 else 0))
+    TestData.insertVotes(for (p <- Seq(1L, 2L); j <- jurors) yield Vote(p, j, r, if (p == 1L) 1 else 0))
     exec(sqls"""INSERT INTO round_image (round_id, page_id, status, added_how, monument_id)
                 SELECT $r, page_id, 'in', 'fill', monument_id FROM images WHERE page_id = 3""")
     new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false)).untilClean()

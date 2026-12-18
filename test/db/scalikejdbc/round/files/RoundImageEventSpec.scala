@@ -24,7 +24,7 @@ class RoundImageEventSpec extends DbSpec {
     val Seq(juror) = createUsers("jury", 1)
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = false)).getId
     imageDao.batchInsert(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"))))
-    Seq(1L, 2L).foreach(p => selectionDao.create(p, rate = 1, juryId = juror.getId, roundId = round))
+    Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 1, juryId = juror.getId, roundId = round))
     (round, juror.getId)
   }
 

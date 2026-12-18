@@ -34,7 +34,7 @@ class RoundStatePageSpec extends AppDbSpec {
     val tested = TestData.insertRound(round(contest.getId))
     Seq(open, tested).foreach { r =>
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
-      VoteJdbc.create(pageId, 0, juror.getId, r.getId)
+      TestData.insertVote(pageId, 0, juror.getId, r.getId)
     }
     Fixture(contest.getId, juror, open, tested)
   }

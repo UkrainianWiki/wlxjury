@@ -50,7 +50,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     member("board@example.com", User.BOARD_ROLE, contestId, wikiAccount = Some("Board member"))
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, active = false))
     val other = TestData.insertRound(Round(None, 1, Some("O"), 20, active = false))
-    Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, p.toInt, juror.getId, round.getId))
+    Seq(1L, 2L, 3L).foreach(p => TestData.insertVote(p, p.toInt, juror.getId, round.getId))
     (round, other)
   }
 
@@ -236,7 +236,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         imageDao.batchInsert(Seq(4L, 5L).map(i =>
           Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
             author = Some("Board member"))))
-        VoteJdbc.create(4L, 0, User.findByEmail("juror@example.com").head.getId, r)
+        TestData.insertVote(4L, 0, User.findByEmail("juror@example.com").head.getId, r)
         status(post(app, Some("admin@example.com"), disqualify(r), boardPerson)) === SEE_OTHER
         status(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", "pageId[]" -> "2",
           mistaken)) === SEE_OTHER
@@ -728,7 +728,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val juror = member("juror2@example.com", "jury", contestId, wikiAccount = Some("Juror one"))
         imageDao.batchInsert(
           Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"), author = Some("Juror one"))))
-        VoteJdbc.create(4L, 0, juror.getId, round.getId)
+        TestData.insertVote(4L, 0, juror.getId, round.getId)
         def text(lang: String): String = contentAsString(route(app,
           FakeRequest(GET, tab(round.getId))
             .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)

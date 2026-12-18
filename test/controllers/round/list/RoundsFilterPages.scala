@@ -52,7 +52,7 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
     imageDao.batchInsert(images)
     for (r <- Seq(pre, stars, fin)) {
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
-      selectionDao.batchInsert(images.map(i => Vote(i, juror, r, 0)))
+      TestData.insertVotes(images.map(i => Vote(i, juror, r, 0)))
     }
     Fixture(a, b, pre, stars, criteria, comments, fin, roundB, cast.admin.get, cast.organizer, juror, cast.otherAdmin)
   }

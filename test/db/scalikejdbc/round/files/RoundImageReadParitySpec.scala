@@ -111,7 +111,7 @@ class RoundImageReadParitySpec extends DbSpec {
       val votes = images.filter(_ => random.nextInt(4) > 0).flatMap { image =>
         random.shuffle(jurors).take(1 + random.nextInt(3)).map(j => Vote(image, j, round, random.nextInt(3) - 1))
       }
-      selectionDao.batchInsert(votes)
+      TestData.insertVotes(votes)
     }
     // votes no read lists: without a page id, and of a round that doesn't exist
     DB.autoCommit { implicit s =>

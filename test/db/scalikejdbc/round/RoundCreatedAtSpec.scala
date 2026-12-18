@@ -86,7 +86,7 @@ class RoundCreatedAtSpec extends DbSpec {
         User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), Some(contestId), wikiAccount = Some("Board member")))
       val juror =
         TestData.createAccountIn(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), Some(contestId)))
-      selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = id)
+      TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = id)
       TestData.setRoundActive(id, active = false)
       reset(id)
       val outcome = services.TestConflicts.disqualify(id, admin(id), excludeCoi = true)

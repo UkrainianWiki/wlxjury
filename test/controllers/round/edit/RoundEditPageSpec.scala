@@ -34,7 +34,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     val round = TestData.insertRound(
       Round(None, 1, Some("Round 1"), contest.getId, distribution = 0, active = true))
     for (img <- images.take(2); juror <- jurors)
-      VoteJdbc.create(img.pageId, rate = 0, juryId = juror.getId, roundId = round.getId)
+      TestData.insertVote(img.pageId, rate = 0, juryId = juror.getId, roundId = round.getId)
     (contest, admin, round)
   }
 
@@ -428,7 +428,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val added = Seq(image(6).copy(width = 2000, height = 1000), image(7))
         addContestFiles(contest.getId, added)
         val original = VoteJdbc.byRound(round.getId).head
-        VoteJdbc.rate(original.pageId, original.juryId, round.getId, 1)
+        TestData.rateVote(original.pageId, original.juryId, round.getId, 1)
 
         val count = route(app, get(s"/admin/rounds/newfiles?id=${round.getId}", admin)).get
         status(count) must_== OK

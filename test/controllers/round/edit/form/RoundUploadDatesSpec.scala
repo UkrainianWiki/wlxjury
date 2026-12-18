@@ -463,7 +463,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
           TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 7, 4L -> 6); j <- jurors)
-          db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
+          TestData.insertVote(page, rate, j.getId, prev.getId)
         val fields =
           baseFields(contest.getId, "previous") ++ Seq("previousRound[0]" -> prev.getId.toString, "topImages" -> "1")
         val list = route(app,
@@ -508,7 +508,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
           TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8); j <- jurors)
-          db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
+          TestData.insertVote(page, rate, j.getId, prev.getId)
         val fields =
           baseFields(contest.getId, "previous") ++ Seq("previousRound[0]" -> prev.getId.toString, "topImages" -> "2") ++
             upload("custom", "2026-05-01", "2026-05-31")

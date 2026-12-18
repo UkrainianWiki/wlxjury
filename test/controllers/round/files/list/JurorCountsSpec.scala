@@ -35,7 +35,7 @@ class JurorCountsSpec extends DbSpec {
     val possible = if (rates == Round.binaryRound) Seq(-1, 0, 1) else 0 to rates.maxRate
     def vote(juror: User, page: Int, i: Int) =
       Vote(page.toLong, juror.getId, round.getId, possible(i % possible.size), monumentId = monuments(page))
-    selectionDao.batchInsert((1 to 12).map(p => vote(jurors(0), p, p)) ++ (1 to 9).map(p => vote(jurors(1), p, p * 7 + 1)))
+    TestData.insertVotes((1 to 12).map(p => vote(jurors(0), p, p)) ++ (1 to 9).map(p => vote(jurors(1), p, p * 7 + 1)))
     (round, jurors)
   }
 
