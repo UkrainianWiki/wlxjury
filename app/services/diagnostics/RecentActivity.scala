@@ -55,11 +55,17 @@ object RecentActivity {
       val its = jobs.filter(_.job.contestId.contains(id))
       ContestActivity(contests.get(id), id, its, rounds.filter(_.contestId == id), outcome(its, slowMinutes, now))
     }
+    Report(hours, ordered(byContest), jobs.filter(_.job.contestId.isEmpty))
+  }
+
+  /** The contests' activity, the worst first, then the latest activity first (a job's end, else its start, or a
+    * round's change), then by the contest's id.
+    */
+  def ordered(activities: Seq[ContestActivity]): Seq[ContestActivity] = {
     def latest(a: ContestActivity) =
       (a.jobs.map(j => j.job.finishedAt.getOrElse(j.job.createdAt)) ++ a.rounds.map(_.changedAt)).maxOption
         .getOrElse(Instant.EPOCH)
-    val ordered = byContest.sortBy(a => (-a.outcome.rank, -latest(a).toEpochMilli, a.contestId))
-    Report(hours, ordered, jobs.filter(_.job.contestId.isEmpty))
+    activities.sortBy(a => (-a.outcome.rank, -latest(a).toEpochMilli, a.contestId))
   }
 
   /** The jobs, each marked superseded if a later job (a higher id) of the same kind and subject
