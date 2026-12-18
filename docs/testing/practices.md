@@ -1230,9 +1230,11 @@ lost its `page.evaluate` to such a reload, "Execution context was destroyed"; `r
 `waitForLoadState` doesn't help: the reload comes after the load, when the first poll sees the job ended. A test that
 waits for its own job to end waits on the page as it is, for the page's own reload or for where the job leads (a
 distribute from the review: the round's statistics), and opens no page meanwhile (`source-apply.spec.js`'s
-`afterJob`, `review.spec.js`): a `page.goto` in a loop cancels that reload when the two meet, and Firefox reports
-such a cancel as `<unknown error>` or `NS_ERROR_FAILURE` instead of `NS_BINDING_ABORTED` once the response has begun,
-a failed request for §10.2 (CI, 2026-12-18). What still
+`afterJob`, `matched` of `review.spec.js` and `round-menu.spec.js`): a `page.goto` in a loop cancels that reload
+when the two meet, and Firefox reports such a cancel as `<unknown error>` or `NS_ERROR_FAILURE` instead of
+`NS_BINDING_ABORTED` once the response has begun, a failed request for §10.2 (CI, 2026-12-18). A page that polls
+no job (a juror's gallery, the statistics), or one without script (`criteria-form.spec.js`'s tests without script),
+navigates nowhere by itself: a reload loop there is safe. What still
 opens the fixture contest's Rounds page without either: §12, T9.
 
 **10.5 Accessibility.** In Chromium each page of the tour gets an axe-core scan (WCAG 2.1 A and

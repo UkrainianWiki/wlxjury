@@ -12,18 +12,28 @@ test.describe(() => {
 
   const formPath = (f) => `/admin/rounds/new?contestId=${f.contestId}`;
 
-  /** Create a round, wait for its files, and open its Jurors step. */
-  async function openJurors(page, fixture) {
+  /** Create a round, wait for its files, and open its Jurors step. `scripts`: false where the page runs none. */
+  async function openJurors(page, fixture, scripts = true) {
     await page.goto(formPath(fixture));
     await page.getByLabel('Round name (optional)').fill(`Criteria ${Date.now()} ${Math.random()}`);
     await page.getByRole('radio', { name: /^All contest files/ }).check();
     await page.locator('#round-form-save-find').click();
     await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
     const roundId = new URL(page.url()).pathname.split('/')[3];
-    await expect(async () => {
-      await page.goto(`/admin/rounds/${roundId}/jurors`);
-      await expect(page.locator('select#voteType')).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 90_000, intervals: [500, 1000, 2000] });
+    const jurorsPath = `/admin/rounds/${roundId}/jurors`;
+    if (scripts) {
+      // its files found (a background job): the page the save lands on reloads itself as the job ends (job-status.js)
+      // and then says how many match; no page is opened meanwhile (testing practices §10.4)
+      await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 90_000 });
+      await page.goto(jurorsPath);
+      await expect(page.locator('select#voteType')).toBeVisible();
+    } else {
+      // without script nothing on the page reloads it: the test opens the jurors form again until it is there
+      await expect(async () => {
+        await page.goto(jurorsPath);
+        await expect(page.locator('select#voteType')).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 90_000, intervals: [500, 1000, 2000] });
+    }
   }
 
   async function openCriteria(page, fixture) {
@@ -156,7 +166,7 @@ test.describe(() => {
     test.use({ javaScriptEnabled: false });
 
     test("show the highest rate's box for every vote type, with its help", { tag: '@A-01' }, async ({ page, fixture }) => {
-      await openJurors(page, fixture);
+      await openJurors(page, fixture, false);
       await expect(page.getByLabel('Vote type')).toHaveValue('binary');
       const max = page.getByRole('spinbutton', { name: 'Highest rate' });
       await expect(max).toBeVisible();
@@ -164,7 +174,7 @@ test.describe(() => {
     });
 
     test('show all ten selects and no add button', { tag: '@A-01' }, async ({ page, fixture }) => {
-      await openJurors(page, fixture);
+      await openJurors(page, fixture, false);
       // without script the collapsed section can't open: its selects are in the page, not shown
       const selects = page.locator('#round-criteria-selects select');
       await expect(selects).toHaveCount(10);

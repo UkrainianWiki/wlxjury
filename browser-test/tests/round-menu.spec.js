@@ -63,13 +63,11 @@ async function createRound(page, contestId, name, { monuments, leaveOut } = {}) 
   return /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
 }
 
-/** Reloads a round's review page until its search for files has ended ("N files match"). */
+/** On a round's review page (where its save lands), waits until its search for files has ended ("N files match"): the
+  * page reloads itself as the job ends (job-status.js), and no page is opened meanwhile (testing practices §10.4). */
 async function matched(page, roundId) {
-  const heading = page.locator('#round-review-match');
-  await expect(async () => {
-    await page.goto(`/admin/rounds/${roundId}/files`);
-    await expect(heading).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+  await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files`);
+  await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 90_000 });
 }
 
 // Each check below is a locator assertion, which retries: a page a job reloads as it ends is read again, never by a
@@ -343,10 +341,8 @@ test.describe('an admin', () => {
       await page.getByRole('button', { name: 'Preview the change' }).click();
       await expect(page).toHaveURL((url) => /\/source\/preview\/\d+$/.test(url.pathname));
       const preview = new URL(page.url()).pathname;
-      await expect(async () => {
-        await page.goto(preview);
-        await expect(page.locator('#round-source-preview-counts')).toBeVisible({ timeout: 1_000 });
-      }).toPass({ timeout: 120_000, intervals: [500, 1_000, 2_000] });
+      // its job ended: the preview reloads itself (job-status.js); no page is opened meanwhile (testing practices §10.4)
+      await expect(page.locator('#round-source-preview-counts')).toBeVisible({ timeout: 120_000 });
       await fits([
         ['File rules', rules],
         ['the preview', preview],

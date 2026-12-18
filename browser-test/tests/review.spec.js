@@ -15,7 +15,9 @@
 // It writes to the shared fixture: three rounds per engine, named after it: one distributed to two of
 // the contest's jurors that no other test signs in as (server.json's jurors are the voting tests'),
 // two left in review (hidden from every juror), so no other test's rounds, menus or votes change. The
-// fill and the distribution are background jobs: a page is reloaded until its state says they are done.
+// fill and the distribution are background jobs: the page that shows one running reloads itself as it ends (the
+// distribution's goes on to the round's statistics), and the test waits for that page, opening none meanwhile.
+import { holdJobPolls } from '../lib/actions.js';
 import { test, expect } from '../lib/fixtures.js';
 import { readServer } from '../lib/server.js';
 
@@ -23,14 +25,13 @@ import { readServer } from '../lib/server.js';
 const BOTH = '73-250-0001, 21-104-0001';
 const ONE = '73-250-0001';
 
-/** Reloads the review page of a round being set up until its matching has ended; returns the
-  * number of its files that match ("N files match (the contest has M)"). */
+/** On the review page of a round being set up (where its save or re-apply lands), waits until its matching has
+  * ended: the page reloads itself as the job ends (job-status.js), and no page is opened meanwhile (testing practices
+  * §10.4); returns the number of its files that match ("N files match (the contest has M)"). */
 async function matched(page, roundId) {
+  await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files`);
   const heading = page.locator('#round-review-match');
-  await expect(async () => {
-    await page.goto(`/admin/rounds/${roundId}/files`);
-    await expect(heading).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+  await expect(heading).toBeVisible({ timeout: 90_000 });
   return Number(await heading.getAttribute('data-in'));
 }
 
@@ -266,16 +267,14 @@ test.describe('an admin', () => {
       expect(await matched(page, roundId)).toBeGreaterThan(0);
 
       // the Rounds page with a filter that lists the round (held in review, not active): Matching files in its row's
-      // menu of tabs (the Job column's count is text: one way to each page). A round job of another worker's spec can
-      // reload the fixture contest's Rounds page under the click (testing practices §10.4, T9): the page loaded and the
-      // menu opened and its link clicked again until the click lands
-      await expect(async () => {
-        await page.goto(`/admin/rounds?contestId=${fixture.contestId}&${filter}`);
-        await page.locator(`#round-${roundId} .round-tabs-menu > button`).click({ timeout: 5_000 });
-        await page.locator(`#round-${roundId} .round-tabs-menu li[data-tab="files"] > a`).click({ timeout: 5_000 });
-        await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files` && carries(url.href),
-          { timeout: 5_000 });
-      }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] });
+      // menu of tabs (the Job column's count is text: one way to each page). A round job of another worker's spec would
+      // reload the fixture contest's Rounds page under the click (testing practices §10.4, T9): its job polls are held
+      // (this test's own job has ended), so the page stays as loaded
+      await holdJobPolls(page);
+      await page.goto(`/admin/rounds?contestId=${fixture.contestId}&${filter}`);
+      await page.locator(`#round-${roundId} .round-tabs-menu > button`).click();
+      await page.locator(`#round-${roundId} .round-tabs-menu li[data-tab="files"] > a`).click();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files` && carries(url.href));
       await expect(page.locator('#round-review-tab-in')).toHaveAttribute('aria-current', 'page');
 
       // its Deleted tab, then back to the files in the round, and their second page if there is one

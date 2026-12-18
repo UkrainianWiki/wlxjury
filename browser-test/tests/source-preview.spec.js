@@ -48,12 +48,10 @@ test.describe('an admin', () => {
       await expect(page).toHaveURL((url) => previewPath.test(url.pathname));
       const url = new URL(page.url()).pathname;
 
-      // the job in the background: the page reloads as it ends (job-status.js); reloaded here until done
+      // the job in the background: the page reloads itself as it ends (job-status.js); no page is opened meanwhile
+      // (testing practices §10.4)
       const counts = page.locator('#round-source-preview-counts');
-      await expect(async () => {
-        await page.goto(url);
-        await expect(counts).toBeVisible({ timeout: 1_000 });
-      }).toPass({ timeout: 120_000, intervals: [500, 1_000, 2_000] });
+      await expect(counts).toBeVisible({ timeout: 120_000 });
       await expect(page.locator('#round-source-preview-before')).toHaveText(/^\d+$/);
       await expect(page.locator('#round-source-preview-settings')).toBeVisible();
 
