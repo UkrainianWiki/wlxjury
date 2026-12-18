@@ -33,23 +33,20 @@ class GroupedListSpec extends DbSpec {
     * | 7    | `80-102-0007` | ✗, 0      | 0      | 1           | 2      | 0, 0                           |
     * | 9    | none          | 2, 2, 2   | 6      | 3           | 3      | 2, 2                           |
     *
-    * and two votes without a file (`vote.page_id` is nullable) in region 07, rated 1, which no
-    * list has. The monuments' sub-regions (adm1) are their ids' first six characters.
+    * It shows the score rules' order and ties, the aggregates, ranks, places, file order and the
+    * counts' freshness, which need files of every kind together; a filter's, a region's and a
+    * sub-region's rules have rows of their own ([[rated]]).
     */
-  private def ratedRound(specialNomination: Option[String] = None): (Round, Seq[User]) = {
-    val votes = Seq(
-      (1L, Some("07-101-0002"), Seq(4, 4, 0)), (2L, Some("07-101-0001"), Seq(4, 0)),
-      (4L, Some("14-101-0001"), Seq(3, 3, 0)), (5L, Some("07-101-0001"), Seq(5, -1, 0)),
-      (6L, Some("14-101-0001"), Seq(3, 3, 0)), (7L, Some("80-102-0007"), Seq(-1, 0)), (9L, None, Seq(2, 2, 2)))
-    val (round, jurors) = seeded(Round.ratesById(5), 3, votes, specialNomination)
-    DB.autoCommit { implicit s =>
-      jurors.take(2).foreach { j =>
-        sql"""INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id)
-              VALUES (NULL, 1, ${j.getId}, ${round.getId}, '07-101-9999')""".update()
-      }
-    }
+  private def ratedRound(): (Round, Seq[User]) = rated(
+    3, (1L, Some("07-101-0002"), Seq(4, 4, 0)), (2L, Some("07-101-0001"), Seq(4, 0)),
+    (4L, Some("14-101-0001"), Seq(3, 3, 0)), (5L, Some("07-101-0001"), Seq(5, -1, 0)),
+    (6L, Some("14-101-0001"), Seq(3, 3, 0)), (7L, Some("80-102-0007"), Seq(-1, 0)), (9L, None, Seq(2, 2, 2)))
+
+  /** A rated round (5 stars) with these files, monument ids and jurors' votes, recounted. */
+  private def rated(jurors: Int, votes: (Long, Option[String], Seq[Int])*): (Round, Seq[User]) = {
+    val result = seeded(Round.ratesById(5), jurors, votes)
     recompute.untilClean()
-    (round, jurors)
+    result
   }
 
   /** A yes/no round and four jurors' votes on five files, recounted:
@@ -93,20 +90,26 @@ class GroupedListSpec extends DbSpec {
   }
 
   /** The check on the list read from the votes and from the counts (a request of its own), and
-    * whether the counts' request read the counts throughout (`countsUsed`).
+    * whether the counts' request read the counts throughout (`countsUsed`). On each source the
+    * list's count, its files and its rank counts' sum agree.
     */
   private def bothSources(list: RoundList, countsUsed: Boolean = true)(check: RoundList => MatchResult[Any]) = {
     val counted = list.copy(countsRead = true, countsSession = new CountsSession)
     forall(Seq("votes" -> list, "counts" -> counted)) { case (source, l) =>
-      check(l).updateMessage(source + ": " + _)
+      val n = l.count()
+      (check(l) and (l.files(Pager(1, n, 1000)).size must_== n) and (l.rankCounts().map(_._2).sum must_== n))
+        .updateMessage(source + ": " + _)
     } and (counted.countsUsed must_== countsUsed)
   }
 
-  /** The list's files, read a page of 3 at a time, and the page after the last empty. */
+  /** The list's files, read a page of 3 at a time, and the page after the last empty; as many as
+    * its count.
+    */
   private def ids(l: RoundList): Seq[Long] = {
     val n = l.count()
     val pages = (1 to (n + 2) / 3 + 1).map(p => l.files(Pager(p, n, 3)).map(_.pageId))
     require(pages.last.isEmpty, s"a page past the end: ${pages.last}")
+    require(pages.flatten.size == n, s"${pages.flatten.size} files, counted $n")
     pages.flatten
   }
 
@@ -173,21 +176,46 @@ class GroupedListSpec extends DbSpec {
     }
 
     "list the files with a matching vote: the rated any vote (a ✗ too), the unrated one yet to come" in {
-      val (round, _) = ratedRound()
-      bothSources(byRate(round, filter = VoteFilter.Rated))(ids(_) must_== Seq(1L, 2L, 4L, 6L, 5L, 9L, 7L)) and
-        bothSources(byRate(round, filter = VoteFilter.Unrated))(ids(_) must_== Seq(1L, 2L, 4L, 6L, 5L, 7L)) and
+      // 1 only a ✗ and a vote to come, 2 rated, 3 no vote yet, 4 a 2 and a 3
+      val (round, _) = rated(2, (1L, Some("07-101-0001"), Seq(-1, 0)), (2L, Some("07-101-0002"), Seq(4, 4)),
+        (3L, Some("07-101-0003"), Seq(0, 0)), (4L, Some("07-101-0004"), Seq(2, 3)))
+      bothSources(byRate(round))(ids(_) must_== Seq(2L, 4L, 1L, 3L)) and
+        bothSources(byRate(round, filter = VoteFilter.Rated))(ids(_) must_== Seq(2L, 4L, 1L)) and
+        bothSources(byRate(round, filter = VoteFilter.Unrated))(ids(_) must_== Seq(1L, 3L)) and
         // one rate: the counts can't tell it, the votes are read
-        bothSources(byRate(round, filter = VoteFilter.Rate(2)), countsUsed = false)(ids(_) must_== Seq(9L))
+        bothSources(byRate(round, filter = VoteFilter.Rate(2)), countsUsed = false)(ids(_) must_== Seq(4L))
     }
 
-    "list a region's files, none without a monument id, none in a region without files, no vote without a file" in {
-      val (round, _) = ratedRound()
+    "list, count and rank a filtered file list's files only, each with all its votes" in {
+      // 1 averages 5, 3 and 4 3 (a tie), 2 4 with no vote to come: the unrated are 1, 3 and 4
+      val (round, _) = rated(2, (1L, Some("07-101-0001"), Seq(5, 0)), (2L, Some("07-101-0002"), Seq(4, 4)),
+        (3L, Some("07-101-0003"), Seq(3, 0)), (4L, Some("07-101-0004"), Seq(3, 0)))
+      bothSources(byRate(round, filter = VoteFilter.Unrated, view = GalleryView.FileList)) { l =>
+        val counts = l.rankCounts()
+        val pages = (1 to 2).map(p => l.files(Pager(p, 3, 2)))
+        (pages.map(_.map(f => f.pageId -> f.votes.map(_.rate).sorted)) must_==
+          Seq(Seq(1L -> Seq(0, 5), 3L -> Seq(0, 3)), Seq(4L -> Seq(0, 3)))) and
+          (pages.map(l.ranks(_, counts)) must_== Seq(Seq("1", "2-3"), Seq("2-3"))) and
+          (l.count() must_== 3)
+      }
+    }
+
+    "list a region's files, none without a monument id or of a region that starts the same, no vote without a file" in {
+      val (round, jurors) = rated(2, (1L, Some("07-101-0001"), Seq(3, 3)), (2L, Some("07-102-0002"), Seq(4, 4)),
+        (3L, Some("14-101-0003"), Seq(5, 5)), (4L, None, Seq(2, 2)), (5L, Some("071-01-0005"), Seq(1, 1)))
+      // two votes without a file (`vote.page_id` is nullable) in region 07, which no list has
+      DB.autoCommit { implicit s =>
+        jurors.foreach { j =>
+          sql"""INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id)
+                VALUES (NULL, 5, ${j.getId}, ${round.getId}, '07-101-9999')""".update()
+        }
+      }
       def inRegion(region: String) = byRate(round, region = Some(region))
-      bothSources(inRegion("07"))(l => (ids(l) must_== Seq(1L, 2L, 5L)) and (l.position(5L) must beSome(2))) and
-        bothSources(inRegion("14"))(ids(_) must_== Seq(4L, 6L)) and
-        bothSources(inRegion("80"))(ids(_) must_== Seq(7L)) and
+      bothSources(inRegion("07"))(l => (ids(l) must_== Seq(2L, 1L)) and (l.position(1L) must beSome(1))) and
+        bothSources(inRegion("14"))(ids(_) must_== Seq(3L)) and
+        bothSources(inRegion("071"))(ids(_) must_== Seq(5L)) and
         bothSources(inRegion("99"))(l => (l.count() must_== 0) and (l.rankCounts() must beEmpty)) and
-        bothSources(byRate(round))(_.count() must_== 7)
+        bothSources(byRate(round))(ids(_) must_== Seq(3L, 2L, 1L, 4L, 5L))
     }
 
     "list the files in file order: by monument id, none first, then page id" in {
@@ -206,12 +234,17 @@ class GroupedListSpec extends DbSpec {
         (counted.map(_.count()) must beSome(5))
     }
 
-    "list a Віа Регіа sub-region's files through the monument table" in {
-      val (round, _) = ratedRound(specialNomination = Some("Віа Регіа"))
+    "list a Віа Регіа sub-region's files through the monument table, not its sibling's" in {
+      // 07-101: 1 averaging 3, 3 averaging 4; 07-102, the sibling: 2; 14-101: 4
+      val (round, _) = seeded(Round.ratesById(5), 2,
+        Seq((1L, Some("07-101-0001"), Seq(3, 3)), (2L, Some("07-102-0002"), Seq(5, 5)),
+          (3L, Some("07-101-0003"), Seq(4, 0)), (4L, Some("14-101-0004"), Seq(1, 1))),
+        specialNomination = Some("Віа Регіа"))
+      recompute.untilClean()
       val sub = byRate(round, region = Some("07-101"))
       (sub.query.subRegions must beTrue) and
-        bothSources(sub)(ids(_) must_== Seq(1L, 2L, 5L)) and
-        bothSources(byRate(round, region = Some("80-102")))(ids(_) must_== Seq(7L))
+        bothSources(sub)(ids(_) must_== Seq(3L, 1L)) and
+        bothSources(byRate(round, region = Some("07-102")))(ids(_) must_== Seq(2L))
     }
 
     "read the counts with the files later votes mark, a ✗ given and cleared" in {

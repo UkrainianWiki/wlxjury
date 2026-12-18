@@ -201,9 +201,12 @@ which is §5.6's `swappable-commons-source`.
    instead, as with the historical migration specs). **`retire-parity-oracles` done 2026-12-18 in
    #467:** the old rank queries were test-only (`RoundList.rankPosition`/`aroundAtOffset` stay,
    as all the jurors' lists' reads, now `private`), `GroupedListParitySpec`'s oracle an in-memory
-   model; `JurorListPlacesSpec` (9 examples) and `GroupedListSpec` (18, each list read from the
-   votes and the counts) state fixed places for each rule the combinations covered; 15 examples
-   → 27. In one fork, alternating: the two old specs 42–61 s, the new 7.8–13.6 s (most of it the
+   model; `JurorListPlacesSpec` (9 examples) and `GroupedListSpec` (19, each list read from the
+   votes and the counts, its count, files and rank counts agreeing) state fixed places for each
+   rule the combinations covered; 15 examples → 28. The review's 12 mutations: 4 survived the
+   first version (a filter dropped from the counts' count, rank counts and file-list pages; a
+   sub-region matched by its prefix), all caught after its fixes, whose filter, region and
+   sub-region rules have rows of their own. In one fork, alternating: the two old specs 42–61 s, the new 7.8–13.6 s (most of it the
    fork's database start; the examples 21.0 + 14.6 s → 1.4 + 2.2 s).
 5. `extract-rules` and `navbar-menus-view` last: they change app code or need a design.
 
