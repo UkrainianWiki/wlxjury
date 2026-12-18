@@ -1,4 +1,5 @@
 package db.scalikejdbc
+package platform
 
 import play.api.i18n.{DefaultLangs, DefaultMessagesApi, Lang, Langs, MessagesApi}
 import play.api.inject.bind

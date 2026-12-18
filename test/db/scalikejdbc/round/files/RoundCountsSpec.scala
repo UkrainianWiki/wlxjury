@@ -1,5 +1,6 @@
 package db.scalikejdbc
 package round
+package files
 
 import db.scalikejdbc.RoundCounts.{Counts, RecountStep}
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
