@@ -36,13 +36,19 @@ object DbWrites {
   final case class Counters(write: Long, update: Long, delete: Long, ended: Long, ddl: Long, lsn: Long) {
     def -(o: Counters): Counters =
       Counters(write - o.write, update - o.update, delete - o.delete, ended - o.ended, ddl - o.ddl, lsn - o.lsn)
-    def isZero: Boolean = this == Counters(0, 0, 0, 0, 0, 0)
+    def isZero: Boolean = this == Counters.Zero
     override def toString: String =
       if (isZero) "no counter moved"
       else
         Seq("Handler_write" -> write, "Handler_update" -> update, "Handler_delete" -> delete,
           "transactions ended" -> ended, "DDL statements" -> ddl, "redo log bytes" -> lsn)
           .collect { case (n, v) if v != 0 => s"$n +$v" }.mkString(", ")
+  }
+
+  object Counters {
+
+    /** No counter moved. */
+    val Zero: Counters = Counters(0, 0, 0, 0, 0, 0)
   }
 
   /** The schema's tables (base tables and views) when read: each base table's checksum and each
