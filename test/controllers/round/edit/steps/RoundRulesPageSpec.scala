@@ -200,7 +200,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val a = viewers(c, series = false)
         val token = java.util.UUID.randomUUID().toString
-        val saved = roundDao.create(Round(None, 9, Some("Saved"), c.id, submitToken = Some(token)))
+        val saved = TestData.insertRound(Round(None, 9, Some("Saved"), c.id, submitToken = Some(token)))
         answer(get(app, a.admin, s"/admin/rounds/new?contestId=${c.id}&submitToken=$token&status=active")) ===
           s"303 to ${rules(saved)}?status=active"
       }
@@ -235,7 +235,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = roundIn(c, Phase.Open)
         val fresh = java.util.UUID.randomUUID().toString
         val token = java.util.UUID.randomUUID().toString
-        val saved = roundDao.create(Round(None, 9, Some("Saved"), c.id, submitToken = Some(token)))
+        val saved = TestData.insertRound(Round(None, 9, Some("Saved"), c.id, submitToken = Some(token)))
         val other = a.other.id
         def edit(who: Who, query: String) = answer(get(app, who, s"/admin/rounds/edit?$query"))
         (edit(a.admin, s"contestId=${c.id}&topImages=10&submitToken=$fresh&status=active&from=stat") ===
@@ -316,7 +316,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val first = roundIn(c, Phase.Stopped)
-        val next = roundDao.create(Round(None, 9, Some("Next"), c.id, previous = Some(first.getId.toString)))
+        val next = TestData.insertRound(Round(None, 9, Some("Next"), c.id, previous = Some(first.getId.toString)))
         val d = doc(app, Who("admin", Some(c.admin), Some(c.id)), rules(next) + "?status=active")
         d.select("#round-links a").asScala.map(_.attr("href")).toSeq === Seq(s"/roundstat/${first.getId}?status=active")
       }
@@ -1187,7 +1187,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val admin = Who("admin", Some(c.admin), Some(c.id))
         val r = roundIn(c, Phase.Stopped)
         // a round it leaves out, being distributed: a job on its key
-        val busy = roundDao.create(Round(None, 9, Some("Busy"), c.id, distributing = true))
+        val busy = TestData.insertRound(Round(None, 9, Some("Busy"), c.id, distributing = true))
         job(c, busy, services.distribution.RoundDistributionHandler.Kind, None, "roundId" -> busy.getId,
           "mode" -> services.distribution.RoundDistributionHandler.Mode.Distribute)
         scalikejdbc.DB.autoCommit { implicit s =>

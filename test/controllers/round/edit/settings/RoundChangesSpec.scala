@@ -36,7 +36,7 @@ class RoundChangesSpec extends AppDbSpec {
     val adminJ = member("adminj@example.com", "admin", contestId)
     member("organizer@example.com", "organizer", contestId)
     member("admin@example.com", "admin", contestId)
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
     TestData.addRoundUsers(round, Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
     VoteJdbc.create(1, 0, adminJ.getId, round.getId)
@@ -115,7 +115,7 @@ class RoundChangesSpec extends AppDbSpec {
     "log its conflicts flag in its entry, and a given-out round's criteria in its Rating section's" in {
       testDbApp { app =>
         setUp()
-        val fresh = roundDao.create(Round(None, 2, Some("S"), contestId, rates = Round.ratesById(10)))
+        val fresh = TestData.insertRound(Round(None, 2, Some("S"), contestId, rates = Round.ratesById(10)))
         val criteria = CriterionJdbc.all().take(2)
         val result = save(app, "admin@example.com", form(fresh, "S", Seq("excludeCoi" -> "true")))
         // the request done first: then its entry

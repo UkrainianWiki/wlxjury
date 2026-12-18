@@ -27,7 +27,8 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
     val c = phaseContest(smallFiles = 0, plain = true, jurors = 3, adminJuror = false, root = false,
       other = Some("WLE" -> "Ukraine"))
     val (contest, jurors) = (c.contest, c.jurors)
-    val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
+    val prev =
+      TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
     TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
     for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8, 4L -> 8, 5L -> 7, 6L -> 6, 7L -> 6, 8L -> 5); j <- jurors)
       VoteJdbc.create(page, rate, j.getId, prev.getId)
@@ -91,13 +92,13 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
   def buildRead(): ReadFixture = {
     val (contest, prev) = setUp()
     val binary =
-      roundDao.create(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
+      TestData.insertRound(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
     val third = contestDao.create(None, "WLM", 2027, "Ukraine")
-    val elsewhere = roundDao.create(Round(None, 1, Some("Elsewhere"), third.getId, rates = Round.ratesById(10),
+    val elsewhere = TestData.insertRound(Round(None, 1, Some("Elsewhere"), third.getId, rates = Round.ratesById(10),
       previous = Some(prev.getId.toString)))
-    val stored = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
+    val stored = TestData.insertRound(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
       active = true, previous = Some(prev.getId.toString), topImages = Some(3)))
-    val both = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
+    val both = TestData.insertRound(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
       active = true, previous = Some(prev.getId.toString), topImages = Some(5),
       prevMinAvgRate = Some(BigDecimal("7.5"))))
     val more = (9L to 28L).map(i => Image(i, s"File:More$i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))

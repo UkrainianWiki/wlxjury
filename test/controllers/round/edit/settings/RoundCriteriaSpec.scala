@@ -317,7 +317,7 @@ class RoundCriteriaSpec extends AppDbSpec {
     "need the CSRF token" in {
       withCsrfApp { app =>
         val (a, _, jurors) = fixture()
-        val round = roundDao.create(Round(None, 1, Some("Criteria"), a.getId, rates = Round.ratesById(10),
+        val round = TestData.insertRound(Round(None, 1, Some("Criteria"), a.getId, rates = Round.ratesById(10),
           criterionIds = Seq(6L, 7L)))
         val sessionToken = token(app)
         def post(body: (String, String)*) =
@@ -357,7 +357,7 @@ class RoundCriteriaSpec extends AppDbSpec {
       testDbApp { app =>
         val (a, _, jurors) = fixture()
         keptOnSave(app, a, jurors,
-          roundDao.create(Round(None, 1, Some("Legacy"), a.getId,
+          TestData.insertRound(Round(None, 1, Some("Legacy"), a.getId,
             rates = Round.ratesById(10), criterionIds = Seq(7L))))
       }
     }
@@ -366,7 +366,7 @@ class RoundCriteriaSpec extends AppDbSpec {
       testDbApp { app =>
         val (a, _, jurors) = fixture()
         val custom = Seq("Composition", "Lighting").map(n => CriterionJdbc.add(n, None).toOption.get.id)
-        val round = roundDao.create(Round(None, 1, Some("Legacy"), a.getId, rates = Round.ratesById(10),
+        val round = TestData.insertRound(Round(None, 1, Some("Legacy"), a.getId, rates = Round.ratesById(10),
           criterionIds = (1L to 9L) ++ custom))
         keptOnSave(app, a, jurors, round)
       }
@@ -375,7 +375,7 @@ class RoundCriteriaSpec extends AppDbSpec {
     "keep the criteria of a yes/no round with has_criteria = 1, its page without criteria" in {
       testDbApp { app =>
         val (a, _, jurors) = fixture()
-        val round = roundDao.create(Round(None, 1, Some("Legacy"), a.getId,
+        val round = TestData.insertRound(Round(None, 1, Some("Legacy"), a.getId,
           rates = Round.binaryRound, criterionIds = Seq(6L, 7L)))
         val doc = Jsoup.parse(contentAsString(page(app, "admin@example.com", a.getId,
           s"/admin/rounds/${round.getId}/rules")))
@@ -392,7 +392,7 @@ class RoundCriteriaSpec extends AppDbSpec {
     "refuse removing the criteria of a yes/no round with has_criteria = 1 by a posted criteriaShown" in {
       testDbApp { app =>
         val (a, _, jurors) = fixture()
-        val round = roundDao.create(Round(None, 1, Some("Legacy"), a.getId,
+        val round = TestData.insertRound(Round(None, 1, Some("Legacy"), a.getId,
           rates = Round.binaryRound, criterionIds = Seq(6L, 7L)))
         // a hand-made post: the marker with every select empty, to the Rating section (the round is given out); to the
         // round form, the rating is not that form's (part 3), nor of its Name and track (task B5): dropped, the rest saved

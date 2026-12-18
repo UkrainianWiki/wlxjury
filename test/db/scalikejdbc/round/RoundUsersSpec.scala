@@ -14,8 +14,8 @@ class RoundUsersSpec extends DbSpec {
     "assign round to jurors" in {
       implicit val contest: ContestJury = contestDao.create(None, "WLE", 2015, "Ukraine")
 
-      val round1 = roundDao.create(Round(None, 1, Some("Round 1"), 10))
-      val round2 = roundDao.create(Round(None, 2, Some("Round 2"), 10))
+      val round1 = TestData.insertRound(Round(None, 1, Some("Round 1"), 10))
+      val round2 = TestData.insertRound(Round(None, 2, Some("Round 2"), 10))
 
       val jurorActive = TestData.createAccount(User("activeJuror", "email1", None, Set("jury"), contestId = contest.id))
       val jurorNonActive =

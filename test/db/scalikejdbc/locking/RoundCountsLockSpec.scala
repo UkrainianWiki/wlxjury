@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.RoundDistributionHandler
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, Executors, TimeUnit}
@@ -48,7 +49,7 @@ class RoundCountsLockSpec extends DbSpec {
   /** A binary round of files 1 and 2, each with an unrated vote of each juror, its counts clean. */
   private def setUp(jurorCount: Int)(implicit contest: ContestJury): (Long, Seq[User]) = {
     val jurors = createUsers("jury", (1 to jurorCount): _*)
-    val r = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
+    val r = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
     images(1L, 2L)
     VoteJdbc.batchInsert(Seq(1L, 2L).flatMap(p => jurors.map(j => Vote(p, j.getId, r, 0))))
     recompute.untilClean()
@@ -297,7 +298,7 @@ class RoundCountsLockSpec extends DbSpec {
         name = "counts-concurrency", minimumIdle = 2, maximumPoolSize = 24))
       try withPool(22) { implicit ec =>
           val (binary, jurors) = setUp(20)
-          val criteriaRound = roundDao.create(Round(None, 2, None, contest.getId, rates = Round.ratesById(10),
+          val criteriaRound = TestData.insertRound(Round(None, 2, None, contest.getId, rates = Round.ratesById(10),
             criterionIds = Seq(1L, 2L), active = true))
             .getId
           VoteJdbc.batchInsert(jurors.map(j => Vote(1L, j.getId, criteriaRound, 0)))

@@ -40,7 +40,7 @@ private[source] object RoundSourcePreviews extends TestDb {
     val open = service.createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))
     val review = service.submit(Round(None, 0, Some("Review"), contestId, active = true), Seq(juror.getId), None,
       review = true).round
-    val other = roundDao.create(Round(None, 1, Some("O"), contests(1).getId, active = false))
+    val other = TestData.insertRound(Round(None, 1, Some("O"), contests(1).getId, active = false))
     val retiredJuror = member("retired-juror@example.com", "jury", contestId = 30)
     member("retired-admin@example.com", "admin", contestId = 30)
     service.createNewRound(Round(None, 0, Some("Retired"), 30L, active = true), Seq(retiredJuror.getId))

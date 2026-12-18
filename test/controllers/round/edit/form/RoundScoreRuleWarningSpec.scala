@@ -30,7 +30,7 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = member("juror@example.com", "jury", contestId)
     member("admin@example.com", "admin", contestId)
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(rates), active = true,
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(rates), active = true,
       averageRule = rule))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, rate, juror.getId, round.getId)
@@ -71,12 +71,12 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
       testDbApp { app =>
         val round = setUp(rate = 4)
         val prev = Some(round.getId.toString)
-        roundDao.create(Round(None, 2, Some("Top"), contestId, rates = Round.ratesById(5), previous = prev,
+        TestData.insertRound(Round(None, 2, Some("Top"), contestId, rates = Round.ratesById(5), previous = prev,
           topImages = Some(10)))
-        roundDao.create(Round(None, 3, None, contestId, rates = Round.ratesById(5), previous = prev,
+        TestData.insertRound(Round(None, 3, None, contestId, rates = Round.ratesById(5), previous = prev,
           prevMinAvgRate = Some(BigDecimal(3))))
         // from it, but with neither: not named
-        roundDao.create(Round(None, 4, Some("All"), contestId, rates = Round.ratesById(5), previous = prev))
+        TestData.insertRound(Round(None, 4, Some("All"), contestId, rates = Round.ratesById(5), previous = prev))
         val later = editPage(app, round).getElementById("averageRule_warning_later")
         (later must not(beNull)) and
           (later.text must startWith(
@@ -88,8 +88,9 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
     "name a single later round in the singular" in {
       testDbApp { app =>
         val round = setUp(rate = 4)
-        roundDao.create(Round(None, 2, None, contestId, rates = Round.ratesById(5), previous = Some(round.getId.toString),
-          prevMinAvgRate = Some(BigDecimal(3))))
+        TestData.insertRound(
+          Round(None, 2, None, contestId, rates = Round.ratesById(5), previous = Some(round.getId.toString),
+            prevMinAvgRate = Some(BigDecimal(3))))
         editPage(app, round).getElementById("averageRule_warning_later").text must startWith("Round 2 took its files")
       }
     }
@@ -97,11 +98,12 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
     "not be on a new round's form, a round whose votes are unrated or worst marks, or a yes/no round" in {
       testDbApp { app =>
         val unrated = setUp(rate = 0)
-        val worstOnly = roundDao.create(Round(None, 3, Some("W"), contestId, rates = Round.ratesById(5), active = true,
-          worstMark = true))
+        val worstOnly =
+          TestData.insertRound(Round(None, 3, Some("W"), contestId, rates = Round.ratesById(5), active = true,
+            worstMark = true))
         VoteJdbc.create(1, -1, User.findByEmail("juror@example.com").head.getId, worstOnly.getId)
         val newForm = page(app, s"/admin/rounds/new?contestId=$contestId")
-        val binary = roundDao.create(Round(None, 2, Some("B"), contestId, rates = Round.binaryRound, active = true))
+        val binary = TestData.insertRound(Round(None, 2, Some("B"), contestId, rates = Round.binaryRound, active = true))
         VoteJdbc.create(1, 1, User.findByEmail("juror@example.com").head.getId, binary.getId)
         val absent = (doc: Document) =>
           (doc.getElementById("averageRule") must not(beNull)) and

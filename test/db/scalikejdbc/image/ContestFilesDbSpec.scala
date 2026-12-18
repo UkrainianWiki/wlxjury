@@ -164,7 +164,7 @@ class ContestFilesDbSpec extends RollbackDbSpec {
       categoryFixture()
       implicit val contest: org.intracer.wmua.ContestJury = createContests(10).head
       val juror = TestData.createAccountIn(contestUser(1))
-      val roundId = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = false)).getId
+      val roundId = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = false)).getId
       // 2 and 3 voted on, 3's votes moved aside; 5 not in the round; 4 not deleted
       Seq(2L, 3L, 4L).foreach(id => selectionDao.create(id, rate = 1, juryId = juror.getId, roundId = roundId))
       ImageJdbc.archiveVotes(Seq(3L), Set(roundId))

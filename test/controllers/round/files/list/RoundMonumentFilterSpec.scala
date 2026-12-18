@@ -49,7 +49,8 @@ class RoundMonumentFilterSpec extends AppDbSpec {
     val images =
       (1L to 7L).map(id => id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id))).toMap
     imageDao.batchInsert(images.values.toSeq.sortBy(_.pageId))
-    val round = roundDao.create(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
+    val round =
+      TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
     TestData.addRoundUsers(round, Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     // each vote with its file's monument id, as the distribution writes it (vote.monument_id, V48)
     selectionDao.batchInsert(Seq(1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0).map { case (p, r) =>
@@ -119,7 +120,7 @@ class RoundMonumentFilterSpec extends AppDbSpec {
         val f = fixture()
         val q = s"?monument=$M"
         val other = createContests(20).head
-        val foreign = roundDao.create(Round(None, 1, None, other.getId, active = true))
+        val foreign = TestData.insertRound(Round(None, 1, None, other.getId, active = true))
         status(get(f.gallery(f.juror2.getId, q), f.juror)) === FORBIDDEN
         status(get(f.gallery(0, q), f.juror)) === FORBIDDEN
         status(get(s"/gallery/round/${foreign.getId}/user/${f.juror.getId}/page/1$q", f.juror)) === FORBIDDEN

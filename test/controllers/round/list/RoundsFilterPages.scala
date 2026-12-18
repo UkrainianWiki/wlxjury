@@ -39,7 +39,7 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
     val a = contestDao.create(None, "WLM", 2026, "Ukraine")
     val b = contestDao.create(None, "WLE", 2026, "Ukraine")
     def round(c: ContestJury, n: Int, name: String, rates: Rates, active: Boolean) =
-      roundDao.create(Round(None, n, Some(name), contestId = c.getId, rates = rates, active = active))
+      TestData.insertRound(Round(None, n, Some(name), contestId = c.getId, rates = rates, active = active))
     val pre = round(a, 1, "Pre", Round.binaryRound, active = false)
     val stars = round(a, 2, "Stars", Round.rateRounds.find(_.id == 5).get, active = true)
     val criteria = round(a, 3, "Criteria", Round.rateRounds.find(_.id == 10).get, active = false)

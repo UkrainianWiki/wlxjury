@@ -31,7 +31,7 @@ class RoundEditStateLoadSpec extends AppDbSpec {
             email: String) = TestData.createAccount(User(email, email, None, Set(User.ADMIN_ROLE), Some("hash"), Some(c)))
         val judge = admin("judge@example.com")
         val other = admin("admin@example.com")
-        val round = roundDao.create(Round(None, 1, Some("R"), c, active = true, status = Some(Round.Status.Active)))
+        val round = TestData.insertRound(Round(None, 1, Some("R"), c, active = true, status = Some(Round.Status.Active)))
         TestData.addRoundUsers(round, Seq(db.scalikejdbc.RoundUser(round.getId, judge.getId, "jury", active = true)))
         def state(
             u: User) = RoundEditState.load(Secured.withSeries(u, Some(c.toString)), Round.findById(round.getId).get,

@@ -90,8 +90,9 @@ class RoundOriginSpec extends AppDbSpec {
   private def fixture(): Fixture = {
     val a = contestDao.create(None, "WLM", 2026, "Ukraine")
     val stars =
-      roundDao.create(Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.rateRounds.find(_.id == 5).get,
-        active = true))
+      TestData.insertRound(
+        Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.rateRounds.find(_.id == 5).get,
+          active = true))
     def user(name: String, role: String) =
       TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = a.id))
     val admin = user("Admin", "admin")

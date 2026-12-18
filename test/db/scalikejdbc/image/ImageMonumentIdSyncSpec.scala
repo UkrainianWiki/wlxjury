@@ -4,6 +4,7 @@ package image
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{ContestJury, Image}
 import testkit.DbSpec
+import testkit.TestData
 
 /** vote.monument_id is a copy of images.monument_id that the galleries sort and
   * filter regions on: changing an image's monument id must change it too. The updates
@@ -17,7 +18,7 @@ class ImageMonumentIdSyncSpec extends DbSpec {
   /** Two images, each rated by two jurors in two rounds. Returns (juror ids, round ids). */
   private def setUp(): (Seq[Long], Seq[Long]) = {
     implicit val contest: ContestJury = createContests(10).head
-    val rounds = (1 to 2).map(n => roundDao.create(Round(None, n, None, contest.getId, createdAt = now)).getId)
+    val rounds = (1 to 2).map(n => TestData.insertRound(Round(None, n, None, contest.getId, createdAt = now)).getId)
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     val images = Seq(image(1L, "07-101-0001"), image(2L, "07-101-0002"))
     imageDao.batchInsert(images)

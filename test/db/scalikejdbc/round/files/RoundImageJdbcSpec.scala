@@ -7,6 +7,7 @@ import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.DbSpec
+import testkit.TestData
 
 /** round_image (V84) kept in step with the votes by every writer of vote and vote_aside
   * (docs/plans/2026-11-02-round-images-two-step.md, §5, P1), and [[RoundImageInvariants]]
@@ -23,8 +24,8 @@ class RoundImageJdbcSpec extends DbSpec {
     */
   private def setUp(): (Long, Long, Seq[Long]) = {
     implicit val contest: ContestJury = createContests(10).head
-    val r1 = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
-    val r2 = roundDao.create(Round(None, 2, None, contest.getId, active = true)).getId
+    val r1 = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
+    val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     val images = (1L to 3L).map(image(_))
     imageDao.batchInsert(images)
@@ -237,7 +238,7 @@ class RoundImageJdbcSpec extends DbSpec {
     def oneRound(): Long = {
       implicit val contest: ContestJury = createContests(10).head
       imageDao.batchInsert(Seq(image(1)))
-      roundDao.create(Round(None, 1, None, contest.getId)).getId
+      TestData.insertRound(Round(None, 1, None, contest.getId)).getId
     }
 
     def put(r: Long, column: String, value: String): scala.util.Try[Unit] = scala.util.Try(exec(

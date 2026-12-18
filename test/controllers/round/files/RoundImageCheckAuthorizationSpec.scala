@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.distribution.RoundImageCheckHandler
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, LogCapture}
 
 import scala.concurrent.Future
@@ -35,8 +36,8 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val juror = cast.create().juror
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = true))
-    val other = roundDao.create(Round(None, 1, Some("O"), 20, active = true))
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, active = true))
+    val other = TestData.insertRound(Round(None, 1, Some("O"), 20, active = true))
     Seq(1L, 2L).foreach(p => VoteJdbc.create(p, 0, juror.getId, round.getId))
     (round, other)
   }

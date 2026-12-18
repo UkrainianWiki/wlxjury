@@ -7,6 +7,7 @@ import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.{ContestJury, Image}
 import services.RoundService
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.addToContestCategory
 
 /** The cached per-round image counts follow every write that changes a round's
@@ -25,7 +26,7 @@ class RoundImageCountsDbSpec extends DbSpec {
 
   private def setUp(images: Int, jurors: Int = 2): (ContestJury, Round, Seq[Image], Seq[User]) = {
     implicit val contest: ContestJury = createContests(10).head
-    val round = roundDao.create(
+    val round = TestData.insertRound(
       Round(None, 1, Some("R1"), contest.getId, distribution = 0, active = true, createdAt = now))
     val imgs = (1 to images).map(i => image(i.toLong))
     imageDao.batchInsert(imgs)
@@ -35,7 +36,7 @@ class RoundImageCountsDbSpec extends DbSpec {
   "imageCountByRounds" should {
     "count distinct images per round and leave out rounds without images" in {
       val (contest, round, images, jurors) = setUp(3)
-      val empty = roundDao.create(Round(None, 2, None, contest.getId, createdAt = now))
+      val empty = TestData.insertRound(Round(None, 2, None, contest.getId, createdAt = now))
       distributor.distributeImages(round, images, jurors)
       ImageJdbc.imageCountByRounds(Seq(round.getId, empty.getId)) === Map(round.getId -> 3)
       ImageJdbc.imageCountByRounds(Nil) === Map.empty
@@ -79,7 +80,7 @@ class RoundImageCountsDbSpec extends DbSpec {
 
     "follow moving an image to another round" in {
       val (contest, round, images, jurors) = setUp(2)
-      val other = roundDao.create(Round(None, 2, None, contest.getId, createdAt = now))
+      val other = TestData.insertRound(Round(None, 2, None, contest.getId, createdAt = now))
       distributor.distributeImages(round, images, jurors)
       count(round.getId) === 2
       count(other.getId) === 0

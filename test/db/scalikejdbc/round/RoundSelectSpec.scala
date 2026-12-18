@@ -42,11 +42,11 @@ class RoundSelectSpec extends DbSpec {
     // as stored: created_at in whole seconds, the directions trimmed (Round.detailText)
     val createdAt = java.time.ZonedDateTime.now.withNano(0)
     val rounds = (1 to 3).map(i =>
-      roundDao.create(Round(None, i, Some(s"Round $i"), 10, createdAt = createdAt,
+      TestData.insertRound(Round(None, i, Some(s"Round $i"), 10, createdAt = createdAt,
         regions = Some("80,07"), monuments = Some("80-361-0001"),
         directions = Some(Seq.fill(20)("Look closely.").mkString(" ")),
         coordinatorNote = Some("Note"))))
-    roundDao.create(Round(None, 1, Some("Other"), 20))
+    TestData.insertRound(Round(None, 1, Some("Other"), 20))
     val jurors = createUsers(1 to 3)(contest, AutoSession, implicitly)
     rounds.foreach(r => TestData.addRoundUsers(r, jurors.flatMap(u => RoundUser(r, u))))
     (rounds, jurors)

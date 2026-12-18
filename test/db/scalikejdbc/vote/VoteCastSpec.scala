@@ -29,7 +29,8 @@ class VoteCastSpec extends DbSpec {
   /** A round with one vote row of `rate`; `criteria`: a rated round with two criteria. */
   private def round(f: Fixture, rate: Int, criteria: Boolean = false): Round = {
     number += 1
-    val r = roundDao.create(Round(None, number, contestId = f.contest.getId, rates = Round.ratesById(5), active = true))
+    val r =
+      TestData.insertRound(Round(None, number, contestId = f.contest.getId, rates = Round.ratesById(5), active = true))
     if (criteria) DB.localTx { implicit s => RoundCriterion.insert(r.getId, f.criteria) }
     VoteJdbc.create(1L, rate, f.juror.getId, r.getId)
     r
@@ -88,7 +89,7 @@ class VoteCastSpec extends DbSpec {
     "be none for a round with no vote row" in {
       val f = fixture()
       number += 1
-      val empty = roundDao.create(Round(None, number, contestId = f.contest.getId, active = true))
+      val empty = TestData.insertRound(Round(None, number, contestId = f.contest.getId, active = true))
       cast(empty, criteria = true) must beFalse
     }
   }

@@ -219,7 +219,7 @@ class RoundReapplySourceSpec extends AppDbSpec {
 
   /** A round of the contest created before the round under test (a previous round is an earlier one), with file 2. */
   private def earlierRound(contestId: Long): Round = {
-    val earlier = roundDao.create(Round(None, 1, Some("Earlier"), contestId, active = true))
+    val earlier = TestData.insertRound(Round(None, 1, Some("Earlier"), contestId, active = true))
     DB.autoCommit(implicit s =>
       sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${earlier.getId}, 2, 'in')".update())
     earlier
