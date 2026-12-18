@@ -582,7 +582,7 @@ placed after absolute ones.
 2025-10-30, Apache-2.0, compatible with GPL-3.0-or-later). The newest, **2.6.2** (2026-07-17), is
 built against sbt 1.12.9 and refuses to run on the build's sbt 1.9.6 ("sbt-scalafmt requires sbt
 1.12.9+", checked here); it can follow an sbt update, which is a change of its own (the roadmap's
-sbt 2 investigation would take sbt past it anyway). **Pin retired 2026-12-18 in #PRNUM:** the build moved to sbt
+sbt 2 investigation would take sbt past it anyway). **Pin retired 2026-12-18 in #498:** the build moved to sbt
 1.13.2 and sbt-scalafmt 2.6.2, with the same scalafmt 3.11.5 and `.scalafmt.conf`; `sbt fmtCheck`
 passed and `sbt fmt` changed no file (the test framework plan, §13). The plugin reads `version` from
 `.scalafmt.conf` and fetches that scalafmt core from Maven Central through coursier (2.5.6 loads
@@ -761,4 +761,4 @@ own figures are in §6.
 4. This plan's lasting rules folded into workflow §5, §9 and the dependencies doc; the plan
    deleted (docs/README.md §2).
 5. sbt-scalafmt 2.6.x once the build is on sbt 1.12.9 or later (§7.1). **Done 2026-12-18 in
-   #PRNUM:** sbt 1.13.2 and sbt-scalafmt 2.6.2, no reformat.
+   #498:** sbt 1.13.2 and sbt-scalafmt 2.6.2, no reformat.

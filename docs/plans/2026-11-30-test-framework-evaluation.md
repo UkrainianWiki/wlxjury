@@ -178,7 +178,7 @@ Effort: 5–8 agent days.
 ### 5.3 sbt caching
 
 **On sbt 1.x.** The build was on 1.9.6; the latest was 1.13.1 (2026-10-28). The upgrade costs about
-0.5 day and brings a newer Zinc. *Done 2026-12-18 in #PRNUM:* sbt 1.13.2 (2026-12-07), measured in §13. sbt 1's experimental remote cache (`pushRemoteCache`/
+0.5 day and brings a newer Zinc. *Done 2026-12-18 in #498:* sbt 1.13.2 (2026-12-07), measured in §13. sbt 1's experimental remote cache (`pushRemoteCache`/
 `pullRemoteCache`) can keep `Compile`/`Test` outputs in a local folder shared by the worktrees, set by
 a system property and never a path in the repository. A fresh worktree might then skip most of its
 ~3 min, ~2.5 GB cold compile. CI's `disk-cache: false` stays: setup-sbt's sbt 2 cache did nothing on
@@ -535,7 +535,7 @@ time** in idle batches, not half a day.
 2. Stage-2 baseline (A–C) on master, so later gains are attributed; C includes §5.5's split of the
    run time, which picks its run-time lever (Q10).
 3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured. *sbt 1.13.2 done
-   2026-12-18 in #PRNUM (§13): no change in compile time or heap; the remote cache (F) is next.*
+   2026-12-18 in #498 (§13): no change in compile time or heap; the remote cache (F) is next.*
 4. The test-only split (§5.4, G). It needs no app refactoring and may reach §7's target alone.
 5. The pilot (D), only if the target is still missed; then the decision by §7.
 6. The app module split only if still needed, or for its architecture. The untangling can start
@@ -2744,7 +2744,7 @@ scratch folder of the worktree, not in the repository.
 ## 13. sbt 1.13.2: results (2026-12-18)
 
 §8 step 3's sbt update, measured as §6 E says: A and B on the new sbt against master, plus one
-full suite each. Branch `cleanup/sbt-update`, #PRNUM.
+full suite each. Branch `cleanup/sbt-update`, #498.
 
 **What changed.** sbt 1.9.6 → **1.13.2** (released 2026-12-07 on GitHub and Maven Central; the
 two-week rule, dependencies §1.1, lets it merge from 2026-12-21; 1.13.1, 2026-10-28, has the
