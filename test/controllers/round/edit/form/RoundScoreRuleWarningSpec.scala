@@ -27,7 +27,7 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
   /** A round of the contest with one juror and one vote of `rate` on its file. */
   private def setUp(rate: Int, rates: Int = 5, rule: AverageRule = AverageRule.Rated): Round = {
     createContests(contestId)
-    imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
+    TestData.insertImages(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = member("juror@example.com", "jury", contestId)
     member("admin@example.com", "admin", contestId)
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(rates), active = true,

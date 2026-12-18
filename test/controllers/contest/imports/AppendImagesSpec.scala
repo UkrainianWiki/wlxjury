@@ -158,7 +158,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       // as before own categories: the contest's category is its source's, by title
       val shared = TestData.findOrInsertCategory(category)
       TestData.setContestCategory(contest.getId, shared)
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       TestData.addToCategory(shared, images)
       stored(contest) === images
 
@@ -171,7 +171,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     "not start a contest's own category from a blank-titled one, nor from one of several contests" in {
       val images = (11 to 13).map(id => image(id).copy(monumentId = None))
       val listed = image(21).copy(monumentId = None)
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       // the row every unnamed import once shared (production's category 248), and a category two
       // contests have as theirs (a source set by title)
       val blank =
@@ -382,7 +382,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     Fragment.foreach(cases) { case (name, before, source, identities) =>
       s"give each its own category, $name" in {
         val old = (1 to 3).map(id => image(id).copy(monumentId = None))
-        imageDao.batchInsert(old)
+        TestData.insertImages(old)
         val shared = before.map { title =>
           val id = DB.autoCommit(implicit s =>
             sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())

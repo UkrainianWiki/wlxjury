@@ -41,7 +41,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     */
   private def setUp(): (Round, Round, Map[String, User]) = {
     createContests(contestId, 20)
-    imageDao.batchInsert(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
+    TestData.insertImages(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = cast.create().byName
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, distribution = 0, active = true))
     TestData.addRoundUsers(round,
@@ -391,7 +391,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     * (the files of [[setUp]], three more).
     */
   private def roundOfOne(users: Map[String, User]): Round = {
-    imageDao.batchInsert(Seq(4L, 5L, 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
+    TestData.insertImages(Seq(4L, 5L, 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val round = TestData.insertRound(Round(None, 2, Some("N1"), contestId, distribution = 1, active = true))
     TestData.addRoundUsers(round,
       Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))

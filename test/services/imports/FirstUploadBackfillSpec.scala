@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.time.Instant
 
@@ -19,7 +20,7 @@ class FirstUploadBackfillSpec extends DbSpec {
 
   "first upload backfill" should {
     "fail a step Commons didn't answer, resume it on Retry, and leave a file with no history unchecked" in {
-      imageDao.batchInsert((1L to 5L).map(id => Image(id, s"File:$id.jpg", None, None, 640, 480, author = Some("Credit"))))
+      TestData.insertImages((1L to 5L).map(id => Image(id, s"File:$id.jpg", None, None, 640, 480, author = Some("Credit"))))
       DB.localTx(implicit s => FirstUploadJdbc.recordIfUnchecked(4L, Some(first), Some("Previous")))
       // 5: marked deleted on Commons, never asked
       DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = CURRENT_TIMESTAMP(3) WHERE page_id = 5".update())
@@ -49,7 +50,7 @@ class FirstUploadBackfillSpec extends DbSpec {
     }
 
     "record a history without a time as checked, unknown" in {
-      imageDao.batchInsert(Seq(Image(1L, "File:1.jpg", None, None, 640, 480)))
+      TestData.insertImages(Seq(Image(1L, "File:1.jpg", None, None, 640, 480)))
       val commons = new FakeCommonsSource(Seq(FakeFile(Image(1L, "File:1.jpg", None, None, 640, 480),
         firstUpload = Some(CommonsSource.FirstUpload(None, None)))))
       val scheduler = TestRoundServices.inlineScheduler(new FirstUploadBackfillHandler(commons))

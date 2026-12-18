@@ -306,6 +306,12 @@ object TestData {
       case s              => VoteJdbc.rate(pageId, juryId, roundId, rate)(s)
     }
 
+  /** The files' rows inserted as given ([[ImageJdbc.batchInsert]]), in the caller's session, else the auto session
+    * (then each statement commits at once, as `batchInsert`'s former default did).
+    */
+  def insertImages(images: Seq[Image])(implicit session: DBSession = AutoSession): Unit =
+    ImageJdbc.batchInsert(images)
+
   /** The votes written in one batch, in their order. */
   def saveVotes(votes: Seq[Vote]*)(implicit session: DBSession = AutoSession): Unit =
     VoteJdbc.batchInsert(votes.flatten)

@@ -49,7 +49,7 @@ class MonumentControllerSpec extends AppDbSpec {
     def image(id: Long, monument: String) =
       Image(id, s"File:F$id.jpg", None, None, 800, 600, monumentId = Some(monument), author = Some(Author))
     val images = Seq(image(1, Id), image(2, Id), image(3, "07-101-0002"), image(5, Id))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     val round = TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, createdAt = now, active = true))
     addJurors(round, juror, juror2)
     Seq(1L -> juror, 3L -> juror, 5L -> juror2).foreach { case (p, j) =>

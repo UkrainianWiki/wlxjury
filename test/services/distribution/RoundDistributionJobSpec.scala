@@ -604,7 +604,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "fail its count check when one of its own files went missing and another's was added, though the total is right" in {
       val (contest, imgs, jurors, h, service, roundId) = newFilesRound()
-      imageDao.batchInsert(Seq(Image(200L, "File:Other200.jpg", None, None, 800, 600, Some("12-345-200"))))
+      TestData.insertImages(Seq(Image(200L, "File:Other200.jpg", None, None, 800, 600, Some("12-345-200"))))
       // while it runs: file 101, which it added, leaves the round, and another path adds file 200
       h.atPage = Some(104L -> { implicit s =>
         sql"DELETE FROM vote WHERE round_id = $roundId AND page_id = 101".update()
@@ -1213,7 +1213,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // two new files of the previous round, one with a ✗ (a bulk insert: a juror's vote of then)
       val added = Seq(Image(9001, "File:New9001.jpg", None, None, 1000, 800, Some("12-345-9001")),
         Image(9002, "File:New9002.jpg", None, None, 1000, 800, Some("12-345-9002")))
-      imageDao.batchInsert(added)
+      TestData.insertImages(added)
       TestData.insertVotes(Seq(Vote(added(0), jurors(0), worst, -1), Vote(added(0), jurors(1), worst, 5),
         Vote(added(1), jurors(0), worst, 4)))
       TestData.setRoundActive(worst.getId, active = true)
@@ -1333,7 +1333,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val (contest, imgs, jurors) = setUp(6, 2)
       val service = inlineService(TestRoundServices.handler())
       val created = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId))
-      imageDao.batchInsert(Seq(Image(200L, "File:Listed.jpg", None, None, 800, 600, None)))
+      TestData.insertImages(Seq(Image(200L, "File:Listed.jpg", None, None, 800, 600, None)))
       service.distributeNewFiles(created.getId, titles = Seq("File:Listed.jpg"), newFiles = false)
       (rows(created.getId).find(_.pageId == 200L).map(_.addedHow) === Some("list")) and
         (rows(created.getId).size === imgs.size + 1) and

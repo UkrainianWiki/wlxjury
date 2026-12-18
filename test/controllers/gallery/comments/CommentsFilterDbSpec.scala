@@ -172,7 +172,7 @@ private[comments] object CommentsFilterFixture extends TestDb {
     val juror2 = user("Juror 2", "jury")
     val organizer = user("Org", "organizer")
     val images = (1L to 8L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.addRoundUsers(round, Seq(juror1, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val rates1 = Seq(1, 1, 0, 0, -1, -1)
     val rates2 = Seq(1, 0, 1, 0)

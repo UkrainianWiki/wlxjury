@@ -29,7 +29,7 @@ class JurorCountsSpec extends DbSpec {
     val monuments = Map(1 -> Some("07-101-0001"), 2 -> Some("07-101-0002"), 3 -> Some("07-102-0003"),
       4 -> Some("14-101-0004"), 5 -> Some("14-101-0005"), 6 -> Some("991-101-0006"), 7 -> Some("99-101-0007"),
       8 -> None, 9 -> None, 10 -> Some("07-103-0010"), 11 -> Some("14-102-0011"), 12 -> Some(""))
-    imageDao.batchInsert(monuments.toSeq.sortBy(_._1).map { case (id, m) =>
+    TestData.insertImages(monuments.toSeq.sortBy(_._1).map { case (id, m) =>
       Image(id.toLong, s"File:Image$id.jpg", None, None, 640, 480, m)
     })
     val possible = if (rates == Round.binaryRound) Seq(-1, 0, 1) else 0 to rates.maxRate

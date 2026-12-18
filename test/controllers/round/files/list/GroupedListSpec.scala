@@ -80,7 +80,7 @@ class GroupedListSpec extends DbSpec {
     val users = (1 to jurors).map(n =>
       TestData.createAccount(User(s"Juror $n", s"juror$n@example.org", None, Set("jury"), contestId = contest.id)))
     val images = votes.map { case (id, monument, _) => Image(id, s"File:Image$id.jpg", None, None, 640, 480, monument) }
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.insertMonuments(
       images.flatMap(_.monumentId).distinct.map(id => new Monument(id = id, name = id, page = "Test")))
     DB.autoCommit(implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update())

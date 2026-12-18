@@ -102,7 +102,7 @@ class RoundImageReadParitySpec extends DbSpec {
       Image(n.toLong, s"File:Image$n.jpg", None, None, 640, 480, monument,
         author = if (n % 5 == 0) Some(authors(n % 2)) else None)
     }
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.insertMonuments(images.flatMap(_.monumentId).map(id => new Monument(id = id, name = s"M $id", page = "T")))
     DB.autoCommit(implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update())
     val random = new Random(seed)

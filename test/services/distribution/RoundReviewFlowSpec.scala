@@ -427,7 +427,7 @@ class RoundReviewFlowSpec extends DbSpec {
     "with a pasted list, give every file its jurors, balanced, though in page order rather than the list's last" in {
       val (contest, jurors) = setUp(6)
       val listed = images(Seq(50L, 51L, 52L))
-      imageDao.batchInsert(listed)
+      TestData.insertImages(listed)
       val titles = listed.map(_.title)
       val (h, scheduler, service) = failing(chunkRows = 4)
       val onePass = legacy(h, scheduler, newRound(contest, "Old"), jurors, titles)
@@ -512,7 +512,7 @@ class RoundReviewFlowSpec extends DbSpec {
         jurors.map(_.getId)).getId
       TestData.setRoundActive(prev.getId, active = true) // started again
       val listed = images(Seq(60L))
-      imageDao.batchInsert(listed)
+      TestData.insertImages(listed)
       prevId = prev.getId
       service.distributeNewFiles(r, None, titles = listed.map(_.title), newFiles = false)
       (seen.toSeq.distinct === Seq((0, None, true))) and (VoteJdbc.byRound(r).count(_.pageId == 60L) === 2) and

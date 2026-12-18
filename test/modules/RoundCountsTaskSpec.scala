@@ -29,7 +29,7 @@ class RoundCountsTaskSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val jurors = createUsers("jury", 1, 2)
       val r = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
-      imageDao.batchInsert(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
+      TestData.insertImages(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
       TestData.insertVotes(jurors.map(j => Vote(1L, j.getId, r, 1)))
       val dirtyBefore = RoundCounts.isClean(r)
       val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))

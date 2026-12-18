@@ -37,7 +37,7 @@ trait TestDb {
       else sql"SELECT page_id FROM images WHERE page_id IN ($ids)".map(_.long(1)).list().toSet
     val missing = ids.filterNot(existing.contains)
     if (missing.nonEmpty)
-      imageDao.batchInsert(missing.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None)))
+      TestData.insertImages(missing.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None)))
   }
 
   def createContests(contestIds: Long*)(implicit session: DBSession = AutoSession): Seq[ContestJury] =

@@ -43,7 +43,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def setUp(): (Round, Round) = {
     createContests(contestId, 20)
-    imageDao.batchInsert(Seq(1L, 2L, 3L).map(i =>
+    TestData.insertImages(Seq(1L, 2L, 3L).map(i =>
       Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
         author = Option.when(i < 3)("Board member"))))
     val juror = cast.create().juror
@@ -233,7 +233,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         // file 4: a conflict deleted on Commons; file 3: disqualified (left out by a change of the files); file 1 in the
         // history (disqualified, then requalified: in); file 5: in the history, no longer in the round
-        imageDao.batchInsert(Seq(4L, 5L).map(i =>
+        TestData.insertImages(Seq(4L, 5L).map(i =>
           Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
             author = Some("Board member"))))
         TestData.insertVote(4L, 0, User.findByEmail("juror@example.com").head.getId, r)
@@ -726,7 +726,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val juror = member("juror2@example.com", "jury", contestId, wikiAccount = Some("Juror one"))
-        imageDao.batchInsert(
+        TestData.insertImages(
           Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"), author = Some("Juror one"))))
         TestData.insertVote(4L, 0, juror.getId, round.getId)
         def text(lang: String): String = contentAsString(route(app,
@@ -1002,7 +1002,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // the large view's on a file that was never the juror's (file 4, in no round) answered the same (H1)
         val onDq = vote(1L)
         val onDqAnswer = (status(onDq), contentAsString(onDq))
-        imageDao.batchInsert(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"))))
+        TestData.insertImages(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"))))
         def largeVote(p: Long) = route(app,
           FakeRequest(POST, s"/large/round/$r/pageid/$p/select/1")
             .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)

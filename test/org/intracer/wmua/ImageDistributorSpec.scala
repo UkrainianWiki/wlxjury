@@ -49,7 +49,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
     val images1 = (101 to 100 + number).map(id => image(id))
     val images2 = (100 + number + 1 to 100 + number * 2).map(id => image(id))
 
-    imageDao.batchInsert(images1 ++ images2)
+    TestData.insertImages(images1 ++ images2)
 
     addToContestCategory(contest1, images1)
     addToContestCategory(contest2, images2)

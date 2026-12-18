@@ -37,7 +37,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
     */
   private def setUp(): (Long, User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    imageDao.batchInsert((1L to 4L).map(i =>
+    TestData.insertImages((1L to 4L).map(i =>
       Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"),
         author = Option.when(i != 3)("Board member"))))
     val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id))

@@ -785,7 +785,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val waiting = waitingNow(r)
       val fresh = Image(17L, "File:Image17.jpg", None, None, 640, 480, monumentId = Some("12-345-17"))
       val listed = Image(18L, "File:Image18.jpg", None, None, 640, 480, monumentId = Some("12-345-18"))
-      imageDao.batchInsert(Seq(fresh, listed))
+      TestData.insertImages(Seq(fresh, listed))
       addToContestCategory(round.contestId, Seq(fresh))
       val start = roundService.distributeNewFiles(r, titles = if (list) Seq(listed.title) else Nil, newFiles = newFiles,
         topUpWaiting = true)

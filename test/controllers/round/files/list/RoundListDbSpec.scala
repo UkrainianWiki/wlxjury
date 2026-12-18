@@ -30,7 +30,7 @@ class RoundListDbSpec extends DbSpec {
 
   private def createImages(number: Long, startId: Long = 0): Seq[Image] = {
     val images = (startId until number + startId).map(contestImage)
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     images
   }
 
@@ -319,7 +319,7 @@ class RoundListDbSpec extends DbSpec {
       val (contest, round, user) = setUp(Round.ratesById(5))
       val images = (0 until 6).map(id =>
         Image(id.toLong, s"File:Image$id.jpg", None, None, 640, 480, Some(s"${if (id < 2) 12 else 14}-345-$id")))
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new org.scalawiki.wlx.dto.Monument(id = id, name = s"Monument $id", page = "Test")))
       val jurors = user +: (1 to 2).map(i =>
@@ -392,7 +392,7 @@ class RoundListDbSpec extends DbSpec {
       val images = Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004").zipWithIndex.map { case (id, n) =>
         Image(n.toLong, s"File:Image$n.jpg", None, None, 640, 480, Some(id))
       }
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new org.scalawiki.wlx.dto.Monument(id = id, name = s"Monument $id", page = "Test")))
       scalikejdbc.DB.autoCommit { implicit s =>

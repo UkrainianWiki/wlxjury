@@ -50,7 +50,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
 
   private def setUp(): Fx = {
     createContests(contestId)
-    imageDao.batchInsert((1L to 11L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
+    TestData.insertImages((1L to 11L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val admin = member("admin", "admin")
     // an admin of the contest with a row among each round's jurors and files of their own
     val judge = member("judge", "admin")

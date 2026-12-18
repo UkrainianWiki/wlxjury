@@ -41,7 +41,7 @@ class AverageRulePagesSpec extends AppDbSpec {
     val organizer = user("Org", "organizer")
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val images = Seq(1L, 2L).map(id => Image(id, s"File:F$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.insertVotes(Seq(
       Vote(images(0), jurors(0), round, 7), Vote(images(0), jurors(1), round, 8), Vote(images(0), jurors(2), round, 0),
       Vote(images(1), jurors(0), round, 6), Vote(images(1), jurors(1), round, 6), Vote(images(1), jurors(2), round, 6)))

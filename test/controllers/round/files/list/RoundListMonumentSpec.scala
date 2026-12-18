@@ -35,7 +35,7 @@ class RoundListMonumentSpec extends DbSpec {
       8L -> "07-101-0003", 9L -> "07-101-0003")
     val images =
       (1L to 10L).map(id => id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id))).toMap
-    imageDao.batchInsert(images.values.toSeq.sortBy(_.pageId))
+    TestData.insertImages(images.values.toSeq.sortBy(_.pageId))
     // each vote with its file's monument id, as the distribution writes it (vote.monument_id, V48)
     def votes(user: User, rates: (Long, Int)*) =
       TestData.insertVotes(rates.map { case (pageId, rate) => Vote(images(pageId), user, round, rate) })

@@ -53,7 +53,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     val admin = user("Admin", "admin", a)
     val jurorB = user("Juror B", "jury", b)
     val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.addRoundUsers(round,
       Seq(juror1, juror2, juror3).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     TestData.insertVotes(
@@ -329,7 +329,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
 
         // a file assigned only to another juror (juror 1): a 404, their vote unchanged
         val other = Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("12-345-2"))
-        imageDao.batchInsert(Seq(other))
+        TestData.insertImages(Seq(other))
         val otherVote = TestData.insertVote(other.pageId, 0, f.juror1.getId, f.round.getId)
         status(tileVote(f, other.pageId, 5, "?criteria=1")) === NOT_FOUND
         VoteJdbc.findBy(other.pageId, f.juror2.getId, f.round.getId) must beNone

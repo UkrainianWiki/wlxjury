@@ -127,11 +127,9 @@ test.describe('the cut control', () => {
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
       await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname), { timeout: 60_000 });
       const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
-      // its files found (a background job): reloaded until the review says how many match
-      await expect(async () => {
-        await page.goto(`/admin/rounds/${roundId}/files`);
-        await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 1_000 });
-      }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+      // its files found (a background job): the review page reloads itself as the job ends (job-status.js) and then
+      // says how many match; no page is opened meanwhile (testing practices §10.4)
+      await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 90_000 });
 
       // its Edit page (a re-apply): the list asked for as it opens, the saved cut chosen
       const onOpen = cutListAnswer(page);

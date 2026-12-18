@@ -329,7 +329,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       val (contest, jurors) = setUp(8)
       val (h, scheduler, service) = hooked(chunkRows = 3)
       val r = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
-      imageDao.batchInsert(Seq(Image(20L, "File:Image20.jpg", None, None, 3000, 2000, Some("14-101-20"))))
+      TestData.insertImages(Seq(Image(20L, "File:Image20.jpg", None, None, 3000, 2000, Some("14-101-20"))))
       h.extraRow = Some(20L)
       service.reapplyFilters(round(r).copy(minMpx = Some(1)), Some(1L))
       val failed = job(r)

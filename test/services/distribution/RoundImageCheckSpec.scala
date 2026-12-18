@@ -39,7 +39,7 @@ class RoundImageCheckSpec extends DbSpec {
     val r1 = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
     val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
     val images = (1L to 12L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-$i")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     for (p <- 1L to 12L; j <- Seq(1L, 2L)) TestData.insertVote(p, rate = 1, juryId = j, roundId = r1)
     for (p <- 1L to 4L) TestData.insertVote(p, rate = 1, juryId = 1L, roundId = r2)
     (r1, r2)
@@ -51,7 +51,7 @@ class RoundImageCheckSpec extends DbSpec {
     * criteria rate of no vote.
     */
   private def drift(r1: Long): Unit = {
-    imageDao.batchInsert(Seq(13L, 14L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"46-101-$i"))))
+    TestData.insertImages(Seq(13L, 14L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"46-101-$i"))))
     exec(sqls"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (13, 1, $r1, 0), (14, 1, $r1, 0)")
     exec(sqls"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r1 AND page_id IN (5, 9)")
     exec(sqls"DELETE FROM vote WHERE round_id = $r1 AND page_id IN (5, 6, 7, 9)")

@@ -56,7 +56,7 @@ class JurorConflictVotesSpec extends AppDbSpec {
     SeriesAdmins.grant(root, s, seriesJ.getId, None, None) must beRight
     TestData.removeMembership(seriesJ.getId, c.getId)
     val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     val jurorsOfR = Seq(juror2, adminJ, orgJ, seriesJ, rootJ)
     TestData.addRoundUsers(round, jurorsOfR.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     TestData.insertVotes(for (j <- jurorsOfR; image <- images) yield Vote(image, j, round, rate = 1))

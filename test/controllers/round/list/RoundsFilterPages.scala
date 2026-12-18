@@ -49,7 +49,7 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
     val cast = AuthzCast(a.getId, b.getId, root = false).create()
     val juror = cast.juror
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     for (r <- Seq(pre, stars, fin)) {
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       TestData.insertVotes(images.map(i => Vote(i, juror, r, 0)))

@@ -43,7 +43,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
     val images = monumentIds.zipWithIndex.map { case (id, i) =>
       Image(i + 1L, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(id))
     }
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.insertVotes(images.map(image => Vote(image, juror, round, 0)))
     Fixture(contest, admin, juror, round)
   }

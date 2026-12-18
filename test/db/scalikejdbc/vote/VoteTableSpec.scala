@@ -17,7 +17,7 @@ class VoteTableSpec extends DbSpec {
     "delete an image's vote rows with the image" in {
       implicit val contest: ContestJury = createContests(10).head
       val juror = createUsers("jury", 1).head
-      imageDao.batchInsert(Seq(1L, 2L).map(id => Image(id, s"File:$id.jpg", None, None, 1, 1, None)))
+      TestData.insertImages(Seq(1L, 2L).map(id => Image(id, s"File:$id.jpg", None, None, 1, 1, None)))
       Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = 1L))
       Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 1, juryId = juror.getId, roundId = 2L))
 

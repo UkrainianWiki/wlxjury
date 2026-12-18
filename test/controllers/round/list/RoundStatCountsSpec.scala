@@ -59,7 +59,7 @@ class RoundStatCountsSpec extends AppDbSpec {
       4L -> Some("{{Unknown|author}}"), 5L -> Some("  "), 6L -> None, 7L -> Some(OrgAccount), 8L -> Some(OrgAccount),
       9L -> Some(OrgAccount), 20L -> Some("Someone"), 30L -> Some(OrgAccount))
     val images = authors.map { case (id, author) => Image(id, s"File:F$id.jpg", None, None, 640, 480, author = author) }
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     def img(id: Long) = images.find(_.pageId == id).get
     val pre = createRound(a, 1, "Pre-screening", active = false)
     val round = createRound(a, 2, "R")

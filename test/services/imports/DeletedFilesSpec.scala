@@ -20,7 +20,7 @@ class DeletedFilesSpec extends DbSpec {
       TestData.insertRound(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     val images = Seq(image(1L), image(2L))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     for (img <- images; r <- rounds; j <- jurors)
       TestData.insertVote(img.pageId, rate = 1, juryId = j, roundId = r, monumentId = img.monumentId)
     (rounds, jurors)
@@ -276,7 +276,7 @@ class DeletedFilesSpec extends DbSpec {
 
     /** Image 3 in both rounds with no votes, as a fill leaves it (`in`, added `fill`). */
     def voteless(rounds: Seq[Long]): Unit = {
-      imageDao.batchInsert(Seq(image(3L)))
+      TestData.insertImages(Seq(image(3L)))
       rounds.foreach { r =>
         DB.autoCommit(implicit s =>
           sql"""INSERT INTO round_image (round_id, page_id, status, added_how, monument_id)

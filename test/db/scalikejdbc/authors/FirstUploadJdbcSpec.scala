@@ -3,6 +3,7 @@ package authors
 
 import org.intracer.wmua.Image
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 import java.time.Instant
 
@@ -11,7 +12,7 @@ class FirstUploadJdbcSpec extends RollbackDbSpec {
 
   "first upload metadata" should {
     "distinguish unchecked and checked-unknown, preserve the first recorded value and leave author alone" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(Image(1L, "File:One.jpg", None, None, 800, 600, author = Some("Credit")),
+      TestData.insertImages(Seq(Image(1L, "File:One.jpg", None, None, 800, 600, author = Some("Credit")),
         Image(2L, "File:Two.jpg", None, None, 800, 600)))
       val first = Instant.parse("2020-05-01T12:00:00Z")
       val before = FirstUploadJdbc.find(Seq(1L, 2L))
