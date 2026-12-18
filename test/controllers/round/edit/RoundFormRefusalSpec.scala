@@ -235,33 +235,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
       }
     }
 
-    "move a form-level error to its field: the second category box without the first" in {
-      testDbApp { implicit app =>
-        val contest = setUp()
-        val refused = save(app, "admin@example.com",
-          newRound(contest, token(), "categoryCombine" -> "and",
-            "excludeCategory" -> "Category:Rivers"): _*)
-        val page = doc(refused)
-        (status(refused) === BAD_REQUEST) and (open(page, "collapseImageFiltering") must beTrue) and
-          (summary(page).map(_._1) === Seq("#source_field")) and
-          (page.select("#source_field .invalid-feedback").text must contain("Enter a category in"))
-      }
-    }
-
-    "open Add files for an unreadable list, its error at the field" in {
-      testDbApp { implicit app =>
-        val contest = setUp()
-        val refused = save(app, "admin@example.com",
-          newRound(contest, token(),
-            "fileList" -> s"File:Image1.jpg\nhttps://example.org/$Secret"): _*)
-        val page = doc(refused)
-        (status(refused) === BAD_REQUEST) and (open(page, "collapseAddFiles") must beTrue) and
-          (summary(page).map(_._1) === Seq("#fileList_field")) and
-          (page.select("#fileList_field .invalid-feedback").size === 1)
-      }
-    }
-
-    "be logged once as form_refused, with field names and keys, never the values" in {
+    "be logged once as form_refused, with field names and keys, never the values; a form-level error at its field" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val (refused, lines) = supportLines {
@@ -286,6 +260,9 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           r
         }
         val refusedLine = lines.filter(_.startsWith("form_refused "))
+        // the second category box without the first, and an "Add files" line that names no file: form-level errors,
+        // each shown and logged at its field (RoundFormErrors.placed), its section open
+        val (rulePage, unreadablePage) = (doc(ruleRefused), doc(unreadable))
         (status(refused) === BAD_REQUEST) and (refusedLine.size === 1) and
           (refusedLine.head must contain("form=round")) and
           (refusedLine.head must contain(s"contestId=${contest.getId}")) and
@@ -300,7 +277,17 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           (status(unreadable) === BAD_REQUEST) and
           (unreadableLines.filter(_.startsWith("form_refused ")).map(_.contains("keys=files.list.unreadable")) === Seq(
             true)) and
-          (unreadableLines.mkString("\n") must not(contain(Secret)))
+          (unreadableLines.mkString("\n") must not(contain(Secret))) and
+          (status(ruleRefused) === BAD_REQUEST) and
+          (ruleLines.filter(_.startsWith("form_refused ")).map(l =>
+            l.contains("fields=source ") && l.contains("keys=error.category.first.required")) === Seq(true)) and
+          (open(rulePage, "collapseImageFiltering") must beTrue) and
+          (summary(rulePage).map(_._1) === Seq("#source_field")) and
+          (rulePage.select("#source_field .invalid-feedback").text must contain("Enter a category in")) and
+          (unreadableLines.filter(_.startsWith("form_refused ")).map(_.contains("fields=fileList ")) === Seq(true)) and
+          (open(unreadablePage, "collapseAddFiles") must beTrue) and
+          (summary(unreadablePage).map(_._1) === Seq("#fileList_field")) and
+          (unreadablePage.select("#fileList_field .invalid-feedback").size === 1)
       }
     }
   }

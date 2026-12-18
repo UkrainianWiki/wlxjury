@@ -127,19 +127,30 @@ class RoundSourcePreviewReadSpec extends ReadOnlyFixtureSpec[(Round, Round, Roun
       }
     }
 
-    "refuse a POST without the source choice (an older page or a hand-made request), nothing queued" in {
-      readApp { app =>
-        val (open, _, _) = fixture
-        val r = open.getId
-        val jobs = jobCount
-        val required = app.injector.instanceOf[play.api.i18n.MessagesApi]
-          .preferred(Seq(play.api.i18n.Lang("en")))("round.source.mode.required")
-        val body = narrowed.filterNot(p => p._1 == "sourceMode" || p._1 == "sourceControlsShown")
-        val result = post(app, Some("admin@example.com"), submit(r), body: _*)
-        (status(result) === BAD_REQUEST) and (contentAsString(result) must contain(required)) and
-          (previews(r) must beEmpty) and (jobCount === jobs) and (Round.findById(r).flatMap(_.minMpx) must beNone)
+    "refuse a POST without the source choice (an older page or a hand-made request), nothing queued; the error at " +
+      "the source's field, logged there" in {
+        readApp { app =>
+          val (open, _, _) = fixture
+          val r = open.getId
+          val jobs = jobCount
+          val required = app.injector.instanceOf[play.api.i18n.MessagesApi]
+            .preferred(Seq(play.api.i18n.Lang("en")))("round.source.mode.required")
+          val body = narrowed.filterNot(p => p._1 == "sourceMode" || p._1 == "sourceControlsShown")
+          val (result, lines) = testkit.LogCapture("support.event") {
+            val res = post(app, Some("admin@example.com"), submit(r), body: _*)
+            status(res)
+            res
+          }
+          // a form-level error, on File rules again at the source's field (RoundFormErrors.placed), logged at it
+          val page = org.jsoup.Jsoup.parse(contentAsString(result))
+          (status(result) === BAD_REQUEST) and (contentAsString(result) must contain(required)) and
+            (page.select("#round-form-errors li a").asScala.map(_.attr("href")).toSeq === Seq("#sourceMode_field")) and
+            (page.select("#sourceMode_field").text must contain(required)) and
+            (lines("support.event").filter(_.startsWith("form_refused ")).map(l =>
+              l.contains("fields=sourceMode ") && l.contains("keys=round.source.mode.required")) === Seq(true)) and
+            (previews(r) must beEmpty) and (jobCount === jobs) and (Round.findById(r).flatMap(_.minMpx) must beNone)
+        }
       }
-    }
   }
 
   "the upload dates of a round given out (design D, step 5, part 3)" should {
