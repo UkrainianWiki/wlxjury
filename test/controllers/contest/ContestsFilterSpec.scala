@@ -12,16 +12,17 @@ import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
 import testkit.AppDbSpec
 
-import java.time.Year
 import scala.collection.mutable
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** The contests page's Type, Country, Year and Order menus (the maintainer's request of
-  * 2026-11-19, [[ContestsFilter]]): the contests each choice lists, alone and together, in which
-  * order; the default year, the latest of the contests' and not the calendar's; all years;
-  * International; the old type-and-year links; the counts; each menu's links keeping the others;
-  * the page's statements not growing with the contests; and the page still root's only.
+  * 2026-11-19, [[ContestsFilter]]) through the app: the page reads the filter from the request
+  * (the router's decoding included) and renders its list and menus (counts, the chosen item and All
+  * kept at 0, the links, the navbar's groups), in the request's language; the none-match notice;
+  * Add and Import back to the list, its choices carried, and Add's error page (escaped); the
+  * page's statements not growing with the contests; and the page still root's only. What the
+  * filter keeps, in which order, its counts and URLs: [[ContestsFilterUnitSpec]].
   */
 class ContestsFilterSpec extends AppDbSpec {
 
@@ -91,10 +92,9 @@ class ContestsFilterSpec extends AppDbSpec {
 
   "the contests page's menus" should {
 
-    "list the latest year of the contests by default, not the calendar year, oldest first" in {
+    "render the default page's menus and list: the latest year of the contests, oldest first" in {
       testDbApp { implicit app =>
         val f = fixture()
-        Year.now.getValue must be_>(2025)
         val doc = page(app, f.root, "/contests")
         toggle(doc, "contests-year-menu") === "Year: 2025"
         active(doc, "contests-year-menu") === "2025"
@@ -102,6 +102,13 @@ class ContestsFilterSpec extends AppDbSpec {
         toggle(doc, "contests-country-menu") === "Country: All countries"
         toggle(doc, "contests-order-menu") === "Order: Oldest first"
         rows(doc) === Seq(f.wlmUa2025, f.wleUa2025, f.wleAm2025, f.wleIntl2025).map(row)
+        // each item with its count; International first, then the countries; the order menu without counts
+        items(doc, "contests-type-menu") === Seq("All" -> Some(4), WLE -> Some(3), WLM -> Some(1))
+        items(doc, "contests-country-menu") ===
+          Seq("All countries" -> Some(4), "International" -> Some(1), "Armenia" -> Some(1), "Ukraine" -> Some(2))
+        items(doc, "contests-year-menu") ===
+          Seq("All years" -> Some(6), "2025" -> Some(4), "2024" -> Some(1), "2023" -> Some(1))
+        items(doc, "contests-order-menu") === Seq("Oldest first" -> None, "Newest first" -> None, "By country" -> None)
         // in the navbar's filter and order groups
         doc.select("ul.wlx-nav-filters #contests-type-menu, ul.wlx-nav-filters #contests-country-menu, " +
           "ul.wlx-nav-filters #contests-year-menu")
@@ -112,23 +119,38 @@ class ContestsFilterSpec extends AppDbSpec {
       }
     }
 
-    "count each choice within the other menus' choices" in {
+    "read the filter from the request's params, and link each item to the page with the others kept" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val doc = page(app, f.root, "/contests")
-        items(doc, "contests-type-menu") === Seq("All" -> Some(4), WLE -> Some(3), WLM -> Some(1))
-        items(doc, "contests-country-menu") ===
-          Seq("All countries" -> Some(4), "International" -> Some(1), "Armenia" -> Some(1), "Ukraine" -> Some(2))
-        items(doc, "contests-year-menu") ===
-          Seq("All years" -> Some(6), "2025" -> Some(4), "2024" -> Some(1), "2023" -> Some(1))
-        items(doc, "contests-order-menu") === Seq("Oldest first" -> None, "Newest first" -> None, "By country" -> None)
-
-        val wlm = page(app, f.root, "/contests?contestType=Wiki+Loves+Monuments&year=all")
-        items(wlm, "contests-year-menu") ===
-          Seq("All years" -> Some(3), "2025" -> Some(1), "2024" -> Some(1), "2023" -> Some(1))
-        items(wlm, "contests-type-menu") === Seq("All" -> Some(6), WLE -> Some(3), WLM -> Some(3))
-        // International and Armenia, with no WLM contest, left out
-        items(wlm, "contests-country-menu") === Seq("All countries" -> Some(3), "Ukraine" -> Some(3))
+        val doc = page(app, f.root, "/contests?contestType=Wiki+Loves+Monuments&country=Ukraine&year=all&order=newest")
+        rows(doc) === Seq(f.wlmUa2025, f.wlmUa2024, f.wlmUa2023).map(row)
+        toggle(doc, "contests-order-menu") === "Order: Newest first"
+        toggle(doc, "contests-year-menu") === "Year: All years"
+        href(doc, "contests-year-menu", "2024") ===
+          "/contests?contestType=Wiki+Loves+Monuments&country=ua&year=2024&order=newest"
+        href(doc, "contests-type-menu", "All") === "/contests?country=ua&year=all&order=newest"
+        href(doc, "contests-country-menu", "All countries") ===
+          "/contests?contestType=Wiki+Loves+Monuments&year=all&order=newest"
+        href(doc, "contests-order-menu",
+          "Oldest first") === "/contests?contestType=Wiki+Loves+Monuments&country=ua&year=all"
+        // each link opens what its count says
+        val plain = page(app, f.root, "/contests")
+        href(plain, "contests-type-menu", WLE) === "/contests?contestType=Wiki+Loves+Earth"
+        href(plain, "contests-year-menu", "All years") === "/contests?year=all"
+        rows(page(app, f.root, href(plain, "contests-type-menu", WLE))).size === 3
+        // the router's decoding: an old link's %20, a percent-encoded name, the first of a repeated key
+        rows(page(app, f.root, "/contests?contestType=Wiki%20Loves%20Monuments&year=2024")) === Seq(row(f.wlmUa2024))
+        rows(page(app, f.root, "/contests?country=%D0%A3%D0%BA%D1%80%D0%B0%D1%97%D0%BD%D0%B0")) ===
+          Seq(f.wlmUa2025, f.wleUa2025).map(row)
+        rows(page(app, f.root, "/contests?year=2024&year=2023")) === Seq(row(f.wlmUa2024))
+        val intl = page(app, f.root, "/contests?country=international")
+        toggle(intl, "contests-country-menu") === "Country: International"
+        active(intl, "contests-country-menu") === "International"
+        // a text chosen in another case: the toggle and the active item as the contests spell it
+        contestDao.create(None, WLM, 2025, "Ukriane")
+        val odd = page(app, f.root, "/contests?country=ukriane")
+        toggle(odd, "contests-country-menu") === "Country: Ukriane"
+        active(odd, "contests-country-menu") === "Ukriane"
       }
     }
 
@@ -150,121 +172,20 @@ class ContestsFilterSpec extends AppDbSpec {
       }
     }
 
-    "filter by each menu alone" in {
+    "name the countries and order by country in the page's language" in {
       testDbApp { implicit app =>
         val f = fixture()
-        rows(page(app, f.root, "/contests?contestType=Wiki+Loves+Earth")) ===
-          Seq(f.wleUa2025, f.wleAm2025, f.wleIntl2025).map(row)
-        rows(page(app, f.root, "/contests?country=Ukraine")) === Seq(f.wlmUa2025, f.wleUa2025).map(row)
-        rows(page(app, f.root, "/contests?country=ukraine")) === Seq(f.wlmUa2025, f.wleUa2025).map(row)
-        rows(page(app, f.root, "/contests?year=2024")) === Seq(row(f.wlmUa2024))
-        rows(page(app, f.root, "/contests?order=newest")) === Seq(f.wleIntl2025, f.wleAm2025, f.wleUa2025,
-          f.wlmUa2025).map(row)
-      }
-    }
-
-    "list the international contests under International, not under a country" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        val doc = page(app, f.root, "/contests?country=international")
-        rows(doc) === Seq(row(f.wleIntl2025))
-        toggle(doc, "contests-country-menu") === "Country: International"
-        active(doc, "contests-country-menu") === "International"
-        items(doc, "contests-country-menu").map(_._1).count(_ == "International") === 1
-        rows(page(app, f.root, "/contests?country=Armenia")) === Seq(row(f.wleAm2025))
-      }
-    }
-
-    "list all years with year=all, in either order" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        val all = page(app, f.root, "/contests?year=all")
-        toggle(all, "contests-year-menu") === "Year: All years"
-        rows(all) === Seq(f.wlmUa2023, f.wlmUa2024, f.wlmUa2025, f.wleUa2025, f.wleAm2025, f.wleIntl2025).map(row)
-        val newest = page(app, f.root, "/contests?year=all&order=newest")
-        toggle(newest, "contests-order-menu") === "Order: Newest first"
-        rows(newest) === Seq(f.wleIntl2025, f.wleAm2025, f.wleUa2025, f.wlmUa2025, f.wlmUa2024, f.wlmUa2023).map(row)
-      }
-    }
-
-    "order by country: the Country menu's names in the page's language, International last, by year and id in a country" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        val wleUa2024 = contestDao.create(None, WLE, 2024, "UA") // Ukraine's other spelling, added last
         val wleSe2025 = contestDao.create(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
-        val photo2023 = contestDao.create(None, "Photo contest", 2023, "") // International
-        val odd2025 = contestDao.create(None, WLM, 2025, "Ukriane") // a text the tool doesn't know
+        val wleIe2025 = contestDao.create(None, WLE, 2025, "Ireland") // Ірландія: І after У by code point
         def ukPage(path: String) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, path)
             .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
           .get))
-        val ukraine = Seq(f.wlmUa2023, f.wlmUa2024, wleUa2024, f.wlmUa2025, f.wleUa2025)
-        val international = Seq(photo2023, f.wleIntl2025)
-        val en = page(app, f.root, "/contests?year=all&order=country")
-        toggle(en, "contests-order-menu") === "Order: By country"
-        items(en, "contests-order-menu").map(_._1) === Seq("Oldest first", "Newest first", "By country")
-        rows(en) === (Seq(f.wleAm2025, wleSe2025) ++ ukraine ++ Seq(odd2025) ++ international).map(row)
-        val uk = ukPage("/contests?year=all&order=country")
+        val uk = ukPage("/contests?order=country")
         toggle(uk, "contests-order-menu") === "Порядок: За країною"
-        // Вірменія, Україна, Швеція; the Latin "Ukriane" by its text among them; International last
-        val ukRows = rows(uk)
-        ukRows.filterNot(_ == row(odd2025)) === (Seq(f.wleAm2025) ++ ukraine ++ Seq(wleSe2025) ++ international).map(row)
-        ukRows.takeRight(2) === international.map(row)
-        // the other menus' links keep it; the default stays oldest first
-        href(en, "contests-year-menu", "2025") === "/contests?year=2025&order=country"
-        toggle(page(app, f.root, "/contests"), "contests-order-menu") === "Order: Oldest first"
-        // carried through Add
-        val added = route(app,
-          FakeRequest(POST, "/contests/save")
-            .withSession(Secured.UserName -> f.root.email)
-            .withFormUrlEncodedBody("name" -> WLM, "country" -> "Armenia", "year" -> "2019", "useGreeting" -> "true",
-              "list.order" -> "country")
-            .withCSRFToken)
-          .get
-        redirectLocation(added) must beSome("/contests?year=2019&order=country")
-      }
-    }
-
-    "combine the menus" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        rows(page(app, f.root, "/contests?contestType=Wiki+Loves+Monuments&country=Ukraine&year=all")) ===
-          Seq(f.wlmUa2023, f.wlmUa2024, f.wlmUa2025).map(row)
-        rows(page(app, f.root, "/contests?contestType=Wiki+Loves+Monuments&country=Ukraine&year=all&order=newest")) ===
-          Seq(f.wlmUa2025, f.wlmUa2024, f.wlmUa2023).map(row)
-        rows(page(app, f.root, "/contests?contestType=Wiki+Loves+Earth&country=Ukraine")) === Seq(row(f.wleUa2025))
-        rows(page(app, f.root, "/contests?contestType=Wiki+Loves+Earth&country=international&year=2025")) ===
-          Seq(row(f.wleIntl2025))
-      }
-    }
-
-    "keep the other menus' choices in each menu's links, the defaults left out" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        val doc = page(app, f.root, "/contests?contestType=Wiki+Loves+Monuments&country=Ukraine&year=all&order=newest")
-        href(doc, "contests-year-menu", "2024") ===
-          "/contests?contestType=Wiki+Loves+Monuments&country=ua&year=2024&order=newest"
-        href(doc, "contests-type-menu", "All") === "/contests?country=ua&year=all&order=newest"
-        // International has no WLM contest (left out there): from WLE's, where it has one
-        href(page(app, f.root, "/contests?contestType=Wiki+Loves+Earth&country=Ukraine&year=all&order=newest"),
-          "contests-country-menu", "International") ===
-          "/contests?contestType=Wiki+Loves+Earth&country=international&year=all&order=newest"
-        href(doc, "contests-order-menu",
-          "Oldest first") === "/contests?contestType=Wiki+Loves+Monuments&country=ua&year=all"
-        // from the default page: the default year stays implicit
-        val plain = page(app, f.root, "/contests")
-        href(plain, "contests-type-menu", WLE) === "/contests?contestType=Wiki+Loves+Earth"
-        href(plain, "contests-year-menu", "All years") === "/contests?year=all"
-        // each link opens what its count says
-        rows(page(app, f.root, href(plain, "contests-type-menu", WLE))).size === 3
-      }
-    }
-
-    "open the old type-and-year links as before" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        rows(page(app, f.root, "/contests?contestType=Wiki%20Loves%20Monuments&year=2024")) === Seq(row(f.wlmUa2024))
-        rows(page(app, f.root, "/contests?year=2023")) === Seq(row(f.wlmUa2023))
+        items(uk, "contests-country-menu").map(_._1).drop(2) === Seq("Вірменія", "Ірландія", "Україна", "Швеція")
+        rows(uk) === Seq(f.wleAm2025, wleIe2025, f.wlmUa2025, f.wleUa2025, wleSe2025, f.wleIntl2025).map(row)
+        toggle(ukPage("/contests?country=ua"), "contests-country-menu") must endWith("Україна")
       }
     }
 
@@ -275,6 +196,7 @@ class ContestsFilterSpec extends AppDbSpec {
         toggle(odd, "contests-year-menu") === "Year: 2025"
         toggle(odd, "contests-order-menu") === "Order: Oldest first"
         rows(odd).size === 4
+        odd.select("#contests-filter-none").size === 0
 
         val none = page(app, f.root, "/contests?contestType=Wiki+Loves+Folklore&order=newest")
         rows(none) must beEmpty
@@ -294,43 +216,22 @@ class ContestsFilterSpec extends AppDbSpec {
       }
     }
 
-    "open the new contest's year after Add" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        val saved = route(app,
-          FakeRequest(POST, "/contests/save")
-            .withSession(Secured.UserName -> f.root.email)
-            .withFormUrlEncodedBody("name" -> WLM, "country" -> "Armenia", "year" -> "2020", "useGreeting" -> "true")
-            .withCSRFToken)
-          .get
-        status(saved) === SEE_OTHER
-        redirectLocation(saved) must beSome("/contests?year=2020")
-        rows(page(app, f.root, "/contests?year=2020")) === Seq(s"$WLM Armenia 2020")
-      }
-    }
-
-    "carry the list's type, country and order through Add, dropping those the new contest isn't of" in {
+    "carry the list's type, country and order through Add to the new contest's year" in {
       testDbApp { implicit app =>
         val f = fixture()
         val shown = page(app, f.root, "/contests?contestType=Wiki+Loves+Earth&country=Ukraine&year=all&order=newest")
         shown.select("input[type=hidden][name^=list.]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet ===
           Set("list.contestType" -> WLE, "list.country" -> "ua", "list.order" -> "newest")
-        def add(fields: (String, String)*) = route(app,
+        val same = route(app,
           FakeRequest(POST, "/contests/save")
             .withSession(Secured.UserName -> f.root.email)
-            .withFormUrlEncodedBody(fields ++ Seq("useGreeting" -> "true"): _*)
+            .withFormUrlEncodedBody("name" -> WLE, "country" -> "UA", "year" -> "2019", "useGreeting" -> "true",
+              "list.contestType" -> WLE, "list.country" -> "ua", "list.order" -> "newest")
             .withCSRFToken)
           .get
-        val carried = Seq("list.contestType" -> WLE, "list.country" -> "ua", "list.order" -> "newest")
-        val same = add(Seq("name" -> WLE, "country" -> "UA", "year" -> "2019") ++ carried: _*)
+        status(same) === SEE_OTHER
         redirectLocation(same) must beSome("/contests?contestType=Wiki+Loves+Earth&country=ua&year=2019&order=newest")
         rows(page(app, f.root, redirectLocation(same).get)) === Seq(s"$WLE UA 2019")
-        val other = add(Seq("name" -> WLM, "country" -> "Armenia", "year" -> "2019") ++ carried: _*)
-        redirectLocation(other) must beSome("/contests?year=2019&order=newest")
-        // carried values are parsed as the params are: an unknown order is the default, no year carried
-        val odd =
-          add("name" -> WLM, "country" -> "Armenia", "year" -> "2018", "list.order" -> "sideways", "list.year" -> "all")
-        redirectLocation(odd) must beSome("/contests?year=2018")
       }
     }
 
@@ -378,86 +279,21 @@ class ContestsFilterSpec extends AppDbSpec {
       }
     }
 
-    "open the imported contests' year after Import, or all years if they are of several" in {
-      val imported = new java.util.concurrent.atomic.AtomicReference[Seq[ContestJury]](Nil)
+    "open the imported contests' year after Import" in {
       val stub = new services.ContestService(null) {
         override def importContests(formContest: String, actorId: Option[Long]): Iterable[ContestJury] =
-          imported.get.map(c => contestDao.create(None, c.name, c.year, c.country))
+          Seq(contestDao.create(None, WLE, 2016, "Armenia"), contestDao.create(None, WLE, 2016, "Ukraine"))
       }
       testDbAppWith(play.api.inject.bind[services.ContestService].toInstance(stub)) { implicit app =>
         val f = fixture()
-        def run() = route(app,
+        val result = route(app,
           FakeRequest(POST, "/contests/import")
             .withSession(Secured.UserName -> f.root.email)
             .withFormUrlEncodedBody("source" -> "Category:Images from Wiki Loves Earth 2016")
             .withCSRFToken)
           .get
-        imported.set(Seq(ContestJury(None, WLE, 2016, "Armenia", None), ContestJury(None, WLE, 2016, "Ukraine", None)))
-        val one = run()
-        status(one) === SEE_OTHER
-        redirectLocation(one) must beSome("/contests?year=2016")
-        rows(page(app, f.root, "/contests?year=2016")) === Seq(s"$WLE Armenia 2016", s"$WLE Ukraine 2016")
-        imported.set(Seq(ContestJury(None, WLE, 2014, "Armenia", None), ContestJury(None, WLE, 2015, "Armenia", None)))
-        redirectLocation(run()) must beSome("/contests?year=all")
-        imported.set(Nil) // all of them already there
-        redirectLocation(run()) must beSome("/contests?year=all")
-      }
-    }
-
-    "list a country text scalawiki doesn't know under its own name, and one country's spellings as one" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        contestDao.create(None, WLE, 2025, "UA")
-        contestDao.create(None, WLM, 2025, "Ukriane")
-        contestDao.create(None, WLM, 2025, "Ukraine, Animals")
-        contestDao.create(None, "Photo contest", 2025, "")
-        val doc = page(app, f.root, "/contests")
-        items(doc, "contests-country-menu") === Seq("All countries" -> Some(8), "International" -> Some(2),
-          "Armenia" -> Some(1), "Ukraine" -> Some(3), "Ukraine, Animals" -> Some(1), "Ukriane" -> Some(1))
-        href(doc, "contests-country-menu", "Ukraine") === "/contests?country=ua"
-        href(doc, "contests-country-menu", "Ukraine, Animals") === "/contests?country=Ukraine%2C+Animals"
-        rows(page(app, f.root, "/contests?country=ua")) === Seq(row(f.wlmUa2025), row(f.wleUa2025), s"$WLE UA 2025")
-        rows(page(app, f.root, "/contests?country=Ukraine")).size === 3
-        rows(page(app, f.root, "/contests?country=ukriane")) === Seq(s"$WLM Ukriane 2025")
-        toggle(page(app, f.root, "/contests?country=ukriane"), "contests-country-menu") === "Country: Ukriane"
-        rows(page(app, f.root, "/contests?country=Ukraine%2C+Animals")) === Seq(s"$WLM Ukraine, Animals 2025")
-        rows(page(app, f.root, "/contests?country=international")) === Seq(row(f.wleIntl2025), "Photo contest  2025")
-        // a known country's name in the page's language
-        val uk = Jsoup.parse(contentAsString(route(app,
-          FakeRequest(GET, "/contests?country=ua")
-            .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
-          .get))
-        toggle(uk, "contests-country-menu") must endWith("Україна")
-      }
-    }
-
-    "place a known campaign by its country, International in any case and spacing, other texts by their words, a name in another language with its country" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        contestDao.create(None, "Custom", 2025, "Whatever", campaign = Some("wle-UA")) // the campaign's country wins
-        contestDao.create(None, WLM, 2025, "Україна")
-        contestDao.create(None, WLM, 2025, "Украина")
-        contestDao.create(None, "Photo contest", 2025, "INTERNATIONAL")
-        contestDao.create(None, "Photo contest", 2025, " international ")
-        contestDao.create(None, WLM, 2025, "Ukraine, Animals")
-        contestDao.create(None, WLM, 2025, "ukraine,  animals")
-        contestDao.create(None, WLM, 2025, " Ukraine,\u00A0Animals ")
-        contestDao.create(None, WLM, 2025, "Ireland") // Ірландія in Ukrainian: І after У by code point
-        val doc = page(app, f.root, "/contests")
-        items(doc, "contests-country-menu") === Seq("All countries" -> Some(13), "International" -> Some(3),
-          "Armenia" -> Some(1), "Ireland" -> Some(1), "Ukraine" -> Some(5), "Ukraine, Animals" -> Some(3))
-        rows(page(app, f.root, "/contests?country=ua")) ===
-          Seq(row(f.wlmUa2025), row(f.wleUa2025), "Custom Whatever 2025", s"$WLM Україна 2025", s"$WLM Украина 2025")
-        rows(page(app, f.root, "/contests?country=%D0%A3%D0%BA%D1%80%D0%B0%D1%97%D0%BD%D0%B0")).size === 5
-        rows(page(app, f.root, "/contests?country=+INTERNATIONAL+")).size === 3
-        rows(page(app, f.root, "/contests?country=UKRAINE,%C2%A0%C2%A0animals")).size === 3
-        // the page language's alphabetical order
-        val uk = Jsoup.parse(contentAsString(route(app,
-          FakeRequest(GET, "/contests")
-            .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
-          .get))
-        val ukNames = items(uk, "contests-country-menu").map(_._1)
-        ukNames must containAllOf(Seq("Вірменія", "Ірландія", "Україна")).inOrder
+        status(result) === SEE_OTHER
+        redirectLocation(result) must beSome("/contests?year=2016")
       }
     }
 
