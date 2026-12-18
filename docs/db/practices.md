@@ -994,7 +994,9 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
 - **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables, not yet the runner's
   `localTx`: `Round.addUsers` (writes `round_user`), `CriterionJdbc.add`, `User.endSessions`,
   `User.setVerifiedWikiAccount`, `User.quietTx` (its quiet settings), `DuplicateAccounts.keepSeparate`,
-  `CommentJdbc.createLive`, `ImageService.updateMonuments` and `start`. `RoundWrites.inRounds` is
+  `CommentJdbc.createLive`, `ImageService.updateMonuments` and `start`, `ContestService.createContest`,
+  `ContestSeries.createSeriesTx`, `rename`, `retireSeries`, `unretireSeries`, `inTx` and `confirm`,
+  `SeriesAdmins.grant`, `revoke`, `setFromYear` and `confirm`. `RoundWrites.inRounds` is
   unused. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
   plan): `UserService`, `UserController` and `OAuthController` take the injected runner,
   `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`.
