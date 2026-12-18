@@ -39,7 +39,7 @@ class MonumentControllerSpec extends AppDbSpec {
     val juror2 = createUser("jury2", "jury", contest.id)
     val root = createUser("root", "root", None)
     DB.autoCommit { implicit s =>
-      MonumentJdbc.batchInsert(Seq(
+      TestData.insertMonuments(Seq(
         Monument(page = "Вікіпедія:Вікі любить пам'ятки/Волинська область", id = Id, name = "[[Замок Любарта]]",
           city = Some("[[Луцьк]]"), place = Some("вул. Кафедральна, 1"), year = Some("XIV ст."), typ = Some("А-нац"),
           gallery = Some("Lubart's Castle"), otherParams = Map("wikidata" -> "Q1229950")),

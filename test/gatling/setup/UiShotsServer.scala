@@ -354,7 +354,7 @@ object UiShotsServer {
         val files = sql"SELECT page_id FROM images ORDER BY page_id LIMIT 32".map(_.long(1)).list()
         val (old, nepal) = files.splitAt(20)
         DB.localTx { implicit session =>
-          val categoryId = CategoryJdbc.findOrInsert(services.ImageService.ownCategory(id))
+          val categoryId = TestData.findOrInsertCategory(services.ImageService.ownCategory(id))
           TestData.setContestSource(id, Some(nepalSource))
           TestData.setContestCategory(id, categoryId)
           CategoryLinkJdbc.linkIgnore(categoryId, files)
@@ -934,7 +934,7 @@ object UiShotsServer {
             jurorId -> (if (i == 0) "The monument is cut off on the left." else "Strong light, good detail."),
             other.getOrElse(jurorId) -> (if (i == 0) "Agreed: a crop would help." else "One of the best of this set."))
           name = User.findById(author).map(_.fullname).getOrElse("Juror")
-        } org.intracer.wmua.CommentJdbc.create(author, name, f.roundBinaryId, Some(contestId), page, body)
+        } TestData.insertComment(author, name, f.roundBinaryId, Some(contestId), page, body)
 
       s"""{"setUpRoundId": ${setUp.getId}, "listRoundId": ${listRound.getId}, """ +
         s""""pausedRoundId": ${paused.getId}, "ratingRoundId": ${ratingChanged.getId}, """ +

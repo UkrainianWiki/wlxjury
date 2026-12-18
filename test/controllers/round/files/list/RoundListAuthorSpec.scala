@@ -41,7 +41,7 @@ class RoundListAuthorSpec extends DbSpec {
       TestData.insertVotes(rates.map { case (pageId, rate) => Vote(images(pageId), user, round, rate) })
     votes(j1, 1L -> 1, 2L -> 0, 3L -> -1, 4L -> 0, 5L -> 1, 6L -> 0, 8L -> 0, 9L -> 0)
     votes(j2, 2L -> 1, 7L -> 0)
-    CommentJdbc.create(j1.getId, "juror1", round.getId, contest.id, 2L, "a comment")
+    TestData.insertComment(j1.getId, "juror1", round.getId, contest.id, 2L, "a comment")
     Fixture(contest, round, j1, j2)
   }
 

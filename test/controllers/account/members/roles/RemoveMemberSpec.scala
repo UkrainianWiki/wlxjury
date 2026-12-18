@@ -241,7 +241,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         sql"""INSERT INTO vote_aside (page_id, jury_id, round_id, rate)
               VALUES (${image().pageId}, ${aside.getId}, ${round.getId}, 1)""".update()
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
-        CommentJdbc.create(commented.getId, commented.fullname, round.getId, Some(10), image().pageId, "a comment")
+        TestData.insertComment(commented.getId, commented.fullname, round.getId, Some(10), image().pageId, "a comment")
         UserContestJdbc.createMembership(workedElsewhere.getId, 20, "jury")
         TestData.addRoundUsers(elsewhere, Seq(RoundUser(elsewhere.getId, workedElsewhere.getId, "jury", active = true)))
         val facts = Jsoup.parse(contentAsString(page(a, voted.getId))).selectFirst("#member-remove-facts").text()

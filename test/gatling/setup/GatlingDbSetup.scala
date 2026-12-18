@@ -141,7 +141,7 @@ object GatlingDbSetup {
     // ── Entity creation (auto-commits individually; small row counts) ─────────
     // The contest's images come from its category, as in production: a first round
     // (no previous rounds) and the edit page's "new files" count load them from there.
-    val categoryId = CategoryJdbc.findOrInsert(ImageCategory)
+    val categoryId = TestData.findOrInsertCategory(ImageCategory)
     val contest = TestData.insertContest(id = None, name = ContestName, year = ContestYear, country = ContestCountry,
       categoryId = Some(categoryId),
       monumentIdTemplate = Some("Monument Ukraine"))
@@ -194,7 +194,7 @@ object GatlingDbSetup {
       SQL("SET unique_checks = 0").execute.apply()
 
       testkit.CsvRows.eachWithHeaders(new File(MonumentsCsv)) { rows =>
-        rows.map(monument).grouped(1000).foreach(batch => MonumentJdbc.batchInsertFresh(batch))
+        rows.map(monument).grouped(1000).foreach(batch => TestData.insertFreshMonuments(batch))
       }
       // each file's page id and monument id, in the CSV's order
       val files = testkit.CsvRows.eachWithHeaders(new File(ImagesCsv)) { rows =>
@@ -207,7 +207,7 @@ object GatlingDbSetup {
       }
       val pageIds = files.map(_._1)
       // CategoryLinkJdbc.addToCategory's rows, from the page ids alone
-      pageIds.grouped(5000).foreach(batch => CategoryLinkJdbc.batchInsert(batch.map(CategoryLink(categoryId, _))))
+      pageIds.grouped(5000).foreach(batch => TestData.insertCategoryLinks(batch.map(CategoryLink(categoryId, _))))
       val pairs = insertVotes(pageIds, files.toMap, jurorIds, perFile, rng, rates)
 
       SQL("SET foreign_key_checks = 1").execute.apply()

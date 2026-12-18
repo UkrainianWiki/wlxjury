@@ -97,7 +97,7 @@ object TestDb {
     */
   def setSource(contestId: Long, source: Option[String])(implicit session: DBSession = AutoSession): Long = {
     TestData.setContestSource(contestId, source)
-    val categoryId = CategoryJdbc.findOrInsert(_root_.services.ImageService.ownCategory(contestId))
+    val categoryId = TestData.findOrInsertCategory(_root_.services.ImageService.ownCategory(contestId))
     TestData.setContestCategory(contestId, categoryId)
     categoryId
   }

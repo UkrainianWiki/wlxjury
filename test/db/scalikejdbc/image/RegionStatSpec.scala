@@ -20,7 +20,7 @@ class RegionStatSpec extends RollbackDbSpec {
     TestData.insertImages(images)
 
   private def insertMonuments(monuments: Seq[Monument])(implicit session: DBSession): Unit =
-    monumentDao.batchInsert(monuments)
+    TestData.insertMonuments(monuments)
 
   /** The votes, in their rounds: a vote adds its file to its round (round_image, V84) only if
     * the round exists, and the whole round's regions are read from those rows.

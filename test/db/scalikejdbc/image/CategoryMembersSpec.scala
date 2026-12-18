@@ -3,6 +3,7 @@ package image
 
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** category_members' foreign keys (V24, enforced on production since V65): a member is a file and a
   * category that exist, and goes with either. [[CategoryLinkJdbc]] relies on them, as the deletes of
@@ -20,7 +21,7 @@ class CategoryMembersSpec extends DbSpec {
   "a category member" should {
 
     "be refused for a file or a category that doesn't exist" in {
-      val category = CategoryJdbc.findOrInsert("Category:Images from Wiki Loves Earth 2025 in Ukraine")
+      val category = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2025 in Ukraine")
       insertImagesFor(100L)
       (exec(sqls"INSERT INTO category_members (category_id, page_id) VALUES ($category, 404)") must
         throwA[java.sql.SQLException]) and
@@ -30,8 +31,8 @@ class CategoryMembersSpec extends DbSpec {
     }
 
     "go with its file and with its category" in {
-      val kept = CategoryJdbc.findOrInsert("Category:Images from Wiki Loves Earth 2025")
-      val gone = CategoryJdbc.findOrInsert("Category:Images from Wiki Loves Earth 2025 in Ukraine")
+      val kept = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2025")
+      val gone = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2025 in Ukraine")
       insertImagesFor(100L, 101L)
       CategoryLinkJdbc.linkIgnore(kept, Seq(100L, 101L))(AutoSession)
       CategoryLinkJdbc.linkIgnore(gone, Seq(100L, 101L))(AutoSession)

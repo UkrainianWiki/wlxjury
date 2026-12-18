@@ -279,7 +279,7 @@ object PlanScenarios {
     val files = (PlanSeed.Images - 299 to PlanSeed.Images).map(id =>
       Image(id.toLong, s"File:Query plan $id.jpg", None, None, 4000, 3000, None))
     // the link alone (not TestData.addToContestCategory): its lookup and update would join the captured statements
-    CategoryLinkJdbc.addToCategory(contest.categoryId.get, files)
+    TestData.addToCategory(contest.categoryId.get, files)
     val others = (1 to 2).map(i =>
       TestData.createAccount(
         User(s"Distribution juror $i", s"distribution-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))

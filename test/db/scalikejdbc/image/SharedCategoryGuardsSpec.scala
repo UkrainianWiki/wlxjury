@@ -24,9 +24,9 @@ class SharedCategoryGuardsSpec extends DbSpec {
         .map(_.long(1)).list.apply())
 
   private def ownCategory(
-      contestId: Long): Long = CategoryJdbc.findOrInsert(_root_.services.ImageService.ownCategory(contestId))
+      contestId: Long): Long = TestData.findOrInsertCategory(_root_.services.ImageService.ownCategory(contestId))
 
-  private def categoryOf(title: String): Long = CategoryJdbc.findOrInsert(title)
+  private def categoryOf(title: String): Long = TestData.findOrInsertCategory(title)
 
   private def categories: Int = DB.readOnly(implicit s =>
     sql"SELECT COUNT(*) FROM category".map(_.int(1)).single.apply().get)
@@ -35,15 +35,15 @@ class SharedCategoryGuardsSpec extends DbSpec {
 
     "refuse a blank title, adding no row" in {
       forall(Seq("", " ", " \t", "\n", "_", " _ ")) { title =>
-        CategoryJdbc.findOrInsert(title) must throwA[IllegalArgumentException]
+        TestData.findOrInsertCategory(title) must throwA[IllegalArgumentException]
       }
-      CategoryJdbc.findOrInsert(null) must throwA[IllegalArgumentException]
+      TestData.findOrInsertCategory(null) must throwA[IllegalArgumentException]
       categories === 0
     }
 
     "refuse it even with a blank-titled row there to find" in {
       blankCategory()
-      CategoryJdbc.findOrInsert("") must throwA[IllegalArgumentException]
+      TestData.findOrInsertCategory("") must throwA[IllegalArgumentException]
       categories === 1
     }
 
@@ -58,7 +58,7 @@ class SharedCategoryGuardsSpec extends DbSpec {
   "ContestJuryJdbc.setImagesSource" should {
 
     "set the source's text only: no category by its title, and none for an empty source" in {
-      val bySource = CategoryJdbc.findOrInsert("Category:Images from Wiki Loves Earth 2020 in Malaysia")
+      val bySource = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2020 in Malaysia")
       blankCategory()
       val contests = Seq(TestData.insertContest(None, "Wiki Loves Earth", 2026, "Malaysia"),
         TestData.insertContest(None, "WLE", 2017, "Ukraine"))
@@ -84,7 +84,7 @@ class SharedCategoryGuardsSpec extends DbSpec {
 
     "copy from a titled category of one contest" in {
       insertImagesFor(1L, 2L, 3L)
-      val from = CategoryJdbc.findOrInsert("Category:Mine")
+      val from = TestData.findOrInsertCategory("Category:Mine")
       DB.autoCommit(implicit s => CategoryLinkJdbc.linkIgnore(from, Seq(1L, 2L, 3L)))
       val contest = TestData.insertContest(None, "WLE", 2026, "Ukraine", categoryId = Some(from))
       val own = ownCategory(contest.getId)
@@ -95,7 +95,7 @@ class SharedCategoryGuardsSpec extends DbSpec {
     "copy nothing from a blank-titled category, nor from one of several contests" in {
       insertImagesFor(1L, 2L, 3L)
       val blank = blankCategory(" ")
-      val shared = CategoryJdbc.findOrInsert("Category:Images from Wiki Loves Earth 2020 in Malaysia")
+      val shared = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2020 in Malaysia")
       Seq(blank, shared).foreach(c => DB.autoCommit(implicit s => CategoryLinkJdbc.linkIgnore(c, Seq(1L, 2L, 3L))))
       val a = TestData.insertContest(None, "WLE", 2017, "Ukraine", categoryId = Some(blank))
       TestData.insertContest(None, "WLE", 2020, "Malaysia", categoryId = Some(shared))

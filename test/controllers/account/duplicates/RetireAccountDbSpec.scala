@@ -112,7 +112,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (987654, ${orphan.getId}, ${round.getId}, 1)"
         .update()
       TestData.addRoundUsers(round, Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
-      CommentJdbc.create(commented.getId, commented.fullname, round.getId, Some(10), image().pageId, "a comment")
+      TestData.insertComment(commented.getId, commented.fullname, round.getId, Some(10), image().pageId, "a comment")
       sql"INSERT INTO user_identity (provider, subject, user_id) VALUES ('wikimedia', 'sub-6', ${linked.getId})".update()
       sql"""INSERT INTO api_token (user_id, name, token_hash, prefix)
             VALUES (${tokened.getId}, 'tool', ${"a" * 64}, 'wlx_aaaa')""".update()
@@ -237,7 +237,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       val commenting = Future {
         DB.localTx { s =>
           User.lockLive(Seq(extra.getId))(s) must contain(extra.getId)
-          CommentJdbc.create(extra.getId, extra.fullname, round.getId, Some(10), pageId, "a comment")(s)
+          TestData.insertComment(extra.getId, extra.fullname, round.getId, Some(10), pageId, "a comment")(s)
           held.countDown()
           release.await(60, TimeUnit.SECONDS)
         }

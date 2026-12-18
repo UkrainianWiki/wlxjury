@@ -84,7 +84,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
     }
 
   def create(userId: Long, username: String, roundId: Long, contestId: Option[Long], room: Long, body: String,
-      createdAt: String = CommentJdbc.now())(implicit session: DBSession = autoSession): Comment = {
+      createdAt: String = CommentJdbc.now())(implicit session: DBSession): Comment = {
     val id = withSQL {
       insert.into(CommentJdbc).namedValues(
         column.userId -> userId,

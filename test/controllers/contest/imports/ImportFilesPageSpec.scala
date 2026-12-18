@@ -68,7 +68,7 @@ class ImportFilesPageSpec extends AppDbSpec {
         val (contest, admin) = fixture()
         val other = TestData.insertContest(None, "WLE", 2024, "Armenia")
         // the two contests' list is one category, as a source set by title once made it
-        val shared = db.scalikejdbc.CategoryJdbc.findOrInsert("Category:Shared")
+        val shared = TestData.findOrInsertCategory("Category:Shared")
         Seq(contest, other).foreach(c => TestData.setContestCategory(c.getId, shared))
 
         val result = route(app, importFiles(contest.getId, admin)).get

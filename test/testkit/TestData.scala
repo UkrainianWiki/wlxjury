@@ -320,4 +320,44 @@ object TestData {
   def addComment(by: User, round: Round, pageId: Long, text: String, at: String = CommentJdbc.now(),
       name: Option[String] = None)(implicit session: DBSession = AutoSession): Comment =
     CommentJdbc.create(by.getId, name.getOrElse(by.fullname), round.getId, Some(round.contestId), pageId, text, at)
+
+  /** A comment inserted as given ([[CommentJdbc.create]]), in the caller's session, else the auto session (then it
+    * commits at once, as `create`'s former default did).
+    */
+  def insertComment(userId: Long, username: String, roundId: Long, contestId: Option[Long], room: Long, body: String,
+      createdAt: String = CommentJdbc.now())(implicit session: DBSession = AutoSession): Comment =
+    CommentJdbc.create(userId, username, roundId, contestId, room, body, createdAt)
+
+  /** The id of the category of `title`, added if there is none ([[CategoryJdbc.findOrInsert]]), in the caller's
+    * session, else the auto session (each statement committing at once, as `findOrInsert`'s former default did).
+    */
+  def findOrInsertCategory(title: String)(implicit session: DBSession = AutoSession): Long =
+    CategoryJdbc.findOrInsert(title)
+
+  /** The files put into the category ([[CategoryLinkJdbc.addToCategory]]), in the caller's session, else the auto
+    * session.
+    */
+  def addToCategory(categoryId: Long, images: Seq[Image])(implicit session: DBSession = AutoSession): Unit =
+    CategoryLinkJdbc.addToCategory(categoryId, images)
+
+  /** The category links inserted as given ([[CategoryLinkJdbc.batchInsert]]), in the caller's session, else the auto
+    * session.
+    */
+  def insertCategoryLinks(links: Seq[org.intracer.wmua.CategoryLink])(implicit
+      session: DBSession = AutoSession): Unit =
+    CategoryLinkJdbc.batchInsert(links)
+
+  /** The monuments upserted ([[db.scalikejdbc.MonumentJdbc.batchInsert]]), in the caller's session, else the auto
+    * session.
+    */
+  def insertMonuments(monuments: Seq[org.scalawiki.wlx.dto.Monument])(implicit
+      session: DBSession = AutoSession): Unit =
+    db.scalikejdbc.MonumentJdbc.batchInsert(monuments)
+
+  /** The monuments inserted, duplicates ignored ([[db.scalikejdbc.MonumentJdbc.batchInsertFresh]]), in the caller's
+    * session, else the auto session.
+    */
+  def insertFreshMonuments(monuments: Seq[org.scalawiki.wlx.dto.Monument])(implicit
+      session: DBSession = AutoSession): Unit =
+    db.scalikejdbc.MonumentJdbc.batchInsertFresh(monuments)
 }

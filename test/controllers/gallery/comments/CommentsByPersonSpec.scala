@@ -143,9 +143,9 @@ class CommentsByPersonSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         // a comment of contest A written in contest B's round, where juror 1 is a juror
-        CommentJdbc.create(f.juror1.getId, "Juror 1", f.roundB.getId, Some(f.contest.getId), 2, "j1 in B's round")
+        TestData.insertComment(f.juror1.getId, "Juror 1", f.roundB.getId, Some(f.contest.getId), 2, "j1 in B's round")
         // juror 2 on a file of the earlier round, which they are no juror of
-        CommentJdbc.create(f.juror2.getId, "Juror 2", f.earlier.getId, Some(f.contest.getId), 3, "j2 in pre")
+        TestData.insertComment(f.juror2.getId, "Juror 2", f.earlier.getId, Some(f.contest.getId), 3, "j2 in pre")
         val doc = page(app, f.organizer, path(f, 0, "?scope=contest"))
         links(msgOf(doc, "j1 in B's round")).map(_._1) === Seq("filter")
         links(msgOf(doc, "j2 in pre")).map(_._1) === Seq("filter")
@@ -158,7 +158,7 @@ class CommentsByPersonSpec extends AppDbSpec {
         val f = fixture()
         // the organizer's second comment on file 1: three comments on two files, so the menu's
         // count (comments, not files) tells them apart
-        CommentJdbc.create(f.organizer.getId, "Org", f.round.getId, Some(f.contest.getId), 1, "org again on one")
+        TestData.insertComment(f.organizer.getId, "Org", f.round.getId, Some(f.contest.getId), 1, "org again on one")
         val doc = page(app, f.organizer, path(f, 0, s"?scope=contest&filter=selected&commenter=${f.juror1.getId}"))
         // the selected files (1, 2, 5, 7) with a comment of juror 1's
         rows(doc) === Seq(7L, 1L, 5L)
@@ -343,7 +343,7 @@ class CommentsByPersonSpec extends AppDbSpec {
         // a real account of contest B, whose comments are all B's: not named from the users table
         val other = TestData.createAccount(User("Other Person", "other@example.com", None, Set("jury"),
           contestId = Some(f.roundB.contestId)))
-        CommentJdbc.create(other.getId, "Other Person", f.roundB.getId, Some(f.roundB.contestId), 2, "only in B")
+        TestData.insertComment(other.getId, "Other Person", f.roundB.getId, Some(f.roundB.contestId), 2, "only in B")
         val html = contentAsString(get(app, f.organizer, path(f, 0, s"?scope=contest&commenter=${other.getId}")))
         menuButton(Jsoup.parse(html)) === s"Comments list · account #${other.getId}"
         html must not(contain("Other Person"))
