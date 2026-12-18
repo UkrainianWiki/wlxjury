@@ -28,7 +28,7 @@ import scala.jdk.CollectionConverters._
   * (its Jurors panel went to "Jurors and voting", checked here).
   *
   * The round's header on each page of its menu: what it shows for a round of every phase and each viewer is
-  * `views.RoundHeaderViewSpec`'s, rendered from values; here each page renders the header `RoundHeader.load` gives the
+  * `views.round.RoundHeaderViewSpec`'s, rendered from values; here each page renders the header `RoundHeader.load` gives the
   * page's user (the wiring: the user with a series grant's derived role, the phase, the facts, the origin), with the
   * page's own checks, for an admin and an organizer in every phase ([[RoundActionsPagesReadSpec]], on a fixture built
   * once), and root, a series admin and an admin who judges the round on each page once (here: its fixture's series

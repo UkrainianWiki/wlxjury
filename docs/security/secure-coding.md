@@ -164,8 +164,8 @@ set there, none of Play's own, no nonce; `script-src 'self'` and two hashes, `ob
 file, not inline. Swagger UI (`/api/docs`) runs under the same policy (no inline script; P17).
 No route has the `nocsp` modifier.
 
-**Guards.** `views.NoInlineScriptsSpec`, `views.InlineScriptHashesSpec`,
-`views.ContentSecurityPolicySpec` (exact directive set, no wider than before S7),
+**Guards.** `views.scripts.NoInlineScriptsSpec`, `views.scripts.InlineScriptHashesSpec`,
+`views.scripts.ContentSecurityPolicySpec` (exact directive set, no wider than before S7),
 `security.SecurityHeadersSpec` (the header on real responses, Swagger UI's included),
 `ProductionConfigSpec` (production.conf changes none of it).
 
@@ -250,8 +250,8 @@ so unitegallery's sinks are guarded by the Jest patch tests instead. It does sca
 jQuery's `.append`, `.prepend`, `.before`, `.after` or `jQuery("<…")`, so it wouldn't flag
 data inserted through them in any script. The spec isn't changed yet.
 
-**Guards.** `security.RawHtmlSinksSpec` (G5), `views.WikiLinksSpec`,
-`views.GalleryDescriptionViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-alt.test.js` and
+**Guards.** `security.RawHtmlSinksSpec` (G5), `views.texts.WikiLinksSpec`,
+`views.gallery.GalleryDescriptionViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-alt.test.js` and
 `unitegallery-patches.test.js` (hostile titles, urls and marks through the running gallery).
 
 **Exceptions** (`RawHtmlSinksSpec.Allowed`, each with what it inserts): `bs/FieldView`,
