@@ -149,15 +149,34 @@ def remoteCachePush(config: Configuration): Setting[Task[Unit]] =
           val md = java.security.MessageDigest.getInstance(algorithm)
           md.digest(IO.readBytes(staging / fileName)).map("%02x".format(_)).mkString
         }
+        // The pulled classes run as code: what the push creates is writable by its owner only, whatever the
+        // umask (a umask 002 would leave it group-writable). Not on a file system without POSIX permissions.
+        def ownerWritable(f: File): Unit =
+          try {
+            val mode = if (f.isDirectory) "rwxr-xr-x" else "rw-r--r--"
+            java.nio.file.Files.setPosixFilePermissions(f.toPath,
+              java.nio.file.attribute.PosixFilePermissions.fromString(mode))
+          } catch { case _: UnsupportedOperationException => () }
+        def createOwnerWritable(d: File): Unit =
+          if (!d.exists) {
+            createOwnerWritable(d.getParentFile)
+            if (d.mkdir()) ownerWritable(d)
+          }
+        // the entry and its files, as a pull reads them: present and whole once the rename is done
+        def complete(d: File) = Seq("", ".sha1", ".md5").forall(ext => (d / s"$fileName$ext").isFile)
         try {
+          createOwnerWritable(staging)
           IO.copyFile(jar, staging / fileName)
           IO.write(staging / s"$fileName.sha1", digest("SHA-1"))
           IO.write(staging / s"$fileName.md5", digest("MD5"))
-          IO.createDirectory(entry.getParentFile)
+          (staging.listFiles.toSeq :+ staging).foreach(ownerWritable)
+          createOwnerWritable(entry.getParentFile)
           java.nio.file.Files.move(staging.toPath, entry.toPath, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
           log.info(s"Pushed the remote cache entry of $name ${config.name}")
         } catch {
-          case _: java.nio.file.FileAlreadyExistsException | _: java.nio.file.DirectoryNotEmptyException =>
+          // Another run renamed the same key into place between the check and this rename. Linux reports it as a
+          // plain FileSystemException ("Directory not empty"); any other failure, or an incomplete entry, is raised.
+          case e: java.nio.file.FileSystemException if complete(entry) =>
             log.info(s"Remote cache entry of $name ${config.name} pushed by another run meanwhile")
         } finally IO.delete(staging)
       }

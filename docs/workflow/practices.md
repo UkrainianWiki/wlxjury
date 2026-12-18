@@ -373,8 +373,9 @@ it; the second rename finds the entry there and drops its copy. That is why a ru
 pushes takes an ordinary slot, not the whole lock (§4.2's exception).
 
 **The folder runs as code:** the pulled class files are loaded by every run that pulls them, so
-the folder and everything in it must be writable by its owner only (`chmod -R go-w "$RC"`; the
-group-writable `775` a `umask 002` gives is not enough on a shared host).
+the folder and everything in it must be writable by its owner only. The push gives each folder and
+file it creates owner-only write (`755`, `644`) whatever the umask (a `umask 002` would leave them
+group-writable); a folder made before, or by hand, needs `chmod -R go-w "$RC"` once.
 
 The folder is a cache: deleting it, or entries in it, only costs the next compile (`find "$RC"
 -type d -name '0.0.0-*' -mtime +14 -prune -exec rm -r {} +` drops those older than two weeks; a
