@@ -1411,6 +1411,78 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       }
     }
 
+    // the criteria change with the rating (the maintainer, 2026-12-18; services.RatingEdit): where the rating's rule
+    // refuses a new rating, a change of the criteria alone is refused with its reason too, and the section lists them
+    // read only with the criteria's wording of that reason
+    "refuse a change of the criteria alone where the rating's rule refuses a new rating (a later round takes its files, half applied, left frozen), with its reason, nothing changed; list them locked, saying why (2026-12-18)" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        def withCriterion(phase: Phase): Round = {
+          val r = rated(roundIn(c, phase))
+          DB.localTx(implicit s => RoundCriterion.insert(r.getId, Seq(a)))
+          roundDao.findById(r.getId).get
+        }
+        val taken = withCriterion(Phase.Stopped)
+        roundDao.create(Round(None, 0, Some("Later"), c.id, previous = Some(taken.getId.toString)))
+        // a change of its jurors per file or of its files that failed after saving
+        val half = withCriterion(Phase.Stopped)
+        DB.localTx { implicit s =>
+          val state = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
+          val params =
+            s"""{"roundId": ${half.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
+          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+                VALUES (${services.distribution.RoundMembershipHandler.Kind}, ${c.id}, 'round', ${half.getId}, 'failed',
+                $params, $state)""".update(): Unit
+        }
+        val frozen = withCriterion(Phase.LeftFrozen)
+        val reasons = Seq(
+          taken -> "The vote type and the highest rate can’t change: round “Later” takes this round’s files.",
+          half -> ("The vote type and the highest rate can’t change while a change of this round’s files or of its " +
+            "jurors per file is half applied. Retry it first (its job on the Rounds page)."),
+          frozen -> ("The vote type and the highest rate can’t change while the round is frozen: a job of another " +
+            "round reads it, or a job left it frozen (root can release it on the Rounds page).")
+        )
+        val takenPage = page(app, c.admin, taken)
+        val refused = reasons.map { case (r, reason) =>
+          val result = postRating(app, Some(c.admin), r,
+            Seq("voteType" -> "rated", "maxRate" -> "5", "criteriaShown" -> "true", "criteria[0]" -> b.toString))
+          (status(result) === CONFLICT) and
+            (doc(result).select("#round-rating-notice").text === s"$reason Nothing was saved.") and
+            (RoundCriterion.idsOf(r.getId) === Seq(a)) and (ratingEntries(c, r) must beEmpty)
+        }
+        refused.reduce(_ and _) and
+          (takenPage.select("#round-rating-save select[name^=criteria]").size === 0) and
+          (takenPage.select("#round-rating-save input[name=criteriaShown]").size === 0) and
+          (takenPage.select("#round-criteria-locked").text ===
+            "The criteria can’t change: round “Later” takes this round’s files.")
+      }
+    }
+
+    // a worst mark the round can't have is cleared by a save that doesn't post it on (the maintainer, 2026-12-18)
+    "save a legacy criteria round's section, its stored worst mark cleared; clear a yes/no round's when it becomes rated (2026-12-18)" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = CriterionJdbc.all().head.id
+        val legacy = rated(roundIn(c, Phase.Stopped))
+        DB.localTx(implicit s => RoundCriterion.insert(legacy.getId, Seq(a)))
+        val yesNo = roundIn(c, Phase.Stopped)
+        DB.autoCommit { implicit s =>
+          sql"UPDATE round SET worst_mark = 1 WHERE id IN (${legacy.getId}, ${yesNo.getId})".update(): Unit
+        }
+        val other = org.intracer.wmua.AverageRule.all.find(_ != legacy.averageRule).get
+        val savedLegacy = postRating(app, Some(c.admin), legacy,
+          Seq("voteType" -> "rated", "maxRate" -> "5",
+            "averageRule" -> other.param, "criteriaShown" -> "true", "criteria[0]" -> a.toString))
+        val legacyStatus = status(savedLegacy)
+        val yesNoStatus = status(postRating(app, Some(c.admin), yesNo, Seq("voteType" -> "rated", "maxRate" -> "5")))
+        val (l, y) = (roundDao.findById(legacy.getId).get, roundDao.findById(yesNo.getId).get)
+        (legacyStatus === SEE_OTHER) and (l.worstMark must beFalse) and (l.averageRule === other) and
+          (RoundCriterion.idsOf(legacy.getId) === Seq(a)) and
+          (yesNoStatus === SEE_OTHER) and (y.rates.id === 5) and (y.worstMark must beFalse)
+      }
+    }
+
     "refuse a highest rate out of range: the page again, 400, the error at its field, nothing changed" in {
       testDbApp { app =>
         val c = phaseContest()

@@ -61,7 +61,8 @@ them.
 Once a round is started (running, or with a vote), its criteria can't be changed: the **Rating**
 section of [Jurors and voting](round-jurors.md#a-rating-type) lists them read only, with the reason,
 and a round started without criteria can't get any. A round stopped before its first vote can still
-change them there. See [Criteria](scoring.md#a-criteria) for the catalogue and how a file's rate
+change them there, unless its rating type can't change (for example, a later round takes its files).
+See [Criteria](scoring.md#a-criteria) for the catalogue and how a file's rate
 is counted.
 
 <a id="o-round-kinds"></a>

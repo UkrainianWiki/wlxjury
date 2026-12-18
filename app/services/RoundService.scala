@@ -1266,9 +1266,11 @@ object RoundService {
     *    for an admin or root who judges the open round as for one who does not (the maintainer, 2026-12-10);
     *  - changed to yes/no or comments only: the worst mark dropped, the criteria cleared ([[RoundCriterion.updateIn]],
     *    refused once the round runs or has a vote), as the round form's #184 rule;
-    *  - the criteria ([[RoundCriterion.updateIn]]: refused once the round runs or has a vote), only for a rated round
+    *  - the criteria: with the rating, under [[ratingChangeRefusal]] when they change (the maintainer, 2026-12-18), then
+    *    [[RoundCriterion.updateIn]] (refused once the round runs or has a vote), only for a rated round
     *    (`error.criteria.rated.only`), checked by [[org.intracer.wmua.Criterion.validationError]] when they change;
-    *  - the worst mark only for a rated round without criteria ([[controllers.EditRound.WorstMarkRatedOnly]]);
+    *  - the worst mark only for a rated round without criteria ([[controllers.EditRound.WorstMarkRatedOnly]], refused
+    *    only when posted on; a stored one the round can't have is cleared, the maintainer, 2026-12-18);
     *  - the file score rule: refused while a change to a round taking its files is half applied
     *    ([[distribution.RoundJobGate.scoreRuleRefusal]]).
     * Before all of these, the rating the page showed (`change.shown`), compared with the round's under the lock:
@@ -1307,7 +1309,8 @@ object RoundService {
     // reads it
     val edit = RatingEdit.plan(RatingEdit.Form.Section, fresh, storedCriteria,
       RatingEdit.Posted(change.rates, change.criteria, change.worstMark))
-    // the rule, read again under the lock: a vote cast since the page was shown refuses it here
+    // the rule (the rating or the criteria changed), read again under the lock: a vote cast since the page was shown
+    // refuses it here
     if (edit.ruleApplies) ratingChangeRefusal(fresh).foreach(e =>
       refuse(controllers.RoundController.RatesLockedKey, e.key +: e.args: _*))
     if (edit.criteriaChanged) {

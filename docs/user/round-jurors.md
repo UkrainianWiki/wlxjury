@@ -196,6 +196,10 @@ The vote type and the highest rate can't change, and the reason under the vote t
 - the round is frozen: a job of another round reads it, or a job left it frozen (root can release it
   on the rounds list or in the round's header)
 
+The criteria change with the rating: in each of these cases they can't change either, and the
+**Criteria** are listed read only with the reason. Once the round is running or has votes, its own
+reason says so (see [Criteria](scoring.md#a-criteria)).
+
 In a round with criteria, the vote type alone stays **Rating**, and the highest rate can still
 change, while criteria are [turned off](scoring.md#a-criteria-off), and while the round's criteria
 can't be dropped (it is running or has votes).
@@ -205,6 +209,8 @@ it was. You come back to the section, with the message "The rating of round … 
 vote type or the highest rate changed, the message goes on: "Jurors who haven't voted in the round
 yet will see a notice of the change on its gallery, and a page left open will ask them to reload it
 when they vote." Choosing **Yes/No** or **Comments only** drops the round's worst mark and criteria.
+A worst mark the round can't have, for example in a round with criteria, or in a yes/no round
+changed to a rating, is cleared when the section is saved.
 If the round changed since you opened the page, for example a vote was cast, nothing is saved and
 the section says why. If the section's settings were changed since you opened the page, by another
 admin or by you in another tab, nothing is saved either: the section says so and shows the
