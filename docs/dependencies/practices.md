@@ -215,7 +215,7 @@ a Play release that supports it (3.1); Scala 3 is not planned, and may come late
 scalawiki's own improvements; sbt 2 is worth investigating for development speed (roadmap, "sbt 2
 investigation").
 
-**3.2 scalawiki is a tagged release** from its GitHub Packages repository, `0.7.0-M1`, never a
+**3.2 scalawiki is a tagged release** from its GitHub Packages repository, `0.7.0`, never a
 snapshot (integrations §2.1; pinned by commit until 2026-12-18).
 
 **3.4 What wlxjury excludes from scalawiki, until scalawiki changes.** `build.sbt` excludes

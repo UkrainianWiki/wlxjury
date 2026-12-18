@@ -294,7 +294,7 @@ val ScalikejdbcPlayVersion = "3.0.1-scalikejdbc-4.3"
 // A published release (GitHub Packages, below). To build against a local scalawiki checkout:
 // there `sbt 'set ThisBuild / version := "0.7.0-SNAPSHOT"' publishLocal`, here
 // `sbt -Dscalawiki.version=0.7.0-SNAPSHOT ...` (DEV.md, "Working on scalawiki and wlxjury together").
-val ScalawikiVersion = sys.props.getOrElse("scalawiki.version", "0.7.0-M1")
+val ScalawikiVersion = sys.props.getOrElse("scalawiki.version", "0.7.0")
 // play-mailer 10 is the Play 3 line (org.playframework); 9.x was Play 2.9's (com.typesafe.play)
 val PlayMailerVersion = "10.1.0"
 // the Play sbt plugin's version (project/plugins.sbt) sets Play's; keep this in step

@@ -43,7 +43,7 @@ Now open [http://localhost:9000](http://localhost:9000)
 
 ### scalawiki from GitHub Packages
 
-scalawiki is a published release, `0.7.0-M1` (`ScalawikiVersion` in `build.sbt`), from
+scalawiki is a published release, `0.7.0` (`ScalawikiVersion` in `build.sbt`), from
 scalawiki's GitHub Packages repository, which `build.sbt` asks last, after `~/.ivy2/local`,
 Maven Central and `~/.m2` ([integrations practices](docs/integrations/practices.md) §2.1).
 GitHub Packages wants a token even for a public package: create a **classic** personal access
@@ -76,7 +76,7 @@ sbt -Dscalawiki.version=0.7.0-SNAPSHOT test
 The `set` is needed: scalawiki takes its version from git tags (sbt-dynver), so an untagged commit
 publishes under a version derived from the nearest tag (such as `0.6.4-…-SNAPSHOT`), which
 `-Dscalawiki.version=0.7.0-SNAPSHOT` would not find. On Windows with the direct launcher, put
-`-Dscalawiki.version=…` before `-jar`. A local publish of `0.7.0-M1` itself would win over the
+`-Dscalawiki.version=…` before `-jar`. A local publish of `0.7.0` itself would win over the
 package (`~/.ivy2/local` comes first): publish only under a `-SNAPSHOT` version.
 
 ### Creating the root admin

@@ -92,7 +92,7 @@ answers a thumbnail at any other width with 400 at the edge
 
 **2.1 A published release.** wlxjury builds against a tagged scalawiki release from scalawiki's
 GitHub Packages repository (`https://maven.pkg.github.com/UkrainianWiki/scalawiki`, group
-`org.scalawiki`): `ScalawikiVersion` in `build.sbt`, `0.7.0-M1` (tag `0.7.0-M1`), the one place the
+`org.scalawiki`): `ScalawikiVersion` in `build.sbt`, `0.7.0` (tag `0.7.0`), the one place the
 version is set. `build.sbt` asks `~/.ivy2/local`, Maven Central, `~/.m2` and then GitHub Packages
 last, so every other library is found on Central and a locally published scalawiki wins. The
 registry wants a token even for a public package: `build.sbt`'s credentials read
@@ -109,7 +109,7 @@ the same code. (Until 2026-12-18 the pin was a commit in `project/scalawiki.sha`
 source by a CI action: docs/plans/2026-11-03-ci-and-scalawiki-packages.md.)
 
 **2.2 Read scalawiki at its release tag.** A local scalawiki checkout may be on another branch or
-newer: read `git show <tag>:<path>` in scalawiki, `<tag>` being `ScalawikiVersion` (`0.7.0-M1`),
+newer: read `git show <tag>:<path>` in scalawiki, `<tag>` being `ScalawikiVersion` (`0.7.0`),
 or the package's sources jar (`target/dep-sources`), before concluding that something is or isn't
 in scalawiki.
 
