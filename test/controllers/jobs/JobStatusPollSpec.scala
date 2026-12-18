@@ -1,18 +1,21 @@
 package controllers.jobs
 
+import com.google.inject.spi.{Elements, Message}
 import controllers.JobController
+import modules.AppModule
 import org.specs2.mutable.Specification
-import play.api.Configuration
 import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
 import play.api.libs.json.JsObject
+import play.api.{Configuration, Environment}
 import services.jobs.{Job, JobScheduler, JobStatus}
 
 import java.time.Instant
 import scala.concurrent.duration._
 
-/** How often a page polls a job it shows (`jobs.statusPollInterval`): read at start, refused below 250 ms, and given to
+/** How often a page polls a job it shows (`jobs.statusPollInterval`): read at start, refused outside 250 ms to 60 s, and given to
   * the page's script with each answer of `GET /admin/jobs/:id` (`pollMs`; job-status.js, job-wait.js,
-  * round-form-wait.js). Values only: no app, no database.
+  * round-form-wait.js). No app and no database: the start's check is read from AppModule's bindings as Guice records
+  * them, without an injector.
   */
 class JobStatusPollSpec extends Specification {
 
@@ -32,13 +35,32 @@ class JobStatusPollSpec extends Specification {
 
     "be read as a duration" in {
       (settings("jobs.statusPollInterval" -> "500ms").statusPollInterval === 500.millis) and
-        (settings("jobs.statusPollInterval" -> "250 milliseconds").statusPollInterval === 250.millis)
+        (settings("jobs.statusPollInterval" -> "250 milliseconds").statusPollInterval === 250.millis) and
+        (settings("jobs.statusPollInterval" -> "1 minute").statusPollInterval === 60.seconds)
     }
 
     "refuse a value below 250 ms, zero or a negative one, so that the app doesn't start with it" in {
       Seq("249ms", "0s", "-1s").map(v =>
         settings("jobs.statusPollInterval" -> v) must throwA[IllegalArgumentException](
-          "jobs.statusPollInterval must be at least 250 ms")).reduce(_ and _)
+          "jobs.statusPollInterval must be from 250 ms to 60000 ms")).reduce(_ and _)
+    }
+
+    "refuse a value above 60 s, which a page's setTimeout could overflow into a poll without a pause" in {
+      Seq("60001ms", "30 days").map(v =>
+        settings("jobs.statusPollInterval" -> v) must throwA[IllegalArgumentException](
+          "jobs.statusPollInterval must be from 250 ms to 60000 ms")).reduce(_ and _)
+    }
+  }
+
+  "The app's start" should {
+    "refuse a bad jobs.statusPollInterval in AppModule, before the migrations (an eager binding) run" in {
+      def errors(poll: String) = {
+        val env = Environment.simple()
+        Elements.getElements(new AppModule(env, Configuration.load(env, Map("jobs.statusPollInterval" -> poll))))
+          .toArray.toSeq.collect { case m: Message => m.getMessage }
+      }
+      (errors("500ms") must beEmpty) and
+        (errors("30 days") must contain(contain("jobs.statusPollInterval must be from 250 ms to 60000 ms")).atLeastOnce)
     }
   }
 

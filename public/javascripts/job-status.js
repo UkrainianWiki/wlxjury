@@ -10,8 +10,9 @@
  *                      job's title, so the label isn't said twice. opts.counts: the page's
  *                      labels of the counts that have message keys (data-count-texts).
  * nextPollDelay(p, fallback) – pure: the delay before the next poll of a job still active: the
- *                      answer's pollMs (the server's jobs.statusPollInterval) if it is a number of at
- *                      least MIN_POLL_MS, else `fallback` (the page's own interval, 3 s).
+ *                      answer's pollMs (the server's jobs.statusPollInterval) if it is a number from
+ *                      MIN_POLL_MS to MAX_POLL_MS, else `fallback` (the page's own interval, 3 s).
+ *                      The upper bound matters: setTimeout runs a delay of 2^31 ms or more at once.
  * pollJobStatus(el)  – the fetch/poll loop for one element; shows the Retry button of a
  *                      failed job and the Cancel button of an active or failed one, and
  *                      reloads the page when a job finishes (data-reload-on-done), so its
@@ -121,12 +122,15 @@ function formatJobStatus(p, opts) {
     }
 }
 
-// a poll is never sooner than this after the last answer, whatever an answer says
+// the bounds of an answer's pollMs (JobScheduler.Settings), outside which the page keeps its own
+// interval: never sooner than MIN_POLL_MS, and nothing setTimeout would overflow (2^31 ms or more
+// runs at once); job-wait.js and round-form-wait.js keep the same rule
 var MIN_POLL_MS = 250;
+var MAX_POLL_MS = 60000;
 
 function nextPollDelay(p, fallback) {
     var ms = p && p.pollMs;
-    return typeof ms === "number" && isFinite(ms) && ms >= MIN_POLL_MS ? ms : fallback;
+    return typeof ms === "number" && ms >= MIN_POLL_MS && ms <= MAX_POLL_MS ? ms : fallback;
 }
 
 function isActiveJob(p) {
@@ -220,6 +224,7 @@ if (typeof module !== "undefined") {
         pollJobStatus: pollJobStatus,
         nextPollDelay: nextPollDelay,
         MIN_POLL_MS: MIN_POLL_MS,
+        MAX_POLL_MS: MAX_POLL_MS,
         reloadTarget: reloadTarget,
         doneTarget: doneTarget,
         initJobStatuses: initJobStatuses

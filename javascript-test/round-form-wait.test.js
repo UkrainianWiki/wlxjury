@@ -4,7 +4,9 @@
 "use strict";
 
 // round-form-wait.js: a round form refused to wait for another round's job (UI-path plan Q7).
-const { init, INTERVAL, MAX_DELAY, MAX_ERRORS, MIN_POLL_MS } = require("../public/javascripts/round-form-wait");
+const { init, INTERVAL, MAX_DELAY, MAX_ERRORS, MIN_POLL_MS, MAX_POLL_MS, nextPoll } =
+    require("../public/javascripts/round-form-wait");
+const pollDelays = require("./fixtures/poll-delays");
 
 function page(status) {
     document.body.innerHTML = `
@@ -135,6 +137,23 @@ describe("round-form-wait's poll interval", () => {
         await tick(1);
         expect(global.fetch).toHaveBeenCalledTimes(3);
         expect(shown("round-form-wait-done")).toBe(true);
-        expect(MIN_POLL_MS).toBe(250);
+    });
+
+    test("polls again after its own interval when an answer's pollMs is above 60 s, which setTimeout could overflow", async () => {
+        page("running");
+        respond({ status: "running", pollMs: 2592000000 }, { status: "done" });
+        init();
+        await tick(INTERVAL);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await tick(INTERVAL - 1);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await tick(1);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(shown("round-form-wait-done")).toBe(true);
+    });
+
+    test("nextPoll keeps the same rule as job-status.js's nextPollDelay: pollMs from 250 ms to 60 s, else INTERVAL", () => {
+        pollDelays.check(nextPoll, INTERVAL);
+        expect([MIN_POLL_MS, MAX_POLL_MS]).toEqual([250, 60000]);
     });
 });

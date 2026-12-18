@@ -643,6 +643,12 @@ object JobScheduler {
     /** The shortest `jobs.statusPollInterval` the app starts with: a page's polls are requests of every viewer. */
     val MinStatusPoll: FiniteDuration = 250.millis
 
+    /** The longest `jobs.statusPollInterval` the app starts with: a page's `setTimeout` runs a delay of 2^31 ms or more
+      * at once, and a job page that asks less than once a minute looks stuck. The scripts keep their own 3 s for a
+      * `pollMs` outside these bounds (job-status.js's `nextPollDelay`).
+      */
+    val MaxStatusPoll: FiniteDuration = 60.seconds
+
     /** `jobs.*` in application.conf. */
     def from(config: Configuration): Settings = {
       val c = config.getOptional[Configuration]("jobs").getOrElse(Configuration.empty)
@@ -666,8 +672,9 @@ object JobScheduler {
         maxAttempts = c.getOptional[Int]("maxAttempts").getOrElse(d.maxAttempts),
         statusPollInterval = {
           val poll = dur("statusPollInterval", d.statusPollInterval)
-          require(poll >= MinStatusPoll,
-            s"jobs.statusPollInterval must be at least ${MinStatusPoll.toMillis} ms, not ${poll.toMillis} ms")
+          require(poll >= MinStatusPoll && poll <= MaxStatusPoll,
+            s"jobs.statusPollInterval must be from ${MinStatusPoll.toMillis} ms to ${MaxStatusPoll.toMillis} ms, " +
+              s"not ${poll.toMillis} ms")
           poll
         }
       )
