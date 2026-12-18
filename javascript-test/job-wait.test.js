@@ -5,7 +5,7 @@
 
 // job-wait.js: buttons the page disabled while a background job runs (snippets/jobWait.scala.html:
 // the files page's "Import files" and "Update monuments", the reuse report's "Scan every contest").
-const { init, INTERVAL, MAX_DELAY, UNSURE_AFTER } = require("../public/javascripts/job-wait");
+const { init, INTERVAL, MAX_DELAY, UNSURE_AFTER, MIN_POLL_MS } = require("../public/javascripts/job-wait");
 
 /** The files page's buttons as the server renders them while the contest's import runs (`files`)
     and while its monument lists are updated (`lists`); each a status, or null for no such job. */
@@ -249,5 +249,26 @@ describe("job-wait", () => {
         window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
         jest.advanceTimersByTime(0);
         expect(el("import-btn").disabled).toBe(true);
+    });
+});
+
+describe("job-wait's poll interval", () => {
+    test("polls again after the server's pollMs of at least 250 ms, else after its own interval", async () => {
+        page({ files: "running" });
+        respond({ status: "running", pollMs: 500 }, { status: "running", pollMs: 10 }, { status: "done" });
+        init();
+        await tick(INTERVAL);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await tick(499);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await tick(1);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        // an answer's 10 ms is below MIN_POLL_MS: its own interval again
+        await tick(INTERVAL - 1);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        await tick(1);
+        expect(global.fetch).toHaveBeenCalledTimes(3);
+        expect(el("import-btn").disabled).toBe(false);
+        expect(MIN_POLL_MS).toBe(250);
     });
 });

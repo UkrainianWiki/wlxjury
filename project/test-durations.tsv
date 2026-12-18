@@ -97,6 +97,7 @@
 1.9	controllers.jobs.FirstUploadBackfillAuthorizationSpec
 0.1	controllers.jobs.JobControllerSpec
 0.3	controllers.jobs.JobControlsReturnSpec
+0.1	controllers.jobs.JobStatusPollSpec
 0.4	controllers.jobs.JobTitleLabelSpec
 0.8	controllers.jobs.RoundJobHoldSpec
 6.3	controllers.jobs.RoundsJobManageSpec

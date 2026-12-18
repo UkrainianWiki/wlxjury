@@ -631,10 +631,17 @@ object JobScheduler {
       heartbeatInterval: FiniteDuration = 10.seconds,
       lease: FiniteDuration = 60.seconds,
       transientRetries: Int = 3,
-      maxAttempts: Int = 5
+      maxAttempts: Int = 5,
+      statusPollInterval: FiniteDuration = Settings.DefaultStatusPoll
   )
 
   object Settings {
+
+    /** How often a page polls a job it shows, by default (`jobs.statusPollInterval`). */
+    val DefaultStatusPoll: FiniteDuration = 3.seconds
+
+    /** The shortest `jobs.statusPollInterval` the app starts with: a page's polls are requests of every viewer. */
+    val MinStatusPoll: FiniteDuration = 250.millis
 
     /** `jobs.*` in application.conf. */
     def from(config: Configuration): Settings = {
@@ -656,7 +663,13 @@ object JobScheduler {
         pollInterval = dur("pollInterval", d.pollInterval),
         heartbeatInterval = dur("heartbeatInterval", d.heartbeatInterval),
         lease = dur("lease", d.lease),
-        maxAttempts = c.getOptional[Int]("maxAttempts").getOrElse(d.maxAttempts)
+        maxAttempts = c.getOptional[Int]("maxAttempts").getOrElse(d.maxAttempts),
+        statusPollInterval = {
+          val poll = dur("statusPollInterval", d.statusPollInterval)
+          require(poll >= MinStatusPoll,
+            s"jobs.statusPollInterval must be at least ${MinStatusPoll.toMillis} ms, not ${poll.toMillis} ms")
+          poll
+        }
       )
     }
   }

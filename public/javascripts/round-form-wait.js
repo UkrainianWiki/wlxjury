@@ -13,8 +13,18 @@
   var MAX_DELAY = 30000;
   var MAX_ERRORS = 10;
 
+  // a poll is never sooner than this after the last answer, whatever an answer says
+  var MIN_POLL_MS = 250;
+
   function active(status) {
     return status === 'queued' || status === 'running';
+  }
+
+  // the next poll after an answer: the server's pollMs (jobs.statusPollInterval) if it is a number of at
+  // least MIN_POLL_MS, else INTERVAL (job-status.js's nextPollDelay)
+  function nextPoll(p) {
+    var ms = p && p.pollMs;
+    return typeof ms === 'number' && isFinite(ms) && ms >= MIN_POLL_MS ? ms : INTERVAL;
   }
 
   function init() {
@@ -79,7 +89,7 @@
               .replace('{1}', count(p.progressTotal)).replace('{2}', p.progressUnit || '');
           }
           show(p.status);
-          if (active(p.status)) setTimeout(update, INTERVAL);
+          if (active(p.status)) setTimeout(update, nextPoll(p));
         })
         .catch(function () {
           errors += 1;
@@ -94,7 +104,7 @@
 
   if (typeof module !== 'undefined') {
     // Jest (javascript-test/round-form-wait.test.js): init on its own document
-    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, MAX_ERRORS: MAX_ERRORS };
+    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, MAX_ERRORS: MAX_ERRORS, MIN_POLL_MS: MIN_POLL_MS };
   } else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

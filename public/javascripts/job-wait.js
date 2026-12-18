@@ -28,8 +28,18 @@
   // failed polls in a row (about 20 s) before the page says it can't tell
   var UNSURE_AFTER = 3;
 
+  // a poll is never sooner than this after the last answer, whatever an answer says
+  var MIN_POLL_MS = 250;
+
   function active(status) {
     return status === 'queued' || status === 'running';
+  }
+
+  // the next poll after an answer: the server's pollMs (jobs.statusPollInterval) if it is a number of at
+  // least MIN_POLL_MS, else INTERVAL (job-status.js's nextPollDelay)
+  function nextPoll(p) {
+    var ms = p && p.pollMs;
+    return typeof ms === 'number' && isFinite(ms) && ms >= MIN_POLL_MS ? ms : INTERVAL;
   }
 
   function init(options) {
@@ -96,7 +106,7 @@
             errors = 0;
             unsure(false);
             w.el.setAttribute('data-status', p.status);
-            if (active(p.status)) setTimeout(update, INTERVAL);
+            if (active(p.status)) setTimeout(update, nextPoll(p));
             else if (w.el.getAttribute('data-reload') === 'true') reload();
             else release(w);
           })
@@ -121,7 +131,7 @@
 
   if (typeof module !== 'undefined') {
     // Jest (javascript-test/job-wait.test.js): init on its own document
-    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, UNSURE_AFTER: UNSURE_AFTER };
+    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, UNSURE_AFTER: UNSURE_AFTER, MIN_POLL_MS: MIN_POLL_MS };
   } else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
