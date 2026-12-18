@@ -14,7 +14,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, RulesSection}
+import testkit.{AppDbSpec, AuthzCast, RulesSection}
 
 import java.time.{Instant, LocalDate}
 
@@ -531,16 +531,12 @@ class RoundUploadDatesSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new Commons(images.map(FakeFile(_))))) { implicit app =>
         val (contest, _) = contestWithFiles(images, Map(1L -> inside))
         val other = contestDao.create(None, "WLE", 2026, "Nepal")
-        def user(name: String, role: String, c: ContestJury) =
-          TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
-        val adminB = user("AdminB", "admin", other)
-        val organizer = user("Org", "organizer", contest)
-        val juror = user("Juror", "jury", contest)
-        val inactive = user("Inactive", "admin", other)
-        TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
+        // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
+        val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
+          root = false, admin = false).create()
         val body = baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31")
-        val refused =
-          Seq(adminB, organizer, juror, inactive).map(u => status(postAs(app, Some(u), "/admin/rounds/save", body)))
+        val refused = Seq(cast.otherAdmin, cast.organizer, cast.juror, cast.inactive.get).map(u =>
+          status(postAs(app, Some(u), "/admin/rounds/save", body)))
         val signedOut = postAs(app, None, "/admin/rounds/save", body)
         (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith("/auth"))) and

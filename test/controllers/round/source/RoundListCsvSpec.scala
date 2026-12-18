@@ -17,7 +17,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, CsrfTestApp, LogCapture}
+import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture}
 
 import java.nio.charset.StandardCharsets
 import scala.jdk.CollectionConverters._
@@ -367,12 +367,10 @@ class RoundListCsvSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
-        val organizer =
-          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-        val outsider =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-        val inactive = inactiveMember(contest.getId, other.getId)
+        // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
+        val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
+          root = false, admin = false).create()
+        val (organizer, juror, outsider, inactive) = (cast.organizer, cast.juror, cast.otherAdmin, cast.inactive.get)
         status(postMultipart(app, admin, listFields(contest.getId, ""),
           Some("filename,file_id\n=SUM(A1).jpg,101\nMissing.jpg,\nBad.jpg,1.2E+5\n".getBytes(
             StandardCharsets.UTF_8)))) must_== SEE_OTHER
@@ -410,12 +408,10 @@ class RoundListCsvSpec extends AppDbSpec {
           Image(3L, "File:Three.jpg", None, None, 1000, 800))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
-        val organizer =
-          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
-        val outsider =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        // the admin is contestWithFiles'
+        val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false).create()
+        val (organizer, juror, outsider) = (cast.organizer, cast.juror, cast.otherAdmin)
         status(postAs(app, admin,
           listFields(contest.getId, "File:-minus.jpg\nFile:Two.jpg\nFile:Three.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -766,25 +762,15 @@ class RoundListCsvSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, _) = contestWithFiles(Nil)
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
-        val organizer =
-          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-        val outsider =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        // the admin is contestWithFiles'
+        val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false).create()
         val csv = Some("filename\nA.jpg\n".getBytes(StandardCharsets.UTF_8))
         val fields = listFields(contest.getId, "") :+ ("listToContest" -> "true")
-        val answers = Seq(organizer, juror, outsider).map(u => status(postMultipart(app, u, fields, csv)))
+        val answers =
+          Seq(cast.organizer, cast.juror, cast.otherAdmin).map(u => status(postMultipart(app, u, fields, csv)))
         (answers === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (Round.findByContest(contest.getId) must beEmpty)
       }
     }
-  }
-
-  /** An admin of `elsewhere` whose membership of `contestId` gives no role. */
-  private def inactiveMember(contestId: Long, elsewhere: Long): User = {
-    val user =
-      TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = Some(elsewhere)))
-    TestData.addMembership(user.getId, contestId, User.NO_ROLE)
-    user
   }
 
   /** A contest with `images` in its category, and its admin. */

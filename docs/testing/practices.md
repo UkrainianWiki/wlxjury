@@ -311,7 +311,8 @@ a password, a verified email or not, a wiki account), `TestData`'s builders of a
 inserted and put into the contest's own category, made its files' one), `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
 authorization spec's cast (a contest's jurors, organizer and admin, an inactive member, another
 contest's admin, root), whose differences (which kind of inactive membership, which contest is the
-other, its juror or organizer, root or not) are parameters; and `Fixtures`' named scenarios:
+other, its juror or organizer, root or not, the admin the cast's or the one the spec's contest helper
+makes) are parameters, also for a cast an example adds to its contest; and `Fixtures`' named scenarios:
 `adminContest` (contests and their admin, with root and jurors if asked; what differs between
 specs, such as names, verification, password and the admin's other contests, is a parameter) and
 `verifiedRoot` (root alone); and `LogCapture`, what a block logs: one logger's lines or events

@@ -71,7 +71,7 @@ private[graphql] object GraphQLApiFixture extends TestDb {
   def userId(email: String): Long = User.findByEmail(email).head.getId
 
   def tokenOf(email: String, scope: ApiTokenScope = ApiTokenScope.Full): String =
-    ApiTokenService.create(userId(email), "cli", Some(90), scope = scope)
+    TestData.createApiToken(userId(email), "cli", Some(90), scope = scope)
 
   def bearer(token: String): (String, String) = AUTHORIZATION -> s"Bearer $token"
 

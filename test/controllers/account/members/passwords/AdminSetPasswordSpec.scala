@@ -65,9 +65,9 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
           wikiAccount = Some("Juror wiki"))
         DB.autoCommit(implicit s =>
           sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${juror.getId}".update.apply())
-        val apiToken = ApiTokenService.create(juror.getId, "tool", Some(30))
+        val apiToken = TestData.createApiToken(juror.getId, "tool", Some(30))
         DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId)))
-        AccountTokenService.create(juror.getId, AccountTokenJdbc.PasswordReset, juror.email)
+        TestData.createLink(juror.getId, AccountTokenJdbc.PasswordReset, juror.email)
         val oldVersion = Some(reloaded(juror).authVersion.toString)
         Secured.sessionUser(juror.email, Some("10"), oldVersion, juror.id.map(_.toString)) must beSome
 

@@ -356,7 +356,7 @@ class GraphQLApiSpec extends AppDbSpec {
           Secured.CurrentContestId -> contestId.toString))
 
     def asToken(app: Application, user: User, query: String) =
-      postJson(app, Json.obj("query" -> query), headers = Seq(bearer(ApiTokenService.create(user.getId, "cli", Some(90)))))
+      postJson(app, Json.obj("query" -> query), headers = Seq(bearer(TestData.createApiToken(user.getId, "cli", Some(90)))))
 
     val contestsQuery = "{ contests { totalCount items { id viewerRoles } } }"
 

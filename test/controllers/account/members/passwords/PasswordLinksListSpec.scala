@@ -192,11 +192,11 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
         // made in this contest: listed; made in last year's contest of the series, for a member of
         // both: not listed in this year's table (it is that contest's), though it is in the series
         val juror = account("juror@example.com", now.id, "jury", verified = true)
-        AccountTokenService.create(juror.getId, AccountTokenJdbc.PasswordReset, juror.email, now.id,
+        TestData.createLink(juror.getId, AccountTokenJdbc.PasswordReset, juror.email, now.id,
           createdBy = root.id, shared = true)
         val both = account("both@example.com", now.id, "jury", verified = true)
         TestData.addMembership(both.getId, last.getId, "jury")
-        AccountTokenService.create(both.getId, AccountTokenJdbc.PasswordReset, both.email, last.id,
+        TestData.createLink(both.getId, AccountTokenJdbc.PasswordReset, both.email, last.id,
           createdBy = root.id, shared = true)
 
         def page(contest: org.intracer.wmua.ContestJury) = {
@@ -224,7 +224,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
           AccountTokenJdbc.Invitation, AccountTokenJdbc.PasswordReset, AccountTokenJdbc.PasswordReset))
           .map {
             case (p, purpose) =>
-              AccountTokenService.create(p.getId, purpose, p.email, Some(10L), createdBy = admin.id)._2
+              TestData.createLink(p.getId, purpose, p.email, Some(10L), createdBy = admin.id)._2
           }
         setExpired(invExpired); setRevoked(invRevoked); setExpired(pwExpired); setRevoked(pwRevoked)
 
@@ -246,20 +246,20 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
         // a member of both contests, whose password link was created in 20
         val both = account("both@example.com", Some(10), "jury", verified = true)
         TestData.addMembership(both.getId, 20, "jury")
-        AccountTokenService.create(both.getId, AccountTokenJdbc.PasswordReset, both.email, Some(20L),
+        TestData.createLink(both.getId, AccountTokenJdbc.PasswordReset, both.email, Some(20L),
           createdBy = admin20.id, shared = true)
         // invited into 10, a member of no contest: nobody but root opens its edit page in 10
         val invitedOnly = account("invited@example.com", None, "no")
-        AccountTokenService.create(invitedOnly.getId, AccountTokenJdbc.Invitation, invitedOnly.email, Some(10L),
+        TestData.createLink(invitedOnly.getId, AccountTokenJdbc.Invitation, invitedOnly.email, Some(10L),
           Some("jury"), admin10.id)
-        AccountTokenService.create(invitedOnly.getId, AccountTokenJdbc.PasswordReset, invitedOnly.email, Some(10L),
+        TestData.createLink(invitedOnly.getId, AccountTokenJdbc.PasswordReset, invitedOnly.email, Some(10L),
           createdBy = root.id, shared = true)
         // the admin's own account: their own profile shows no links
-        AccountTokenService.create(admin10.getId, AccountTokenJdbc.PasswordReset, admin10.email, Some(10L),
+        TestData.createLink(admin10.getId, AccountTokenJdbc.PasswordReset, admin10.email, Some(10L),
           createdBy = root.id, shared = true)
         // a person of contest 20 only, whose link names contest 10
         val outsider = account("outsider@example.com", Some(20), "jury", verified = true)
-        AccountTokenService.create(outsider.getId, AccountTokenJdbc.PasswordReset, outsider.email, Some(10L),
+        TestData.createLink(outsider.getId, AccountTokenJdbc.PasswordReset, outsider.email, Some(10L),
           createdBy = root.id, shared = true)
         // root's mailed reset, of no contest, for a member of 10: the admin sees it on the edit page
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)

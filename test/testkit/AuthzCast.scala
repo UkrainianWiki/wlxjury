@@ -3,16 +3,17 @@ package testkit
 import db.scalikejdbc.{User, UserContestJdbc}
 import scalikejdbc.{AutoSession, DBSession}
 
-/** The accounts an authorization spec refuses and lets in: a contest's jurors, organizer and admin, an inactive
-  * member if the spec has one, the other contest's members (another contest's admin, and its juror or organizer if
-  * the spec has them), and root. Each is named by its email, `<name>@example.com`, a member written by
-  * [[TestData.member]] (named by the email, the password "secret"); root has no contest.
+/** The accounts an authorization spec refuses and lets in: a contest's jurors, organizer and admin (unless the
+  * spec's own admin comes with its contest), an inactive member if the spec has one, the other contest's members
+  * (another contest's admin, and its juror or organizer if the spec has them), and root. Each is named by its email,
+  * `<name>@example.com`, a member written by [[TestData.member]] (named by the email, the password "secret"); root
+  * has no contest.
   *
   * The description is a value of the spec; [[create]] writes the accounts, once per example (the tables are
   * truncated before each). The contests are the spec's own: it creates them and passes their ids. What differs
-  * from spec to spec is a parameter: the jurors' names, the kind of inactive membership ([[AuthzCast.Inactive]]),
-  * the other contest's roles and whether root is in the cast. Anyone else (a board member, an admin who judges, a
-  * series admin) is the spec's own.
+  * from spec to spec is a parameter: the jurors' names, whether the admin is the cast's, the kind of inactive
+  * membership ([[AuthzCast.Inactive]]), the other contest's roles and whether root is in the cast. Anyone else (a
+  * board member, an admin who judges, a series admin) is the spec's own.
   *
   * {{{
   * private val cast = AuthzCast(contest = 10, other = 20, inactive = AuthzCast.Inactive.NoRole())
@@ -28,10 +29,12 @@ import scalikejdbc.{AutoSession, DBSession}
   * @param others   the roles of [[other]]'s members: `other-admin@example.com` (always the first), and
   *                 `other-juror@` and `other-organizer@` if given
   * @param root     whether the cast has root (`root@example.com`)
+  * @param admin    whether the cast has [[contest]]'s admin (`admin@example.com`); false where the spec's helper that
+  *                 makes the contest makes its admin too (an example that adds the cast to that contest)
   */
 final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq("juror"),
     inactive: AuthzCast.Inactive = AuthzCast.Inactive.Absent,
-    others: Seq[String] = Seq(User.ADMIN_ROLE), root: Boolean = true) {
+    others: Seq[String] = Seq(User.ADMIN_ROLE), root: Boolean = true, admin: Boolean = true) {
   import AuthzCast._
 
   require(others.headOption.contains(User.ADMIN_ROLE), "the other contest's admin comes first")
@@ -53,13 +56,13 @@ final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq
       contest
     }
 
-  /** The accounts, written in this order: the jurors, the organizer, the admin, the inactive member, the other
-    * contest's members, root.
+  /** The accounts, written in this order: the jurors, the organizer, the admin (if any), the inactive member, the
+    * other contest's members, root.
     */
   def create()(implicit session: DBSession = AutoSession): Members = {
     val jurorUsers = jurors.map(name => TestData.member(email(name), User.JURY_ROLE, contest))
     val organizer = TestData.member(email("organizer"), "organizer", contest)
-    val admin = TestData.member(email("admin"), User.ADMIN_ROLE, contest)
+    val adminUser = Option.when(admin)(TestData.member(email("admin"), User.ADMIN_ROLE, contest))
     val inactiveUser = inactive match {
       case Inactive.Absent           => None
       case Inactive.NoRole(name)     => Some(TestData.member(email(name), User.NO_ROLE, contest))
@@ -72,7 +75,7 @@ final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq
     val rootUser = Option.when(root)(
       TestData.createAccountIn(
         User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true)))
-    Members(jurorUsers, organizer, admin, inactiveUser, otherUsers(User.ADMIN_ROLE), otherUsers.get(User.JURY_ROLE),
+    Members(jurorUsers, organizer, adminUser, inactiveUser, otherUsers(User.ADMIN_ROLE), otherUsers.get(User.JURY_ROLE),
       otherUsers.get("organizer"), rootUser)
   }
 }
@@ -97,15 +100,15 @@ object AuthzCast {
   }
 
   /** The accounts [[AuthzCast.create]] wrote. */
-  final case class Members(jurors: Seq[User], organizer: User, admin: User, inactive: Option[User], otherAdmin: User,
-      otherJuror: Option[User], otherOrganizer: Option[User], root: Option[User]) {
+  final case class Members(jurors: Seq[User], organizer: User, admin: Option[User], inactive: Option[User],
+      otherAdmin: User, otherJuror: Option[User], otherOrganizer: Option[User], root: Option[User]) {
 
     /** The first juror. */
     def juror: User = jurors.head
 
     /** Each account by its email's name ("juror", "juror2", "inactive", "other-admin", "root", …). */
     def byName: Map[String, User] =
-      (jurors ++ Seq(organizer, admin) ++ inactive ++ Seq(otherAdmin) ++ otherJuror ++ otherOrganizer ++ root)
+      (jurors ++ Seq(organizer) ++ admin ++ inactive ++ Seq(otherAdmin) ++ otherJuror ++ otherOrganizer ++ root)
         .map(u => u.email.stripSuffix("@example.com") -> u).toMap
   }
 }

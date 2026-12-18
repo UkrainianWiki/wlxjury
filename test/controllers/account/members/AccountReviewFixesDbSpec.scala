@@ -5,6 +5,7 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, ApiTokenJdbc, User}
 import scalikejdbc._
 import services.{AccountTokenService, ApiTokenService}
+import testkit.TestData
 import testkit.{AccountTestSupport, DbSpec}
 
 /** The fixes of S2's independent review that hold on the database alone, without the Play app: a session ended
@@ -68,7 +69,7 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport {
     "list only pending invitations sent to the account's current address" in {
       createContests(10)
       val invitee = account("invitee@example.com", None, "no", password = Some("pw"))
-      AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(10L), Some("jury"))
+      TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(10L), Some("jury"))
       AccountTokenJdbc.pendingInvitations(10).size === 1
       DB.autoCommit(implicit s => User.setEmail(invitee.getId, "moved@example.com", verified = false))
       AccountTokenJdbc.pendingInvitations(10) must beEmpty

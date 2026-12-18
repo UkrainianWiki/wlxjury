@@ -281,7 +281,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         val f = fixture()
         def invitee(name: String) = TestData.createAccount(User(name, s"$name${System.nanoTime()}@example.org", None))
         val (first, second, third) = (invitee("First"), invitee("Second"), invitee("Third"))
-        def invite(u: User) = AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation, u.email, f.cNow.id,
+        def invite(u: User) = TestData.createLink(u.getId, AccountTokenJdbc.Invitation, u.email, f.cNow.id,
           Some(User.JURY_ROLE), f.sa.id)._2
         val (t1, t2, t3) = (invite(first), invite(second), invite(third))
         val accepted = AccountTokenService.acceptPasswordLink(t1, services.PasswordHasher.default.hash("secret-1"))
@@ -380,9 +380,9 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val (linkId, _) =
-          AccountTokenService.create(f.juror.getId, AccountTokenJdbc.PasswordReset, f.juror.email, f.cNow.id,
+          TestData.createLink(f.juror.getId, AccountTokenJdbc.PasswordReset, f.juror.email, f.cNow.id,
             None, f.sa.id, shared = true)
-        val (elsewhereId, _) = AccountTokenService.create(f.juror.getId, AccountTokenJdbc.PasswordReset, f.juror.email,
+        val (elsewhereId, _) = TestData.createLink(f.juror.getId, AccountTokenJdbc.PasswordReset, f.juror.email,
           f.tNow.id, None, f.sa.id, shared = true)
         SeriesAdmins.revoke(f.root, SeriesAdminJdbc.liveGrant(f.sa.getId, f.s).get.id, chain = true) must beRight
         val live = AccountTokenJdbc.findByUser(f.juror.getId).map(t => t.id -> t.live).toMap

@@ -574,7 +574,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       testDbApp { implicit app =>
         setUp()
         val invitee = TestData.createAccount(User("Ivy", "ivy@example.com", None, Set.empty, None))
-        def invitation(contest: Long) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation,
+        def invitation(contest: Long) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation,
           invitee.email, Some(contest), Some("jury"))._2
         def open(token: String) = route(app,
           FakeRequest(GET, s"/invitation/$token")
@@ -584,7 +584,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
           val result = open(invitation(contest))
           (status(result) === OK) and (shown(result) === set) and (styleCookie(result) must beNone)
         }
-        val reset = AccountTokenService.create(invitee.getId, AccountTokenJdbc.PasswordReset, invitee.email)._2
+        val reset = TestData.createLink(invitee.getId, AccountTokenJdbc.PasswordReset, invitee.email)._2
         val resetPage = open(reset)
         status(resetPage) === OK
         shown(resetPage) === "spring"
@@ -595,7 +595,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       testDbApp { implicit app =>
         setUp()
         val invitee = TestData.createAccount(User("Ivy", "ivy@example.com", None, Set.empty, None))
-        val used = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(20L),
+        val used = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(20L),
           Some("jury"))
         sql"UPDATE account_token SET revoked_at = NOW(3) WHERE id = ${used._1}".update.apply()(AutoSession)
         val unknown = "A" * used._2.length

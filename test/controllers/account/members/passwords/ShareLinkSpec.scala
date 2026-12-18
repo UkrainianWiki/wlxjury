@@ -195,7 +195,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
-        val apiToken = ApiTokenService.create(juror.getId, "tool", Some(30))
+        val apiToken = TestData.createApiToken(juror.getId, "tool", Some(30))
         DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId)))
         val mail = new RecordingMail
 
@@ -270,7 +270,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val both = account("both@example.com", Some(10), "jury", verified = true)
         TestData.addMembership(both.getId, 20, "jury")
         val invited20 = account("invited20@example.com", Some(10), "jury")
-        AccountTokenService.create(invited20.getId, AccountTokenJdbc.Invitation, invited20.email, Some(20), Some("jury"),
+        TestData.createLink(invited20.getId, AccountTokenJdbc.Invitation, invited20.email, Some(20), Some("jury"),
           admin20.id)
         val outsider = account("outsider@example.com", Some(20), "jury")
         TestData.addMembership(otherRoot.getId, 10, "jury")

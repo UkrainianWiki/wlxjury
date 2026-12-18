@@ -11,7 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
-import testkit.TestData
+import testkit.AuthzCast
 
 import scala.concurrent.Future
 
@@ -46,19 +46,15 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
     val comments = round(a, 4, "Comments", Round.commentsOnlyRound, active = true)
     val fin = round(a, 5, "Final", Round.binaryRound, active = true)
     val roundB = round(b, 1, "Other contest", Round.binaryRound, active = true)
-    def user(name: String, role: String, c: ContestJury) =
-      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
-    val admin = user("Admin", "admin", a)
-    val organizer = user("Org", "organizer", a)
-    val juror = user("Juror", "jury", a)
-    val adminB = user("AdminB", "admin", b)
+    val cast = AuthzCast(a.getId, b.getId, root = false).create()
+    val juror = cast.juror
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     for (r <- Seq(pre, stars, fin)) {
       r.addUsers(Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       selectionDao.batchInsert(images.map(i => Vote(i, juror, r, 0)))
     }
-    Fixture(a, b, pre, stars, criteria, comments, fin, roundB, admin, organizer, juror, adminB)
+    Fixture(a, b, pre, stars, criteria, comments, fin, roundB, cast.admin.get, cast.organizer, juror, cast.otherAdmin)
   }
 
   def get(app: Application, viewer: User, path: String): Future[Result] =

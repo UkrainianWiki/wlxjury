@@ -72,7 +72,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
   private def acceptLink(user: User, password: String)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     val (_, token) =
-      services.AccountTokenService.create(user.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, user.email)
+      TestData.createLink(user.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, user.email)
     call(loginController.acceptInvitation(),
       FakeRequest(POST, "/invitation").withFormUrlEncodedBody(
         "token" -> token, "password" -> password, "repeat.password" -> password).withCSRFToken)
@@ -264,7 +264,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         withGraceEnd(-1) {
           retireNow() === 1
           val (_, token) =
-            services.AccountTokenService.create(user.getId, db.scalikejdbc.AccountTokenJdbc.PasswordReset, user.email)
+            TestData.createLink(user.getId, db.scalikejdbc.AccountTokenJdbc.PasswordReset, user.email)
           val accepted = call(loginController.acceptInvitation(),
             FakeRequest(POST, "/invitation").withFormUrlEncodedBody(
               "token" -> token, "password" -> "new password", "repeat.password" -> "new password").withCSRFToken)
@@ -339,7 +339,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "an invitation's acceptance get 503 and change nothing" in {
       testDbApp { implicit app =>
         val invitee = TestData.createAccount(User("Late", "late@example.com"))
-        val (_, token) = services.AccountTokenService.create(invitee.getId, db.scalikejdbc.AccountTokenJdbc.Invitation,
+        val (_, token) = TestData.createLink(invitee.getId, db.scalikejdbc.AccountTokenJdbc.Invitation,
           invitee.email)
         withEveryTurnTaken {
           val request = FakeRequest(POST, "/invitation").withFormUrlEncodedBody(

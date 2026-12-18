@@ -14,7 +14,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, CsrfTestApp}
+import testkit.{AppDbSpec, AuthzCast, CsrfTestApp}
 
 import scala.jdk.CollectionConverters._
 
@@ -132,17 +132,12 @@ class CommonsCategorySourceSpec extends AppDbSpec {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
-        val organizer =
-          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-        val outsider =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-        val inactive =
-          TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
-        TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
+        // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
+        val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
+          root = false, admin = false).create()
         // the inactive member in the round's contest, where its membership is 'no'
-        val denied = Seq(organizer -> contest.getId, juror -> contest.getId, outsider -> other.getId,
-          inactive -> contest.getId).map { case (u, current) =>
+        val denied = Seq(cast.organizer -> contest.getId, cast.juror -> contest.getId, cast.otherAdmin -> other.getId,
+          cast.inactive.get -> contest.getId).map { case (u, current) =>
           status(postAs(app, Some(u.email), fields(contest.getId), Secured.CurrentContestId -> current.toString))
         }
         val signedOut = postAs(app, None, fields(contest.getId))
