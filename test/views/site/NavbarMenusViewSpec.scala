@@ -50,7 +50,10 @@ class NavbarMenusViewSpec extends AppSpec {
   private val OtherJuror = 21L
   private val otherJuror = user(OtherJuror, Set(User.JURY_ROLE))
 
-  private val viewers = Seq(juror, organizer, admin, root, board, auditor, staffRole, inactive, elsewhere)
+  /** Root who is also a juror of the contest (a jury membership): the juror's bar and the organiser info both. */
+  private val rootJuror = user(20, Set(User.ROOT_ROLE, User.JURY_ROLE))
+
+  private val viewers = Seq(juror, organizer, admin, root, board, auditor, staffRole, inactive, elsewhere, rootJuror)
 
   /** 8 files: 4 unrated, 3 selected, 1 rejected. */
   private val counted = RateDistribution.ofChoices(
@@ -122,11 +125,24 @@ class NavbarMenusViewSpec extends AppSpec {
         val foreign =
           if (jurorBar)
             (hrefs(doc, "votes-menu") ++ hrefs(doc, "comments-menu")).filterNot(_.contains(s"/user/${viewer.getId}/"))
-          else if (staffBar) hrefs(doc, "votes-menu").filterNot(_.contains(s"/user/$asUserId/"))
+          else if (staffBar)
+            (hrefs(doc, "votes-menu") ++ hrefs(doc, "comments-menu")).filterNot(_.contains(s"/user/$asUserId/"))
           else Nil
         (menus(doc), foreign) aka s"${viewer.roles} on $asUserId, others' votes $othersVisible" must_==
           ((expected, Nil))
       }
+    }
+
+    "give root who judges the round the juror's bar on their own list and all the votes, never the organisers'" in {
+      // a closed round: others' votes visible to them; still their own bar, its round menu, no juror menu
+      val own = render(rootJuror, Some(RoundList(binary.copy(active = false), rootJuror.getId)), commented = Some(1),
+        facts = staffFacts)
+      val all = render(rootJuror, Some(RoundList(binary.copy(active = false), 0)), facts = staffFacts)
+      (menus(own) === Set("round-menu", "votes-menu", "comments-menu", "pages-menu")) and
+        (menus(all) === Set("round-menu", "votes-menu", "pages-menu")) and
+        (own.select("nav").hasClass("wlx-nav-results") must beFalse) and
+        forall(hrefs(own, "votes-menu") ++ hrefs(own, "comments-menu") ++ hrefs(all, "votes-menu"))(
+          _ must contain("/user/20/"))
     }
 
     "list the round's jurors in the organisers' juror menu, all of them first" in {
@@ -354,7 +370,8 @@ class NavbarMenusViewSpec extends AppSpec {
         auditor -> Nil,
         staffRole -> Nil,
         inactive -> Nil,
-        elsewhere -> Nil)
+        elsewhere -> Nil,
+        rootJuror -> Seq("/contests", files, users, roundsPage, stat))
       forall(viewers) { viewer =>
         items(render(viewer, None, path = Some("/somewhere"))) aka viewer.roles.mkString must_== expected(viewer)
       }

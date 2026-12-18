@@ -67,6 +67,8 @@ object NavbarFacts {
       val shownViewer = list.fold(asUserId)(_.asUserId)
       val others = selectedRound.exists(r =>
         staffBarMayShow(user, asUserId, list.isDefined, r) && GalleryService.othersVotesVisible(user, r))
+      // the round menu's condition (navbar's filterGroup): the organisers' bar, or the juror's bar for one who sees
+      // the round's organiser info or has more than one round (root who judges the round, the juror's own lists)
       val roundMenu = others || selectedRound.exists(r =>
         jurorBar(user, asUserId, r) && (user.canViewOrgInfo(r) || rounds.size > 1))
       val statOfRound = selectedRound.orElse(pageRound).exists(user.canViewOrgInfo)
