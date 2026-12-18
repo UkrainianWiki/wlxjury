@@ -131,19 +131,8 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         Phase.all.foreach(roundIn(c, _))
         val rounds = Round.findByContest(c.id)
-        // a series admin whose live grant reaches the contest, without a real Admin row (RoundsJobManageSpec's)
-        val series =
-          services.series.ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId)
-            .toOption.get
-        require(services.series.ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight,
-          "the contest in the series")
-        val sa =
-          TestData.createAccount(
-            User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
-              Some("hash"), c.contest.id))
-        require(services.series.SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight,
-          "the grant")
-        TestData.removeMembership(sa.getId, c.id)
+        // a series admin whose live grant reaches the contest, without a real Admin row (RoundPhaseFixtures.seriesAdmin)
+        val sa = seriesAdmin(c)
         def failedEdit(r: Round): Unit = scalikejdbc.DB.localTx { implicit s =>
           scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
               VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(services.distribution.RoundMembershipHandler.Kind, c.id,
