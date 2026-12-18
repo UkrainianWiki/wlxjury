@@ -32,7 +32,7 @@ object CategoryJdbc extends CRUDMapper[Category] {
     sql"SELECT title FROM category WHERE id = $id".map(_.stringOpt(1)).single.apply().flatten
 
   /** The id of the category of `title`, added if there is none: in the app only a contest's own
-    * (services.ImageService.ownCategory; security.CategoryOwnershipGuardSpec). A blank title is
+    * (services.ImageService.ownCategory; security.data.CategoryOwnershipGuardSpec). A blank title is
     * refused ([[isBlank]]): it would find, or add, one row for unrelated contests.
     */
   def findOrInsert(title: String)(implicit session: DBSession = AutoSession): Long = {

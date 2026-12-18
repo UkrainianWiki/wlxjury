@@ -70,7 +70,7 @@ class ContestService @Inject() (val commons: MwBot) {
         contest.country,
         contest.images,
         // none, whatever the caller sent: a contest's category is its own, given by its first
-        // import (ImageService.importFiles), never another contest's (security.CategoryOwnershipGuardSpec)
+        // import (ImageService.importFiles), never another contest's (security.data.CategoryOwnershipGuardSpec)
         None,
         contest.monumentIdTemplate,
         contest.campaign

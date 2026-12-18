@@ -115,7 +115,7 @@ The run's output lists each mutation with the tests it failed.
 ## 3. Sinks left as upstream wrote them
 
 The vendored files insert markup with jQuery's `.html()` and string concatenation in many
-places. `security.RawHtmlSinksSpec` (G5) exempts `unitegallery.js` by name (with
+places. `security.output.RawHtmlSinksSpec` (G5) exempts `unitegallery.js` by name (with
 `jquery.raty.js` and `jquery.hotkeys.js`), but it scans `ug-theme-tiles.js`. The theme passes
 because its insertions are `.append` of constant markup, which G5's `DomRaw` pattern doesn't
 match anyway: the pattern misses `.append`, `.prepend`, `.before`, `.after` and `jQuery("<…")`

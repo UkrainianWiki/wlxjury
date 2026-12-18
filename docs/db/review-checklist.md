@@ -14,7 +14,7 @@ quotes the lines they checked; each item points to its section of
 - [ ] A find-or-create by natural key has a unique key that is never blank (refused, not
   stored), and never returns a row another owner has: a contest's category is its own
   (`#contest N`), never one found by a Commons title, which once gave ten contests one row of
-  the empty title (`security.CategoryOwnershipGuardSpec`; §2.3, §10).
+  the empty title (`security.data.CategoryOwnershipGuardSpec`; §2.3, §10).
 - [ ] A request value in `LIKE` has `\`, `%`, `_` escaped (§1.3).
 - [ ] `IN` lists from data are distinct, chunked, never empty; sorted if they lock (§1.4).
 - [ ] Case- or space-sensitive comparisons use `BINARY` beside the indexed one (§1.5).
@@ -87,6 +87,6 @@ quotes the lines they checked; each item points to its section of
   with and without region and filters); write specs assert `RoundImageInvariants` (§9.3, §9.4).
 - [ ] Run with the Commons variables unset; no credentials in tests (§9.5).
 - [ ] Source-scan guards pass (no Docker): `testOnly db.migrations.MigrationNamingSpec
-  db.migrations.MigrationSchemaSpec db.VoteRowLockSpec security.RawSqlSpec
-  security.StructuralWritesSpec security.CategoryOwnershipGuardSpec`;
+  db.migrations.MigrationSchemaSpec db.VoteRowLockSpec security.data.RawSqlSpec
+  security.data.StructuralWritesSpec security.data.CategoryOwnershipGuardSpec`;
   a hit is fixed or that one file allowlisted with a reason (§10).

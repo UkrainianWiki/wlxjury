@@ -461,9 +461,9 @@ changes after the API is prepared; the patched copy stays until then
 |---|---|---|
 | 1.2 messages in all four files, same placeholders | `views.texts.MessagesCompletenessSpec` | enforced |
 | 1.1 script texts escaped | `views.scripts.JsTextsSpec` | enforced |
-| 2.1 no inline scripts, hashes, CSP | `views.scripts.NoInlineScriptsSpec`, `InlineScriptHashesSpec`, `ContentSecurityPolicySpec`, `security.SecurityHeadersSpec` | enforced |
+| 2.1 no inline scripts, hashes, CSP | `views.scripts.NoInlineScriptsSpec`, `InlineScriptHashesSpec`, `ContentSecurityPolicySpec`, `security.output.SecurityHeadersSpec` | enforced |
 | 2.1 frameworks from this host | `views.site.LayoutSpec` | enforced |
-| 2.2 raw HTML sinks listed | `security.RawHtmlSinksSpec` | enforced |
+| 2.2 raw HTML sinks listed | `security.output.RawHtmlSinksSpec` | enforced |
 | 3.1 theme value parsed; switch | `ThemeViewSpec`, `ThemeSwitchSpec`, `theme-switch.test.js` | enforced |
 | 3.3 form helpers | `BsFormHelpersSpec` | enforced |
 | 3.7 the round pages' model: its rules, and the views' links and forms against it | the `flow` module's specs (`flow.RulesSpec`, `flow.ViewScanSpec`, `flow.ReportSpec`, `flow.ActionsMatrixSpec`), run by `sbt test` | enforced for the links and forms a round template names, and for a model's buttons against `flow.RoundActions` (rules O1, O2); for a page rebuilt on `flow.RoundActions` ("Jurors and voting", and the statistics' Pause/Resume), its buttons and refusal reasons in every phase and for each account (`controllers.round.header.RoundActionsPagesSpec`, `controllers.round.jurors.RoundJurorsPageSpec`); when a link shows, where a button lands, and whether a template shows a button as its model's row says, by review until the pages are built on the model; the retired addresses of round pages: their block of `conf/routes` against `controllers.RetiredRoundPages`, each route's release comment, a 303 to a page that opens, and no retired address linked or written in `app/` or a script (`controllers.round.header.RetiredRoundPagesSpec`) |

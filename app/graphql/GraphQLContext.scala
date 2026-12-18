@@ -121,7 +121,7 @@ final case class GraphQLContext(caller: ApiAuth.Caller, request: RequestHeader, 
 object GraphQLContext {
 
   /** The permission a contest's data needs: an access role there, a series grant's derived role
-    * counting (an opt-in, listed in `security.SeriesReachGuardSpec`), as on the web UI's round and
+    * counting (an opt-in, listed in `security.access.SeriesReachGuardSpec`), as on the web UI's round and
     * gallery pages (contest series plan §3.3, "Every action, classified": rounds, galleries and
     * statistics take the derived role).
     */

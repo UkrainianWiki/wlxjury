@@ -161,13 +161,17 @@ package holds about 12:
 | `controllers.round` | a round's phases, its state for a juror, the Rounds page's start block, its origin and viewers, Round info |
 | `controllers.round.header` | the round's frame, header, headings, labels, links and menu, its actions against the pages, the retired round pages |
 | `controllers.round.list` | the Rounds page's menus, reads and rows, the round statistics' counts |
-| `controllers.round.edit` | the round form as a page: its state, saves, refusals, setup steps and wizard, the track, and the contest checks of its save and cut list |
+| `controllers.round.edit` | the round form as a page: its state, its errors and refused saves, the contest checks of its save and cut list |
+| `controllers.round.edit.settings` | what a save records: the settings log, the criteria, the directions, note and deadline, the track |
+| `controllers.round.edit.steps` | File rules at its own address (its page model and reads), the setup steps and wizard |
 | `controllers.round.edit.form` | the round form's fields and choices |
 | `controllers.round.source` | which files a round takes |
 | `controllers.round.jurors` | "Jurors and voting" |
 | `controllers.round.files` | Matching files: its tabs, the review page and Distribute, the file list repair |
 | `controllers.round.files.list` | a round's lists (`RoundList`): their filters, places, counts and the lists of all the jurors' votes |
-| `controllers.account.members` | what admins and root do to others' accounts: the users page, adding, finding, roles, removal, passwords and links |
+| `controllers.account.members` | what admins and root do to others' accounts: the users page, its filter and order, finding and adding (from another contest too), accounts in several contests, an email changed by an admin, the account reviews' fixes |
+| `controllers.account.members.roles` | roles and root, the last admin, removing a member |
+| `controllers.account.members.passwords` | another account's password set by an admin, links to share and the list of links |
 | `controllers.account.duplicates` | one person's several accounts: the duplicates report, join, retire, a wiki account taken or not confirmed |
 | `controllers.account.own` | a person's own account: the profile, its API tokens, an invitation's acceptance |
 | `controllers.account.signin` | sign-in, OAuth, sessions |
@@ -251,6 +255,22 @@ in a package (`package services.imports`) keep their one clause. A helper that o
 specs use goes with them (`CommonsImageFetcher` in `services.images`); one that several share stays
 in `services`. `testOnly services.*` still runs them all. *Why:* as §1.8's: a package of about 12
 specs is read at a glance, and a spec is found beside the code it tests.
+**1.8c A security guard goes in the package of what it guards.** `test/security` is grouped by
+the kind of rule its specs check:
+
+| Package | Its specs |
+|---|---|
+| `security.access` | who may do what: every routed action behind a builder (`RouteAuthSpec`), every non-public route refused to the signed out (`SignedOutSpec`), role values, the series admins' reach |
+| `security.data` | the database: SQL text and digests (`RawSqlSpec`), the structural writes and their locks, the auto sessions' allowances, the juror vote writers, a contest's own category |
+| `security.output` | what leaves the app: exception text, CSV, log lines, raw HTML sinks, the security headers (`SecurityHeadersSpec`), a round's number in messages |
+| `security` | no spec: the helpers that guards and other specs share, `SourceScan` (a scan of the sources) and `ProductionFilters` (an app with the release's filters and policy) |
+
+A spec opens with chained clauses, `package security` and then `package access`, so `SourceScan` and
+`ProductionFilters` stay in scope without imports; other specs keep naming them
+`security.ProductionFilters`. `testOnly security.*` still runs them all; `SignedOutSpec` and
+`SecurityHeadersSpec` start the test app (Docker), the others scan the sources. A new guard goes in
+the row that names its rule (secure-coding §21 lists them). *Why:* a guard is found beside the
+guards of the same kind of rule, and 17 files in one package are not read at a glance.
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
@@ -728,7 +748,7 @@ built in a new way, needs a pattern or an entry there. *Why:* a missing key show
 English on one language's pages. UI side: [UI](../ui/practices.md) §1.
 
 **6.5 Errors by key.** A spec of an error page checks the message key's text and that request or
-exception text is absent (`ErrorHandlerSpec`, `security.ErrorTextSpec`; secure-coding §12).
+exception text is absent (`ErrorHandlerSpec`, `security.output.ErrorTextSpec`; secure-coding §12).
 
 ## 7. Flaky tests
 
