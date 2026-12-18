@@ -66,7 +66,7 @@ class GalleryOrderSpec extends AppDbSpec {
 
     "page through their files by previous and next, with the files shown of how many" in {
       // the gallery passes the pager its count, its page and its page URLs (with the order); how
-      // the pager renders them (the other links, the page box) is views.PagerNavViewSpec's
+      // the pager renders them (the other links, the page box) is views.gallery.PagerNavViewSpec's
       testDbApp { implicit app =>
         val f = fixture()
         VoteJdbc.rate(f.pageIds(0), f.juror.getId, f.round.getId, 5)

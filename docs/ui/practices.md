@@ -7,7 +7,7 @@ of pages (CSP, raw HTML sinks, cookies) is [secure-coding.md](../security/secure
 §6, §8; how UI tests assert is [testing/practices.md](../testing/practices.md) §6. **Sources:**
 the theme-modes plan (`98a8a79e:docs/plans/2026-10-31-theme-modes-and-design-system.md`: design
 system, phases, invariants); secure-coding §5, §8; performance §1.7; `scripts/ui-shots.py`,
-`scripts/ui_checks.py`; `views.MessagesCompletenessSpec`.
+`scripts/ui_checks.py`; `views.texts.MessagesCompletenessSpec`.
 
 ## Contents
 
@@ -340,7 +340,7 @@ page shows none (a gallery, the large view) (`HeadingsViewSpec`).
 reads its paths from `#large-keys`' `data-vote-key-*` and `data-key-*`: Space/Del to select or
 reject, digits to rate; Up/Down, Page Up/Down, Home/End and Esc to move); each vote posts to a
 path on this host, never an `http://` URL. *Why:* `Call.absoluteURL` behind the HTTPS proxy
-redirected the POST to a GET and lost the vote (`views.LargeViewControllerSpec` guards it). Back after a vote shows the stored vote (pages are `no-store`; `ui_checks.py`). Decision (the maintainer, 2026-11-24): keep `no-store`; the back/forward cache stays off for the vote pages.
+redirected the POST to a GET and lost the vote (`views.large.LargeViewControllerSpec` guards it). Back after a vote shows the stored vote (pages are `no-store`; `ui_checks.py`). Decision (the maintainer, 2026-11-24): keep `no-store`; the back/forward cache stays off for the vote pages.
 
 **4.4 Help links: every setting and every page, to the paragraph that explains exactly it.** A
 question-mark icon (`@snippets.helpLink("<topic>")`) follows each setting's label, each page's
@@ -459,17 +459,17 @@ changes after the API is prepared; the patched copy stays until then
 
 | Rule | Enforced by | State |
 |---|---|---|
-| 1.2 messages in all four files, same placeholders | `views.MessagesCompletenessSpec` | enforced |
-| 1.1 script texts escaped | `views.JsTextsSpec` | enforced |
-| 2.1 no inline scripts, hashes, CSP | `views.NoInlineScriptsSpec`, `InlineScriptHashesSpec`, `ContentSecurityPolicySpec`, `security.SecurityHeadersSpec` | enforced |
-| 2.1 frameworks from this host | `views.LayoutSpec` | enforced |
+| 1.2 messages in all four files, same placeholders | `views.texts.MessagesCompletenessSpec` | enforced |
+| 1.1 script texts escaped | `views.scripts.JsTextsSpec` | enforced |
+| 2.1 no inline scripts, hashes, CSP | `views.scripts.NoInlineScriptsSpec`, `InlineScriptHashesSpec`, `ContentSecurityPolicySpec`, `security.SecurityHeadersSpec` | enforced |
+| 2.1 frameworks from this host | `views.site.LayoutSpec` | enforced |
 | 2.2 raw HTML sinks listed | `security.RawHtmlSinksSpec` | enforced |
 | 3.1 theme value parsed; switch | `ThemeViewSpec`, `ThemeSwitchSpec`, `theme-switch.test.js` | enforced |
 | 3.3 form helpers | `BsFormHelpersSpec` | enforced |
 | 3.7 the round pages' model: its rules, and the views' links and forms against it | the `flow` module's specs (`flow.RulesSpec`, `flow.ViewScanSpec`, `flow.ReportSpec`, `flow.ActionsMatrixSpec`), run by `sbt test` | enforced for the links and forms a round template names, and for a model's buttons against `flow.RoundActions` (rules O1, O2); for a page rebuilt on `flow.RoundActions` ("Jurors and voting", and the statistics' Pause/Resume), its buttons and refusal reasons in every phase and for each account (`controllers.round.header.RoundActionsPagesSpec`, `controllers.round.jurors.RoundJurorsPageSpec`); when a link shows, where a button lands, and whether a template shows a button as its model's row says, by review until the pages are built on the model; the retired addresses of round pages: their block of `conf/routes` against `controllers.RetiredRoundPages`, each route's release comment, a 303 to a page that opens, and no retired address linked or written in `app/` or a script (`controllers.round.header.RetiredRoundPagesSpec`) |
-| 4.2 one h1 | `views.HeadingsViewSpec` | enforced |
-| 4.4 help links: topics, ids, labels, placed | `views.HelpLinksSpec`, `controllers.site.HelpLinksPageSpec` | enforced (the icon on every setting: by review) |
-| 4.3 keys vote by path | `views.LargeViewControllerSpec`, `large-view-keys.test.js` | enforced |
+| 4.2 one h1 | `views.site.HeadingsViewSpec` | enforced |
+| 4.4 help links: topics, ids, labels, placed | `views.texts.HelpLinksSpec`, `controllers.site.HelpLinksPageSpec` | enforced (the icon on every setting: by review) |
+| 4.3 keys vote by path | `views.large.LargeViewControllerSpec`, `large-view-keys.test.js` | enforced |
 | 4.1 accessible names | axe-core per page in the browser tests' tour (`pages.spec.js`, Chromium) | enforced in CI once the job runs, for serious and critical findings not triaged for that page (none is since U19–U21 closed, 2026-12-10), and against a triage entry whose rule no longer fails on its page; the rest a report; not yet a required check |
 | 5 zero CSP violations and console errors | the browser tests' guards (`browser-test/lib/fixtures.js`), every page of every test | enforced in CI once the job runs; not yet a required check |
 | 6.1 one current build per engine, in a browser | `browser.yml`: a job per engine on every PR | enforced in CI once the job runs; not yet a required check |

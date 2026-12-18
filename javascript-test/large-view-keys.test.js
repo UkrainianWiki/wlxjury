@@ -6,7 +6,7 @@
 
 // Keyboard voting and moving in the large views, and the number by their stars, in jsdom on
 // the pages the app renders (javascript-test/fixtures/large, kept in step by
-// views.LargeViewFixturesSpec), as served over https://jury.example. A vote must post the
+// views.large.LargeViewFixturesSpec), as served over https://jury.example. A vote must post the
 // vote form, with its CSRF token, to this same origin: behind HTTPS a form posted to http://
 // is redirected as a GET and the vote is lost (c4a6c6b1). Runs offline: the webjar's jQuery is the same version from
 // node_modules; Bootstrap's script, which no key uses, is left out.

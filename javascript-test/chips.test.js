@@ -6,7 +6,7 @@
 // The tiles' chips (tile-votes.js addVoteMark, addVoteTime, addTally, addComments) are the
 // server's (snippets.voteChip, binaryTally's chip, snippets.commentChip): cloned from the gallery
 // page's templates (snippets.chipTemplates) and filled in, each built here for the same values as
-// one the server rendered (fixtures/chips.html, views.ChipFixturesSpec) has the same elements,
+// one the server rendered (fixtures/chips.html, views.gallery.ChipFixturesSpec) has the same elements,
 // classes, attributes and words, so the same accessible name.
 const fs = require("fs");
 const path = require("path");

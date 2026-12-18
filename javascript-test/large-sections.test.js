@@ -8,7 +8,7 @@
 // default, and the files after it, closed; each one's state kept per viewer in localStorage
 // and applied on the next view, as the page renders them when storage fails. The column is the
 // one the app renders (javascript-test/fixtures/large, kept in step by
-// views.LargeViewFixturesSpec); Bootstrap's own collapse opens and closes the sections.
+// views.large.LargeViewFixturesSpec); Bootstrap's own collapse opens and closes the sections.
 
 const fs = require("fs");
 const path = require("path");

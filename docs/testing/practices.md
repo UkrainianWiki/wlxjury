@@ -103,7 +103,7 @@ specs' helpers are read by their own examples only.
 template a view spec that renders it from model values, edges included; a page that uses it
 checks only that it passes the component the right values (its count, its page, its URLs), not
 the component's rendering again. Example: the pager. `controllers.gallery.PagerSpec` tests `Pager`'s
-arithmetic, `views.PagerNavViewSpec` renders `pagerNav`/`pageLinks` (the range, the four links,
+arithmetic, `views.gallery.PagerNavViewSpec` renders `pagerNav`/`pageLinks` (the range, the four links,
 the page box's URL, `max` and width, nothing for one page), and `GalleryOrderSpec` and
 `ContestFilesPageSpec` keep one range per page and the links that show the page's URLs. *Why:* a
 page spec starts an app and seeds a database to check what a template shows for given values,
@@ -118,7 +118,7 @@ spec whose examples each seed the few rows that show one rule, not one fixture s
 page's app-level spec keeps authorization with every negative case (§6.3), the wiring (a
 request's parameters reach the model, the page shows its result) and a smoke render. Example: the
 authors list. `controllers.contest.AuthorsPageSpec` tests `AuthorsPage` (built from rows by
-`AuthorsPage.from`), `views.AuthorsViewSpec` renders `authors.scala.html` from it,
+`AuthorsPage.from`), `views.gallery.AuthorsViewSpec` renders `authors.scala.html` from it,
 `db.scalikejdbc.AuthorStatsSpec` tests `AuthorStats`' grouping and counts, and `AuthorsSpec`
 keeps the refusals, one sorted round page and the links to the list. A component a page reuses
 is §1.5's. *Why:* each ordering case behind a Play app and a
@@ -184,6 +184,29 @@ in `controllers` itself only when it spans features. The helpers specs share (`C
 in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
 `controllers.testkit` would hide the root `testkit` from every spec in `controllers`; a package of
 about 12 specs is read at a glance, one of 25 is not.
+
+**1.8a A view spec goes in its page's package.** `test/views` is grouped by what its specs render,
+under the name of `app/views`' own folder where there is one (`large`, `round`, `bs`) and the
+controllers' feature name otherwise, a package holding about 12:
+
+| Package | Its specs |
+|---|---|
+| `views.large` | the large view: the URLs its votes and keys go to, its side column, the image's box, the next file's photo, image loading, the fixtures of its keys for Jest |
+| `views.gallery` | the galleries and lists: by rate, the tiles' stars and descriptions, the chips and their fixture for Jest, the criteria results, the file list, the comments report, the pager, the authors list |
+| `views.round` | a round's pages: the header, icons, labels, Round info's rows, the change log's entries, the statistics table, start and stop, the Track chip, the cut picker, the jurors per file summary |
+| `views.site` | what every page shares: the layout, the colour mode and set, the headings, the account menu, the tab icon, a job's status |
+| `views.bs` | the form helpers of `views/bs` (with their test template `bstest`) and fields built on them: the category suggestions, the collapsible cards, the timezone select |
+| `views.scripts` | the scripts and the content security policy: no inline scripts, the inline ones' hashes, the policy, the scripts' texts |
+| `views.texts` | messages and links: the messages files complete, plurals, help links, links that leave the tool, wiki links, Commons user pages |
+| `views` | no spec: the helpers specs of several packages read (`LargeViewRenders`, `AppRoutes`, `ExternalLinksCheck`, `HelpLinksCheck`) |
+
+A spec opens with chained clauses, `package views` and then `package large`, so the members of
+`views` (the helpers, also `private[views]` ones) stay visible without imports. A new view spec
+goes in the row of the table that names what it renders, never in `views` itself; a helper only one
+package's specs read goes with them, one that several read stays in `views` beside the others.
+*Why:* as §1.8's: 49 specs in one package are not read at a glance. The shared helpers render
+views or check their links, and the controller and security specs that use them name them as
+`views.…`; unlike a `controllers.testkit`, a package `views` hides nothing.
 
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
@@ -579,7 +602,7 @@ account that opens no page it may. A page rebuilt on `RoundActions` gets its row
 has no O1 finding. A rebuilt page's own spec loops over the phases too: `RoundJurorsPageSpec` opens "Jurors and
 voting" for a round of every phase from `RoundPhaseFixtures`, as its admin and root, checks which sections and
 buttons each phase shows and the reason in a refused button's place, and posts its save as every account.
-The round's header, on every page of the round's menu, is a component (§1.5): `views.RoundHeaderViewSpec` renders
+The round's header, on every page of the round's menu, is a component (§1.5): `views.round.RoundHeaderViewSpec` renders
 it from values, with no app and no database, for every phase, viewer, page and the facts its buttons read, its
 expectations taken from `flow.RoundMenuRule` and `flow.RoundActions`; a page's spec checks that its `#round-header`
 is the rendering of `RoundHeader.load` for the page's user (`RoundActionsPagesSpec`), not the header's cases again.
@@ -655,7 +678,7 @@ through `withCsrfApp`.
 
 **6.4 Messages in all four files.** Every message key the app uses is in `conf/messages.en`,
 `.fr`, `.uk` and `.ru`, with the same placeholders; the files have the same keys.
-`views.MessagesCompletenessSpec` reads keys from `app/` (literal `Messages("…")`, helpers that
+`views.texts.MessagesCompletenessSpec` reads keys from `app/` (literal `Messages("…")`, helpers that
 take a key, and `dynamicKeys` for keys built at run time). A new helper taking a key, or a key
 built in a new way, needs a pattern or an entry there. *Why:* a missing key shows the raw key or
 English on one language's pages. UI side: [UI](../ui/practices.md) §1.
@@ -1233,7 +1256,7 @@ accumulate until `target/browser-test/` is deleted.
 | 5.3 live specs off by default | `skipAllUnless` / `skipped` in each live spec | enforced per spec |
 | 6.1 no CSS-class assertions | review | planned: a scan of `test/` and `javascript-test/` for class selectors, with an allowlist of classes that are the behaviour (`is-invalid`, `active`; Jest's `show`, `collapsed`, `tomselected`, `loading`) |
 | 6.2 no assertion on a missing element | review; `one()` in `browser-test/lib/actions.js` | review; the browser tests' helper requires exactly one match |
-| 6.4 messages in all four files | `views.MessagesCompletenessSpec` | enforced |
+| 6.4 messages in all four files | `views.texts.MessagesCompletenessSpec` | enforced |
 | 8.3 formatted sources (workflow §5.5) | `sbt fmtCheck`; CI's `scalafmt` job (`format.yml`) | enforced |
 | 9 coverage | `coverage.yml` (report only) | enforced as a report; no minimum (planned after a stable baseline) |
 | 9.5 the PR comment reads its artifact as validated data, never the PR's code | `scripts/test_coverage_reports.py` (a step of `coverage.yml`); review of `coverage-comment.yml` | enforced for the parser; the workflow by review |
