@@ -308,7 +308,7 @@ look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor
 a password, a verified email or not, a wiki account), `TestData`'s builders of a spec's data:
 `createContest`, `createUser`, `member`, `memberOf`, `createRoot`, `createRound`, `addJurors`,
 `createFiles` (640×480 unless a size is given), `addToContestCategory`, `addContestFiles` (a spec's own files,
-inserted and put into the contest's category), `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
+inserted and put into the contest's own category, made its files' one), `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
 authorization spec's cast (a contest's jurors, organizer and admin, an inactive member, another
 contest's admin, root), whose differences (which kind of inactive membership, which contest is the
 other, its juror or organizer, root or not) are parameters; and `Fixtures`' named scenarios:

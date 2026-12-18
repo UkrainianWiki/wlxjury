@@ -218,8 +218,10 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         val contestAuthors =
           Jsoup.parse(page(routes.AuthorsController.list(f.contest.getId, None, None).url, f.organizer))
         contestAuthors.select("a.author-round-files").asScala must beEmpty
-        contestAuthors.select("a.author-files").asScala.map(_.attr("href")) must
-          contain(routes.GalleryController.contestFiles(f.contest.getId, author = Some(A)).url)
+        // the contest's authors list: the authors of its category's seven files
+        contestAuthors.select("a.author-files").asScala.map(_.attr("href")).toSet ===
+          Set(A, "o'brien", "Ivan").map(a =>
+            routes.GalleryController.contestFiles(f.contest.getId, author = Some(a)).url)
       }
     }
 
