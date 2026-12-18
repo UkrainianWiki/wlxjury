@@ -144,31 +144,8 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       }
     }
 
-    "clear criteria when the selected rating becomes yes or no" in {
-      testDbApp { app =>
-        val (round, jurors) = setUp()
-        DB.localTx { implicit session =>
-          Round.updateRates(round.getId, Round.ratesById(5))
-          RoundCriterion.updateIn(round.getId, Seq(1L))
-        }
-        val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
-          "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "criteriaShown" -> "true")
-        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
-          (Round.findById(round.getId).get.rates.id === 1) and (RoundCriterion.idsOf(round.getId) must beEmpty)
-      }
-    }
-
-    "preserve legacy criteria when an unrated type stays unchanged" in {
-      testDbApp { app =>
-        val (round, jurors) = setUp()
-        DB.localTx { implicit session => RoundCriterion.updateIn(round.getId, Seq(1L)) }
-        val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
-          "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "criteriaShown" -> "true")
-        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
-          (RoundCriterion.idsOf(round.getId) === Seq(1L))
-      }
-    }
-
+    // Distribute reads RatingEdit's rule as Distribute (services.round.RatingEditSpec has its cases): the Rating
+    // section's reading would refuse this stored worst mark of a round with criteria
     "allow a settings-free post for a legacy criteria round with an inert worst mark" in {
       testDbApp { app =>
         val (round, jurors) = setUp()
@@ -181,21 +158,6 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           "jurors[0]" -> jurors.head.getId.toString)
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (RoundCriterion.idsOf(round.getId) === Seq(1L)) and (Round.findById(round.getId).get.worstMark must beTrue)
-      }
-    }
-
-    "retain an inert worst mark when unchanged criteria are submitted" in {
-      testDbApp { app =>
-        val (round, jurors) = setUp()
-        DB.localTx { implicit session =>
-          Round.updateRates(round.getId, Round.ratesById(5))
-          RoundCriterion.updateIn(round.getId, Seq(1L))
-          Round.updateRound(round.getId, round.copy(worstMark = true))
-        }
-        val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
-          "jurors[0]" -> jurors.head.getId.toString, "rates" -> "5", "criteriaShown" -> "true", "criteria[0]" -> "1")
-        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
-          (Round.findById(round.getId).get.worstMark must beTrue)
       }
     }
 
@@ -347,7 +309,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       }
     }
 
-    "say why the rating is locked, and refuse a change with that reason: a later round, a cast vote, not rows of rate 0 (2026-12-04)" in {
+    "say why the rating is locked, and refuse a change with that reason: a later round (of its criteria alone too), a cast vote, not rows of rate 0 (2026-12-04)" in {
       testDbApp { app =>
         def page(r: Round) =
           org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
@@ -364,6 +326,14 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val takenRefusal = refused(round, jurors.head)
         val takenFlash = flash(takenRefusal).get("error")
         val takenRates = Round.findById(round.getId).get.rates
+        // Distribute refuses a change of a rated round's criteria alone by the rating's rule too (RatingEdit: the Rating
+        // section leaves it to the criteria's own lock)
+        DB.localTx { implicit s => Round.updateRates(round.getId, Round.ratesById(5)) }
+        val criteriaFlash = flash(post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
+          "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated", "maxRate" -> "5", "criteriaShown" -> "true",
+          "criteria[0]" -> "1"))
+          .get("error")
+        val criteriaKept = RoundCriterion.idsOf(round.getId)
         // in review with a vote row of rate 0 (a distribution that didn't finish): no vote, the rating free, its
         // criteria with it
         SharedTestDb.truncateAll()
@@ -381,6 +351,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         (takenPage.select("#voteType_help").text === taken) and
           (takenFlash must beSome(s"$taken Nothing was saved.")) and
           (takenRates === round.rates) and
+          (criteriaFlash must beSome(s"$taken Nothing was saved.")) and (criteriaKept must beEmpty) and
           (givenPage.select(
             "#round-jurors-form select#voteType[disabled], #round-jurors-form input#maxRate[readonly]").size === 0) and
           (givenPage.select("#round-jurors-form #round-criteria").size === 1) and

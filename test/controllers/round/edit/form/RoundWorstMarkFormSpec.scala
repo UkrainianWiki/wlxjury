@@ -15,8 +15,9 @@ import scala.concurrent.Future
 /** The worst mark (✗, V92): offered with its help, off by default, on the jurors form of a round being set up; saved
   * on a rated round given out, on and off, in the Rating section of "Jurors and voting" (part 3 of
   * docs/plans/2026-12-04-jurors-and-voting.md: the round form of a round given out has no rating); kept by a client
-  * without the checkbox; refused with its reason for a yes/no round and for a criteria round, unchanged; refused,
-  * unchanged, to a juror, an organizer and another contest's admin. The round form's rejected-by checks, beside it.
+  * without the checkbox; refused with its reason for a criteria round, unchanged (the save's wiring: a round that is
+  * not rated, and the other cases of the rule, are `services.round.RatingEditSpec`'s); refused, unchanged, to a juror,
+  * an organizer and another contest's admin. The round form's rejected-by checks, beside it.
   */
 class RoundWorstMarkFormSpec extends AppDbSpec {
 
@@ -108,16 +109,6 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
             saveRating(app, "admin@example.com", round, rating(round, worst = false, shown = false))) === SEE_OTHER) and
           (stored(round) must beTrue) and
           (status(saveRating(app, "admin@example.com", round, rating(round, worst = false))) === SEE_OTHER) and
-          (stored(round) must beFalse)
-      }
-    }
-
-    "be refused for a yes/no round, with its reason, the round unchanged" in {
-      testDbApp { app =>
-        val round = setUp(Round.binaryRound)
-        val result = saveRating(app, "admin@example.com", round, rating(round, worst = true))
-        (status(result) === CONFLICT) and
-          (contentAsString(result) must contain("The worst mark is only for a rated round without criteria.")) and
           (stored(round) must beFalse)
       }
     }

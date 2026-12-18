@@ -383,6 +383,7 @@
 0.2	services.regions.RegionSchemeSpec
 0.0	services.round.CriteriaSwitchSpec
 2.4	services.round.CutPickerRankingSpec
+0.1	services.round.RatingEditSpec
 0.8	services.round.RoundChangesServiceSpec
 1.0	services.round.RoundCreationResubmitSpec
 0.8	services.round.RoundJobChangesSpec
