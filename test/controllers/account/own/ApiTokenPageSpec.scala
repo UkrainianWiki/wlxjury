@@ -9,6 +9,7 @@ import scalikejdbc.DB
 import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.LogCapture
 import testkit.TestData
 
 import scala.concurrent.Future
@@ -371,17 +372,6 @@ class ApiTokenPageSpec extends AppDbSpec {
           .withSession(Secured.UserName -> as, Secured.CurrentContestId -> "10"))
         .get
 
-    def tokenLog[T](f: => T): (T, Seq[String]) = {
-      val logger =
-        org.slf4j.LoggerFactory.getLogger("services.ApiTokenService").asInstanceOf[ch.qos.logback.classic.Logger]
-      val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-      appender.start()
-      logger.addAppender(appender)
-      import scala.jdk.CollectionConverters._
-      try (f, appender.list.asScala.toList.map(_.getFormattedMessage))
-      finally logger.detachAppender(appender)
-    }
-
     "list them for root, linked from their account, and revoke one, logged with ids only" in {
       withCsrfApp { app =>
         setUpWithRoot()
@@ -405,7 +395,7 @@ class ApiTokenPageSpec extends AppDbSpec {
         contentAsString(listed) must contain("omar-cli")
         contentAsString(listed) must contain(routes.ApiTokenAdminController.revoke(omar, id).url)
 
-        val (result, lines) = tokenLog {
+        val (result, lines) = LogCapture.lines("services.ApiTokenService") {
           val r = post(app, s"/admin/users/$omar/tokens/$id/revoke", token(app), as = rootEmail); status(r); r
         }
         status(result) === SEE_OTHER
@@ -415,7 +405,9 @@ class ApiTokenPageSpec extends AppDbSpec {
         val line = lines.find(_.startsWith("api_token_revoked")).getOrElse("")
         line must contain(s"userId=$omar")
         line must contain(s"tokenIds=$id")
-        Seq(rootEmail, otherEmail, "omar-cli", plain.take(11)).filter(line.contains) must beEmpty
+        // no line the service logs meanwhile, not only the revoke's, names an account or a token
+        Seq(rootEmail, otherEmail, "omar-cli", "omar-ci", plain.take(11), kept.take(11))
+          .filter(v => lines.exists(_.contains(v))) must beEmpty
       }
     }
 

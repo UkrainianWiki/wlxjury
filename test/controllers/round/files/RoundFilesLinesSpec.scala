@@ -16,7 +16,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -116,18 +116,6 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
   private def readsLines(s: Seq[String]): Boolean = s.exists(_.contains("round_source_input i LEFT JOIN"))
 
   private val qs = "status=active&type=binary&order=newest"
-
-  /** `f`'s result and the lines logged on `security.authz` meanwhile. */
-  private def authzLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
-  }
 
   "the lines tab of Matching files" should {
 
@@ -388,7 +376,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
           Option.when(got != expected)(s"${who.name}, $kind: $got, expected $expected")
         }
         // no denial logged for the lines any more
-        val (opened, denials) = authzLog(answer(get(app, a.adminJuror, tab(r, proposed))))
+        val (opened, denials) = LogCapture.lines("security.authz")(answer(get(app, a.adminJuror, tab(r, proposed))))
         // the admin who judges the open round: the latest change's line as the admin (the maintainer, 2026-12-10; was
         // nothing of the proposed list or its preview); an organizer who judges it: RoundFilesLinesSpec's next example
         val judgingPage = Jsoup.parse(contentAsString(get(app, a.adminJuror, files(r))))

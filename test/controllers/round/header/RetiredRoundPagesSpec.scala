@@ -1,13 +1,14 @@
 package controllers
 package round.header
 
+import ch.qos.logback.classic.Level
 import db.scalikejdbc._
 import flow.Phase
 import play.api.Application
 import play.api.mvc.{EssentialAction, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures}
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
@@ -274,19 +275,5 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** The lines the `round.retired` logger writes while `f` runs, at INFO whatever the configuration says. */
-  private def retiredLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("round.retired").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    val level = logger.getLevel
-    logger.setLevel(ch.qos.logback.classic.Level.INFO)
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally {
-      logger.detachAppender(appender)
-      logger.setLevel(level)
-    }
-  }
+  private def retiredLog[T](f: => T): (T, Seq[String]) = LogCapture.lines("round.retired", Level.INFO)(f)
 }

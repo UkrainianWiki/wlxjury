@@ -313,20 +313,26 @@ contest's admin, root), whose differences (which kind of inactive membership, wh
 other, its juror or organizer, root or not) are parameters; and `Fixtures`' named scenarios:
 `adminContest` (contests and their admin, with root and jurors if asked; what differs between
 specs, such as names, verification, password and the admin's other contests, is a parameter) and
-`verifiedRoot` (root alone). A helper that a second spec needs moves there rather than being
-copied; one that differs in substance stays the spec's own. The authorization cast is
-`AuthzCast`; accounts that are the example's point (a performer matrix, accounts that collide)
-stay in the example. A spec that sends an older or partial session on purpose (`SessionsSpec`)
-builds it itself. A fixture reads as its scenario (who, which files and authors, which votes and
-comments), built from the builders; one over about 25 lines is split or uses them, and keeps in
-its own words only the state that is its subject (a raw row no DAO writes, a file set aside). A
-fixture account's password hash comes from `testkit.TestPasswords` (`secretHash`, `hash(password)`:
-the app's hasher at the tests' cost, once per password and JVM), which `member`, `person`,
-`adminContest`, `AuthzCast` and `phaseContest` use; only a spec of hashing itself (a salt, a cost,
-a legacy hash's upgrade, a changed password) calls `PasswordHasher`.
-*Why:* a copied helper drifts from its copies, and a long fixture hides what its examples rely on;
-a fresh bcrypt hash per fixture account was about 30 s of CPU a run in one fork (14,922 accounts;
-plan [§12](../plans/2026-11-30-test-framework-evaluation.md)).
+`verifiedRoot` (root alone); and `LogCapture`, what a block logs: one logger's lines or events
+(`lines`, `events`: at DEBUG and up, or at the level given, such as INFO), several loggers' lines
+(`apply`), every event the root logger passes (`all`, with loggers to lower to DEBUG; `errors`,
+with the exceptions' causes) and ScalikeJDBC's statements (`sql`); a capture only lowers a
+logger's level, so captures nest, and levels are restored after the block, also when it throws (a
+capture gets every thread's lines, so its spec is `sequential`; an app built inside the block
+drops it); a spec attaches no appender of its own. A helper that a second spec needs moves there
+rather than being copied; one that differs in substance stays the spec's own. The authorization
+cast is `AuthzCast`; accounts that are the example's point (a performer matrix, accounts that
+collide) stay in the example. A spec that sends an older or partial session on purpose
+(`SessionsSpec`) builds it itself. A fixture reads as its scenario (who, which files and authors,
+which votes and comments), built from the builders; one over about 25 lines is split or uses
+them, and keeps in its own words only the state that is its subject (a raw row no DAO writes, a
+file set aside). A fixture account's password hash comes from `testkit.TestPasswords`
+(`secretHash`, `hash(password)`: the app's hasher at the tests' cost, once per password and JVM),
+which `member`, `person`, `adminContest`, `AuthzCast` and `phaseContest` use; only a spec of
+hashing itself (a salt, a cost, a legacy hash's upgrade, a changed password) calls
+`PasswordHasher`. *Why:* a copied helper drifts from its copies, and a long fixture hides what
+its examples rely on; a fresh bcrypt hash per fixture account was about 30 s of CPU a run in one
+fork (14,922 accounts; plan [§12](../plans/2026-11-30-test-framework-evaluation.md)).
 
 The round specs' contest and its accounts are `RoundPhaseFixtures.phaseContest`, and the viewers of
 its rounds `viewers(c)` (each a `RoundPhaseFixtures.Who`, as a request has them). A round form spec

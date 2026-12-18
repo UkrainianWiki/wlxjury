@@ -10,7 +10,7 @@ import scalikejdbc.DB
 import services.ApiTokenService
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AccountTestSupport, AppDbSpec}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture}
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -86,24 +86,6 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
       scalikejdbc.SQL(s"UPDATE session_upgrade_window SET until_at = NOW(3) + INTERVAL $days DAY WHERE id = 1")
         .update.apply()
     }
-
-  /** The lines a `security.auth` logger wrote while `f` ran. */
-  private def authLog[T](f: => T): (T, Seq[String]) = {
-    import scala.jdk.CollectionConverters._
-    val logger = org.slf4j.LoggerFactory.getLogger("security.auth").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    val level = logger.getLevel
-    logger.setLevel(ch.qos.logback.classic.Level.DEBUG)
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally {
-      logger.detachAppender(appender)
-      logger.setLevel(level)
-    }
-  }
 
   "sign out everywhere [J-06]" should {
 
@@ -421,7 +403,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         setWindow(-1)
         try {
           val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10", "csrfToken" -> token(app))
-          val (refused, lines) = authLog { val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r }
+          val (refused, lines) = LogCapture.lines("security.auth") {
+            val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r
+          }
           status(refused) === SEE_OTHER
           redirectLocation(refused).get must startWith("/auth")
           session(refused).get(Secured.UserName) must beNone
@@ -442,7 +426,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         try {
           db.scalikejdbc.SessionUpgradeWindowJdbc.secondsLeft() must beNone
           val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10", "csrfToken" -> token(app))
-          val (refused, lines) = authLog { val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r }
+          val (refused, lines) = LogCapture.lines("security.auth") {
+            val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r
+          }
           status(refused) === SEE_OTHER
           redirectLocation(refused).get must startWith("/auth")
           session(refused).get(Secured.UserName) must beNone
@@ -472,7 +458,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         })
         val old = FakeRequest(GET, "/").withSession(Secured.UserName -> juror.email)
 
-        val (during, lines) = authLog { val r: Future[Result] = call(echo, old); status(r); r }
+        val (during, lines) = LogCapture.lines("security.auth") {
+          val r: Future[Result] = call(echo, old); status(r); r
+        }
         contentAsString(during) === s"${juror.email} no-times signed-in"
         Await.result(during, 10.seconds).newSession must beNone
         cookies(during).get("PLAY_SESSION") must beNone

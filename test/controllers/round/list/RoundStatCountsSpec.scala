@@ -15,6 +15,7 @@ import scalikejdbc._
 import services.RoundService
 import services.imports.DeletedFiles
 import testkit.AppDbSpec
+import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData._
 
@@ -105,18 +106,6 @@ class RoundStatCountsSpec extends AppDbSpec {
     val result = route(app, request(path, Some(viewer), script = false)).get
     status(result) aka path must_== OK
     Jsoup.parse(contentAsString(result))
-  }
-
-  /** `f`'s result and the lines logged on security.authz meanwhile ([[Secured.logDenial]]). */
-  private def withAuthzLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
   }
 
   /** The numbers of a text, in order. */
@@ -235,7 +224,7 @@ class RoundStatCountsSpec extends AppDbSpec {
     "refuse a juror of the round's contest with JSON 403, logged on security.authz with its reference" in {
       testDbApp { app =>
         val f = fixture()
-        val ((code, reference), log) = withAuthzLog {
+        val ((code, reference), log) = LogCapture.lines("security.authz") {
           val result = counts(app, f.round, Some(f.juror))
           (status(result), (contentAsJson(result) \ "reference").asOpt[String])
         }

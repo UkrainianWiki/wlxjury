@@ -8,7 +8,6 @@ import play.api.mvc.ControllerComponents
 import services.{SMTPOrWikiMail, UserService}
 
 import scala.collection.mutable.ArrayBuffer
-import scala.jdk.CollectionConverters._
 
 /** A mailer that keeps what it is given (or fails, with `failing`): specs read the links in
   * the mails it got. Never sends anything.
@@ -100,21 +99,9 @@ trait AccountTestSupport {
     * with it as the log file shows it (its stack trace, causes and suppressed ones), if any.
     */
   def accountLogWithThrowables[T](f: => T): (T, Seq[(String, Option[String])]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.account").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    val level = logger.getLevel
-    logger.setLevel(ch.qos.logback.classic.Level.DEBUG)
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      (result,
-        appender.list.asScala.toSeq.map(e =>
-          e.getFormattedMessage ->
-            Option(e.getThrowableProxy).map(ch.qos.logback.classic.spi.ThrowableProxyUtil.asString)))
-    } finally {
-      logger.detachAppender(appender)
-      logger.setLevel(level)
-    }
+    val (result, events) = LogCapture.events("security.account")(f)
+    (result,
+      events.map(e =>
+        e.getFormattedMessage -> Option(e.getThrowableProxy).map(ch.qos.logback.classic.spi.ThrowableProxyUtil.asString)))
   }
 }

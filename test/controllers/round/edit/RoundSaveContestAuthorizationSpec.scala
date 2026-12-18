@@ -17,7 +17,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -125,17 +125,6 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
 
   private def jobsOf(r: Round): Long =
     sql"SELECT COUNT(*) FROM job WHERE subject_id = ${r.getId}".map(_.long(1)).single().getOrElse(0L)
-
-  /** `body`'s answer and the lines it logged on `security.authz`. */
-  private def authzLines[A](body: => A): (A, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    val answered = try body
-    finally logger.detachAppender(appender)
-    answered -> appender.list.asScala.toSeq.map(_.getFormattedMessage)
-  }
 
   /** An account with a live "Series admin" grant of a series of A from `fromYear` (A's year: Admin in A; a later year:
     * Organizer there), no row in A, and `role` in contest B.
@@ -451,14 +440,9 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         val admin = Who("admin", Some(a.admin.email), Some(a.id))
         val name = saveForms(doc(app, admin, rules(open))).collectFirst { case (Some(RoundRulesPage.Name), f) => f }.get
         val newOne = RoundFormSource.withSource(oneForm(doc(app, admin, s"/admin/rounds/new?contestId=${a.id}")))
-        val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-        val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-        appender.start()
-        logger.addAppender(appender)
-        val answers =
-          try Seq(name, newOne).map(f => answer(save(app, Who("organizer", Some(a.organizer.email), Some(b.id)), f)))
-          finally logger.detachAppender(appender)
-        val lines = appender.list.asScala.toSeq.map(_.getFormattedMessage)
+        val (answers, lines) = LogCapture.lines("security.authz")(
+          Seq(name, newOne).map(f => answer(save(app, Who("organizer", Some(a.organizer.email), Some(b.id)), f)))
+        )
         (answers === Seq("403", "403")) and (lines must haveSize(2)) and
           forall(lines)(l =>
             (l must contain(s"accountId=${a.organizer.getId} ")) and (l must not(contain("@"))) and
@@ -475,7 +459,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         val setUp =
           withField(oneForm(doc(app, Who("in A", Some(both.email), Some(a.id)), rules(ready))), "contest", b.id.toString)
         val posts = Seq(renamed(setUp, "Crafted"), withField(renamed(setUp, "Crafted"), "number", "x"))
-        val (answers, lines) = authzLines(for {
+        val (answers, lines) = LogCapture.lines("security.authz")(for {
           current <- Seq(a.id, b.id)
           fields <- posts
         } yield answer(save(app, Who("both", Some(both.email), Some(current)), fields)))

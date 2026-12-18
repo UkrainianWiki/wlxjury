@@ -8,6 +8,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.LogCapture
 import testkit.TestData
 
 import scala.concurrent.Future
@@ -71,19 +72,6 @@ class CommentAuthorizationSpec extends AppDbSpec {
       .get
   }
 
-  /** `f`'s result and the denials ([[Secured.logDenial]]) logged on security.authz meanwhile. */
-  private def withAuthzLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      import scala.jdk.CollectionConverters._
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
-  }
-
   private def stop(f: Fixture): Fixture = {
     Round.setActive(f.round.getId, active = false)
     f.copy(round = Round.findById(f.round.getId).get)
@@ -143,7 +131,7 @@ class CommentAuthorizationSpec extends AppDbSpec {
           doc.select(".alert-danger form").size === 0
           doc.selectFirst(".alert-danger a.btn-primary").attr("href") must
             startWith(s"/large/round/${f.round.getId}/user/${viewer.getId}/pageid/${f.image.pageId}")
-          val (json, log) = withAuthzLog {
+          val (json, log) = LogCapture.lines("security.authz") {
             val result = comment(app, viewer, f, script = true)
             status(result)
             result
