@@ -120,7 +120,7 @@ class RoundsFilterSpec extends AppDbSpec {
       }
     }
 
-    "show the contest's admins the header's File rules tab to the round form, keeping the filter; never an organizer [2026-12-01]" in {
+    "show the contest's admins the header's File rules tab to the round form; never an organizer [2026-12-01]" in {
       testDbApp { app =>
         val f = build()
         // the round's header (design D, step 3) in place of the page's own Edit round button
@@ -131,9 +131,7 @@ class RoundsFilterSpec extends AppDbSpec {
         // File rules, a tab: the filter, no origin (design D, step 5)
         edit.attr("href") === s"/admin/rounds/${f.stars.getId}/rules"
         edit.text === "File rules"
-        page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst(
-          "a#round-header-tab-rules")
-          .attr("href") === s"/admin/rounds/${f.stars.getId}/rules?status=active&order=newest"
+        // the filter on it: RoundTabLinksUnitSpec as values, RoundRulesPageSpec on every tab's page
         // and the form opens for them, with no Cancel
         page(app, f.admin, edit.attr("href")).select("#round-form-cancel").size === 0
         // an organizer reads the statistics, File rules being Round info's content at the same address (no form)

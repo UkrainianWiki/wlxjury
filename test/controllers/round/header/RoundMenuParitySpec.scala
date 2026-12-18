@@ -26,7 +26,8 @@ import scala.jdk.CollectionConverters._
   *    status that page gives that account today (written below per page and account), never 200;
   *  - "Jurors and voting" while the round's files are not checked yet is text with its reason in the header, and its
   *    page answers as it does today in that phase: 200, with its own "not yet" content;
-  *  - with the Rounds page's filter, each tab's address carries it, Matching files' too, its Status included (step 4).
+  *  - with the Rounds page's filter, each tab's address carries it, Matching files' too, its Status included (step 4):
+  *    as values, `RoundTabLinksUnitSpec`.
   *
   * Where the menu and a page disagree, the page is right: `flow.RoundMenuRule` is corrected to it, never a page.
   *
@@ -380,36 +381,6 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
           (seen.count(s => s._1 == "admin" && s._3 == 3) === 3) and
           (refusals === Seq("organizer" -> "403", "series-organizer" -> "403", "juror" -> "403", "other-admin" -> "403",
             "inactive" -> "403", "signed-out" -> "sign-in"))
-      }
-    }
-
-    "carry the Rounds page's whole filter on every tab, Matching files with its Status too [design D, step 4], and each tab so opens" in {
-      readApp { app =>
-        val f = fixture
-        val (c, a) = (f.c, f.a)
-        val r = f.rounds(Phase.Open)
-        val query = Map("status" -> "active", "type" -> "binary", "track" -> "category:Quality", "order" -> "newest")
-        val filter = RoundsFilter.of(query.get)
-        def params(url: String): Map[String, String] =
-          url.split('?').drop(1).headOption.toSeq.flatMap(_.split('&')).map { kv =>
-            val Array(k, v) = kv.split("=", 2)
-            k -> URLDecoder.decode(v, StandardCharsets.UTF_8)
-          }.toMap
-        val seen = for {
-          who <- Seq(a.admin, a.organizer)
-          tab <- RoundHeader.load(r, sessionUser(who).get, MenuTab.Statistics, Some(RoundOrigin.Stat),
-            filter).toSeq.flatMap(_.tabs)
-          url = tab.url.get
-        } yield (who.name, tab.tab, params(url), answer(get(app, who, url)))
-        // Matching files' tabs of files are `tab` since design D's step 4: its `status` is the Rounds page's Status, as on
-        // every other tab, with no exception
-        (seen.map(s => (s._1, s._2.id)) === Seq("admin" -> "rules", "admin" -> "files", "admin" -> "jurors",
-          "admin" -> "stat",
-          "organizer" -> "rules", "organizer" -> "files", "organizer" -> "stat")) and
-          forall(seen) { case (who, tab, ps, got) =>
-            ((who, tab.id, query.toSeq.filterNot { case (k, v) => ps.get(k).contains(v) }) === ((who, tab.id, Nil))) and
-              ((who, tab.id, got) === ((who, tab.id, "200")))
-          }
       }
     }
   }

@@ -101,6 +101,16 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
       }
     }
 
+    "carry the Rounds page's filter on its other tabs, for the form's admin and an organizer's read page (its own tab text; the other pages' File rules tab: RoundRulesPageSpec)" in {
+      readApp { app =>
+        val f = fixture
+        val r = f.rounds(Phase.Open)
+        val onRules = Seq(f.a.admin, f.a.organizer).map(who =>
+          who.name -> doc(app, who, s"${rules(r)}?status=active").select("#round-header-tab-stat").attr("href"))
+        onRules === Seq(f.a.admin, f.a.organizer).map(_.name -> s"/roundstat/${r.getId}?status=active")
+      }
+    }
+
     "refuse a juror, an inactive membership and another contest's admin as Round info did (403), send the signed out to the sign-in page, answer 404 for a missing round" in {
       readApp { app =>
         val a = fixture.a
