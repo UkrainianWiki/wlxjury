@@ -11,7 +11,7 @@ import testkit.TestData._
 /** The comments report's filter by author ([[RoundList.commenter]], `commenter=<user id>`) as a list on the
   * database: its files in the scope, counted and ordered by the author's latest comment, combined with the list's
   * juror, tab and region, its large view's moves, what a request reads and the authors' counts. Its URLs are
-  * [[RoundListUrlsUnitSpec]]'s; the report's pages, menus, CSV and access, through the app, [[CommentsByPersonSpec]]'s.
+  * [[controllers.round.files.list.RoundListUrlsUnitSpec]]'s; the report's pages, menus, CSV and access, through the app, [[CommentsByPersonSpec]]'s.
   */
 class CommentsByPersonDbSpec extends DbSpec {
 

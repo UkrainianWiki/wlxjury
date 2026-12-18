@@ -8,7 +8,7 @@ import testkit.DbSpec
 
 /** The list of only the files with comments ([[RoundList.comments]], `comments=1`) on the database:
   * its files, counts, places and orders, and the page's comment badges' counts. Its URLs, and the toggle a request
-  * reads, are [[RoundListUrlsUnitSpec]]'s; the pages that show them, through the app, [[CommentsFilterSpec]]'s.
+  * reads, are [[controllers.round.files.list.RoundListUrlsUnitSpec]]'s; the pages that show them, through the app, [[CommentsFilterSpec]]'s.
   */
 class CommentsFilterDbSpec extends DbSpec {
 

@@ -11,7 +11,7 @@ import testkit.TestData._
 /** The organisers' comments report ([[GalleryView.Comments]]) as a list on the database: its files in a scope
   * ([[CommentScope]]) with their comments, combined with the list's juror, tab and region, ordered by the latest
   * comment, paged, its large view's moves, what a request reads and its default order. Its URLs are
-  * [[RoundListUrlsUnitSpec]]'s; the report's pages, CSV and access, through the app, [[CommentsReportSpec]]'s.
+  * [[controllers.round.files.list.RoundListUrlsUnitSpec]]'s; the report's pages, CSV and access, through the app, [[CommentsReportSpec]]'s.
   */
 class CommentsReportDbSpec extends DbSpec {
 

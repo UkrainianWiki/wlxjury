@@ -1,5 +1,5 @@
 package controllers
-package gallery.comments
+package round.files.list
 
 import db.scalikejdbc.{Round, User}
 import org.specs2.mutable.Specification
@@ -13,10 +13,14 @@ import play.api.test.Helpers.GET
   * the monument, the author and the order), which the page reads back as it was ([[RoundList.of]], as the organisers'
   * request), and nothing else; the defaults, and the report's parameters out of the report, are left out.
   *
+  * [[RoundListSpec]]'s "a list's URLs" states a few URLs by hand; this spec goes over every shape.
+  *
   * That the pages build their links from their own list is the page specs' check, one per call site: the comments
-  * report's ([[CommentsReportSpec]], [[CommentsByPersonSpec]], [[JurorCommentsReportSpec]]), the large view's and the
-  * comment and vote redirects ([[CommentsFilterSpec]]). What a request reads for a juror, and the lists' files, are
-  * the database specs' ([[CommentsReportDbSpec]], [[CommentsByPersonDbSpec]], [[CommentsFilterDbSpec]]).
+  * report's ([[controllers.gallery.comments.CommentsReportSpec]], [[controllers.gallery.comments.CommentsByPersonSpec]],
+  * [[controllers.gallery.comments.JurorCommentsReportSpec]]), the large view's and the comment and vote redirects
+  * ([[controllers.gallery.comments.CommentsFilterSpec]]). What a request reads for a juror, and the lists' files, are
+  * the database specs' ([[controllers.gallery.comments.CommentsReportDbSpec]],
+  * [[controllers.gallery.comments.CommentsByPersonDbSpec]], [[controllers.gallery.comments.CommentsFilterDbSpec]]).
   */
 class RoundListUrlsUnitSpec extends Specification {
 

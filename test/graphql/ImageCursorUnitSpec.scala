@@ -11,9 +11,10 @@ import java.util.Base64
 
 /** `roundImages`' page cursors ([[ImageCursor]]) as values, without the app or the database: a cursor gives back the
   * place it was made for, in every order and filter, and only to the list it was made for: another round's, order's,
-  * filter's or juror's list refuses it (a juror must not page another juror's votes with a crafted cursor), as it
-  * refuses anything that is no cursor of the order's columns. A value tampered with is a value of its column, never
-  * SQL text.
+  * filter's or juror's list refuses it, as it refuses anything that is no cursor of the order's columns. The refusal
+  * only checks that the cursor belongs to the list asked for; whose votes a page has is the query's, built from the
+  * request's own arguments (`galleryAccess`, `RoundList(round, asUserId, filter, order)`), whatever the cursor says. A
+  * value tampered with is a value of its column, never SQL text.
   *
   * That `roundImages` passes the request's round, order, filter and juror, and answers a refused cursor `BAD_INPUT`
   * `bad_cursor`, is [[GraphQLRoundsSpec]]'s: one request per field of the list.
