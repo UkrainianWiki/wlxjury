@@ -698,7 +698,7 @@ flakiness by default, and no load on Wikimedia from every run. The live group by
 
 **5.4 OAuth providers are faked.** `OAuthControllerSpec` and `OAuthRouterSpec` use fake providers;
 `ProvidersSpec` runs the real `GoogleProvider` and `WikimediaProvider` against a local fake
-server. No spec calls Google or Wikimedia ([integrations](../integrations/practices.md) §3).
+server, one per spec; `GoogleIdTokensSpec` checks Google's ID tokens as a value. No spec calls Google or Wikimedia ([integrations](../integrations/practices.md) §3).
 
 **5.5 Mail is mocked.** `play.mailer.mock = yes`; specs read invitation and password links from
 `testkit.RecordingMail`.

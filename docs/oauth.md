@@ -84,7 +84,7 @@ Run the app with `-Doauth.scheme=http`, use `localhost:9000` as the host and lis
 
 - `controllers.OAuthController`: the login, link, callback and unlink actions; `controllers.LoginResults`: the session a sign-in makes, shared with `LoginController`.
 - `services.oauth`: the providers on top of the [Nimbus OAuth 2.0 SDK](https://connect2id.com/products/nimbus-oauth-openid-connect-sdk) (no pac4j, which S10 removed).
-  - `GoogleProvider` is OpenID Connect: discovery (on the first sign-in), plus an ID token checked against Google's keys, issuer, client and nonce.
+  - `GoogleProvider` is OpenID Connect: discovery (on the first sign-in), plus an ID token checked against Google's keys, issuer, client and nonce (`GoogleIdTokens`, a value `GoogleIdTokensSpec` checks without a server).
   - `WikimediaProvider` is MediaWiki's OAuth 2.0 and reads `/oauth2/resource/profile`.
   - `IdentityLinker` finds the account, by the rules above.
   - `OAuthSettings` reads the `oauth` block; `OAuthProviders` holds the providers and the exchange turns.
