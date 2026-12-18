@@ -398,9 +398,9 @@ branch was deleted, GitHub retargets the child PR to master; otherwise change it
 `master` by hand. Merges only. *Why:* the squash shares no history with the parent's commits, so
 a plain merge of master would conflict on the parent's own lines.
 
-**6.6 CI must be green** before merging (testing §8.3). Planned (pending the maintainer's
-settings): `sbt test (mariadb:10.6.22)` as a required check. Until then a maintainer checks it
-before merging. The browser tests and coverage run on every PR but are not to be required until
+**6.6 CI must be green** before merging (testing §8.3). The `master` ruleset requires
+`sbt test (mariadb:10.6.22)`, `private-strings` and `scalafmt`. The browser tests and coverage
+run on every PR but are not to be required until
 reruns on one master SHA separate flakes from failures; a red one is still looked at (testing §7).
 
 **6.7 Branches from before 2026-11-20.** Until then finished work collected on
@@ -572,11 +572,11 @@ it.
 | 4.6 cleanup after a failed agent | the orchestrator | manual |
 | 4.3 no credentials in CI | `TestConfigAnonymousSpec` (workflows) | enforced |
 | 5.3 trailers | review | planned: none |
-| 5.5 formatted commits | `sbt fmtCheck`; the optional `pre-commit` hook; CI's `scalafmt` job (`format.yml`) | enforced (CI); the hook is opt-in |
+| 5.5 formatted commits | `sbt fmtCheck`; the optional `pre-commit` hook; CI's `scalafmt` job (`format.yml`), required on `master` | enforced (required check); the hook is opt-in |
 | 6.1, 6.2 PR required, linear history, no force push or deletion on master | the `master` ruleset | enforced |
 | 6.2 squash as the only merge method; head branches deleted after the merge | the repository's merge settings | planned (pending maintainer settings) |
 | 6.4, 6.5 merges, no rebase or force push on PR branches | review | by convention only |
-| 6.6 green CI on PRs | `ci.yml` on every PR; `sbt test (mariadb:10.6.22)` as a required check on `master` | runs on every PR; required check planned (pending maintainer settings); browser tests and coverage not required |
+| 6.6 green CI on PRs | `ci.yml`, `private-strings` and `format.yml` on every PR; `sbt test (mariadb:10.6.22)`, `private-strings` and `scalafmt` required on `master` | enforced (required checks); browser tests and coverage not required |
 | 7.2 `release/*` protected | a ruleset | planned (pending maintainer settings) |
 | 7.1 pre-deploy checks | roadmap list, done by the user | manual |
 | 7.3 changelog line per batch | review | planned |
