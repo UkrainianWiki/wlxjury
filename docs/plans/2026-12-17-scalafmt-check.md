@@ -753,7 +753,8 @@ own figures are in §6.
 1. Tooling PR #444 (§8 step 1, §8.1), the config as decided. `sbt fmtCheck` fails on
    master until step 2.
 2. Reformat PR (§8 step 2, `cleanup/scalafmt-reformat`), with `format.yml`; the maintainer sets
-   the `scalafmt` job as required.
+   the `scalafmt` job as required. **Done 2026-12-18:** `scalafmt` is a required check of the
+   `master` ruleset.
 3. Blame PR (§8 step 3).
 4. This plan's lasting rules folded into workflow §5, §9 and the dependencies doc; the plan
    deleted (docs/README.md §2).
