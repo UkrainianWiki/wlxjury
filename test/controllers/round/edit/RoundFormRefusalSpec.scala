@@ -952,7 +952,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         // re-applied (a vote row), so the form's button is Save; no vote is cast, so the rule lets the rating change
         def partial(name: String): Round = {
           val r = inReview(contest, Round(None, 0, Some(name), contest.getId, active = true, rates = Round.ratesById(5)))
-          VoteJdbc.create(1L, 0, juror.getId, r.getId)
+          TestData.insertVote(1L, 0, juror.getId, r.getId)
           Round.findById(r.getId).get
         }
         val criteria = partial("Criteria")
@@ -1071,7 +1071,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         val round =
           inReview(contest, Round(None, 0, Some("Voted"), contest.getId, active = true, rates = Round.ratesById(5)))
         scalikejdbc.DB.localTx { implicit s => RoundCriterion.updateIn(round.getId, Seq(a)) must beRight }
-        VoteJdbc.create(1L, 0, juror.getId, round.getId)
+        TestData.insertVote(1L, 0, juror.getId, round.getId)
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL("UPDATE vote SET rate = 3 WHERE round_id = ?").bind(round.getId).update(): Unit
         }

@@ -51,7 +51,7 @@ class RoundCountsLockSpec extends DbSpec {
     val jurors = createUsers("jury", (1 to jurorCount): _*)
     val r = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
     images(1L, 2L)
-    VoteJdbc.batchInsert(Seq(1L, 2L).flatMap(p => jurors.map(j => Vote(p, j.getId, r, 0))))
+    TestData.insertVotes(Seq(1L, 2L).flatMap(p => jurors.map(j => Vote(p, j.getId, r, 0))))
     recompute.untilClean()
     (r, jurors)
   }
@@ -60,14 +60,14 @@ class RoundCountsLockSpec extends DbSpec {
     "wait for a vote that has marked its file, and read it once it commits" in withPool() { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1, j2)) = setUp(2)
-      VoteJdbc.rate(1L, j2.getId, r, -1) // the file's entry, committed
+      TestData.rateVote(1L, j2.getId, r, -1) // the file's entry, committed
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // juror 1's vote as the gallery's (VoteJdbc.rateIfOpen: the round shared first, the airtight pause), its file's
       // entry (there already) locked exclusively by the upsert, not committed
       val vote = Future(DB.localTx { implicit s =>
         Round.voteGate(r, PageRates) must_=== Round.VoteGate.Open
-        val n = VoteJdbc.rate(1L, j1.getId, r, 1)
+        val n = TestData.rateVote(1L, j1.getId, r, 1)
         held.countDown()
         go.await(30, TimeUnit.SECONDS)
         n
@@ -92,7 +92,7 @@ class RoundCountsLockSpec extends DbSpec {
         // a vote as the gallery's: the round shared first (the airtight pause), then the vote, not committed
         val vote = Future(DB.localTx { implicit s =>
           Round.voteGate(r, PageRates) must_=== Round.VoteGate.Open
-          val n = VoteJdbc.rate(2L, j1.getId, r, 1)
+          val n = TestData.rateVote(2L, j1.getId, r, 1)
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
           n
@@ -116,7 +116,7 @@ class RoundCountsLockSpec extends DbSpec {
     "wait for a window holding its file's entry, and leave its mark for the next pass" in withPool() { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1, j2)) = setUp(2)
-      VoteJdbc.rate(1L, j2.getId, r, 1)
+      TestData.rateVote(1L, j2.getId, r, 1)
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // a window that has locked the entry, counted juror 2's vote and deleted the entry, not committed
@@ -160,7 +160,7 @@ class RoundCountsLockSpec extends DbSpec {
     "skip it at once, keeping its marks, and count them once it is free" in withPool() { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1)) = setUp(1)
-      VoteJdbc.rate(1L, j1.getId, r, 1) // the file's entry, committed
+      TestData.rateVote(1L, j1.getId, r, 1) // the file's entry, committed
       val (holder, release) = holdRound(r)
       val started = System.nanoTime()
       val busy = recompute.untilClean()
@@ -248,7 +248,7 @@ class RoundCountsLockSpec extends DbSpec {
     "skip a round being created, keeping its marks, and count them once it is live" in {
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1)) = setUp(1)
-      VoteJdbc.rate(1L, j1.getId, r, 1)
+      TestData.rateVote(1L, j1.getId, r, 1)
       def window() = WriteTx.write(implicit s => RoundCounts.fileWindow(r, 10))
       DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 1 WHERE id = $r".update())
       val creating = window()
@@ -265,7 +265,7 @@ class RoundCountsLockSpec extends DbSpec {
       withPool() { implicit ec =>
         implicit val contest: ContestJury = createContests(10).head
         val (r, Seq(j1)) = setUp(1)
-        VoteJdbc.rate(1L, j1.getId, r, 1)
+        TestData.rateVote(1L, j1.getId, r, 1)
         val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
         val dump = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
         try {
@@ -301,7 +301,7 @@ class RoundCountsLockSpec extends DbSpec {
           val criteriaRound = TestData.insertRound(Round(None, 2, None, contest.getId, rates = Round.ratesById(10),
             criterionIds = Seq(1L, 2L), active = true))
             .getId
-          VoteJdbc.batchInsert(jurors.map(j => Vote(1L, j.getId, criteriaRound, 0)))
+          TestData.insertVotes(jurors.map(j => Vote(1L, j.getId, criteriaRound, 0)))
           recompute.untilClean()
           val criteriaVotes = jurors.map(j => VoteJdbc.findBy(1L, j.getId, criteriaRound).get.getId)
           val before = deadlocks()

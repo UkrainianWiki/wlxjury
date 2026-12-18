@@ -29,7 +29,7 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
     val juror = AuthzCast(contestId, other = 20, root = false).create().juror
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    VoteJdbc.create(1, 0, juror.getId, round.getId)
+    TestData.insertVote(1, 0, juror.getId, round.getId)
     saving = round
     round
   }

@@ -31,7 +31,7 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
       TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
     TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
     for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8, 4L -> 8, 5L -> 7, 6L -> 6, 7L -> 6, 8L -> 5); j <- jurors)
-      VoteJdbc.create(page, rate, j.getId, prev.getId)
+      TestData.insertVote(page, rate, j.getId, prev.getId)
     (contestDao.findById(contest.getId).get, roundDao.findById(prev.getId).get)
   }
 
@@ -104,7 +104,7 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
     val more = (9L to 28L).map(i => Image(i, s"File:More$i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))
     imageDao.batchInsert(more)
     val jurors = User.findByContest(contest.getId).filter(_.roles.contains("jury"))
-    for (img <- more; j <- jurors) VoteJdbc.create(img.pageId, if (img.pageId <= 18) 4 else 2, j.getId, prev.getId)
+    for (img <- more; j <- jurors) TestData.insertVote(img.pageId, if (img.pageId <= 18) 4 else 2, j.getId, prev.getId)
     ReadFixture(contest, prev, binary, elsewhere, stored, both)
   }
 }

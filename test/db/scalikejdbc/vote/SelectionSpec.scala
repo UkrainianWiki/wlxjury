@@ -3,6 +3,7 @@ package vote
 
 import org.intracer.wmua.Vote
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 import java.time.ZonedDateTime
 
@@ -25,7 +26,7 @@ class SelectionSpec extends RollbackDbSpec {
       val s = Vote(pageId = -1, juryId = 20, roundId = 0, rate = 30, id = Some(40))
 
       insertImagesFor(s.pageId)
-      val created = selectionDao.create(s.pageId, s.rate, s.juryId, s.roundId)
+      val created = TestData.insertVote(s.pageId, s.rate, s.juryId, s.roundId)
       val id = created.getId
       created === s.copy(id = Some(id))
       // read back, the rated vote has the time it was inserted at (create returns none)
@@ -42,7 +43,7 @@ class SelectionSpec extends RollbackDbSpec {
       ))
 
       insertImagesFor(s.map(_.pageId): _*)
-      selectionDao.batchInsert(s)
+      TestData.insertVotes(s)
 
       val selections = sameTime(selectionDao.findAll())
       val ids = selections.flatMap(_.id)
@@ -53,15 +54,15 @@ class SelectionSpec extends RollbackDbSpec {
     }
 
     "reject a vote row whose image doesn't exist" in new AutoRollbackDb {
-      selectionDao.create(pageId = 404, rate = 0, juryId = 10, roundId = 1) must throwA[java.sql.SQLException].like {
+      TestData.insertVote(pageId = 404, rate = 0, juryId = 10, roundId = 1) must throwA[java.sql.SQLException].like {
         case e => e.getMessage must contain("vote_page_id_fk")
       }
     }
 
     "reject a duplicate selection for the same image, juror and round" in new AutoRollbackDb {
       insertImagesFor(1)
-      selectionDao.create(pageId = 1, rate = 0, juryId = 10, roundId = 1)
-      selectionDao.create(pageId = 1, rate = 1, juryId = 10, roundId = 1) must throwA[Exception]
+      TestData.insertVote(pageId = 1, rate = 0, juryId = 10, roundId = 1)
+      TestData.insertVote(pageId = 1, rate = 1, juryId = 10, roundId = 1) must throwA[Exception]
     }
 
     "rate selections" in new AutoRollbackDb {
@@ -74,24 +75,24 @@ class SelectionSpec extends RollbackDbSpec {
       ))
 
       insertImagesFor(s.map(_.pageId): _*)
-      selectionDao.batchInsert(s)
+      TestData.insertVotes(s)
 
-      selectionDao.rate(pageId = 1, juryId = 10, roundId = 20, rate = 1)
+      TestData.rateVote(pageId = 1, juryId = 10, roundId = 20, rate = 1)
 
       untimed(noIds(sameTime(selectionDao.findAll()))) === s.head.copy(rate = 1) +: s.tail
       timed(selectionDao.findAll()) === Seq(true, false, false, false, false)
 
-      selectionDao.rate(pageId = 1, juryId = 10, roundId = 20, rate = -1)
+      TestData.rateVote(pageId = 1, juryId = 10, roundId = 20, rate = -1)
       untimed(noIds(sameTime(selectionDao.findAll()))) === s.head.copy(rate = -1) +: s.tail
 
-      selectionDao.rate(pageId = 1, juryId = 10, roundId = 20, rate = 0)
+      TestData.rateVote(pageId = 1, juryId = 10, roundId = 20, rate = 0)
       // cleared: no time again
       noIds(sameTime(selectionDao.findAll())) === s
     }
 
     "persist and read back monumentId via create" in new AutoRollbackDb {
       insertImagesFor(-10L)
-      val created = selectionDao.create(
+      val created = TestData.insertVote(
         pageId = -10L, rate = 1, juryId = 20L, roundId = 0L,
         monumentId = Some("13-220")
       )
@@ -102,7 +103,7 @@ class SelectionSpec extends RollbackDbSpec {
 
     "persist None monumentId via create" in new AutoRollbackDb {
       insertImagesFor(-11L)
-      val created = selectionDao.create(
+      val created = TestData.insertVote(
         pageId = -11L, rate = 0, juryId = 20L, roundId = 0L
       )
       val id = created.getId
@@ -117,7 +118,7 @@ class SelectionSpec extends RollbackDbSpec {
         Vote(pageId = 3L, juryId = 1L, roundId = 1L, rate = 1, monumentId = None)
       )
       insertImagesFor(selections.map(_.pageId): _*)
-      selectionDao.batchInsert(selections)
+      TestData.insertVotes(selections)
       val all = selectionDao.findAll().sortBy(_.pageId)
       all.map(_.monumentId) === Seq(Some("13-001"), Some("07-101"), None)
     }

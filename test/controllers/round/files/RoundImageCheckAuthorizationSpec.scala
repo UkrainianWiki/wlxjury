@@ -38,7 +38,7 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
     val juror = cast.create().juror
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, active = true))
     val other = TestData.insertRound(Round(None, 1, Some("O"), 20, active = true))
-    Seq(1L, 2L).foreach(p => VoteJdbc.create(p, 0, juror.getId, round.getId))
+    Seq(1L, 2L).foreach(p => TestData.insertVote(p, 0, juror.getId, round.getId))
     (round, other)
   }
 

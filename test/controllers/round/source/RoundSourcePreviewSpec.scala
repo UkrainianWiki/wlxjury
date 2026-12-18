@@ -467,11 +467,11 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val m = messages(app)
         val juror = User.findByEmail("juror@example.com").head
         // file 5 (June) voted: outside the dates only
-        VoteJdbc.rate(5, juror.getId, r, 1)
+        TestData.rateVote(5, juror.getId, r, 1)
         require(status(post(app, Some("admin@example.com"), submit(r), may: _*)) == SEE_OTHER)
         val onlyDates = shown(app, r, latest(r).id, "outside")
         // file 1 (small) voted too, and the filter of at least 1 Mpx: a voted file of each kind
-        VoteJdbc.rate(1, juror.getId, r, 1)
+        TestData.rateVote(1, juror.getId, r, 1)
         require(status(post(app, Some("admin@example.com"), submit(r),
           (may.filterNot(_._1 == "minMpx") :+ ("minMpx" -> "1")): _*)) == SEE_OTHER)
         val both = shown(app, r, latest(r).id, "outside")

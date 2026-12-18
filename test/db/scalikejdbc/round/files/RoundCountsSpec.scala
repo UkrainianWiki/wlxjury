@@ -53,7 +53,7 @@ class RoundCountsSpec extends DbSpec {
       criterionIds = criteria, halfStar = halfStar))
       .getId
     images(rates.keys.toSeq.sorted: _*)
-    VoteJdbc.batchInsert(rates.toSeq.flatMap { case (p, rs) =>
+    TestData.insertVotes(rates.toSeq.flatMap { case (p, rs) =>
       rs.zip(jurors).map { case (rate, j) => Vote(p, j.getId, r, rate) }
     })
     (r, jurors)
@@ -73,12 +73,12 @@ class RoundCountsSpec extends DbSpec {
       val (r, Seq(j1, j2)) = round(Map(1L -> Seq(0, 0), 2L -> Seq(0, 0)))
       recompute.untilClean()
       val before = gen(r)
-      (VoteJdbc.rate(1L, j1.getId, r, 1) === 1) and (entries(r) === Seq(1L)) and (gen(r) === before) and
+      (TestData.rateVote(1L, j1.getId, r, 1) === 1) and (entries(r) === Seq(1L)) and (gen(r) === before) and
         // the same rate again changes no count: no mark (the entry above cleared first)
         { recompute.untilClean(); entries(r) must beEmpty } and
-        (VoteJdbc.rate(1L, j1.getId, r, 1) === 1) and (entries(r) must beEmpty) and
+        (TestData.rateVote(1L, j1.getId, r, 1) === 1) and (entries(r) must beEmpty) and
         // a second juror's vote on the file: one entry
-        (VoteJdbc.rate(2L, j1.getId, r, -1) === 1) and (VoteJdbc.rate(2L, j2.getId, r, 1) === 1) and
+        (TestData.rateVote(2L, j1.getId, r, -1) === 1) and (TestData.rateVote(2L, j2.getId, r, 1) === 1) and
         (entries(r) === Seq(2L)) and (gen(r) === before)
     }
 
@@ -88,7 +88,7 @@ class RoundCountsSpec extends DbSpec {
       recompute.untilClean()
       DB.autoCommit(implicit s =>
         sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${j1.getId}, 'jury', 0)".update())
-      (VoteJdbc.rate(1L, j1.getId, r, 1) === 0) and (VoteJdbc.rate(9L, j1.getId, r, 1) === 0) and
+      (TestData.rateVote(1L, j1.getId, r, 1) === 0) and (TestData.rateVote(9L, j1.getId, r, 1) === 0) and
         (entries(r) must beEmpty)
     }
 
@@ -122,7 +122,7 @@ class RoundCountsSpec extends DbSpec {
         sql"SELECT created_at FROM round WHERE id = $r"
           .map(_.timestamp(1).toInstant).single()).get
       val at = createdAt(r1)
-      VoteJdbc.batchInsert(Seq(1L, 2L).flatMap(p => jurors.map(j => Vote(p, j.getId, r1, 0))))
+      TestData.insertVotes(Seq(1L, 2L).flatMap(p => jurors.map(j => Vote(p, j.getId, r1, 0))))
       val afterInsert = gen(r1)._1
       TestVoteWrites.removeImage(2L, r1)
       val afterRemove = gen(r1)._1
@@ -189,7 +189,7 @@ class RoundCountsSpec extends DbSpec {
       val RecountStep.Ran(w1, from) = first: @unchecked
       // a third juror's vote inserted on file 1, already counted, and on file 4, not yet
       val j3 = newJurors(1).head
-      VoteJdbc.batchInsert(Seq(Vote(1L, j3.getId, r, 1), Vote(4L, j3.getId, r, -1)))
+      TestData.insertVotes(Seq(Vote(1L, j3.getId, r, 1), Vote(4L, j3.getId, r, -1)))
       var step = WriteTx.write(implicit s => RoundCounts.roundWindow(r, Some(from), w1.next, key, limit = 2))
       while (step.isInstanceOf[RecountStep.Ran] && step.asInstanceOf[RecountStep.Ran].window.next.isDefined) {
         val RecountStep.Ran(w, g) = step: @unchecked
@@ -213,7 +213,7 @@ class RoundCountsSpec extends DbSpec {
       val key = RoundDistributionHandler.dedupeKey(r)
       val RecountStep.Ran(w1, from) =
         WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, key, limit = 2)): @unchecked
-      VoteJdbc.rate(1L, j1.getId, r, 1) === 1
+      TestData.rateVote(1L, j1.getId, r, 1) === 1
       val RecountStep.Ran(w2, _) =
         WriteTx.write(implicit s => RoundCounts.roundWindow(r, Some(from), w1.next, key, limit = 2)): @unchecked
       val afterPass = (counts(r, 1L), entries(r), RoundCounts.isClean(r))
@@ -226,7 +226,7 @@ class RoundCountsSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1)) = round(Map(1L -> Seq(0), 2L -> Seq(0)))
       DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 1 WHERE id = $r".update())
-      VoteJdbc.rate(1L, j1.getId, r, 1)
+      TestData.rateVote(1L, j1.getId, r, 1)
       val summary = recompute.untilClean()
       val whileDistributing = (gen(r), counts(r, 1L), counts(r, 2L), entries(r))
       DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 0 WHERE id = $r".update())
@@ -265,7 +265,7 @@ class RoundCountsSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1)) = round(Map(1L -> Seq(0)))
       recompute.untilClean()
-      VoteJdbc.rate(1L, j1.getId, r, 1)
+      TestData.rateVote(1L, j1.getId, r, 1)
       DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
       // the pool at REPEATABLE READ, as a misconfigured production pool would be
       ConnectionPool.singleton(HikariTestPool(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,

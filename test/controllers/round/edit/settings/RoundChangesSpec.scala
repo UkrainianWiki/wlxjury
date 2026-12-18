@@ -38,8 +38,8 @@ class RoundChangesSpec extends AppDbSpec {
     member("admin@example.com", "admin", contestId)
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
     TestData.addRoundUsers(round, Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    VoteJdbc.create(1, 0, juror.getId, round.getId)
-    VoteJdbc.create(1, 0, adminJ.getId, round.getId)
+    TestData.insertVote(1, 0, juror.getId, round.getId)
+    TestData.insertVote(1, 0, adminJ.getId, round.getId)
     round
   }
 

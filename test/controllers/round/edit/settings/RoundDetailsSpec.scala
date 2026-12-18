@@ -56,7 +56,7 @@ class RoundDetailsSpec extends AppDbSpec {
     imageDao.batchInsert(images)
     Seq(binary, rated).foreach { r =>
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
-      selectionDao.batchInsert(images.map(i => Vote(i, juror, r, if (i.pageId == 1L && r.isBinary) 1 else 0)))
+      TestData.insertVotes(images.map(i => Vote(i, juror, r, if (i.pageId == 1L && r.isBinary) 1 else 0)))
     }
     Fixture(contest, binary, rated, cast.admin.get, cast.organizer, juror, cast.otherAdmin, cast.inactive.get)
   }
@@ -479,7 +479,7 @@ class RoundDetailsSpec extends AppDbSpec {
         val criteria = TestData.insertRound(Round(None, 3, Some("Criteria"), f.contest.getId, active = true,
           rates = Round.ratesById(5), criterionIds = Seq(6L, 7L)))
         TestData.addRoundUsers(criteria, Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
-        selectionDao.batchInsert((1L to 2L).map(id =>
+        TestData.insertVotes((1L to 2L).map(id =>
           Vote(
             Image(id, s"File:Image$id.jpg", None, None, 640, 480,
               Some(s"12-345-$id")),

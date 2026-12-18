@@ -19,7 +19,7 @@ class RoundWritesGuardSpec extends DbSpec {
     val Seq(juror) = createUsers("jury", 1)
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
     imageDao.batchInsert(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
-    selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = round)
+    TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = round)
     (round, juror.getId)
   }
 
@@ -102,7 +102,7 @@ class RoundWritesGuardSpec extends DbSpec {
       imageDao.batchInsert(Seq(Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("07-101-0002"))))
       (DB.autoCommit(implicit s => RoundWrites.lock(Seq(round))) must throwA[IllegalStateException](
         "auto-commit")) and {
-        DB.autoCommit(implicit s => selectionDao.create(2L, rate = 0, juryId = juror, roundId = round))
+        DB.autoCommit(implicit s => TestData.insertVote(2L, rate = 0, juryId = juror, roundId = round))
         (votes(round) === 2) and (RoundImageJdbc.find(round, 2L).map(_.status) === Some("in")) and
           (RoundImageInvariants.violations(round) must beEmpty)
       }
@@ -110,7 +110,7 @@ class RoundWritesGuardSpec extends DbSpec {
     "not give a read-only session's vote insert a transaction elsewhere: it fails, writing nothing" in {
       val (round, juror) = setUp()
       imageDao.batchInsert(Seq(Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("07-101-0002"))))
-      (DB.readOnly(implicit s => selectionDao.create(2L, rate = 0, juryId = juror, roundId = round)) must
+      (DB.readOnly(implicit s => TestData.insertVote(2L, rate = 0, juryId = juror, roundId = round)) must
         throwA[Exception]) and (votes(round) === 1) and (RoundImageJdbc.find(round, 2L) must beNone)
     }
     "not count a lock that ended with its statement for a structural write" in {
@@ -158,7 +158,7 @@ class RoundWritesGuardSpec extends DbSpec {
       val (r1, juror) = setUp()
       val contestId = roundDao.findById(r1).get.contestId
       val r2 = TestData.insertRound(Round(None, 2, None, contestId, active = true)).getId
-      selectionDao.create(1L, rate = 0, juryId = juror, roundId = r2)
+      TestData.insertVote(1L, rate = 0, juryId = juror, roundId = r2)
       // both rounds' votes aside, as a deletion on Commons leaves them
       DB.localTx { implicit s => RoundWrites.lock(Seq(r1, r2)); ImageJdbc.archiveVotes(Seq(1L), Set(r1, r2)) }
       // the caller locked r1 only (its lookup ran before r2's rows were aside)
@@ -175,7 +175,7 @@ class RoundWritesGuardSpec extends DbSpec {
   "a juror's vote" should {
     "need no round lock (row-level)" in {
       val (round, juror) = setUp()
-      VoteJdbc.rate(1L, juror, round, 1) === 1
+      TestData.rateVote(1L, juror, round, 1) === 1
     }
   }
 }

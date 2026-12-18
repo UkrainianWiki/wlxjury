@@ -46,7 +46,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, distribution = 0, active = true))
     TestData.addRoundUsers(round,
       Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
-    for (p <- Seq(1L, 2L, 3L); k <- Seq("juror", "juror2")) VoteJdbc.create(p, 0, users(k).getId, round.getId)
+    for (p <- Seq(1L, 2L, 3L); k <- Seq("juror", "juror2")) TestData.insertVote(p, 0, users(k).getId, round.getId)
     val other = TestData.insertRound(Round(None, 1, Some("O"), 20, distribution = 0, active = true))
     TestData.addRoundUsers(other, Seq(RoundUser(other.getId, users("other-juror").getId, "jury", active = true)))
     (round, other, users)
@@ -395,8 +395,8 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     val round = TestData.insertRound(Round(None, 2, Some("N1"), contestId, distribution = 1, active = true))
     TestData.addRoundUsers(round,
       Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
-    Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, 0, users("juror").getId, round.getId))
-    Seq(4L, 5L, 6L).foreach(p => VoteJdbc.create(p, 0, users("juror2").getId, round.getId))
+    Seq(1L, 2L, 3L).foreach(p => TestData.insertVote(p, 0, users("juror").getId, round.getId))
+    Seq(4L, 5L, 6L).foreach(p => TestData.insertVote(p, 0, users("juror2").getId, round.getId))
     round
   }
 
@@ -522,7 +522,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
             else {
               val legacy =
                 TestData.insertRound(Round(None, 2, Some("Legacy"), contestId, distribution = 0, active = true))
-              VoteJdbc.create(1, 0, users("juror").getId, legacy.getId)
+              TestData.insertVote(1, 0, users("juror").getId, legacy.getId)
               legacy
             }
           val r = round.getId

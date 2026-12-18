@@ -41,10 +41,10 @@ class FindByRoundSelectionSpec extends DbSpec {
         // juror 3 and juror 1 rate several images; juror 2 only in another round;
         // juror 4 has no selections at all
         Seq(10L, 11L, 12L).foreach(p =>
-          selectionDao.create(pageId = p, rate = 1, juryId = jurors(2).getId, roundId = round.getId))
+          TestData.insertVote(pageId = p, rate = 1, juryId = jurors(2).getId, roundId = round.getId))
         Seq(10L, 11L).foreach(p =>
-          selectionDao.create(pageId = p, rate = 0, juryId = jurors(0).getId, roundId = round.getId))
-        selectionDao.create(pageId = 10L, rate = 1, juryId = jurors(1).getId, roundId = other.getId)
+          TestData.insertVote(pageId = p, rate = 0, juryId = jurors(0).getId, roundId = round.getId))
+        TestData.insertVote(pageId = 10L, rate = 1, juryId = jurors(1).getId, roundId = other.getId)
 
         User.findByRoundSelection(round.getId) must_== Seq(jurors(0), jurors(2)).map(u => userDao.findById(u.getId).get)
         User.findByRoundSelection(other.getId).map(_.id) must_== Seq(jurors(1).id)
@@ -57,7 +57,7 @@ class FindByRoundSelectionSpec extends DbSpec {
         val later = TestData.insertContest(Some(31), "contest31", 2031, "country31")
         val round = TestData.insertRound(mkRound(contest.getId))
         val juror = createUsers("jury", 1).head
-        selectionDao.create(pageId = 20L, rate = 1, juryId = juror.getId, roundId = round.getId)
+        TestData.insertVote(pageId = 20L, rate = 1, juryId = juror.getId, roundId = round.getId)
         UserContestJdbc.delete(juror.getId, contest.getId)
         UserContestJdbc.createMembership(juror.getId, later.getId, "jury")
 
@@ -74,11 +74,11 @@ class FindByRoundSelectionSpec extends DbSpec {
         val Seq(votesOnly, assigned, inactive, neither) =
           (1 to 4).map(n => TestData.insertRound(mkRound(contest.getId, n)))
         val Seq(juror, other) = createUsers("jury", 1, 2)
-        selectionDao.create(pageId = 40L, rate = 0, juryId = juror.getId, roundId = votesOnly.getId)
+        TestData.insertVote(pageId = 40L, rate = 0, juryId = juror.getId, roundId = votesOnly.getId)
         TestData.addRoundUsers(assigned, Seq(RoundUser(assigned.getId, juror.getId, "jury", active = true)))
         TestData.addRoundUsers(inactive, Seq(RoundUser(inactive.getId, juror.getId, "jury", active = false)))
         // another juror's votes and assignment in the round the juror has neither
-        selectionDao.create(pageId = 41L, rate = 1, juryId = other.getId, roundId = neither.getId)
+        TestData.insertVote(pageId = 41L, rate = 1, juryId = other.getId, roundId = neither.getId)
         TestData.addRoundUsers(neither, Seq(RoundUser(neither.getId, other.getId, "jury", active = true)))
 
         val ids = Seq(votesOnly, assigned, inactive, neither).map(_.getId) :+ 999999L
@@ -100,7 +100,7 @@ class FindByRoundSelectionSpec extends DbSpec {
         implicit val contest: ContestJury = TestData.insertContest(Some(40), "contest40", 2040, "country40")
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
-        selectionDao.create(pageId = 30L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
+        TestData.insertVote(pageId = 30L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
         TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
 
         User.findRoundJurors(round.getId).map(_.id) must_== Seq(jurors(1).id)
@@ -128,7 +128,7 @@ class FindByRoundSelectionSpec extends DbSpec {
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2, 3)
         TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
-        selectionDao.create(pageId = 40L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
+        TestData.insertVote(pageId = 40L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
         TestData.setRoundUserActive(round.getId, jurors(1).getId, active = false)
 
         User.distributionJurors(round.getId).map(_.id) must_== Seq(jurors(0).id, jurors(2).id)
@@ -141,7 +141,7 @@ class FindByRoundSelectionSpec extends DbSpec {
         implicit val contest: ContestJury = TestData.insertContest(Some(70), "contest70", 2070, "country70")
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
-        selectionDao.create(pageId = 41L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
+        TestData.insertVote(pageId = 41L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
 
         User.distributionJurors(round.getId).map(_.id) must_== Seq(jurors(1).id)
       }

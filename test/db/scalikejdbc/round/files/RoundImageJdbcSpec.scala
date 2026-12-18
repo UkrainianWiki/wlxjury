@@ -30,8 +30,8 @@ class RoundImageJdbcSpec extends DbSpec {
     val images = (1L to 3L).map(image(_))
     imageDao.batchInsert(images)
     for (img <- images; j <- jurors)
-      selectionDao.create(img.pageId, rate = 0, juryId = j, roundId = r1, monumentId = img.monumentId)
-    for (p <- Seq(1L, 2L)) selectionDao.create(p, rate = 0, juryId = jurors.head, roundId = r2)
+      TestData.insertVote(img.pageId, rate = 0, juryId = j, roundId = r1, monumentId = img.monumentId)
+    for (p <- Seq(1L, 2L)) TestData.insertVote(p, rate = 0, juryId = jurors.head, roundId = r2)
     (r1, r2, jurors)
   }
 
@@ -60,11 +60,11 @@ class RoundImageJdbcSpec extends DbSpec {
       val (r1, _, jurors) = setUp()
       imageDao.batchInsert(Seq(image(4L)))
       DB.localTx { implicit s =>
-        VoteJdbc.batchInsert(Seq(Vote(4L, jurors.head, r1, 0)), Origin(RoundImageJdbc.AddedHow.Fill, Some(77L)))
+        TestData.insertVotes(Seq(Vote(4L, jurors.head, r1, 0)), Origin(RoundImageJdbc.AddedHow.Fill, Some(77L)))
         s.connection.rollback()
       }
       val rolledBack = RoundImageJdbc.find(r1, 4L)
-      VoteJdbc.batchInsert(Seq(Vote(4L, jurors.head, r1, 0), Vote(4L, jurors(1), r1, 0)),
+      TestData.insertVotes(Seq(Vote(4L, jurors.head, r1, 0), Vote(4L, jurors(1), r1, 0)),
         Origin(RoundImageJdbc.AddedHow.NewFiles, Some(78L)))
       (rolledBack must beNone) and
         (RoundImageJdbc.find(r1, 4L).map(r => (r.status, r.addedHow, r.addedByJobId)) === Some(
@@ -84,7 +84,7 @@ class RoundImageJdbcSpec extends DbSpec {
 
     "keep the files with a rated vote left when the unrated votes go (removeUnrated)" in {
       val (r1, _, jurors) = setUp()
-      VoteJdbc.rate(2L, jurors.head, r1, 1)
+      TestData.rateVote(2L, jurors.head, r1, 1)
       TestVoteWrites.removeUnrated(r1)
       // the others keep their rows with no votes (P3-1)
       (statuses(r1) === Seq(1L -> "in", 2L -> "in", 3L -> "in")) and

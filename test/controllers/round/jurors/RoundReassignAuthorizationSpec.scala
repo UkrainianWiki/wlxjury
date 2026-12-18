@@ -46,11 +46,11 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, distribution = 1, active = true))
     TestData.addRoundUsers(round,
       Seq("juror", "juror2", "inactive").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
-    Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, 0, users("juror").getId, round.getId))
-    Seq(4L, 5L, 6L).foreach(p => VoteJdbc.create(p, 0, users("juror2").getId, round.getId))
+    Seq(1L, 2L, 3L).foreach(p => TestData.insertVote(p, 0, users("juror").getId, round.getId))
+    Seq(4L, 5L, 6L).foreach(p => TestData.insertVote(p, 0, users("juror2").getId, round.getId))
     val other = TestData.insertRound(Round(None, 1, Some("O"), 20, distribution = 1, active = true))
     TestData.addRoundUsers(other, Seq(RoundUser(other.getId, users("other-juror").getId, "jury", active = true)))
-    VoteJdbc.create(1, 0, users("other-juror").getId, other.getId)
+    TestData.insertVote(1, 0, users("other-juror").getId, other.getId)
     (round, other, users)
   }
 
@@ -94,7 +94,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
     TestData.addRoundUsers(rd,
       RoundUser(rd.getId, users("juror").getId, "jury", active = true) +:
         others.map { case (k, on) => RoundUser(rd.getId, users(k).getId, "jury", active = on) })
-    Seq(1L, 2L).foreach(p => VoteJdbc.create(p, 0, users("juror").getId, rd.getId))
+    Seq(1L, 2L).foreach(p => TestData.insertVote(p, 0, users("juror").getId, rd.getId))
     rd.getId
   }
 
@@ -397,7 +397,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         val all = TestData.insertRound(Round(None, 2, Some("All"), contestId, distribution = 0, active = true))
         TestData.addRoundUsers(all,
           Seq("juror", "juror2").map(k => RoundUser(all.getId, users(k).getId, "jury", active = true)))
-        Seq("juror", "juror2").foreach(k => Seq(1L, 2L).foreach(p => VoteJdbc.create(p, 0, users(k).getId, all.getId)))
+        Seq("juror", "juror2").foreach(k => Seq(1L, 2L).foreach(p => TestData.insertVote(p, 0, users(k).getId, all.getId)))
         val result = post(app, Some("admin@example.com"), path(all.getId), "juror" -> users("juror").getId.toString,
           "jury" -> jury(all.getId))
         (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome(

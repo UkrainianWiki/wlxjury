@@ -67,7 +67,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
       TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
     TestData.addRoundUsers(round, Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     def votes(u: User, rates: (Long, Int)*) = rates.map { case (p, r) => Vote(images(p), u, round, r) }
-    selectionDao.batchInsert(
+    TestData.insertVotes(
       votes(juror, 1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0) ++ votes(juror2, 1L -> 0, 7L -> 0))
     TestData.addToContestCategory(contest.getId, images.values.toSeq.sortBy(_.pageId))
     CommentJdbc.create(juror.getId, "juror", round.getId, contest.id, 3L, "a comment")
@@ -314,7 +314,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         TestData.addMembership(u.getId, f.contest.getId, "jury") must beTrue
         TestData.addRoundUsers(f.round, Seq(RoundUser(f.round.getId, u.getId, "jury", active = true)))
         val authors = Map(1L -> A, 2L -> A, 5L -> "Ivan")
-        selectionDao.batchInsert(Seq(1L, 2L, 5L).map(id =>
+        TestData.insertVotes(Seq(1L, 2L, 5L).map(id =>
           Vote(
             Image(id, s"File:Image$id.jpg", None, None, 640, 480, if (id == 3L) Some("07-101-0002") else Some(M),
               author = authors.get(id)),

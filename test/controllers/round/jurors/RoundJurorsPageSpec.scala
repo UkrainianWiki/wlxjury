@@ -220,7 +220,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val row = VoteJdbc.byRound(round.getId).head
-        VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
+        TestData.rateVote(row.pageId, row.juryId, round.getId, 1)
         val rating = page(app, c.admin, round).getElementById("round-jurors-rating")
         (rating.select("form, select, input").size === 0) and
           (rating.select("[data-field=rates]").size must be_>=(1)) and
@@ -1285,7 +1285,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = rated(roundIn(c, Phase.Open))
         val row = VoteJdbc.byRound(round.getId).head
-        VoteJdbc.rate(row.pageId, row.juryId, round.getId, 3)
+        TestData.rateVote(row.pageId, row.juryId, round.getId, 3)
         val d = page(app, c.admin, round)
         val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
         // the read-only box posts its value, as a browser sends it
@@ -1304,7 +1304,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = roundIn(c, Phase.Open)
         val d = page(app, c.admin, round)
         val row = VoteJdbc.byRound(round.getId).head
-        VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
+        TestData.rateVote(row.pageId, row.juryId, round.getId, 1)
         val result = confirm(app, c.admin, d, "round-rating-save", "voteType" -> "rated", "maxRate" -> "5")
         val refused = doc(result)
         (status(result) === CONFLICT) and

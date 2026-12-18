@@ -32,7 +32,7 @@ class VoteCastSpec extends DbSpec {
     val r =
       TestData.insertRound(Round(None, number, contestId = f.contest.getId, rates = Round.ratesById(5), active = true))
     if (criteria) DB.localTx { implicit s => RoundCriterion.insert(r.getId, f.criteria) }
-    VoteJdbc.create(1L, rate, f.juror.getId, r.getId)
+    TestData.insertVote(1L, rate, f.juror.getId, r.getId)
     r
   }
 

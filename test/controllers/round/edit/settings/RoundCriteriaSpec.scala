@@ -428,7 +428,7 @@ class RoundCriteriaSpec extends AppDbSpec {
     /** A first vote: a juror's file rated (a round without criteria) or a criterion rated. */
     def voteIn(round: Round, juror: User, criterion: Option[Long] = None): Unit = {
       val vote = VoteJdbc.byRound(round.getId).filter(_.juryId == juror.getId).minBy(_.pageId)
-      criterion.fold(VoteJdbc.rate(vote.pageId, juror.getId, round.getId, 5): Any)(c =>
+      criterion.fold(TestData.rateVote(vote.pageId, juror.getId, round.getId, 5): Any)(c =>
         CriteriaRate.updateRate(vote.getId, c, 3) must beTrue)
     }
 

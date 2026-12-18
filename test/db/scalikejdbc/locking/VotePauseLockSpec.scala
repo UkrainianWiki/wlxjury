@@ -51,7 +51,7 @@ class VotePauseLockSpec extends DbSpec {
     val Seq(juror) = createUsers("jury", 1)
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
     imageDao.batchInsert((1L to files.toLong).map(image))
-    (1L to files.toLong).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = round))
+    (1L to files.toLong).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = round))
     sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($round, ${juror.getId}, 'jury', TRUE)"
       .update.apply()(AutoSession)
     (round, juror.getId)
@@ -108,7 +108,7 @@ class VotePauseLockSpec extends DbSpec {
         // a vote's transaction past its gate, before its write
         val voting = held(s => Round.voteGate(round, PageRates)(s) must_=== Round.VoteGate.Open, go, ready) {
           implicit s =>
-            VoteJdbc.rate(1L, juror, round, 1)
+            TestData.rateVote(1L, juror, round, 1)
         }
         ready.await(30, TimeUnit.SECONDS) must beTrue
         val freezing = Future(DB.localTx { implicit s => freeze(round); Round.isPaused(round) })

@@ -91,7 +91,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       }
       // a vote row of `rate`: 0 is a task a distribution adds, no vote
       def withVote(r: Round, rate: Int = 0): Round = {
-        db.scalikejdbc.VoteJdbc.create(501L, rate, juror.getId, r.getId); r
+        TestData.insertVote(501L, rate, juror.getId, r.getId); r
       }
       def takenBy(r: Round): Long = {
         number += 1
@@ -164,7 +164,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       val r = TestData.insertRound(
         Round(None, 1, Some("R1"), c, distributing = false, status = Some(Round.Status.Active), active = true))
       TestData.addRoundUsers(r, Seq(db.scalikejdbc.RoundUser(r.getId, admin.getId, "jury", active = true)))
-      db.scalikejdbc.VoteJdbc.create(501L, 1, admin.getId, r.getId)
+      TestData.insertVote(501L, 1, admin.getId, r.getId)
       def reason() =
         RoundEditState.load(admin, Round.findById(r.getId).get, Round.findByContest(c), criteriaEnabled = true).rates
       val judging = reason()

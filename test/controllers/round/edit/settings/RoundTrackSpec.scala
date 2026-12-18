@@ -51,7 +51,7 @@ class RoundTrackSpec extends AppDbSpec {
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     TestData.addRoundUsers(merge, Seq(RoundUser(merge.getId, juror.getId, "jury", active = true)))
-    selectionDao.batchInsert(images.map(i => Vote(i, juror, merge, 0)))
+    TestData.insertVotes(images.map(i => Vote(i, juror, merge, 0)))
     Fixture(contest, q00, qn00, q01, merge, cast.admin.get, cast.organizer, juror, cast.otherAdmin)
   }
 

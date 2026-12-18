@@ -51,7 +51,7 @@ class WritePathLockSpec extends DbSpec {
       val Seq(juror) = createUsers("jury", 1)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       imageDao.batchInsert(Seq(image(1)))
-      val vote = selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = round)
+      val vote = TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = round)
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // a delete of the vote as the bulk writers do it: the clustered row first (by a range
@@ -74,7 +74,7 @@ class WritePathLockSpec extends DbSpec {
       val Seq(juror) = createUsers("jury", 1)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       imageDao.batchInsert(Seq(image(1)))
-      val vote = selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = round)
+      val vote = TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = round)
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // as ImageJdbc.moveVotesBack replaces an unrated new vote by the rated one moved back:
@@ -102,7 +102,7 @@ class WritePathLockSpec extends DbSpec {
       val Seq(juror) = createUsers("jury", 1)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       imageDao.batchInsert(Seq(image(1)))
-      selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = round)
+      TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = round)
       sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($round, ${juror.getId}, 'jury', TRUE)"
         .update.apply()(AutoSession)
       val ready = new CountDownLatch(1)
@@ -126,7 +126,7 @@ class WritePathLockSpec extends DbSpec {
       val jurors = createUsers("jury", 1, 2)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = false)).getId
       imageDao.batchInsert(Seq(image(1)))
-      jurors.foreach(j => selectionDao.create(1L, rate = 0, juryId = j.getId, roundId = round))
+      jurors.foreach(j => TestData.insertVote(1L, rate = 0, juryId = j.getId, roundId = round))
       // deleted on Commons while the round was closed: its votes stay until the round opens
       sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update.apply()(AutoSession)
       val ready = new CountDownLatch(1)

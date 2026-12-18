@@ -459,7 +459,7 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       // given out with a cast vote; with a criterion's mark only (partly rated: its vote's rate still 0); with a vote
       // aside only (its file deleted on Commons)
       val cast = roundIn(c, Phase.Open)
-      VoteJdbc.rate(rows(cast).head.pageId, rows(cast).head.juryId, cast.getId, 1)
+      TestData.rateVote(rows(cast).head.pageId, rows(cast).head.juryId, cast.getId, 1)
       val marked = roundIn(c, Phase.Stopped)
       val Seq(criterion, other) = CriterionJdbc.all().take(2).map(_.id)
       DB.localTx { implicit s =>

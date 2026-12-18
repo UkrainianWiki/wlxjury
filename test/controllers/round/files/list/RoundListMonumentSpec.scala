@@ -38,7 +38,7 @@ class RoundListMonumentSpec extends DbSpec {
     imageDao.batchInsert(images.values.toSeq.sortBy(_.pageId))
     // each vote with its file's monument id, as the distribution writes it (vote.monument_id, V48)
     def votes(user: User, rates: (Long, Int)*) =
-      selectionDao.batchInsert(rates.map { case (pageId, rate) => Vote(images(pageId), user, round, rate) })
+      TestData.insertVotes(rates.map { case (pageId, rate) => Vote(images(pageId), user, round, rate) })
     votes(j1, 1L -> 1, 2L -> 0, 3L -> -1, 4L -> 0, 5L -> 1, 6L -> 0, 8L -> 1, 9L -> 0, 10L -> 0)
     votes(j2, 2L -> 1, 3L -> 0, 7L -> 0)
     Fixture(round, j1, j2)

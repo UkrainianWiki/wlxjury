@@ -6,6 +6,7 @@ import org.intracer.wmua.{Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc._
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 class RegionStatSpec extends RollbackDbSpec {
 
@@ -28,7 +29,7 @@ class RegionStatSpec extends RollbackDbSpec {
     selections.map(_.roundId).distinct.foreach { id =>
       sql"INSERT IGNORE INTO round (id, number, contest_id, rates) VALUES ($id, 1, 1, 1)".update()
     }
-    selectionDao.batchInsert(selections)
+    TestData.insertVotes(selections)
   }
 
   private def selection(pageId: Long, userId: Long, roundId: Long, monumentId: Option[String]): Vote =
