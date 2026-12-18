@@ -3,14 +3,12 @@ package gallery.comments
 
 import db.scalikejdbc._
 import org.intracer.wmua._
-import play.api.test.FakeRequest
-import play.api.test.Helpers.GET
 import scalikejdbc._
 import testkit.DbSpec
 
 /** The list of only the files with comments ([[RoundList.comments]], `comments=1`) on the database:
-  * its files, counts, places, orders and URLs, and the page's comment badges' counts. The pages
-  * that show them, through the app, are [[CommentsFilterSpec]]'s.
+  * its files, counts, places and orders, and the page's comment badges' counts. Its URLs, and the toggle a request
+  * reads, are [[controllers.round.files.list.RoundListUrlsUnitSpec]]'s; the pages that show them, through the app, [[CommentsFilterSpec]]'s.
   */
 class CommentsFilterDbSpec extends DbSpec {
 
@@ -125,24 +123,6 @@ class CommentsFilterDbSpec extends DbSpec {
       val at = selected.around(1).get.position
       VoteJdbc.rate(pageId = 1, juryId = f.juror1.getId, roundId = f.round.getId, rate = -1)
       selected.voteMoved(1, at, -1) === Some(MovedVote(1, out = true, -1))
-    }
-  }
-
-  "the list's URLs" should {
-
-    "all keep the toggle, and a request's comments=1 turn it on" in {
-      val f = fixture()
-      val l = list(f, f.juror1.getId, VoteFilter.Rate(1))
-      forall(Seq(l.pageUrl(2), l.atUrl(1), l.largeUrl(1), l.voteUrl(1, 1), l.voteQuery(), l.commentUrl(1),
-        l.regionsUrl, l.withView(GalleryView.ByRate).pageUrl(1), l.withRegion("12").pageUrl(1),
-        l.withOrder(ListOrder.LatestVote).pageUrl(1), l.withFilter(VoteFilter.Unrated).pageUrl(1))) { url =>
-        url must contain("comments=1")
-      }
-      l.withComments(false).largeUrl(1) must not(contain("comments="))
-      def of(query: String) =
-        RoundList.of(f.round, f.juror1, f.juror1.getId, "all", GalleryView.Gallery)(
-          FakeRequest(GET, "/x" + query)).comments
-      (of("?comments=1"), of(""), of("?comments=0"), of("?filter=selected&comments=1")) === ((true, false, false, true))
     }
   }
 
