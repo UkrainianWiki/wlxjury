@@ -5,8 +5,8 @@ import DuplicateAccountsFixture.{delete, groups, idsOf, keptRows, loaded}
 import db.scalikejdbc.{AccountJoinRequestJdbc, Round, User, UserIdentity, UserIdentityJdbc}
 import scalikejdbc._
 import services.DuplicateAccounts
-import testkit.TestData
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.TestData
 import testkit.{AccountTestSupport, DbSpec}
 
 /** The duplicates report and "Keep separate" on the database alone, without the Play app ([[DuplicateAccounts]]): a
