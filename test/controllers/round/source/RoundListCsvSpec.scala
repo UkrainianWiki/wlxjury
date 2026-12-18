@@ -267,28 +267,16 @@ class RoundListCsvSpec extends AppDbSpec {
       }
     }
 
-    "take a permit for a body with no usable length or a Transfer-Encoding; refuse one larger than declared (#269)" in {
+    "refuse a body larger than it declared with a 413, nothing saved (#269)" in {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
-        val max = RoundSourceController.MaxFormBytes
-        def large(
-            headers: (String, String)*) = FormFileParser.large(FakeRequest(POST, "/").withHeaders(headers: _*), max)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        // a body of about 3 MB that declares 100 bytes: read at most the form's 2 MB on the small path, a 413
+        // a body of about 3 MB that declares 100 bytes: read at most the form's 2 MB on the small path, a 413 that
+        // says the form is too large (FormFileParser.large and overCap: FormFileParserUnitSpec)
         val lying = postMultipart(app, admin, listFields(contest.getId, ""),
           Some(("filename\n" + "One.jpg\n" * 400000).getBytes(StandardCharsets.UTF_8)), CONTENT_LENGTH -> "100")
-        def overCap(
-            headers: (String, String)*) = FormFileParser.overCap(FakeRequest(POST, "/").withHeaders(headers: _*), max)
-        (large() must beTrue) and (large(CONTENT_LENGTH -> "abc") must beTrue) and
-          // over the whole cap: a file too large only by a declared length over the fields' limit
-          (overCap() === "") and (overCap(CONTENT_LENGTH -> "abc") === "") and
-          (overCap(CONTENT_LENGTH -> (max + 1).toString) === "") and
-          (overCap(CONTENT_LENGTH -> (13L * 1024 * 1024).toString) === FormFileParser.FileTooLarge) and
-          (large(CONTENT_LENGTH -> "-1") must beTrue) and (large(CONTENT_LENGTH -> (max + 1).toString) must beTrue) and
-          (large(CONTENT_LENGTH -> "100", TRANSFER_ENCODING -> "chunked") must beTrue) and
-          (large(CONTENT_LENGTH -> "100") must beFalse) and (large(CONTENT_LENGTH -> max.toString) must beFalse) and
-          (status(lying) === REQUEST_ENTITY_TOO_LARGE) and (Round.findByContest(contest.getId) must beEmpty) and
+        (status(lying) === REQUEST_ENTITY_TOO_LARGE) and (Round.findByContest(contest.getId) must beEmpty) and
           (Jsoup.parse(contentAsString(lying)).text must contain(messages("round.form.too.large")))
       }
     }

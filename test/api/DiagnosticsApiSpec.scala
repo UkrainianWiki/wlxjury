@@ -137,10 +137,18 @@ class DiagnosticsApiSpec extends AppDbSpec {
     "list the window's contests, the one with a failed job first, with its jobs and round changes" in {
       testDbApp { app =>
         val n = HealthFixtures.nepal()
-        val quiet = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "Ukraine", None, Seq(900L))
-        HealthFixtures.importJob(quiet, "Category:Quiet", ImportState(seen = 1, inserted = 1))
         val failed = HealthFixtures.importJob(n.contest, "Category:Broken", ImportState(), status = JobStatus.Failed,
           error = Some(JobError("job.error.unexpected", reference = Some("1a2b3c4d")).encode))
+        // an import running for 40 minutes, past the setting's 30 (diagnostics.health.distributingMinutes)
+        val slow = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "Armenia", None, Seq(910L))
+        val slowJob = HealthFixtures.importJob(slow, "Category:Slow", ImportState(), status = JobStatus.Running)
+        DB.autoCommit(implicit s =>
+          sql"UPDATE job SET created_at = NOW(3) - INTERVAL 40 MINUTE WHERE id = $slowJob".update.apply())
+        // the latest jobs, read first: the report puts this contest last by its outcome; its running import is
+        // under the 30 minutes
+        val quiet = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "Ukraine", None, Seq(900L))
+        HealthFixtures.importJob(quiet, "Category:Quiet", ImportState(seen = 1, inserted = 1))
+        HealthFixtures.importJob(quiet, "Category:Quiet", ImportState(), status = JobStatus.Running)
         val old = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2019, "", None, Seq(950L))
         HealthFixtures.importJob(old, "Category:Old", ImportState(), daysAgo = 40)
         DB.autoCommit(implicit s =>
@@ -156,13 +164,16 @@ class DiagnosticsApiSpec extends AppDbSpec {
         val body = json(r)
         (body \ "hours").as[Int] === 24
         val contests = (body \ "contests").as[JsArray].value.toSeq
-        contests.map(c => (c \ "contest" \ "id").as[Long]) === Seq(n.contest.getId, quiet.getId)
-        (contests.head \ "outcome").as[String] === "fail"
-        (contests(1) \ "outcome").as[String] === "pass"
-        val failedLine = (contests.head \ "jobs").as[JsArray].value.find(j => (j \ "id").as[Long] == failed).get
+        contests.map(c => (c \ "contest" \ "id").as[Long]) === Seq(n.contest.getId, slow.getId, quiet.getId)
+        contests.map(c => (c \ "outcome").as[String]) === Seq("fail", "warn", "pass")
+        val nepalJobs = (contests.head \ "jobs").as[JsArray].value
+        val failedLine = nepalJobs.find(j => (j \ "id").as[Long] == failed).get
         (failedLine \ "status").as[String] === "failed"
         (failedLine \ "reference").as[String] === "1a2b3c4d"
         (failedLine \ "superseded").as[Boolean] must beFalse
+        // the contest's earlier imports, followed by the failed one
+        val superseded = nepalJobs.map(j => (j \ "id").as[Long] -> (j \ "superseded").as[Boolean]).toMap
+        Seq(n.pageImport, n.nepalImport, n.winnersImport).map(superseded.get) === Seq.fill(3)(Some(true))
         (contests.head \ "roundChanges").as[JsArray].value.map(c => (c \ "number").as[Long]) === Seq(1L)
         (contests.head \ "contest" \ "name").as[String] === "Wiki Loves Earth"
 
