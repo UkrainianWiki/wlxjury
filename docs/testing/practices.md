@@ -125,19 +125,13 @@ a page reuses is §1.5's. *Why:* each ordering case behind a Play app and a
 54-line fixture cost a truncation and requests, and the shared fixture hid which row showed which
 rule; on the model a case costs microseconds.
 
-**1.6a A rule a service applies in more than one save is one value.** What a save decides from
-what was posted and what is stored (the values it writes, the refusals that apply) sits in a pure
-value that the saves call in their transactions, after their locks (db practices §5.4); the reads
-it asks for stay at the call sites, in their order. Where the saves differ, the value takes which
-save reads it and names each difference, rather than hiding it in two copies. Its pure spec states
-every case, the differences side by side; the app-level specs keep, per call site, one example for
-each thing the value decides that the call site acts on (a write, a refusal, which save's reading it
-takes), each proved by a mutation, with every authorization, CSRF and negative case. Example: the
-rating settings, `services.RatingEdit`, read by `RoundService.distributeReviewed` (the jurors
-form's Distribute) and `RoundService.saveRating` ("Jurors and voting"'s Rating section):
-`services.round.RatingEditSpec` has the cases, `RoundReviewJurorsReapplyPageSpec` and
-`RoundRatingChangeSpec` the wiring. *Why:* the rule was written twice and its cases tested only
-through POSTs, and where the two copies differed nothing said so.
+A rule a service applies in more than one save (what a save writes and refuses, from what was
+posted and what is stored) is likewise one value, called by each save in its transaction after its
+locks (db practices §5.4), with a pure spec of every case; the app-level specs keep one wiring
+example per call site (each proved by a mutation) and every authorization, CSRF and negative case.
+Where two copies of a rule differ, the value names the differences and they are recorded for the
+maintainer's decision, not kept as a pattern. Example: `services.RatingEdit` (the jurors form's
+Distribute and the Rating section's save), `services.round.RatingEditSpec`.
 
 **1.7 Where a DAO or migration spec goes.** A DAO spec is in the sub-package of
 `db.scalikejdbc` for the tables it tests:
