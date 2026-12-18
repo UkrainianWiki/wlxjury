@@ -20,6 +20,7 @@ import scalikejdbc._
 import services.AccountTokenService
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -201,7 +202,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
           account("taken@example.com", Some(10), "jury")
           // also in another contest: only its role here may change
           val shared = account("shared@example.com", Some(10), "jury", password = Some("pw"), verified = true)
-          UserContestJdbc.createMembership(shared.getId, 20, "jury")
+          TestData.addMembership(shared.getId, 20, "jury")
           val mail = new RecordingMail
 
           val taken = save(mail, admin, Some(10), form(juror, Some(10), "jury", "email" -> "TAKEN@example.com"): _*)
@@ -390,7 +391,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
         val adminA = account("a@example.com", Some(10), "admin", verified = true)
-        UserContestJdbc.createMembership(adminA.getId, 20, "admin")
+        TestData.addMembership(adminA.getId, 20, "admin")
         val adminB = account("b@example.com", Some(10), "admin", password = Some("pw-b"), verified = true)
         val mail = new RecordingMail
 
@@ -430,7 +431,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val admin = adminContest(contests = Seq(10, 20)).admin
         val rootAccount = account("chief@example.com", None, "no", root = true, verified = true)
-        UserContestJdbc.createMembership(rootAccount.getId, 10, "jury")
+        TestData.addMembership(rootAccount.getId, 10, "jury")
         val past = account("past@example.com", Some(10), "jury", password = Some("pw"), verified = true)
         DB.autoCommit { implicit s =>
           sql"INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (900, 1, 20, 1, NOW())".update.apply()

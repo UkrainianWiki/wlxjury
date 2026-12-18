@@ -9,6 +9,7 @@ import play.api.test.FakeRequest
 import scalikejdbc.DB
 import security.ProductionFilters
 import services.oauth._
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
 
 import java.net.URI
@@ -60,7 +61,7 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
       withOAuthApp { implicit app =>
         createContests(10L)
         val alice = account("alice@example.com", None, "jury", verified = true)
-        UserContestJdbc.createMembership(alice.getId, 10L, "organizer")
+        TestData.addMembership(alice.getId, 10L, "organizer")
         FakeGoogle.profile = ExternalProfile("google", "g-1", Some("alice@example.com"), emailVerified = true,
           hostedDomain = Some("example.com"))
 

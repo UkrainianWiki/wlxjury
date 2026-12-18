@@ -25,7 +25,7 @@ class SeriesAdminsSpec extends DbSpec {
         wikiAccount = wiki))
 
   private def join(user: User, contest: ContestJury, role: String): Unit =
-    UserContestJdbc.createMembership(user.getId, contest.getId, role)
+    TestData.addMembership(user.getId, contest.getId, role)
 
   /** A series of WLM Nepal with contests of the years given, assigned by root. */
   private def seriesWith(actor: User, years: Int*): (Long, Seq[ContestJury]) = {
@@ -104,7 +104,7 @@ class SeriesAdminsSpec extends DbSpec {
       SeriesAdmins.grant(r, s, a.getId, None, None) must beRight
       SeriesAdmins.grant(a, s, b.getId, None, None) must beRight
       SeriesAdmins.grant(r, s, c.getId, None, None) must beRight
-      UserContestJdbc.delete(a.getId, c26.getId)
+      TestData.removeMembership(a.getId, c26.getId)
       ContestSeries.retireSeries(s, r.getId, None) must beRight
       ContestSeries.unretireSeries(s, r.getId, None) must beRight
       val waiting = SeriesAdminJdbc.findBySeries(s)
@@ -280,7 +280,7 @@ class SeriesAdminsSpec extends DbSpec {
       val a = member("a", other, wiki = Some("Series Admin A"))
       join(a, c26, "organizer")
       SeriesAdmins.grant(r, s, a.getId, None, None) must beRight
-      UserContestJdbc.delete(a.getId, c26.getId) // no real row in the contest any more
+      TestData.removeMembership(a.getId, c26.getId) // no real row in the contest any more
       val coi = CoiMembers.forContest(c26.getId)
       val protectedNow = User.isProtectedTarget(a)
       ContestSeries.retireSeries(s, r.getId, None) must beRight

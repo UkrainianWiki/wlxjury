@@ -30,7 +30,7 @@ class ApiTokenPageSpec extends AppDbSpec {
     for (e <- Seq(email, otherEmail)) {
       val user = TestData.createAccount(User(e, e, password = Some(testkit.TestPasswords.secretHash),
         isRoot = tinaRoot && e == email))
-      UserContestJdbc.createMembership(user.getId, 10, User.JURY_ROLE)
+      TestData.addMembership(user.getId, 10, User.JURY_ROLE)
     }
   }
 
@@ -335,7 +335,7 @@ class ApiTokenPageSpec extends AppDbSpec {
         // a juror (Omar), a contest admin and an organizer of contest 10
         for ((e, role) <- Seq("adam@example.com" -> User.ADMIN_ROLE, "olga@example.com" -> "organizer")) {
           val user = TestData.createAccount(User(e, e, password = Some(testkit.TestPasswords.secretHash)))
-          UserContestJdbc.createMembership(user.getId, 10, role)
+          TestData.addMembership(user.getId, 10, role)
         }
         val tokensNote = "API tokens are not affected" // sessions.help.tokens
         forall(Seq(otherEmail, "adam@example.com", "olga@example.com")) { as =>
@@ -362,7 +362,7 @@ class ApiTokenPageSpec extends AppDbSpec {
       setUp(tinaRoot = false)
       TestData.createAccount(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
       val admin = TestData.createAccount(User(adminEmail, adminEmail, password = Some(testkit.TestPasswords.secretHash)))
-      UserContestJdbc.createMembership(admin.getId, 10, User.ADMIN_ROLE)
+      TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
     }
 
     def page(app: Application, ownerId: Long, as: String): Future[Result] =

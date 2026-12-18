@@ -48,15 +48,15 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     createContests(10, 20)
     account(rootEmail, root = true)
     val admin = account(adminEmail)
-    UserContestJdbc.createMembership(admin.getId, 10, User.ADMIN_ROLE)
-    UserContestJdbc.createMembership(account(organizerEmail).getId, 10, "organizer")
+    TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
+    TestData.addMembership(account(organizerEmail).getId, 10, "organizer")
     val a = account(jurorAEmail)
-    UserContestJdbc.createMembership(a.getId, 10, User.JURY_ROLE)
+    TestData.addMembership(a.getId, 10, User.JURY_ROLE)
     val b = account(jurorBEmail)
-    UserContestJdbc.createMembership(b.getId, 10, User.JURY_ROLE)
+    TestData.addMembership(b.getId, 10, User.JURY_ROLE)
     val outsider = account(outsiderEmail)
-    UserContestJdbc.createMembership(outsider.getId, 20, User.JURY_ROLE)
-    UserContestJdbc.createMembership(account(inactiveEmail).getId, 10, User.NO_ROLE)
+    TestData.addMembership(outsider.getId, 20, User.JURY_ROLE)
+    TestData.addMembership(account(inactiveEmail).getId, 10, User.NO_ROLE)
 
     def round(contest: Long, number: Long, jurors: Seq[User], rates: db.scalikejdbc.Rates = Round.binaryRound,
         distributing: Boolean = false) = {

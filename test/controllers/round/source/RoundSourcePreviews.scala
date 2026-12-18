@@ -14,6 +14,7 @@ import services.distribution.SourcePreview
 import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.AuthzCast
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.member
 
 import scala.concurrent.Future
@@ -148,7 +149,7 @@ private[source] object RoundSourcePreviews extends TestDb {
   def buildRead(): (Round, Round, Round) = {
     val rounds = setUp()
     val dual = member("dual-admin@example.com", "admin", contestId)
-    UserContestJdbc.createMembership(dual.getId, 30L, "admin")
+    TestData.addMembership(dual.getId, 30L, "admin")
     rounds
   }
 }

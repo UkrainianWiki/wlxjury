@@ -276,7 +276,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val root = verifiedRoot()
         // root's current contest is one root is a member of (Secured.inCurrentContest)
-        UserContestJdbc.createMembership(root.getId, 10, "organizer")
+        TestData.addMembership(root.getId, 10, "organizer")
         val claimed = account("victim@example.com", None, "no", password = Some("claimer-password"))
         val mail = new RecordingMail
 
@@ -303,7 +303,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         createContests(10)
         val root = verifiedRoot()
-        UserContestJdbc.createMembership(root.getId, 10, "organizer")
+        TestData.addMembership(root.getId, 10, "organizer")
         val claimed = account("victim@example.com", None, "no", password = Some("claimer-password"))
         val mail = new RecordingMail
 
@@ -556,7 +556,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
         val member = account("member@example.com", Some(10), "jury")
         val root = account("root@example.com", None, "no", root = true)
-        UserContestJdbc.createMembership(root.getId, 10, "jury")
+        TestData.addMembership(root.getId, 10, "jury")
         val outsider = account("outsider@example.com", Some(20), "jury")
         val mail = new RecordingMail
         def reinvite(as: User, id: Long, contestId: Long) =

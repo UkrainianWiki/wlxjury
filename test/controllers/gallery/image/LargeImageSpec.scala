@@ -665,7 +665,7 @@ class LargeImageSpec extends AppDbSpec {
       val juror2 = TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), contestId = a.id))
       val jurorB = TestData.createAccount(User("Juror B", "jurorb@example.com", None, Set("jury"), contestId = b.id))
       val former = TestData.createAccount(User("Former", "former@example.com", None, Set("jury"), contestId = b.id))
-      UserContestJdbc.createMembership(former.getId, a.getId, User.NO_ROLE)
+      TestData.addMembership(former.getId, a.getId, User.NO_ROLE)
       val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = a.id))
       val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
       val root =
@@ -812,7 +812,7 @@ class LargeImageSpec extends AppDbSpec {
       testDbApp { app =>
         val (_, roundB, _, _, _, _, organizer, _, _, images) = setUpContests()
         withAuthors()
-        UserContestJdbc.createMembership(organizer.getId, roundB.contestId, "jury")
+        TestData.addMembership(organizer.getId, roundB.contestId, "jury")
         roundB.addUsers(Seq(RoundUser(roundB.getId, organizer.getId, "jury", active = true)))
         createSelection(images, rate = 4, user = organizer, round = roundB)
 

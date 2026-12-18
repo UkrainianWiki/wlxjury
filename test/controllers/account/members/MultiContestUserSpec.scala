@@ -39,7 +39,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
       User(email, email, None, Set(firstRole), Some("hash"), Some(firstContest),
         emailVerifiedAt = Some(java.time.ZonedDateTime.now))
     )
-    memberships.tail.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
+    memberships.tail.foreach { case (contest, role) => TestData.addMembership(created.getId, contest, role) }
     created
   }
 
@@ -347,7 +347,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         val admin = adminContest(unusablePassword = true).admin
         val root =
           TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
-        UserContestJdbc.createMembership(root.getId, 10, "jury")
+        TestData.addMembership(root.getId, 10, "jury")
 
         // an admin's role list has no root, so the browser sends its first option
         status(save(admin, 10, form(root, 10, User.NO_ROLE): _*)) === SEE_OTHER
@@ -364,7 +364,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         val mia = member("mia@example.com", 20L -> "jury")
         val round = Round.create(Round(None, 1, contestId = 20))
         round.addUsers(Seq(RoundUser(round.getId, mia.getId, "jury", active = true)))
-        UserContestJdbc.delete(mia.getId, 20)
+        TestData.removeMembership(mia.getId, 20)
 
         status(save(admin, 10, "id" -> "0", "fullname" -> "Mia", "email" -> "mia@example.com",
           "roles" -> "jury", "contest" -> "10")) === SEE_OTHER

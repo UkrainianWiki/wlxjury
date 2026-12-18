@@ -220,7 +220,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         val invitee = account("invitee@example.com", None, "no", password = Some("pw"))
         val mail = new RecordingMail
         status(add(mail, admin, 10, "invitee@example.com", "organizer")) === SEE_OTHER
-        UserContestJdbc.updateRole(admin.getId, 10, "jury")
+        TestData.setRole(admin.getId, 10, "jury")
 
         status(accept(mail.lastToken, "new-password")) === SEE_OTHER
         roles(invitee.getId) must beEmpty

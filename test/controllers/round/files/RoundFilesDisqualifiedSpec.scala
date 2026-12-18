@@ -929,7 +929,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, other) = setUp()
         val r = round.getId
         val former = member("former@example.com", "admin", contestId)
-        UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
+        TestData.setRole(former.getId, contestId, User.NO_ROLE)
         val refused = for {
           email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com",
             "former@example.com")
@@ -949,9 +949,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, other) = setUp()
         val r = round.getId
         val both = User.findByEmail("admin@example.com").head
-        UserContestJdbc.createMembership(both.getId, 20L, "jury") must beTrue
+        TestData.addMembership(both.getId, 20L, "jury") must beTrue
         val juror = User.findByEmail("juror@example.com").head
-        UserContestJdbc.createMembership(juror.getId, 20L, "admin") must beTrue
+        TestData.addMembership(juror.getId, 20L, "admin") must beTrue
         def as(email: String, current: Long, method: String, path: String, body: (String, String)*) =
           route(app,
             FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
@@ -1108,7 +1108,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, other) = setUp()
         val r = round.getId
         val former = member("former@example.com", "admin", contestId)
-        UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
+        TestData.setRole(former.getId, contestId, User.NO_ROLE)
         Round.setActive(r, active = true)
         val refused = for {
           email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com",
@@ -1611,7 +1611,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val former = member("former@example.com", "admin", contestId)
-        UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
+        TestData.setRole(former.getId, contestId, User.NO_ROLE)
         val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify)
         val refused = for {
           email <- Seq("other-admin@example.com", "organizer@example.com", "juror@example.com", "board@example.com",

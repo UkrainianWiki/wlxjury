@@ -118,7 +118,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
       withCommons { implicit app =>
         val (contest, admin) = fixture()
         val (second, _) = fixture(None, "second.admin@example.com")
-        db.scalikejdbc.UserContestJdbc.createMembership(admin.getId, second.getId, "admin")
+        TestData.addMembership(admin.getId, second.getId, "admin")
         val r = route(app,
           FakeRequest(GET, s"/contest/${second.getId}/importimages/source-identity?source=x")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> contest.getId.toString)

@@ -58,13 +58,13 @@ class RoundSourceReasonsSpec extends AppDbSpec {
             TestData.createAccount(User("series@example.com", "series@example.com", None, Set("organizer"), Some("hash"),
               contest.id))
           SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
-          UserContestJdbc.delete(seriesAdmin.getId, contest.getId)
+          TestData.removeMembership(seriesAdmin.getId, contest.getId)
           val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
           val outsider =
             TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
           val inactive =
             TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
-          UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+          TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
           TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
             wikiAccount = Some("Board_member")))
           val fields = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",

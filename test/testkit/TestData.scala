@@ -96,9 +96,28 @@ object TestData {
   /** An account named by its email, with no usable password, a member of each contest with its role. */
   def memberOf(email: String, memberships: (Long, String)*)(implicit session: DBSession = AutoSession): User = {
     val created = TestData.createAccountIn(User(email, email, None, Set.empty, Some("hash")))
-    memberships.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
+    memberships.foreach { case (contest, role) => addMembership(created.getId, contest, role) }
     created
   }
+
+  /** The account's membership of the contest with the role, for a spec's setup ([[UserContestJdbc.createMembership]]):
+    * false, changing nothing, if already a member. In the caller's session (a spec's own transaction), else at once
+    * in the auto session, as the DAO's former default did.
+    */
+  def addMembership(userId: Long, contestId: Long, role: String)(implicit session: DBSession = AutoSession): Boolean =
+    UserContestJdbc.createMembership(userId, contestId, role)
+
+  /** The membership's role set, or the membership made ([[UserContestJdbc.setMembership]]), as [[addMembership]]. */
+  def setMembership(userId: Long, contestId: Long, role: String)(implicit session: DBSession = AutoSession): Unit =
+    UserContestJdbc.setMembership(userId, contestId, role)
+
+  /** The member's role changed ([[UserContestJdbc.updateRole]]), as [[addMembership]]. */
+  def setRole(userId: Long, contestId: Long, role: String)(implicit session: DBSession = AutoSession): Unit =
+    UserContestJdbc.updateRole(userId, contestId, role)
+
+  /** The membership ended ([[UserContestJdbc.delete]]), as [[addMembership]]. */
+  def removeMembership(userId: Long, contestId: Long)(implicit session: DBSession = AutoSession): Unit =
+    UserContestJdbc.delete(userId, contestId)
 
   /** A root account of its own (a new email each time). */
   def createRoot()(implicit session: DBSession = AutoSession): User =

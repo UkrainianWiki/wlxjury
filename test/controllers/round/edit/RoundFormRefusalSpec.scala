@@ -759,7 +759,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         val sa =
           TestData.createAccount(User("Series", "series@example.com", None, Set("organizer"), Some("hash"), contest.id))
         services.series.SeriesAdmins.grant(root, series, sa.getId, None, None) must beRight
-        UserContestJdbc.delete(sa.getId, contest.getId)
+        TestData.removeMembership(sa.getId, contest.getId)
         val busy = roundDao.create(Round(None, 1, Some("Busy"), contest.getId, distributing = true))
         val jobId = runningJob(contest, busy, services.distribution.RoundDistributionHandler.Kind)
         val session = Seq(Secured.UserName -> sa.email, Secured.CurrentContestId -> contest.getId.toString)

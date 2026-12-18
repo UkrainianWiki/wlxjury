@@ -313,7 +313,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         val f = fixture()
         // the other contest's organizer, a juror here too (their session's contest is the other one)
         val u = f.otherOrganizer
-        UserContestJdbc.createMembership(u.getId, f.contest.getId, "jury") must beTrue
+        TestData.addMembership(u.getId, f.contest.getId, "jury") must beTrue
         f.round.addUsers(Seq(RoundUser(f.round.getId, u.getId, "jury", active = true)))
         val authors = Map(1L -> A, 2L -> A, 5L -> "Ivan")
         selectionDao.batchInsert(Seq(1L, 2L, 5L).map(id =>

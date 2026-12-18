@@ -4,6 +4,7 @@ package gallery
 import db.scalikejdbc._
 import org.jsoup.nodes.Document
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.jdk.CollectionConverters._
 
@@ -117,7 +118,7 @@ class NavbarMenusSpec extends AppDbSpec {
         val b = contestDao.create(None, "WLE", 2026, "Ukraine")
         val rb =
           roundDao.create(Round(None, 1, Some("B 1"), contestId = b.getId, rates = Round.binaryRound, active = true))
-        UserContestJdbc.createMembership(f.organizer.getId, b.getId, "jury")
+        TestData.addMembership(f.organizer.getId, b.getId, "jury")
         rb.addUsers(Seq(RoundUser(rb.getId, f.organizer.getId, "jury", active = true)))
         val onB = page(app, f.organizer, gallery(rb, f.organizer.getId))
         val bStat = get(app, f.organizer, s"/roundstat?contestId=${b.getId}")
@@ -125,7 +126,7 @@ class NavbarMenusSpec extends AppDbSpec {
         // back in A (a page GET switches the contest), the organizer has it again
         val onA = page(app, f.organizer, s"/contest/$c/files")
         // an admin of A whose membership is deactivated (the "no" role): no page of A, no Statistics
-        UserContestJdbc.updateRole(f.admin.getId, c, User.NO_ROLE)
+        TestData.setRole(f.admin.getId, c, User.NO_ROLE)
         val files = get(app, f.admin, s"/contest/$c/files")
         (onB.select("#pages-menu, #menu-statistics").size === 0) and
           (bStatLanded === FORBIDDEN) and

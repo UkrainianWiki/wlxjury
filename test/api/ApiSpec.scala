@@ -35,9 +35,9 @@ class ApiSpec extends AppDbSpec with JsonFormat {
     createContests(10, 20)
     TestData.createAccount(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
     val admin = TestData.createAccount(User(adminEmail, adminEmail, password = Some(testkit.TestPasswords.secretHash)))
-    UserContestJdbc.createMembership(admin.getId, 10, User.ADMIN_ROLE)
+    TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
     val juror = TestData.createAccount(User(jurorEmail, jurorEmail, password = Some(testkit.TestPasswords.secretHash)))
-    UserContestJdbc.createMembership(juror.getId, 10, User.JURY_ROLE)
+    TestData.addMembership(juror.getId, 10, User.JURY_ROLE)
   }
 
   private def userId(email: String): Long = User.findByEmail(email).head.getId

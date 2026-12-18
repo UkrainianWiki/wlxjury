@@ -46,7 +46,7 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     otherContest = c.other.id
     val inactive = TestData.createAccount(User("inactive@example.com", "inactive@example.com", None, Set("admin"),
       Some(testkit.TestPasswords.secretHash), c.other.id))
-    UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
+    TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
     c.contest
   }
 

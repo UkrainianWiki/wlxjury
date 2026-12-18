@@ -52,7 +52,7 @@ class JurorConflictVotesSpec extends AppDbSpec {
     val s = ContestSeries.createSeriesTx("WLE in Ukraine", Some("wle"), Some("Ukraine"), None, root.getId).toOption.get
     ContestSeries.setSeries(c.getId, Some(s), root.getId, None) must beRight
     SeriesAdmins.grant(root, s, seriesJ.getId, None, None) must beRight
-    UserContestJdbc.delete(seriesJ.getId, c.getId)
+    TestData.removeMembership(seriesJ.getId, c.getId)
     val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     val jurorsOfR = Seq(juror2, adminJ, orgJ, seriesJ, rootJ)

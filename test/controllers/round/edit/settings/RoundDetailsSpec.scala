@@ -53,7 +53,7 @@ class RoundDetailsSpec extends AppDbSpec {
     val adminB = user("AdminB", "admin", other)
     // an admin of the other contest whose membership in this one is inactive (no role)
     val inactive = user("Inactive", "admin", other)
-    UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+    TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
     // distributed and open: the juror votes in both
     val binary = roundDao.create(Round(None, 1, Some("Selection"), contest.getId, active = true))
     val rated = roundDao.create(Round(None, 2, Some("Rating"), contest.getId, active = true, rates = Round.ratesById(5)))

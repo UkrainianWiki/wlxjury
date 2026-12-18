@@ -633,7 +633,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
   private def inactiveMember(contestId: Long, elsewhere: Long): User = {
     val user =
       TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = Some(elsewhere)))
-    UserContestJdbc.createMembership(user.getId, contestId, User.NO_ROLE)
+    TestData.addMembership(user.getId, contestId, User.NO_ROLE)
     user
   }
 

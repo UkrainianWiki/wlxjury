@@ -785,7 +785,7 @@ class CoiRoundSpec extends DbSpec {
       val round = svc.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       stop(round.getId)
       disqualify(round.getId, jurors.head)
-      UserContestJdbc.updateRole(board.getId, contest.getId, User.NO_ROLE)
+      TestData.setRole(board.getId, contest.getId, User.NO_ROLE)
       svc.distributeNewImages(round.getId) === 0
       svc.distributeNewFiles(round.getId, titles = Seq("File:Image 2.jpg"), newFiles = false)
       jobOf(round.getId).status === JobStatus.Done

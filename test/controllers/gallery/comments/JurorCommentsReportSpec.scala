@@ -10,6 +10,7 @@ import play.api.libs.json.Json
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData
 import testkit.TestData._
 import testkit.{AppDbSpec, NavMenus}
 
@@ -64,7 +65,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
     val organizer = createUser("Org", "organizer", a.id)
     val jurorB = createUser("Juror B", "jury", b.id)
     val former = createUser("Former", "jury", b.id)
-    UserContestJdbc.createMembership(former.getId, a.getId, User.NO_ROLE)
+    TestData.addMembership(former.getId, a.getId, User.NO_ROLE)
     val images = createFiles(1L to 8L)(id => if (id <= 3) Monument else s"12-345-$id")
     addJurors(round, juror1, juror2, former)
     addJurors(roundB, jurorB)
@@ -356,7 +357,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
         val f = fixture()
         val r = f.round.getId
         // juror 1 also a juror of B, the session in B: a refusal sent by script stays in B
-        UserContestJdbc.createMembership(f.juror1.getId, f.contestB.getId, "jury")
+        TestData.addMembership(f.juror1.getId, f.contestB.getId, "jury")
         val paths = Seq(
           report(f, f.juror2.getId),
           report(f, 0),

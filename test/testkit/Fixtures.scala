@@ -70,7 +70,7 @@ object Fixtures {
       val stored = if (unusablePassword) Some("hash") else password.map(Accounts.hash)
       val user = TestData.createAccount(User(name, adminEmail, None, Set(User.ADMIN_ROLE), stored, Some(contests.head),
         emailVerifiedAt = Option.when(verified)(ZonedDateTime.now)))
-      alsoAdminOf.foreach(UserContestJdbc.createMembership(user.getId, _, User.ADMIN_ROLE))
+      alsoAdminOf.foreach(TestData.addMembership(user.getId, _, User.ADMIN_ROLE))
       user
     }
     val jurorAccounts = jurors.map(name => Accounts.person(name, s"${name.toLowerCase}@example.org", Some(contests.head)))

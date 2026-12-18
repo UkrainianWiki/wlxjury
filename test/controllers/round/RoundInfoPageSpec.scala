@@ -285,7 +285,7 @@ class RoundInfoPageSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val both = member("both@example.com", "admin")
-        UserContestJdbc.createMembership(both.getId, otherId, "organizer")
+        TestData.addMembership(both.getId, otherId, "organizer")
         def open(headers: (String, String)*) = route(app,
           FakeRequest(GET, info(f.other)).withHeaders(headers: _*)
             .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> contestId.toString).withCSRFToken)
@@ -341,8 +341,8 @@ class RoundInfoPageSpec extends AppDbSpec {
         // a juror of A, the session's contest, and an organizer of B and C: the builder's coarse permission lets them
         // in through one of B and C; the round's own contest must be the session's after the page
         val abc = member("abc@example.com", "jury", a)
-        UserContestJdbc.createMembership(abc.getId, contestId, "organizer")
-        UserContestJdbc.createMembership(abc.getId, otherId, "organizer")
+        TestData.addMembership(abc.getId, contestId, "organizer")
+        TestData.addMembership(abc.getId, otherId, "organizer")
         def contestAfter(path: String, headers: (String, String)*) = {
           val result = route(app,
             FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en").withHeaders(headers: _*)

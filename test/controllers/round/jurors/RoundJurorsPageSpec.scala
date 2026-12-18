@@ -106,7 +106,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** Another contest's admin, and a member of the round's contest whose membership is inactive. */
   private def outsiders(): (User, User) = {
     val other = phaseContest("WLE", "Nepal")
-    UserContestJdbc.createMembership(other.adminJuror.getId, other.id, User.ADMIN_ROLE)
+    TestData.addMembership(other.adminJuror.getId, other.id, User.ADMIN_ROLE)
     (other.admin, other.adminJuror)
   }
 
@@ -164,7 +164,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val (otherAdmin, inactive) = outsiders()
-        UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
+        TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
         val round = roundIn(c, Phase.Open)
         val codes =
           Seq(c.organizer, c.jurors.head, otherAdmin, inactive).map(u => status(get(app, Some(u), jurorsPath(round))))
@@ -344,7 +344,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val (otherAdmin, inactive) = outsiders()
-        UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
+        TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
         val round = roundIn(c, Phase.Open)
         val body = texts("Changed", "Changed", "2026-12-24")
         val codes = Seq(otherAdmin, c.organizer, c.jurors.head, inactive).map(u => status(post(app, Some(u), round, body)))
@@ -411,7 +411,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val other = phaseContest("WLE", "Nepal")
-        UserContestJdbc.createMembership(c.admin.getId, other.id, User.JURY_ROLE)
+        TestData.addMembership(c.admin.getId, other.id, User.JURY_ROLE)
         val round = roundIn(c, Phase.Open)
         val view = get(app, Some(c.admin), jurorsPath(round), current = Some(other.id))
         val posted = post(app, Some(c.admin), round, texts("From another contest", "", ""), current = Some(other.id))
@@ -1203,7 +1203,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val (otherAdmin, inactive) = outsiders()
-        UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
+        TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
         val round = roundIn(c, Phase.Open)
         val r = round.getId
         val paths = Seq("add-juror", s"reassign-juror?juror=${c.jurors.head.getId}", "quorum?to=1").map(p =>
@@ -1573,7 +1573,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val (otherAdmin, inactive) = outsiders()
-        UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
+        TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
         val round = roundIn(c, Phase.Open)
         val body = Seq("voteType" -> "rated", "maxRate" -> "5")
         val codes =
@@ -1643,7 +1643,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val other = phaseContest("WLE", "Nepal")
-        UserContestJdbc.createMembership(c.admin.getId, other.id, User.JURY_ROLE)
+        TestData.addMembership(c.admin.getId, other.id, User.JURY_ROLE)
         val round = roundIn(c, Phase.Open)
         val posted =
           postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "5"), current = Some(other.id))

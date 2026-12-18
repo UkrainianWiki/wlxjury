@@ -242,11 +242,11 @@ class MonumentControllerSpec extends AppDbSpec {
         val former =
           TestData.createAccount(
             User("former", "former@example.com", None, Set("jury"), contestId = createContests(30).head.id))
-        UserContestJdbc.createMembership(former.getId, f.contest.getId, User.NO_ROLE)
+        TestData.addMembership(former.getId, f.contest.getId, User.NO_ROLE)
         val board =
           TestData.createAccount(
             User("board", "board@example.com", None, Set("jury"), contestId = createContests(40).head.id))
-        UserContestJdbc.createMembership(board.getId, f.contest.getId, User.BOARD_ROLE)
+        TestData.addMembership(board.getId, f.contest.getId, User.BOARD_ROLE)
         Seq(former, board).map(u => files(page(u, contestQuery(f, Some(f.round))))) === Seq(None, None)
       }
     }
@@ -257,7 +257,7 @@ class MonumentControllerSpec extends AppDbSpec {
         val both =
           TestData.createAccount(
             User("both", "both@example.com", None, Set("jury"), contestId = createContests(30).head.id))
-        UserContestJdbc.createMembership(both.getId, f.contest.getId, "jury")
+        TestData.addMembership(both.getId, f.contest.getId, "jury")
         Round.findById(f.round).get.addUsers(Seq(RoundUser(f.round, both.getId, "jury", active = true)))
         selectionDao.create(1L, rate = 0, juryId = both.getId, roundId = f.round)
         val result = route(app,

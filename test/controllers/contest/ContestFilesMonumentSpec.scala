@@ -165,7 +165,7 @@ class ContestFilesMonumentSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val both = stranger() // a juror of contest 30, the session's
-        UserContestJdbc.createMembership(both.getId, f.contest.getId, "jury")
+        TestData.addMembership(both.getId, f.contest.getId, "jury")
         val result = route(app,
           request(f.base, both).withSession(Secured.UserName -> both.email,
             Secured.CurrentContestId -> "30"))
@@ -187,10 +187,10 @@ class ContestFilesMonumentSpec extends AppDbSpec {
         val f = fixture()
         // a former juror ("no": the edit form's no role), and a board member (a role without access)
         val former = stranger()
-        UserContestJdbc.createMembership(former.getId, f.contest.getId, User.NO_ROLE)
+        TestData.addMembership(former.getId, f.contest.getId, User.NO_ROLE)
         val board = TestData.createAccount(User("board", "board@example.com", None, Set("jury"),
           contestId = createContests(40).head.id))
-        UserContestJdbc.createMembership(board.getId, f.contest.getId, User.BOARD_ROLE)
+        TestData.addMembership(board.getId, f.contest.getId, User.BOARD_ROLE)
         Seq(former, board).flatMap { u =>
           Seq(status(route(app, request(f.base, u)).get), status(route(app, request(s"${f.base}/1", u)).get),
             status(script(s"${f.base}/regions", u)))

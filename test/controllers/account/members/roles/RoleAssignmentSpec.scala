@@ -118,7 +118,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         val admin = adminContest(unusablePassword = true).admin
         val boss = root("boss@example.com")
-        UserContestJdbc.createMembership(boss.getId, 10, "jury")
+        TestData.addMembership(boss.getId, 10, "jury")
         val before = state()
         (status(save(admin, 10, form(boss.getId, boss.email, 10, User.ROOT_ROLE): _*)) === BAD_REQUEST) and
           (state() === before)
@@ -198,7 +198,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         createContests(10)
         val boss = root("boss@example.com")
         val chief = root("chief@example.com")
-        UserContestJdbc.createMembership(chief.getId, 10, "jury")
+        TestData.addMembership(chief.getId, 10, "jury")
         (status(save(boss, 10, form(chief.getId, chief.email, 10, "organizer") ++ rootTicked: _*)) === SEE_OTHER) and
           (User.findById(chief.getId).map(_.isRoot) === Some(true)) and
           (UserContestJdbc.find(chief.getId, 10).map(_.role) === Some("organizer")) and
@@ -213,7 +213,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         createContests(10)
         val boss = root("boss@example.com")
         val chief = root("chief@example.com")
-        UserContestJdbc.createMembership(chief.getId, 10, "jury")
+        TestData.addMembership(chief.getId, 10, "jury")
         (status(save(boss, 10, form(chief.getId, chief.email, 10, "jury") ++ rootUnticked: _*)) === SEE_OTHER) and
           (User.findById(chief.getId).map(_.isRoot) === Some(false)) and
           (UserContestJdbc.find(chief.getId, 10).map(_.role) === Some("jury")) and
@@ -225,7 +225,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         createContests(10)
         val boss = root("boss@example.com")
-        UserContestJdbc.createMembership(boss.getId, 10, "jury")
+        TestData.addMembership(boss.getId, 10, "jury")
         val before = state()
         val result = save(boss, 10, form(boss.getId, boss.email, 10, "jury") ++ rootUnticked: _*)
         (status(result) === BAD_REQUEST) and (state() === before) and
@@ -265,7 +265,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         createContests(10)
         val boss = root("boss@example.com")
         val chief = root("chief@example.com")
-        UserContestJdbc.createMembership(chief.getId, 10, "jury")
+        TestData.addMembership(chief.getId, 10, "jury")
         val bob = member("bob@example.com", 10L -> "jury")
         // boss's page showed chief as root and bob as not; another root then changed both
         setRootRaw(chief.getId, root = false)
@@ -291,7 +291,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         createContests(10)
         val boss = root("boss@example.com")
         val chief = root("chief@example.com")
-        UserContestJdbc.createMembership(chief.getId, 10, "jury")
+        TestData.addMembership(chief.getId, 10, "jury")
         // boss's page showed chief as root; another root then took it away; boss's save is refused
         setRootRaw(chief.getId, root = false)
         val result = save(boss, 10,
@@ -311,7 +311,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         val boss = root("boss@example.com")
         // an invitee who has not set a password: their new email would get an invitation
         val invitee = TestData.createAccount(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
-        UserContestJdbc.createMembership(invitee.getId, 10, "jury")
+        TestData.addMembership(invitee.getId, 10, "jury")
         val fields = Seq("id" -> invitee.getId.toString, "fullname" -> invitee.fullname, "email" -> "other@example.com",
           "roles" -> "jury", "contest" -> "10") ++ rootTicked
         val result = save(boss, 10, fields: _*)
@@ -340,7 +340,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         val admin = adminContest(unusablePassword = true).admin
         val bob = member("bob@example.com", 10L -> "jury")
         val boss = root("boss@example.com")
-        UserContestJdbc.createMembership(boss.getId, 10, "jury")
+        TestData.addMembership(boss.getId, 10, "jury")
         val before = state()
         val denied = Seq(
           save(admin, 10, form(bob.getId, bob.email, 10, "jury") ++ rootTicked: _*),
@@ -369,7 +369,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         val admin = adminContest(unusablePassword = true).admin
         val boss = root("boss@example.com")
         val chief = root("chief@example.com")
-        UserContestJdbc.createMembership(chief.getId, 10, "jury")
+        TestData.addMembership(chief.getId, 10, "jury")
         val bob = member("bob@example.com", 10L -> "jury")
         val asRoot = Jsoup.parse(editPage(boss, chief.getId, 10))
         val box = asRoot.select("input#root[type=checkbox]")

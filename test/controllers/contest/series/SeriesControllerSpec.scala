@@ -213,7 +213,7 @@ class SeriesControllerSpec extends AppDbSpec {
           root.getId).toOption.get
         Seq(now, last, old).foreach(c => ContestSeries.setSeries(c.getId, Some(s), root.getId, None))
         val admin = member("admin", now)
-        Seq(last, old, loose, gone).foreach(c => UserContestJdbc.createMembership(admin.getId, c.getId, "admin"))
+        Seq(last, old, loose, gone).foreach(c => TestData.addMembership(admin.getId, c.getId, "admin"))
         ContestSeries.retireContest(gone.getId, root.getId, None)
 
         val profile = send(GET, s"/users/edit/${admin.getId}", Some(admin))

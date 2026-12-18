@@ -61,7 +61,7 @@ class SessionDefaultsSpec extends Specification {
     "app/db/scalikejdbc/SeriesJdbc.scala" -> 4,
     "app/db/scalikejdbc/SessionUpgradeWindowJdbc.scala" -> 1,
     "app/db/scalikejdbc/User.scala" -> 22,
-    "app/db/scalikejdbc/UserContestJdbc.scala" -> 9,
+    "app/db/scalikejdbc/UserContestJdbc.scala" -> 5,
     "app/db/scalikejdbc/UserIdentityJdbc.scala" -> 5,
     "app/db/scalikejdbc/VoteJdbc.scala" -> 5,
     "app/db/scalikejdbc/rewrite/ImageDbNew.scala" -> 15,
@@ -235,37 +235,59 @@ class SessionDefaultsSpec extends Specification {
     """(updateBy(?:Id(?:AndTimestamp|AndVersion)?|Handler)?|deleteBy(?:Id(?:AndOptionalTimestamp|AndTimestamp|AndVersion)?)?""" +
       """|deleteAll|createWith(?:Attributes|NamedValues|PermittedAttributes)|softDelete\w*)\b"""
 
-  /** A name standing for the `User` object (`val userDao: User.type = User`, testkit's `TestDb`): group 1. */
-  private val UserAlias = """\b(?:val|def|lazy\s+val)\s+(\w+)\s*:\s*(?:[\w.]+\.)?User\.type\b""".r
+  /** `JoinTable`'s writers (scalikejdbc-orm's `NoIdCUDFeature`), each with an auto-session default:
+    * `UserContestJdbc` keeps extending it for its finders and wraps them (`updateRole`, `delete`).
+    */
+  private val JoinTableWriter =
+    """(updateBy|deleteBy|deleteAll|createWith(?:Attributes|NamedValues|PermittedAttributes))\b"""
+
+  /** A mapper whose inherited writers are called only through its own: its name, its file and the
+    * writers' pattern.
+    */
+  private final case class Mapper(name: String, file: String, writers: String)
+
+  private val Mappers = Seq(
+    Mapper("User", "app/db/scalikejdbc/User.scala", InheritedWriter),
+    Mapper("UserContestJdbc", "app/db/scalikejdbc/UserContestJdbc.scala", JoinTableWriter))
+
+  /** A name standing for the mapper `name` (`val userDao: User.type = User`, testkit's `TestDb`): group 1. */
+  private def aliasOf(name: String) = ("""\b(?:val|def|lazy\s+val)\s+(\w+)\s*:\s*(?:[\w.]+\.)?""" + name +
+    """\.type\b""").r
+
+  private val UserAlias = aliasOf("User")
 
   /** A step of a chain between the mapper and the writer (`.joins(…)`, `.withAlias(…)`,
     * `.withTableName(…)`): a name and its arguments, if any, nested one level.
     */
   private val ChainStep = """\s*\.\s*\w+\s*(?:\((?:[^()]|\([^()]*\))*\))?"""
 
-  /** The inherited writers called on `User` or on one of `aliases`, directly or at the end of a
-    * chain of up to four steps (`User.joins(…).deleteById(id)`).
+  /** The inherited writers (`writers`) called on the mapper `name` or on one of `aliases`, directly or
+    * at the end of a chain of up to four steps (`User.joins(…).deleteById(id)`).
     */
-  private def userInheritedWriter(aliases: Set[String]) =
-    ("""\b(?:""" + (aliases + "User").toSeq.sorted.mkString("|") + """)(?:""" + ChainStep + """){0,4}?\s*\.\s*""" +
-      InheritedWriter).r
+  private def inheritedWriter(name: String, aliases: Set[String], writers: String) =
+    ("""\b(?:""" + (aliases + name).toSeq.sorted.mkString("|") + """)(?:""" + ChainStep + """){0,4}?\s*\.\s*""" +
+      writers).r
 
-  private def aliasesIn(sources: Seq[SourceScan.Source]): Set[String] =
-    sources.flatMap(s => UserAlias.findAllMatchIn(s.text).map(_.group(1))).toSet
+  private def userInheritedWriter(aliases: Set[String]) = inheritedWriter("User", aliases, InheritedWriter)
 
-  /** Inside `User.scala`, the inherited writers called bare, and the declarations they may be in. */
-  private val BareInheritedWriter = ("""(?<![\w.])""" + InheritedWriter).r
+  private def aliasesIn(sources: Seq[SourceScan.Source], alias: scala.util.matching.Regex = UserAlias): Set[String] =
+    sources.flatMap(s => alias.findAllMatchIn(s.text).map(_.group(1))).toSet
+
+  /** Inside the mapper's file, the inherited writers called bare, and the declarations they may be in. */
+  private def bareWriter(writers: String) = ("""(?<![\w.])""" + writers).r
+  private val BareInheritedWriter = bareWriter(InheritedWriter)
   private val Def = """(?m)^\s*(?:(?:private|protected|override|final|implicit)(?:\[\w+\])?\s+)*def\s""".r
   private val SessionParameter = """implicit\s+session\s*:\s*DBSession\s*\)""".r
 
   /** The bare inherited writers in `text` not in a method that takes the caller's session, by line. */
-  private def bareWithoutSession(source: SourceScan.Source): Seq[Int] =
-    BareInheritedWriter.findAllMatchIn(source.text).toList.filterNot { m =>
+  private def bareWithoutSession(source: SourceScan.Source, bare: scala.util.matching.Regex = BareInheritedWriter)
+      : Seq[Int] =
+    bare.findAllMatchIn(source.text).toList.filterNot { m =>
       Def.findAllMatchIn(source.text.substring(0, m.start)).toList.lastOption
         .exists(d => SessionParameter.findFirstIn(source.text.substring(d.start, m.start)).nonEmpty)
     }.map(m => source.lineOf(m.start))
 
-  "User's inherited CRUDMapper writers" should {
+  "the inherited writers of a wrapped mapper (User's CRUDMapper, UserContestJdbc's JoinTable)" should {
 
     "find the calls, qualified, chained and bare (it is not vacuous)" in {
       val called = SourceScan.Source("Sample.scala",
@@ -305,22 +327,51 @@ class SessionDefaultsSpec extends Specification {
         (bareWithoutSession(user) === Seq(4, 8))
     }
 
-    "not be called on User, or a name for it, in app/ or test/ (they default to an auto session): User's own writers take one" in {
-      val sources = (SourceScan.files("app", ".scala") ++ SourceScan.files("test", ".scala"))
-        .filterNot(_.path.endsWith("security/data/SessionDefaultsSpec.scala"))
-      val aliases = aliasesIn(sources)
-      val calls = SourceScan.hits(sources, userInheritedWriter(aliases))
-      (calls must beEmpty).updateMessage(_ =>
-        "User's inherited CRUDMapper writers called (they default to an auto session; db practices §5.2): " +
-          calls.toSeq.sortBy(_._1).map { case (f, lines) => s"$f:${lines.mkString(",")}" }.mkString("; "))
+    "find UserContestJdbc's JoinTable writers too, qualified, through a name for it, chained and bare" in {
+      val called = SourceScan.Source("Sample.scala",
+        """UserContestJdbc.deleteBy(sqls.eq(column.userId, 1))
+          |val members: UserContestJdbc.type = UserContestJdbc
+          |members.updateBy(sqls.eq(column.userId, 1)).withAttributes("role" -> "jury")
+          |UserContestJdbc.withAlias(uc => uc).deleteAll()
+          |UserContestJdbc.delete(1, 2)
+          |UserContestJdbc.createMembership(1, 2, "jury")
+          |UserContestJdbc.deleteByUser(1)
+          |""".stripMargin)
+      val own = SourceScan.Source("UserContestJdbc.scala",
+        """def delete(userId: Long, contestId: Long)(implicit session: DBSession): Unit =
+          |  deleteBy(sqls.eq(column.userId, userId))
+          |def purge(contestId: Long): Unit =
+          |  deleteBy(sqls.eq(column.contestId, contestId))
+          |""".stripMargin)
+      val aliases = aliasesIn(Seq(called), aliasOf("UserContestJdbc"))
+      (aliases === Set("members")) and
+        (SourceScan.hits(Seq(called), inheritedWriter("UserContestJdbc", aliases, JoinTableWriter)) ===
+          Map("Sample.scala" -> Seq(1, 3, 4))) and
+        (bareWithoutSession(own, bareWriter(JoinTableWriter)) === Seq(4))
     }
 
-    "inside User.scala, be called only in a method that takes the caller's session" in {
-      val user = SourceScan.files("app/db/scalikejdbc", ".scala").filter(_.path.endsWith("/User.scala"))
-      val bare = user.flatMap(bareWithoutSession)
-      (user must haveSize(1)) and (bare must beEmpty).updateMessage(_ =>
-        "User.scala calls an inherited CRUDMapper writer outside a method taking (implicit session: DBSession), " +
-          "so the object's auto session runs it, lines: " + bare.mkString(", "))
+    "not be called on a wrapped mapper (User, UserContestJdbc), or a name for it, in app/ or test/ (they default to an auto session): its own writers take one" in {
+      val sources = (SourceScan.files("app", ".scala") ++ SourceScan.files("test", ".scala"))
+        .filterNot(_.path.endsWith("security/data/SessionDefaultsSpec.scala"))
+      val calls = Mappers.flatMap { m =>
+        SourceScan.hits(sources, inheritedWriter(m.name, aliasesIn(sources, aliasOf(m.name)), m.writers)).toSeq
+          .map { case (f, lines) => s"${m.name} in $f:${lines.mkString(",")}" }
+      }.sorted
+      (calls must beEmpty).updateMessage(_ =>
+        "Inherited CRUDMapper/JoinTable writers called (they default to an auto session; db practices §5.2): " +
+          calls.mkString("; "))
+    }
+
+    "inside each wrapped mapper's file, be called only in a method that takes the caller's session" in {
+      val found = Mappers.map { m =>
+        m -> SourceScan.files("app/db/scalikejdbc", ".scala").filter(_.path.endsWith("/" + m.file.split('/').last))
+      }
+      val bare = found.flatMap { case (m, files) =>
+        files.flatMap(bareWithoutSession(_, bareWriter(m.writers))).map(line => s"${m.file}:$line")
+      }
+      (found.forall(_._2.size == 1) must beTrue) and (bare must beEmpty).updateMessage(_ =>
+        "An inherited writer is called outside a method taking (implicit session: DBSession), so an auto " +
+          "session runs it: " + bare.mkString(", "))
     }
   }
 

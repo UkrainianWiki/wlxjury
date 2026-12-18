@@ -250,7 +250,7 @@ class RoundStatCountsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val both = TestData.createAccount(User("Both", "both@example.com", None, Set("organizer"), contestId = f.b.id))
-        UserContestJdbc.createMembership(both.getId, f.a.getId, "organizer")
+        TestData.addMembership(both.getId, f.a.getId, "organizer")
         forall(Seq(true, false)) { script =>
           val result = route(app, request(s"/roundstat/${f.round.getId}/counts", Some(both), script, f.b.id)).get
           (status(result) aka s"script=$script" must_== OK) and

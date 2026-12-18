@@ -14,6 +14,7 @@ import scalikejdbc._
 import services.distribution.{RoundFreezes, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -116,8 +117,8 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
   /** Another contest's admin, and a member of `c` whose membership is inactive. */
   private def outsiders(c: PhaseContest): (User, User) = {
     val other = phaseContest("WLE", "Nepal")
-    UserContestJdbc.createMembership(other.adminJuror.getId, other.id, User.ADMIN_ROLE)
-    UserContestJdbc.createMembership(other.adminJuror.getId, c.id, User.NO_ROLE)
+    TestData.addMembership(other.adminJuror.getId, other.id, User.ADMIN_ROLE)
+    TestData.addMembership(other.adminJuror.getId, c.id, User.NO_ROLE)
     (other.admin, other.adminJuror)
   }
 
@@ -198,7 +199,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val other = phaseContest("WLE", "Nepal")
-        UserContestJdbc.createMembership(c.admin.getId, other.id, User.JURY_ROLE)
+        TestData.addMembership(c.admin.getId, other.id, User.JURY_ROLE)
         val r = stored(roundIn(c, Phase.Open))
         val result = post(app, Some(c.admin), "/admin/setround", startStop(r, active = false, Some("stat")),
           current = Some(other.id))

@@ -34,7 +34,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
     createContests(10, 20)
     val tina =
       TestData.createAccount(User(email, email, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
-    UserContestJdbc.createMembership(tina.getId, 20, "organizer")
+    TestData.addMembership(tina.getId, 20, "organizer")
     TestData.createAccount(
       User(otherEmail, otherEmail, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
     TestData.createAccount(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))

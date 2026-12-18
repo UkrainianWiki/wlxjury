@@ -95,7 +95,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val (_, reapply) = held(a, prev)
         val seen = for (role <- Seq(User.ADMIN_ROLE, "organizer", "jury")) yield {
           val u = account(s"two-$role@example.com", User.ADMIN_ROLE, a.id)
-          UserContestJdbc.createMembership(u.getId, b.id, role) must beTrue
+          TestData.addMembership(u.getId, b.id, role) must beTrue
           def run(current: Long) =
             Seq(newRound(a, prev), reapply).map(body => cutList(app, Some(u.email), Some(current), body))
           val (inA, inB) = (run(a.id), run(b.id))
@@ -115,7 +115,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val prev = previous(a)
         prev.addUsers(Seq(RoundUser(prev.getId, a.adminJuror.getId, "jury", active = true)))
         Round.setActive(prev.getId, active = true)
-        UserContestJdbc.createMembership(a.adminJuror.getId, b.id, User.ADMIN_ROLE) must beTrue
+        TestData.addMembership(a.adminJuror.getId, b.id, User.ADMIN_ROLE) must beTrue
         val (_, reapply) = held(a, prev)
         val answers = for {
           current <- Seq(a.id, b.id)
@@ -137,10 +137,10 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val prev = previous(a)
         val (_, reapply) = held(a, prev)
         Seq(a.organizer, a.jurors.head).foreach(u =>
-          UserContestJdbc.createMembership(u.getId, b.id, User.ADMIN_ROLE) must beTrue)
+          TestData.addMembership(u.getId, b.id, User.ADMIN_ROLE) must beTrue)
         val inactive = account("inactive@example.com", User.ADMIN_ROLE, a.id)
-        UserContestJdbc.updateRole(inactive.getId, a.id, User.NO_ROLE)
-        UserContestJdbc.createMembership(inactive.getId, b.id, User.ADMIN_ROLE) must beTrue
+        TestData.setRole(inactive.getId, a.id, User.NO_ROLE)
+        TestData.addMembership(inactive.getId, b.id, User.ADMIN_ROLE) must beTrue
         val root = User.findById(a.root.getId).get
         val seriesId =
           services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
@@ -149,7 +149,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         services.series.ContestSeries.setSeries(s.getId, Some(seriesId), root.getId, None) must beRight
         val series = account("series@example.com", "organizer", s.getId)
         services.series.SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
-        UserContestJdbc.delete(series.getId, s.getId)
+        TestData.removeMembership(series.getId, s.getId)
 
         val bodies = Seq("new round" -> newRound(a, prev), "re-apply" -> reapply)
         val accounts = Seq(("organizer", a.organizer.email, b.id), ("juror", a.jurors.head.email, b.id),
@@ -173,7 +173,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val prev = previous(a)
         val (_, reapply) = held(a, prev)
         val both = account("both@example.com", User.ADMIN_ROLE, a.id)
-        UserContestJdbc.createMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
+        TestData.addMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
         val crafted = reapply.filterNot(_._1 == "contest") :+ ("contest" -> b.id.toString)
         val answers = for {
           email <- Seq(both.email, b.admin.email)
@@ -190,7 +190,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val prev = previous(a)
         val (stored, reapply) = held(a, prev)
         val both = account("both@example.com", User.ADMIN_ROLE, a.id)
-        UserContestJdbc.createMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
+        TestData.addMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
         val crafted = reapply.filterNot(_._1 == "contest") :+ ("contest" -> b.id.toString)
         val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
         val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
@@ -216,7 +216,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val b = phaseContest("WLE", "Nepal")
         val prev = previous(a)
         val both = account("both@example.com", User.ADMIN_ROLE, a.id)
-        UserContestJdbc.createMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
+        TestData.addMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
         val sessionToken = token(app)
         def post(header: Option[String]) = route(app,
           FakeRequest(POST, CutList)

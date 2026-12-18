@@ -230,7 +230,7 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
       User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
         Some("hash"), c.contest.id))
     require(SeriesAdmins.grant(c.root, series, u.getId, Some(c.contest.year), None).isRight, "the grant")
-    UserContestJdbc.delete(u.getId, c.id)
+    TestData.removeMembership(u.getId, c.id)
     u
   }
 

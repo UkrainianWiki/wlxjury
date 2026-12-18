@@ -149,7 +149,7 @@ class RoundsFilterSpec extends AppDbSpec {
         // role) have no statistics page of it at all, nor its form
         val inactive =
           TestData.createAccount(User("Inactive", "inactive@example.com", None, Set("admin"), contestId = f.b.id))
-        UserContestJdbc.createMembership(inactive.getId, f.a.getId, User.NO_ROLE)
+        TestData.addMembership(inactive.getId, f.a.getId, User.NO_ROLE)
         forall(Seq(f.juror, f.adminB, inactive)) { u =>
           (status(get(app, u, s"/roundstat/${f.stars.getId}")) === FORBIDDEN) and
             (status(get(app, u, edit.attr("href"))) === FORBIDDEN)

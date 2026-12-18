@@ -207,7 +207,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       testDbApp { implicit app =>
         createContests(2025, 603)
         val juror = TestData.createAccount(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
-        UserContestJdbc.createMembership(juror.getId, 603L, User.NO_ROLE)
+        TestData.addMembership(juror.getId, 603L, User.NO_ROLE)
         val (_, html) = page(Secured.inCurrentContest(juror, None), Secured.Denial.contest(Some(603L), Set("jury")))
 
         html must contain("Your membership in this contest has been deactivated.")
@@ -218,7 +218,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       testDbApp { implicit app =>
         createContests(2025, 603)
         val juror = TestData.createAccount(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
-        UserContestJdbc.createMembership(juror.getId, 603L, "organizer")
+        TestData.addMembership(juror.getId, 603L, "organizer")
         val round = Round.create(Round(None, 1, None, 2025L, rates = Round.binaryRound, active = true))
         round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
         val signedIn = Secured.inCurrentContest(juror, Some("2025"))
@@ -319,7 +319,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       val created = TestData.createAccount(user)
 
       val contests = createContests(10L)
-      UserContestJdbc.createMembership(created.getId, 10L, "jury")
+      TestData.addMembership(created.getId, 10L, "jury")
 
       val request: RequestHeader = mockRequest(username, Some(10L))
       val result = new SecuredWithCc().userFromRequest(request)
@@ -334,7 +334,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       createContests(10L, 20L)
       val created =
         TestData.createAccount(User("fullname", "multi@server.com", None, Set("jury"), Some("hash"), Some(10L)))
-      UserContestJdbc.createMembership(created.getId, 20L, "admin")
+      TestData.addMembership(created.getId, 20L, "admin")
       val secured = new SecuredWithCc()
 
       val in10 = secured.userFromRequest(mockRequest("multi@server.com", Some(10L))).get
@@ -350,7 +350,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       createContests(10L, 20L, 30L)
       val created =
         TestData.createAccount(User("fullname", "multi@server.com", None, Set("jury"), Some("hash"), Some(10L)))
-      UserContestJdbc.createMembership(created.getId, 20L, "organizer")
+      TestData.addMembership(created.getId, 20L, "organizer")
       val secured = new SecuredWithCc()
 
       secured.userFromRequest(mockRequest("multi@server.com")).flatMap(_.contestId) === Some(20L)

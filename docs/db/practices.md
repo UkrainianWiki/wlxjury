@@ -315,10 +315,12 @@ counts, per file in `app/`, the `DBSession` parameters defaulting to an auto ses
 (`AutoSession`, `autoSession`, `ReadOnlyAutoSession`, the named ones) and the implicit providers
 of one, each against its own allowance, and fails when a file has more than its allowance, or
 fewer (its entry is then lowered in the same change: the allowances only shrink, as the
-explicit-sessions plan moves the rest). It also refuses a call of the writers `User` inherits
-from `CRUDMapper` (`updateById`, `deleteById`, `createWith…`, …, which default to an auto session
-that an override can't take away) on `User` in `app/` and `test/`, and a bare one in `User.scala`
-outside a method taking the caller's session. The round-first
+explicit-sessions plan moves the rest). It also refuses a call of the writers a wrapped mapper
+inherits, which default to an auto session that an override can't take away (`User`'s from
+`CRUDMapper`: `updateById`, `deleteById`, `createWith…`, …; `UserContestJdbc`'s from `JoinTable`:
+`updateBy`, `deleteBy`, `deleteAll`, `createWith…`), on the mapper or a name for it in `app/` and
+`test/`, directly or through a chain, and a bare one in its file outside a method taking the
+caller's session. The round-first
 guard (`RoundWrites.requireRounds`) refuses a structural write outside a transaction.
 
 **5.3 Nothing outside the database before commit.** No HTTP (Commons, monument lists), mail
@@ -1012,7 +1014,8 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`. `User`'s
   own transactions (`endSessions`, `setVerifiedWikiAccount`, `quietTx`) are its callers' now: they
   take the caller's session (a `QuietSession` for a hash), the callers run `localTx` or the quiet
-  runner's.
+  runner's. `UserContestJdbc`'s writers (`createMembership`, `setMembership`, `updateRole`, `delete`)
+  take the caller's session too; their app callers were already in their transactions.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool
   (marked `blocking`, not on a database pool).
 - **V10 (6.2), Low:** `CriteriaRate.rateCriterionIn` checks `round_user` in an unlocked
