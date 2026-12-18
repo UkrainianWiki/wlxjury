@@ -11,6 +11,10 @@ extractDepSources := {
   val outDir = target.value / "dep-sources"
   val log = streams.value.log
   IO.createDirectory(outDir)
+  // sbt's IO.unzip refuses an entry that would land outside its folder (since sbt 1.13.1). Some source
+  // jars carry such entries: jquery 3.7.1's has the absolute paths of the machine that built it. They are
+  // skipped; a jar that still fails is reported and its folder removed, so the next run tries it again.
+  val inside = new SimpleFilter(name => !name.startsWith("/") && !name.split('/').contains(".."))
   for {
     config <- report.configurations
     module <- config.modules
@@ -21,8 +25,14 @@ extractDepSources := {
     val dest = outDir / m.organization / s"${m.name}-${m.revision}"
     if (!dest.exists()) {
       IO.createDirectory(dest)
-      IO.unzip(file, dest)
-      log.info(s"Extracted ${m.name} ${m.revision}")
+      try {
+        IO.unzip(file, dest, inside)
+        log.info(s"Extracted ${m.name} ${m.revision}")
+      } catch {
+        case e: RuntimeException =>
+          IO.delete(dest)
+          log.warn(s"Skipped ${m.name} ${m.revision}: ${e.getMessage}")
+      }
     }
   }
   outDir
@@ -274,6 +284,11 @@ PlayKeys.includeDocumentationInBinary := false
 // library adds only one compile-time annotation class to 2.13.17's. Move to 2.13.19+ once a
 // release fixes this and is two weeks old.
 scalaVersion := "2.13.17"
+// The library and reflect at the compiler's version, as sbt before 1.10 forced them: since 1.10 sbt keeps
+// the newest one the dependencies declare (Play's 2.13.18) and refuses a compiler older than it (SIP-51).
+// The app has run on the 2.13.17 library with Play since 3.0.12 (dependencies practices §1.2b); this keeps
+// it so. Goes with the move to 2.13.19+.
+dependencyOverrides ++= Seq("scala-library", "scala-reflect").map("org.scala-lang" % _ % scalaVersion.value)
 
 // Keep source decoding and forked JVM defaults deterministic across machines.
 ThisBuild / scalacOptions += "-encoding"
