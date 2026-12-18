@@ -561,7 +561,7 @@ final case class RoundList(
     else rankPosition(pageId)
 
   /** [[position]] by the file's rank (ROW_NUMBER) among all the list's files. */
-  private[controllers] def rankPosition(pageId: Long): Option[Int] = {
+  private def rankPosition(pageId: Long): Option[Int] = {
     val rank = fromCounts(_.copy(withPageId = Some(pageId)).imageRank(pageId))(
       query.copy(withPageId = Some(pageId)).imageRank(pageId))
     Option.when(rank > 0)(rank - 1)
@@ -597,7 +597,7 @@ final case class RoundList(
       }
 
   /** [[around]] by the file's position and the list's files at an offset from it. */
-  private[controllers] def aroundAtOffset(pageId: Long): Option[Neighbourhood] = {
+  private def aroundAtOffset(pageId: Long): Option[Neighbourhood] = {
     // one source for the position and the files around it, the same order (W10): the request's
     // (CountsSession), the votes for both once one statement has fallen back
     rankPosition(pageId).flatMap { position =>

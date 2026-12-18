@@ -534,8 +534,13 @@ anything (a renamed method, a moved file) passes forever.
 
 **4.3 Parity specs for rewritten reads.** A rewritten query passes the old one's spec on the same
 data, checked against the old code once, over juror and organizer, binary and rated, with and
-without a region and a filter (db §9.3). *Examples:* `GroupedListParitySpec`,
-`RoundImageReadParitySpec`, `ListPositionSpec` (an oracle from the plain ordered list).
+without a region and a filter (db §9.3). *Example:* `RoundImageReadParitySpec`. Once production
+has run the rewritten read, the old query goes: the parity spec gives way to fixed expectations on
+a few rows for each rule its combinations covered (§1.6), as a migration's spec goes once
+production has run it (§4.4). *Example:* the old rank queries of `ListPositionSpec` and the
+in-memory model of `GroupedListParitySpec` gave way to `JurorListPlacesSpec` and
+`GroupedListSpec` (2026-12-18). *Why:* a kept oracle only re-tests history, and its
+combinations cost every run (35 s); a fixed place names the rule it shows.
 
 **4.4 Migration specs run on production-like chains.** A migration is tested on a database built
 the way production's was, not only on a fresh one: `FlywayUpgradeSpec` (a 9.16.3-built V70

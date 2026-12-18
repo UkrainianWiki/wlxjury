@@ -247,8 +247,8 @@ clean before the request's first statement and unchanged after each
 of its own before the read is not enough (a bulk write can commit in between). When it fails,
 that statement and the rest of the request read the votes. Exact consumers (the
 CSV, a top-N, a "min average rate", a finalize) read the votes. A new count on `round_image`
-follows the same rule, with a parity spec over both sources and a dirty case
-(`GroupedListParitySpec`).
+follows the same rule, with a spec that reads it from both sources and a dirty case
+(`GroupedListSpec`).
 
 **3.7b One vocabulary for an order on two sources.** A list's ORDER BY and rank keys are named
 once over the vote rows (`ListOrder`, `BinaryOrder`, `RankKey`) and translated for the counts
@@ -904,11 +904,14 @@ READ COMMITTED URL) for every spec; databases of their own on it for migration s
 `-Dwlxjury.test.mariadb-image`.
 
 **9.3 Parity specs for rewritten reads.** A rewritten query passes the same spec as the old
-one, checked against the old code once: `GroupedListParitySpec` (an in-memory model of the
-all-jurors lists, run on B12's base), `RoundImageReadParitySpec` (P1's reads from
+one, checked against the old code once: `RoundImageReadParitySpec` (P1's reads from
 `round_image` against `vote`). The spec covers the read's cases on the same data: juror and
-organizer, binary and rated, with and without a region and a filter. *Source:* gallery-latency
-plan (`98a8a79e:docs/plans/2026-10-28-gallery-latency.md`), "Rules".
+organizer, binary and rated, with and without a region and a filter. Once production has run the
+rewritten read, the old query or model goes and fixed expectations for each rule stay (testing
+§4.3): `GroupedListParitySpec` (an in-memory model of the all-jurors lists, run on B12's base)
+and `ListPositionSpec` (the old rank queries) are now `GroupedListSpec` and
+`JurorListPlacesSpec`. *Source:* gallery-latency plan
+(`98a8a79e:docs/plans/2026-10-28-gallery-latency.md`), "Rules".
 
 **9.4 Invariants after writes.** Specs that write votes assert
 `RoundImageInvariants.violations(roundId)` (or `all()`) empty after each scenario; the harness

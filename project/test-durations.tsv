@@ -143,9 +143,9 @@
 0.5	controllers.round.files.RoundImageCheckResultPageSpec
 1.1	controllers.round.files.RoundImagesReviewSpec
 0.7	controllers.round.files.list.AllJurorsListSpec
-12.0	controllers.round.files.list.GroupedListParitySpec
+2.2	controllers.round.files.list.GroupedListSpec
 0.2	controllers.round.files.list.JurorCountsSpec
-19.8	controllers.round.files.list.ListPositionSpec
+1.4	controllers.round.files.list.JurorListPlacesSpec
 1.0	controllers.round.files.list.RoundAuthorFilterSpec
 0.4	controllers.round.files.list.RoundListAuthorSpec
 1.3	controllers.round.files.list.RoundListDbSpec
