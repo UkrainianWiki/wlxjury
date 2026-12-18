@@ -305,11 +305,14 @@ class RoundListCsvSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val parser = app.injector.instanceOf[FormFileParser]
         val huge = postMultipart(app, admin, listFields(contest.getId, ""),
           Some(Array.fill[Byte](13 * 1024 * 1024)('a'.toByte)))
+        // a large body, refused past its cap: its permit given back
         (status(huge) === REQUEST_ENTITY_TOO_LARGE) and
           (Jsoup.parse(contentAsString(huge)).text must contain(messages("round.form.file.too.large"))) and
-          (Round.findByContest(contest.getId) must beEmpty)
+          (Round.findByContest(contest.getId) must beEmpty) and
+          (parser.inFlight.availablePermits() === FormFileParser.MaxInFlight)
       }
     }
 
@@ -342,7 +345,11 @@ class RoundListCsvSpec extends AppDbSpec {
         val saved =
           status(browserMultipart(app, admin, token, ("csrfToken" -> token) +: listFields(contest.getId, ""), csv))
         val round = Round.findByContest(contest.getId).headOption
-        (refused === FORBIDDEN) and (none must beEmpty) and (status(tooLarge) === REQUEST_ENTITY_TOO_LARGE) and
+        // a large body whose file is over its limit, once refused: its permit given back
+        val tooLargeStatus = status(tooLarge)
+        val permits = app.injector.instanceOf[FormFileParser].inFlight.availablePermits()
+        (refused === FORBIDDEN) and (none must beEmpty) and (tooLargeStatus === REQUEST_ENTITY_TOO_LARGE) and
+          (permits === FormFileParser.MaxInFlight) and
           (status(pasted) === REQUEST_ENTITY_TOO_LARGE) and
           (Jsoup.parse(contentAsString(pasted)).text must contain(messages("round.form.too.large"))) and
           (Jsoup.parse(contentAsString(tooLarge)).text must contain(messages("round.form.file.too.large"))) and
