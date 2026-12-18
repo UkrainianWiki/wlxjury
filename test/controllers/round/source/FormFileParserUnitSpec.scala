@@ -1,4 +1,5 @@
 package controllers
+package round.source
 
 import org.specs2.mutable.Specification
 import play.api.test.FakeRequest
@@ -12,7 +13,7 @@ import play.api.test.FakeRequest
   * none), "refuse a body larger than it declared" and "say a body over about 12 MB is a file too large" (the 413's
   * two messages), and "ignore a posted field named as the parser's conversion". The limits the stream applies as it
   * reads (a file over 10 MiB, a body past its cap) stay on those pages: "go through the release's filters" and the
-  * two 413 examples.
+  * two 413 examples, which also check that a large body's permit is given back once it is refused.
   */
 class FormFileParserUnitSpec extends Specification {
 
