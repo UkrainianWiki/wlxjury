@@ -60,7 +60,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     val candidate = member("candidate", "jury")
     val root = TestData.createAccount(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     def round(number: Int, name: String, distribution: Int, rates: Rates): Round = {
-      val r = roundDao.create(
+      val r = TestData.insertRound(
         Round(None, number, Some(name), contestId, distribution = distribution, rates = rates, active = true))
       TestData.addRoundUsers(r, Seq(juror1, juror2, judge).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))
       roundDao.findById(r.getId).get
@@ -360,7 +360,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     addToContestCategory(contestId, ImageJdbc.findByPageIds(1L to 8L).values.toSeq)
     TestData.createAccount(User("board", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), Some(contestId),
       wikiAccount = Some("Board member")))
-    val fresh = roundDao.create(
+    val fresh = TestData.insertRound(
       Round(None, 4, Some("Fresh"), contestId, distribution = 0, rates = Round.binaryRound, active = true))
     TestData.addRoundUsers(fresh,
       Seq(juror1, juror2, walker.judging(fx)).map(u => RoundUser(fresh.getId, u.getId, "jury", active = true)))

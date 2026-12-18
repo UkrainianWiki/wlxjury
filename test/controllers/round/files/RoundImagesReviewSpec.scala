@@ -10,6 +10,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
@@ -41,7 +42,7 @@ class RoundImagesReviewSpec extends AppDbSpec {
     val round = service.submit(Round(None, 0, Some("R"), contestId, distribution = 1, active = true), Seq(juror.getId),
       None, review = true).round
     DB.localTx { implicit s => RoundWrites.lock(Seq(round.getId)); VoteJdbc.create(1L, 0, juror.getId, round.getId) }
-    val other = roundDao.create(Round(None, 1, Some("O"), 20, active = true))
+    val other = TestData.insertRound(Round(None, 1, Some("O"), 20, active = true))
     (roundDao.findById(round.getId).get, other, juror)
   }
 

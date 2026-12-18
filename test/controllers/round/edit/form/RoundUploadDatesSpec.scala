@@ -251,7 +251,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val window =
           UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), contest.zone)
         val round =
-          roundDao.create(Round(None, 1, Some("Open"), contest.getId, active = true, uploadWindow = Some(window)))
+          TestData.insertRound(Round(None, 1, Some("Open"), contest.getId, active = true, uploadWindow = Some(window)))
         val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         // a forged choice on a section's save changes nothing: only the preview binds the rule
         val saved = status(postAs(app, Some(admin), "/admin/rounds/save",
@@ -460,7 +460,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
           Seq("j1", "j2").map(j =>
             TestData.createAccount(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
         val prev =
-          roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
+          TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 7, 4L -> 6); j <- jurors)
           db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
@@ -505,7 +505,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
           Seq("j1", "j2").map(j =>
             TestData.createAccount(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
         val prev =
-          roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
+          TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8); j <- jurors)
           db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)

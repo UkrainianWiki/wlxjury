@@ -5,6 +5,7 @@ import db.scalikejdbc.RoundImageJdbc.{AddedHow, Origin}
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -33,7 +34,7 @@ class RoundImageLockSpec extends DbSpec {
     "wait for a change of the round's criteria holding the round, and both commit" in withPool { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val jurors = createUsers("jury", 1, 2)
-      val round = roundDao.create(Round(None, 1, Some("Criteria"), contest.getId, rates = Round.ratesById(10),
+      val round = TestData.insertRound(Round(None, 1, Some("Criteria"), contest.getId, rates = Round.ratesById(10),
         criterionIds = Seq(1L, 2L), active = false))
       val votes = images(1L, 2L, 3L).flatMap(i => jurors.map(j => Vote(i.pageId, j.getId, round.getId, 0)))
       val held = new CountDownLatch(1)
@@ -62,8 +63,8 @@ class RoundImageLockSpec extends DbSpec {
     "wait for a monument id change holding the file's round (round-first), and both commit" in withPool { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val jurors = createUsers("jury", 1, 2)
-      val r1 = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
-      val r2 = roundDao.create(Round(None, 2, None, contest.getId, active = true)).getId
+      val r1 = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
+      val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
       images(1L)
       jurors.foreach(j => selectionDao.create(1L, rate = 0, juryId = j.getId, roundId = r1))
       val held = new CountDownLatch(1)

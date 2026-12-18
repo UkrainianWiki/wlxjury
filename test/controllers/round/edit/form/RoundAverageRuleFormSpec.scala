@@ -27,7 +27,7 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = AuthzCast(contestId, other = 20, root = false).create().juror
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
     saving = round

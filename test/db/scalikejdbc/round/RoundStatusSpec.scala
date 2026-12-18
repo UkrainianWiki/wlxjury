@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 
 /** `round.status` (V105) written in step with `active` and `distributing` (round lineage §2.6, the
@@ -28,16 +29,16 @@ class RoundStatusSpec extends DbSpec {
 
     "be written by Round.create from the flags" in {
       implicit val contest: ContestJury = createContests(1).head
-      val draft = roundDao.create(Round(None, 1, None, contest.getId, distributing = true)).getId
-      val active = roundDao.create(Round(None, 2, None, contest.getId, active = true)).getId
-      val paused = roundDao.create(Round(None, 3, None, contest.getId)).getId
+      val draft = TestData.insertRound(Round(None, 1, None, contest.getId, distributing = true)).getId
+      val active = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
+      val paused = TestData.insertRound(Round(None, 3, None, contest.getId)).getId
       (Seq(draft, active, paused).map(status) === Seq("draft", "active", "paused").map(Some(_))) and
         (stored(active)._3 must beTrue)
     }
 
     "be one of the five values, byte for byte, or none (V105's CHECK)" in {
       implicit val contest: ContestJury = createContests(1).head
-      val r = roundDao.create(Round(None, 1, None, contest.getId)).getId
+      val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
       (exec(sqls"UPDATE round SET status = 'open' WHERE id = $r") must throwA[java.sql.SQLException]) and
         (exec(sqls"UPDATE round SET status = 'Paused' WHERE id = $r") must throwA[java.sql.SQLException]) and
         (exec(sqls"UPDATE round SET status = NULL WHERE id = $r") must not(throwA[Exception])) and
@@ -46,9 +47,9 @@ class RoundStatusSpec extends DbSpec {
 
     "follow a start and a stop, with who, but not on a round being created or cancelled" in {
       implicit val contest: ContestJury = createContests(1).head
-      val r = roundDao.create(Round(None, 1, None, contest.getId)).getId
-      val creating = roundDao.create(Round(None, 2, None, contest.getId, distributing = true)).getId
-      val cancelled = roundDao.create(Round(None, 3, None, contest.getId, active = true)).getId
+      val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
+      val creating = TestData.insertRound(Round(None, 2, None, contest.getId, distributing = true)).getId
+      val cancelled = TestData.insertRound(Round(None, 3, None, contest.getId, active = true)).getId
       exec(sqls"UPDATE round SET status = 'cancelled', active = 0 WHERE id = $cancelled")
       (Round.setActiveGuarded(r, active = true, by = Some(7L)) must beTrue) and
         (stored(r) === ((Some("active"), Some(7L), true))) and
@@ -61,8 +62,8 @@ class RoundStatusSpec extends DbSpec {
 
     "follow the flag a freeze saved, and change on closing a previous round, not on a plain release" in {
       implicit val contest: ContestJury = createContests(1).head
-      val r = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
-      val creating = roundDao.create(Round(None, 2, None, contest.getId, distributing = true)).getId
+      val r = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
+      val creating = TestData.insertRound(Round(None, 2, None, contest.getId, distributing = true)).getId
       DB.localTx { implicit s => Round.lock(Seq(r, creating)); Round.freeze(Seq(r, creating)) }
       val frozen = status(r)
       DB.localTx { implicit s => Round.lock(Seq(r)); Round.release(Seq(r), close = false) }

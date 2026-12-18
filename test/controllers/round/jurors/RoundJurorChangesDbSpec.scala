@@ -43,7 +43,7 @@ class RoundJurorChangesDbSpec extends DbSpec {
     "be logged when a juror stops a previous round through setCurrentRound, and not for an admin who doesn't judge it" in {
       val f = fixture()
       val service = TestRoundServices.roundService()
-      val other = roundDao.create(
+      val other = TestData.insertRound(
         Round(None, 2, Some("R2"), contestId = f.contest.getId, rates = Round.binaryRound, active = false))
       val (_, logs) = LogCapture("security.authz")(service.setCurrentRound(Seq(f.round.getId), other, f.adminJ.id))
       val stopped = roundDao.findById(f.round.getId).map(_.active)
@@ -77,7 +77,8 @@ private[jurors] object RoundJurorChangesFixture extends TestDb {
     val juror = user("Juror One", "jury")
     val adminJ = user("Admin Juror", "admin")
     val admin = user("Admin Only", "admin")
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId = c.getId, rates = Round.binaryRound, active = true))
+    val round =
+      TestData.insertRound(Round(None, 1, Some("R"), contestId = c.getId, rates = Round.binaryRound, active = true))
     TestData.addRoundUsers(round, Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     selectionDao.batchInsert(for (j <- Seq(juror, adminJ); image <- images) yield Vote(image, j, round, rate = 1))
     Fixture(contestDao.findById(c.getId).get, round, adminJ, admin, juror)

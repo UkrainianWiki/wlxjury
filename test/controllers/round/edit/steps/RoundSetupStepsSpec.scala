@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
+import testkit.TestData
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -366,7 +367,7 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
     "show no setup state on its statistics while a job distributes it, as the Rounds page" in {
       testDbApp { implicit app =>
         val contest = setUp()
-        val round = roundDao.create(Round(None, 1, Some("Legacy"), contest.getId, active = false,
+        val round = TestData.insertRound(Round(None, 1, Some("Legacy"), contest.getId, active = false,
           distributing = true, status = Some(Round.Status.Draft)))
         scalikejdbc.DB.autoCommit { implicit s =>
           services.jobs.JobJdbc.insert(
@@ -453,7 +454,7 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
     "say a creation that failed, didn't finish or opens the round by itself on its review page and jurors form as the Rounds page" in {
       testDbApp { implicit app =>
         val contest = setUp()
-        def draft(name: String) = roundDao.create(Round(None, 0, Some(name), contest.getId, active = false,
+        def draft(name: String) = TestData.insertRound(Round(None, 0, Some(name), contest.getId, active = false,
           distributing = true, status = Some(Round.Status.Draft)))
         val failed = draft("Failed")
         endedJob(contest, failed, "failed", "mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)
@@ -490,7 +491,7 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
     "show no files of before, nor their pager, only that the search runs" in {
       testDbApp { implicit app =>
         val contest = setUp()
-        def draft(name: String) = roundDao.create(Round(None, 0, Some(name), contest.getId, active = false,
+        def draft(name: String) = TestData.insertRound(Round(None, 0, Some(name), contest.getId, active = false,
           distributing = true, status = Some(Round.Status.Draft)))
         val searching = draft("Searching")
         scalikejdbc.DB.autoCommit { implicit s =>

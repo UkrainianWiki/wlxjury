@@ -39,17 +39,17 @@ class RoundStartBlockSpec extends AppDbSpec {
 
   /** A round held in review (P3): filled, `paused`, still `distributing`. */
   private def inReview(f: Fixture, number: Int): Round =
-    roundDao.create(Round(None, number, Some(s"Round $number"), contestId = f.contestId, active = false,
+    TestData.insertRound(Round(None, number, Some(s"Round $number"), contestId = f.contestId, active = false,
       distributing = true, status = Some(Round.Status.Paused)))
 
   /** A round being created: `draft`, `distributing`. */
   private def draft(f: Fixture, number: Int): Round =
-    roundDao.create(Round(None, number, Some(s"Round $number"), contestId = f.contestId, active = false,
+    TestData.insertRound(Round(None, number, Some(s"Round $number"), contestId = f.contestId, active = false,
       distributing = true, status = Some(Round.Status.Draft)))
 
   /** A creation whose job was cancelled (RoundDistributionHandler.onCancelled): `cancelled`, `distributing`. */
   private def cancelled(f: Fixture, number: Int): Round =
-    roundDao.create(Round(None, number, Some(s"Round $number"), contestId = f.contestId, active = false,
+    TestData.insertRound(Round(None, number, Some(s"Round $number"), contestId = f.contestId, active = false,
       distributing = true, status = Some(Round.Status.Cancelled)))
 
   /** A job of `round` ended with `status` (failed, cancelled). */
@@ -192,8 +192,8 @@ class RoundStartBlockSpec extends AppDbSpec {
     "keep Start and Stop for a stopped and an open round" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val open = roundDao.create(Round(None, 1, Some("Open"), contestId = f.contestId, active = true))
-        val stopped = roundDao.create(Round(None, 2, Some("Stopped"), contestId = f.contestId, active = false))
+        val open = TestData.insertRound(Round(None, 1, Some("Open"), contestId = f.contestId, active = true))
+        val stopped = TestData.insertRound(Round(None, 2, Some("Stopped"), contestId = f.contestId, active = false))
         val html = contentAsString(roundsPage(app, f, f.admin))
 
         (hasStart(html, open) must beTrue) and (hasStart(html, stopped) must beTrue) and
@@ -279,8 +279,8 @@ class RoundStartBlockSpec extends AppDbSpec {
     "start a stopped round and stop an open one as before" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val open = roundDao.create(Round(None, 1, Some("Open"), contestId = f.contestId, active = true))
-        val stopped = roundDao.create(Round(None, 2, Some("Stopped"), contestId = f.contestId, active = false))
+        val open = TestData.insertRound(Round(None, 1, Some("Open"), contestId = f.contestId, active = true))
+        val stopped = TestData.insertRound(Round(None, 2, Some("Stopped"), contestId = f.contestId, active = false))
         val stop = setRound(app, f.admin, open, active = false)
         val start = setRound(app, f.admin, stopped, active = true)
 
@@ -294,7 +294,7 @@ class RoundStartBlockSpec extends AppDbSpec {
     "refuse a stopped round of a retired contest as retired (refused by the update, the round read again)" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val stopped = roundDao.create(Round(None, 2, Some("Stopped"), contestId = f.contestId, active = false))
+        val stopped = TestData.insertRound(Round(None, 2, Some("Stopped"), contestId = f.contestId, active = false))
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL("UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ?").bind(f.contestId).update.apply()
         }

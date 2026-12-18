@@ -30,12 +30,13 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)).getId)
     val images = createFiles(1L to 4L)(i => s"12-345-$i")
     addToContestCategory(contest.getId, images)
-    val first = roundDao.create(Round(None, 1, Some("Round 1"), contest.getId, active = true))
-    val second = roundDao.create(Round(None, 2, Some("Round 2"), contest.getId, active = true))
+    val first = TestData.insertRound(Round(None, 1, Some("Round 1"), contest.getId, active = true))
+    val second = TestData.insertRound(Round(None, 2, Some("Round 2"), contest.getId, active = true))
     for (img <- images; juror <- jurors) VoteJdbc.create(img.pageId, rate = 0, juryId = juror, roundId = first.getId)
     for (img <- images.take(2); juror <- jurors)
       VoteJdbc.create(img.pageId, rate = 0, juryId = juror, roundId = second.getId)
-    val other = roundDao.create(Round(None, 1, Some("Elsewhere"), contestDao.create(None, "WLM", 2024, "Ukraine").getId))
+    val other =
+      TestData.insertRound(Round(None, 1, Some("Elsewhere"), contestDao.create(None, "WLM", 2024, "Ukraine").getId))
     (contest, admin, jurors, first, second, other)
   }
 

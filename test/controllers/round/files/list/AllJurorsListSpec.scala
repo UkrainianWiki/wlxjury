@@ -30,7 +30,7 @@ class AllJurorsListSpec extends AppDbSpec {
     */
   private def fixture(files: Int, firstSelects: Int): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
-    val round = roundDao.create(Round(None, 1, Some("R"), contest.getId, rates = Round.binaryRound, active = true))
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, rates = Round.binaryRound, active = true))
     val jurors = (1 to 2).map(i =>
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))

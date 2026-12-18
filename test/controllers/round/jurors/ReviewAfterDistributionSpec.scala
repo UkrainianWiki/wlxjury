@@ -13,6 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
+import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -205,7 +206,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
           "topUpWaiting" -> true)
         // a round of another contest, distributed, its done distribute
         val elsewhere = contestDao.create(None, "WLM", 2025, "Armenia")
-        val otherRound = roundDao.create(Round(None, 0, Some("Elsewhere"), elsewhere.getId, active = true))
+        val otherRound = TestData.insertRound(Round(None, 0, Some("Elsewhere"), elsewhere.getId, active = true))
         val otherJob = distributionJob(elsewhere, otherRound, "done", DistributeParams: _*)
         def notices(jobId: Long) =
           page(app, "admin@example.com", s"/roundstat/$r?distributed=$jobId").select("#round-distributed-notice").size

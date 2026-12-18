@@ -478,7 +478,7 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       val takenReady = roundIn(c, Phase.Ready)
       val takenOpen = roundIn(c, Phase.Open)
       Seq(takenReady, takenOpen).foreach(r =>
-        roundDao.create(Round(None, 0, Some(s"After ${r.getId}"), c.id, previous = Some(r.getId.toString))))
+        TestData.insertRound(Round(None, 0, Some(s"After ${r.getId}"), c.id, previous = Some(r.getId.toString))))
       // a job on its key that does not hold it (queued); a change half applied
       val busy = roundIn(c, Phase.Open)
       job(c, busy, RoundDistributionHandler.Kind, None, "roundId" -> busy.getId,

@@ -4,6 +4,7 @@ package round
 import org.intracer.wmua.{Criterion, Image}
 import scalikejdbc._
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 /** The criteria catalogue ([[CriterionJdbc]]) and a round's criteria ([[RoundCriterion]]),
   * each example in a transaction rolled back after it.
@@ -55,8 +56,8 @@ class CriterionJdbcSpec extends RollbackDbSpec {
   "a round's criteria" should {
 
     "be written with the round, in their order, with has_criteria; none for a round without" in new AutoRollbackDb {
-      val round = roundDao.create(rated.copy(criterionIds = Seq(9L, 6L, 7L)))
-      val plain = roundDao.create(rated)
+      val round = TestData.insertRound(rated.copy(criterionIds = Seq(9L, 6L, 7L)))
+      val plain = TestData.insertRound(rated)
       RoundCriterion.idsOf(round.getId) === Seq(9L, 6L, 7L)
       RoundCriterion.ofRound(round.getId).map(_.messageKey) ===
         Seq("criterion.extra.points", "criterion.technical.quality", "criterion.wikipedia.usefulness")
@@ -71,7 +72,7 @@ class CriterionJdbcSpec extends RollbackDbSpec {
 
     "change freely before the round's first vote, to none too, changing nothing when the same" in new AutoRollbackDb {
       imageDao.batchInsert(Seq(Image(1, "File:1.jpg")))
-      val round = roundDao.create(rated.copy(criterionIds = Seq(6L, 7L)))
+      val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L)))
       // an unrated vote, as a distribution writes: no vote yet
       VoteJdbc.batchInsert(Seq(org.intracer.wmua.Vote(1, 5, round.getId, 0)))
 
@@ -88,8 +89,8 @@ class CriterionJdbcSpec extends RollbackDbSpec {
 
     "refuse any change once the round has a vote, a replacement in its place too, its rates kept" in new AutoRollbackDb {
       imageDao.batchInsert(Seq(Image(1, "File:1.jpg"), Image(2, "File:2.jpg")))
-      val round = roundDao.create(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
-      val other = roundDao.create(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
+      val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
+      val other = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
       VoteJdbc.batchInsert(Seq(org.intracer.wmua.Vote(1, 5, round.getId, 0), org.intracer.wmua.Vote(1, 5, other.getId, 0)))
       val others = voteOf(other.getId)
       // the round's only vote moved aside, with a criterion rate
@@ -116,7 +117,7 @@ class CriterionJdbcSpec extends RollbackDbSpec {
     }
 
     "refuse any change while the round is running (active, or frozen while active), without a vote" in new AutoRollbackDb {
-      val round = roundDao.create(rated.copy(criterionIds = Seq(6L, 7L), active = true))
+      val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L), active = true))
       RoundCriterion.started(round.getId, criteriaRates = true) must beTrue
       RoundCriterion.updateIn(round.getId, Seq(6L, 8L)) must beLeft(
         RoundCriterion.Refusal.Started: RoundCriterion.Refusal)

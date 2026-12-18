@@ -51,15 +51,15 @@ class RoundInfoPageSpec extends AppDbSpec {
     val juror = cast.create().juror
     val adminJuror = member("admin-juror@example.com", "admin")
     member("auditor@example.com", User.AUDITOR_ROLE)
-    val running = roundDao.create(Round(None, 1, Some("Stars"), contestId, active = true,
+    val running = TestData.insertRound(Round(None, 1, Some("Stars"), contestId, active = true,
       status = Some(Round.Status.Active), rates = Round.ratesById(5), distribution = 2, excludeCoi = true,
       directions = Some("Look at the light"), coordinatorNote = Some("Ask the board first"), track = Some("Quality")))
-    val setUp = roundDao.create(Round(None, 2, Some("Next"), contestId, active = false,
+    val setUp = TestData.insertRound(Round(None, 2, Some("Next"), contestId, active = false,
       status = Some(Round.Status.Paused), distributing = true, rates = Round.binaryRound,
       previous = Some(running.getId.toString), prevSelectedBy = Some(2)))
-    val legacy = roundDao.create(Round(None, 3, None, contestId, active = false, status = Some(Round.Status.Paused)))
+    val legacy = TestData.insertRound(Round(None, 3, None, contestId, active = false, status = Some(Round.Status.Paused)))
     val other =
-      roundDao.create(Round(None, 1, Some("Elsewhere"), otherId, active = true, status = Some(Round.Status.Active)))
+      TestData.insertRound(Round(None, 1, Some("Elsewhere"), otherId, active = true, status = Some(Round.Status.Active)))
     TestData.addRoundUsers(running,
       Seq(RoundUser(running.getId, juror.getId, "jury", active = true),
         RoundUser(running.getId, adminJuror.getId, "jury", active = true)))
@@ -325,7 +325,7 @@ class RoundInfoPageSpec extends AppDbSpec {
     "show an organizer the rating of a stopped yes/no round a later round takes on Statistics, with no reason and no link; its admin the reason on Jurors and voting, its File rules the form" in {
       testDbApp { app =>
         val f = setUp()
-        roundDao.create(Round(None, 4, Some("Later"), contestId, previous = Some(f.legacy.getId.toString)))
+        TestData.insertRound(Round(None, 4, Some("Later"), contestId, previous = Some(f.legacy.getId.toString)))
         val stat = page(app, "organizer@example.com", s"/roundstat/${f.legacy.getId}")
         val jurors = page(app, "admin@example.com", s"/admin/rounds/${f.legacy.getId}/jurors")
         (stat.select("#round-stat-rating [data-field=rates]").text must contain("Yes/No")) and
@@ -427,7 +427,7 @@ class RoundInfoPageSpec extends AppDbSpec {
         val f = setUp()
         def line(r: Round) = page(app, "organizer@example.com", s"/roundstat/${r.getId}").select(
           "#round-stat-rating [data-field=rates]").text
-        val commentsOnly = roundDao.create(Round(None, 4, Some("Notes"), contestId, active = false,
+        val commentsOnly = TestData.insertRound(Round(None, 4, Some("Notes"), contestId, active = false,
           status = Some(Round.Status.Paused), rates = Round.commentsOnlyRound))
         (line(f.running) must contain("Rating")) and (line(f.setUp) must contain("Yes/No")) and
           (line(commentsOnly) must contain("Comments only"))

@@ -22,7 +22,7 @@ class RoundCreatedAtSpec extends DbSpec {
   /** A round of a new contest, its `created_at` set to [[Past]]. */
   private def pastRound(): Long = {
     val contest = createContests(10).head
-    val id = roundDao.create(Round(None, 1, Some("R"), contest.getId, active = true)).getId
+    val id = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = true)).getId
     DB.autoCommit(implicit autoSession => sql"UPDATE round SET created_at = $Past WHERE id = $id".update())
     id
   }

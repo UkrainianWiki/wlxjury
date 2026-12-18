@@ -49,8 +49,9 @@ class RoundDetailsSpec extends AppDbSpec {
       root = false).create()
     val juror = cast.juror
     // distributed and open: the juror votes in both
-    val binary = roundDao.create(Round(None, 1, Some("Selection"), contest.getId, active = true))
-    val rated = roundDao.create(Round(None, 2, Some("Rating"), contest.getId, active = true, rates = Round.ratesById(5)))
+    val binary = TestData.insertRound(Round(None, 1, Some("Selection"), contest.getId, active = true))
+    val rated =
+      TestData.insertRound(Round(None, 2, Some("Rating"), contest.getId, active = true, rates = Round.ratesById(5)))
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     Seq(binary, rated).foreach { r =>
@@ -475,7 +476,7 @@ class RoundDetailsSpec extends AppDbSpec {
     "be saved and shown in a criteria round [A-32] [J-39]" in {
       testDbApp { app =>
         val f = fixture()
-        val criteria = roundDao.create(Round(None, 3, Some("Criteria"), f.contest.getId, active = true,
+        val criteria = TestData.insertRound(Round(None, 3, Some("Criteria"), f.contest.getId, active = true,
           rates = Round.ratesById(5), criterionIds = Seq(6L, 7L)))
         TestData.addRoundUsers(criteria, Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
         selectionDao.batchInsert((1L to 2L).map(id =>

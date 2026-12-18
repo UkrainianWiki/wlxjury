@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -48,7 +49,7 @@ class VotePauseLockSpec extends DbSpec {
   private def fixture(files: Int = 1): (Long, Long) = {
     implicit val contest: ContestJury = createContests(10).head
     val Seq(juror) = createUsers("jury", 1)
-    val round = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
+    val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
     imageDao.batchInsert((1L to files.toLong).map(image))
     (1L to files.toLong).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = round))
     sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($round, ${juror.getId}, 'jury', TRUE)"
@@ -142,7 +143,7 @@ class VotePauseLockSpec extends DbSpec {
 
     "rate only a vote of the round it gates: another round's vote is not found" in {
       val (round, juror) = fixture()
-      val other = roundDao.create(Round(None, 2, None, createContests(11).head.getId, active = true)).getId
+      val other = TestData.insertRound(Round(None, 2, None, createContests(11).head.getId, active = true)).getId
       val criterion = CriterionJdbc.add("Pause spec quality", None).map(_.id).getOrElse(CriterionJdbc.all().head.id)
       sql"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($round, 1, $criterion)".update.apply()(
         AutoSession)

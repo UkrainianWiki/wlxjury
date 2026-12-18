@@ -32,15 +32,18 @@ class RoundLinksSpec extends AppDbSpec {
     val users = Map("admin" -> member("admin@example.com", "admin", contestId),
       "organizer" -> member("organizer@example.com", "organizer", contestId),
       "juror" -> member("juror@example.com", "jury", contestId))
-    val first = roundDao.create(Round(None, 1, Some("First"), contestId, distribution = 0))
+    val first = TestData.insertRound(Round(None, 1, Some("First"), contestId, distribution = 0))
     val second =
-      roundDao.create(Round(None, 2, Some("Second"), contestId, distribution = 0, previous = Some(first.getId.toString)))
+      TestData.insertRound(
+        Round(None, 2, Some("Second"), contestId, distribution = 0, previous = Some(first.getId.toString)))
     val third =
-      roundDao.create(Round(None, 3, Some("Third"), contestId, distribution = 0, previous = Some(second.getId.toString)))
+      TestData.insertRound(
+        Round(None, 3, Some("Third"), contestId, distribution = 0, previous = Some(second.getId.toString)))
     val cancelled =
-      roundDao.create(Round(None, 4, Some("Gone"), contestId, distribution = 0, previous = Some(second.getId.toString)))
+      TestData.insertRound(
+        Round(None, 4, Some("Gone"), contestId, distribution = 0, previous = Some(second.getId.toString)))
     sql"UPDATE round SET status = ${Round.Status.Cancelled}, distributing = 1 WHERE id = ${cancelled.getId}".update()
-    val lone = roundDao.create(Round(None, 5, None, contestId, distribution = 0))
+    val lone = TestData.insertRound(Round(None, 5, None, contestId, distribution = 0))
     TestData.addRoundUsers(second, Seq(RoundUser(second.getId, users("juror").getId, "jury", active = true)))
     (Seq(first, second, third, cancelled, lone), users)
   }
@@ -154,8 +157,8 @@ class RoundLinksSpec extends AppDbSpec {
       testDbApp { app =>
         setUp()
         createContests(20)
-        val elsewhere = roundDao.create(Round(None, 1, Some("Elsewhere"), 20L, distribution = 0))
-        val local = roundDao.create(
+        val elsewhere = TestData.insertRound(Round(None, 1, Some("Elsewhere"), 20L, distribution = 0))
+        val local = TestData.insertRound(
           Round(None, 6, Some("Local"), contestId, distribution = 0, previous = Some(elsewhere.getId.toString)))
         Seq(stat(local), review(local), edit(local)).map { p =>
           contentAsString(get(app, "admin@example.com", p)) aka p must not(contain(s"data-round=\"${elsewhere.getId}\""))

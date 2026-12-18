@@ -47,17 +47,17 @@ class RoundJurorWarningsSpec extends AppDbSpec {
       "root" -> TestData.createAccountIn(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE),
         Some(testkit.TestPasswords.secretHash)))
     )
-    val open = roundDao.create(Round(None, 1, Some("Open"), contestId, distribution = 0, active = true))
+    val open = TestData.insertRound(Round(None, 1, Some("Open"), contestId, distribution = 0, active = true))
     TestData.addRoundUsers(open,
       Seq("juror", "juror2").map(k => RoundUser(open.getId, users(k).getId, "jury", active = true)))
-    val stopped = roundDao.create(Round(None, 2, Some("Stopped"), contestId, distribution = 0, active = false))
+    val stopped = TestData.insertRound(Round(None, 2, Some("Stopped"), contestId, distribution = 0, active = false))
     TestData.addRoundUsers(stopped, Seq(RoundUser(stopped.getId, users("juror").getId, "jury", active = false)))
     (open, stopped, users)
   }
 
   /** A third round: `tweak` sets its state in SQL; `jurors` its round_user rows, active or not. */
   private def round3(users: Map[String, User], jurors: Seq[(String, Boolean)], tweak: SQLSyntax): Round = {
-    val r = roundDao.create(Round(None, 3, Some("Third"), contestId, distribution = 0, active = false))
+    val r = TestData.insertRound(Round(None, 3, Some("Third"), contestId, distribution = 0, active = false))
     TestData.addRoundUsers(r, jurors.map { case (k, a) => RoundUser(r.getId, users(k).getId, "jury", active = a) })
     sql"UPDATE round SET $tweak WHERE id = ${r.getId}".update()
     Round.findById(r.getId).get

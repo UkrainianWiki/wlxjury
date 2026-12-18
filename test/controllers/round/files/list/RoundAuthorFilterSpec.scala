@@ -63,7 +63,8 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     val images = (1L to 7L).map(id =>
       id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id), author = authors.get(id))).toMap
     imageDao.batchInsert(images.values.toSeq.sortBy(_.pageId))
-    val round = roundDao.create(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
+    val round =
+      TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
     TestData.addRoundUsers(round, Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     def votes(u: User, rates: (Long, Int)*) = rates.map { case (p, r) => Vote(images(p), u, round, r) }
     selectionDao.batchInsert(
