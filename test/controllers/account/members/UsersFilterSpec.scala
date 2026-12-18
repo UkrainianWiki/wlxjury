@@ -174,7 +174,26 @@ class UsersFilterSpec extends AppDbSpec {
         val animals = page(app, f.root, s"$Page?country=ukraine,%C2%A0animals")
         names(animals) === Seq("Dan")
         toggle(animals, "users-country-menu") === "Country: Ukraine, Animals"
+        active(animals, "users-country-menu") === "Ukraine, Animals" // as the contests spell it
         listed(app, f, "?role=admin&role=jury") === Seq("Ann", "Gus")
+      }
+    }
+
+    "name the countries and sort them in the page's language" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val wleSe2025 = contestDao.create(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
+        val sven = User.create(User("Sven", "sven@example.com", password = Some("hash")))
+        UserContestJdbc.createMembership(sven.getId, wleSe2025.getId, "jury")
+        def ukPage(path: String) = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, path)
+            .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
+          .get))
+        val uk = ukPage(Page)
+        // the Latin "Ukraine, Animals": its place among them left open
+        items(uk, "users-country-menu").map(_._1).drop(2).filterNot(_ == "Ukraine, Animals") ===
+          Seq("Вірменія", "Україна", "Швеція")
+        toggle(ukPage(s"$Page?country=ua"), "users-country-menu") must endWith("Україна")
       }
     }
 
