@@ -21,5 +21,9 @@
     "allure": "3.21.0",
     "allure-js-commons": "3.14.0",
     "allure-playwright": "3.14.0"
+  },
+  "overrides": {
+    "dompurify": "3.5.1",
+    "glob": "14.0.7"
   }
 }
