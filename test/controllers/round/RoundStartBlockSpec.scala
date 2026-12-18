@@ -72,7 +72,7 @@ class RoundStartBlockSpec extends AppDbSpec {
   /** `round`'s files matched: `in` it, as its fill leaves them (two of the contest's files). */
   private def matched(round: Round): Unit = {
     if (db.scalikejdbc.ImageJdbc.findById(1L).isEmpty)
-      imageDao.batchInsert(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, None)))
+      TestData.insertImages(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, None)))
     WriteTx.write { implicit s =>
       Round.lock(Seq(round.getId))
       RoundImageJdbc.addFilled(round.getId, Seq(1L, 2L), RoundImageJdbc.Origin.Manual)

@@ -50,7 +50,7 @@ class VotePauseLockSpec extends DbSpec {
     implicit val contest: ContestJury = createContests(10).head
     val Seq(juror) = createUsers("jury", 1)
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
-    imageDao.batchInsert((1L to files.toLong).map(image))
+    TestData.insertImages((1L to files.toLong).map(image))
     (1L to files.toLong).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = round))
     sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($round, ${juror.getId}, 'jury', TRUE)"
       .update.apply()(AutoSession)

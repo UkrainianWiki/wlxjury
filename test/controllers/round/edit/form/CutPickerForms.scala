@@ -102,7 +102,7 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
       active = true, previous = Some(prev.getId.toString), topImages = Some(5),
       prevMinAvgRate = Some(BigDecimal("7.5"))))
     val more = (9L to 28L).map(i => Image(i, s"File:More$i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))
-    imageDao.batchInsert(more)
+    TestData.insertImages(more)
     val jurors = User.findByContest(contest.getId).filter(_.roles.contains("jury"))
     for (img <- more; j <- jurors) TestData.insertVote(img.pageId, if (img.pageId <= 18) 4 else 2, j.getId, prev.getId)
     ReadFixture(contest, prev, binary, elsewhere, stored, both)

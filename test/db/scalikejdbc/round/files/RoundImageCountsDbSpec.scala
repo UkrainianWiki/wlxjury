@@ -29,7 +29,7 @@ class RoundImageCountsDbSpec extends DbSpec {
     val round = TestData.insertRound(
       Round(None, 1, Some("R1"), contest.getId, distribution = 0, active = true, createdAt = now))
     val imgs = (1 to images).map(i => image(i.toLong))
-    imageDao.batchInsert(imgs)
+    TestData.insertImages(imgs)
     (contest, round, imgs, createUsers("jury", (1 to jurors): _*))
   }
 

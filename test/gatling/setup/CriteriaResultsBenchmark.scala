@@ -85,7 +85,7 @@ object CriteriaResultsBenchmark {
     val plain = TestData.insertRound(Round(None, 2, Some("Plain"), 1, rates = Round.ratesById(10), active = true))
     val pageIds = (1L to (files + noiseFiles).toLong)
     pageIds.grouped(5000).foreach(chunk =>
-      db.scalikejdbc.ImageJdbc.batchInsert(chunk.map(p =>
+      TestData.insertImages(chunk.map(p =>
         org.intracer.wmua.Image(p, s"File:Bench $p.jpg", None, None, 1000, 800, Some(s"${10 + p % 20}-101-$p")))))
     // the criteria round: every file to every juror; the vote's rate the criteria's sum (U5)
     val rated = for (p <- 1L to files.toLong; u <- users) yield {

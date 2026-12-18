@@ -31,7 +31,7 @@ class JurorImagesSpec extends RollbackDbSpec {
   )(implicit session: DBSession): Seq[Image] = {
     val images =
       (startId until number + startId).map(id => contestImage(id, contestId))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     images
   }
 

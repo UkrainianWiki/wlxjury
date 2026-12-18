@@ -21,7 +21,7 @@ class ImageMonumentIdSyncSpec extends DbSpec {
     val rounds = (1 to 2).map(n => TestData.insertRound(Round(None, n, None, contest.getId, createdAt = now)).getId)
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     val images = Seq(image(1L, "07-101-0001"), image(2L, "07-101-0002"))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     for (img <- images; r <- rounds; j <- jurors)
       TestData.insertVote(img.pageId, rate = 0, juryId = j, roundId = r, monumentId = img.monumentId)
     (jurors, rounds)

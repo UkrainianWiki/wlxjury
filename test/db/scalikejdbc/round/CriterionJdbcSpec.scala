@@ -71,7 +71,7 @@ class CriterionJdbcSpec extends RollbackDbSpec {
     }
 
     "change freely before the round's first vote, to none too, changing nothing when the same" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(Image(1, "File:1.jpg")))
+      TestData.insertImages(Seq(Image(1, "File:1.jpg")))
       val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L)))
       // an unrated vote, as a distribution writes: no vote yet
       TestData.insertVotes(Seq(org.intracer.wmua.Vote(1, 5, round.getId, 0)))
@@ -88,7 +88,7 @@ class CriterionJdbcSpec extends RollbackDbSpec {
     }
 
     "refuse any change once the round has a vote, a replacement in its place too, its rates kept" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(Image(1, "File:1.jpg"), Image(2, "File:2.jpg")))
+      TestData.insertImages(Seq(Image(1, "File:1.jpg"), Image(2, "File:2.jpg")))
       val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
       val other = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
       TestData.insertVotes(Seq(org.intracer.wmua.Vote(1, 5, round.getId, 0), org.intracer.wmua.Vote(1, 5, other.getId, 0)))

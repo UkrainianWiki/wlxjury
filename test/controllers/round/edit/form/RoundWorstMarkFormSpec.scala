@@ -27,7 +27,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
 
   private def setUp(rates: Rates = Round.ratesById(5)): Round = {
     createContests(contestId, 20)
-    imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
+    TestData.insertImages(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = AuthzCast(contestId, other = 20, root = false).create().juror
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))

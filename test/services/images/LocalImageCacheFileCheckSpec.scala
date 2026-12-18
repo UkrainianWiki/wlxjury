@@ -27,7 +27,7 @@ class LocalImageCacheFileCheckSpec
       val failing = commonsImage(3L, "Same")
       val broken = commonsImage(4L, "Error_file")
       val again = commonsImage(5L, "Reuploaded_file")
-      imageDao.batchInsert(Seq(old, deleted, failing, broken, again))
+      TestData.insertImages(Seq(old, deleted, failing, broken, again))
       val source = new FakeCommonsSource(Seq(renamed(old, "New_name"), failing, reuploaded(again)).map(FakeFile(_)))
       val check = new CommonsFileCheck(source, batchWindow = 20.millis)
       val cache = new LocalImageCacheService(thumbsConfig(), system, Some(check))
@@ -48,7 +48,7 @@ class LocalImageCacheFileCheckSpec
 
     "replace the cached sizes of a file uploaded again under its name, not keep the old version's" in {
       val old = commonsImage(1L, "Reuploaded_cached")
-      imageDao.batchInsert(Seq(old))
+      TestData.insertImages(Seq(old))
       val check = new CommonsFileCheck(new FakeCommonsSource(Seq(FakeFile(reuploaded(old)))), batchWindow = 20.millis)
       val cache = new LocalImageCacheService(thumbsConfig(), system, Some(check))
       Await.result(cache.unusedSizesCleanedUp, 10.seconds)

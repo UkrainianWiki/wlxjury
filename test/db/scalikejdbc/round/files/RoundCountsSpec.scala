@@ -23,7 +23,7 @@ class RoundCountsSpec extends DbSpec {
 
   private def images(ids: Long*): Seq[Image] = {
     val imgs = ids.map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i")))
-    imageDao.batchInsert(imgs)
+    TestData.insertImages(imgs)
     imgs
   }
 

@@ -39,7 +39,7 @@ class LargeImageSpec extends AppDbSpec {
 
   private def createImages(number: Long, startId: Long = 0): Seq[Image] = {
     val images = (startId until number + startId).map(contestImage)
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     images
   }
 

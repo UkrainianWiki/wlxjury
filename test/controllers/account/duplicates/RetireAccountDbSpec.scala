@@ -357,7 +357,7 @@ private[duplicates] object RetireAccountFixture extends TestDb {
   def image(): Image = {
     nextPage += 1
     val i = Image(nextPage, s"File:Retire$nextPage.jpg", None, None, 640, 480, None)
-    imageDao.batchInsert(Seq(i))
+    TestData.insertImages(Seq(i))
     i
   }
 }

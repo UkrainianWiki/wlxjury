@@ -234,7 +234,7 @@ object PlanSeed {
       (round(1, active = false), round(2, active = true), round(3, active = false), round(4, active = true))
     val (nAside, nBack, nArchive, nRestore) = MoveWindows
     val files = (1 to nAside + nBack + nArchive + nRestore).map(i => (Images + i).toLong)
-    ImageJdbc.batchInsert(files.map(id => Image(id, s"File:Query plan move $id.jpg", None, None, 4000, 3000, None)))
+    TestData.insertImages(files.map(id => Image(id, s"File:Query plan move $id.jpg", None, None, 4000, 3000, None)))
     (for (r <- Seq(a, b, c, d); p <- files; j <- jurors) yield Vote(p, j.getId, r, 0)).grouped(5000)
       .foreach(TestData.insertVotes(_))
 

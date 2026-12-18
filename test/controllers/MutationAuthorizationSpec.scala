@@ -89,7 +89,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val juror = TestData.createAccount(
           User("Juror", "juror@example.com", None, Set("jury"), contestId = homeContest.id)
         )
-        imageDao.batchInsert(Seq(image(1001L, "PL-1001")))
+        TestData.insertImages(Seq(image(1001L, "PL-1001")))
 
         val result = galleryController(app)
           .selectWS(foreignRound.getId, 1001L, select = 1, rates = Some(foreignRound.rates.id))
@@ -108,7 +108,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
         val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
-        imageDao.batchInsert(Seq(image(1004L, "UA-1004")))
+        TestData.insertImages(Seq(image(1004L, "UA-1004")))
 
         def vote(round: Round) = {
           TestData.insertVote(1004L, 0, juror.getId, round.getId)
@@ -140,7 +140,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
     /** A contest, its juror and a file. */
     def setUp(): User = {
       val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-      imageDao.batchInsert(Seq(image(pageId, "UA-1010")))
+      TestData.insertImages(Seq(image(pageId, "UA-1010")))
       TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
     }
 
@@ -300,7 +300,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val other =
           TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
-        imageDao.batchInsert(Seq(image(1011L, "UA-1011")))
+        TestData.insertImages(Seq(image(1011L, "UA-1011")))
         val othersVote = TestData.insertVote(1011L, 5, other.getId, round.getId)
         scalikejdbc.DB.autoCommit { implicit s =>
           import scalikejdbc._
@@ -591,7 +591,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val other =
           TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
-        imageDao.batchInsert(Seq(image(1011L, "UA-1011")))
+        TestData.insertImages(Seq(image(1011L, "UA-1011")))
         TestData.insertVote(1011L, 3, other.getId, round.getId)
 
         // the juror has no selection of the file: not found, and none created
@@ -1104,7 +1104,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = b.id))
         TestData.addRoundUsers(open, Seq(RoundUser(open.getId, juror.getId, "jury", active = true)))
         // the table lists the jurors with votes in the round
-        imageDao.batchInsert(Seq(image(1020L, "PL-1020")))
+        TestData.insertImages(Seq(image(1020L, "PL-1020")))
         TestData.insertVote(1020L, 0, juror.getId, open.getId)
         val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = b.id))
         val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = b.id))
@@ -1289,7 +1289,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val juror = TestData.createAccount(
           User("Juror", "juror@example.com", None, Set("jury"), contestId = homeContest.id)
         )
-        imageDao.batchInsert(Seq(image(1002L, "PL-1002")))
+        TestData.insertImages(Seq(image(1002L, "PL-1002")))
 
         val result = Helpers.call(largeViewController.rateByPageId(foreignRound.getId, 1002L, select = 5),
           voteForm(sessionRequest(POST, s"/large/round/${foreignRound.getId}/pageid/1002/select/5?rate=0", juror.email),
@@ -1471,7 +1471,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val juror = TestData.createAccount(
           User("Juror", "juror@example.com", None, Set("jury"), contestId = homeContest.id)
         )
-        imageDao.batchInsert(Seq(image(1003L, "PL-1003")))
+        TestData.insertImages(Seq(image(1003L, "PL-1003")))
 
         val request = FakeRequest(POST, s"/comment/region/all/pageid/1003")
           .withFormUrlEncodedBody("id" -> "0", "text" -> "should not be saved")

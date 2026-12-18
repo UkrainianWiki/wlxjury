@@ -42,7 +42,7 @@ class ImageProxyFileCheckSpec
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
     val juror =
       TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
-    imageDao.batchInsert(Seq(img))
+    TestData.insertImages(Seq(img))
     TestData.insertVote(img.pageId, rate = 1, juryId = juror, roundId = round, monumentId = img.monumentId)
   }
 

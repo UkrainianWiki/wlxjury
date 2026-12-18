@@ -23,7 +23,7 @@ class RegionCountsSpec extends RollbackDbSpec {
   private def votes()(implicit session: DBSession): Unit = {
     val ids = Map(1L -> Some("07-101-0001"), 2L -> Some("07-101-0002"), 3L -> Some("14-101-0003"),
       4L -> Some("99-141-2306"), 5L -> None)
-    imageDao.batchInsert(ids.toSeq.sortBy(_._1).map { case (id, m) =>
+    TestData.insertImages(ids.toSeq.sortBy(_._1).map { case (id, m) =>
       Image(id, s"File:Image$id.jpg", None, None, 640, 480, m)
     })
     def vote(page: Long, juror: Long, rate: Int) = Vote(page, juror, round, rate, monumentId = ids(page))

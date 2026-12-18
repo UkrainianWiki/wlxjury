@@ -99,7 +99,7 @@ class FileAuthorSpec extends DbSpec {
       val c = contest()
       // a file of the contest's that another contest's import stored with its monument id
       val shared = image(1).copy(monumentId = Some("12-345-0001"), description = Some("old"))
-      imageDao.batchInsert(Seq(shared))
+      TestData.insertImages(Seq(shared))
       // in the contest's own category, not yet its files' one (not TestData.addToContestCategory): the import makes it so
       db.scalikejdbc.CategoryLinkJdbc.addToCategory(
         db.scalikejdbc.CategoryJdbc.findOrInsert(services.ImageService.ownCategory(c.getId)), Seq(shared))
@@ -114,7 +114,7 @@ class FileAuthorSpec extends DbSpec {
       val other = TestData.insertContest(Some(2), "Wiki Loves Earth", 2026, "Elsewhere", images = Some(category))
       // stored by the other contest's import before authors were resolved
       val shared = Seq(image(1).copy(author = Some("[[User:Example|Example]]")), image(2).copy(author = Some("Kept")))
-      imageDao.batchInsert(shared)
+      TestData.insertImages(shared)
       // in the other contest's own category, its source left as given (not TestData.addToContestCategory)
       db.scalikejdbc.CategoryLinkJdbc.addToCategory(
         db.scalikejdbc.CategoryJdbc.findOrInsert(services.ImageService.ownCategory(other.getId)), shared)

@@ -17,7 +17,7 @@ class RegionStatSpec extends RollbackDbSpec {
     new Monument(id = id, name = s"Monument $id", page = "Test")
 
   private def insertImages(images: Seq[Image])(implicit session: DBSession): Unit =
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
 
   private def insertMonuments(monuments: Seq[Monument])(implicit session: DBSession): Unit =
     monumentDao.batchInsert(monuments)

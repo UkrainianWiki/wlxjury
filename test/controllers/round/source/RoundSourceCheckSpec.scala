@@ -543,7 +543,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
       val one = Image(101L, "File:One.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(one))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
-        imageDao.batchInsert(Seq(one))
+        TestData.insertImages(Seq(one))
         DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 101".update())
         status(postAs(app, Some(admin.email), "/admin/rounds/save",
           listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER

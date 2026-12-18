@@ -44,7 +44,7 @@ class RegionMenuSpec extends AppDbSpec {
     val images = monuments.zipWithIndex.map { case (m, i) =>
       Image(i + 1L, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(m).filter(_.nonEmpty))
     }
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     def votes(r: Round, u: User, shift: Int) = images.zipWithIndex.map { case (image, i) =>
       val rate = if (r.isBinary) Seq(-1, 0, 1)((i + shift) % 3) else (i + shift) % 6
       Vote(image.pageId, u.getId, r.getId, rate, monumentId = image.monumentId)

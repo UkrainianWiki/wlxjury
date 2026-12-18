@@ -36,7 +36,7 @@ class AllJurorsListSpec extends AppDbSpec {
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
     val images = (1 to files).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.insertVotes(images.flatMap { image =>
       val i = image.pageId
       Seq(Vote(image, jurors(0), round, if (i <= firstSelects) 1 else -1),

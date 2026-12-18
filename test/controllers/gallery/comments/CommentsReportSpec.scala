@@ -316,7 +316,7 @@ class CommentsReportSpec extends AppDbSpec {
       val Seq(juror1, juror2) = Seq("Juror 1", "Juror 2").map(user(_, "jury"))
       val organizer = user("Org", "organizer")
       val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       for (r <- Seq(rated, criteria)) {
         TestData.addRoundUsers(r, Seq(juror1, juror2).map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         images.foreach(i => CommentJdbc.create(1, "Org", r.getId, Some(a.getId), i.pageId, s"on ${i.pageId}"))
