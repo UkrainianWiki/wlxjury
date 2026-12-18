@@ -15,6 +15,7 @@ import scalikejdbc._
 import services.RoundService
 import services.imports.DeletedFiles
 import testkit.AppDbSpec
+import testkit.TestData
 import testkit.TestData._
 
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -248,7 +249,7 @@ class RoundStatCountsSpec extends AppDbSpec {
     "answer an organizer of both contests, with the session in B, for A's round, keeping the session in B" in {
       testDbApp { app =>
         val f = fixture()
-        val both = userDao.create(User("Both", "both@example.com", None, Set("organizer"), contestId = f.b.id))
+        val both = TestData.createAccount(User("Both", "both@example.com", None, Set("organizer"), contestId = f.b.id))
         UserContestJdbc.createMembership(both.getId, f.a.getId, "organizer")
         forall(Seq(true, false)) { script =>
           val result = route(app, request(s"/roundstat/${f.round.getId}/counts", Some(both), script, f.b.id)).get

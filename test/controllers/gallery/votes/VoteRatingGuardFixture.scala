@@ -15,6 +15,7 @@ import services.RoundService
 import services.RoundService.{RatingChange, RatingSaved}
 import testkit.RoundPhaseFixtures
 import testkit.SignIn._
+import testkit.TestData
 
 import java.time.{LocalDate, ZoneOffset}
 import scala.concurrent.Future
@@ -126,7 +127,7 @@ private[votes] object VoteRatingGuardFixture extends TestDb with RoundPhaseFixtu
     val changed5Rated10 = ratedAs(change(c, roundIn(c, Phase.Open), Rated5), Rated10)
     val madeBinary = change(c, ratedAs(roundIn(c, Phase.Open), Rated5), Round.binaryRound)
     val other = phaseContest("WLE", "Poland")
-    val outside = User.create(User("outside.juror@example.com", "outside.juror@example.com", None, Set("jury"),
+    val outside = TestData.createAccount(User("outside.juror@example.com", "outside.juror@example.com", None, Set("jury"),
       Some("hash"), c.contest.id))
     Fixture(c, open, stopped, held, stored(jurorStopped), rated5, changed5, commentsOnly, changed5Rated10, madeBinary,
       other, outside)

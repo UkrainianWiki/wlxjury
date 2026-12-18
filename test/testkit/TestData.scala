@@ -9,6 +9,7 @@ import db.scalikejdbc.{
   Rates,
   Round,
   RoundUser,
+  SpecSessions,
   User,
   UserContestJdbc,
   VoteJdbc
@@ -43,13 +44,26 @@ object TestData {
         AutoSession): ContestJury =
     ContestJuryJdbc.create(None, name, year, country)
 
-  /** [[User.create]] for a spec's setup outside a transaction: the account committed at once, in an auto-commit
-    * session of its own whose statements aren't logged (they may bind a password hash), as `User.create`'s former
-    * default session did. A rollback spec passes its own session to `User.create` instead.
+  /** An account for a spec's setup outside a transaction, with a password hash or without
+    * ([[User.createWithHash]]): committed at once, in a quiet auto-commit session of its own
+    * ([[db.scalikejdbc.TxRunner.quiet]]), as `User.create`'s former default session did. A spec in a
+    * session of its own takes [[createAccountIn]].
     */
-  def createAccount(user: User): User = PoolTxRunner.quiet.autoCommit(q => User.create(user)(q.session))
+  def createAccount(user: User): User = PoolTxRunner.quiet.autoCommit(implicit q => User.createWithHash(user))
 
-  /** [[User.create]]'s form with a password hash, roles and a contest, committed as [[createAccount]]: created now. */
+  /** An account in the caller's session, as `User.create` did with its former default: the auto
+    * session commits it at once as [[createAccount]] (quiet); a spec's own session (a rollback
+    * example's) runs the insert itself, through [[User.createWithHash]] when there is a hash
+    * ([[db.scalikejdbc.SpecSessions]]), else [[User.create]].
+    */
+  def createAccountIn(user: User)(implicit session: DBSession): User =
+    session match {
+      case AutoSession                    => createAccount(user)
+      case own if user.password.isDefined => User.createWithHash(user)(SpecSessions.asQuiet(own))
+      case own                            => User.create(user)(own)
+    }
+
+  /** An account with a password hash, roles and a contest, committed as [[createAccount]]: created now. */
   def createAccount(fullname: String, email: String, passwordHash: String, roles: Set[String],
       contestId: Option[Long]): User =
     createAccount(fullname, email, passwordHash, roles, contestId, None, Some(java.time.ZonedDateTime.now))
@@ -70,25 +84,26 @@ object TestData {
     */
   def createUser(name: String, role: String, contestId: Option[Long], wikiAccount: Option[String] = None)(
       implicit session: DBSession = AutoSession): User =
-    User.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role),
+    TestData.createAccountIn(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role),
       contestId = contestId, wikiAccount = wikiAccount))
 
   /** An account named by its email, with the password "secret", a member of the contest with the role. */
   def member(email: String, role: String, contestId: Long, wikiAccount: Option[String] = None)(
       implicit session: DBSession = AutoSession): User =
-    User.create(User(email, email, None, Set(role), Some(TestPasswords.secretHash), Some(contestId),
+    TestData.createAccountIn(User(email, email, None, Set(role), Some(TestPasswords.secretHash), Some(contestId),
       wikiAccount = wikiAccount))
 
   /** An account named by its email, with no usable password, a member of each contest with its role. */
   def memberOf(email: String, memberships: (Long, String)*)(implicit session: DBSession = AutoSession): User = {
-    val created = User.create(User(email, email, None, Set.empty, Some("hash")))
+    val created = TestData.createAccountIn(User(email, email, None, Set.empty, Some("hash")))
     memberships.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
     created
   }
 
   /** A root account of its own (a new email each time). */
   def createRoot()(implicit session: DBSession = AutoSession): User =
-    User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+    TestData.createAccountIn(
+      User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
 
   /** A round of the contest, open unless `active` is false, binary unless `rates` says otherwise. */
   def createRound(contest: ContestJury, number: Long, name: String, rates: Rates = Round.binaryRound,

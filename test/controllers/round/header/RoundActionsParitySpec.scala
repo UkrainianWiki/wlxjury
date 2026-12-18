@@ -8,6 +8,7 @@ import scalikejdbc._
 import services.distribution._
 import services.jobs.JobJdbc
 import services.{RoundLineage, RoundService, TestRoundServices}
+import testkit.TestData
 import testkit.{DbSpec, RoundPhaseFixtures}
 
 /** `flow.RoundActions` against the functions of the application that decide each action today
@@ -33,7 +34,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
     val c = phaseContest()
     // a juror of the contest in none of its rounds: the one to add
     val candidate =
-      User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+      TestData.createAccount(
+        User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
     casesOf(c, candidate, Phase.all.map(phase => phase -> roundIn(c, phase)))
   }
 
@@ -153,7 +155,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
     "say of the jurors per file what the round form shows (RoundQuorum.offered) and what the change answers each number (RoundQuorum.refusal, through the preview), for the admin who judges it too (2026-12-10), also of rounds where no juror can take files" in {
       val c = phaseContest()
       val candidate =
-        User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+        TestData.createAccount(
+          User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
       def update(q: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => q.update(): Unit)
       // an open and a stopped round whose jurors are all paused, each of whom would take files once resumed
       val paused = Seq(Phase.Open, Phase.Stopped).map { phase =>

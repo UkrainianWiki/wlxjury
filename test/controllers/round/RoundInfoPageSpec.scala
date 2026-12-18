@@ -13,6 +13,7 @@ import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
@@ -33,7 +34,7 @@ class RoundInfoPageSpec extends AppDbSpec {
   private val otherId = 20L
 
   private def member(email: String, role: String, contest: Long = contestId): User =
-    User.create(User(email, email, None, Set(role), Some("hash"), Some(contest)))
+    TestData.createAccount(User(email, email, None, Set(role), Some("hash"), Some(contest)))
 
   private val cast = AuthzCast(contestId, otherId, inactive = AuthzCast.Inactive.NoRole("norole"),
     others = Seq("admin", "organizer"))

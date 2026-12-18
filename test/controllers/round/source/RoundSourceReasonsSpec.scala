@@ -13,6 +13,7 @@ import services.distribution.DistributionSource
 import services.imports.{FakeCommonsSource, FakeFile}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, CsvRows}
 
 import scala.jdk.CollectionConverters._
@@ -42,24 +43,29 @@ class RoundSourceReasonsSpec extends AppDbSpec {
           val contest = contestDao.create(None, "WLE", 2026, "Nepal")
           val other = contestDao.create(None, "WLM", 2026, "Nepal")
           TestDb.setSource(contest.getId, Some("Category:Contest"))
-          val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-          val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-          val root = User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"),
-            isRoot = true))
+          val admin =
+            TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+          val organizer =
+            TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+          val root =
+            TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"),
+              isRoot = true))
           // a series admin of the contest's series, with no membership of it: an admin there by a derived role
           val seriesId =
             ContestSeries.createSeriesTx("WLE in Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
           ContestSeries.setSeries(contest.getId, Some(seriesId), root.getId, None) must beRight
           val seriesAdmin =
-            User.create(User("series@example.com", "series@example.com", None, Set("organizer"), Some("hash"),
+            TestData.createAccount(User("series@example.com", "series@example.com", None, Set("organizer"), Some("hash"),
               contest.id))
           SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
           UserContestJdbc.delete(seriesAdmin.getId, contest.getId)
-          val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-          val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-          val inactive = userDao.create(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
+          val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+          val outsider =
+            TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+          val inactive =
+            TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
           UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
-          User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+          TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
             wikiAccount = Some("Board_member")))
           val fields = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
             "rates" -> "1", "minMpx" -> "1", "minSize" -> "No", "mediaType" -> "all", "sourceMode" -> "list",

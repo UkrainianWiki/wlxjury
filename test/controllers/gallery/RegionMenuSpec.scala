@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.collection.mutable
 import scala.concurrent.Future
@@ -31,7 +32,7 @@ class RegionMenuSpec extends AppDbSpec {
       specialNomination: Option[String] = None): Fixture = {
     val contest = contestDao.create(None, name, 2026, country)
     def user(role: String, n: Int = 0) =
-      userDao.create(User(s"$role$n", s"$role$n@example.com", None, Set(role), contestId = contest.id))
+      TestData.createAccount(User(s"$role$n", s"$role$n@example.com", None, Set(role), contestId = contest.id))
     val (admin, juror, other) = (user("admin"), user("jury", 1), user("jury", 2))
     def round(n: Int, rates: Rates) = roundDao.create(Round(None, n, None, contest.getId, rates = rates, active = true,
       specialNomination = specialNomination))
@@ -192,7 +193,7 @@ class RegionMenuSpec extends AppDbSpec {
         val f = fixture()
         val elsewhere = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
         val outsider =
-          userDao.create(User("outsider", "outsider@example.com", None, Set("jury"), contestId = elsewhere.id))
+          TestData.createAccount(User("outsider", "outsider@example.com", None, Set("jury"), contestId = elsewhere.id))
         val result =
           request(s"/regions/round/${f.binary.getId}/user/${outsider.getId}/region/all", Some(outsider), script = true)
         status(result) === FORBIDDEN

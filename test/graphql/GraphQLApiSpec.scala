@@ -324,7 +324,7 @@ class GraphQLApiSpec extends AppDbSpec {
       val bSeries = series("Ghana")
       val Seq(old, prev, now) = Seq(thisYear - 2, thisYear - 1, thisYear).map(contest(a, _, "Nepal"))
       val b = contest(bSeries, thisYear, "Ghana")
-      def account(name: String) = User.create(User(name, s"$name@example.com", None, password = Some("hash")))
+      def account(name: String) = TestData.createAccount(User(name, s"$name@example.com", None, password = Some("hash")))
       // a grant needs a member of the series' contests; the membership goes after it
       def grant(user: User, seriesId: Long, contestId: Long) = {
         UserContestJdbc.createMembership(user.getId, contestId, "organizer")

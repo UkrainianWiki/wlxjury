@@ -10,6 +10,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.{ContestCountries, DeletedFiles}
 import testkit.AppDbSpec
+import testkit.TestData
 
 /** The contest's files, those deleted on Commons too, and a round's deleted ones; and the
   * round statistics' count of them.
@@ -28,7 +29,8 @@ class ContestFilesPageSpec extends AppDbSpec {
   private def fixture(): Fixture = {
     implicit val contest: ContestJury = createContests(10).head
     // signed in by email: an address, else it is taken for a wiki account
-    def user(role: String) = userDao.create(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
+    def user(
+        role: String) = TestData.createAccount(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
     val Seq(admin, organizer, juror) = Seq("admin", "organizer", "jury").map(user)
     val open = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
     val finished = roundDao.create(Round(None, 2, None, contest.getId, createdAt = now, active = false)).getId
@@ -48,7 +50,7 @@ class ContestFilesPageSpec extends AppDbSpec {
   /** A juror of another contest, never of the fixture's. */
   private def otherContestJuror(): User = {
     val other = createContests(30).head
-    userDao.create(User("stranger", "stranger@example.com", None, Set("jury"), contestId = other.id))
+    TestData.createAccount(User("stranger", "stranger@example.com", None, Set("jury"), contestId = other.id))
   }
 
   /** Adds files to the contest's category. */
@@ -189,7 +191,8 @@ class ContestFilesPageSpec extends AppDbSpec {
         addFiles(f.contest, Seq(image(3L, "A & <i>b</i>")))
         // a conflict of interest whose account has markup in it: its "account — role" line
         val account = "Board <i>x</i> & y"
-        User.create(User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some(account)))
+        TestData.createAccount(
+          User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some(account)))
         DB.autoCommit { implicit s => sql"UPDATE images SET author = $account WHERE page_id = 3".update() }
         val (_, page) = get(s"/contest/${f.contest.getId}/files?coi=true", f.admin)
 
@@ -284,7 +287,8 @@ class ContestFilesPageSpec extends AppDbSpec {
         byMonuments(f.contest)
         addRegionFiles(f)
         // 3 and 4 by the board member: region 07 and 14
-        User.create(User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some("Board member")))
+        TestData.createAccount(
+          User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some("Board member")))
         DB.autoCommit { implicit s => sql"UPDATE images SET author = 'Board member' WHERE page_id IN (3, 4)".update() }
         val base = s"/contest/${f.contest.getId}/files"
 

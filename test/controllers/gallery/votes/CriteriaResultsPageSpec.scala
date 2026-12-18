@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.TestData
 import testkit.{AppDbSpec, CsvRows}
 
 import scala.concurrent.Future
@@ -44,7 +45,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     val round = roundDao.create(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
       active = true, criterionIds = if (single) Seq(1L) else Seq(1L, custom.id)))
     def user(name: String, role: String, contest: ContestJury) =
-      userDao.create(
+      TestData.createAccount(
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
     val Seq(juror1, juror2, juror3) = (1 to 3).map(i => user(s"Juror $i", "jury", a))
     val organizer = user("Org", "organizer", a)

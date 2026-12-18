@@ -9,6 +9,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -26,7 +27,7 @@ class StoredAuthorDisplaySpec extends AppDbSpec {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
     val round = roundDao.create(Round(None, 1, Some("R"), contestId = contest.getId, active = true))
     def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))
+      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))
     val juror = user("Juror", "jury")
     val organizer = user("Org", "organizer")
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))

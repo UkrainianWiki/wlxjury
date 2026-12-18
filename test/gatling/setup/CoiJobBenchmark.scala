@@ -6,6 +6,7 @@ import play.api.Configuration
 import scalikejdbc._
 import services.distribution.{RoundConflictsHandler, RoundConflictsService, RoundDistributionHandler}
 import services.jobs.{Job, JobJdbc, JobScheduler, StepContext, StepResult}
+import testkit.TestData
 
 import java.io.{File, PrintWriter}
 import java.lang.management.{ManagementFactory, MemoryType}
@@ -137,9 +138,10 @@ object CoiJobBenchmark {
                                   GROUP BY i.author ORDER BY COUNT(*) DESC LIMIT 1"""
         .map(rs => rs.string(1) -> rs.long(2)).single().get
       // the author's account, a juror of the contest: each of their files a conflict of interest
-      val juror = User.findByEmail("coi-bench-juror@gatling.test").headOption.getOrElse(User.create(User("Bench juror",
-        "coi-bench-juror@gatling.test", None, Set(User.JURY_ROLE), Some("hash"), Some(f.contestId),
-        wikiAccount = Some(author))))
+      val juror = User.findByEmail("coi-bench-juror@gatling.test").headOption.getOrElse(
+        TestData.createAccountIn(User("Bench juror",
+          "coi-bench-juror@gatling.test", None, Set(User.JURY_ROLE), Some("hash"), Some(f.contestId),
+          wikiAccount = Some(author))))
       val admin = User.findById(f.organizer._1).flatMap(u => User.findInContest(u.getId, f.contestId)).get
       val round = Round.findById(roundId).get
       val votes = sql"SELECT COUNT(*) FROM vote WHERE round_id = $roundId".map(_.long(1)).single().get

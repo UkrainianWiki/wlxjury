@@ -108,12 +108,11 @@ unknown accounts, `bcrypt.maxConcurrent` turns). The cost is 12 (`bcrypt.*` in
 (trimmed, at most 72 bytes: `PasswordHasher.newPassword` on forms); `User.login` accepts a legacy
 SHA-1 hash once and replaces it. Sign-in and sign-up run on `SignInExecutionContext`. A statement
 that binds a password hash takes `(implicit q: QuietSession)`: `User.setPasswordHash`,
-`User.replaceHash`, `User.createFirstRoot`, `AccountTokenService`'s proof of a link or an admin's
+`User.replaceHash`, `User.createWithHash` (`User.create` refuses a password), `User.createFirstRoot`, `AccountTokenService`'s proof of a link or an admin's
 password, `LegacyPasswordRetirementJdbc.retire`. Only a `QuietTxRunner` makes one
 (`tx.quiet.localTx` / `tx.quiet.autoCommit`, `db.scalikejdbc.TxRunner`), with ScalikeJDBC's statement
 and error logging off (`TxRunner.QuietSettings`), so such a statement can't run in an ordinary
-session. `User.create` with a password still runs its insert in a quiet session of its own under the
-auto session, until it is split (the explicit-sessions plan's `writers-no-default`).
+session.
 
 **Guards.** `PasswordHasherSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
 retirement; no hash in the SQL log with ScalikeJDBC's logs on), `SetupSpec` (the same for the first

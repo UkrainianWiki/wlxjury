@@ -5,11 +5,12 @@ import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import scalikejdbc._
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 class UserContestSpec extends RollbackDbSpec {
 
   private def insertUser(fullname: String, email: String)(implicit session: DBSession): Long =
-    userDao.create(User(fullname, email, password = Some("hash"))).getId
+    TestData.createAccountIn(User(fullname, email, password = Some("hash"))).getId
 
   "UserContestJdbc" should {
     "create and find membership" in new AutoRollbackDb {
@@ -73,7 +74,7 @@ class UserContestSpec extends RollbackDbSpec {
       createContests(9L)
       UserContestSpec.badRoles.filterNot(r => r == User.ROOT_ROLE || r.startsWith(User.USER_ID_PREFIX)).foreach {
         role =>
-          userDao.create(User("Ivy", "ivy@example.com", None, Set(role), Some("hash"), Some(9L))) must
+          TestData.createAccountIn(User("Ivy", "ivy@example.com", None, Set(role), Some("hash"), Some(9L))) must
             throwA[IllegalArgumentException]
       }
       userDao.findByEmail("ivy@example.com") === Nil

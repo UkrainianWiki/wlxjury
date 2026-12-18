@@ -9,6 +9,7 @@ import org.jsoup.nodes.{Document, Element}
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.jdk.CollectionConverters._
@@ -87,12 +88,12 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
     "show each button's form exactly where the model's row lists it, for a round of every phase and every kind of account" in {
       testDbApp { app =>
         val c = phaseContest()
-        val candidate = User.create(
+        val candidate = TestData.createAccount(
           User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
         val accounts = Seq(Viewer.Root -> c.root, Viewer.Admin -> c.admin, Viewer.Organizer -> c.organizer,
           Viewer.Juror -> c.jurors.head)
         // a conflict of interest in every round that has the contest's file 2 (its board member's): Disqualify's table
-        User.create(
+        TestData.createAccount(
           User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
             wikiAccount = Some("Board member")))
         scalikejdbc.DB.autoCommit(implicit s =>
@@ -225,8 +226,9 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
     import services.series.{ContestSeries, SeriesAdmins}
     val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
     require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    val u = User.create(User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
-      Some("hash"), c.contest.id))
+    val u = TestData.createAccount(
+      User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
+        Some("hash"), c.contest.id))
     require(SeriesAdmins.grant(c.root, series, u.getId, Some(c.contest.year), None).isRight, "the grant")
     UserContestJdbc.delete(u.getId, c.id)
     u

@@ -7,6 +7,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.MembershipRemoval._
 import services.{MembershipRemoval, TestRoundServices}
+import testkit.TestData
 import testkit.{AccountTestSupport, DbSpec}
 
 import java.util.concurrent.CountDownLatch
@@ -170,5 +171,5 @@ private[members] object RemoveMemberFixture extends AccountTestSupport {
   def retired(u: User): Boolean = User.findById(u.getId).exists(_.deletedAt.nonEmpty)
 
   def placeholder(name: String): User =
-    User.create(User(name, "", None, Set("jury"), None, Some(10L), wikiAccount = Some(name)))
+    TestData.createAccountIn(User(name, "", None, Set("jury"), None, Some(10L), wikiAccount = Some(name)))
 }

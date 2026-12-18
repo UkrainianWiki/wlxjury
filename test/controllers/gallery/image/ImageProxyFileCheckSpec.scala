@@ -10,6 +10,7 @@ import scalikejdbc._
 import services.imports.{CommonsFileCheck, FakeCommonsSource, FakeFile}
 import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.DbSpec
+import testkit.TestData
 
 import scala.concurrent.duration._
 
@@ -39,7 +40,8 @@ class ImageProxyFileCheckSpec
   private def store(img: Image): Unit = {
     implicit val contest: ContestJury = createContests(10).head
     val round = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
-    val juror = userDao.create(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
+    val juror =
+      TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
     imageDao.batchInsert(Seq(img))
     selectionDao.create(img.pageId, rate = 1, juryId = juror, roundId = round, monumentId = img.monumentId)
   }

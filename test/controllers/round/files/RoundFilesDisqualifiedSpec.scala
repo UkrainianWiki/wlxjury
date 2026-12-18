@@ -16,6 +16,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundPhaseFixtures}
 
@@ -108,7 +109,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     */
   private def conflictsIn(c: PhaseContest, rounds: Seq[Round]): Unit = {
     if (User.findByEmail(s"board-${c.id}@example.com").isEmpty)
-      User.create(
+      TestData.createAccount(
         User(s"board-${c.id}@example.com", s"board-${c.id}@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
           c.contest.id, wikiAccount = Some("Board member")))
     DB.autoCommit { implicit s =>

@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -37,7 +38,7 @@ class RoundMonumentFilterSpec extends AppDbSpec {
   private def fixture(): Fixture = {
     implicit val contest: ContestJury = createContests(10).head
     def user(name: String, role: String) =
-      userDao.create(User(name, s"$name@example.com", None, Set(role), contestId = contest.id))
+      TestData.createAccount(User(name, s"$name@example.com", None, Set(role), contestId = contest.id))
     val (juror, juror2, organizer) = (user("juror", "jury"), user("juror2", "jury"), user("organizer", "organizer"))
     DB.autoCommit { implicit s =>
       sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()

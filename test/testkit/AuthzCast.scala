@@ -70,7 +70,8 @@ final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq
     }
     val otherUsers = others.zip(otherEmails).map { case (role, e) => role -> TestData.member(e, role, other) }.toMap
     val rootUser = Option.when(root)(
-      User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true)))
+      TestData.createAccountIn(
+        User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true)))
     Members(jurorUsers, organizer, admin, inactiveUser, otherUsers(User.ADMIN_ROLE), otherUsers.get(User.JURY_ROLE),
       otherUsers.get("organizer"), rootUser)
   }

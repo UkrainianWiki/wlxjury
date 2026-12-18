@@ -6,6 +6,7 @@ import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{Vote, _}
 import scalikejdbc.DBSession
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 class JurorImagesSpec extends RollbackDbSpec {
 
@@ -17,7 +18,7 @@ class JurorImagesSpec extends RollbackDbSpec {
     val round = roundDao.create(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
-    val user = userDao.create(
+    val user = TestData.createAccountIn(
       User("fullname", "email", None, Set("jury"), contestId = contest.id)
     )
     (contest, round, user)
@@ -208,7 +209,7 @@ class JurorImagesSpec extends RollbackDbSpec {
       val images = createImages(10, contest.getId)
 
       val jurors =
-        Seq(user) ++ (1 to 3).map(contestUser(_)).map(userDao.create)
+        Seq(user) ++ (1 to 3).map(contestUser(_)).map(TestData.createAccountIn(_))
 
       def selectedBy(
           n: Int,
@@ -255,7 +256,7 @@ class JurorImagesSpec extends RollbackDbSpec {
       implicit val implicitContest: ContestJury = contest
       val images = createImages(2, contest.getId)
 
-      val jurors = (1 to 3).map(contestUser(_)).map(userDao.create)
+      val jurors = (1 to 3).map(contestUser(_)).map(TestData.createAccountIn(_))
 
       def rate(imageIndex: Int, jurorIndex: Int, r: Int) =
         Vote(images(imageIndex), jurors(jurorIndex), round, r)
@@ -288,7 +289,7 @@ class JurorImagesSpec extends RollbackDbSpec {
       val (contest, round, _) = setUp(rates = Round.binaryRound)
       implicit val implicitContest: ContestJury = contest
       val images = createImages(2, contest.getId)
-      val jurors = (1 to 3).map(contestUser(_)).map(userDao.create)
+      val jurors = (1 to 3).map(contestUser(_)).map(TestData.createAccountIn(_))
 
       selectionDao.batchInsert(
         Seq(1, 1, -1).zip(jurors).map { case (r, j) => Vote(images(0), j, round, r) } ++
@@ -318,7 +319,7 @@ class JurorImagesSpec extends RollbackDbSpec {
       val images = createImages(10, contest.getId)
 
       val jurors =
-        Seq(user) ++ (1 to 3).map(contestUser(_)).map(userDao.create)
+        Seq(user) ++ (1 to 3).map(contestUser(_)).map(TestData.createAccountIn(_))
 
       def selectedBy(
           n: Int,

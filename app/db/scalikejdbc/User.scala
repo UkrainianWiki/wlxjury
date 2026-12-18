@@ -833,53 +833,23 @@ object User extends CRUDMapper[User] {
       .map(rs => User(u.resultName)(rs) -> rs.boolean("within_actor")).list.apply()
   }
 
-  def create(
-      fullname: String,
-      email: String,
-      passwordHash: String,
-      roles: Set[String],
-      contestId: Option[Long]
-  ): User = create(fullname, email, passwordHash, roles, contestId, None, Some(ZonedDateTime.now))
-
-  def create(
-      fullname: String,
-      email: String,
-      passwordHash: String,
-      roles: Set[String],
-      contestId: Option[Long],
-      lang: Option[String]
-  ): User = create(fullname, email, passwordHash, roles, contestId, lang, Some(ZonedDateTime.now))
-
-  def create(
-      fullname: String,
-      email: String,
-      passwordHash: String,
-      roles: Set[String],
-      contestId: Option[Long],
-      lang: Option[String],
-      createdAt: Option[ZonedDateTime]
-  ): User =
-    create(
-      User(
-        fullname = fullname,
-        email = email,
-        password = Some(passwordHash),
-        roles = roles,
-        contestId = contestId,
-        lang = lang,
-        createdAt = createdAt
-      )
-    )
-
-  /** Inserts the user and, when [[User.contestId]] and a contest role are set, their
-    * membership in that contest, in the caller's session. [[User.isRoot]] (or a root role, for
-    * tests and setup) sets users.is_root. The insert binds the password hash: the auto session,
-    * still the default here, runs it in a quiet session of its own ([[TxRunner.quiet]]), so it is
-    * never logged, unless a caller's own session runs it ([[createFirstRoot]]'s is quiet). The
-    * explicit-sessions plan's `writers-no-default`, its next PR, splits it: `create` without a
-    * password, `createWithHash` in a [[QuietSession]].
+  /** Inserts the user, without a password, and, when [[User.contestId]] and a contest role are
+    * set, their membership in that contest, in the caller's session. [[User.isRoot]] (or a root
+    * role, for tests and setup) sets users.is_root. An account with a password hash is created by
+    * [[createWithHash]], in a quiet session: this one refuses it.
     */
-  def create(user: User)(implicit session: DBSession = AutoSession): User = {
+  def create(user: User)(implicit session: DBSession): User = {
+    require(user.password.isEmpty, "a password hash is stored by createWithHash, in a quiet session")
+    insertAccount(user)
+  }
+
+  /** [[create]] for an account with a password hash, in the caller's quiet session
+    * ([[TxRunner.quiet]]): the insert binds the hash, so it is never logged (secure-coding §3, §13).
+    */
+  def createWithHash(user: User)(implicit q: QuietSession): User = insertAccount(user)(q.session)
+
+  /** The insert of [[create]] and [[createWithHash]]: the account, and its membership if any. */
+  private def insertAccount(user: User)(implicit session: DBSession): User = {
     // before anything is written: a contest role is an allowlisted one, nothing else
     require(user.contestRoles.forall(isContestRole), "not a contest role")
     val root = user.isRoot || user.hasRole(ROOT_ROLE)
@@ -900,11 +870,8 @@ object User extends CRUDMapper[User] {
           column.authVersion -> user.authVersion
         )
     }.updateAndReturnGeneratedKey
-    // it binds the hash: never logged, unless a caller's own session (a test's) runs it
-    val id = session match {
-      case AutoSession => PoolTxRunner.quiet.autoCommit(q => insertUser.apply()(q.session))
-      case own         => insertUser.apply()(own)
-    }
+    // with a hash, the session is a quiet one (createWithHash)
+    val id = insertUser.apply()
 
     for (contestId <- user.contestId; role <- user.contestRole)
       UserContestJdbc.createMembership(id, contestId, role)
@@ -1214,7 +1181,7 @@ object User extends CRUDMapper[User] {
       val empty = locked && sql"SELECT COUNT(*) FROM users".map(_.long(1)).single.apply().contains(0L)
       if (!empty) None
       else
-        Some(create(User(fullname = "", email = email, password = Some(passwordHash), isRoot = true,
+        Some(createWithHash(User(fullname = "", email = email, password = Some(passwordHash), isRoot = true,
           createdAt = Some(ZonedDateTime.now), emailVerifiedAt = Some(ZonedDateTime.now),
           authVersion = newAuthVersion())))
     } finally if (locked) sql"SELECT RELEASE_LOCK('wlxjury.setup')".map(_.intOpt(1)).single.apply()

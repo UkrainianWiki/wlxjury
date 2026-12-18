@@ -8,6 +8,7 @@ import play.api.test._
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
+import testkit.TestData
 import testkit.{AppDbSpec, LogCapture}
 
 import scala.concurrent.Future
@@ -60,8 +61,9 @@ class ContestHealthPageSpec extends AppDbSpec {
         // nothing of the other contest
         html must not(contain("Hidden"))
 
-        val asRoot = page(Some(User.create(User("Root", "root@example.org", None, Set(User.ROOT_ROLE), isRoot = true))),
-          n.contest.getId)
+        val asRoot =
+          page(Some(TestData.createAccount(User("Root", "root@example.org", None, Set(User.ROOT_ROLE), isRoot = true))),
+            n.contest.getId)
         status(asRoot) === OK
         contentAsString(asRoot) must contain("Round 2 has no files.")
       }
@@ -104,7 +106,7 @@ class ContestHealthPageSpec extends AppDbSpec {
     "mask an address typed into a member's name" in {
       testDbApp { implicit app =>
         val n = HealthFixtures.nepal()
-        val named = User.create(User("Ann ann.private@example.org", "ann@example.org", None, Set("jury"),
+        val named = TestData.createAccount(User("Ann ann.private@example.org", "ann@example.org", None, Set("jury"),
           contestId = n.contest.id))
         HealthFixtures.importJob(n.contest, HealthFixtures.NepalCategory, ImportState(), createdBy = named.id)
         val html = contentAsString(page(Some(n.admin), n.contest.getId, n.contest.id))
@@ -122,7 +124,8 @@ class ContestHealthPageSpec extends AppDbSpec {
         redirectLocation(signedOut) must beSome(startWith("/auth"))
 
         def member(
-            role: String) = User.create(User(role, s"$role@example.org", None, Set(role), contestId = n.contest.id))
+            role: String) =
+          TestData.createAccount(User(role, s"$role@example.org", None, Set(role), contestId = n.contest.id))
         val (_, logs) = LogCapture("security.authz") {
           for (user <- Seq("organizer", "jury", "no", "board").map(member)) {
             val r = page(Some(user), id, n.contest.id)
@@ -134,7 +137,7 @@ class ContestHealthPageSpec extends AppDbSpec {
 
         // an admin of another contest, from its session's contest or this one's
         val otherContest = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(800L))
-        val otherAdmin = User.create(User("Other", "other.admin@example.org", None, Set("admin"),
+        val otherAdmin = TestData.createAccount(User("Other", "other.admin@example.org", None, Set("admin"),
           contestId = otherContest.id))
         for (current <- Seq(otherContest.getId, id)) {
           val r = page(Some(otherAdmin), id, Some(current))
@@ -142,7 +145,7 @@ class ContestHealthPageSpec extends AppDbSpec {
           contentAsString(r) must not(contain(HealthFixtures.NepalCategory))
         }
         // a contest that doesn't exist: root gets the 404 page
-        val root = User.create(User("Root", "root@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccount(User("Root", "root@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
         status(page(Some(root), 999999L)) === NOT_FOUND
       }
     }

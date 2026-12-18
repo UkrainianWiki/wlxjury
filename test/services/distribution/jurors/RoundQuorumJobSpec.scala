@@ -11,6 +11,7 @@ import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -624,7 +625,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       }
       DB.localTx { implicit autoSession => Round.setStatus(r, Round.Status.Finalized) }
       val retry = scheduler.retry(job.id)
-      val root = User.create(User("Root", "root@example.com", isRoot = true))
+      val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
       val edits = new RoundMembershipService(scheduler)
       val asAdmin = edits.abandon(admin, job.id, "Finished")
       val abandoned = edits.abandon(root, job.id, "Finished meanwhile")
@@ -713,7 +714,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       h.failAt = Some(2)
       val (service, scheduler) = inline(h)
       val job = queued(change(service, round, 1, admin))
-      val root = User.create(User("Root", "root@example.com", isRoot = true))
+      val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
       val edits = new RoundMembershipService(scheduler)
       val once = edits.abandon(root, job.id, "Stuck")
       // the Retry's first trim crashes again

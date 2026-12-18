@@ -6,6 +6,7 @@ import org.intracer.wmua.Image
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import testkit.AppDbSpec
+import testkit.TestData
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayOutputStream, File}
@@ -38,7 +39,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
   private def thumbRequest(path: String) = {
     if (User.byUserName(JurorEmail).isEmpty) {
       val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
-      userDao.create(User("Juror", JurorEmail, None, Set("jury"), contestId = contest.id))
+      TestData.createAccount(User("Juror", JurorEmail, None, Set("jury"), contestId = contest.id))
     }
     FakeRequest("GET", path).withSession(Secured.UserName -> JurorEmail)
   }

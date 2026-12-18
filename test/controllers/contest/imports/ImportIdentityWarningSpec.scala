@@ -12,6 +12,7 @@ import services.imports.{FakeCommonsSource, FakeFile, FakeMonumentListSource, Im
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -41,7 +42,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
   /** An old international WLE 2020 contest (the Nepal case), with its admin. */
   private def fixture(source: Option[String] = None, email: String = "admin@example.com"): (ContestJury, User) = {
     val contest = contestDao.create(None, "Wiki Loves Earth", 2020, "", images = source)
-    val admin = userDao.create(User("Admin", email, None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", email, None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }
 
@@ -87,11 +88,14 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           .get === JsNull
         (contentAsJson(check(app, contest, admin, "")) \ "warning").get === JsNull
 
-        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+        val organizer =
+          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
         val other = contestDao.create(None, "Wiki Loves Earth", 2026, "")
-        val otherAdmin = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-        val inactive = userDao.create(User("Inactive", "inactive@example.com", None, Set("no"), contestId = contest.id))
+        val otherAdmin =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val inactive =
+          TestData.createAccount(User("Inactive", "inactive@example.com", None, Set("no"), contestId = contest.id))
         for (user <- Seq(organizer, juror, inactive, otherAdmin)) {
           val denied = check(app, contest, user, nepalCategory)
           status(denied) === FORBIDDEN
@@ -103,7 +107,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           .get) === UNAUTHORIZED
 
         // root: no member, allowed
-        val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         val asRoot = check(app, contest, root, nepalCategory)
         status(asRoot) === OK
         (contentAsJson(asRoot) \ "warning").as[String] must startWith(warning)

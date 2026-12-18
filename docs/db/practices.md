@@ -280,7 +280,8 @@ auto-session write outside any transaction ran). Its `quiet` runner (`QuietTxRun
 and `autoCommit` on sessions that log neither their statements nor their failures
 (`TxRunner.QuietSettings`, every implementation's contract), handed out as a `QuietSession`, which
 only it makes: a statement that binds a password hash takes `(implicit q: QuietSession)`, never a
-plain session (`User.setPasswordHash`, `createFirstRoot`, `replaceHash`; secure-coding §3, §13), and
+plain session (`User.setPasswordHash`, `createWithHash`, `createFirstRoot`, `replaceHash`;
+secure-coding §3, §13), and
 its body brings `q.session` in for the other calls of its transaction.
 Services and controllers take
 it injected and pass its session on (the explicit-sessions plan,

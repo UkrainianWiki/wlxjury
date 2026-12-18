@@ -8,6 +8,7 @@ import scalikejdbc._
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -873,7 +874,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
     "be refused to an admin and while a Retry is possible; end it as cancelled, partly applied, the round free again" in {
       val s = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
-      val root = User.create(User("Root", "root@example.com", isRoot = true))
+      val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
       val r = openRound(s, contest, jurors)
       val pv = previewOf(s, r, minSize, by = admin)
       s.membership.failAtRemove = Some(2)
@@ -919,7 +920,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
           SharedTestDb.truncateAll()
           val s = new Setup(chunkRows = 3)
           val (contest, jurors, admin) = contestOf()
-          val root = User.create(User("Root", "root@example.com", isRoot = true))
+          val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
           val r = openRound(s, contest, jurors)
           val pv = previewOf(s, r, minSize, by = admin)
           if (how == "crashed") s.membership.failAtRemove = Some(2)
@@ -978,7 +979,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
     "be refused for a job failed before saving its change, which Cancel ends" in {
       val s = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val root = User.create(User("Root", "root@example.com", isRoot = true))
+      val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
       val r = openRound(s, contest, jurors)
       val pv = previewOf(s, r, minSize, by = admin)
       s.membership.crashAt = Some(RoundMembershipHandler.Phase.Pause)
@@ -1007,7 +1008,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
     "keep a conflict-of-interest file whose first upload is not checked as a conflict, not a removal" in {
       val s = new Setup()
       val (contest, jurors, admin) = contestOf()
-      User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+      TestData.createAccountIn(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
         wikiAccount = Some("Board_member")))
       val p = openRound(s, contest, jurors, "P")
       for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes)) VoteJdbc.rate(page, j.getId, p, 1)
@@ -1413,7 +1414,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
     "put a file outside the dates that is also a conflict of interest among the conflicts, as a filter's removal would be (P3)" in {
       val s = new Setup()
       val (contest, jurors, admin) = contestOf()
-      User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+      TestData.createAccountIn(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
         wikiAccount = Some("Board_member")))
       val r = openRound(s, contest, jurors)
       firstUpload(1L to 12L, Some(inside))

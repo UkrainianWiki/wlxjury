@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -83,13 +84,13 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
       * an organiser of the contest.
       */
     def others(f: Fixture): (User, User) = {
-      val other = userDao.create(User("Other", "other@example.com", None, Set("jury"), contestId = f.contest.id))
+      val other = TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = f.contest.id))
       f.round.addUsers(Seq(RoundUser(f.round.getId, other.getId, "jury", active = true)))
       selectionDao.batchInsert((1 to 8).map(p =>
         Vote(p.toLong, other.getId, f.round.getId, if (p % 2 == 0) 1 else -1,
           votedAt = time(if (p == 2) 59 else if (p == 6) 58 else p))))
       val organizer =
-        userDao.create(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))
+        TestData.createAccount(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))
       (other, organizer)
     }
 
@@ -142,10 +143,11 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val (_, organizer) = others(f)
         val elsewhere = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
         val stranger =
-          userDao.create(User("Stranger", "stranger@example.com", None, Set("organizer"), contestId = elsewhere.id))
+          TestData.createAccount(
+            User("Stranger", "stranger@example.com", None, Set("organizer"), contestId = elsewhere.id))
         // a juror of the contest, not of the round
         val outsider =
-          userDao.create(User("Outsider", "outsider@example.com", None, Set("jury"), contestId = f.contest.id))
+          TestData.createAccount(User("Outsider", "outsider@example.com", None, Set("jury"), contestId = f.contest.id))
         def both(viewer: User, asUser: Long) = {
           val path = s"/gallery/round/${f.round.getId}/user/$asUser/page/1"
           val plain = getAs(path, viewer)

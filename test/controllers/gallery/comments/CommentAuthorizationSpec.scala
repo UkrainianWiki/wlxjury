@@ -8,6 +8,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -39,7 +40,7 @@ class CommentAuthorizationSpec extends AppDbSpec {
     val b = contestDao.create(None, "WLM", 2024, "Poland")
     val round = roundDao.create(Round(None, 1, Some("A round"), contestId = a.getId, active = true))
     def user(name: String, role: String, contest: ContestJury) =
-      userDao.create(
+      TestData.createAccount(
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
     val juror = user("Juror", "jury", a)
     val member = user("Member", "jury", a)
@@ -48,7 +49,8 @@ class CommentAuthorizationSpec extends AppDbSpec {
     val jurorB = user("Juror B", "jury", b)
     val organizer = user("Org", "organizer", a)
     val admin = user("Admin", "admin", a)
-    val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    val root =
+      TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     val image = Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))
     imageDao.batchInsert(Seq(image))
     round.addUsers(Seq(juror, both).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))

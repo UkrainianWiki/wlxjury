@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.TestData
 import testkit.{AppDbSpec, RoundFormSource, RulesSection}
 
 import scala.concurrent.Future
@@ -46,7 +47,7 @@ class RoundTrackSpec extends AppDbSpec {
     val q01 = round(3, "Q-01", Seq(q00))
     val merge = round(4, "Q-02", Seq(q01, qn00), active = true)
     def user(name: String, role: String, c: ContestJury) =
-      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
+      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
     val admin = user("Admin", "admin", contest)
     val organizer = user("Org", "organizer", contest)
     val juror = user("Juror", "jury", contest)
@@ -305,7 +306,7 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
         TestDb.setSource(contest.getId, Some("Category:Images from Wiki Loves Monuments 2026 in Ukraine"))
-        val org = userDao.create(User("OrgS", "orgs@example.com", None, Set("organizer"), contestId = contest.id))
+        val org = TestData.createAccount(User("OrgS", "orgs@example.com", None, Set("organizer"), contestId = contest.id))
         val q = roundDao.create(Round(None, 1, Some("Q-00"), contest.getId, category = Some(Prefix + "Quality")))
         roundDao.create(Round(None, 2, Some("Qn-00"), contest.getId, category = Some(Prefix + "Quantity"), active = true))
         val doc = page(app, org, s"/roundstat/${q.getId}")
@@ -360,7 +361,7 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Nepal")
-        val org = userDao.create(User("OrgN", "orgn@example.com", None, Set("organizer"), contestId = contest.id))
+        val org = TestData.createAccount(User("OrgN", "orgn@example.com", None, Set("organizer"), contestId = contest.id))
         val first = roundDao.create(Round(None, 1, Some("WLM 2026 Primary"), contest.getId))
         val second = roundDao.create(Round(None, 2, Some("Round 2"), contest.getId, previous = Some(first.getId.toString)))
         val doc = page(app, org, s"/roundstat/${second.getId}")
@@ -669,7 +670,8 @@ class RoundTrackSpec extends AppDbSpec {
     "show a chip on every round of a contest with two tracks, a first round named after itself too, but none for a round alone on a track named after it" in {
       testDbApp { app =>
         val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Testland")
-        val admin = userDao.create(User("AdminT", "admint@example.com", None, Set("admin"), contestId = contest.id))
+        val admin =
+          TestData.createAccount(User("AdminT", "admint@example.com", None, Set("admin"), contestId = contest.id))
         val first = roundDao.create(Round(None, 1, Some("First round"), contest.getId))
         roundDao.create(Round(None, 2, Some("Second round"), contest.getId, previous = Some(first.getId.toString)))
         val third = roundDao.create(Round(None, 3, Some("Photo round"), contest.getId))
@@ -687,8 +689,10 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val contest = contestDao.create(None, "Wiki Loves A Future for Thatch", 2026, "Ireland",
           Some("Category:Images from Wiki Loves A Future for Thatch 2026"))
-        val admin = userDao.create(User("AdminI", "admini@example.com", None, Set("admin"), contestId = contest.id))
-        val organizer = userDao.create(User("OrgI", "orgi@example.com", None, Set("organizer"), contestId = contest.id))
+        val admin =
+          TestData.createAccount(User("AdminI", "admini@example.com", None, Set("admin"), contestId = contest.id))
+        val organizer =
+          TestData.createAccount(User("OrgI", "orgi@example.com", None, Set("organizer"), contestId = contest.id))
         def round(n: Int, name: String, previous: Option[Round] = None, active: Boolean = false) =
           roundDao.create(
             Round(None, n, Some(name), contest.getId, active = active, previous = previous.map(_.getId.toString)))
@@ -738,7 +742,8 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Testland",
           Some("Category:Images from Wiki Loves Monuments 2026 in Testland"))
-        val admin = userDao.create(User("AdminC", "adminc@example.com", None, Set("admin"), contestId = contest.id))
+        val admin =
+          TestData.createAccount(User("AdminC", "adminc@example.com", None, Set("admin"), contestId = contest.id))
         def round(n: Int, name: String, previous: Option[Round] = None, category: Option[String] = None) =
           roundDao.create(
             Round(None, n, Some(name), contest.getId, category = category, previous = previous.map(_.getId.toString)))
@@ -773,8 +778,10 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Serbia",
           Some("Category:Prejury selection for Wiki Loves Monuments 2026 in Serbia/Second round"))
-        val admin = userDao.create(User("AdminS", "admins@example.com", None, Set("admin"), contestId = contest.id))
-        val organizer = userDao.create(User("OrgS", "orgs@example.com", None, Set("organizer"), contestId = contest.id))
+        val admin =
+          TestData.createAccount(User("AdminS", "admins@example.com", None, Set("admin"), contestId = contest.id))
+        val organizer =
+          TestData.createAccount(User("OrgS", "orgs@example.com", None, Set("organizer"), contestId = contest.id))
         val rounds = Seq("Гласање за најбољу фотографију: 1", "РУНДА 2", "РУНДА ДРУГА",
           "Вики воли споменике 2026. - РУНДА 2")
           .zipWithIndex.map { case (n, i) => roundDao.create(Round(None, i + 1L, Some(n), contest.getId, active = i == 3)) }
@@ -791,7 +798,8 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Kyrgyzstan",
           Some("Category:Images from Wiki Loves Earth 2026 in Kyrgyzstan"))
-        val admin = userDao.create(User("AdminK", "admink@example.com", None, Set("admin"), contestId = contest.id))
+        val admin =
+          TestData.createAccount(User("AdminK", "admink@example.com", None, Set("admin"), contestId = contest.id))
         def round(n: Int, name: String, category: Option[String] = None, media: Option[String] = None,
             previous: Option[Round] = None) =
           roundDao.create(Round(None, n, Some(name), contest.getId, category = category, mediaType = media,
@@ -827,11 +835,13 @@ class RoundTrackSpec extends AppDbSpec {
             rounds: Seq[(String, Boolean, Option[String], Option[String])]) = {
           val contest = contestDao.create(None, name, 2026, country, Some(images))
           val admin =
-            userDao.create(User(s"Admin $country", s"admin-${country.toLowerCase}@example.com", None, Set("admin"),
-              contestId = contest.id))
+            TestData.createAccount(
+              User(s"Admin $country", s"admin-${country.toLowerCase}@example.com", None, Set("admin"),
+                contestId = contest.id))
           val organizer =
-            userDao.create(User(s"Org $country", s"org-${country.toLowerCase}@example.com", None, Set("organizer"),
-              contestId = contest.id))
+            TestData.createAccount(
+              User(s"Org $country", s"org-${country.toLowerCase}@example.com", None, Set("organizer"),
+                contestId = contest.id))
           val created = rounds.zipWithIndex.foldLeft(Seq.empty[Round]) {
             case (done, ((n, fromFirst, category, media), i)) =>
               done :+ roundDao.create(Round(None, i + 1L, Some(n), contest.getId, category = category, mediaType = media,

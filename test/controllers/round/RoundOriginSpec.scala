@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -92,7 +93,7 @@ class RoundOriginSpec extends AppDbSpec {
       roundDao.create(Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.rateRounds.find(_.id == 5).get,
         active = true))
     def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = a.id))
+      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = a.id))
     val admin = user("Admin", "admin")
     val juror = user("Juror", "jury")
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))

@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.collection.mutable
 import scala.concurrent.Future
@@ -49,7 +50,8 @@ class ContestsFilterSpec extends AppDbSpec {
     val wleUa2025 = contestDao.create(None, WLE, 2025, "Ukraine")
     val wleAm2025 = contestDao.create(None, WLE, 2025, "Armenia")
     val wleIntl2025 = contestDao.create(None, WLE, 2025, "International")
-    val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    val root =
+      TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     Fixture(wlmUa2023, wlmUa2024, wlmUa2025, wleUa2025, wleAm2025, wleIntl2025, root)
   }
 
@@ -208,7 +210,8 @@ class ContestsFilterSpec extends AppDbSpec {
 
     "list nothing and no menu items but All for no contests" in {
       testDbApp { implicit app =>
-        val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+        val root =
+          TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
         val doc = page(app, root, "/contests")
         rows(doc) must beEmpty
         doc.select("#contests-filter-none").size === 0
@@ -342,7 +345,8 @@ class ContestsFilterSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         def member(name: String, role: String) =
-          userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = f.wlmUa2025.id))
+          TestData.createAccount(
+            User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = f.wlmUa2025.id))
         val people = Seq(member("Admin", "admin"), member("Org", "organizer"), member("Juror", "jury"))
         for (u <- people; path <- Seq("/contests", "/contests?year=all&country=international&order=newest")) {
           val result = get(app, Some(u), path)

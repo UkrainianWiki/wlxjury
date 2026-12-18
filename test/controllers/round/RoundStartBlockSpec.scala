@@ -12,6 +12,7 @@ import play.api.test.FakeRequest
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -31,8 +32,8 @@ class RoundStartBlockSpec extends AppDbSpec {
 
   private def fixture(): Fixture = {
     val contest = contestDao.create(None, "WLE", 2024, "Serbia")
-    val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-    val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
     Fixture(contest.getId, admin, organizer)
   }
 
@@ -243,7 +244,8 @@ class RoundStartBlockSpec extends AppDbSpec {
         val cancelledOne = cancelled(f, 4)
         endedJob(f, cancelledOne, "cancelled")
         // with a juror, so the round form's "Distribute new files" isn't read only
-        val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = Some(f.contestId)))
+        val juror =
+          TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = Some(f.contestId)))
         cancelledOne.addUsers(Seq(RoundUser(cancelledOne.getId, juror.getId, "jury", active = true)))
         val unfinished = draft(f, 5)
         val cancelledNoJurors = cancelled(f, 6)
@@ -296,7 +298,7 @@ class RoundStartBlockSpec extends AppDbSpec {
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL("UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ?").bind(f.contestId).update.apply()
         }
-        val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         val result = setRound(app, root, stopped, active = true)
 
         (status(result) === SEE_OTHER) and

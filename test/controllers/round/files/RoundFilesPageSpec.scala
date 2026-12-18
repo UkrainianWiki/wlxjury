@@ -12,6 +12,7 @@ import scalikejdbc._
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -278,7 +279,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         // a conflict of interest (a file by a board member of the contest) and a disqualified file: the In tab's count of
         // conflicts, a link to the Disqualified tab's section, and that tab's tables with each file's large view
-        User.create(
+        TestData.createAccount(
           User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
             wikiAccount = Some("Board member")))
         DB.autoCommit { implicit s =>

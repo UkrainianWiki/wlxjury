@@ -18,8 +18,9 @@ class RoundUsersSpec extends DbSpec {
       val round2 = roundDao.create(Round(None, 2, Some("Round 2"), 10))
 
       val jurorActive = TestData.createAccount(User("activeJuror", "email1", None, Set("jury"), contestId = contest.id))
-      val jurorNonActive = userDao.create(User("nonActiveJuror", "email2", None, Set("jury"), contestId = contest.id))
-      val organiser = userDao.create(User("organiser", "email3", None, Set("jury"), contestId = contest.id))
+      val jurorNonActive =
+        TestData.createAccount(User("nonActiveJuror", "email2", None, Set("jury"), contestId = contest.id))
+      val organiser = TestData.createAccount(User("organiser", "email3", None, Set("jury"), contestId = contest.id))
 
       User.findRoundJurorsToView(round1.getId) === Nil
       User.findRoundJurorsToView(round2.getId) === Nil

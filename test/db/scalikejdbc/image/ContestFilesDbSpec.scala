@@ -5,6 +5,7 @@ import db.scalikejdbc.ImageJdbc.FileList
 import org.intracer.wmua.Image
 import scalikejdbc._
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 /** The contest files page's lists ([[ImageJdbc.FileList]]): a category's files, all or
   * deleted on Commons, and a round's deleted ones; in a region, and their regions' counts;
@@ -162,7 +163,7 @@ class ContestFilesDbSpec extends RollbackDbSpec {
     "be listed, counted by region and placed, in a region or all" in new AutoRollbackDb {
       categoryFixture()
       implicit val contest: org.intracer.wmua.ContestJury = createContests(10).head
-      val juror = userDao.create(contestUser(1))
+      val juror = TestData.createAccountIn(contestUser(1))
       val roundId = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = false)).getId
       // 2 and 3 voted on, 3's votes moved aside; 5 not in the round; 4 not deleted
       Seq(2L, 3L, 4L).foreach(id => selectionDao.create(id, rate = 1, juryId = juror.getId, roundId = roundId))

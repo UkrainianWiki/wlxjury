@@ -8,6 +8,7 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.DbSpec
+import testkit.TestData
 
 /** The image proxy serves a stored file only at the widths the pages ask for
   * ([[LocalImageCacheService.servedWidths]]); another width is redirected to the nearest of them,
@@ -27,7 +28,8 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
   private def store(imgs: Image*): Unit = {
     implicit val contest: ContestJury = createContests(10).head
     val round = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
-    val juror = userDao.create(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
+    val juror =
+      TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
     imageDao.batchInsert(imgs)
     imgs.foreach(img =>
       selectionDao.create(img.pageId, rate = 1, juryId = juror, roundId = round, monumentId = img.monumentId))

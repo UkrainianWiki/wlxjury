@@ -11,6 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import testkit.AppDbSpec
+import testkit.TestData
 
 /** The region a file's monument card names ([[services.regions.RegionScheme.monumentRegion]]):
   * for a special nomination's own monument (production's `92-232-4801`, the Bulgarian heritage
@@ -43,7 +44,7 @@ class MonumentCardRegionSpec extends AppDbSpec {
         name = "Церква", city = Some("[[Приморськ]]"))
     ))
     def member(email: String, role: String) =
-      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), contest.id))
+      TestData.createAccount(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), contest.id))
     val juror = member("juror@example.com", "jury")
     member("admin@example.com", "admin")
     val review = TestRoundServices.roundService()
