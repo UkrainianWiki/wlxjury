@@ -119,9 +119,9 @@ page's app-level spec keeps authorization with every negative case (§6.3), the 
 request's parameters reach the model, the page shows its result) and a smoke render. Example: the
 authors list. `controllers.contest.AuthorsPageSpec` tests `AuthorsPage` (built from rows by
 `AuthorsPage.from`), `views.gallery.AuthorsViewSpec` renders `authors.scala.html` from it,
-`db.scalikejdbc.AuthorStatsSpec` tests `AuthorStats`' grouping and counts, and `AuthorsSpec`
-keeps the refusals, one sorted round page and the links to the list. A component a page reuses
-is §1.5's. *Why:* each ordering case behind a Play app and a
+`db.scalikejdbc.authors.AuthorStatsSpec` tests `AuthorStats`' grouping and counts, and
+`AuthorsSpec` keeps the refusals, one sorted round page and the links to the list. A component
+a page reuses is §1.5's. *Why:* each ordering case behind a Play app and a
 54-line fixture cost a truncation and requests, and the shared fixture hid which row showed which
 rule; on the model a case costs microseconds.
 
@@ -130,18 +130,27 @@ rule; on the model a case costs microseconds.
 
 | Package | Its specs |
 |---|---|
-| `db.scalikejdbc.round` | rounds, their jurors, `round_image`, its counts and events |
+| `db.scalikejdbc.round` | rounds: their finders, status, creation time, stars, jurors and their statistics, a list version's lookups, the criteria catalogue and a round's criteria |
+| `db.scalikejdbc.round.files` | a round's files, `round_image`: its writers and readers, its invariants, counts and events, the round-first guard |
 | `db.scalikejdbc.vote` | `vote`, `vote_aside`, the selections and a juror's reads of them |
 | `db.scalikejdbc.image` | images, categories, monuments, regions, the contest's file lists |
+| `db.scalikejdbc.authors` | the authors list's SQL (`AuthorStats`), first uploads |
 | `db.scalikejdbc.user` | users, memberships, contests, tokens, COI members |
 | `db.scalikejdbc.locking` | the lock-order and row-lock specs (db §7.1), which wait on `INNODB_TRX` (§3.1) |
-| `db.scalikejdbc` | a spec across tables (`SchemaBaselineSpec`, `SqlLoggingSpec`, `DbTimeZoneSpec`), and the harness (`SharedTestDb`, `TestDb`, `AutoRollbackDb`, `SharedPlayApp`, …) for now |
+| `db.scalikejdbc.platform` | what every DAO stands on, across tables: the schema baseline, the connection's time zone, SQL logging, the transaction runner, the test apps' shared messages |
+| `db.scalikejdbc` | no spec: the harness (`SharedTestDb`, `TestDb`, `AutoRollbackDb`, `SharedPlayApp`, `PlayTestDb`, `OwnDbApp`, `HikariTestPool`, `LockWaits`, `HeldRoundLock`, `TestVoteWrites`, …) |
 | `db.migrations` | a migration's spec, the migration rules' guards, the Flyway upgrade (db §8.8 says when a migration's spec goes) |
 | `db` | the pool and column-length checks, the source guard `VoteRowLockSpec`, and the migration helpers that controller specs import |
 
-A spec's file opens with chained package clauses (`package db.scalikejdbc`, then `package round`),
-so the DAOs and `TestDb` are in scope without imports and `private[scalikejdbc]` members stay
-visible. `testOnly db.*` still runs them all: sbt's `*` matches dots too.
+A spec's file opens with chained package clauses, one per level (`package db.scalikejdbc`, then
+`package round` and `package files`), so the DAOs and `TestDb` are in scope without imports and
+`private[scalikejdbc]` members stay visible. `testOnly db.*` still runs them all: sbt's `*` matches
+dots too. A package over about 15 files is split one level further, as §1.8's are. The harness (15
+files) stays in `db.scalikejdbc` itself, the one package without specs: there the clauses put it in
+scope of every DAO spec, and a `db.scalikejdbc.harness` would change the imports of the 158 files
+that use it, for a package that is read by name anyway. A helper only one package's specs use goes
+with them (`MessageStub` in `services.regions`). *Why:* as §1.8's: a package of about 12 specs is
+read at a glance.
 
 **1.8 A controller spec goes in its feature's package.** `test/controllers` is grouped by feature,
 and a package over about 15 files is split one level further by what its specs test, so that a
@@ -184,6 +193,14 @@ in `controllers` itself only when it spans features. The helpers specs share (`C
 in `test/testkit/` beside the bases, imported as `testkit.CsrfTestApp`. *Why:* a sub-package
 `controllers.testkit` would hide the root `testkit` from every spec in `controllers`; a package of
 about 12 specs is read at a glance, one of 25 is not.
+
+`testkit` itself stays one package of 25 files, over the 15: its 19 bases and helpers and the 6
+specs of the kit (`SpecBasesSpec`, `SpecMembersSpec`, `WriteCheckSpec`, `PageLoadsSpec`,
+`ReadOnlyFixtureBaseSpec`, `SharedWikimediaSpec`), each beside what it tests. A spec imports each
+member by its name (`testkit.DbSpec`, `testkit.SignIn`), so a member is looked up by name rather
+than found by browsing. Sub-packages (the bases, the fixtures, the request helpers) would change
+the imports of 365 files (359 import a base, 181 a fixture or a request helper) and tell the
+reader nothing the name doesn't.
 
 **1.8a A view spec goes in its page's package.** `test/views` is grouped by what its specs render,
 under the name of `app/views`' own folder where there is one (`large`, `round`, `bs`) and the

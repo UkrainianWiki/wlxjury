@@ -1,5 +1,6 @@
 package db.scalikejdbc
 package round
+package files
 
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.cmd.InMemoryDistribution._

@@ -1,4 +1,5 @@
 package db.scalikejdbc
+package round
 
 import org.intracer.wmua.{Criterion, Image}
 import scalikejdbc._

@@ -1,4 +1,5 @@
 package db.scalikejdbc
+package authors
 
 import org.intracer.wmua.Image
 import testkit.RollbackDbSpec
