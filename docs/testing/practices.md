@@ -225,6 +225,33 @@ package's specs read goes with them, one that several read stays in `views` besi
 views or check their links, and the controller and security specs that use them name them as
 `views.…`; unlike a `controllers.testkit`, a package `views` hides nothing.
 
+**1.8b A service spec goes in its service's package.** `test/services` is grouped as
+`app/services` is: a spec of `services.X` code is in `services.X`. The specs of the services in
+`app/services` itself are grouped by what they test, and a package over about 15 files is split one
+level further, as §1.8's are:
+
+| Package | Its specs |
+|---|---|
+| `services.round` | a round through `RoundService`: its creation and number, its settings log, the rating change, the lineage and track, the settings fingerprint, the criteria switch, the cut picker |
+| `services.images` | the local image cache (`LocalImageCacheService`, its benchmarks, its live and Docker specs), changed images |
+| `services.site` | the safeguards every part uses: `PasswordHasher`, `LogSafe`, the links and User-Agent towards Commons |
+| `services.distribution` | the distribution job itself: its passes, end check and image check, the previous rounds merged, the review and its Distribute |
+| `services.distribution.source` | which files a round takes and keeps: filters, categories, rounds left out, lists and CSV, the source preview and its apply (`RoundMembershipHandler`), conflicts of interest (`RoundConflictsHandler`) |
+| `services.distribution.jurors` | a distributed round's jurors (`RoundRebalanceHandler`): a juror added, the jurors per file, a reassign, the jury's changes in the log, the handlers' locks, a juror's role re-checked |
+| `services.imports` | the import jobs: a contest's files, winners pages, monument lists, authors, first uploads, the file check and deleted files, contests from a category; the fake sources |
+| `services.imports.commons` | the Commons client: the anonymous bots and the test config's anonymity, the login, the API's paging, the live monument lists |
+| `services.imports.text` | the text of a page or a pasted list: titles, authors, countries, monument ids |
+| `services.jobs`, `services.oauth`, `services.series`, `services.diagnostics`, `services.regions`, `services.places` | their `app/services` package |
+| `services` | the helpers that specs of several packages (and controller and DAO specs) share: `TestRoundServices`, `TestImportServices`, `TestConflicts`, `FakeWikimedia`, `NoLiveWikimedia` |
+
+A spec opens with one chained clause per level, `package services` and then `package round` (or
+`package distribution` and `package source`), so the members of `services` and of each package
+above it (also their `private[...]` ones) stay visible without imports; the specs that were already
+in a package (`package services.imports`) keep their one clause. A helper that one package's
+specs use goes with them (`CommonsImageFetcher` in `services.images`); one that several share stays
+in `services`. `testOnly services.*` still runs them all. *Why:* as §1.8's: a package of about 12
+specs is read at a glance, and a spec is found beside the code it tests.
+
 **1.9 A spec reuses the shared helpers; it doesn't copy them.** Before writing a private helper,
 look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor(user, contestId)`,
 `request.signedInAs(user, contestId)`, and `request.signedInTo(cast, email)`, in the contest an
@@ -666,7 +693,7 @@ answered by the account specs' `OfflineWikiAccounts`. A sweep: the suite under
 `strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address is a leak (`jsTest`'s
 `npm ci` reaches the npm registry, which is not a spec). *Why:* no network
 flakiness by default, and no load on Wikimedia from every run. The live group by hand:
-`sbt -Dintegration=true "testOnly controllers.contest.imports.AppendImagesSpec controllers.contest.imports.ImagesFromListSpec services.LocalImageCacheServiceIntegrationSpec services.imports.MwMonumentListSourceSpec"`
+`sbt -Dintegration=true "testOnly controllers.contest.imports.AppendImagesSpec controllers.contest.imports.ImagesFromListSpec services.images.LocalImageCacheServiceIntegrationSpec services.imports.commons.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
 
 **5.4 OAuth providers are faked.** `OAuthControllerSpec` and `OAuthRouterSpec` use fake providers;
