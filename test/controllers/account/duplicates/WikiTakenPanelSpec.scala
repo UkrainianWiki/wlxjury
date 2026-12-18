@@ -67,7 +67,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     selectionDao.batchInsert(images.zip(rates).map { case (image, rate) =>
       Vote(image.pageId, voter.getId, round.getId, rate)
     })
-    if (assigned) round.addUsers(Seq(RoundUser(round.getId, voter.getId, "jury", active = true)))
+    if (assigned) TestData.addRoundUsers(round, Seq(RoundUser(round.getId, voter.getId, "jury", active = true)))
     if (comment)
       CommentJdbc.create(voter.getId, voter.fullname, round.getId, Some(contestId), images.head.pageId, "a comment")
     round

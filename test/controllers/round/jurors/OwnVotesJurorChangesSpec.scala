@@ -62,7 +62,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     def round(number: Int, name: String, distribution: Int, rates: Rates): Round = {
       val r = roundDao.create(
         Round(None, number, Some(name), contestId, distribution = distribution, rates = rates, active = true))
-      r.addUsers(Seq(juror1, juror2, judge).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, Seq(juror1, juror2, judge).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))
       roundDao.findById(r.getId).get
     }
     def give(r: Round, u: User, rates: (Long, Int)*): Unit =
@@ -362,7 +362,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
       wikiAccount = Some("Board member")))
     val fresh = roundDao.create(
       Round(None, 4, Some("Fresh"), contestId, distribution = 0, rates = Round.binaryRound, active = true))
-    fresh.addUsers(
+    TestData.addRoundUsers(fresh,
       Seq(juror1, juror2, walker.judging(fx)).map(u => RoundUser(fresh.getId, u.getId, "jury", active = true)))
     Seq(juror1, juror2, walker.judging(fx)).foreach(u =>
       (1L to 3L).foreach(p => VoteJdbc.create(p, 0, u.getId, fresh.getId)))
@@ -689,7 +689,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
         val fx = setUp()
         import fx._
         TestData.addMembership(root.getId, contestId, User.JURY_ROLE)
-        shares.addUsers(Seq(RoundUser(shares.getId, root.getId, "jury", active = true)))
+        TestData.addRoundUsers(shares, Seq(RoundUser(shares.getId, root.getId, "jury", active = true)))
         val judges = !services.GalleryService.othersVotesVisible(sessionOf(root), shares)
         val preview =
           doc(get(app, root, jurorsPath(shares) + s"?reassign=${juror1.getId}&picked=1&receiver=${root.getId}"))

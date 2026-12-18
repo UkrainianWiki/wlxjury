@@ -30,7 +30,7 @@ class StoredAuthorDisplaySpec extends AppDbSpec {
       TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))
     val juror = user("Juror", "jury")
     val organizer = user("Org", "organizer")
-    round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     val images = Seq(
       Image(1L, "File:F1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]")),
       Image(2L, "File:F2.jpg", None, None, 640, 480, author = Some("{{SergiyBobokPhotos}}"))

@@ -11,6 +11,7 @@ import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
@@ -248,8 +249,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val (round, js, admin) = setUp(24, 1, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, c) = js
-      RoundUser.setActive(r, b.getId, active = false)
-      RoundUser.setActive(r, c.getId, active = false)
+      TestData.setRoundUserActive(r, b.getId, active = false)
+      TestData.setRoundUserActive(r, c.getId, active = false)
       val before = rows(r, c.getId)
       implicit val (service, _) = inline(new Hooks(chunkRows = 100))
       val preview = service.reassignPreview(Round.findById(r).get, x.getId, Some(Seq(a.getId, b.getId)))
@@ -356,9 +357,9 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val asideAfter = asideRows(r, x.getId)
       DB.localTx { implicit autoSession => DeletedFiles.restore(Seq(p1, p3)) }
       // requalified while the round is stopped (the gate), then started again
-      Round.setActive(r, active = false)
+      TestData.setRoundActive(r, active = false)
       val requalified = services.TestConflicts.requalify(r, Seq(p2), admin)
-      Round.setActive(r, active = true)
+      TestData.setRoundActive(r, active = true)
       val holderOf = (p: Long) => Seq(a, b).filter(j => rows(r, j.getId).exists(_._1 == p)).map(_.getId)
       (preview.files.unratedAside === 2L) and (preview.asideGiven === 2L) and (st.asideMoved === 2L) and
         // the rated row aside stays with x, and comes back to x
@@ -476,10 +477,10 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val Seq(x, a, b) = js
       implicit val (service, _) = inline(new Hooks(chunkRows = 10))
       val sig = signature(round)
-      Round.setActive(r, active = false)
+      TestData.setRoundActive(r, active = false)
       val stopped = refusedKey(service.reassign(Round.findById(r).get, x.getId, admin, sig, Seq(a.getId, b.getId)))
       val stoppedPreview = service.reassignPreview(Round.findById(r).get, x.getId).refusal.map(_.key)
-      Round.setActive(r, active = true)
+      TestData.setRoundActive(r, active = true)
       DB.localTx { s => Round.freeze(Seq(r))(s) }
       val frozen = refusedKey(service.reassign(Round.findById(r).get, x.getId, admin, sig, Seq(a.getId, b.getId)))
       DB.localTx { s => Round.release(Seq(r), close = false)(s) }
@@ -516,7 +517,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       sql"UPDATE user_contest SET role = 'no' WHERE user_id = ${c.getId}".update()
       val inactive = refusedKey(service.reassign(round, x.getId, admin, sig, Seq(a.getId, c.getId)))
       val changed = {
-        RoundUser.setActive(r, b.getId, active = false);
+        TestData.setRoundUserActive(r, b.getId, active = false);
         service.reassign(round, x.getId, admin, sig, Seq(a.getId, b.getId))
       }
       (few must beSome(RoundRebalanceHandler.FewReceiversKey)) and
@@ -608,7 +609,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         val (round, js, admin) = setUp(20, 1, jurors = 3)
         val r = round.getId
         val Seq(x, a, b) = js
-        RoundUser.setActive(r, b.getId, active = false)
+        TestData.setRoundUserActive(r, b.getId, active = false)
         val h = new Hooks(chunkRows = 2)
         h.failAt = Some(1)
         implicit val (service, scheduler) = inline(h)
@@ -622,7 +623,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         val (round, js, admin) = setUp(20, 1, jurors = 3)
         val r = round.getId
         val Seq(x, a, b) = js
-        RoundUser.setActive(r, b.getId, active = false)
+        TestData.setRoundUserActive(r, b.getId, active = false)
         val xBefore = rows(r, x.getId).size
         val h = new Hooks(chunkRows = 2)
         h.failAt = Some(2)

@@ -9,6 +9,7 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData
 import testkit.TestData.member
 
 /** The warning beside the score rule ([[RoundController.ScoreRuleWarning]]), in the Rating section of "Jurors and
@@ -31,7 +32,7 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
     member("admin@example.com", "admin", contestId)
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(rates), active = true,
       averageRule = rule))
-    round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, rate, juror.getId, round.getId)
     round
   }

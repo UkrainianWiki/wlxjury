@@ -171,7 +171,8 @@ class GraphQLApiSpec extends AppDbSpec {
         // the admin of 10 is a juror of 20: a juror there
         visible(adminEmail, "20") === Map(r.mine20 -> false)
         // the organizer becomes a juror of the open round: only their own votes there (conflict of interest)
-        Round.findById(r.open10).get.addUsers(Seq(RoundUser(r.open10, userId(organizerEmail), "organizer", active = true)))
+        TestData.addRoundUsers(Round.findById(r.open10).get,
+          Seq(RoundUser(r.open10, userId(organizerEmail), "organizer", active = true)))
         visible(organizerEmail, "10") === all10.updated(r.open10, false)
         // a stopped juror row still counts while the round is open
         DB.autoCommit(implicit s =>
@@ -340,7 +341,7 @@ class GraphQLApiSpec extends AppDbSpec {
       val nobody = account("nobody")
       def round(contestId: Long, number: Long, jurors: Seq[User], active: Boolean = true, jurorActive: Boolean = true) = {
         val r = Round.create(Round(None, number, Some(s"round $number"), contestId, active = active))
-        r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = jurorActive)))
+        TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = jurorActive)))
         r.getId
       }
       SeriesFixture(seriesAdmin, otherAdmin, nobody, grantId, old, prev, now, b,

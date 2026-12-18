@@ -4,6 +4,7 @@ package round
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** The `Round` mapper's finders read the `round` table alone, as in production.
   *
@@ -47,7 +48,7 @@ class RoundSelectSpec extends DbSpec {
         coordinatorNote = Some("Note"))))
     roundDao.create(Round(None, 1, Some("Other"), 20))
     val jurors = createUsers(1 to 3)(contest, AutoSession, implicitly)
-    rounds.foreach(r => r.addUsers(jurors.flatMap(u => RoundUser(r, u))))
+    rounds.foreach(r => TestData.addRoundUsers(r, jurors.flatMap(u => RoundUser(r, u))))
     (rounds, jurors)
   }
 

@@ -52,7 +52,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
     roundDao.create(Round(None, 1, Some(name), contestId, rates = rates, active = true))
 
   private def assign(round: Round, users: User*): Unit =
-    round.addUsers(users.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, users.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
 
   private def vote(round: Round, user: User, pageId: Long, rate: Int): Long = {
     selectionDao.batchInsert(Seq(Vote(pageId, user.getId, round.getId, rate)))
@@ -400,7 +400,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         roundUsers(created.getId).map(_._1) === Seq(k.getId, y.getId).sorted
         // adding either to a round (round-first): refused. k is in the round: stopped, then started
         // again by the restart page (an active juror would be refused as already in the round)
-        RoundUser.setActive(created.getId, k.getId, active = false)
+        TestData.setRoundUserActive(created.getId, k.getId, active = false)
         val rebalance =
           new RoundRebalanceService(TestRoundServices.inlineScheduler(new RoundRebalanceHandler(play.api.Configuration())))
         val open = Round.findById(created.getId).get
@@ -441,7 +441,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         // round 1 (binary): both assigned, J stopped; a merge, J's rated and unrated votes
         val r1 = roundOf(10, "One")
         assign(r1, k, j, other)
-        RoundUser.setActive(r1.getId, j.getId, active = false)
+        TestData.setRoundUserActive(r1.getId, j.getId, active = false)
         val Seq(a, b, c, d) = (1 to 4).map(_ => image().pageId)
         vote(r1, k, a, 0); vote(r1, j, a, 0) // one assignment
         vote(r1, j, b, 1)

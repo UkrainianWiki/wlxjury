@@ -85,7 +85,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
       */
     def others(f: Fixture): (User, User) = {
       val other = TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = f.contest.id))
-      f.round.addUsers(Seq(RoundUser(f.round.getId, other.getId, "jury", active = true)))
+      TestData.addRoundUsers(f.round, Seq(RoundUser(f.round.getId, other.getId, "jury", active = true)))
       selectionDao.batchInsert((1 to 8).map(p =>
         Vote(p.toLong, other.getId, f.round.getId, if (p % 2 == 0) 1 else -1,
           votedAt = time(if (p == 2) 59 else if (p == 6) 58 else p))))

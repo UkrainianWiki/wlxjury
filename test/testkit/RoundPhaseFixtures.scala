@@ -151,7 +151,7 @@ trait RoundPhaseFixtures { self: TestDb =>
   private def open(c: PhaseContest): Round = {
     val r = inReview(c)
     TestRoundServices.roundService().distributeReviewed(r.getId, c.admin.id, jurors = Some(c.jurors.flatMap(_.id)))
-    r.addUsers(Seq(RoundUser(r.getId, c.adminJuror.getId, "jury", active = true)))
+    TestData.addRoundUsers(r, Seq(RoundUser(r.getId, c.adminJuror.getId, "jury", active = true)))
     stored(r.getId)
   }
 
@@ -222,7 +222,7 @@ trait RoundPhaseFixtures { self: TestDb =>
     case Phase.Distributing =>
       // the review's Distribute, queued: the round still in review, its jurors chosen, no file given out yet
       val r = inReview(c)
-      r.addUsers(c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       job(c, r, RoundDistributionHandler.Kind, None, "roundId" -> r.getId,
         "mode" -> RoundDistributionHandler.Mode.Distribute,
         "completingCreation" -> true)

@@ -7,6 +7,7 @@ import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
 import services.TestRoundServices
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.addContestFiles
 
 /** The category rule's wiring: that the rule of a round's stored settings reaches each place that
@@ -97,7 +98,7 @@ class CategoryClauseSpec extends DbSpec {
       add(contest, 1 to 4)
       val round = roundDao.create(Round(None, 1, Some("Legacy"), contest.getId,
         category = categoryA, categoryClause = Some("-1"), active = true))
-      round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+      TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
       for (pageId <- Seq(1L, 3L); juror <- jurors) VoteJdbc.create(pageId, 1, juror.getId, round.getId)
       add(contest, 5 to 8)
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
@@ -115,7 +116,7 @@ class CategoryClauseSpec extends DbSpec {
       add(contest, 1 to 4)
       val round = roundDao.create(Round(None, 1, Some("Older"), contest.getId,
         excludeCategory = categoryB, active = true))
-      round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+      TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
       for (pageId <- Seq(1L, 2L); juror <- jurors) VoteJdbc.create(pageId, 1, juror.getId, round.getId)
       add(contest, 5 to 8)
       val di = distributor

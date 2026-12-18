@@ -156,7 +156,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val d4 = service.createNewRound(newRound(contest, "D4"), jurors.map(_.getId)).getId
       // a creation queued before P3: no mode, as a job of the old binary
       val old = roundDao.create(newRound(contest, "Old").copy(number = 2, active = false, distributing = true))
-      old.addUsers(jurors.map(u => RoundUser(old.getId, u.getId, "jury", active = true)))
+      TestData.addRoundUsers(old, jurors.map(u => RoundUser(old.getId, u.getId, "jury", active = true)))
       val queued = DB.localTx { implicit s =>
         Round.lock(Seq(old.getId))
         scheduler.enqueue(NewJob(kind = RoundDistributionHandler.Kind, contestId = contest.id,
@@ -384,7 +384,7 @@ class RoundReviewFlowSpec extends DbSpec {
       legacyNumber += 1
       val created = roundDao.create(round.withExplicitTopOrder(round.previousIds.nonEmpty)
         .copy(number = legacyNumber, active = false, distributing = true))
-      created.addUsers(jurors.map(u => RoundUser(created.getId, u.getId, "jury", active = true)))
+      TestData.addRoundUsers(created, jurors.map(u => RoundUser(created.getId, u.getId, "jury", active = true)))
       val queued = DB.localTx { implicit s =>
         Round.lock(Seq(created.getId))
         scheduler.enqueue(NewJob(kind = RoundDistributionHandler.Kind, contestId = Some(round.contestId),
@@ -510,7 +510,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val prev = prevRound(contest, jurors, service)
       val r = service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString)),
         jurors.map(_.getId)).getId
-      Round.setActive(prev.getId, active = true) // started again
+      TestData.setRoundActive(prev.getId, active = true) // started again
       val listed = images(Seq(60L))
       imageDao.batchInsert(listed)
       prevId = prev.getId
@@ -627,7 +627,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val r =
         service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString), prevSelectedBy = Some(1)),
           jurors.map(_.getId)).getId
-      Round.setActive(prev.getId, active = true)
+      TestData.setRoundActive(prev.getId, active = true)
       selectInPrev(1) // now files 5-8 too: "Distribute new files" takes them
       armed = true // the new files' distribute fails at its second window
       scala.util.Try(service.distributeNewImages(r))

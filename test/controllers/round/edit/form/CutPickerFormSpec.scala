@@ -11,6 +11,7 @@ import services.TestRoundServices
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.RoundFormSource
+import testkit.TestData
 
 import scala.jdk.CollectionConverters._
 
@@ -38,7 +39,7 @@ class CutPickerFormSpec extends AppDbSpec {
         val binary =
           roundDao.create(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
         val jurors = User.findRoundJurors(rated.getId).take(2)
-        binary.addUsers(jurors.map(u => RoundUser(binary.getId, u.getId, "jury", active = true)))
+        TestData.addRoundUsers(binary, jurors.map(u => RoundUser(binary.getId, u.getId, "jury", active = true)))
         for ((page, rates) <- Seq(1L -> Seq(1, 1), 2L -> Seq(1, -1), 3L -> Seq(-1, -1), 4L -> Seq(0, 0));
           (rate, juror) <- rates.zip(jurors))
           VoteJdbc.create(page, rate, juror.getId, binary.getId)
@@ -66,7 +67,7 @@ class CutPickerFormSpec extends AppDbSpec {
         def withMarks(number: Int, marks: Seq[(Long, Seq[Int])]): Round = {
           val source = roundDao.create(Round(None, number, Some(s"Rated $number"), contest.getId,
             rates = Round.ratesById(10), active = false, worstMark = true))
-          source.addUsers(jurors.map(u => RoundUser(source.getId, u.getId, "jury", active = true)))
+          TestData.addRoundUsers(source, jurors.map(u => RoundUser(source.getId, u.getId, "jury", active = true)))
           for ((page, rates) <- marks; (rate, juror) <- rates.zip(jurors))
             VoteJdbc.create(page, rate, juror.getId, source.getId)
           source
@@ -442,8 +443,8 @@ class CutPickerFormSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val admin = User.findByEmail("admin@example.com").head
-        prev.addUsers(Seq(RoundUser(prev.getId, admin.getId, "jury", active = true)))
-        Round.setActive(prev.getId, active = true)
+        TestData.addRoundUsers(prev, Seq(RoundUser(prev.getId, admin.getId, "jury", active = true)))
+        TestData.setRoundActive(prev.getId, active = true)
         val page = doc(preview(app, "admin@example.com", newRound(contest, prev, "topImages" -> "4"): _*))
         (link(page) === Nil) and (hrefs(page) === Nil) and (cuts(page) === Valid)
       }

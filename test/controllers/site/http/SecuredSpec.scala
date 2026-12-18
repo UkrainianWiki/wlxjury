@@ -124,7 +124,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
         val round = Round.create(
           Round(None, 1, None, contest.getId, rates = Round.commentsOnlyRound, active = true)
         )
-        round.addUsers(Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
         val signedIn = Secured.inCurrentContest(user, None)
 
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
@@ -220,7 +220,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
         val juror = TestData.createAccount(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
         TestData.addMembership(juror.getId, 603L, "organizer")
         val round = Round.create(Round(None, 1, None, 2025L, rates = Round.binaryRound, active = true))
-        round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
         val signedIn = Secured.inCurrentContest(juror, Some("2025"))
         val (_, html) = page(signedIn, Secured.Denial.empty)
 

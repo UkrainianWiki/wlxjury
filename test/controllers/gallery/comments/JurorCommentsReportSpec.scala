@@ -271,9 +271,9 @@ class JurorCommentsReportSpec extends AppDbSpec {
             (status(json) must_== CONFLICT) and
             ((Json.parse(contentAsString(json)) \ "error").as[String] must_== "round_closed")
         }
-        Round.setActive(f.round.getId, false)
+        TestData.setRoundActive(f.round.getId, false)
         val stopped = refused("round_stopped")
-        Round.setActive(f.round.getId, true)
+        TestData.setRoundActive(f.round.getId, true)
         scalikejdbc.DB.autoCommit { implicit s =>
           import scalikejdbc._
           sql"update round set distributing = 1 where id = ${f.round.getId}".update.apply()

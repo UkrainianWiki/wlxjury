@@ -108,7 +108,7 @@ object PlanSeed {
 
     def round(contestId: Long, number: Int, name: String, active: Boolean, jurors: Seq[User]): Round = {
       val r = Round.create(Round(None, number, Some(name), contestId, rates = Round.ratesById(5), active = active))
-      r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       r
     }
     val past = (1 to PastRounds).map(n => round(contest.getId, n, s"Past round $n", active = false, Seq(juror)))
@@ -226,7 +226,7 @@ object PlanSeed {
         User(s"Moves juror $i", s"moves-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))
     def round(number: Int, active: Boolean): Long = {
       val r = Round.create(Round(None, number, Some(s"Moves round $number"), contest.getId, active = active))
-      r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       r.getId
     }
     val (a, b, c, d) =

@@ -8,7 +8,7 @@ import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, NewJob}
-import testkit.{AuthzCast, DbSpec}
+import testkit.{AuthzCast, DbSpec, TestData}
 
 /** A round held by a job of its own on the database, without the Play app: the start or stop saved during the job, as
   * read from the contest's change log. The examples that render the Rounds page or post a start or stop stay in
@@ -69,7 +69,7 @@ private[jobs] object RoundJobHoldFixture extends TestDb {
   def round(f: Fixture, number: Int, open: Boolean): Round = {
     val r = roundDao.create(Round(None, number, Some(s"Round $number"), f.contest.getId, active = open,
       status = Some(if (open) Round.Status.Active else Round.Status.Paused)))
-    r.addUsers(Seq(RoundUser(r.getId, f.juror.getId, "jury", active = true)))
+    TestData.addRoundUsers(r, Seq(RoundUser(r.getId, f.juror.getId, "jury", active = true)))
     r
   }
 

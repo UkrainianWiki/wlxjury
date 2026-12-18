@@ -341,7 +341,7 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       // the same phases with the box on, and a stopped round with a change half applied
       val on = Phase.all.map { phase =>
         val r = roundIn(c, phase)
-        DB.autoCommit(implicit s => Round.setExcludeCoi(r.getId, excludeCoi = true))
+        DB.autoCommit(implicit s => TestData.setExcludeCoi(r.getId, excludeCoi = true))
         phase -> Round.findById(r.getId).get
       }
       val half = roundIn(c, Phase.Stopped)

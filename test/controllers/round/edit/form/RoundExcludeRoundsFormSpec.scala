@@ -147,7 +147,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
         }
         val (overlapStatus, overlap) =
           text(Seq("previousRound[]" -> first.getId.toString, "excludeRounds[]" -> first.getId.toString))
-        Round.updateById(second.getId).withAttributes("distributing" -> true)
+        TestData.setRoundColumns(second.getId, "distributing" -> true)
         val (busyStatus, busy) =
           text(Seq("previousRound[]" -> first.getId.toString, "excludeRounds[]" -> second.getId.toString))
         (overlapStatus must_== BAD_REQUEST) and

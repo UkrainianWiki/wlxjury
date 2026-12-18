@@ -34,7 +34,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
   /** A stopped rated 1–10 previous round of A's two jurors: averages 9, 8, 8, 8, 7, 6, 6, 5 (valid cuts 1, 4, 5, 7, 8). */
   private def previous(a: PhaseContest): Round = {
     val prev = roundDao.create(Round(None, 1, Some("Rated"), a.id, rates = Round.ratesById(10), active = false))
-    prev.addUsers(a.jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
+    TestData.addRoundUsers(prev, a.jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
     for ((i, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8, 4L -> 8, 5L -> 7, 6L -> 6, 7L -> 6, 8L -> 5); j <- a.jurors)
       VoteJdbc.create(1000L * a.id + i, rate, j.getId, prev.getId)
     roundDao.findById(prev.getId).get
@@ -113,8 +113,8 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val a = phaseContest()
         val b = phaseContest("WLE", "Nepal")
         val prev = previous(a)
-        prev.addUsers(Seq(RoundUser(prev.getId, a.adminJuror.getId, "jury", active = true)))
-        Round.setActive(prev.getId, active = true)
+        TestData.addRoundUsers(prev, Seq(RoundUser(prev.getId, a.adminJuror.getId, "jury", active = true)))
+        TestData.setRoundActive(prev.getId, active = true)
         TestData.addMembership(a.adminJuror.getId, b.id, User.ADMIN_ROLE) must beTrue
         val (_, reapply) = held(a, prev)
         val answers = for {

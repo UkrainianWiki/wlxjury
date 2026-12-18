@@ -113,7 +113,7 @@ class RoundCriteriaSpec extends AppDbSpec {
     * criteria editable, a running one not.
     */
   private def setActive(round: Round, active: Boolean): Round = {
-    Round.setActive(round.getId, active)
+    TestData.setRoundActive(round.getId, active)
     roundDao.findById(round.getId).get
   }
 
@@ -509,7 +509,7 @@ class RoundCriteriaSpec extends AppDbSpec {
         criteriaOf(round.getId) === Seq(6L, 7L)
 
         // frozen while active (a job reads it): still running
-        Round.setActive(round.getId, false)
+        TestData.setRoundActive(round.getId, false)
         sql"UPDATE round SET freeze_count = 1, active_before_freeze = 1 WHERE id = ${round.getId}".update()(AutoSession)
         RoundCriterion.started(round.getId, criteriaRates = true) must beTrue
         noSelects(editPage(app, a, round))

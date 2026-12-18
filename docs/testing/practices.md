@@ -352,7 +352,7 @@ its accounts from one of the two, not both.
 goes through a service, `autoSession` or a Play app: `BeforeAll` +
 `BeforeEach(SharedTestDb.truncateAll())`, which `testkit.DbSpec` gives (§1.4). *Why:*
 `autoSession` opens its own connection and sees only committed data, so an outer rollback
-transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `Round.addUsers`).
+transaction is invisible to it (`Secured.userFromRequest`, `GalleryService`, `TestData.addRoundUsers`).
 
 | Scenario | Approach |
 |---|---|
@@ -838,7 +838,7 @@ container left by a killed run is removed by Ryuk.
 a helper's `Future[Result]`) is a Future, and an action built with `withAuthOn` runs on the blocking
 pool: await it with `status(x)` before the next read or write of what it touches, or read first and
 then send (`RoundJurorsPageSpec`'s stale rating). *Why:* otherwise a "nothing changed" check can run
-before the request does, and a database write meant to come after the request (`Round.setActive`
+before the request does, and a database write meant to come after the request (`TestData.setRoundActive`
 between two Stops) races with it; one such count failed on CI. Concurrency specs that overlap
 requests on purpose (§3.1) are the exception.
 

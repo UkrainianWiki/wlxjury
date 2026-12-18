@@ -50,7 +50,7 @@ class RoundMonumentFilterSpec extends AppDbSpec {
       (1L to 7L).map(id => id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id))).toMap
     imageDao.batchInsert(images.values.toSeq.sortBy(_.pageId))
     val round = roundDao.create(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
-    round.addUsers(Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     // each vote with its file's monument id, as the distribution writes it (vote.monument_id, V48)
     selectionDao.batchInsert(Seq(1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0).map { case (p, r) =>
       Vote(images(p), juror, round, r)

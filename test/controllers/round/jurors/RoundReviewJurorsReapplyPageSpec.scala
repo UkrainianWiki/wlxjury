@@ -309,7 +309,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           RoundCriterion.updateIn(round.getId, Seq(a, b)) must beRight
         }
         // a file given to its juror by a distribution that didn't finish: a row of rate 0, no vote
-        round.addUsers(Seq(RoundUser(round.getId, jurors.head.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, jurors.head.getId, "jury", active = true)))
         VoteJdbc.create(1L, 0, jurors.head.getId, round.getId)
         // the criteria selects as a client without the script posts them (the stored ones): dropped all the same
         val result = post(app, "admin@example.com", distribute(round.getId), "voteType" -> "binary",
@@ -352,7 +352,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         // criteria with it
         SharedTestDb.truncateAll()
         val (given, givenJurors) = setUp()
-        given.addUsers(Seq(RoundUser(given.getId, givenJurors.head.getId, "jury", active = true)))
+        TestData.addRoundUsers(given, Seq(RoundUser(given.getId, givenJurors.head.getId, "jury", active = true)))
         VoteJdbc.create(1L, 0, givenJurors.head.getId, given.getId)
         val givenPage = page(given)
         // and with a cast vote: refused with that reason (the page then has no juror picker: the form posts the rating

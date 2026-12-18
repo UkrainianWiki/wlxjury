@@ -41,7 +41,7 @@ class RoundCountsVoteSpec extends AppDbSpec {
       TestData.createAccount(
         User(s"Juror $lastUser", s"juror$lastUser@example.com", None, Set("jury"), contestId = contest.id))
     }
-    round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val images = (1L to 3L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     selectionDao.batchInsert(for (j <- jurors; image <- images) yield Vote(image, j, round, rate = 0))

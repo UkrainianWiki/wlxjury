@@ -11,7 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
-import testkit.AuthzCast
+import testkit.{AuthzCast, TestData}
 
 import scala.concurrent.Future
 
@@ -51,7 +51,7 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     for (r <- Seq(pre, stars, fin)) {
-      r.addUsers(Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       selectionDao.batchInsert(images.map(i => Vote(i, juror, r, 0)))
     }
     Fixture(a, b, pre, stars, criteria, comments, fin, roundB, cast.admin.get, cast.organizer, juror, cast.otherAdmin)

@@ -39,7 +39,7 @@ class AverageRulePagesSpec extends AppDbSpec {
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
     val jurors = (1 to 3).map(i => user(s"Juror $i", "jury"))
     val organizer = user("Org", "organizer")
-    round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val images = Seq(1L, 2L).map(id => Image(id, s"File:F$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     selectionDao.batchInsert(Seq(
@@ -50,7 +50,7 @@ class AverageRulePagesSpec extends AppDbSpec {
   }
 
   private def withRule(f: Fixture, rule: AverageRule): Unit =
-    Round.updateRound(f.round.getId, f.round.copy(averageRule = rule))
+    TestData.updateRound(f.round.getId, f.round.copy(averageRule = rule))
 
   private def get(app: Application, viewer: User, path: String): Future[Result] =
     route(app,
@@ -124,7 +124,7 @@ class AverageRulePagesSpec extends AppDbSpec {
     "count a stopped juror's votes, as before V90" in {
       testDbApp { app =>
         val f = fixture()
-        RoundUser.setActive(f.round.getId, f.jurors(1).getId, active = false)
+        TestData.setRoundUserActive(f.round.getId, f.jurors(1).getId, active = false)
         agree(views(app, f), expected(AverageRule.Rated))
       }
     }

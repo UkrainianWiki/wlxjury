@@ -79,7 +79,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val organizer = User.findByEmail(organizerEmail).head
-        Round.findById(f.binary).get.addUsers(Seq(RoundUser(f.binary, organizer.getId, "organizer", active = true)))
+        TestData.addRoundUsers(Round.findById(f.binary).get,
+          Seq(RoundUser(f.binary, organizer.getId, "organizer", active = true)))
         selectionDao.batchInsert(Seq(Vote(1, organizer.getId, f.binary, 1), Vote(2, organizer.getId, f.binary, 0)))
         val (a, b) = (userId(jurorAEmail), userId(jurorBEmail))
         val open = stat(app, organizerEmail, f.binary)
@@ -143,7 +144,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
       TestData.addMembership(juror.getId, now, User.JURY_ROLE)
       def round(number: Long, jurors: Seq[User]) = {
         val r = Round.create(Round(None, number, Some(s"round $number"), now, active = true))
-        r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+        TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         r
       }
       val free = round(1, Seq(juror))
@@ -265,7 +266,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         messages(otherRound) === Seq("bad_cursor")
         codes(otherRound) === Seq("BAD_INPUT")
         // another juror's list
-        round.addUsers(Seq(RoundUser(round.getId, userId(jurorBEmail), "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, userId(jurorBEmail), "jury", active = true)))
         messages(
           images(app, organizerEmail, round.getId, user = Some(userId(jurorBEmail)), after = Some(fileCursor))) ===
           Seq("bad_cursor")
@@ -285,7 +286,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         // more files than the cap: a page asked of 1000 is 200, with more after it, the rest on the next
         val juror = User.findByEmail(jurorAEmail).head
         val large = Round.create(Round(None, 6, Some("large"), 10, rates = Round.ratesById(5), active = true))
-        large.addUsers(Seq(RoundUser(large.getId, juror.getId, "jury", active = true)))
+        TestData.addRoundUsers(large, Seq(RoundUser(large.getId, juror.getId, "jury", active = true)))
         val total = RoundQueries.MaxImagePage + 5
         val files = (1 to total).map(i => Image(5000L + i, s"File:L$i.jpg", None, None, 800, 600, Some(f"80-361-$i%04d")))
         imageDao.batchInsert(files)
@@ -306,7 +307,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val organizer = User.findByEmail(organizerEmail).head
-        Round.findById(f.binary).get.addUsers(Seq(RoundUser(f.binary, organizer.getId, "organizer", active = true)))
+        TestData.addRoundUsers(Round.findById(f.binary).get,
+          Seq(RoundUser(f.binary, organizer.getId, "organizer", active = true)))
         selectionDao.batchInsert(Seq(Vote(1, organizer.getId, f.binary, 1)))
         ratesOf(images(app, organizerEmail, f.binary)) === Seq(1L -> 1)
         deniedAs("roundImages", "FORBIDDEN")(images(app, organizerEmail, f.binary, user = Some(userId(jurorAEmail))))
@@ -398,8 +400,9 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val f = setUp()
         val root = User.findByEmail(rootEmail).head
         val organizer = User.findByEmail(organizerEmail).head
-        Round.findById(f.binary).get.addUsers(Seq(RoundUser(f.binary, root.getId, "jury", active = true),
-          RoundUser(f.binary, organizer.getId, "organizer", active = true)))
+        TestData.addRoundUsers(Round.findById(f.binary).get,
+          Seq(RoundUser(f.binary, root.getId, "jury", active = true),
+            RoundUser(f.binary, organizer.getId, "organizer", active = true)))
         selectionDao.batchInsert(Seq(Vote(1, root.getId, f.binary, -1), Vote(1, organizer.getId, f.binary, 1)))
         val a = userId(jurorAEmail)
         ratesOf(images(app, rootEmail, f.binary)) === Seq(1L -> -1)
@@ -440,7 +443,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         TestData.addMembership(juror.getId, now, User.JURY_ROLE)
         def round(number: Long, jurors: Seq[User]) = {
           val r = Round.create(Round(None, number, Some(s"round $number"), now, active = true))
-          r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+          TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
           r
         }
         val free = round(1, Seq(juror))

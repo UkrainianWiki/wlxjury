@@ -60,8 +60,9 @@ class RoundInfoPageSpec extends AppDbSpec {
     val legacy = roundDao.create(Round(None, 3, None, contestId, active = false, status = Some(Round.Status.Paused)))
     val other =
       roundDao.create(Round(None, 1, Some("Elsewhere"), otherId, active = true, status = Some(Round.Status.Active)))
-    running.addUsers(Seq(RoundUser(running.getId, juror.getId, "jury", active = true),
-      RoundUser(running.getId, adminJuror.getId, "jury", active = true)))
+    TestData.addRoundUsers(running,
+      Seq(RoundUser(running.getId, juror.getId, "jury", active = true),
+        RoundUser(running.getId, adminJuror.getId, "jury", active = true)))
     Fixture(running, setUp, legacy, other, juror, adminJuror)
   }
 
@@ -300,7 +301,7 @@ class RoundInfoPageSpec extends AppDbSpec {
     "escape the round's texts" in {
       testDbApp { app =>
         val f = setUp()
-        Round.setDetails(f.running.getId, Some("<b>bold</b> & more"), Some("<script>x</script>"), None)
+        TestData.setRoundDetails(f.running.getId, Some("<b>bold</b> & more"), Some("<script>x</script>"), None)
         // the texts for the jurors on Statistics (question B5)
         val result = get(app, Some("organizer@example.com"), s"/roundstat/${f.running.getId}")
         val doc = Jsoup.parse(contentAsString(result))

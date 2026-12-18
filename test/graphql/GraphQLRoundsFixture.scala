@@ -63,7 +63,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
         distributing: Boolean = false) = {
       val r = Round.create(Round(None, number, Some(s"round $number of $contest"), contest, rates = rates,
         active = !distributing, distributing = distributing))
-      r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       if (distributing) DB.autoCommit(implicit s =>
         sql"UPDATE round SET distributing = 1 WHERE id = ${r.getId}".update.apply())
       r
@@ -197,7 +197,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
   def pagingRound(): Round = {
     val a = User.findByEmail(jurorAEmail).head
     val round = Round.create(Round(None, 4, Some("paging"), 10, rates = Round.ratesById(5), active = true))
-    round.addUsers(Seq(RoundUser(round.getId, a.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(RoundUser(round.getId, a.getId, "jury", active = true)))
     val files = (101 to 113).map { i =>
       Image(i.toLong, s"File:P$i.jpg", None, None, 800, 600,
         if (i == 104 || i == 109) None else Some(f"80-361-${(i - 101) / 3}%04d"))

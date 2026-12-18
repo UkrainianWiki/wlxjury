@@ -64,7 +64,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
       id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id), author = authors.get(id))).toMap
     imageDao.batchInsert(images.values.toSeq.sortBy(_.pageId))
     val round = roundDao.create(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
-    round.addUsers(Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     def votes(u: User, rates: (Long, Int)*) = rates.map { case (p, r) => Vote(images(p), u, round, r) }
     selectionDao.batchInsert(
       votes(juror, 1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0) ++ votes(juror2, 1L -> 0, 7L -> 0))
@@ -311,7 +311,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         // the other contest's organizer, a juror here too (their session's contest is the other one)
         val u = f.otherOrganizer
         TestData.addMembership(u.getId, f.contest.getId, "jury") must beTrue
-        f.round.addUsers(Seq(RoundUser(f.round.getId, u.getId, "jury", active = true)))
+        TestData.addRoundUsers(f.round, Seq(RoundUser(f.round.getId, u.getId, "jury", active = true)))
         val authors = Map(1L -> A, 2L -> A, 5L -> "Ivan")
         selectionDao.batchInsert(Seq(1L, 2L, 5L).map(id =>
           Vote(

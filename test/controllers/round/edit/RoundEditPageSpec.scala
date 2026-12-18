@@ -470,8 +470,9 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource((1L to 4L).map(i => FakeFile(image(i)))))) {
         implicit app =>
           val (contest, admin, round) = fixture()
-          round.addUsers(User.findRoundJurors(round.getId).map(u =>
-            db.scalikejdbc.RoundUser(round.getId, u.getId, "jury", active = true)))
+          TestData.addRoundUsers(round,
+            User.findRoundJurors(round.getId).map(u =>
+              db.scalikejdbc.RoundUser(round.getId, u.getId, "jury", active = true)))
           val jurors = User.findRoundJurors(round.getId).map(_.getId)
           val save = FakeRequest(POST, "/admin/rounds/save")
             .withSession(Secured.UserName -> admin.email)

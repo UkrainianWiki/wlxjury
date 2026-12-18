@@ -7,6 +7,7 @@ import org.intracer.wmua.{AverageRule, BinaryOrder, ContestJury, Image, Rejected
 import scalikejdbc._
 import services.TestRoundServices
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.addContestFiles
 
 /** A round from several previous rounds (triage R196-1), on both paths: the in-memory one
@@ -40,7 +41,7 @@ class PreviousRoundsMergeSpec extends DbSpec {
       rule: AverageRule = AverageRule.Rated, criteria: Seq[Long] = Nil)(votes: (Long, User, Int)*): Round = {
     val round = roundDao.create(Round(None, 1, Some(name), contest.getId, rates = rates, active = false,
       averageRule = rule, criterionIds = criteria))
-    round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
     votes.foreach { case (page, juror, rate) => VoteJdbc.create(page, rate, juror.getId, round.getId) }
     roundDao.findById(round.getId).get
   }
@@ -288,7 +289,7 @@ class PreviousRoundsMergeSpec extends DbSpec {
       // a new round gets an order (Round.withExplicitTopOrder): a round of before V72 has none,
       // and its "Distribute new files" ranks by the legacy rule
       val legacy = roundDao.create(next(contest, Round.binaryRound, r1, r2).copy(topImages = Some(1)))
-      legacy.addUsers(jurors.map(u => RoundUser(legacy.getId, u.getId, "jury", active = true)))
+      TestData.addRoundUsers(legacy, jurors.map(u => RoundUser(legacy.getId, u.getId, "jury", active = true)))
       val inMemory = di.imagesByRound(legacy, RoundDistributionHandler.previousRounds(legacy)).map(_.pageId).toSet
       TestRoundServices.roundService(TestRoundServices.handler()).distributeNewImages(legacy.getId)
       (legacy.topBinaryOrder must beNone) and (inMemory === Set(1L)) and (pageIds(legacy.getId) === inMemory)

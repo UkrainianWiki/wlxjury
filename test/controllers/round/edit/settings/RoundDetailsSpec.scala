@@ -13,7 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
-import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
+import testkit.{AppDbSpec, AuthzCast, RoundFormSource, TestData}
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -54,7 +54,7 @@ class RoundDetailsSpec extends AppDbSpec {
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     Seq(binary, rated).foreach { r =>
-      r.addUsers(Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       selectionDao.batchInsert(images.map(i => Vote(i, juror, r, if (i.pageId == 1L && r.isBinary) 1 else 0)))
     }
     Fixture(contest, binary, rated, cast.admin.get, cast.organizer, juror, cast.otherAdmin, cast.inactive.get)
@@ -161,7 +161,7 @@ class RoundDetailsSpec extends AppDbSpec {
     "be left as stored by a distributed round's save, open or stopped, posted by a stale or crafted form, and logged nowhere [A-32]" in {
       testDbApp { app =>
         val f = fixture()
-        Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        TestData.setRoundDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
         val kept = stored(f.binary)
         val before = votes(f.binary)
         val posted = save(app, Some(f.admin), Some(f.binary), f.contest.getId,
@@ -171,7 +171,7 @@ class RoundDetailsSpec extends AppDbSpec {
         val code = status(posted)
         val renamed = roundDao.findById(f.binary.getId).flatMap(_.name)
         val cleared = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "  ", ""): _*))
-        Round.setActive(f.rated.getId, active = false)
+        TestData.setRoundActive(f.rated.getId, active = false)
         val stopped = status(save(app, Some(f.admin), Some(f.rated), f.contest.getId,
           details("Rate composition.", "", "2027-01-31"): _*))
         val saved = roundDao.findById(f.binary.getId).get
@@ -270,7 +270,7 @@ class RoundDetailsSpec extends AppDbSpec {
       // a stale or crafted form: its texts are on Jurors and voting now, neither checked nor saved by the round form
       testDbApp { app =>
         val f = fixture()
-        Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        TestData.setRoundDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
         val kept = stored(f.binary)
         val posted = save(app, Some(f.admin), Some(f.binary), f.contest.getId,
           (Seq("name" -> "Selection renamed") ++ details("x" * 2001, "y" * 2001, "next week")): _*)
@@ -288,7 +288,7 @@ class RoundDetailsSpec extends AppDbSpec {
     "say nothing of texts a distributed round's Name and track posts, the rest saved: a field that left the form (task B5 of the frame-and-file-rules plan; before, a warning)" in {
       testDbApp { app =>
         val f = fixture()
-        Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        TestData.setRoundDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
         val kept = stored(f.binary)
         def saved(name: String, extra: (String, String)*) = {
           val result = save(app, Some(f.admin), Some(f.binary), f.contest.getId, (Seq("name" -> name) ++ extra): _*)
@@ -368,7 +368,7 @@ class RoundDetailsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         Seq(f.binary, f.rated).foreach(r =>
-          Round.setDetails(r.getId, Some("Look closely.\nTake your time."), Some("Organisers only"),
+          TestData.setRoundDetails(r.getId, Some("Look closely.\nTake your time."), Some("Organisers only"),
             Some(LocalDate.of(2026, 12, 15))))
         val binary =
           page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
@@ -395,7 +395,8 @@ class RoundDetailsSpec extends AppDbSpec {
     "show the coordinator note to the contest's organizers and admins [O-09]" in {
       testDbApp { app =>
         val f = fixture()
-        Round.setDetails(f.binary.getId, Some("Look closely."), Some("Organisers only"), Some(LocalDate.of(2026, 12, 15)))
+        TestData.setRoundDetails(f.binary.getId, Some("Look closely."), Some("Organisers only"),
+          Some(LocalDate.of(2026, 12, 15)))
         val stat = page(app, f.organizer, s"/roundstat/${f.binary.getId}", f.contest.getId)
         val review = page(app, f.organizer, s"/admin/rounds/${f.binary.getId}/files", f.contest.getId)
         val gallery = page(app, f.organizer, s"/gallery/round/${f.binary.getId}/user/0/page/1", f.contest.getId)
@@ -417,7 +418,7 @@ class RoundDetailsSpec extends AppDbSpec {
     "show only what a round has, and nothing for a round without them" in {
       testDbApp { app =>
         val f = fixture()
-        Round.setDetails(f.rated.getId, None, None, Some(LocalDate.of(2026, 12, 15)))
+        TestData.setRoundDetails(f.rated.getId, None, None, Some(LocalDate.of(2026, 12, 15)))
         val none = page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val noneLarge =
           page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
@@ -425,7 +426,7 @@ class RoundDetailsSpec extends AppDbSpec {
           page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val deadlineLarge =
           page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
-        Round.setDetails(f.rated.getId, Some("Look closely."), None, None)
+        TestData.setRoundDetails(f.rated.getId, Some("Look closely."), None, None)
         val directionsLarge =
           page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         def title(doc: Document) = doc.getElementById("round-directions-title").text
@@ -443,7 +444,8 @@ class RoundDetailsSpec extends AppDbSpec {
     "be shown in a rated round's by-rate gallery, its note to an organizer only [J-39] [O-09]" in {
       testDbApp { app =>
         val f = fixture()
-        Round.setDetails(f.rated.getId, Some("Rate the photo."), Some("Organisers only"), Some(LocalDate.of(2026, 12, 15)))
+        TestData.setRoundDetails(f.rated.getId, Some("Rate the photo."), Some("Organisers only"),
+          Some(LocalDate.of(2026, 12, 15)))
         val juror = page(app, f.juror, s"/byrate/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val organizer = page(app, f.organizer, s"/byrate/round/${f.rated.getId}/user/0/page/1", f.contest.getId)
         (juror.select("#round-directions").text === "Rate the photo.") and
@@ -458,7 +460,7 @@ class RoundDetailsSpec extends AppDbSpec {
     "show the coordinator note to an organizer in the large view [O-09]" in {
       testDbApp { app =>
         val f = fixture()
-        Round.setDetails(f.binary.getId, None, Some("Organisers only"), None)
+        TestData.setRoundDetails(f.binary.getId, None, Some("Organisers only"), None)
         val organizer = page(app, f.organizer, s"/large/round/${f.binary.getId}/user/0/pageid/1", f.contest.getId)
         val juror = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         (organizer.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only") and
@@ -475,7 +477,7 @@ class RoundDetailsSpec extends AppDbSpec {
         val f = fixture()
         val criteria = roundDao.create(Round(None, 3, Some("Criteria"), f.contest.getId, active = true,
           rates = Round.ratesById(5), criterionIds = Seq(6L, 7L)))
-        criteria.addUsers(Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
+        TestData.addRoundUsers(criteria, Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
         selectionDao.batchInsert((1L to 2L).map(id =>
           Vote(
             Image(id, s"File:Image$id.jpg", None, None, 640, 480,
@@ -504,19 +506,19 @@ class RoundDetailsSpec extends AppDbSpec {
           page(app, viewer, s"/large/round/${f.binary.getId}/user/$asUser/pageid/1", f.contest.getId)
         def version(doc: Document) = doc.getElementById("round-directions-button").attr("data-directions-version")
         // a note only: for the organisers, not the juror
-        Round.setDetails(f.binary.getId, None, Some("Organisers only"), None)
+        TestData.setRoundDetails(f.binary.getId, None, Some("Organisers only"), None)
         val noteJuror = Seq(gallery(f.juror, f.juror.getId), large(f.juror, f.juror.getId))
         val noteOrganizer = Seq(gallery(f.organizer, 0), large(f.organizer, 0), gallery(f.admin, 0))
         // directions: for everyone; the note to the organisers beside them
-        Round.setDetails(f.binary.getId, Some("Look closely."), Some("Organisers only"), None)
+        TestData.setRoundDetails(f.binary.getId, Some("Look closely."), Some("Organisers only"), None)
         val juror1 = gallery(f.juror, f.juror.getId)
         val organizer1 = gallery(f.organizer, 0)
         // another note: the juror's version is the same, the organizer's changes
-        Round.setDetails(f.binary.getId, Some("Look closely."), Some("Another note"), None)
+        TestData.setRoundDetails(f.binary.getId, Some("Look closely."), Some("Another note"), None)
         val juror2 = gallery(f.juror, f.juror.getId)
         val organizer2 = gallery(f.organizer, 0)
         // other directions: both change
-        Round.setDetails(f.binary.getId, Some("Look again."), Some("Another note"), None)
+        TestData.setRoundDetails(f.binary.getId, Some("Look again."), Some("Another note"), None)
         val juror3 = large(f.juror, f.juror.getId)
         forall(noteJuror)(noDirections) and
           forall(noteJuror)(doc => doc.outerHtml must not(contain("Organisers only"))) and

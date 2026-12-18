@@ -102,7 +102,7 @@ class WriteCheckSpec extends AppDbSpec {
       val juror = createUser("Juror", "jury", contest.id)
       val round = createRound(contest, 1, "Round 1")
       addJurors(round, juror)
-      val (result, rebuilt) = checked { round.deleteUser(juror); ok }
+      val (result, rebuilt) = checked { TestData.removeRoundUser(round, juror); ok }
       (result.isFailure must beTrue) and
         (result.message must contain("tables changed: round_user;")) and
         (result.message must contain("Handler_delete +1")) and

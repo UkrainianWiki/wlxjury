@@ -258,7 +258,7 @@ class MonumentControllerSpec extends AppDbSpec {
           TestData.createAccount(
             User("both", "both@example.com", None, Set("jury"), contestId = createContests(30).head.id))
         TestData.addMembership(both.getId, f.contest.getId, "jury")
-        Round.findById(f.round).get.addUsers(Seq(RoundUser(f.round, both.getId, "jury", active = true)))
+        TestData.addRoundUsers(Round.findById(f.round).get, Seq(RoundUser(f.round, both.getId, "jury", active = true)))
         selectionDao.create(1L, rate = 0, juryId = both.getId, roundId = f.round)
         val result = route(app,
           FakeRequest(GET, s"/monuments/id/$Id${contestQuery(f, Some(f.round))}")

@@ -119,7 +119,7 @@ class NavbarMenusSpec extends AppDbSpec {
         val rb =
           roundDao.create(Round(None, 1, Some("B 1"), contestId = b.getId, rates = Round.binaryRound, active = true))
         TestData.addMembership(f.organizer.getId, b.getId, "jury")
-        rb.addUsers(Seq(RoundUser(rb.getId, f.organizer.getId, "jury", active = true)))
+        TestData.addRoundUsers(rb, Seq(RoundUser(rb.getId, f.organizer.getId, "jury", active = true)))
         val onB = page(app, f.organizer, gallery(rb, f.organizer.getId))
         val bStat = get(app, f.organizer, s"/roundstat?contestId=${b.getId}")
         val bStatLanded = redirectLocation(bStat).fold(status(bStat))(to => status(get(app, f.organizer, to)))

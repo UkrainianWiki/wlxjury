@@ -119,7 +119,7 @@ private[votes] object VoteRatingGuardFixture extends TestDb with RoundPhaseFixtu
     val stopped = roundIn(c, Phase.Stopped)
     val held = roundIn(c, Phase.HeldOpen)
     val jurorStopped = roundIn(c, Phase.Open)
-    RoundUser.setActive(jurorStopped.getId, c.jurors.head.getId, active = false)
+    TestData.setRoundUserActive(jurorStopped.getId, c.jurors.head.getId, active = false)
     val rated5 = ratedAs(roundIn(c, Phase.Open), Rated5)
     val changed5 = change(c, roundIn(c, Phase.Open), Rated5)
     val commentsOnly = change(c, roundIn(c, Phase.Open), Round.commentsOnlyRound)

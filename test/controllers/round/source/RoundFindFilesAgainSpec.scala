@@ -123,7 +123,7 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
       testDbApp { app =>
         val users = setUp()
         val withJuror = settingUp(1, Round.Status.Cancelled, Some("cancelled"))
-        withJuror.addUsers(Seq(RoundUser(withJuror.getId, users("juror").getId, "jury", active = true)))
+        TestData.addRoundUsers(withJuror, Seq(RoundUser(withJuror.getId, users("juror").getId, "jury", active = true)))
         val distributeAfter = settingUp(2, Round.Status.Cancelled, Some("cancelled"), distributeAfter = true)
         val inReview = settingUp(3, Round.Status.Paused, Some("done"))
         val html = roundsPage(app)

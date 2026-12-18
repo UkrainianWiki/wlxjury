@@ -4,6 +4,7 @@ package vote
 import org.intracer.wmua.ContestJury
 import scalikejdbc.{DB, DBSession}
 import testkit.DbSpec
+import testkit.TestData
 
 /** User.findByRoundSelection reads with autoSession, so each test commits its data (the
   * database emptied before it, [[DbSpec]]) instead of running in a rolled-back transaction.
@@ -73,11 +74,11 @@ class FindByRoundSelectionSpec extends DbSpec {
         val Seq(votesOnly, assigned, inactive, neither) = (1 to 4).map(n => roundDao.create(mkRound(contest.getId, n)))
         val Seq(juror, other) = createUsers("jury", 1, 2)
         selectionDao.create(pageId = 40L, rate = 0, juryId = juror.getId, roundId = votesOnly.getId)
-        assigned.addUsers(Seq(RoundUser(assigned.getId, juror.getId, "jury", active = true)))
-        inactive.addUsers(Seq(RoundUser(inactive.getId, juror.getId, "jury", active = false)))
+        TestData.addRoundUsers(assigned, Seq(RoundUser(assigned.getId, juror.getId, "jury", active = true)))
+        TestData.addRoundUsers(inactive, Seq(RoundUser(inactive.getId, juror.getId, "jury", active = false)))
         // another juror's votes and assignment in the round the juror has neither
         selectionDao.create(pageId = 41L, rate = 1, juryId = other.getId, roundId = neither.getId)
-        neither.addUsers(Seq(RoundUser(neither.getId, other.getId, "jury", active = true)))
+        TestData.addRoundUsers(neither, Seq(RoundUser(neither.getId, other.getId, "jury", active = true)))
 
         val ids = Seq(votesOnly, assigned, inactive, neither).map(_.getId) :+ 999999L
         forall(Seq(juror.getId, other.getId, 999999L)) { userId =>
@@ -99,7 +100,7 @@ class FindByRoundSelectionSpec extends DbSpec {
         val round = roundDao.create(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
         selectionDao.create(pageId = 30L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
-        round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
 
         User.findRoundJurors(round.getId).map(_.id) must_== Seq(jurors(1).id)
       }
@@ -110,7 +111,8 @@ class FindByRoundSelectionSpec extends DbSpec {
         implicit val contest: ContestJury = ContestJuryJdbc.create(Some(50), "contest50", 2050, "country50")
         val round = roundDao.create(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2, 3)
-        round.addUsers(Seq(jurors(2), jurors(0)).map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+        TestData.addRoundUsers(round,
+          Seq(jurors(2), jurors(0)).map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
 
         User.findRoundJurors(round.getId).map(_.id) must_== Seq(jurors(0).id, jurors(2).id)
       }
@@ -124,9 +126,9 @@ class FindByRoundSelectionSpec extends DbSpec {
         implicit val contest: ContestJury = ContestJuryJdbc.create(Some(60), "contest60", 2060, "country60")
         val round = roundDao.create(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2, 3)
-        round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
         selectionDao.create(pageId = 40L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
-        RoundUser.setActive(round.getId, jurors(1).getId, active = false)
+        TestData.setRoundUserActive(round.getId, jurors(1).getId, active = false)
 
         User.distributionJurors(round.getId).map(_.id) must_== Seq(jurors(0).id, jurors(2).id)
         User.findRoundJurors(round.getId).map(_.id) must_== Seq(jurors(1).id) // the edit page: by selection
@@ -151,8 +153,8 @@ class FindByRoundSelectionSpec extends DbSpec {
         implicit val contest: ContestJury = ContestJuryJdbc.create(Some(80), "contest80", 2080, "country80")
         val round = roundDao.create(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
-        round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
-        RoundUser.setActive(round.getId, jurors(0).getId, active = false)
+        TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+        TestData.setRoundUserActive(round.getId, jurors(0).getId, active = false)
 
         User.findRoundJurors(round.getId).map(_.id) must_== Seq(jurors(1).id)
       }

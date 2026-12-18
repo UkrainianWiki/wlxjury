@@ -8,6 +8,7 @@ import scalikejdbc.DBSession
 import services.distribution.RoundDistributionHandler
 import services.jobs.JobStatus
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.addContestFiles
 
 import java.util.UUID
@@ -99,7 +100,7 @@ class RoundCreationResubmitSpec extends DbSpec {
     "resume a failed creation on a resubmit: the same round, filled, previous rounds frozen" in {
       val (contest, jurors) = setUp()
       val previous = service.createNewRound(newRound(contest, "Round 1"), jurors)
-      Round.setActive(previous.getId, active = true)
+      TestData.setRoundActive(previous.getId, active = true)
       val flaky = new FlakyHandler(failures = 1, watch = Seq(previous.getId))
       val form = token()
       val next = newRound(contest, "Round 2").copy(previous = Some(previous.getId.toString))
@@ -127,7 +128,7 @@ class RoundCreationResubmitSpec extends DbSpec {
       val form = token()
       failedStatus(flaky.submit(newRound(contest, "Round 1"), jurors, form, review = false))
       val failed = rounds(contest).head
-      RoundUser.setActive(failed.getId, jurors.last, active = false)
+      TestData.setRoundUserActive(failed.getId, jurors.last, active = false)
 
       flaky.submit(newRound(contest, "Round 1"), jurors, form, review = false).imagesAdded === 20
       selectionRows(failed.getId).map(_.juryId).toSet === jurors.init.toSet
@@ -205,10 +206,10 @@ class RoundCreationResubmitSpec extends DbSpec {
     "restore the previous rounds' state afterwards" in {
       val (contest, jurors) = setUp()
       val previous = service.createNewRound(newRound(contest, "Round 1"), jurors)
-      Round.setActive(previous.getId, active = true)
+      TestData.setRoundActive(previous.getId, active = true)
       val next = roundDao.create(
         newRound(contest, "Round 2").copy(number = 2, previous = Some(previous.getId.toString)))
-      next.addUsers(jurors.map(id => RoundUser(next.getId, id, "jury", active = true)))
+      TestData.addRoundUsers(next, jurors.map(id => RoundUser(next.getId, id, "jury", active = true)))
       service.distributeNewImages(next.getId) === 20
       roundDao.findById(previous.getId).map(_.active) === Some(true)
     }
@@ -219,7 +220,7 @@ class RoundCreationResubmitSpec extends DbSpec {
     */
   private def failedRound(contest: ContestJury, name: String, jurors: Seq[Long]): Round = {
     val round = roundDao.create(newRound(contest, name).copy(number = 1))
-    round.addUsers(jurors.map(id => RoundUser(round.getId, id, "jury", active = true)))
+    TestData.addRoundUsers(round, jurors.map(id => RoundUser(round.getId, id, "jury", active = true)))
     round
   }
 }

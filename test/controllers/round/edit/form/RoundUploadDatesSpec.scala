@@ -461,7 +461,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
             TestData.createAccount(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
         val prev =
           roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
-        prev.addUsers(jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
+        TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 7, 4L -> 6); j <- jurors)
           db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
         val fields =
@@ -506,7 +506,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
             TestData.createAccount(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
         val prev =
           roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
-        prev.addUsers(jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
+        TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8); j <- jurors)
           db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
         val fields =

@@ -9,6 +9,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -186,9 +187,9 @@ class JurorContestsSpec extends AppDbSpec {
         createContests(10)
         val juror = member("juror@example.com", 10L -> "jury")
         val stopped = Round.create(Round(None, 1, contestId = 10, active = false, name = Some("Stopped round")))
-        stopped.addUsers(Seq(RoundUser(stopped.getId, juror.getId, "jury", active = true)))
+        TestData.addRoundUsers(stopped, Seq(RoundUser(stopped.getId, juror.getId, "jury", active = true)))
         val paused = Round.create(Round(None, 2, contestId = 10, active = true, name = Some("Paused juror round")))
-        paused.addUsers(Seq(RoundUser(paused.getId, juror.getId, "jury", active = false)))
+        TestData.addRoundUsers(paused, Seq(RoundUser(paused.getId, juror.getId, "jury", active = false)))
         val start = send(app, GET, "/", juror, 10)
         val html = contentAsString(start)
         val page = Jsoup.parse(html)

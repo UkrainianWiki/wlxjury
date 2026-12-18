@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
@@ -207,7 +208,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val (_, round, js, y, admin) = setUp(6)
       val r = round.getId
       val h = new TestRebalance(chunkRows = 2)
-      RoundUser.setActive(r, js(2).getId, active = false)
+      TestData.setRoundUserActive(r, js(2).getId, active = false)
       val seen = mutable.Buffer.empty[(Boolean, Boolean, Boolean, Boolean)]
       val juror = User.findInContest(js.head.getId, round.contestId).get
       val stopped = User.findInContest(js(2).getId, round.contestId).get
@@ -373,12 +374,12 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val settingUpPage = service.preview(settingUp, y.getId).refusal.map(_.key)
       sql"UPDATE round SET distributing = 0, active = 1, status = 'active' WHERE id = $r".update()
       // a retired contest's stopped round (root reaches it; its admins don't)
-      Round.setActive(r, active = false)
+      TestData.setRoundActive(r, active = false)
       sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${contest.getId}".update()
       val retiredKey = refusedKey(service.add(Round.findById(r).get, y.getId, admin, signature(round)))
       val retiredPage = service.preview(Round.findById(r).get, y.getId).refusal.map(_.key)
       sql"UPDATE contest_jury SET retired_at = NULL WHERE id = ${contest.getId}".update()
-      Round.setActive(r, active = true)
+      TestData.setRoundActive(r, active = true)
       DB.localTx { s => Round.freeze(Seq(r))(s) }
       val frozenKey = refusedKey(service.add(Round.findById(r).get, y.getId, admin, signature(round)))
       DB.localTx { s => Round.release(Seq(r), close = false)(s) }
@@ -428,7 +429,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val preview = service.preview(round, juror.getId)
       val outcome = service.add(round, juror.getId, admin, signature(round))
       val jury = service.jury(round)
-      RoundUser.setActive(r, js(1).getId, active = false)
+      TestData.setRoundUserActive(r, js(1).getId, active = false)
       val stopped = service.preview(Round.findById(r).get, js(1).getId)
       // a stopped juror sent without the restart page (the select tampered with): refused, nothing written
       val noRestart = service.add(Round.findById(r).get, js(1).getId, admin, signature(round))
@@ -474,7 +475,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val (_, round, js, y, admin) = setUp(3)
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 10))
       val shown = signature(round)
-      RoundUser.setActive(round.getId, js.head.getId, active = false)
+      TestData.setRoundUserActive(round.getId, js.head.getId, active = false)
       (service.add(round, y.getId, admin,
         shown) === RoundRebalanceService.JuryChanged) and (rebalanceJobs() must beEmpty)
     }
@@ -512,7 +513,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       // the next round, its distribution failed (its freeze of round r released)
       val next = roundDao.create(Round(None, 2, Some("Next"), contest.getId, distribution = 0, active = false,
         previous = Some(r.toString), distributing = true))
-      next.addUsers(js.map(j => RoundUser(next.getId, j.getId, "jury", active = true)))
+      TestData.addRoundUsers(next, js.map(j => RoundUser(next.getId, j.getId, "jury", active = true)))
       val failedId = JobJdbc.insert(
         NewJob(RoundDistributionHandler.Kind, Some(contest.getId), Some("round"), next.id,
           Some(RoundDistributionHandler.dedupeKey(next.getId)),
@@ -703,7 +704,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val (round, js, y, admin) = setUpN(30, 1, jurors = 3)
       val r = round.getId
       val Seq(a, b, c) = js
-      RoundUser.setActive(r, c.getId, active = false)
+      TestData.setRoundUserActive(r, c.getId, active = false)
       val before = unrated(r, js.map(_.getId))
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 100))
       // b unticked; a active and c stopped ticked
@@ -773,7 +774,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val stopped = js.head
       // the stopped juror rated 6 of their 10 files before being stopped
       rows(r, stopped.getId).take(6).foreach { case (p, _) => VoteJdbc.rate(p, stopped.getId, r, 1) }
-      RoundUser.setActive(r, stopped.getId, active = false)
+      TestData.setRoundUserActive(r, stopped.getId, active = false)
       val others = js.tail.map(_.getId)
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 100))
       val preview = service.preview(Round.findById(r).get, stopped.getId)
@@ -1382,7 +1383,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val back = js.head
       // they rated 6 of their 10 files before being stopped
       rows(r, back.getId).take(6).foreach { case (p, _) => VoteJdbc.rate(p, back.getId, r, 1) }
-      RoundUser.setActive(r, back.getId, active = false)
+      TestData.setRoundUserActive(r, back.getId, active = false)
       val round = stop(r)
       val others = js.tail.map(_.getId)
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 100))

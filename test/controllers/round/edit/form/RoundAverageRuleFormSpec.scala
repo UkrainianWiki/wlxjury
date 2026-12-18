@@ -7,6 +7,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.{AppDbSpec, AuthzCast}
 
@@ -27,7 +28,7 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = AuthzCast(contestId, other = 20, root = false).create().juror
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
-    round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
     saving = round
     round
@@ -84,7 +85,7 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
         val round = setUp()
         (status(save(app, "admin@example.com", form(round, Some("sum")))) === SEE_OTHER) and
           (rule(round) === AverageRule.Sum) and {
-            Round.setActive(round.getId, active = false)
+            TestData.setRoundActive(round.getId, active = false)
             (status(save(app, "admin@example.com", form(round, Some("assigned")))) === SEE_OTHER) and
               (rule(round) === AverageRule.Assigned)
           } and
@@ -111,7 +112,7 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
     "be shown on the round's statistics" in {
       testDbApp { app =>
         val round = setUp()
-        Round.updateRound(round.getId, round.copy(averageRule = AverageRule.Sum))
+        TestData.updateRound(round.getId, round.copy(averageRule = AverageRule.Sum))
         contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")) must
           contain("File score: Total of the rates")
       }

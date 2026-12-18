@@ -38,7 +38,7 @@ class RegionMenuSpec extends AppDbSpec {
       specialNomination = specialNomination))
     val (binary, rated) = (round(1, Round.binaryRound), round(2, Round.ratesById(5)))
     for (r <- Seq(binary, rated))
-      r.addUsers(Seq(juror, other).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, Seq(juror, other).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))
     val monuments = Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306", "")
     val images = monuments.zipWithIndex.map { case (m, i) =>
       Image(i + 1L, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(m).filter(_.nonEmpty))

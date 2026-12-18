@@ -34,7 +34,7 @@ class LargeImageSpec extends AppDbSpec {
     user = TestData.createAccount(
       User("fullname", email, None, Set("jury"), contestId = contest.id)
     )
-    round.addUsers(Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
   }
 
   private def createImages(number: Long, startId: Long = 0): Seq[Image] = {
@@ -463,7 +463,7 @@ class LargeImageSpec extends AppDbSpec {
       val Seq(mine, others) = createImages(2)
       createSelection(Seq(mine))
       val other = TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = contest.id))
-      round.addUsers(Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
+      TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
       createSelection(Seq(others), user = other)
       val selection = VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get
       val othersSelection = VoteJdbc.findBy(others.pageId, other.getId, round.getId).get
@@ -672,7 +672,7 @@ class LargeImageSpec extends AppDbSpec {
         TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
       val images = createImages(2)
       Seq(roundA -> Seq(juror1, juror2, former), roundB -> Seq(jurorB)).foreach { case (r, jurors) =>
-        r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+        TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         jurors.foreach(j => createSelection(images, rate = 3, user = j, round = r))
       }
       (roundA, roundB, juror1, juror2, jurorB, former, organizer, admin, root, images)
@@ -813,7 +813,7 @@ class LargeImageSpec extends AppDbSpec {
         val (_, roundB, _, _, _, _, organizer, _, _, images) = setUpContests()
         withAuthors()
         TestData.addMembership(organizer.getId, roundB.contestId, "jury")
-        roundB.addUsers(Seq(RoundUser(roundB.getId, organizer.getId, "jury", active = true)))
+        TestData.addRoundUsers(roundB, Seq(RoundUser(roundB.getId, organizer.getId, "jury", active = true)))
         createSelection(images, rate = 4, user = organizer, round = roundB)
 
         val json = large(app, organizer.email, roundB.getId, organizer.getId, images.head.pageId, json = true)
@@ -976,7 +976,7 @@ class LargeImageSpec extends AppDbSpec {
     "be refused, as in a stopped round, to a juror stopped on the round, with the token (P6) [S-06]" in {
       withCsrfApp { app =>
         setUpVote(app)
-        RoundUser.setActive(round.getId, user.getId, active = false)
+        TestData.setRoundUserActive(round.getId, user.getId, active = false)
 
         val result = send(app, POST, "csrfToken" -> token)
         status(result) === SEE_OTHER
@@ -1043,7 +1043,7 @@ class LargeImageSpec extends AppDbSpec {
       withCsrfApp { app =>
         setUpTile()
         val sessionToken = CsrfTestApp.token(app)
-        roundDao.updateById(round.getId).withAttributes("active" -> false)
+        TestData.setRoundColumns(round.getId, "active" -> false)
         val closed = vote(app, sessionToken, "Csrf-Token" -> sessionToken)
         status(closed) === CONFLICT
         (contentAsJson(closed) \ "error").as[String] === "round_closed"
@@ -1065,14 +1065,14 @@ class LargeImageSpec extends AppDbSpec {
       withCsrfApp { app =>
         setUpTile()
         val sessionToken = CsrfTestApp.token(app)
-        RoundUser.setActive(round.getId, user.getId, active = false)
+        TestData.setRoundUserActive(round.getId, user.getId, active = false)
         val stopped = vote(app, sessionToken, "Csrf-Token" -> sessionToken)
         status(stopped) === CONFLICT
         (contentAsJson(stopped) \ "error").as[String] === "round_closed"
         rate() === Some(0)
 
         // active again: the vote is taken
-        RoundUser.setActive(round.getId, user.getId, active = true)
+        TestData.setRoundUserActive(round.getId, user.getId, active = true)
         status(vote(app, sessionToken, "Csrf-Token" -> sessionToken)) === OK
         rate() === Some(1)
       }

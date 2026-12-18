@@ -33,7 +33,7 @@ class AllJurorsListSpec extends AppDbSpec {
     val round = roundDao.create(Round(None, 1, Some("R"), contest.getId, rates = Round.binaryRound, active = true))
     val jurors = (1 to 2).map(i =>
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
-    round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
     val images = (1 to files).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
     imageDao.batchInsert(images)

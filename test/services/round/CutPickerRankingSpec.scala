@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobError, JobJdbc, JobStatus}
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.addContestFiles
 
 /** The cut picker's ranking (regional winners plan §10.4, §10.9 "the preview's count equals the
@@ -33,7 +34,7 @@ class CutPickerRankingSpec extends DbSpec {
       rule: AverageRule = AverageRule.Rated)(votes: (Long, Int, Int)*): Round = {
     val round = roundDao.create(Round(None, 1, Some("Prev"), contest.getId, rates = rates, active = false,
       averageRule = rule))
-    round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
     votes.foreach { case (page, juror, rate) => VoteJdbc.create(page, rate, jurors(juror).getId, round.getId) }
     roundDao.findById(round.getId).get
   }

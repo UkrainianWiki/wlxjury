@@ -179,9 +179,9 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val open = form("admin@example.com")
         // its juror, an admin too: the same box and question
         val judge = member("judge@example.com", "admin", contestId)
-        round.addUsers(Seq(RoundUser(round.getId, judge.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, judge.getId, "jury", active = true)))
         val judging = form("judge@example.com")
-        Round.setActive(round.getId, active = false)
+        TestData.setRoundActive(round.getId, active = false)
         val stopped = form("admin@example.com")
         val judgingStopped = form("judge@example.com")
         (contentAsString(page(app, "admin@example.com", s"/admin/rounds/${round.getId}/rules")) must
@@ -235,7 +235,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val round = setUp()
         val r = round.getId
         val judge = member("judge@example.com", "admin", contestId)
-        round.addUsers(Seq(RoundUser(r, judge.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(r, judge.getId, "jury", active = true)))
         val result = save(app, "judge@example.com",
           saveRound(round, excludeCoi = true).map {
             case ("name", _) => "name" -> "Renamed"
@@ -258,7 +258,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
     "disqualify them, keeping their votes, when its contest's admin saves a stopped round ticked, and for root" in {
       testDbApp { app =>
         val round = setUp()
-        Round.setActive(round.getId, active = false)
+        TestData.setRoundActive(round.getId, active = false)
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(result) === SEE_OTHER
         flash(result).get("success") must beSome(
@@ -291,7 +291,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
       testDbApp { app =>
         val round = setUp()
         val r = round.getId
-        Round.setActive(r, active = false)
+        TestData.setRoundActive(r, active = false)
         status(save(app, "admin@example.com", saveRound(round, excludeCoi = true))) === SEE_OTHER
         RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)
         // file 1 requalified on the tab (a job)
@@ -338,7 +338,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
     "keep the files saved unticked, and stop leaving them out" in {
       testDbApp { app =>
         val round = setUp()
-        Round.setExcludeCoi(round.getId, excludeCoi = true)
+        TestData.setExcludeCoi(round.getId, excludeCoi = true)
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = false))
         status(result) === SEE_OTHER
         // the save said, nothing disqualified
@@ -351,7 +351,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
     "need the CSRF token" in {
       withCsrfApp { app =>
         val round = setUp()
-        Round.setActive(round.getId, active = false)
+        TestData.setRoundActive(round.getId, active = false)
         val sessionToken = token(app)
         def post(body: (String, String)*) =
           route(app,

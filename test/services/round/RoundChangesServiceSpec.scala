@@ -6,6 +6,7 @@ import org.intracer.wmua.ContestJury
 import play.api.libs.json.{JsBoolean, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 
 import scala.util.Try
@@ -298,7 +299,7 @@ class RoundChangesServiceSpec extends DbSpec {
     "be logged for an account that doesn't judge the round, once per change; a juror's stays a juror's entry" in {
       val (contest, jurors, admin) = setUp()
       val r = roundDao.create(Round(None, 1, Some("R"), contest.getId, active = true))
-      r.addUsers(Seq(RoundUser(r.getId, jurors.head.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, Seq(RoundUser(r.getId, jurors.head.getId, "jury", active = true)))
       Round.setActiveGuarded(r.getId, active = false, Some(admin.getId))
       Round.setActiveGuarded(r.getId, active = false, Some(admin.getId))
       Round.setActiveGuarded(r.getId, active = true, None)

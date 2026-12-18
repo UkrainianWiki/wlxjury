@@ -10,6 +10,7 @@ import services.AccountRetirement._
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.{AccountRetirement, TestRoundServices}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 import testkit.{AccountTestSupport, DbSpec}
 
@@ -110,7 +111,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
         .update()
       sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (987654, ${orphan.getId}, ${round.getId}, 1)"
         .update()
-      round.addUsers(Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
+      TestData.addRoundUsers(round, Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
       CommentJdbc.create(commented.getId, commented.fullname, round.getId, Some(10), image().pageId, "a comment")
       sql"INSERT INTO user_identity (provider, subject, user_id) VALUES ('wikimedia', 'sub-6', ${linked.getId})".update()
       sql"""INSERT INTO api_token (user_id, name, token_hash, prefix)

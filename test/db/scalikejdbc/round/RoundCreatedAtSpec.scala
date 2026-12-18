@@ -10,7 +10,7 @@ import testkit.TestData
   * 10.6's), checked first, so a writer that forgets would move it here too. Each writer here runs on a round whose
   * `created_at` is set to a fixed past time first, and each changes the column it writes (MariaDB fires ON UPDATE
   * only for a row that changes): a freeze and its release, a nested freeze, "Leave out conflicts of interest"
-  * (Round.setExcludeCoi, and the Disqualified tab's disqualify on a stopped and an open round), the criteria's flag set
+  * (Round.writeExcludeCoi, and the Disqualified tab's disqualify on a stopped and an open round), the criteria's flag set
   * and cleared. Truncation (autocommit reads).
   */
 class RoundCreatedAtSpec extends DbSpec {
@@ -70,9 +70,9 @@ class RoundCreatedAtSpec extends DbSpec {
     // each write below changes the column it sets (0 to 1, or 1 to 0): MariaDB fires ON UPDATE only for a row that
     // changes, so without `created_at = created_at` each would move it
 
-    "stay as it was through \"Leave out conflicts of interest\" set by Round.setExcludeCoi" in {
+    "stay as it was through \"Leave out conflicts of interest\" set by Round.writeExcludeCoi" in {
       val id = pastRound()
-      Round.setExcludeCoi(id, excludeCoi = true)
+      TestData.setExcludeCoi(id, excludeCoi = true)
       (createdAt(id) === Past) and (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 
@@ -87,7 +87,7 @@ class RoundCreatedAtSpec extends DbSpec {
       val juror =
         TestData.createAccountIn(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), Some(contestId)))
       selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = id)
-      Round.setActive(id, active = false)
+      TestData.setRoundActive(id, active = false)
       reset(id)
       val outcome = services.TestConflicts.disqualify(id, admin(id), excludeCoi = true)
       val jobs = sql"SELECT status FROM job WHERE kind = 'round_conflicts' AND subject_id = $id".map(_.string(1)).list()
@@ -105,7 +105,7 @@ class RoundCreatedAtSpec extends DbSpec {
 
     "stay as it was through the criteria's flag, set and cleared" in {
       val id = pastRound()
-      Round.setActive(id, active = false)
+      TestData.setRoundActive(id, active = false)
       reset(id)
       DB.autoCommit(implicit autoSession => RoundCriterion.insert(id, Seq(1L, 2L)))
       val set = (createdAt(id), Round.findById(id).map(_.hasCriteria))

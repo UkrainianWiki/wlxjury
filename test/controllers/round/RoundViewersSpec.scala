@@ -129,8 +129,9 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
     "be the same for one who judges the open round as for one who does not, an admin or root (the maintainer, 2026-12-10), while the own-votes rule still holds for them: an admin, root or an organizer alike" in {
       val c = phaseContest()
       val r = roundIn(c, Phase.Open)
-      r.addUsers(Seq(RoundUser(r.getId, c.root.getId, "jury", active = true),
-        RoundUser(r.getId, c.organizer.getId, "jury", active = true)))
+      TestData.addRoundUsers(r,
+        Seq(RoundUser(r.getId, c.root.getId, "jury", active = true),
+          RoundUser(r.getId, c.organizer.getId, "jury", active = true)))
       def ownOnly(u: User) = !services.GalleryService.othersVotesVisible(Secured.inContest(sessionOf(u, c.id), c.id), r)
       (facts(c, c.adminJuror, r).copy(realAdmin = true) must_== facts(c, c.admin, r)) and
         (Seq(c.adminJuror, c.root, c.organizer, c.admin).map(ownOnly) must_== Seq(true, true, true, false))

@@ -407,7 +407,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         // an organizer who is a juror of the open round (the fixture's admin who is one is answered as the admin, 2026-12-10)
         val orgJuror = TestData.createAccount(User("organizer-juror@example.com", "organizer-juror@example.com", None,
           Set(User.ORG_COM_ROLES.head), Some("hash"), c.contest.id))
-        round.addUsers(Seq(RoundUser(r, orgJuror.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(r, orgJuror.getId, "jury", active = true)))
         val judging = Seq(Who("organizer-juror", Some(orgJuror), Some(c.id)))
         val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         val previewWords = Seq("round.source.preview.tab.voted", "round.source.preview.tab.unvoted",
@@ -713,10 +713,10 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val without = press(second, "from" -> "review", "tab" -> "lines")
         // each Stop answered before the round is started again for the next
         status(without)
-        Round.setActive(second.getId, active = true)
+        TestData.setRoundActive(second.getId, active = true)
         val crafted = press(second, "from" -> "review", "tab" -> "lines", "version" -> "//evil.example")
         status(crafted)
-        Round.setActive(second.getId, active = true)
+        TestData.setRoundActive(second.getId, active = true)
         val fromStat = press(second, "from" -> "stat", "tab" -> "lines", "version" -> v.toString)
         (redirectLocation(withVersion) must beSome(s"${tab(first.getId, v)}&status=active&type=rated")) and
           (Round.findById(first.getId).map(_.active) must beSome(false)) and
