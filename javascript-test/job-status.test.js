@@ -1,6 +1,8 @@
 "use strict";
 
-const { formatJobStatus, formatJobProgress, pollJobStatus, reloadTarget, doneTarget } = require("../public/javascripts/job-status");
+const { formatJobStatus, formatJobProgress, pollJobStatus, reloadTarget, doneTarget, nextPollDelay, MIN_POLL_MS,
+    MAX_POLL_MS } = require("../public/javascripts/job-status");
+const pollDelays = require("./fixtures/poll-delays");
 
 // ---------------------------------------------------------------------------
 // formatJobStatus – pure logic, no DOM needed
@@ -356,6 +358,49 @@ describe("pollJobStatus", () => {
 // ---------------------------------------------------------------------------
 // reloadTarget – pure: a path of this site only
 // ---------------------------------------------------------------------------
+
+describe("the poll interval", () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => { jest.useRealTimers(); delete global.fetch; });
+
+    test("nextPollDelay takes the answer's pollMs from 250 ms to 60 s, else the page's own interval", () => {
+        pollDelays.check((p) => nextPollDelay(p, 3000), 3000);
+        expect([MIN_POLL_MS, MAX_POLL_MS]).toEqual([250, 60000]);
+    });
+
+    test("polls again after the server's pollMs, not the page's interval", async () => {
+        respond({ status: "running", pollMs: 500 }, { status: "running", pollMs: 500 }, { status: "done" });
+        const reload = jest.fn();
+        await pollJobStatus(fakeElement("running"), { reload: reload, interval: 3000 });
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(499);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        await jest.advanceTimersByTimeAsync(500);
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+        expect(global.fetch).toHaveBeenCalledTimes(3);
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    test("keeps the page's interval when an answer's pollMs is below 250 ms", async () => {
+        respond({ status: "running", pollMs: 10 }, { status: "done" });
+        await pollJobStatus(fakeElement("running"), { reload: jest.fn(), interval: 3000 });
+        await jest.advanceTimersByTimeAsync(2999);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    test("keeps the page's interval when an answer's pollMs is above 60 s, which setTimeout could overflow", async () => {
+        respond({ status: "running", pollMs: 2592000000 }, { status: "done" });
+        await pollJobStatus(fakeElement("running"), { reload: jest.fn(), interval: 3000 });
+        await jest.advanceTimersByTimeAsync(2999);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+});
 
 describe("reloadTarget", () => {
     const el = (url) => ({ getAttribute: (k) => (k === "data-reload-url" ? url : undefined) });
