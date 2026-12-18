@@ -300,8 +300,9 @@ class SeriesAdminsSpec extends DbSpec {
       val a = member("a", c26)
       SeriesAdmins.grant(r, s, a.getId, None, None) must beRight
       ContestSeries.retireSeries(s, r.getId, None) must beRight
-      AccountChangeJdbc.create(a.getId, r.getId, None, AccountChangeJdbc.Email, Some("old@example.org"),
-        Some("new@example.org"))
+      DB.autoCommit(implicit s =>
+        AccountChangeJdbc.create(a.getId, r.getId, None, AccountChangeJdbc.Email, Some("old@example.org"),
+          Some("new@example.org")))
       ContestSeries.unretireSeries(s, r.getId, None) must beRight
       (SeriesAdmins.confirm(r, grantIdOf(a, s)) === Left("series.admin.refused.account.changed")) and
         (SeriesAdminJdbc.liveBySeries(s) must beEmpty)

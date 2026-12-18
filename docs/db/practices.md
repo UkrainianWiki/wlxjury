@@ -274,7 +274,9 @@ Gatling fixture and `FixtureVersion` are §1.2 there.
 **5.1 One owner per transaction.** Transactions and sessions start in the transaction runner,
 `db.scalikejdbc.TxRunner`, bound by Guice (`AppModule`, to the pool's `PoolTxRunner`; a test may bind
 another): `write` (a transaction run again when it is a deadlock's victim, §7.5), `localTx` (a
-plain transaction, no retry) and `read` (a read-only session). Services and controllers take
+plain transaction, no retry), `read` (a read-only session) and `autoCommit` (no transaction: each
+statement committed at once, for one statement or statements that need no atomicity, as a former
+auto-session write outside any transaction ran). Services and controllers take
 it injected and pass its session on (the explicit-sessions plan,
 `docs/plans/2026-12-16-explicit-db-sessions.md` §3; `TxRunnerSpec`). The old names are what it
 wraps for now, for the callers not moved yet: `WriteTx.write` is `PoolTxRunner.write`,
@@ -297,7 +299,8 @@ would hide a pool misconfiguration from `/ready`.
 
 **5.2 `AutoSession` defaults are for reads.** A DAO method defaulting to `AutoSession` runs
 each call on its own autocommit connection. Inside a transaction pass the session; writers
-take `(implicit session: DBSession)` without a default. An implicit provider of an auto session
+take `(implicit session: DBSession)` without a default, and a caller outside a transaction takes
+the runner's `autoCommit` (or `localTx`, when the writes must commit together). An implicit provider of an auto session
 (`implicit def session: DBSession = autoSession`, or an `implicit val`) is worse: it supplies one
 to every call in its scope. New code adds neither: the guard `security.data.SessionDefaultsSpec`
 counts, per file in `app/`, the `DBSession` parameters defaulting to an auto session
@@ -988,13 +991,15 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   into `category.title` (`VARCHAR(190)`, `_ci`, unique): case variants collapse into one row,
   a longer title is truncated with a warning, and the following `SELECT … WHERE title = ?`
   then finds another row or none (`.get` throws).
-- **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables: `Round.addUsers`
-  (writes `round_user`), `CriterionJdbc.add`, `User.endSessions`, `User.setVerifiedWikiAccount`,
-  `User.quietTx`, `ApiTokenService.revokeLocked`, `AccountTokenService.useChooseLink` and
-  `confirmEmailChange`, `UserService.addExisting`, `createAccount`, `invite` and `sendChooseLink`,
-  `ShareLinkService.create`, `DuplicateAccounts.keepSeparate`, `CommentJdbc.createLive`,
-  `OAuthController.unlink`, `UserController.unlinkIdentities`, `updateAccount` and
-  `cancelInvitation`, `ImageService.updateMonuments` and `start`. `RoundWrites.inRounds` is unused.
+- **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables, not yet the runner's
+  `localTx`: `Round.addUsers` (writes `round_user`), `CriterionJdbc.add`, `User.endSessions`,
+  `User.setVerifiedWikiAccount`, `User.quietTx` (its quiet settings), `DuplicateAccounts.keepSeparate`,
+  `CommentJdbc.createLive`, `ImageService.updateMonuments` and `start`, `ContestService.createContest`,
+  `ContestSeries.createSeriesTx`, `rename`, `retireSeries`, `unretireSeries`, `inTx` and `confirm`,
+  `SeriesAdmins.grant`, `revoke`, `setFromYear` and `confirm`. `RoundWrites.inRounds` is
+  unused. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
+  plan): `UserService`, `UserController` and `OAuthController` take the injected runner,
+  `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool
   (marked `blocking`, not on a database pool).
 - **V10 (6.2), Low:** `CriteriaRate.rateCriterionIn` checks `round_user` in an unlocked

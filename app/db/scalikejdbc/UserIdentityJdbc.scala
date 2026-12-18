@@ -60,7 +60,7 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
   /** Links the identity to its user; throws `SQLIntegrityConstraintViolationException` if the
     * identity has a row already (linked, or a tombstone: [[relink]]), or the user is gone.
     */
-  def create(identity: UserIdentity)(implicit session: DBSession = AutoSession): Unit =
+  def create(identity: UserIdentity)(implicit session: DBSession): Unit =
     sql"""INSERT INTO user_identity (provider, subject, user_id, email, username, last_login_at)
           VALUES (${identity.provider}, ${identity.subject}, ${identity.userId},
                   ${identity.email}, ${identity.username}, CURRENT_TIMESTAMP(3))""".update.apply()
@@ -69,14 +69,14 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
     * profile, or as the very identity signing in (a link it was unlinked by in the same
     * transaction). False if it is not a tombstone.
     */
-  def relink(identity: UserIdentity)(implicit session: DBSession = AutoSession): Boolean =
+  def relink(identity: UserIdentity)(implicit session: DBSession): Boolean =
     sql"""UPDATE user_identity
           SET user_id = ${identity.userId}, email = ${identity.email}, username = ${identity.username},
               unlinked_at = NULL, last_login_at = CURRENT_TIMESTAMP(3)
           WHERE provider = ${identity.provider} AND subject = ${identity.subject} AND unlinked_at IS NOT NULL""".update.apply() > 0
 
   /** Records a sign-in with the identity and the email and username it has now. */
-  def touch(identity: UserIdentity)(implicit session: DBSession = AutoSession): Unit =
+  def touch(identity: UserIdentity)(implicit session: DBSession): Unit =
     sql"""UPDATE user_identity
           SET email = ${identity.email}, username = ${identity.username}, last_login_at = CURRENT_TIMESTAMP(3)
           WHERE provider = ${identity.provider} AND subject = ${identity.subject} AND unlinked_at IS NULL""".update.apply()
@@ -85,7 +85,7 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
     * changed hands (an accepted invitation or password link, root's password reset, an admin's
     * change of its email or wiki account); the number unlinked.
     */
-  def deleteByUser(userId: Long, provider: Option[String] = None)(implicit session: DBSession = AutoSession): Int =
+  def deleteByUser(userId: Long, provider: Option[String] = None)(implicit session: DBSession): Int =
     provider.fold(
       sql"UPDATE user_identity SET unlinked_at = NOW(3) WHERE user_id = $userId AND unlinked_at IS NULL".update.apply()
     )(p =>
@@ -100,7 +100,7 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
       .contains(true)
 
   /** Unlinks the identity, if it is the user's, leaving a tombstone; false if it is not. */
-  def delete(userId: Long, provider: String, subject: String)(implicit session: DBSession = AutoSession): Boolean =
+  def delete(userId: Long, provider: String, subject: String)(implicit session: DBSession): Boolean =
     sql"""UPDATE user_identity SET unlinked_at = NOW(3)
           WHERE user_id = $userId AND provider = $provider AND subject = $subject AND unlinked_at IS NULL""".update.apply() > 0
 }

@@ -104,7 +104,7 @@ class ApiTokenJdbcSpec extends DbSpec {
     "not let anyone in when revoked, expired, malformed, unknown or of a deleted user" in {
       val user = newUser("alice@example.com")
       val revoked = ApiTokenService.create(user.getId, "revoked", Some(90))
-      ApiTokenJdbc.revoke(tokenId(revoked), user.getId) must beTrue
+      DB.autoCommit(implicit s => ApiTokenJdbc.revoke(tokenId(revoked), user.getId)) must beTrue
       val expired = ApiTokenService.create(user.getId, "expired", Some(30))
       setColumn(tokenId(expired), "expires_at", sqls"NOW(3) - INTERVAL 1 SECOND")
       val unknown = ApiTokenService.generate()
@@ -133,10 +133,10 @@ class ApiTokenJdbcSpec extends DbSpec {
       val bob = newUser("bob@example.com")
       val token = ApiTokenService.create(alice.getId, "cli", Some(90))
       val id = tokenId(token)
-      ApiTokenJdbc.revoke(id, bob.getId) must beFalse
+      DB.autoCommit(implicit s => ApiTokenJdbc.revoke(id, bob.getId)) must beFalse
       ApiTokenJdbc.find(id).get.revoked must beFalse
-      ApiTokenJdbc.revoke(id, alice.getId) must beTrue
-      ApiTokenJdbc.revoke(id, alice.getId) must beFalse
+      DB.autoCommit(implicit s => ApiTokenJdbc.revoke(id, alice.getId)) must beTrue
+      DB.autoCommit(implicit s => ApiTokenJdbc.revoke(id, alice.getId)) must beFalse
       ApiTokenJdbc.find(id).get.revoked must beTrue
     }
   }
