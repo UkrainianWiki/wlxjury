@@ -36,15 +36,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          # Caches ~/.ivy2/cache, ~/.sbt and the Coursier cache (with the scalafmt core the plugin
-          # fetches), keyed on the build files
-          cache: sbt
-          cache-jdk: false
 
       # sbt 1.x, without setup-sbt's sbt 2.x disk cache (as in ci.yml)
       - uses: sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12
         with:
           disk-cache: false
+
+      # The shared sbt dependency cache, restored only (ci.yml's dependency-cache job saves it)
+      - name: sbt dependency cache
+        uses: ./.github/actions/sbt-dependencies
 
       # The build files first, then every source set, Gatling's included (build.sbt's alias).
       - name: sbt fmtCheck

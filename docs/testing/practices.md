@@ -852,7 +852,9 @@ runs alone in 5 forks on a host of 12 or more cores (`--lock --exclusive --run-g
 
 **8.3 CI on every PR.** `ci.yml`: the full sbt suite (in 3 forks, §8.5; a manual run's
 `test_forks` input chooses another number), Jest and `Gatling/compile` on MariaDB 10.6.22 (10.11.14 on
-master pushes and weekly), about 10 minutes with the cold compile (16 in one fork); `QueryPlanSpec` only on master pushes, weekly and
+master pushes and weekly), about 10 minutes with the cold compile (16 in one fork), and the
+`sbt dependency cache` job, the one job that saves the sbt dependency cache every sbt job restores
+(dependencies practices §2.2a); `QueryPlanSpec` only on master pushes, weekly and
 manual runs, `release/*` PRs and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
 tests; `coverage.yml`: the same suite instrumented (§9); `integration.yml`: the live group
 weekly. The check to require on `master` is `CI / sbt test (mariadb:10.6.22)` (CI plan, U8);

@@ -116,21 +116,22 @@ jobs:
         working-directory: scripts/backfill
         run: python3 -B -m unittest -v test_voted_at_from_logs
 
+      # No `cache: sbt`: the sbt dependency cache is the shared one below (dependencies practices
+      # §2.2a). The runner's tool cache has Temurin 17.
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
           java-version: 17
-          # Caches ~/.ivy2/cache, ~/.sbt and the Coursier cache, keyed on the build files
-          cache: sbt
-          # v6 would also cache the JDK when `cache` is set; v4 did not, and the runner's tool
-          # cache has Temurin 17 (dependencies practices §2.2)
-          cache-jdk: false
 
       # sbt 1.x: without setup-sbt's sbt 2.x disk cache, whose post step hashes the whole
       # checkout (it failed on a file sbt was removing as it exited: browser tests, #358, #359)
       - uses: sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12
         with:
           disk-cache: false
+
+      # Restored only: the dependency-cache job below saves it
+      - name: sbt dependency cache
+        uses: ./.github/actions/sbt-dependencies
 
       # build.sbt's jsTest runs `npm ci` in javascript-test/ when node_modules is missing. Node 22:
       # eslint-plugin-compat 7 needs it (dependencies practices §9, T5)
@@ -144,6 +145,10 @@ jobs:
         uses: ./.github/actions/scalawiki
         with:
           jdk: 17
+
+      # What the cache lacks, fetched before the tests and retried past Maven Central's HTTP 429
+      - name: sbt dependencies
+        uses: ./.github/actions/sbt-resolve
 
       - name: Pull the test database image
         # Separate step so its time is not counted as test time
@@ -258,3 +263,64 @@ jobs:
             hs_err_pid*.log
           if-no-files-found: warn
           retention-days: 14
+
+  # The sbt dependency cache (.github/actions/sbt-dependencies, dependencies practices §2.2a): the
+  # one job that saves it, so that no job saves only part of it first. When the key of this
+  # commit's dependency inputs is there (most runs) it stops after the lookup, in seconds.
+  # Otherwise it restores the newest cache with the prefix, fetches what every workflow runs sbt
+  # for (both projects' configurations, the compiler bridge, scalafmt, scoverage's jars) and saves
+  # it under the new key: on master for every branch's runs, on a PR that changes those inputs for
+  # its own later runs (a PR reads its own caches and its base branch's). Beside the tests, which
+  # restore what is there when they start.
+  dependency-cache:
+    name: sbt dependency cache
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Is this key's cache there?
+        id: lookup
+        uses: ./.github/actions/sbt-dependencies
+        with:
+          mode: lookup
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        if: steps.lookup.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # sbt 1.x, without setup-sbt's sbt 2.x disk cache (as in the test job)
+      - uses: sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12
+        if: steps.lookup.outputs.cache-hit != 'true'
+        with:
+          disk-cache: false
+
+      - name: Restore the newest cache with the prefix
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: ./.github/actions/sbt-dependencies
+
+      - name: scalawiki (interim, from source)
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: ./.github/actions/scalawiki
+        with:
+          jdk: 17
+
+      # scalafmtSbt, not the check: it fetches the scalafmt that .scalafmt.conf names (as the
+      # Format job's fmtCheck does) and fails on nothing; it may rewrite this runner's copy of the
+      # build files, which nothing here reads afterwards. `coverage update` adds scoverage's jars
+      # (coverage.yml).
+      - name: sbt dependencies of every workflow
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: ./.github/actions/sbt-resolve
+        with:
+          commands: update scalaCompilerBridgeBinaryJar scalafmtSbt coverage update
+
+      - name: Save the sbt dependency cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: ./.github/actions/sbt-dependencies
+        with:
+          mode: save

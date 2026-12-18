@@ -131,7 +131,8 @@ repos/actions/<name>/contents/action.yml?ref=<tag>`) and is two weeks old (§1.1
 v7.1.0, `actions/cache` (with `cache/restore` and `cache/save`) v6.1.0, `actions/upload-artifact`
 v7.0.2, `actions/download-artifact` v8.0.2 and `sbt/setup-sbt` v1.5.12 (a composite action whose
 own `actions/cache` is v6.1.0). setup-java v6 caches the JDK too when `cache` is set; the
-workflows set `cache-jdk: false`, as v4 behaved. download-artifact v8 fails on a digest
+workflows set no `cache` (§2.2a), so it caches nothing and the JDK comes from the runner's tool
+cache. download-artifact v8 fails on a digest
 mismatch (`digest-mismatch: error`), and `browser.yml`'s report sets `merge-multiple: false`
 (the default) since it reads each `allure-results-*-attempt-*` artifact's own directory.
 `coverallsapp/github-action` v2.3.8 (`8d6379e14d29928660c4ba802d8e85393440b329`, released
@@ -152,6 +153,31 @@ with the job's read-only token. It replaces the `sbt-coveralls` plugin, which no
 removed from `project/plugins.sbt` (2026-11-05). The PR comment (`coverage-comment.yml`) adds no
 action: it uses `actions/checkout` as above and the `gh` preinstalled on the runner image, from
 `scripts/coverage_comment.py` (standard library only).
+
+**2.2a One sbt dependency cache, saved by one job, and retried downloads** (2026-12-18). Every
+job that runs sbt restores the same cache through `.github/actions/sbt-dependencies` (Coursier's
+cache, `~/.ivy2/cache` and `~/.sbt`, by `actions/cache/restore`), keyed `sbt-deps-v1-` and the
+hash of the dependency inputs: `build.sbt`, `project/*.sbt`, `project/build.properties`,
+`.scalafmt.conf` (the scalafmt it fetches) and `project/scalawiki.sha` (scalawiki's own
+dependencies). A miss restores the newest cache with the prefix, so a run downloads only what
+changed. Only ci.yml's `sbt dependency cache` job saves it: when the key is missing it fetches
+what every workflow needs (`update` of both projects, the compiler bridge, scalafmt, `coverage
+update`) and saves, on master for every branch's runs and on a PR that changes those inputs for
+that PR's later runs (a PR reads its own caches and its base branch's); otherwise it stops after
+a lookup. A job then fetches what the cache lacks in a step of its own, `.github/actions/sbt-resolve`
+(`sbt update scalaCompilerBridgeBinaryJar` by default), retried up to four times, 30, 60 and 90 s
+apart, only when the output shows a download error. `~/.ivy2/local`, where the scalawiki action
+publishes its pinned build, is not in this cache, nor Ivy's copy of scalawiki's metadata. Bump
+`v1` in the action when the cache has grown with old versions: the saver adds to what it
+restored. *Why:* with setup-java's `cache: sbt` every job saved the same key and the first to
+finish won: the Format job's cache held the build's plugins and scalafmt only, every later job
+was an exact hit that saved nothing and fetched the application's jars from Maven Central, and
+Maven Central answered HTTP 429 to `sbt dist`, `Docker/publishLocal`, the browser fixture and
+`sbt test` several times a day. Its key also changed with every `project/*.scala` edit, with no
+fallback. sbt 1.9.6's Coursier (lm-coursier 2.1.1) does not retry a failed download and reads no
+retry setting. *Example:* adding a library to `build.sbt` gives a new key; the PR's first run
+restores master's cache and fetches only the new jars, its saver job saves the PR's own cache, and
+after the merge master's saver does the same for everyone.
 
 **2.3 Images by exact tag.** `mariadb:10.6.22`, `mariadb:10.11.14`, `python:3.8.20-slim`,
 `koalaman/shellcheck:v0.11.0` (and `rhysd/actionlint:1.7.7` when run by hand); Testcontainers' image through

@@ -1,0 +1,72 @@
+# The sbt dependency cache (dependencies practices §2.2a): Coursier's cache, ~/.ivy2/cache and
+# ~/.sbt (sbt's boot jars and compiled bridges), one cache that every job running sbt restores.
+# Only ci.yml's `sbt dependency cache` job saves it, after resolving what every workflow needs;
+# the other jobs only restore. Without that, the first job to finish saved the key with only what
+# it had fetched (setup-java's `cache: sbt`: the Format job, the plugins and scalafmt only), and
+# every later job, an exact hit with no save, fetched the application's jars from Maven Central,
+# which answers HTTP 429 to too many of them.
+#
+# Keyed on the files that name dependencies: build.sbt, project/*.sbt, sbt's version, the
+# scalafmt version and the scalawiki pin (whose own dependencies come from Maven Central).
+# project/*.scala names none. A key that misses restores the newest cache with the same prefix
+# (a PR's own, then its base branch's), so only what changed is downloaded. Bump v1 to start
+# empty: the saver adds to the cache it restored and never removes old versions.
+#
+# Not cached: ~/.ivy2/local, where the scalawiki action publishes the pinned build (its own cache,
+# keyed on the commit), nor Ivy's copy of scalawiki's metadata, nor sbt's lock files.
+name: sbt dependency cache
+description: Restore, look up or save the shared sbt dependency cache
+inputs:
+  mode:
+    description: >-
+      restore (the default: exact key, else the newest with the prefix), lookup (is the exact key
+      there? nothing is downloaded) or save (ci.yml's `sbt dependency cache` job only)
+    required: false
+    default: restore
+outputs:
+  cache-hit:
+    description: "'true' when the exact key was found (restore and lookup)"
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Check the mode
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        case "$MODE" in
+          restore|lookup|save) ;;
+          *) echo "::error::sbt-dependencies: unknown mode '$MODE'"; exit 1 ;;
+        esac
+
+    - name: Restore the sbt dependency cache
+      id: restore
+      if: inputs.mode != 'save'
+      # pinned by commit SHA, the release as a comment (dependencies practices §2.2)
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        # the same list as the save step below: a cache's version hashes its paths
+        path: |
+          ~/.cache/coursier
+          ~/.ivy2/cache
+          ~/.sbt
+          !~/.ivy2/cache/org.scalawiki
+          !~/.sbt/*.lock
+          !~/.sbt/boot/sbt.boot.lock
+        key: sbt-deps-v1-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', '.scalafmt.conf', 'project/scalawiki.sha') }}
+        restore-keys: ${{ inputs.mode == 'restore' && 'sbt-deps-v1-' || '' }}
+        lookup-only: ${{ inputs.mode == 'lookup' }}
+
+    - name: Save the sbt dependency cache
+      if: inputs.mode == 'save'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/coursier
+          ~/.ivy2/cache
+          ~/.sbt
+          !~/.ivy2/cache/org.scalawiki
+          !~/.sbt/*.lock
+          !~/.sbt/boot/sbt.boot.lock
+        key: sbt-deps-v1-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', '.scalafmt.conf', 'project/scalawiki.sha') }}

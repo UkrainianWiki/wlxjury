@@ -54,14 +54,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: sbt
-          cache-jdk: false   # as v4 (ci.yml)
 
       # sbt 1.x: without setup-sbt's sbt 2.x disk cache, whose post step hashes the whole
       # checkout (it failed on a file sbt was removing as it exited: browser tests, #358, #359)
       - uses: sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12
         with:
           disk-cache: false
+
+      # The shared sbt dependency cache, restored only (ci.yml's dependency-cache job saves it)
+      - name: sbt dependency cache
+        uses: ./.github/actions/sbt-dependencies
 
       # Node 22, as ci.yml (dependencies practices §9, T5)
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -74,6 +76,10 @@ jobs:
         uses: ./.github/actions/scalawiki
         with:
           jdk: 17
+
+      # Fetched before the real work, and retried past Maven Central's HTTP 429
+      - name: sbt dependencies
+        uses: ./.github/actions/sbt-resolve
 
       # The fixture's database image: SharedTestDb.Image's default, read from its exact line
       - name: The fixture's database image
@@ -341,12 +347,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: sbt
-          cache-jdk: false
 
       - uses: sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12
         with:
           disk-cache: false
+
+      # The shared sbt dependency cache, restored only (ci.yml's dependency-cache job saves it)
+      - name: sbt dependency cache
+        uses: ./.github/actions/sbt-dependencies
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -358,6 +366,10 @@ jobs:
         uses: ./.github/actions/scalawiki
         with:
           jdk: 17
+
+      # Fetched before the real work, and retried past Maven Central's HTTP 429
+      - name: sbt dependencies
+        uses: ./.github/actions/sbt-resolve
 
       - name: The fixture's database image
         run: |
