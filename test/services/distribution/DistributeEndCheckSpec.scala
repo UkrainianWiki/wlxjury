@@ -1,12 +1,13 @@
 package services.distribution
 
 import db.scalikejdbc._
+import org.intracer.wmua.ContestJury
 import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext, StepResult}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData.{addToContestCategory, createFiles}
 
 /** The distribute's end check (phase "complete": no file of the round is left without votes) and a writer that
   * leaves a file of the round without votes between two of the job's steps. Each step is a transaction of its own
@@ -57,9 +58,8 @@ class DistributeEndCheckSpec extends DbSpec {
   private def distributed(): (Between, JobScheduler, RoundService, Long) = {
     implicit val contest: ContestJury = createContests(10, 11).head
     roundDao.create(Round(None, 1, Some("Another contest's"), 11L))
-    val imgs = (1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"14-101-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    val imgs = createFiles(1L to 6L, 1000, 800)(i => s"14-101-$i")
+    addToContestCategory(contest.getId, imgs)
     val jurors = createUsers("jury", 1, 2, 3).sortBy(_.getId)
     val h = new Between
     val scheduler = TestRoundServices.inlineScheduler(h)

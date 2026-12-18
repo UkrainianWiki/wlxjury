@@ -7,6 +7,7 @@ import org.specs2.mock.Mockito
 import services.RoundService
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.addToContestCategory
 
 class ImageDistributorSpec extends DbSpec with Mockito {
 
@@ -50,14 +51,8 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
     imageDao.batchInsert(images1 ++ images2)
 
-    CategoryLinkJdbc.addToCategory(
-      ContestJuryJdbc.findById(contest1).flatMap(_.categoryId).get,
-      images1
-    )
-    CategoryLinkJdbc.addToCategory(
-      ContestJuryJdbc.findById(contest2).flatMap(_.categoryId).get,
-      images2
-    )
+    addToContestCategory(contest1, images1)
+    addToContestCategory(contest2, images2)
 
     images1
   }

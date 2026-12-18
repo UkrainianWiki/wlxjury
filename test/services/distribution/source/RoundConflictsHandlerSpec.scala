@@ -15,6 +15,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.LogCapture
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -89,8 +90,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     private val images = (otherIds ++ conflictIds).map(i =>
       Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-$i"),
         author = Option.when(i > 1000)("Board member")))
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     val jurors: Seq[User] = Seq(
       TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id)),
       TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), Some("h"), contest.id)))
@@ -912,13 +912,13 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         (retry.left.map(_.messageKey) must beLeft(RoundConflictsHandler.StateKey))
     }
 
-    /** File 5001 new in the contest's files, 5002 a stored file outside them (a pasted list's), not in the round. */
-    def newFiles(f: Fixture): Unit = {
-      val imgs =
-        Seq(5001L, 5002L).map(i => Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-$i")))
-      imageDao.batchInsert(imgs)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(f.contest.getId).get.categoryId.get, imgs.take(1))
-    }
+    /** Files 5001 and 5002 new in the contest's files, not in the round; 5002 also the older job's pasted title. */
+    def newFiles(f: Fixture): Unit =
+      addContestFiles(f.contest.getId,
+        Seq(5001L, 5002L).map(i => Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-$i"))))
+
+    /** Neither new file given out: no vote of the round on 5001 or 5002. */
+    def noNewFileGiven(r: Long) = Seq(5001L, 5002L).flatMap(perPage(r).get) must beEmpty
 
     /** A job as an older build stored it when the round form's tick was saved with "Distribute new files" and a pasted
       * list (`params.then`, the combined save removed on 2026-12-09, D1 of
@@ -957,7 +957,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val job = JobJdbc.findById(queued.id).get
       val end = ends(r).last
       (job.status === JobStatus.Done) and (followUps(r, job.id) must beEmpty) and
-        (perPage(r).get(5001L) must beNone) and
+        noNewFileGiven(r) and
         (changes(r).count(_._1 == RoundChanges.Path.NewFiles) === 0) and
         ((end \ "ended" \ "outcome").as[String] === "finished") and saysNotGiven(end, f.round.number) and
         (withStatus(r, "dq") === f.conflictIds.toSet) and (roundState(r) === Stopped) and
@@ -993,7 +993,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       (failed.status === JobStatus.Failed) and (read.map(_.phase) must beSome(RoundConflictsHandler.Phase.Verify)) and
         ((failedEnd \ "ended" \ "outcome").as[String] === "failed") and saysNotGiven(failedEnd, f.round.number) and
         (retried must beRight) and (done.status === JobStatus.Done) and (followUps(r, done.id) must beEmpty) and
-        (perPage(r).get(5001L) must beNone) and (RoundConflictsHandler.readState(done).map(_.done) must beSome(4L)) and
+        noNewFileGiven(r) and (RoundConflictsHandler.readState(done).map(_.done) must beSome(4L)) and
         saysNotGiven(ends(r).last, f.round.number) and
         (cancelled.status === JobStatus.Cancelled) and (f.handler.cancelledNote(cancelled) must beNone) and
         (changes(r).count(_._1 == RoundChanges.Path.CoiRequalifyEnd) === 0) and
@@ -1017,7 +1017,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       // a plain job (this build's) on the rest: no word of new files
       val plain = f.run(Action.Disqualify, f.conflictIds)
       (job.status === JobStatus.Cancelled) and ((cancelledEnd \ "ended" \ "outcome").as[String] === "cancelled") and
-        saysNotGiven(cancelledEnd, f.round.number) and (followUps(r, job.id) must beEmpty) and
+        saysNotGiven(cancelledEnd, f.round.number) and (followUps(r, job.id) must beEmpty) and noNewFileGiven(r) and
         (plain.status === JobStatus.Done) and ((ends(r).last \ "ended" \ "newFiles").toOption must beNone) and
         (roundState(r) === Stopped) and (RoundImageInvariants.violations(r) must beEmpty)
     }

@@ -7,6 +7,7 @@ import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.{ContestJury, Image}
 import services.RoundService
 import testkit.DbSpec
+import testkit.TestData.addToContestCategory
 
 /** The cached per-round image counts follow every write that changes a round's
   * images, without the cache being cleared by hand. The writes and the counts use
@@ -54,13 +55,13 @@ class RoundImageCountsDbSpec extends DbSpec {
 
     "follow distributing new files to a round" in {
       val (contest, _, images, jurors) = setUp(4)
-      CategoryLinkJdbc.addToCategory(ContestJuryJdbc.findById(contest.getId).get.categoryId.get, images.take(2))
+      addToContestCategory(contest.getId, images.take(2))
       val created = roundService.createNewRound(
         Round(None, 0, Some("R2"), contest.getId, distribution = 1, active = true, createdAt = now),
         jurors.map(_.getId))
       count(created.getId) === 2
 
-      CategoryLinkJdbc.addToCategory(ContestJuryJdbc.findById(contest.getId).get.categoryId.get, images.drop(2))
+      addToContestCategory(contest.getId, images.drop(2))
       roundService.distributeNewImages(created.getId) === 2
       count(created.getId) === 4
     }

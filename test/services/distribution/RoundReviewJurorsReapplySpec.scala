@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData.addContestFiles
 
 /** A round held in review (P3; P3-5 of docs/plans/2026-11-16-round-editing.md): jurors optional until
   * Distribute, which picks them (refused with none, more per file than jurors, a change after a
@@ -27,8 +28,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
   private def setUp(n: Int): (ContestJury, Seq[User]) = {
     implicit val contest: ContestJury = createContests(10).head
     val imgs = images((1 to n).map(_.toLong))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    addContestFiles(contest.getId, imgs)
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId))
   }
 
@@ -94,8 +94,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       val service = TestRoundServices.roundService()
       val r = service.submit(newRound(contest, "R"), Nil, None, review = true).round.getId
       val more = images(Seq(9L, 10L))
-      imageDao.batchInsert(more)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, more)
+      addContestFiles(contest.getId, more)
       val added = service.distributeNewImages(r)
       val admin = createUsers("admin", 9)(contest, AutoSession).head
       val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler(TestRoundServices.handler()))
@@ -347,8 +346,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       val r = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
       val more = Seq(Image(9L, "File:Image9.jpg", None, None, 1000, 800, Some("14-101-9")),
         Image(10L, "File:Image10.jpg", None, None, 3000, 2000, Some("14-101-10")))
-      imageDao.batchInsert(more)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, more)
+      addContestFiles(contest.getId, more)
       service.distributeNewImages(r)
       val added = rows(r).filter(_._3 == "new_files").map(_._1)
       service.reapplyFilters(round(r).copy(minMpx = Some(1)), Some(1L))

@@ -9,6 +9,7 @@ import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -87,8 +88,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
   private def addImages(contest: ContestJury, ids: Seq[Long]): Unit = {
     val imgs = images(ids)
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    addContestFiles(contest.getId, imgs)
   }
 
   /** A contest of `n` files, three jurors and an admin. */

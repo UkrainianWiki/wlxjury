@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData.addContestFiles
 
 /** A new round's number is the number of its contest's rounds plus one (`RoundService.insert`,
   * `Round.countByContest`), whoever their jurors are.
@@ -20,8 +21,7 @@ class RoundNumberSpec extends DbSpec {
   private def contestWithFiles(id: Long): ContestJury = {
     val contest = createContests(id).head
     val images = (1 to 6).map(i => Image(id * 100 + i, s"File:Image$id-$i.jpg", None, None, 640, 480, None))
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     contest
   }
 
