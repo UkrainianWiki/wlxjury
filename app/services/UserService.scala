@@ -561,7 +561,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
 
   /** Sets whether the change log entry's mail went out (a separate step: tests make it fail). */
   protected def recordMailSent(changeId: Long, sent: Boolean): Unit =
-    tx.localTx(implicit s => AccountChangeJdbc.setMailSent(changeId, sent))
+    tx.autoCommit(implicit s => AccountChangeJdbc.setMailSent(changeId, sent))
 
   /** Whether `creator` may not send `account` an invitation (reviews of 2026-11-12): accepting one
     * sets the password, so an account that could sign in (a password, or a Google or Wikimedia
@@ -601,14 +601,14 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
   def sendPasswordLink(root: User, account: User)(implicit messages: Messages, linkHost: LinkHost = LinkHost.None)
       : Boolean = {
     require(account.emailLo.nonEmpty, "a password link needs an email")
-    tx.localTx(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.PasswordReset)))
+    tx.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.PasswordReset)))
     val (tokenId, token) = AccountTokenService.create(account.getId, AccountTokenJdbc.PasswordReset, account.emailLo,
       createdBy = root.id)
     val link = linkUrl(controllers.routes.LoginController.invitation(token).url)
     val days = AccountTokenService.PasswordResetValidSeconds / 86400
     val sent = mailLink(root, account, messages("password.link.subject"), messages("password.link.body", link, days),
       AccountTokenJdbc.PasswordReset, tokenId)
-    tx.localTx(implicit s =>
+    tx.autoCommit(implicit s =>
       AccountChangeLog.record(root, account.getId, None, AccountChangeJdbc.PasswordLink, mailSent = Some(sent)))
     sent
   }
@@ -655,7 +655,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       // (N7: neither the answer nor its timing tells whether another account has the address).
       // A link to a taken address is created but never sent, and could not be confirmed.
       val taken = User.countByEmail(account.getId, email) > 0
-      tx.localTx(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.EmailChange)))
+      tx.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.EmailChange)))
       val (tokenId, token) = AccountTokenService.create(account.getId, AccountTokenJdbc.EmailChange, email,
         createdBy = actor.id)
       val link = linkUrl(controllers.routes.LoginController.emailConfirmPage(token).url)

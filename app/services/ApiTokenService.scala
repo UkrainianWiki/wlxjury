@@ -91,7 +91,7 @@ object ApiTokenService extends Logging {
             case Some(user) if db.scalikejdbc.AccountJoinJdbc.retiring(user.id.toSeq).nonEmpty =>
               refused(info = false, "account_retiring", s"tokenId=${found.id}")
             case Some(user) =>
-              PoolTxRunner.localTx(implicit s => ApiTokenJdbc.touch(found.id))
+              PoolTxRunner.autoCommit(implicit s => ApiTokenJdbc.touch(found.id))
               Some(found -> Secured.inCurrentContest(user, None))
           }
       }

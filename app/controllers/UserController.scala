@@ -554,7 +554,7 @@ class UserController @Inject() (cc: ControllerComponents,
     ApiTokenJdbc.find(id).filter(_.userId == user.getId).fold[Result](
       NotFound(views.html.errorPage(Some(user), "error.title", "error.api.token.not.found"))
     ) { token =>
-      tx.localTx(implicit s => ApiTokenJdbc.revoke(token.id, user.getId))
+      tx.autoCommit(implicit s => ApiTokenJdbc.revoke(token.id, user.getId))
       Redirect(routes.UserController.editUser(user.getId)).flashing("api-token-revoked" -> "1")
     }
   }
@@ -1508,7 +1508,7 @@ class UserController @Inject() (cc: ControllerComponents,
         NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
       ) { _ =>
         play.api.Logger("security.account").info(s"sessions_ended accountId=$id byAccountId=${user.getId}")
-        tx.localTx(implicit s => AccountChangeLog.record(user, id, None, AccountChangeJdbc.SessionsEnded))
+        tx.autoCommit(implicit s => AccountChangeLog.record(user, id, None, AccountChangeJdbc.SessionsEnded))
         Redirect(routes.UserController.editUser(id)).flashing("sessions-ended" -> Messages("sessions.ended"))
       }
     }
