@@ -19,7 +19,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
-import testkit.{AppDbSpec, CsrfTestApp}
+import testkit.{AppDbSpec, AuthzCast, CsrfTestApp}
 
 import scala.jdk.CollectionConverters._
 
@@ -196,13 +196,11 @@ class RoundSourceCheckSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, other) = twoContests()
         TestDb.setSource(contest.getId, Some("Category:Contest"))
-        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-        val organizer =
-          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-        val outsider =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-        val inactive = inactiveMember(contest.getId, other.getId)
+        // the inactive member: an admin of the other contest, with no role here
+        val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
+          root = false).create()
+        val (admin, organizer, juror) = (cast.admin.get, cast.organizer, cast.juror)
+        val (outsider, inactive) = (cast.otherAdmin, cast.inactive.get)
         val fields = listFields(contest.getId, "File:One.jpg\nFile:Small.jpg\nFile:Missing.jpg").map {
           case ("minMpx", _) => "minMpx" -> "1"; case p => p
         }
@@ -365,12 +363,11 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "not be saved by an organizer, another contest's admin or an inactive member, nor on another contest's round [S7]" in {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, other) = twoContests()
-        val organizer =
-          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val outsider =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-        val inactive = inactiveMember(contest.getId, other.getId)
-        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        // no juror; the inactive member: an admin of the other contest, with no role here
+        val cast = AuthzCast(contest.getId, other.getId, jurors = Nil,
+          inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE), root = false).create()
+        val (admin, organizer) = (cast.admin.get, cast.organizer)
+        val (outsider, inactive) = (cast.otherAdmin, cast.inactive.get)
         val foreign = roundDao.create(Round(None, 1, Some("Other"), other.getId))
         val fields = listFields(contest.getId, "File:One.jpg")
         val denied = Seq(organizer -> contest, outsider -> other, inactive -> other).map { case (u, current) =>
@@ -628,14 +625,6 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
   private def twoContests()(implicit app: Application) =
     (contestDao.create(None, "WLE", 2026, "Nepal"), contestDao.create(None, "WLM", 2026, "Nepal"))
-
-  /** An admin of `elsewhere` whose membership of `contestId` gives no role. */
-  private def inactiveMember(contestId: Long, elsewhere: Long): User = {
-    val user =
-      TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = Some(elsewhere)))
-    TestData.addMembership(user.getId, contestId, User.NO_ROLE)
-    user
-  }
 
   /** A contest with `images` in its category, and its admin. */
   private def contestWithFiles(images: Seq[Image]) = {

@@ -13,8 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
-import testkit.TestData
-import testkit.{AppDbSpec, RoundFormSource}
+import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import java.time.LocalDate
 import scala.concurrent.Future
@@ -45,15 +44,10 @@ class RoundDetailsSpec extends AppDbSpec {
   private def fixture(): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
     val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
-    def user(name: String, role: String, c: ContestJury) =
-      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
-    val admin = user("Admin", "admin", contest)
-    val organizer = user("Org", "organizer", contest)
-    val juror = user("Juror", "jury", contest)
-    val adminB = user("AdminB", "admin", other)
-    // an admin of the other contest whose membership in this one is inactive (no role)
-    val inactive = user("Inactive", "admin", other)
-    TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
+    // the inactive member: an admin of the other contest whose membership in this one has no role
+    val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
+      root = false).create()
+    val juror = cast.juror
     // distributed and open: the juror votes in both
     val binary = roundDao.create(Round(None, 1, Some("Selection"), contest.getId, active = true))
     val rated = roundDao.create(Round(None, 2, Some("Rating"), contest.getId, active = true, rates = Round.ratesById(5)))
@@ -63,7 +57,7 @@ class RoundDetailsSpec extends AppDbSpec {
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       selectionDao.batchInsert(images.map(i => Vote(i, juror, r, if (i.pageId == 1L && r.isBinary) 1 else 0)))
     }
-    Fixture(contest, binary, rated, admin, organizer, juror, adminB, inactive)
+    Fixture(contest, binary, rated, cast.admin.get, cast.organizer, juror, cast.otherAdmin, cast.inactive.get)
   }
 
   private def signedIn[A](request: FakeRequest[A], viewer: User, contestId: Long): FakeRequest[A] =
