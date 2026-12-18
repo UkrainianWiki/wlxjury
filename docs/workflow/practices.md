@@ -184,7 +184,10 @@ is admitted while slot 0 has no `slots=` line, whoever wrote it: such a run, a h
   main): no tests while a benchmark runs ([performance](../performance/practices.md) §2.3);
 - a run that writes a store other worktrees read: scalawiki's `publishLocal` (the jars in
   `~/.ivy2/local` that every other run loads) and `sbt Docker/publishLocal` (the image tag
-  `wlxjury:local`);
+  `wlxjury:local`). *Exception:* `pushRemoteCache` to the shared compile cache (§4.8) takes an
+  ordinary slot. It writes only an entry that isn't there, staged and renamed into place in one
+  step, so a run reading the cache sees no entry or a whole one and never one that changes under
+  it, which is what running alone protects the other stores from (they are overwritten in place);
 - the live specs (`-Dintegration=true`, `-Ddocker.tests=true`): two runs double the anonymous
   requests to Wikimedia from one address, and `LocalImageCacheServiceDockerSpec` writes one
   directory under `/tmp`;
@@ -337,29 +340,51 @@ a 3g sbt heap) can come from the shared remote cache instead: the classes and Zi
 same for every worktree:
 `RC="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.sbt-remote-cache"`. The build uses it
 only when `-Dwlxjury.remote-cache="$RC"` (or `WLXJURY_REMOTE_CACHE`) names it; without it nothing
-changes, and `pullRemoteCache` or `pushRemoteCache` fails (sbt's `empty.head`: no folder named). In a fresh worktree, pull before the compile and push after it:
+changes, and `pullRemoteCache` or `pushRemoteCache` fails with a message naming the setting. A
+folder inside the checkout is refused when the build loads. In a fresh worktree, pull before the
+compile and push after it:
 
 ```bash
 python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD \
   sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 -Dwlxjury.remote-cache="$RC" pullRemoteCache fmt Test/compile pushRemoteCache 'testOnly …'
 ```
 
-`pullRemoteCache` fetches the entry whose key matches the worktree's sources and says "remote cache
-artifact not found" otherwise; `pushRemoteCache` stores the current classes (about 3 s, 36 MB an
-entry). An entry is keyed by everything its classes are compiled from (`remoteCacheKey` in
-`build.sbt`): the sources with their paths, the generated Twirl and routes sources, the resources,
-the libraries, the Scala and sbt versions, the compiler options, and the key of the configuration
-compiled before it (`flow` before the app, `Compile` before `Test`). A `git merge` or any edit that
-changes one of those gives a new key, so the pull finds nothing and the compile is the ordinary
-incremental one; push again once it is compiled. An entry that doesn't match can't give wrong
-classes either: after a pull Zinc checks each source and library against the analysis, as in any
-incremental compile, and recompiles what differs (checked: an entry of other sources, forced, gave
-classes byte for byte equal to a clean compile's). The folder is a cache: deleting it, or entries in
-it, only costs the next compile (`find "$RC" -type d -name '0.0.0-*' -mtime +14 -exec rm -r {} +`
-drops those older than two weeks). Two runs pushing the same key at once both write it, so a pull
-at that moment may fail (not tested); run it again. CI doesn't use it. *Why:* a fresh worktree from
-`git worktree add` to a green `ContestFilesPageSpec` took 153–155 s without it and 38 s with it
-(the test framework plan, §14).
+`pullRemoteCache` fetches the entry whose key matches the worktree and says "remote cache artifact
+not found" otherwise. `pushRemoteCache` stores the current classes only when their key has no
+entry yet (about 3 s, 36 MB an entry; "already there" otherwise). An entry is keyed by everything
+its classes are compiled from (`remoteCacheKey` in `build.sbt`): the JDK (its folder and version),
+the sources with their paths, the generated Twirl and routes sources, the resources, the
+libraries, the Scala and sbt versions, the compiler options, and the key of the configuration
+compiled before it (`flow` before the app, `Compile` before `Test`). **A hit needs the same JDK**
+as the run that pushed it: Zinc's analysis records the JDK's classes, so an entry of another JDK
+would be extracted and then recompiled in full; with the JDK in the key, a run on another JDK
+misses and pushes its own entry beside the first. A `git merge` or any edit that changes one of
+those gives a new key, so the pull finds nothing and the compile is the ordinary incremental one;
+push again once it is compiled.
+
+An entry that doesn't match can't give wrong classes either: after a pull Zinc checks each source
+and library against the analysis, as in any incremental compile, and recompiles what differs
+(checked: an entry of other sources, forced, gave classes byte for byte equal to a clean
+compile's). Nor can a concurrent push: it writes the entry into `.staging/` in the folder and
+renames the whole entry into place, so a pull sees no entry or a whole one, and an entry once
+written never changes (sbt's own push, through Ivy, rewrote an entry in place, and a pull at that
+moment could read a missing or truncated jar). Two runs pushing the same key at once both stage
+it; the second rename finds the entry there and drops its copy. That is why a run that pulls or
+pushes takes an ordinary slot, not the whole lock (§4.2's exception).
+
+**The folder runs as code:** the pulled class files are loaded by every run that pulls them, so
+the folder and everything in it must be writable by its owner only (`chmod -R go-w "$RC"`; the
+group-writable `775` a `umask 002` gives is not enough on a shared host).
+
+The folder is a cache: deleting it, or entries in it, only costs the next compile (`find "$RC"
+-type d -name '0.0.0-*' -mtime +14 -prune -exec rm -r {} +` drops those older than two weeks; a
+push killed midway leaves a folder in `.staging/`, safe to delete). Ivy also keeps a per-user
+record of every entry it pulled, with the entry's location (`~/.cache/sbt/v1/cache/org.intracer/`),
+and reads an entry from there while the file still exists: a pull can find a shared entry even
+when `-Dwlxjury.remote-cache` names another folder, and deleting that record changes nothing but
+the next lookup. CI doesn't use the cache. *Why:* a fresh worktree from `git worktree add` to a
+green `ContestFilesPageSpec` took 153–155 s without it and 38 s with it, on a hit (the test
+framework plan, §14).
 
 ## 5. Commits
 

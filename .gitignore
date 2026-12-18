@@ -33,6 +33,8 @@ null
 .metals
 .superpowers
 data/cache/
+# the shared compile cache belongs beside the checkouts (workflow practices §4.8); the build refuses one inside
+.sbt-remote-cache/
 # review pictures of the docs screenshots run (docs-screenshots.spec.js): uploaded with the run, never committed
 /docs/user/images/review/
 

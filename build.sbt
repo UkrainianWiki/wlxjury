@@ -106,7 +106,62 @@ coverageFailOnMinimum := false
 lazy val remoteCacheDir: Option[File] =
   sys.props.get("wlxjury.remote-cache").orElse(sys.env.get("WLXJURY_REMOTE_CACHE")).map(_.trim).filter(_.nonEmpty)
     .map(path => new File(path).getAbsoluteFile)
-ThisBuild / pushRemoteCacheTo := remoteCacheDir.map(dir => MavenCache("wlxjury-remote-cache", dir))
+def remoteCacheOff(task: String) = new MessageOnlyException(
+  s"$task: the shared compile cache is off. Name its folder with -Dwlxjury.remote-cache=<folder> or " +
+    "WLXJURY_REMOTE_CACHE=<folder> (workflow practices §4.8).")
+// A folder inside the checkout would be compiled from, packaged or committed: refused when the build loads.
+ThisBuild / pushRemoteCacheTo := remoteCacheDir.map { dir =>
+  if (dir.getCanonicalFile.toPath.startsWith((ThisBuild / baseDirectory).value.getCanonicalFile.toPath))
+    throw new MessageOnlyException(
+      "The shared compile cache's folder (-Dwlxjury.remote-cache or WLXJURY_REMOTE_CACHE) is inside the " +
+        "checkout; name one outside it (workflow practices §4.8).")
+  MavenCache("wlxjury-remote-cache", dir)
+}
+// Without a folder, sbt's pull and push fail with "empty.head"; these say what is missing instead.
+lazy val remoteCacheOffSettings: Seq[Setting[_]] =
+  if (remoteCacheDir.isDefined) Nil
+  else Seq(pullRemoteCache := { throw remoteCacheOff("pullRemoteCache") },
+    pushRemoteCache := {
+      throw remoteCacheOff("pushRemoteCache")
+    })
+
+// sbt's push publishes through Ivy, which overwrites an entry in place (deletes the jar, then writes it again): a
+// pull at that moment finds no jar or a truncated one. This push writes an entry only when its key has none, into a
+// staging folder in the cache folder, and renames the whole version folder into place (one rename on one file
+// system), so a pull finds no entry or a whole one, and an entry once written never changes. The layout is the one
+// sbt's pull reads: <org>/<module>_2.13/0.0.0-<key>/<module>_2.13-0.0.0-<key>-cached-<compile|test>.jar, with
+// its .sha1 and .md5, which Ivy checks.
+def remoteCachePush(config: Configuration): Setting[Task[Unit]] =
+  config / pushRemoteCache := Def.taskDyn {
+    val dir = remoteCacheDir.getOrElse(throw remoteCacheOff("pushRemoteCache"))
+    val id = (config / remoteCacheProjectId).value
+    val name = s"${id.name}_${scalaBinaryVersion.value}"
+    val entry = dir / id.organization.replace('.', '/') / name / id.revision
+    if (entry.isDirectory) Def.task(streams.value.log.info(s"Remote cache entry of $name ${config.name} already there"))
+    else
+      Def.task {
+        val log = streams.value.log
+        val jar = (config / packageCache).value
+        val classifier = (config / packageCache / artifact).value.classifier.getOrElse(config.name)
+        val fileName = s"$name-${id.revision}-$classifier.jar"
+        val staging = dir / ".staging" / s"$name-${id.revision}-${java.util.UUID.randomUUID}"
+        def digest(algorithm: String) = {
+          val md = java.security.MessageDigest.getInstance(algorithm)
+          md.digest(IO.readBytes(staging / fileName)).map("%02x".format(_)).mkString
+        }
+        try {
+          IO.copyFile(jar, staging / fileName)
+          IO.write(staging / s"$fileName.sha1", digest("SHA-1"))
+          IO.write(staging / s"$fileName.md5", digest("MD5"))
+          IO.createDirectory(entry.getParentFile)
+          java.nio.file.Files.move(staging.toPath, entry.toPath, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+          log.info(s"Pushed the remote cache entry of $name ${config.name}")
+        } catch {
+          case _: java.nio.file.FileAlreadyExistsException | _: java.nio.file.DirectoryNotEmptyException =>
+            log.info(s"Remote cache entry of $name ${config.name} pushed by another run meanwhile")
+        } finally IO.delete(staging)
+      }
+  }.value
 
 // sbt's own key hashes the unmanaged sources and the library jars' stamps only: a change to a Twirl
 // template, the routes, a resource, the compiler options or the upstream project's sources would find an
@@ -128,7 +183,11 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
         s"jar ${relative(coursier, jar)} ${jar.length}"
       else s"jar ${jar.getName} ${Hash.toHex(Hash(jar))}"
     }.sorted
+    // Zinc's analysis records the JDK's classes: an entry compiled on another JDK would match every source
+    // and still recompile them all.
+    val jdk = javaHome.value.getOrElse(file(sys.props("java.home"))).getCanonicalPath
     val parts = Seq(
+      s"jdk $jdk ${sys.props("java.version")}",
       s"sbt ${sbtVersion.value}",
       s"scala ${scalaVersion.value}",
       s"scalac ${(config / scalacOptions).value.mkString(" ")}",
@@ -140,6 +199,9 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
   }
 remoteCacheKey(Compile, Def.task(Seq((flow / Compile / remoteCacheId).value)))
 remoteCacheKey(Test, Def.task(Seq((Compile / remoteCacheId).value)))
+remoteCachePush(Compile)
+remoteCachePush(Test)
+remoteCacheOffSettings
 
 lazy val flow =
   (project in file("flow"))
@@ -159,7 +221,10 @@ lazy val flow =
       run / baseDirectory := (LocalRootProject / baseDirectory).value,
       remoteCacheKey(Compile, Def.task(Seq.empty[String])),
       remoteCacheKey(Test,
-        Def.task(Seq((Compile / remoteCacheId).value)))
+        Def.task(Seq((Compile / remoteCacheId).value))),
+      remoteCachePush(Compile),
+      remoteCachePush(Test),
+      remoteCacheOffSettings
     )
 
 lazy val root =
