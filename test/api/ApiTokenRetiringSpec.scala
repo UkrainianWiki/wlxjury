@@ -28,7 +28,7 @@ class ApiTokenRetiringSpec extends AppDbSpec {
   private def userId(email: String): Long = User.findByEmail(email).head.getId
 
   private def tokenOf(email: String, scope: ApiTokenScope = ApiTokenScope.Full): String =
-    ApiTokenService.create(userId(email), "cli", Some(90), scope = scope)
+    TestData.createApiToken(userId(email), "cli", Some(90), scope = scope)
 
   /** A running join of root's account (kept) with the retiring one (joined). */
   private def holdJoin(): Unit = DB.autoCommit { implicit s =>

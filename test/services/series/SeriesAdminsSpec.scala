@@ -317,7 +317,7 @@ class SeriesAdminsSpec extends DbSpec {
       val (s, Seq(c26)) = seriesWith(r, thisYear)
       val a = member("a", c26)
       SeriesAdmins.grant(r, s, a.getId, None, None) must beRight
-      val (_, token) = services.AccountTokenService.create(a.getId, db.scalikejdbc.AccountTokenJdbc.PasswordReset,
+      val (_, token) = TestData.createLink(a.getId, db.scalikejdbc.AccountTokenJdbc.PasswordReset,
         a.email, c26.id, createdBy = r.id, shared = true)
       ContestSeries.retireSeries(s, r.getId, None) must beRight
       ContestSeries.unretireSeries(s, r.getId, None) must beRight // the grant waits

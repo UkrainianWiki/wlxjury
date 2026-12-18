@@ -37,7 +37,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
   private def userId(email: String): Long = User.findByEmail(email).head.getId
 
   private def tokenOf(email: String, scope: ApiTokenScope): String =
-    ApiTokenService.create(userId(email), "diag", Some(90), scope = scope)
+    TestData.createApiToken(userId(email), "diag", Some(90), scope = scope)
 
   private def tokenId(token: String): Long = ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id
 

@@ -90,7 +90,7 @@ class ReuseApiSpec extends AppDbSpec {
         contentAsString(one) must not(contain("Secret Juror"))
         contentAsString(one) must not(contain("@example.org"))
 
-        val token = ApiTokenService.create(rootUser.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
+        val token = TestData.createApiToken(rootUser.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         status(get(app, "/api/diagnostics/reuse", token = Some(token))) === OK
         status(get(app, s"/api/diagnostics/reuse/${c.getId}", token = Some(token))) === OK
         status(get(app, "/api/diagnostics/reuse/999999", as = Some(rootUser))) === NOT_FOUND
@@ -109,10 +109,10 @@ class ReuseApiSpec extends AppDbSpec {
         statuses.distinct === Seq(FORBIDDEN)
         logs("security.authz").count(_.contains("requiredRoles=\"root\"")) === 2
         // the admin's own read-only token: the account decides
-        val adminToken = ApiTokenService.create(admin.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
+        val adminToken = TestData.createApiToken(admin.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         paths.map(p => status(get(app, p, token = Some(adminToken)))).distinct === Seq(FORBIDDEN)
 
-        val token = ApiTokenService.create(createRoot().getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
+        val token = TestData.createApiToken(createRoot().getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         val remote = RemoteConnection("203.0.113.9", secure = false, clientCertificateChain = None)
         val (refused, lines) = LogCapture("security.authz") {
           paths.flatMap(p =>

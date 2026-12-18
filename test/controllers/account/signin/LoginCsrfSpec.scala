@@ -10,6 +10,7 @@ import play.api.test.FakeRequest
 import security.ProductionFilters
 import services.ApiTokenService
 import testkit.Fixtures.verifiedRoot
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
 
 import scala.concurrent.Future
@@ -141,7 +142,7 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with api.JsonForma
       ProductionFilters.withSharedApp { implicit app =>
         createContests(10)
         val root = verifiedRoot()
-        val token = ApiTokenService.create(root.getId, "cli", Some(90))
+        val token = TestData.createApiToken(root.getId, "cli", Some(90))
         val contest =
           Json.toJson(org.intracer.wmua.ContestJury(None, "created by a tool", 2026, "Ukraine", images = None))
 

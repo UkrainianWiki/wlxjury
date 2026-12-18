@@ -5,6 +5,7 @@ import LastAdminGuardFixture.{admin, dropped, invitation, role}
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc}
 import services.AccountTokenService
 import testkit.Fixtures.verifiedRoot
+import testkit.TestData
 import testkit.{AccountTestSupport, DbSpec}
 
 /** The last-admin guard on the database alone, without the Play app: an invitation's role does not demote the
@@ -46,7 +47,7 @@ private[members] object LastAdminGuardFixture extends AccountTestSupport {
 
   /** A pending invitation of `u` into contest 10 with the role, sent by `by`: its token. */
   def invitation(u: User, role: String, by: User, contestId: Long = 10): String =
-    AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation, u.email, Some(contestId), Some(role), by.id)._2
+    TestData.createLink(u.getId, AccountTokenJdbc.Invitation, u.email, Some(contestId), Some(role), by.id)._2
 
   def dropped(log: Seq[String], u: User, contestId: Long = 10): Boolean =
     log.exists(l =>

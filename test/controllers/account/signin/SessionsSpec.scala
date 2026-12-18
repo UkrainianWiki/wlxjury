@@ -10,6 +10,7 @@ import scalikejdbc.DB
 import services.ApiTokenService
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec}
 
 import scala.concurrent.duration._
@@ -209,7 +210,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
       withCsrfApp { implicit app =>
         createContests(10)
         val juror = contestMember("juror@example.com", password = "old-password")
-        val tool = ApiTokenService.create(juror.getId, "tool", None)
+        val tool = TestData.createApiToken(juror.getId, "tool", None)
         val csrf = token(app)
         val here = withToken(signedIn(juror), csrf)
         val elsewhere = signedIn(juror)
@@ -241,9 +242,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = contestMember("juror@example.com")
         val other = contestMember("other@example.com")
-        val first = ApiTokenService.create(juror.getId, "one", None)
-        val second = ApiTokenService.create(juror.getId, "two", Some(30))
-        val others = ApiTokenService.create(other.getId, "theirs", None)
+        val first = TestData.createApiToken(juror.getId, "one", None)
+        val second = TestData.createApiToken(juror.getId, "two", Some(30))
+        val others = TestData.createApiToken(other.getId, "theirs", None)
         val csrf = token(app)
         val here = withToken(signedIn(juror), csrf)
 

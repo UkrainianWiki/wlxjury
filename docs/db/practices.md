@@ -1015,7 +1015,9 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   own transactions (`endSessions`, `setVerifiedWikiAccount`, `quietTx`) are its callers' now: they
   take the caller's session (a `QuietSession` for a hash), the callers run `localTx` or the quiet
   runner's. `UserContestJdbc`'s writers (`createMembership`, `setMembership`, `updateRole`, `delete`)
-  take the caller's session too; their app callers were already in their transactions.
+  take the caller's session too; their app callers were already in their transactions. So do the
+  accounts' service writers (`AccountTokenService.create`, `ApiTokenService.create`,
+  `IdentityLinker.link`): a caller outside a transaction runs them in the runner's `autoCommit`.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool
   (marked `blocking`, not on a database pool).
 - **V10 (6.2), Low:** `CriteriaRate.rateCriterionIn` checks `round_user` in an unlocked

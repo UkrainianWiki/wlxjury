@@ -600,7 +600,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       val u = TestData.createAccount(User(s"$role $state", mail, None, Set(role), password, Some(contestId),
         wikiAccount = Option.when(mail.isEmpty)(s"Wiki $role $state"),
         emailVerifiedAt = Option.when(verified)(java.time.ZonedDateTime.now)))
-      def invitation(shared: Boolean) = services.AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation,
+      def invitation(shared: Boolean) = TestData.createLink(u.getId, AccountTokenJdbc.Invitation,
         email, Some(contestId), None, setter.id, shared = shared, unsent = !shared, logCreated = false)._2
       state match {
         case "fresh-invitee"              => invitation(shared = false)

@@ -38,7 +38,7 @@ class IdentityLinkerSpec extends DbSpec {
     val root = User.findByEmail("root@example.com").headOption
       .getOrElse(
         TestData.createAccount(User("root", "root@example.com", isRoot = true, emailVerifiedAt = Some(ZonedDateTime.now))))
-    AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation, email, Some(10L), Some("jury"), root.id)._1
+    TestData.createLink(u.getId, AccountTokenJdbc.Invitation, email, Some(10L), Some("jury"), root.id)._1
   }
 
   private def wikiVerified(u: User): Boolean = User.findById(u.getId).exists(_.wikiAccountVerified)
@@ -272,22 +272,24 @@ class IdentityLinkerSpec extends DbSpec {
     "link an identity to the user, or keep it theirs" in {
       val alice = user("alice@example.com")
 
-      IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com")) === Right(())
-      IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com")) === Right(())
+      DB.autoCommit(implicit s => IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com"))) === Right(())
+      DB.autoCommit(implicit s => IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com"))) === Right(())
       UserIdentityJdbc.findByUser(alice.getId).map(_.subject) === Seq("g-1")
     }
 
     "refuse an identity linked to another user" in {
       val alice = user("alice@example.com")
       val bob = user("bob@example.com")
-      IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com"))
+      DB.autoCommit(implicit s => IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com")))
 
-      IdentityLinker.link(bob.getId, google("g-1", "personal@gmail.com")) === Left(LinkError.LinkedToOther)
+      DB.autoCommit(implicit s => IdentityLinker.link(bob.getId, google("g-1", "personal@gmail.com"))) === Left(
+        LinkError.LinkedToOther)
       UserIdentityJdbc.find("google", "g-1").map(_.userId) === Some(alice.getId)
     }
 
     "refuse a user who is gone as no account" in {
-      IdentityLinker.link(Long.MaxValue, google("g-1", "personal@gmail.com")) === Left(LinkError.NoAccount)
+      DB.autoCommit(implicit s => IdentityLinker.link(Long.MaxValue, google("g-1", "personal@gmail.com"))) === Left(
+        LinkError.NoAccount)
       UserIdentityJdbc.find("google", "g-1") must beNone
     }
   }

@@ -212,7 +212,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         implicit val a: Application = app
         createContests(10)
         val invitee = TestData.createAccount(User("Invitee", "invitee@example.com", None, Set("jury"), None, Some(10L)))
-        val (_, token) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(10L))
+        val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(10L))
         val sessionToken = csrfToken(app)
         def post(fields: (String, String)*) =
           route(app,
@@ -238,7 +238,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         // registered (before S2's sign-up was closed) by someone who does not own the address
         val claimed = account("victim@example.com", None, "no", password = Some("claimer-password"))
-        val claimersToken = ApiTokenService.create(claimed.getId, "tool", Some(30))
+        val claimersToken = TestData.createApiToken(claimed.getId, "tool", Some(30))
         val mail = new RecordingMail
 
         val added = add(mail, admin, 10, "victim@example.com")
@@ -687,7 +687,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         status(refused) === FORBIDDEN
         mail.sent must beEmpty
 
-        val (_, token) = AccountTokenService.create(juror.getId, AccountTokenJdbc.PasswordReset, juror.email)
+        val (_, token) = TestData.createLink(juror.getId, AccountTokenJdbc.PasswordReset, juror.email)
         DB.autoCommit { implicit s =>
           sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND".update.apply()
         }
@@ -717,7 +717,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     "apply to accepting an invitation: no turn, nothing changes" in {
       testDbApp { implicit app =>
         val invitee = TestData.createAccount(User("Invitee", "invitee@example.com"))
-        val (_, token) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email)
+        val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email)
         val request = FakeRequest(POST, "/invitation")
           .withFormUrlEncodedBody("token" -> token, "password" -> "p4ssword",
             "repeat.password" -> "p4ssword").withCSRFToken

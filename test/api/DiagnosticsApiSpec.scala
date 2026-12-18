@@ -72,7 +72,7 @@ class DiagnosticsApiSpec extends AppDbSpec {
         contentAsString(r) must not(contain("@example.org"))
 
         val rootUser = root()
-        val token = ApiTokenService.create(rootUser.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
+        val token = TestData.createApiToken(rootUser.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         val byToken = get(app, s"/api/contests/$id/health", token = Some(token))
         status(byToken) === OK
         hintKeys(json(byToken)) must contain("health.h7.empty")
@@ -105,7 +105,7 @@ class DiagnosticsApiSpec extends AppDbSpec {
         logs("security.authz").count(l =>
           l.contains(s"targetContestId=$id") && l.contains("auth=session")) === refused.size
         // another contest's admin by token: the token's account decides, as in a browser
-        val token = ApiTokenService.create(otherAdmin.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
+        val token = TestData.createApiToken(otherAdmin.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         status(get(app, s"/api/contests/$id/health", token = Some(token))) === FORBIDDEN
         status(get(app, s"/api/contests/${otherContest.getId}/health", token = Some(token))) === OK
       }

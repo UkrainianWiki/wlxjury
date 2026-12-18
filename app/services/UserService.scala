@@ -602,8 +602,8 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       : Boolean = {
     require(account.emailLo.nonEmpty, "a password link needs an email")
     tx.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.PasswordReset)))
-    val (tokenId, token) = AccountTokenService.create(account.getId, AccountTokenJdbc.PasswordReset, account.emailLo,
-      createdBy = root.id)
+    val (tokenId, token) = tx.autoCommit(implicit s =>
+      AccountTokenService.create(account.getId, AccountTokenJdbc.PasswordReset, account.emailLo, createdBy = root.id))
     val link = linkUrl(controllers.routes.LoginController.invitation(token).url)
     val days = AccountTokenService.PasswordResetValidSeconds / 86400
     val sent = mailLink(root, account, messages("password.link.subject"), messages("password.link.body", link, days),
@@ -656,8 +656,8 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       // A link to a taken address is created but never sent, and could not be confirmed.
       val taken = User.countByEmail(account.getId, email) > 0
       tx.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.EmailChange)))
-      val (tokenId, token) = AccountTokenService.create(account.getId, AccountTokenJdbc.EmailChange, email,
-        createdBy = actor.id)
+      val (tokenId, token) = tx.autoCommit(implicit s =>
+        AccountTokenService.create(account.getId, AccountTokenJdbc.EmailChange, email, createdBy = actor.id))
       val link = linkUrl(controllers.routes.LoginController.emailConfirmPage(token).url)
       val hours = AccountTokenService.EmailChangeValidSeconds / 3600
       val subject = messages("email.change.subject")

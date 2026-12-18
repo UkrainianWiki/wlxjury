@@ -43,7 +43,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
   private def userId(email: String): Long = User.findByEmail(email).head.getId
 
   private def tokenOf(email: String, expiresInDays: Option[Int] = Some(90)): String =
-    ApiTokenService.create(userId(email), "cli", expiresInDays)
+    TestData.createApiToken(userId(email), "cli", expiresInDays)
 
   private def tokenId(token: String): Long = ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id
 

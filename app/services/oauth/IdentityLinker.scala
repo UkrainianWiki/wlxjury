@@ -94,14 +94,14 @@ object IdentityLinker {
             val email = byEmail.exists(_.id == user.id)
             val name = byAccount.exists(_.id == user.id)
             if (email && user.emailVerified)
-              link(user.getId, profile).map { _ =>
+              PoolTxRunner.autoCommit(implicit s => link(user.getId, profile)).map { _ =>
                 verifyWikiAccount(user, profile)
                 user
               }
             else if (email && user.password.isEmpty) byInvitation(user, profile)
             else if (name && hadWikimediaIdentity(user)) Left(LinkError.OtherWikimediaIdentity)
             else if (name && wikiPlaceholder(user))
-              link(user.getId, profile).map { _ =>
+              PoolTxRunner.autoCommit(implicit s => link(user.getId, profile)).map { _ =>
                 verifyWikiAccount(user, profile)
                 user
               }
@@ -149,7 +149,7 @@ object IdentityLinker {
   def linkChosen(user: User, profile: ExternalProfile): Either[LinkError, User] =
     if (User.isProtectedTarget(user) || !sameWikiAccount(user, profile)) Left(LinkError.NoAccount)
     else
-      link(user.getId, profile).map { _ =>
+      PoolTxRunner.autoCommit(implicit s => link(user.getId, profile)).map { _ =>
         if (!user.wikiAccountVerified)
           user.wikiAccount.foreach(w => PoolTxRunner.autoCommit(implicit s => User.verifyWikiAccount(user.getId, w)))
         User.findById(user.getId).getOrElse(user)
@@ -182,7 +182,7 @@ object IdentityLinker {
     * if `relink`: from the user's own profile, or the identity signing in itself (F2).
     */
   def link(userId: Long, profile: ExternalProfile, relink: Boolean = false)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Either[LinkError, Unit] =
     UserIdentityJdbc.findAny(profile.provider, profile.subject) match {
       case Some((identity, false)) if identity.userId == userId =>
