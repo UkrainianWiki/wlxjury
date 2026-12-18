@@ -1234,7 +1234,10 @@ distribute from the review: the round's statistics), and opens no page meanwhile
 when the two meet, and Firefox reports such a cancel as `<unknown error>` or `NS_ERROR_FAILURE` instead of
 `NS_BINDING_ABORTED` once the response has begun, a failed request for §10.2 (CI, 2026-12-18). A page that polls
 no job (a juror's gallery, the statistics), or one without script (`criteria-form.spec.js`'s tests without script),
-navigates nowhere by itself: a reload loop there is safe. What still
+navigates nowhere by itself: a reload loop there is safe. A request a page makes after its load is the same: the
+statistics page asks for its links' counts (`roundstat-counts.js`), and a test waits for them before it opens
+another page (`statCountsIn` in `lib/actions.js`, also at the end of `signIn`, where an organizer lands on the
+statistics). What still
 opens the fixture contest's Rounds page without either: §12, T9.
 
 **10.5 Accessibility.** In Chromium each page of the tour gets an axe-core scan (WCAG 2.1 A and

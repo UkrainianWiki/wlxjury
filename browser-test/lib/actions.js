@@ -11,6 +11,23 @@ export async function signIn(page, account) {
   // running, at times never reports the button "stable" for a click
   await page.getByLabel('Your password').press('Enter');
   await expect(page).not.toHaveURL(/\/auth(\?|$)/);
+  // an organizer lands on a round's statistics, which asks for its links' counts after it loads
+  await statCountsIn(page);
+}
+
+/** On a round's statistics page, waits until roundstat-counts.js has put its links' counts in: the page asks for them
+  * (GET /roundstat/:round/counts) once it has loaded, and a test that opens another page before the answer cancels
+  * that request, which Firefox may report as a failed request (testing practices §10.4). The script marks each link
+  * it fills from the answer: its count after the name (span.wlx-count), the link disabled (aria-disabled), or another
+  * name (no author stored, but files without one); the links of a page are filled from one answer at once. Nothing
+  * to wait for on another page, or where the page asks for no counts. */
+export async function statCountsIn(page) {
+  await page.waitForLoadState('load');
+  const links = page.locator('a[data-roundstat-counts]');
+  if (await links.count() === 0) return;
+  await expect.poll(() => links.evaluateAll((all) => all.some((a) => a.querySelector('.wlx-count') !== null ||
+    a.getAttribute('aria-disabled') === 'true' || a.textContent !== a.getAttribute('data-label-count'))),
+  { message: 'the statistics page\'s counts (roundstat-counts.js)' }).toBe(true);
 }
 
 /** U22 (UI practices §9, open): in Firefox, leaving a gallery by a form POST at times raises this
