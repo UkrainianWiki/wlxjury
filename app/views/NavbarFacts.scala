@@ -1,0 +1,89 @@
+package views
+
+import controllers.RoundList
+import db.scalikejdbc.{MonumentJdbc, Round, User}
+import services.GalleryService
+import services.RoundLineage.Lineage
+
+/** What the navbar's menus read from the database (navbar.scala.html), read once for a page by [[NavbarFacts.load]]
+  * (main and mainAdmin), so that the navbar renders values (CLAUDE.md, Conventions: templates get ready values).
+  * Each fact is read only where the navbar shows what reads it, as the template read it before; elsewhere it is empty.
+  *
+  * @param othersVotesVisible
+  *   whether the viewer sees other jurors' votes in the page's round
+  *   ([[services.GalleryService.othersVotesVisible]], the conflict-of-interest rule): the organisers' bar
+  *   ([[NavbarFacts.staffBarMayShow]])
+  * @param lineage
+  *   the contest's tracks, which group the round menu ([[TrackChip.menuLineage]])
+  * @param jurorRounds
+  *   of the page's rounds, those the shown list's juror (another than the viewer) is a juror of
+  *   ([[db.scalikejdbc.User.roundsJuredIn]]): the round menu opens their votes only there
+  * @param ownVotesOnlyRounds
+  *   of the page's rounds, the open ones the viewer judges ([[services.GalleryService.ownVotesOnlyRounds]]): the
+  *   round menu opens their own votes there
+  * @param roundJurors
+  *   the round's jurors, the organisers' juror menu ([[db.scalikejdbc.User.findRoundJurorsToView]])
+  * @param contestHasRound
+  *   whether the contest has a round, for the Pages menu's Statistics where the page's rounds have none of it
+  * @param monumentListed
+  *   whether a monument list has a row of the list's monument filter, which the monument chip links
+  */
+final case class NavbarFacts(
+    othersVotesVisible: Boolean = false,
+    lineage: Option[Lineage] = None,
+    jurorRounds: Set[Long] = Set.empty,
+    ownVotesOnlyRounds: Set[Long] = Set.empty,
+    roundJurors: Seq[User] = Nil,
+    contestHasRound: Boolean = false,
+    monumentListed: Boolean = false)
+
+object NavbarFacts {
+
+  val Empty: NavbarFacts = NavbarFacts()
+
+  /** The juror's bar: the viewer's own gallery (or, for a juror of the round, all the jurors' votes). */
+  def jurorBar(user: User, asUserId: Long, round: Round): Boolean =
+    (asUserId == 0 || user.id.contains(asUserId)) && round.roles.intersect(user.roles).nonEmpty
+
+  /** The organisers' bar before its one fact ([[NavbarFacts.othersVotesVisible]]): for those who may see the round's
+    * results and aren't in the juror's bar, on a round's list (another juror's votes, all of them, or their own files);
+    * not on the round's statistics, whose page has no list.
+    */
+  def staffBarMayShow(user: User, asUserId: Long, listShown: Boolean, round: Round): Boolean =
+    user.canViewOrgInfo(round) && !jurorBar(user, asUserId, round) && (listShown || !user.id.contains(asUserId))
+
+  /** The navbar's facts for `user` on a page: its arguments are the navbar's own. Signed out (`user` null): none. */
+  def load(
+      user: User,
+      asUserId: Long,
+      selectedRound: Option[Round],
+      rounds: Seq[Round],
+      list: Option[RoundList],
+      contestId: Option[Long],
+      pageRound: Option[Round]): NavbarFacts =
+    if (user == null) Empty
+    else {
+      // the list the bar shows (navbar's shownList): its juror
+      val shownViewer = list.fold(asUserId)(_.asUserId)
+      val others = selectedRound.exists(r =>
+        staffBarMayShow(user, asUserId, list.isDefined, r) && GalleryService.othersVotesVisible(user, r))
+      val roundMenu = others || selectedRound.exists(r =>
+        jurorBar(user, asUserId, r) && (user.canViewOrgInfo(r) || rounds.size > 1))
+      val statOfRound = selectedRound.orElse(pageRound).exists(user.canViewOrgInfo)
+      NavbarFacts(
+        othersVotesVisible = others,
+        lineage = if (roundMenu) TrackChip.menuLineage(user, selectedRound, rounds) else None,
+        jurorRounds =
+          if (roundMenu && shownViewer != 0 && !user.id.contains(shownViewer))
+            User.roundsJuredIn(shownViewer, rounds.flatMap(_.id))
+          else Set.empty,
+        ownVotesOnlyRounds =
+          if (roundMenu && !user.id.contains(shownViewer)) GalleryService.ownVotesOnlyRounds(user, rounds)
+          else Set.empty,
+        roundJurors = if (others) selectedRound.toSeq.flatMap(r => User.findRoundJurorsToView(r.getId)) else Nil,
+        contestHasRound = !statOfRound && contestId.exists(c =>
+          user.canViewContestStats(c) && !rounds.exists(_.contestId == c) && Round.countByContest(c) > 0),
+        monumentListed = list.flatMap(_.monument).exists(id => MonumentJdbc.find(id).isDefined)
+      )
+    }
+}

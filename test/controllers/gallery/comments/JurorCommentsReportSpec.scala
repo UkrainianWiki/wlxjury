@@ -451,12 +451,8 @@ class JurorCommentsReportSpec extends AppDbSpec {
         tabs(j2).map { case (name, n, _) => name -> n }.toMap ===
           Map("All" -> 2, "Unrated" -> 0, "Selected" -> 2, "Rejected" -> 0)
         galleryFiles(j2) === Nil
-        // the Comments menu stays: the current filter at 0, the empty list greyed out, not a link
+        // the Comments menu stays, counting 0 (its items at 0: views.site.NavbarMenusViewSpec)
         NavMenus.button(j2, "comments-menu") === Some("With comments 0")
-        NavMenus.comments(j2).map(i => (i.name, i.count, i.href.isDefined, i.active, i.disabled)) === Seq(
-          ("All files", None, true, false, false),
-          ("Only with comments", Some(0), true, true, false),
-          ("Recent comments list", Some(0), false, false, true))
         // none of the files in the list has a comment: the tabs and the order menu stay, at 0
         val none = page(app, f.juror2,
           s"/gallery/round/${f.round.getId}/user/${f.juror2.getId}/page/1?comments=1&monument=12-345-6")

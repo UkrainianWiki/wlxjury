@@ -34,13 +34,11 @@ class CommentsFilterSpec extends AppDbSpec {
           contentAsString(get(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?comments=1"))
         val doc = Jsoup.parse(page)
         doc.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === Seq(1L, 3L, 5L)
-        // the menu's button highlighted, its current item this page; "All files" drops the filter
-        doc.selectFirst("#comments-menu > button").hasClass("active") must beTrue
+        // the menu on, its number the page's (its rendering: views.site.NavbarMenusViewSpec); "All files" drops the filter
         NavMenus.button(doc, "comments-menu") === Some("With comments 3")
         val on = NavMenus.current(doc, "comments-menu").get
         on.name === "Only with comments"
         on.count === Some(3)
-        doc.selectFirst("#comments-menu a.dropdown-item.active").attr("aria-current") === "page"
         NavMenus.comments(doc).find(_.name == "All files").flatMap(_.href).get must not(contain("comments="))
         doc.select("#gallery img").asScala.map(i => i.attr("data-pageId") -> i.attr("data-comments")) ===
           Seq("1" -> "2", "3" -> "1", "5" -> "1")
@@ -63,7 +61,6 @@ class CommentsFilterSpec extends AppDbSpec {
         val doc = Jsoup.parse(contentAsString(
           get(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?filter=selected")))
         doc.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === Seq(1L, 2L)
-        doc.selectFirst("#comments-menu > button").hasClass("active") must beFalse
         NavMenus.button(doc, "comments-menu") === Some("Comments 1")
         NavMenus.current(doc, "comments-menu").map(_.name) === Some("All files")
         val on = NavMenus.comments(doc).find(_.name == "Only with comments").get

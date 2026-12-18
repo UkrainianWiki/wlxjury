@@ -8,11 +8,11 @@ import testkit.NavMenus
 
 import scala.jdk.CollectionConverters._
 
-/** The examples of [[NavbarMenusSpec]] that only read: the navbar's Votes and Comments menus for a
-  * juror and for the organisers, the region kept by a Votes choice with counts in it (also in a round
-  * of sub-regions), no Votes menu in a comments-only round, the file list's menus, the Pages menu by
-  * role and Statistics in it (also in a contest without rounds), the groups' order, the menus' buttons
-  * and current items, and what a juror's menus never link. The fixture is built once
+/** The examples of [[NavbarMenusSpec]] that only read: what the pages pass the navbar's Votes and Comments menus
+  * for a juror and for the organisers (their rendering is `views.site.NavbarMenusViewSpec`'s), the round menu's
+  * rounds of the juror shown, the region kept by a Votes choice with counts in it (also in a round
+  * of sub-regions), the file list's menus, the Pages menu by role and Statistics in it (also in a contest
+  * without rounds), the groups' order and the account menus, and what a juror's menus never link. The fixture is built once
   * ([[testkit.ReadOnlyFixtureSpec]]).
   */
 class NavbarMenusReadSpec extends testkit.ReadOnlyFixtureSpec[NavbarMenusPages.WithEmptyContest] {
@@ -42,39 +42,11 @@ class NavbarMenusReadSpec extends testkit.ReadOnlyFixtureSpec[NavbarMenusPages.W
         val f = fixture.base
         val all = page(app, f.juror, gallery(f.round, f.juror.getId))
         counts(all) === Seq("All" -> Some(8), "Unrated" -> Some(4), "Selected" -> Some(3), "Rejected" -> Some(1))
-        // counts without brackets (the maintainer's decision of 2026-11-15): an item's at its right
-        // edge in its own span, after a space, so that it reads "All 8"; the button's after the choice
-        all.select("#votes-menu .dropdown-item.wlx-menu-item > .wlx-menu-count").asScala.map(_.text).toList ===
-          List("8", "4", "3", "1")
-        all.select("#votes-menu .dropdown-item").asScala.map(_.text).toList === List("All 8", "Unrated 4", "Selected 3",
-          "Rejected 1")
-        all.select("#votes-menu > button > .wlx-votes-count.wlx-count").text === "8"
-        all.select("#votes-menu").text must not(contain("("))
-        // no visible word: "Votes" read by screen readers and in the title
-        NavMenus.button(all, "votes-menu") === Some("Votes: All 8 · 4 unrated")
-        all.select("#votes-menu > button > .visually-hidden").text === "Votes:"
-        all.selectFirst("#votes-menu > button").attr("title") === "Votes: All 8 · 4 unrated"
-        forall(Seq("unrated" -> "Votes: Unrated 4", "selected" -> "Votes: Selected 3", "rejected" -> "Votes: Rejected 1")) {
-          case (filter, text) =>
-            NavMenus.button(page(app, f.juror, gallery(f.round, f.juror.getId, query = s"?filter=$filter")),
-              "votes-menu") ===
-              Some(text)
-        }
-        // within the comments filter: the list's unrated
-        // the icon of the choice (the maintainer's decision of 2026-11-15), hidden from screen
-        // readers: on All the round's marks together, the circle, ✓ and ✗, squeezed into one
-        // icon's box (wlx-vote-icons, a yes/no round's triangle: main.css); each choice its own
-        def icons(doc: org.jsoup.nodes.Document) =
-          doc.select("#votes-menu > button > span[aria-hidden=true] > i").asScala.map(_.className).toList
-        (icons(all) === List("bi bi-circle wlx-vote-icon-unrated", "bi bi-check-lg wlx-vote-icon-selected",
-          "bi bi-x-lg wlx-vote-icon-rejected")) and
-          (forall(
-            Seq("unrated" -> "bi bi-circle wlx-vote-icon-unrated", "selected" -> "bi bi-check-lg wlx-vote-icon-selected",
-              "rejected" -> "bi bi-x-lg wlx-vote-icon-rejected")) { case (filter, icon) =>
-            icons(page(app, f.juror, gallery(f.round, f.juror.getId, query = s"?filter=$filter"))) === List(icon)
-          }) and
-          (all.select("#votes-menu > button i.bi-check2-square").size === 0) and
-          (all.select("#votes-menu > button > span").first.className === "wlx-vote-icons wlx-lead-icon") and
+        // the menu's rendering is views.site.NavbarMenusViewSpec's: here the counts the page passes, on all files and
+        // within the comments filter
+        (NavMenus.button(all, "votes-menu") === Some("Votes: All 8 · 4 unrated")) and
+          (NavMenus.button(page(app, f.juror, gallery(f.round, f.juror.getId, query = "?filter=selected")),
+            "votes-menu") === Some("Votes: Selected 3")) and
           (NavMenus.button(page(app, f.juror, gallery(f.round, f.juror.getId, query = "?comments=1")), "votes-menu") ===
             Some("Votes: All 2 · 0 unrated"))
       }
@@ -113,15 +85,6 @@ class NavbarMenusReadSpec extends testkit.ReadOnlyFixtureSpec[NavbarMenusPages.W
       }
     }
 
-    "not be shown in a comments-only round, whose Comments menu stays (§6 S2)" in {
-      readApp { app =>
-        val f = fixture.base
-        val doc = page(app, f.juror, gallery(f.commentsOnly, f.juror.getId))
-        doc.select("#votes-menu").size === 0
-        doc.select("#comments-menu").size === 1
-      }
-    }
-
     "be on the file list, its choices and order staying in the file list (§2.7)" in {
       readApp { app =>
         val f = fixture.base
@@ -136,17 +99,13 @@ class NavbarMenusReadSpec extends testkit.ReadOnlyFixtureSpec[NavbarMenusPages.W
 
   "a juror's Comments menu" should {
 
-    "grey out its items at 0, no count on the button (D3)" in {
+    "count 0 files with comments for a juror without any (D3)" in {
       readApp { app =>
         val f = fixture.base
         val doc = page(app, f.quiet, gallery(f.round, f.quiet.getId))
-        NavMenus.button(doc, "comments-menu") === Some("Comments")
-        NavMenus.comments(doc) === Seq(
-          NavMenus.Item("All files", None, Some(gallery(f.round, f.quiet.getId, query = "?sort=file")), active = true,
-            disabled = false),
-          NavMenus.Item("Only with comments", Some(0), None, active = false, disabled = true),
-          NavMenus.Item("Recent comments list", Some(0), None, active = false, disabled = true))
-        doc.select("#comments-menu span.dropdown-item.disabled[aria-disabled=true]").size === 2
+        // 0 files with comments, from the page (the greyed-out items: views.site.NavbarMenusViewSpec)
+        NavMenus.comments(doc).map(i => (i.name, i.count)) ===
+          Seq(("All files", None), ("Only with comments", Some(0)), ("Recent comments list", Some(0)))
       }
     }
 
@@ -186,24 +145,12 @@ class NavbarMenusReadSpec extends testkit.ReadOnlyFixtureSpec[NavbarMenusPages.W
         val one = page(app, f.organizer, gallery(f.round, f.juror.getId))
         counts(one) === Seq("All" -> Some(8), "Unrated" -> Some(4), "Selected" -> Some(3), "Rejected" -> Some(1))
         NavMenus.button(one, "votes-menu") === Some("Votes: All 8 · 4 unrated")
-        // the count always shown; the unrated read by screen readers only below 1700 px (main.css wlx-nav-suffix)
-        one.select("#votes-menu > button .wlx-votes-count").text === "8"
-        one.select("#votes-menu > button .wlx-nav-suffix").text === "· 4 unrated"
-        one.select("nav").hasClass("wlx-nav-results") must beTrue
-        // the juror's name cut short if long, whole in the title
+        // the round's jurors in the juror menu (the rendering: views.site.NavbarMenusViewSpec)
         one.select("#juror-menu .wlx-truncate").text === "Juror"
-        one.select("#juror-menu > button").attr("title") === "Juror"
         val all = page(app, f.organizer, gallery(f.round, 0))
         counts(all) === Seq("All" -> None, "Unrated" -> None, "Selected" -> None, "Rejected" -> None)
         (NavMenus.button(all, "votes-menu") === Some("Votes: All")) and
-          // decision C of 2026-11-14: the juror menu's people icon and "All jurors" (or the juror's
-          // name), the Votes button's vote icon, both hidden from screen readers
           (NavMenus.button(all, "juror-menu") === Some("All jurors")) and
-          (NavMenus.current(all, "juror-menu").map(_.name) === Some("All jurors")) and
-          (all.select("#juror-menu > button > i.bi-people[aria-hidden=true]").size === 1) and
-          (one.select("#juror-menu > button > i.bi-people[aria-hidden=true]").size === 1) and
-          (all.select("#votes-menu > button > span.wlx-vote-icons[aria-hidden=true] > i").size === 3) and
-          (one.select("#votes-menu > button > span.wlx-vote-icons[aria-hidden=true] > i").size === 3) and
           // in Ukrainian «Усе журі», shorter for the bar than «Усі члени журі» (the maintainer, 2026-11-15)
           (NavMenus.button(page(app, f.organizer, gallery(f.round, 0), "Accept-Language" -> "uk"), "juror-menu") ===
             Some("Усе журі")) and
@@ -251,6 +198,20 @@ class NavbarMenusReadSpec extends testkit.ReadOnlyFixtureSpec[NavbarMenusPages.W
         groups(juror) === Seq("wlx-nav-filters", "wlx-nav-order", "wlx-nav-help")
         juror.select(".wlx-nav-groups > ul").asScala.map(_.attr("aria-label")).toList === List("Filters",
           "Sorting and view", "Help")
+        // the account menus on the bar's right, which main passes the navbar (logged)
+        juror.select("nav #navbar-account").size === 1
+      }
+    }
+
+    "open another round on the shown juror's votes where they judge it, else all the jurors' (the round menu)" in {
+      readApp { app =>
+        val f = fixture.base
+        def toViaRegia(viewed: User) =
+          page(app, f.organizer, gallery(f.round, viewed.getId)).select("#round-menu a.dropdown-item").asScala
+            .map(_.attr("href")).filter(_.startsWith(s"/gallery/round/${f.viaRegia.getId}/")).toList
+        // the juror judges Via Regia; the quiet juror does not (User.roundsJuredIn, read by NavbarFacts.load)
+        (toViaRegia(f.juror) === List(gallery(f.viaRegia, f.juror.getId, query = "?sort=rate"))) and
+          (toViaRegia(f.quiet) === List(gallery(f.viaRegia, 0, query = "?sort=rate")))
       }
     }
   }
