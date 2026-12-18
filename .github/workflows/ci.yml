@@ -23,6 +23,8 @@ on:
 # Read-only token. Fork PRs get a read-only one anyway; this keeps same-repo PRs the same.
 permissions:
   contents: read
+  # scalawiki from GitHub Packages (build.sbt), which wants a token even for a public package
+  packages: read
 
 concurrency:
   # PRs: one group per PR, and a new push cancels the PR's older run. Everything else (pushes,
@@ -141,14 +143,12 @@ jobs:
           cache: npm
           cache-dependency-path: javascript-test/package-lock.json
 
-      - name: scalawiki (interim, from source)
-        uses: ./.github/actions/scalawiki
-        with:
-          jdk: 17
-
       # What the cache lacks, fetched before the tests and retried past Maven Central's HTTP 429
       - name: sbt dependencies
         uses: ./.github/actions/sbt-resolve
+        # build.sbt's credentials read it (scalawiki's package); the permission alone sets no variable
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pull the test database image
         # Separate step so its time is not counted as test time
@@ -175,6 +175,7 @@ jobs:
           MARIADB_IMAGE: ${{ matrix.mariadb }}
           # 3 forks on the runner's 4 cores (a manual run may choose)
           TEST_FORKS: ${{ inputs.test_forks || '3' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # Where the tests reached each MariaDB container (testing practices §2.2a): its [test-db]
       # line, the container's own address or the mapped port and why, which the bounded summary
@@ -303,12 +304,6 @@ jobs:
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: ./.github/actions/sbt-dependencies
 
-      - name: scalawiki (interim, from source)
-        if: steps.lookup.outputs.cache-hit != 'true'
-        uses: ./.github/actions/scalawiki
-        with:
-          jdk: 17
-
       # scalafmtSbt, not the check: it fetches the scalafmt that .scalafmt.conf names (as the
       # Format job's fmtCheck does) and fails on nothing; it may rewrite this runner's copy of the
       # build files, so the save below takes the lookup's key. `coverage update` adds scoverage's
@@ -316,6 +311,8 @@ jobs:
       - name: sbt dependencies of every workflow
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: ./.github/actions/sbt-resolve
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           commands: update scalaCompilerBridgeBinaryJar scalafmtSbt coverage update
 

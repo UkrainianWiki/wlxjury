@@ -17,6 +17,8 @@ on:
 
 permissions:
   contents: read
+  # scalawiki from GitHub Packages (build.sbt), which wants a token even for a public package
+  packages: read
 
 concurrency:
   # PRs: one group per PR, and a new push cancels the PR's older run. Everything else (pushes,
@@ -83,15 +85,16 @@ jobs:
       # The shared sbt dependency cache, restored only (ci.yml's dependency-cache job saves it)
       - name: sbt dependency cache
         uses: ./.github/actions/sbt-dependencies
-      - name: scalawiki (interim, from source)
-        uses: ./.github/actions/scalawiki
-        with:
-          jdk: 17
       # Fetched before the real work, and retried past Maven Central's HTTP 429
       - name: sbt dependencies
         uses: ./.github/actions/sbt-resolve
+        # build.sbt's credentials read it (scalawiki's package); the permission alone sets no variable
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: sbt dist
         run: python3 scripts/agent-check.py --timeout 0 -- sbt -J-Xmx1g -J-Dfile.encoding=UTF-8 dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build the test image (Ubuntu 22.04, MariaDB 10.6, OpenJDK 17)
         run: docker build -q -f scripts/deployment/Dockerfile.test -t wlxjury-deployment-test:local scripts/deployment
       - name: Restore and release-script tests

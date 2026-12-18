@@ -59,7 +59,7 @@ roadmap. A plan that takes it up cites it; once nothing is open in it, it follow
 | adds a test layer, test flag, fixture, guard self-test or CI job | testing practices (§1, §5 or §8, §11) |
 | changes how batches, reviews, commits, stacks or releases work | workflow practices |
 | adds a log event or logger, a readiness check, a backup or deploy step | operations practices; deployment.md for the steps |
-| calls a new external service or changes limits, retries or the scalawiki pin | integrations practices |
+| calls a new external service or changes limits, retries or the scalawiki version | integrations practices |
 | adds a message key, a page pattern, a script, a theme variable, a vendored patch | UI practices |
 | adds or updates a dependency, action, image or downloaded tool | dependencies practices |
 | ships a user-visible change | a fragment in `changes/unreleased/` (folded into CHANGELOG.md at release) |

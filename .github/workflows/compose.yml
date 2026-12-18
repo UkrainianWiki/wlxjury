@@ -2,9 +2,10 @@
 # `sbt Docker/publishLocal`, start docker-compose.yml with throwaway secrets, wait for the health
 # checks, check readiness, the sign-in and setup pages and the first account, restart on the
 # same volumes, then remove everything (scripts/docker/smoke-test.sh). About 6-8 minutes:
-# sbt's dependencies come from the shared sbt dependency cache, scalawiki from its action's cache.
+# sbt's dependencies, scalawiki's package included, come from the shared sbt dependency cache.
 # Wikimedia access is anonymous (CLAUDE.md, Testing): no COMMONS_* or SCALAWIKI_* credentials,
-# and no secrets at all: the script generates the compose secrets for this run only.
+# and no secret but the job's read-only GITHUB_TOKEN for scalawiki's package: the script
+# generates the compose secrets for this run only.
 # Actions are pinned by commit SHA, the release as a comment (dependencies practices §2.2).
 name: docker-compose
 
@@ -16,6 +17,8 @@ on:
 
 permissions:
   contents: read
+  # scalawiki from GitHub Packages (build.sbt), which wants a token even for a public package
+  packages: read
 
 concurrency:
   group: compose-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}-{2}', github.event_name, github.ref, github.sha) }}
@@ -46,17 +49,17 @@ jobs:
       - name: sbt dependency cache
         uses: ./.github/actions/sbt-dependencies
 
-      - name: scalawiki (interim, from source)
-        uses: ./.github/actions/scalawiki
-        with:
-          jdk: 17
-
       # Fetched before the real work, and retried past Maven Central's HTTP 429
       - name: sbt dependencies
         uses: ./.github/actions/sbt-resolve
+        # build.sbt's credentials read it (scalawiki's package); the permission alone sets no variable
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build the image (sbt Docker/publishLocal)
         run: python3 scripts/agent-check.py --timeout 0 -- sbt -J-Xmx2g -J-Dfile.encoding=UTF-8 Docker/publishLocal
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Smoke test
         env:

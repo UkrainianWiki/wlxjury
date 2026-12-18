@@ -29,7 +29,7 @@ class TestConfigAnonymousSpec extends Specification {
       .resolve()
 
   /** A workflow or action line (its comment removed) that hands wiki credentials or secrets to
-    * a job: COMMONS_* or SCALAWIKI_LOGIN etc. (SCALAWIKI_SHA, the commit CI builds, is not
+    * a job: COMMONS_* or SCALAWIKI_LOGIN etc. (SCALAWIKI_SHA, a commit, is not
     * one), secrets.X but GITHUB_TOKEN, secrets['X'], toJSON(secrets), `secrets: inherit`, or
     * the test-login switch. `env -u NAME` removes a variable, so those names don't count.
     */
