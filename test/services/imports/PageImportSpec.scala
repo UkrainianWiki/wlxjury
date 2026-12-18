@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.DbSpec
+import testkit.TestData
 
 /** Importing the files of a WLx contest's winners page ([[ImportSource.PageFiles]]) or a
   * list: each with its country, of the contest's country category it is in
@@ -100,7 +101,7 @@ class PageImportSpec extends DbSpec {
       val other = contestDao.create(Some(2), "Wiki Loves Earth", 2025, "Nepal")
       // file 1 stored as Commons has it (an import changes nothing of it), in a round of the other contest
       imageDao.batchInsert(Seq(files.head.image))
-      val round = roundDao.create(db.scalikejdbc.Round(None, 1, Some("R"), other.getId, active = true))
+      val round = TestData.insertRound(db.scalikejdbc.Round(None, 1, Some("R"), other.getId, active = true))
       DB.autoCommit(implicit s =>
         sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${round.getId}, 1, 'in')".update())
       val at = java.time.Instant.parse("2020-05-01T12:00:00Z")

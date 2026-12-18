@@ -132,7 +132,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
   private def ratedRound(contest: ContestJury, jurors: Seq[User], rates: Rates, seed: Int, name: String,
       worst: Boolean = false): Round = {
     val round =
-      roundDao.create(Round(None, 1, Some(name), contest.getId, rates = rates, active = true, worstMark = worst))
+      TestData.insertRound(Round(None, 1, Some(name), contest.getId, rates = rates, active = true, worstMark = worst))
     TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
     di.distributeImages(round, jurors, Nil)
     val random = new Random(seed)
@@ -249,7 +249,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "refuse an unpinned legacy fill when the round gains an explicit source" in {
       val (contest, _, jurors) = setUp(2, 2)
-      val round = roundDao.create(newRound(contest, "Legacy"))
+      val round = TestData.insertRound(newRound(contest, "Legacy"))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       val h = new TestHandler(chunkRows = 2)
       h.beforePrepare = Some { job =>
@@ -264,7 +264,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "refuse a queued list job if the round source changes" in {
       val (contest, imgs, jurors) = setUp(6, 2)
-      val round = roundDao.create(newRound(contest, "List"))
+      val round = TestData.insertRound(newRound(contest, "List"))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       DB.autoCommit { implicit s =>
         val source =
@@ -292,7 +292,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "leave out a checked file that no longer passes the round's filters, list it, and take no other file" in {
       val (contest, imgs, jurors) = setUp(4, 2)
-      val round = roundDao.create(newRound(contest, "List").copy(minMpx = Some(99)))
+      val round = TestData.insertRound(newRound(contest, "List").copy(minMpx = Some(99)))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       listSource(round, contest, jurors.head, imgs.take(1))
       inlineService(new TestHandler(chunkRows = 2)).distributeNewFiles(round.getId)
@@ -304,7 +304,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "leave out a checked file deleted on Commons before the fill and list it, adding the others" in {
       val (contest, imgs, jurors) = setUp(3, 2)
-      val round = roundDao.create(newRound(contest, "List"))
+      val round = TestData.insertRound(newRound(contest, "List"))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       listSource(round, contest, jurors.head, imgs.take(3))
       val h = new TestHandler(chunkRows = 2)
@@ -321,10 +321,10 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "leave out a checked file that a round it leaves out took since the check, and list it" in {
       val (contest, imgs, jurors) = setUp(3, 2)
-      val other = roundDao.create(newRound(contest, "Other"))
+      val other = TestData.insertRound(newRound(contest, "Other"))
       DB.autoCommit(implicit s => sql"""INSERT INTO round_image (round_id, page_id, status, added_how)
           VALUES (${other.getId}, 2, 'in', 'manual')""".update())
-      val round = roundDao.create(newRound(contest, "List").copy(excludeRounds = Seq(other.getId)))
+      val round = TestData.insertRound(newRound(contest, "List").copy(excludeRounds = Seq(other.getId)))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       listSource(round, contest, jurors.head, imgs.take(3))
       inlineService(new TestHandler(chunkRows = 2)).distributeNewFiles(round.getId)
@@ -335,7 +335,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "give the files a list round's fill added to jurors, with a category filter too [B1]" in {
       val (contest, imgs, jurors) = setUp(6, 2)
-      val round = roundDao.create(newRound(contest, "List").copy(category = Some("Category:In")))
+      val round = TestData.insertRound(newRound(contest, "List").copy(category = Some("Category:In")))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       listSource(round, contest, jurors.head, imgs.take(2))
       // a category filter's files, as Commons has them
@@ -352,7 +352,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "retry a list round's distribute after a listed file was deleted, without re-checking the list [B1]" in {
       val (contest, imgs, jurors) = setUp(6, 2)
-      val round = roundDao.create(newRound(contest, "List"))
+      val round = TestData.insertRound(newRound(contest, "List"))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       listSource(round, contest, jurors.head, imgs.take(4))
       val h = new TestHandler(chunkRows = 4)
@@ -745,7 +745,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val (c, _, jurors) = setUp(12, 2)
       implicit val contest: ContestJury = c
       val round =
-        roundDao.create(newRound(contest, "Criteria", distribution = 2).copy(number = 1, criterionIds = Seq(6L, 7L)))
+        TestData.insertRound(newRound(contest, "Criteria", distribution = 2).copy(number = 1, criterionIds = Seq(6L, 7L)))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       val service = inlineService(new TestHandler(chunkRows = 8))
 
@@ -820,7 +820,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     "restore the previous rounds after \"Distribute new files\"" in {
       val (contest, _, jurors) = setUp(10, 2)
       val prev = ratedRound(contest, jurors, Round.binaryRound, seed = 2, "Prev")
-      val round = roundDao.create(newRound(contest, "Next").copy(number = 2, previous = Some(prev.getId.toString),
+      val round = TestData.insertRound(newRound(contest, "Next").copy(number = 2, previous = Some(prev.getId.toString),
         prevSelectedBy = Some(1)))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       inlineService(TestRoundServices.handler()).distributeNewImages(round.getId)
@@ -829,7 +829,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "count nested freezes, so one distribution's end doesn't unfreeze a round another still reads" in {
       val (contest, _, _) = setUp(1, 1)
-      val prev = roundDao.create(Round(None, 1, Some("Prev"), contest.getId, active = true))
+      val prev = TestData.insertRound(Round(None, 1, Some("Prev"), contest.getId, active = true))
       def active = roundDao.findById(prev.getId).get.active
       DB.localTx { implicit s => Round.freeze(Seq(prev.getId)); Round.freeze(Seq(prev.getId)) }
       active must beFalse
@@ -948,7 +948,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       * the same settings), and the one the job distributes, with small chunks.
       */
     def both(contest: ContestJury, jurors: Seq[User], template: Round, chunkRows: Int = 3): (Set[Long], Set[Long]) = {
-      val probe = roundDao.create(template.copy(number = 99, name = Some("probe")))
+      val probe = TestData.insertRound(template.copy(number = 99, name = Some("probe")))
       val prevRounds = RoundDistributionHandler.previousRounds(probe)
       val expected = di.imagesByRound(probe, prevRounds).map(_.pageId).toSet
       prevRounds.foreach(r => TestData.setRoundActive(r.getId, active = true))
@@ -1046,7 +1046,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
         prevRejectedBy = Some(2))
       val rejections =
         ImageJdbc.byRoundMerged(worst.getId, tally = true, grades = true).map(i => i.pageId -> i.rejections).toMap
-      val probe = roundDao.create(template.copy(number = 99))
+      val probe = TestData.insertRound(template.copy(number = 99))
       val candidates = ImageJdbc.byRoundMerged(worst.getId, tally = true, grades = true)
         .filter(i => rejections(i.pageId) < 2).sortBy(i => (-i.votes.head.rate, i.pageId))
       val expected = SelectTopByRating(8, worst)().apply(di.perImageFilters(probe, Seq(worst), Nil, Nil)(candidates))
@@ -1074,7 +1074,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
         * input order (rate sum descending, then page id), after the per-image filters.
         */
       def reference(prev: Round, template: Round, n: Int): Set[Long] = {
-        val probe = roundDao.create(template.copy(number = 99))
+        val probe = TestData.insertRound(template.copy(number = 99))
         // a yes/no round's top-N reads the approvals and rejections, which tally counts
         val candidates =
           ImageJdbc.byRoundMerged(prev.getId, rated = Option.when(template.selectedByFilter.isDefined)(true),
@@ -1112,7 +1112,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     "pick from a criteria round by its files' criteria sums, a partly rated vote unrated (U5, U7)" in {
       val (contest, _, jurors) = setUp(6, 2)
       val Seq(j1, j2) = jurors
-      val prev = roundDao.create(Round(None, 1, Some("Criteria"), contest.getId, rates = Round.ratesById(10),
+      val prev = TestData.insertRound(Round(None, 1, Some("Criteria"), contest.getId, rates = Round.ratesById(10),
         active = true, criterionIds = Seq(1L, 2L)))
       TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
       di.distributeImages(prev, jurors, Nil)
@@ -1159,7 +1159,8 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
     "rank by the rule recorded when the job was queued, and a job from before V90 by the assigned jurors" in {
       val (contest, _, jurors) = setUp(2, 3)
-      val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = true))
+      val prev =
+        TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = true))
       TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
       di.distributeImages(prev, jurors, Nil)
       // file 1: 10 by one juror, two unrated (10 over the rated, 3.33 over the assigned); file 2:

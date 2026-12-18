@@ -61,7 +61,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
 
     def round(contest: Long, number: Long, jurors: Seq[User], rates: db.scalikejdbc.Rates = Round.binaryRound,
         distributing: Boolean = false) = {
-      val r = Round.create(Round(None, number, Some(s"round $number of $contest"), contest, rates = rates,
+      val r = TestData.insertRound(Round(None, number, Some(s"round $number of $contest"), contest, rates = rates,
         active = !distributing, distributing = distributing))
       TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       if (distributing) DB.autoCommit(implicit s =>
@@ -196,7 +196,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     */
   def pagingRound(): Round = {
     val a = User.findByEmail(jurorAEmail).head
-    val round = Round.create(Round(None, 4, Some("paging"), 10, rates = Round.ratesById(5), active = true))
+    val round = TestData.insertRound(Round(None, 4, Some("paging"), 10, rates = Round.ratesById(5), active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, a.getId, "jury", active = true)))
     val files = (101 to 113).map { i =>
       Image(i.toLong, s"File:P$i.jpg", None, None, 800, 600,

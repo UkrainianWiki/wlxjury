@@ -72,7 +72,7 @@ class RoundChangesServiceSpec extends DbSpec {
     "be rolled back with its round" in {
       val (contest, _, admin) = setUp()
       val failed = Try(DB.localTx { implicit s =>
-        val r = Round.create(Round(None, 1, Some("Gone"), contest.getId))
+        val r = TestData.insertRound(Round(None, 1, Some("Gone"), contest.getId))
         RoundChanges.recordCreated(r.getId, Some(admin.getId))
         throw new IllegalStateException("rolled back")
       })
@@ -239,7 +239,7 @@ class RoundChangesServiceSpec extends DbSpec {
 
     "be found however many entries of the jury's changes followed it (no window of the latest entries)" in {
       val (contest, jurors, admin) = setUp()
-      val r = roundDao.create(Round(None, 1, Some("R"), contest.getId))
+      val r = TestData.insertRound(Round(None, 1, Some("R"), contest.getId))
       val basis = Json.obj("how" -> "list", "chosen" -> 5)
       DB.localTx { implicit s =>
         ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.RoundChanged,
@@ -251,7 +251,7 @@ class RoundChangesServiceSpec extends DbSpec {
             RoundChanges.jury(jurors.head.getId))
         }
         // another round's basis, later: not this round's
-        val other = Round.create(Round(None, 2, Some("Q"), contest.getId))
+        val other = TestData.insertRound(Round(None, 2, Some("Q"), contest.getId))
         ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.RoundChanged,
           detail = RoundChanges.detail(other, RoundChanges.Path.Edit, Nil) ++
             Json.obj(RoundChanges.TopImagesBasis -> Json.obj("how" -> "list", "chosen" -> 9)))
@@ -266,7 +266,7 @@ class RoundChangesServiceSpec extends DbSpec {
 
     "be compared whole: a change past the stored length is logged, its lengths and hashes telling the two apart" in {
       val (contest, _, admin) = setUp()
-      val r = roundDao.create(Round(None, 1, Some("R"), contest.getId))
+      val r = TestData.insertRound(Round(None, 1, Some("R"), contest.getId))
       val long = (1 to 80).map(i => s"14-101-$i").mkString(",") // over 200 code points
       def setMonuments(value: String, by: Option[Long]): Unit = DB.localTx { implicit s =>
         Round.lock(Seq(r.getId))
@@ -298,7 +298,7 @@ class RoundChangesServiceSpec extends DbSpec {
 
     "be logged for an account that doesn't judge the round, once per change; a juror's stays a juror's entry" in {
       val (contest, jurors, admin) = setUp()
-      val r = roundDao.create(Round(None, 1, Some("R"), contest.getId, active = true))
+      val r = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = true))
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, jurors.head.getId, "jury", active = true)))
       Round.setActiveGuarded(r.getId, active = false, Some(admin.getId))
       Round.setActiveGuarded(r.getId, active = false, Some(admin.getId))

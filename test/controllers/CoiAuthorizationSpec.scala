@@ -41,7 +41,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
     User.NON_ACCESS_ROLES.foreach(r =>
       member(s"$r@example.com", r, contestId,
         wikiAccount = Some(if (r == User.BOARD_ROLE) "Board member" else s"$r account")))
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = true))
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, active = true))
     LegacyJuryOrgView.set(round.getId)
     images.foreach(i => VoteJdbc.create(i.pageId, 0, juror.getId, round.getId))
     round
@@ -278,7 +278,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
           .toSet === Set(1L, 2L)
         roundDao.findById(round.getId).get.excludeCoi must beTrue
 
-        val other = roundDao.create(Round(None, 2, Some("R2"), contestId, active = false))
+        val other = TestData.insertRound(Round(None, 2, Some("R2"), contestId, active = false))
         VoteJdbc.create(1L, 0, User.findByEmail("juror@example.com").head.getId, other.getId)
         TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
         status(save(app, "root@example.com", saveRound(other, excludeCoi = true))) === SEE_OTHER
@@ -318,7 +318,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
       testDbApp { app =>
         setUp()
         val juror = User.findByEmail("juror@example.com").head
-        val clean = roundDao.create(Round(None, 2, Some("R2"), contestId, active = false))
+        val clean = TestData.insertRound(Round(None, 2, Some("R2"), contestId, active = false))
         VoteJdbc.create(3L, 0, juror.getId, clean.getId)
         DB.autoCommit { implicit s =>
           services.jobs.JobJdbc.insert(

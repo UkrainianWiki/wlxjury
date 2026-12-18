@@ -34,8 +34,9 @@ class RoundCountsVoteSpec extends AppDbSpec {
   private def fixture(rates: Rates, halfStar: Boolean = false, criteria: Seq[Long] = Nil,
       worstMark: Boolean = false): Fixture = {
     val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
-    val round = roundDao.create(Round(None, 1, Some("Round"), contestId = contest.getId, rates = rates, active = true,
-      halfStar = halfStar, criterionIds = criteria, worstMark = worstMark))
+    val round =
+      TestData.insertRound(Round(None, 1, Some("Round"), contestId = contest.getId, rates = rates, active = true,
+        halfStar = halfStar, criterionIds = criteria, worstMark = worstMark))
     val jurors = (1 to 2).map { _ =>
       lastUser += 1
       TestData.createAccount(

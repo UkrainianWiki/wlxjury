@@ -142,7 +142,7 @@ object TestData {
   def createRound(contest: ContestJury, number: Long, name: String, rates: Rates = Round.binaryRound,
       active: Boolean = true, specialNomination: Option[String] = None)(implicit session: DBSession =
         AutoSession): Round =
-    Round.create(Round(None, number, Some(name), contest.getId, rates = rates, active = active,
+    insertRound(Round(None, number, Some(name), contest.getId, rates = rates, active = active,
       specialNomination = specialNomination))
 
   /** The round inserted as given ([[Round.create]]: its criteria too), in the caller's session, else the auto session. */

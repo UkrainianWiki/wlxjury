@@ -17,6 +17,7 @@ import services.imports.{
 import services.jobs.{Job, JobJdbc, JobStatus}
 import services.{ImageService, TestImportServices}
 import testkit.DbSpec
+import testkit.TestData
 
 /** "Import files" and the files' half of "Update monuments", as background jobs run
   * inline, over a fake Commons (and once over the real one, with -Dintegration=true).
@@ -247,7 +248,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       implicit val contest: ContestJury = createContest()
       val images = (11 to 13).map(image(_))
       importFiles(images, contest)
-      val round = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
+      val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
       val juror = createUsers("jury", 1).head.getId
       selectionDao.create(11L, rate = 1, juryId = juror, roundId = round)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(11L)))

@@ -117,7 +117,7 @@ class NavbarMenusSpec extends AppDbSpec {
         // the organizer of contest A is a juror of contest B: on B's pages a juror, no Statistics
         val b = contestDao.create(None, "WLE", 2026, "Ukraine")
         val rb =
-          roundDao.create(Round(None, 1, Some("B 1"), contestId = b.getId, rates = Round.binaryRound, active = true))
+          TestData.insertRound(Round(None, 1, Some("B 1"), contestId = b.getId, rates = Round.binaryRound, active = true))
         TestData.addMembership(f.organizer.getId, b.getId, "jury")
         TestData.addRoundUsers(rb, Seq(RoundUser(rb.getId, f.organizer.getId, "jury", active = true)))
         val onB = page(app, f.organizer, gallery(rb, f.organizer.getId))

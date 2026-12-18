@@ -181,7 +181,7 @@ trait RoundPhaseFixtures { self: TestDb =>
     */
   private def creating(c: PhaseContest, status: String, jobStatus: Option[String]): Round = {
     rounds += 1
-    val r = roundDao.create(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0, active = false,
+    val r = TestData.insertRound(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0, active = false,
       distributing = true, status = Some(status)))
     jobStatus.foreach(st =>
       job(c, r, RoundDistributionHandler.Kind, Some(st), "roundId" -> r.getId,
@@ -238,7 +238,7 @@ trait RoundPhaseFixtures { self: TestDb =>
       // a next round being created reads it: that round's job lists it among those it froze
       val r = open(c)
       rounds += 1
-      val next = stored(roundDao.create(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0,
+      val next = stored(TestData.insertRound(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0,
         active = false,
         distributing = true, status = Some(Round.Status.Draft),
         previous = Some(r.getId.toString)))

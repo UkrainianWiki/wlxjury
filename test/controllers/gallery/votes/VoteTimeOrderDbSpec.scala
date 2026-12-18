@@ -89,7 +89,7 @@ private[votes] object VoteTimeOrderFixture extends TestDb {
   def fixture(rates: Rates, rate: Int => Int): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
     val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
-    val round = roundDao.create(Round(None, 1, None, contest.getId, rates = rates, active = true))
+    val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     val images = (1 to 8).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
     imageDao.batchInsert(images)

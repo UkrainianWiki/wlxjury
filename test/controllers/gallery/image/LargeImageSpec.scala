@@ -28,7 +28,7 @@ class LargeImageSpec extends AppDbSpec {
 
   private def setUp(rates: Rates = Round.binaryRound): Unit = {
     contest = contestDao.create(None, "WLE", 2015, "Ukraine")
-    round = roundDao.create(
+    round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
     user = TestData.createAccount(
@@ -658,9 +658,11 @@ class LargeImageSpec extends AppDbSpec {
       val a = contestDao.create(None, "WLE", 2024, "Ukraine")
       val b = contestDao.create(None, "WLM", 2024, "Poland")
       val roundA =
-        roundDao.create(Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
+        TestData.insertRound(
+          Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
       val roundB =
-        roundDao.create(Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
+        TestData.insertRound(
+          Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
       val juror1 = TestData.createAccount(User("Juror 1", "juror1@example.com", None, Set("jury"), contestId = a.id))
       val juror2 = TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), contestId = a.id))
       val jurorB = TestData.createAccount(User("Juror B", "jurorb@example.com", None, Set("jury"), contestId = b.id))

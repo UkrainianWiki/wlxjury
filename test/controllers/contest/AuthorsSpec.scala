@@ -81,7 +81,7 @@ class AuthorsSpec extends AppDbSpec {
     "read a criteria round's number of criteria, its averages shown per criterion" in {
       testDbApp { app =>
         val f = fixture()
-        val criteria = roundDao.create(Round(None, 2, Some("Criteria"), contestId = f.contest.getId,
+        val criteria = TestData.insertRound(Round(None, 2, Some("Criteria"), contestId = f.contest.getId,
           rates = Round.ratesById(10), active = true, criterionIds = Seq(1L, 2L)))
         TestData.addRoundUsers(criteria, Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
         selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, criteria.getId)))

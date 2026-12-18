@@ -62,7 +62,7 @@ class ListReasonsSpec extends DbSpec {
     TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
       wikiAccount = Some("Board_member")))
     val jurors = createUsers("jury", 1, 2, 3).sortBy(_.getId)
-    val x = roundDao.create(Round(None, 99, Some("X"), contest.getId, active = false)).getId
+    val x = TestData.insertRound(Round(None, 99, Some("X"), contest.getId, active = false)).getId
     DB.localTx { implicit s =>
       RoundWrites.lock(Seq(x))
       RoundImageJdbc.addFilled(x, Seq(3L, 10L), RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Manual, None))

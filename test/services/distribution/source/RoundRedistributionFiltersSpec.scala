@@ -151,7 +151,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
         // a new round's submission stores the default order unless another is chosen
         val submitted = settings.withExplicitTopOrder(prevBinary = true)
         val reference =
-          inMemory.imagesByRound(roundDao.create(submitted.copy(number = 99)), Seq(binary)).map(_.pageId).toSet
+          inMemory.imagesByRound(TestData.insertRound(submitted.copy(number = 99)), Seq(binary)).map(_.pageId).toSet
         TestData.setRoundActive(binary.getId, active = true)
         val round = service.createNewRound(settings, jurors.map(_.getId))
         TestData.setRoundActive(binary.getId, active = true)
@@ -205,7 +205,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       )
       val inMemory = new DistributeImages(ImageJdbc)
       cases.zipWithIndex.map { case ((settings, expected), i) =>
-        val round = roundDao.create(settings)
+        val round = TestData.insertRound(settings)
         TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
         val reference = inMemory.imagesByRound(round, Seq(binary)).map(_.pageId).toSet
         service.distributeNewImages(round.getId)
@@ -280,7 +280,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       )
       val inMemory = new DistributeImages(ImageJdbc)
       val created = cases.zipWithIndex.map { case ((settings, expected), i) =>
-        val round = roundDao.create(settings)
+        val round = TestData.insertRound(settings)
         TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
         val reference = inMemory.imagesByRound(round, Seq(binary)).map(_.pageId).toSet
         val count = service.newFilesCount(round.getId)

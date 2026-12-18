@@ -384,7 +384,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val frozenKey = refusedKey(service.add(Round.findById(r).get, y.getId, admin, signature(round)))
       DB.localTx { s => Round.release(Seq(r), close = false)(s) }
       // a legacy round: votes, no round_user rows
-      val legacy = roundDao.create(Round(None, 2, Some("Legacy"), contest.getId, active = true))
+      val legacy = TestData.insertRound(Round(None, 2, Some("Legacy"), contest.getId, active = true))
       VoteJdbc.create(1, 0, js.head.getId, legacy.getId)
       val legacyKey = refusedKey(service.add(legacy, y.getId, admin, "|"))
       // another job holds the round's key: a queued distribution
@@ -511,7 +511,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val (contest, round, js, y, admin) = setUp(3)
       val r = round.getId
       // the next round, its distribution failed (its freeze of round r released)
-      val next = roundDao.create(Round(None, 2, Some("Next"), contest.getId, distribution = 0, active = false,
+      val next = TestData.insertRound(Round(None, 2, Some("Next"), contest.getId, distribution = 0, active = false,
         previous = Some(r.toString), distributing = true))
       TestData.addRoundUsers(next, js.map(j => RoundUser(next.getId, j.getId, "jury", active = true)))
       val failedId = JobJdbc.insert(

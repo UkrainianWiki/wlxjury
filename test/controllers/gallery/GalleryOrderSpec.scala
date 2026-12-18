@@ -24,7 +24,7 @@ class GalleryOrderSpec extends AppDbSpec {
   private def fixture(rates: Rates = Round.ratesById(5)): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
     val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
-    val round = roundDao.create(Round(None, 1, None, contest.getId, rates = rates, active = true))
+    val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     val images = (1 to 20).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
     imageDao.batchInsert(images)
@@ -246,7 +246,7 @@ class GalleryOrderSpec extends AppDbSpec {
     "switch rounds of the other kind with one of the round's Votes choices current, all files for the other kind's filter" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val binary = roundDao.create(Round(None, 2, None, f.contest.getId, rates = Round.binaryRound, active = true))
+        val binary = TestData.insertRound(Round(None, 2, None, f.contest.getId, rates = Round.binaryRound, active = true))
         TestData.addRoundUsers(binary, Seq(RoundUser(binary.getId, f.juror.getId, "jury", active = true)))
         selectionDao.batchInsert(f.pageIds.map(id => Vote(id, f.juror.getId, binary.getId)))
         VoteJdbc.rate(f.pageIds(0), f.juror.getId, binary.getId, 1)
@@ -344,7 +344,8 @@ class GalleryOrderSpec extends AppDbSpec {
         val f = fixture()
         val (r, u, p) = (f.round.getId, f.juror.getId, f.pageIds.head)
         val binary = {
-          val round = roundDao.create(Round(None, 2, None, f.contest.getId, rates = Round.binaryRound, active = true))
+          val round =
+            TestData.insertRound(Round(None, 2, None, f.contest.getId, rates = Round.binaryRound, active = true))
           TestData.addRoundUsers(round, Seq(RoundUser(round.getId, u, "jury", active = true)))
           selectionDao.batchInsert(Seq(Vote(p, u, round.getId, 0)))
           round.getId

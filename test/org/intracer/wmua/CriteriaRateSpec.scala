@@ -4,6 +4,7 @@ import db.scalikejdbc._
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.DbSpec
+import testkit.TestData
 
 import java.sql.SQLException
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
@@ -25,7 +26,7 @@ class CriteriaRateSpec extends DbSpec {
   /** A criteria round, of `criteria` (V83's 1, 2 by default). */
   private def round(contest: ContestJury, number: Int = 1, criteria: Seq[Long] = Seq(1L, 2L),
       active: Boolean = true): Round =
-    roundDao.create(Round(None, number, contestId = contest.getId, rates = Round.ratesById(10), active = active,
+    TestData.insertRound(Round(None, number, contestId = contest.getId, rates = Round.ratesById(10), active = active,
       criterionIds = criteria))
 
   /** A vote with a rate row per criterion (criteria 1, 2, ...), `rates` of them, and the vote's

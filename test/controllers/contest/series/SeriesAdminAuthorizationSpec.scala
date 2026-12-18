@@ -175,8 +175,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     "show the round statistics' File rules tab to the round form and open it as Admin, to Round info as Organizer [2026-12-01]" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val now = roundDao.create(Round(None, 1, Some("Now"), contestId = f.cNow.getId))
-        val old = roundDao.create(Round(None, 1, Some("Old"), contestId = f.cOld.getId))
+        val now = TestData.insertRound(Round(None, 1, Some("Now"), contestId = f.cNow.getId))
+        val old = TestData.insertRound(Round(None, 1, Some("Old"), contestId = f.cOld.getId))
         def stat(r: Round, c: ContestJury) = {
           val result = send(GET, s"/roundstat/${r.getId}", Some(f.sa), Some(c.getId))
           (status(result), Jsoup.parse(contentAsString(result)))
@@ -210,9 +210,9 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     "open File rules as the round form as Admin, Round info's content without Edit links as Organizer, not outside the series (I2; design D, step 5) [A-40]" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val now = roundDao.create(Round(None, 1, Some("Now"), contestId = f.cNow.getId))
-        val old = roundDao.create(Round(None, 1, Some("Old"), contestId = f.cOld.getId))
-        val elsewhere = roundDao.create(Round(None, 1, Some("Elsewhere"), contestId = f.tNow.getId))
+        val now = TestData.insertRound(Round(None, 1, Some("Now"), contestId = f.cNow.getId))
+        val old = TestData.insertRound(Round(None, 1, Some("Old"), contestId = f.cOld.getId))
+        val elsewhere = TestData.insertRound(Round(None, 1, Some("Elsewhere"), contestId = f.tNow.getId))
         def info(r: Round, c: ContestJury) = {
           val result = send(GET, s"/admin/rounds/${r.getId}/rules", Some(f.sa), Some(c.getId))
           (status(result), Jsoup.parse(contentAsString(result)))

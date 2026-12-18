@@ -184,7 +184,7 @@ class RoundCreationResubmitSpec extends DbSpec {
     "not take another contest's round as a previous round" in {
       val (contest, jurors) = setUp()
       val other = createContests(11).head
-      val foreign = roundDao.create(Round(None, 1, Some("Foreign"), other.getId, active = true))
+      val foreign = TestData.insertRound(Round(None, 1, Some("Foreign"), other.getId, active = true))
       service.createNewRound(
         newRound(contest, "Round 2").copy(previous = Some(foreign.getId.toString)),
         jurors
@@ -207,7 +207,7 @@ class RoundCreationResubmitSpec extends DbSpec {
       val (contest, jurors) = setUp()
       val previous = service.createNewRound(newRound(contest, "Round 1"), jurors)
       TestData.setRoundActive(previous.getId, active = true)
-      val next = roundDao.create(
+      val next = TestData.insertRound(
         newRound(contest, "Round 2").copy(number = 2, previous = Some(previous.getId.toString)))
       TestData.addRoundUsers(next, jurors.map(id => RoundUser(next.getId, id, "jury", active = true)))
       service.distributeNewImages(next.getId) === 20
@@ -219,7 +219,7 @@ class RoundCreationResubmitSpec extends DbSpec {
     * no vote rows (the distribution's transaction rolled back).
     */
   private def failedRound(contest: ContestJury, name: String, jurors: Seq[Long]): Round = {
-    val round = roundDao.create(newRound(contest, name).copy(number = 1))
+    val round = TestData.insertRound(newRound(contest, name).copy(number = 1))
     TestData.addRoundUsers(round, jurors.map(id => RoundUser(round.getId, id, "jury", active = true)))
     round
   }

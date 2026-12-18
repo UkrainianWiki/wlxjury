@@ -29,8 +29,9 @@ class HelpLinksPageSpec extends AppDbSpec {
 
   private def fixture(): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
-    val previous = roundDao.create(Round(None, 1, Some("Round 1"), contest.getId, rates = Round.binaryRound))
-    val round = roundDao.create(Round(None, 2, Some("Round 2"), contest.getId, active = true, rates = Round.ratesById(5)))
+    val previous = TestData.insertRound(Round(None, 1, Some("Round 1"), contest.getId, rates = Round.binaryRound))
+    val round =
+      TestData.insertRound(Round(None, 2, Some("Round 2"), contest.getId, active = true, rates = Round.ratesById(5)))
     def user(name: String, role: String) =
       TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))
     val admin = user("Admin", "admin")
@@ -75,7 +76,7 @@ class HelpLinksPageSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/new?contestId=${f.contest.getId}")
-        val review = roundDao.create(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
+        val review = TestData.insertRound(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
           status = Some(Round.Status.Paused)))
         val jurors = page(app, f.admin, s"/admin/rounds/${review.getId}/jurors")
         // the page's help on the help line under the round's header (design D, step 3); the setup's steps' help
@@ -167,7 +168,7 @@ class HelpLinksPageSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         // a round being set up: its jurors form (step 3), as in the round form's example above
-        val setUp = roundDao.create(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
+        val setUp = TestData.insertRound(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
           status = Some(Round.Status.Paused)))
         val c = f.contest.getId
         def four(r: Round) = Seq(s"/admin/rounds/${r.getId}/rules", s"/admin/rounds/${r.getId}/files",

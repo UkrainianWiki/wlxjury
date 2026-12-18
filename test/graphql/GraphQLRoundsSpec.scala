@@ -143,7 +143,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
       val juror = account(jurorAEmail)
       TestData.addMembership(juror.getId, now, User.JURY_ROLE)
       def round(number: Long, jurors: Seq[User]) = {
-        val r = Round.create(Round(None, number, Some(s"round $number"), now, active = true))
+        val r = TestData.insertRound(Round(None, number, Some(s"round $number"), now, active = true))
         TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         r
       }
@@ -285,7 +285,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         pageIdsOf(images(app, jurorAEmail, round.getId, first = Some(0), query = idsQuery)) must haveSize(1)
         // more files than the cap: a page asked of 1000 is 200, with more after it, the rest on the next
         val juror = User.findByEmail(jurorAEmail).head
-        val large = Round.create(Round(None, 6, Some("large"), 10, rates = Round.ratesById(5), active = true))
+        val large = TestData.insertRound(Round(None, 6, Some("large"), 10, rates = Round.ratesById(5), active = true))
         TestData.addRoundUsers(large, Seq(RoundUser(large.getId, juror.getId, "jury", active = true)))
         val total = RoundQueries.MaxImagePage + 5
         val files = (1 to total).map(i => Image(5000L + i, s"File:L$i.jpg", None, None, 800, 600, Some(f"80-361-$i%04d")))
@@ -442,7 +442,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val juror = account(jurorAEmail)
         TestData.addMembership(juror.getId, now, User.JURY_ROLE)
         def round(number: Long, jurors: Seq[User]) = {
-          val r = Round.create(Round(None, number, Some(s"round $number"), now, active = true))
+          val r = TestData.insertRound(Round(None, number, Some(s"round $number"), now, active = true))
           TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
           r
         }

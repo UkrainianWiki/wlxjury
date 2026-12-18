@@ -40,7 +40,7 @@ class ContestFilesMonumentSpec extends AppDbSpec {
       image(3, "07-101-0002", Some("HiddenOther")), image(4, "07-101-000A"), image(5, "07-101-0001"),
       image(6, "14-101-0001"))
     imageDao.batchInsert(files)
-    val round = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true))
+    val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     Seq(1L, 3L).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = round.getId))
     TestData.addToContestCategory(contest.getId, files)

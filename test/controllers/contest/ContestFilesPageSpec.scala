@@ -32,8 +32,8 @@ class ContestFilesPageSpec extends AppDbSpec {
     def user(
         role: String) = TestData.createAccount(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
     val Seq(admin, organizer, juror) = Seq("admin", "organizer", "jury").map(user)
-    val open = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
-    val finished = roundDao.create(Round(None, 2, None, contest.getId, createdAt = now, active = false)).getId
+    val open = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
+    val finished = TestData.insertRound(Round(None, 2, None, contest.getId, createdAt = now, active = false)).getId
     val files = Seq(image(1L, "Kept"), image(2L, "Gone"))
     imageDao.batchInsert(files)
     for (pageId <- Seq(1L, 2L); round <- Seq(open, finished))
@@ -468,7 +468,8 @@ class ContestFilesPageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val other =
-          roundDao.create(Round(None, 1, None, createContests(20).head.getId, createdAt = now, active = true)).getId
+          TestData.insertRound(
+            Round(None, 1, None, createContests(20).head.getId, createdAt = now, active = true)).getId
 
         val juror = route(app,
           FakeRequest(GET, s"/contest/${f.contest.getId}/files").withSession(Secured.UserName -> f.juror.email)).get

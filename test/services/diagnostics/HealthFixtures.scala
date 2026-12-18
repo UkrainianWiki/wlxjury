@@ -82,7 +82,7 @@ object HealthFixtures {
       previous: Seq[Long] = Nil, files: Seq[Long] = Nil, jurors: Seq[User] = Nil, distributing: Boolean = false,
       prevSelectedBy: Option[Int] = None, category: Option[String] = None, freezeCount: Int = 0,
       daysAgo: Int = 0, tweak: Round => Round = identity): Round = {
-    val created = Round.create(tweak(Round(None, number, Some(name), contest.getId,
+    val created = TestData.insertRound(tweak(Round(None, number, Some(name), contest.getId,
       active = status == Round.Status.Active, distributing = distributing,
       previous = Option.when(previous.nonEmpty)(previous.mkString(",")), prevSelectedBy = prevSelectedBy,
       category = category)))

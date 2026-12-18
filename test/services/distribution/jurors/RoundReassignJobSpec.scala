@@ -484,7 +484,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       DB.localTx { s => Round.freeze(Seq(r))(s) }
       val frozen = refusedKey(service.reassign(Round.findById(r).get, x.getId, admin, sig, Seq(a.getId, b.getId)))
       DB.localTx { s => Round.release(Seq(r), close = false)(s) }
-      val legacy = roundDao.create(Round(None, 2, Some("Legacy"), round.contestId, active = true, distribution = 1))
+      val legacy = TestData.insertRound(Round(None, 2, Some("Legacy"), round.contestId, active = true, distribution = 1))
       VoteJdbc.create(1, 0, x.getId, legacy.getId)
       val legacyKey = refusedKey(service.reassign(legacy, x.getId, admin, "|", Seq(a.getId)))
       JobJdbc.insert(
@@ -903,7 +903,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val failed = JobJdbc.findById(job.id).get
       val cancelled = scheduler.cancel(job.id).get
       // the same job as if in a round where every file goes to every juror
-      val all = roundDao.create(Round(None, 2, Some("All"), round.contestId, distribution = 0, active = true))
+      val all = TestData.insertRound(Round(None, 2, Some("All"), round.contestId, distribution = 0, active = true))
       val inAll = failed.copy(params = failed.params ++ play.api.libs.json.Json.obj("roundId" -> all.getId))
       (h.cancelledNote(failed.copy(state = play.api.libs.json.Json.toJsObject(ReassignState()))) must beNone) and
         (h.cancelledNote(cancelled).map(_.key) must beSome(RoundRebalanceHandler.CancelledPartwayKey)) and

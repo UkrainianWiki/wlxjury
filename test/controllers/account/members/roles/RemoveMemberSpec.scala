@@ -232,8 +232,8 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         createContests(10, 20)
         val a = admin("a@example.com")
-        val round = roundDao.create(Round(None, 1, Some("R"), 10, rates = Round.binaryRound, active = true))
-        val elsewhere = roundDao.create(Round(None, 1, Some("R"), 20, rates = Round.binaryRound, active = true))
+        val round = TestData.insertRound(Round(None, 1, Some("R"), 10, rates = Round.binaryRound, active = true))
+        val elsewhere = TestData.insertRound(Round(None, 1, Some("R"), 20, rates = Round.binaryRound, active = true))
         val (voted, aside, assigned, commented, workedElsewhere) = (member("v@example.org"), member("s@example.org"),
           member("r@example.org"), member("c@example.org"), member("e@example.org"))
         selectionDao.batchInsert(Seq(Vote(image().pageId, voted.getId, round.getId, 1),
@@ -437,7 +437,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         createContests(10, 20)
         val a = admin("a@example.com")
         val p = placeholder("Voted Wiki")
-        val elsewhere = roundDao.create(Round(None, 1, Some("R"), 20, rates = Round.binaryRound, active = true))
+        val elsewhere = TestData.insertRound(Round(None, 1, Some("R"), 20, rates = Round.binaryRound, active = true))
         selectionDao.batchInsert(Seq(Vote(image().pageId, p.getId, elsewhere.getId, 1)))
         val shown = contentAsString(page(a, p.getId))
         (shown must not(contain("closed too"))) and (status(post(a, p.getId)) === SEE_OTHER) and

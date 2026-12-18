@@ -381,8 +381,8 @@ object UiShotsServer {
           job("Commons:Wiki Loves Monuments 2026 in Nepal/Winners",
             ImportState(seen = 15, linked = 3, notInCountries = 12, byCountry = Some(true)))
         }
-        val r1 = Round.create(Round(None, 1, Some("All files"), id, active = true)).getId
-        val r2 = Round.create(Round(None, 2, Some("Selected"), id, active = true, previous = Some(r1.toString),
+        val r1 = TestData.insertRound(Round(None, 1, Some("All files"), id, active = true)).getId
+        val r2 = TestData.insertRound(Round(None, 2, Some("Selected"), id, active = true, previous = Some(r1.toString),
           prevSelectedBy = Some(1)))
           .getId
         DB.localTx { implicit session =>
@@ -412,7 +412,7 @@ object UiShotsServer {
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
         .getOrElse(ContestJuryJdbc.create(None, name, 2026, "Ukraine").getId)
       val round = Round.findByContest(contest).headOption
-        .getOrElse(Round.create(Round(None, 1, name = Some("Closed round"), contestId = contest, active = false)))
+        .getOrElse(TestData.insertRound(Round(None, 1, name = Some("Closed round"), contestId = contest, active = false)))
       (1 to 3).map { n =>
         val (email, password) = (s"closed-round-$n@ui-shots.test", s"closed-round-$n-pass")
         val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
@@ -440,7 +440,8 @@ object UiShotsServer {
         TestData.createAccountIn(User("One Juror", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
       val round = Round.findByContest(contest).headOption.getOrElse {
         val r =
-          Round.create(Round(None, 1, name = Some("One juror"), contestId = contest, distribution = 1, active = true))
+          TestData.insertRound(
+            Round(None, 1, name = Some("One juror"), contestId = contest, distribution = 1, active = true))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images WHERE deleted_at IS NULL ORDER BY page_id LIMIT 3".map(_.long(1)).list()
           .foreach(p => VoteJdbc.create(p, 0, juror, r.getId))
@@ -466,7 +467,8 @@ object UiShotsServer {
       (2 to 51).foreach(juror)
       val round = Round.findByContest(contest).headOption.getOrElse {
         val r =
-          Round.create(Round(None, 1, name = Some("Add juror"), contestId = contest, distribution = 1, active = true))
+          TestData.insertRound(
+            Round(None, 1, name = Some("Add juror"), contestId = contest, distribution = 1, active = true))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, inRound, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images WHERE deleted_at IS NULL ORDER BY page_id LIMIT 3 OFFSET 9".map(_.long(1)).list()
           .foreach(p => VoteJdbc.create(p, 0, inRound, r.getId))
@@ -491,8 +493,9 @@ object UiShotsServer {
       val juror = member("Conflicts Juror", "conflicts-juror@ui-shots.test", User.JURY_ROLE, "Conflicts tour juror")
       member("Conflicts Organizer", "conflicts-organizer@ui-shots.test", "organizer", "Conflicts tour organizer")
       val round = Round.findByContest(contest).headOption.getOrElse {
-        val r = Round.create(Round(None, 1, name = Some("Conflicts of interest"), contestId = contest, distribution = 1,
-          active = false))
+        val r = TestData.insertRound(
+          Round(None, 1, name = Some("Conflicts of interest"), contestId = contest, distribution = 1,
+            active = false))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
         val files = Seq(990000001L -> "Conflicts tour juror", 990000002L -> "Conflicts tour juror",
           990000003L -> "Conflicts tour organizer")
@@ -518,7 +521,7 @@ object UiShotsServer {
       val juror = User.findByEmail(email).headOption.map(_.getId).getOrElse(
         TestData.createAccountIn(User("Anchor Juror", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
       val round = Round.findByContest(contest).headOption.getOrElse {
-        val r = Round.create(
+        val r = TestData.insertRound(
           Round(None, 1, name = Some("Comments anchor"), contestId = contest, distribution = 1, active = true))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images WHERE deleted_at IS NULL ORDER BY page_id LIMIT 6 OFFSET 3".map(_.long(1)).list()
@@ -549,7 +552,7 @@ object UiShotsServer {
         (id, email, password)
       }
       val round = Round.findByContest(contest).headOption.getOrElse {
-        val r = Round.create(Round(None, 1, name = Some("One criterion"), contestId = contest,
+        val r = TestData.insertRound(Round(None, 1, name = Some("One criterion"), contestId = contest,
           rates = Round.ratesById(10), active = true, criterionIds = Seq(1L)))
         TestData.addRoundUsers(r,
           jurors.map { case (id, _, _) => RoundUser(r.getId, id, User.JURY_ROLE, active = true) })
@@ -590,7 +593,7 @@ object UiShotsServer {
         (1 to 30).foreach { n =>
           val (name, rates, criteria) = kinds((n - 1) % kinds.size)
           val suffix = if (n > kinds.size) s" ${(n - 1) / kinds.size + 1}" else ""
-          Round.create(Round(None, n, Some(name + suffix), id, rates = rates, criterionIds = criteria,
+          TestData.insertRound(Round(None, n, Some(name + suffix), id, rates = rates, criterionIds = criteria,
             active = n % 3 != 1))
         }
         id
@@ -610,7 +613,7 @@ object UiShotsServer {
         val prefix = "Category:Round tracks in Ukraine 2019 - "
         def round(n: Int, name: String, previous: Seq[Round] = Nil, category: Option[String] = None,
             nomination: Option[String] = None, rates: db.scalikejdbc.Rates = Round.binaryRound) =
-          Round.create(Round(None, n, Some(name), c.getId, rates = rates, category = category,
+          TestData.insertRound(Round(None, n, Some(name), c.getId, rates = rates, category = category,
             specialNomination = nomination,
             previous = Option.when(previous.nonEmpty)(previous.map(_.getId).mkString(",")), active = n == 4))
         val q00 = round(1, "Q-00", category = Some(prefix + "Quality"))
@@ -634,7 +637,7 @@ object UiShotsServer {
         val c = db.scalikejdbc.ContestJuryJdbc.create(None, name, 2019, "Ukraine")
         val tracks = Seq("Quality", "Quantity", "Nature", "Main")
         (1 to 30).foreach { n =>
-          Round.create(Round(None, n, Some(if (n == 30) longName else s"Round frame $n"), c.getId,
+          TestData.insertRound(Round(None, n, Some(if (n == 30) longName else s"Round frame $n"), c.getId,
             track = Some(tracks((n - 1) % tracks.size)), active = n % 4 != 1))
         }
         c
@@ -652,8 +655,9 @@ object UiShotsServer {
       val name = "Unbroken values"
       val contest = db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
         val c = db.scalikejdbc.ContestJuryJdbc.create(None, name, 2019, "Ukraine")
-        val first = Round.create(Round(None, 1, Some("Previous_" + "p" * 120), c.getId))
-        Round.create(Round(None, 2, Some("Wiki_Loves_Monuments_" + "x" * 110), c.getId, track = Some("Track_" + "y" * 50),
+        val first = TestData.insertRound(Round(None, 1, Some("Previous_" + "p" * 120), c.getId))
+        TestData.insertRound(Round(None, 2, Some("Wiki_Loves_Monuments_" + "x" * 110), c.getId,
+          track = Some("Track_" + "y" * 50),
           previous = first.id.map(_.toString), category = Some("Category:Unbroken_" + "z" * 100)))
         c
       }
@@ -676,7 +680,7 @@ object UiShotsServer {
       val name = "Criteria"
       val round = Round.findByContest(f.contestId).find(_.name.contains(name)).getOrElse {
         val number = Round.findByContest(f.contestId).map(_.number).maxOption.getOrElse(0L) + 1
-        val r = Round.create(Round(None, number, name = Some(name), contestId = f.contestId,
+        val r = TestData.insertRound(Round(None, number, name = Some(name), contestId = f.contestId,
           rates = Round.rateRounds(2), active = true, criterionIds = Seq(4L, 6L, 7L)))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
         val files = sql"""SELECT page_id FROM vote WHERE jury_id = $jurorId AND round_id = ${f.roundRatingId}
@@ -849,8 +853,9 @@ object UiShotsServer {
 
       // F3: a file-list round, its version's lines with each status (its current source: Matching files' lines tab shows
       // it without a version, so the shots need only the round's id)
-      val listRound = named("File list").getOrElse(Round.create(Round(None, nextNumber, Some("File list"), contestId,
-        active = false)))
+      val listRound =
+        named("File list").getOrElse(TestData.insertRound(Round(None, nextNumber, Some("File list"), contestId,
+          active = false)))
       sql"SELECT MAX(id) FROM round_source WHERE round_id = ${listRound.getId} AND mode = 'list'"
         .map(_.longOpt(1)).single().flatten.getOrElse {
           val files = sql"SELECT page_id, title FROM images ORDER BY page_id LIMIT 4 OFFSET 40"
@@ -884,7 +889,7 @@ object UiShotsServer {
 
       // F6: a round paused for its jurors, the juror among them
       val paused = named("Paused").getOrElse {
-        val r = Round.create(Round(None, nextNumber, Some("Paused"), contestId, active = true))
+        val r = TestData.insertRound(Round(None, nextNumber, Some("Paused"), contestId, active = true))
         // the job a round is paused by: a juror being added (round_rebalance's params name them)
         val added = f.jurorsIn(Some(f.roundBinaryId)).map(_._1).find(_ != jurorId).getOrElse(jurorId)
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
@@ -906,7 +911,7 @@ object UiShotsServer {
       // F9: a round given out and open, its rating changed from yes/no to a 1-5 rating before any vote, the juror
       // among its jurors with no cast vote (the distribution's rows of rate 0 are no votes)
       val ratingChanged = named("Rating changed").getOrElse {
-        val r = Round.create(Round(None, nextNumber, Some("Rating changed"), contestId, active = true))
+        val r = TestData.insertRound(Round(None, nextNumber, Some("Rating changed"), contestId, active = true))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images ORDER BY page_id LIMIT 6 OFFSET 70".map(_.long(1)).list()
           .foreach(p => VoteJdbc.create(p, 0, jurorId, r.getId))

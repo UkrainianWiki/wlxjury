@@ -4,6 +4,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** Files deleted on Commons and restored: their votes in the open rounds moved aside, and
   * all of them back; the other rounds' votes moved aside when they open.
@@ -16,7 +17,7 @@ class DeletedFilesSpec extends DbSpec {
   private def setUp(): (Seq[Long], Seq[Long]) = {
     implicit val contest: ContestJury = createContests(10).head
     val rounds = (1 to 2).map(n =>
-      roundDao.create(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
+      TestData.insertRound(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     val images = Seq(image(1L), image(2L))
     imageDao.batchInsert(images)
@@ -124,7 +125,7 @@ class DeletedFilesSpec extends DbSpec {
       setRound(r2, sqls"active = 0")
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
       implicit val contest: ContestJury = ContestJuryJdbc.findAll().head
-      val r3 = roundDao.create(Round(None, 3, None, contest.getId, createdAt = now, active = true)).getId
+      val r3 = TestData.insertRound(Round(None, 3, None, contest.getId, createdAt = now, active = true)).getId
 
       TestVoteWrites.setRound(1L, r2, r3)
       rows("vote", 1L, r3) must beEmpty
@@ -200,7 +201,7 @@ class DeletedFilesSpec extends DbSpec {
     "bring back the votes in the round an image was moved to" in {
       val (Seq(r1, r2), _) = setUp()
       implicit val contest: ContestJury = ContestJuryJdbc.findAll().head
-      val r3 = roundDao.create(Round(None, 3, None, contest.getId, createdAt = now, active = true)).getId
+      val r3 = TestData.insertRound(Round(None, 3, None, contest.getId, createdAt = now, active = true)).getId
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
       TestVoteWrites.setRound(1L, r1, r3)
 

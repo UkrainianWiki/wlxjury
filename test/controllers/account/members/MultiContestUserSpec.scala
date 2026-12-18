@@ -231,7 +231,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
         val jane = member("jane@example.com", 10L -> "jury", 20L -> "jury")
-        val round = Round.create(Round(None, 1, contestId = 20, active = true))
+        val round = TestData.insertRound(Round(None, 1, contestId = 20, active = true))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, jane.getId, "jury", active = true)))
 
         val result = call(
@@ -362,7 +362,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         val admin = adminContest(contests = Seq(10, 20), unusablePassword = true).admin
         // assigned to a round of contest 20, but no longer a member of it
         val mia = member("mia@example.com", 20L -> "jury")
-        val round = Round.create(Round(None, 1, contestId = 20))
+        val round = TestData.insertRound(Round(None, 1, contestId = 20))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, mia.getId, "jury", active = true)))
         TestData.removeMembership(mia.getId, 20)
 

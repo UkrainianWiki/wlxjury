@@ -39,7 +39,7 @@ class PreviousRoundsMergeSpec extends DbSpec {
   /** A stopped previous round of `jurors`, with exactly the votes `(page, juror, rate)` given. */
   private def prevRound(contest: ContestJury, name: String, rates: Rates, jurors: Seq[User],
       rule: AverageRule = AverageRule.Rated, criteria: Seq[Long] = Nil)(votes: (Long, User, Int)*): Round = {
-    val round = roundDao.create(Round(None, 1, Some(name), contest.getId, rates = rates, active = false,
+    val round = TestData.insertRound(Round(None, 1, Some(name), contest.getId, rates = rates, active = false,
       averageRule = rule, criterionIds = criteria))
     TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
     votes.foreach { case (page, juror, rate) => VoteJdbc.create(page, rate, juror.getId, round.getId) }
@@ -56,7 +56,7 @@ class PreviousRoundsMergeSpec extends DbSpec {
     * settings), and those the job distributes to a round created from it.
     */
   private def both(contest: ContestJury, jurors: Seq[User], template: Round): (Set[Long], Set[Long]) = {
-    val probe = roundDao.create(template.copy(number = 99, name = Some("probe")))
+    val probe = TestData.insertRound(template.copy(number = 99, name = Some("probe")))
     val prevRounds = RoundDistributionHandler.previousRounds(probe)
     val inMemory = di.imagesByRound(probe, prevRounds).map(_.pageId).toSet
     val created =
@@ -92,7 +92,7 @@ class PreviousRoundsMergeSpec extends DbSpec {
       val fourToo = prevRound(contest, "4 criteria too", Round.ratesById(10), jurors, criteria = Seq(5L, 6L, 7L, 8L))()
       val three = prevRound(contest, "3 criteria", Round.ratesById(10), jurors, criteria = Seq(1L, 2L, 3L))()
       val plain = prevRound(contest, "Plain", Round.ratesById(10), jurors)()
-      val probe = roundDao.create(next(contest, Round.ratesById(10), four, plain).copy(number = 99))
+      val probe = TestData.insertRound(next(contest, Round.ratesById(10), four, plain).copy(number = 99))
       (four.hasCriteria must beTrue) and
         (Round.sameRateType(Seq(four, fourToo)) must beTrue) and
         (Round.sameRateType(Seq(four, plain)) must beFalse) and
@@ -122,7 +122,7 @@ class PreviousRoundsMergeSpec extends DbSpec {
       val (contest, jurors) = setUp(2, 2)
       val five = prevRound(contest, "1-5", Round.ratesById(5), jurors)((1L, jurors.head, 3))
       val ten = prevRound(contest, "1-10", Round.ratesById(10), jurors)((2L, jurors.head, 7))
-      val probe = roundDao.create(next(contest, Round.ratesById(5), five, ten).copy(number = 99))
+      val probe = TestData.insertRound(next(contest, Round.ratesById(5), five, ten).copy(number = 99))
       (RoundDistributionHandler.previousRounds(probe) must throwA[IllegalArgumentException]) and
         (di.imagesByRound(probe, Seq(five, ten)) must throwA[IllegalArgumentException](message = "same rating"))
     }
@@ -288,7 +288,7 @@ class PreviousRoundsMergeSpec extends DbSpec {
       val r2 = prevRound(contest, "R2", Round.binaryRound, jurors)(votesOf(2L, jurors, 1, 1, 0, 0, 0): _*)
       // a new round gets an order (Round.withExplicitTopOrder): a round of before V72 has none,
       // and its "Distribute new files" ranks by the legacy rule
-      val legacy = roundDao.create(next(contest, Round.binaryRound, r1, r2).copy(topImages = Some(1)))
+      val legacy = TestData.insertRound(next(contest, Round.binaryRound, r1, r2).copy(topImages = Some(1)))
       TestData.addRoundUsers(legacy, jurors.map(u => RoundUser(legacy.getId, u.getId, "jury", active = true)))
       val inMemory = di.imagesByRound(legacy, RoundDistributionHandler.previousRounds(legacy)).map(_.pageId).toSet
       TestRoundServices.roundService(TestRoundServices.handler()).distributeNewImages(legacy.getId)

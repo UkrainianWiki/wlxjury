@@ -158,11 +158,13 @@ private[comments] object CommentsFilterFixture extends TestDb {
   def fixture(): Fixture = {
     val a = contestDao.create(None, "WLM", 2026, "Ukraine")
     val b = contestDao.create(None, "WLE", 2026, "Ukraine")
-    val earlier = roundDao.create(Round(None, 1, Some("Pre-screening"), contestId = a.getId, rates = Round.binaryRound,
-      active = false))
-    val round = roundDao.create(Round(None, 2, Some("Round 2"), contestId = a.getId, rates = Round.binaryRound,
+    val earlier =
+      TestData.insertRound(Round(None, 1, Some("Pre-screening"), contestId = a.getId, rates = Round.binaryRound,
+        active = false))
+    val round = TestData.insertRound(Round(None, 2, Some("Round 2"), contestId = a.getId, rates = Round.binaryRound,
       active = true))
-    val roundB = roundDao.create(Round(None, 1, Some("B"), contestId = b.getId, rates = Round.binaryRound, active = true))
+    val roundB =
+      TestData.insertRound(Round(None, 1, Some("B"), contestId = b.getId, rates = Round.binaryRound, active = true))
     def user(name: String, role: String) =
       TestData.createAccount(
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))

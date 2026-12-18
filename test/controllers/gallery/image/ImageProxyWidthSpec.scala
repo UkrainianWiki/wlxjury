@@ -27,7 +27,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
   /** The images, voted on by one juror (the session's) in one round. */
   private def store(imgs: Image*): Unit = {
     implicit val contest: ContestJury = createContests(10).head
-    val round = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
+    val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
     val juror =
       TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
     imageDao.batchInsert(imgs)

@@ -196,13 +196,13 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "refuse another contest's round, a round that doesn't exist and the round itself, creating nothing" in {
       val s = setUp()
-      val other = roundDao.create(Round(None, 1, Some("Other"), createContests(2).head.getId))
+      val other = TestData.insertRound(Round(None, 1, Some("Other"), createContests(2).head.getId))
       val before = roundDao.findByContest(s.contest.getId).size
       def refused(excluded: Seq[Long]) =
         s.service.submit(s.q001Settings.copy(excludeRounds = excluded), s.jurors.map(_.getId), review = false) must
           throwA[IllegalArgumentException](message = "must be other rounds of contest")
       // a stored round that leaves out its own files (only SQL makes one): its distribution refused
-      val self = roundDao.create(s.q001Settings.copy(number = 9, excludeRounds = Nil))
+      val self = TestData.insertRound(s.q001Settings.copy(number = 9, excludeRounds = Nil))
       TestData.addRoundUsers(self, s.jurors.map(u => RoundUser(self.getId, u.getId, "jury", active = true)))
       TestData.setRoundColumns(self.getId, "excludeRounds" -> self.getId.toString)
       refused(Seq(other.getId)) and refused(Seq(s.q01.getId, other.getId + 1000)) and
@@ -242,7 +242,7 @@ class ExcludeRoundsSpec extends DbSpec {
           (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq(s.q01.number.toString))
         }
       // "Count new files" only reads: it counts by Q-01's files as they are, busy or not
-      val counted = roundDao.create(s.q001Settings.copy(number = 9))
+      val counted = TestData.insertRound(s.q001Settings.copy(number = 9))
       TestData.addRoundUsers(counted, s.jurors.map(u => RoundUser(counted.getId, u.getId, "jury", active = true)))
       val count = s.service.newFilesCount(counted.getId)
       TestData.setRoundColumns(s.q01.getId, "distributing" -> false)
@@ -262,7 +262,7 @@ class ExcludeRoundsSpec extends DbSpec {
         }
       // Q-00-1 stored (as by a run that passed the service's check before Q-01's job was queued),
       // its job run now: the job's check refuses it, the job page says why
-      val q001 = roundDao.create(s.q001Settings.copy(number = 9))
+      val q001 = TestData.insertRound(s.q001Settings.copy(number = 9))
       TestData.addRoundUsers(q001, s.jurors.map(u => RoundUser(q001.getId, u.getId, "jury", active = true)))
       val job = runJob(h, q001)
       (roundDao.findById(s.q01.getId).get.distributing must beFalse) and
@@ -311,9 +311,9 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "say that a stored round's round to leave out no longer exists (deleted by SQL), not that it is another contest's" in {
       val s = setUp()
-      val other = roundDao.create(Round(None, 1, Some("Other"), createContests(2).head.getId))
+      val other = TestData.insertRound(Round(None, 1, Some("Other"), createContests(2).head.getId))
       def stored(excluded: Long): Long = {
-        val round = roundDao.create(s.q001Settings.copy(number = 9, excludeRounds = Nil))
+        val round = TestData.insertRound(s.q001Settings.copy(number = 9, excludeRounds = Nil))
         TestData.addRoundUsers(round, s.jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
         TestData.setRoundColumns(round.getId, "excludeRounds" -> excluded.toString)
         round.getId
@@ -335,7 +335,7 @@ class ExcludeRoundsSpec extends DbSpec {
     "read the votes of the previous round with an exclusion: rejected by at least 1, only those" in {
       val s = setUp()
       // a round holding two of Q-00's rejected files (1, 4, 7, 10), whatever their votes there
-      val held = roundDao.create(Round(None, 9, Some("Held"), s.contest.getId))
+      val held = TestData.insertRound(Round(None, 9, Some("Held"), s.contest.getId))
       Seq(1L, 4L).foreach(p => VoteJdbc.create(p, 0, s.jurors.head.getId, held.getId))
       val only = Round(None, 0, Some("Rejected"), s.contest.getId, distribution = 1, active = true,
         previous = Some(s.q00.getId.toString), prevRejectedBy = Some(1), prevRejectedMode = RejectedMode.Only,
@@ -357,7 +357,7 @@ class ExcludeRoundsSpec extends DbSpec {
         s.jurors.take(2).map(_.getId))
       VoteJdbc.byRound(rated.getId).foreach(v => VoteJdbc.rate(v.pageId, v.juryId, rated.getId, (v.pageId % 5 + 1).toInt))
       // 4 and 9 score 5, 3 and 8 score 4
-      val held = roundDao.create(Round(None, 9, Some("Held"), s.contest.getId))
+      val held = TestData.insertRound(Round(None, 9, Some("Held"), s.contest.getId))
       Seq(4L, 9L).foreach(p => VoteJdbc.create(p, 0, s.jurors.head.getId, held.getId))
       val top = Round(None, 0, Some("Top"), s.contest.getId, distribution = 1, active = true,
         rates = Round.ratesById(5), previous = Some(rated.getId.toString), topImages = Some(2),

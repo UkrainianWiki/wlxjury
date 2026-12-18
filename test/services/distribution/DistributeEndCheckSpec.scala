@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext, StepResult}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 
 /** The distribute's end check (phase "complete": no file of the round is left without votes) and a writer that
@@ -57,7 +58,7 @@ class DistributeEndCheckSpec extends DbSpec {
     */
   private def distributed(): (Between, JobScheduler, RoundService, Long) = {
     implicit val contest: ContestJury = createContests(10, 11).head
-    roundDao.create(Round(None, 1, Some("Another contest's"), 11L))
+    TestData.insertRound(Round(None, 1, Some("Another contest's"), 11L))
     val imgs = createFiles(1L to 6L, 1000, 800)(i => s"14-101-$i")
     addToContestCategory(contest.getId, imgs)
     val jurors = createUsers("jury", 1, 2, 3).sortBy(_.getId)

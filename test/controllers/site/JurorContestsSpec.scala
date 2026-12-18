@@ -186,9 +186,9 @@ class JurorContestsSpec extends AppDbSpec {
       testDbApp { implicit app =>
         createContests(10)
         val juror = member("juror@example.com", 10L -> "jury")
-        val stopped = Round.create(Round(None, 1, contestId = 10, active = false, name = Some("Stopped round")))
+        val stopped = TestData.insertRound(Round(None, 1, contestId = 10, active = false, name = Some("Stopped round")))
         TestData.addRoundUsers(stopped, Seq(RoundUser(stopped.getId, juror.getId, "jury", active = true)))
-        val paused = Round.create(Round(None, 2, contestId = 10, active = true, name = Some("Paused juror round")))
+        val paused = TestData.insertRound(Round(None, 2, contestId = 10, active = true, name = Some("Paused juror round")))
         TestData.addRoundUsers(paused, Seq(RoundUser(paused.getId, juror.getId, "jury", active = false)))
         val start = send(app, GET, "/", juror, 10)
         val html = contentAsString(start)
@@ -231,7 +231,7 @@ class JurorContestsSpec extends AppDbSpec {
         openRound(10, other, active = false)
         openRound(10, other, jurorActive = false)
         // a stopped round of the current contest with no juror
-        Round.create(Round(None, 3, contestId = 10, active = false))
+        TestData.insertRound(Round(None, 3, contestId = 10, active = false))
         val start = send(app, GET, "/", juror, 10)
         val html = contentAsString(start)
         (status(start) === OK) and

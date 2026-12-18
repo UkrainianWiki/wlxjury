@@ -114,7 +114,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
           Round.ratesById(10),
           active = true
         )
-        val dbRound = roundDao.create(round)
+        val dbRound = TestData.insertRound(round)
 
         val dbJurors = createJurors(3)
         dbJurors.size === 3
@@ -150,7 +150,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
           Round.ratesById(10),
           active = true
         )
-        val dbRound = roundDao.create(round)
+        val dbRound = TestData.insertRound(round)
 
         val firstJuror = createJurors(1)
         di.distributeImages(dbRound, firstJuror, Nil)
@@ -191,7 +191,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
           Round.ratesById(10),
           active = true
         )
-        val dbRound = roundDao.create(round)
+        val dbRound = TestData.insertRound(round)
 
         val firstJuror = createJurors(1)
         val juryIds1 = firstJuror.map(_.getId)
@@ -238,7 +238,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
           Round.ratesById(10),
           active = true
         )
-        val dbRound = roundDao.create(round)
+        val dbRound = TestData.insertRound(round)
 
         val dbJurors = createJurors(numJurors)
 
@@ -278,7 +278,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
           Round.binaryRound,
           active = true
         )
-        val dbRound = roundDao.create(round)
+        val dbRound = TestData.insertRound(round)
 
         val dbJurors = createJurors(3)
         val juryIds = dbJurors.map(_.getId)
@@ -306,7 +306,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
           active = true,
           prevSelectedBy = Some(1)
         )
-        val dbRound2 = roundDao.create(round2)
+        val dbRound2 = TestData.insertRound(round2)
 
         di.distributeImages(dbRound2, dbJurors, Seq(dbRound))
 
@@ -329,10 +329,10 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val dbJurors = createJurors(3)
         val juryIds = dbJurors.map(_.getId)
 
-        val r1 = roundDao.create(
+        val r1 = TestData.insertRound(
           Round(None, 1, Some("R1"), contest1, Set("jury"), 0, Round.binaryRound, active = true)
         )
-        val r2 = roundDao.create(
+        val r2 = TestData.insertRound(
           Round(None, 2, Some("R2"), contest1, Set("jury"), 0, Round.binaryRound, active = true)
         )
         di.distributeImages(r1, dbJurors, Nil)
@@ -372,7 +372,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val dbJurors = createJurors(3)
         val juryIds = dbJurors.map(_.getId)
 
-        val r1 = roundDao.create(
+        val r1 = TestData.insertRound(
           Round(None, 1, Some("R1"), contest1, Set("jury"), 0, Round.binaryRound, active = true)
         )
         di.distributeImages(r1, dbJurors, Nil)
@@ -428,7 +428,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
           Round.ratesById(10),
           active = true
         )
-        val dbRound = roundDao.create(round)
+        val dbRound = TestData.insertRound(round)
 
         val dbJurors = createJurors(numJurors)
         val juryIds = dbJurors.map(_.getId)
@@ -452,7 +452,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
           active = true,
           prevSelectedBy = Some(1)
         )
-        val dbRound2 = roundDao.create(round2)
+        val dbRound2 = TestData.insertRound(round2)
 
         di.distributeImages(dbRound2, dbJurors, Seq(dbRound))
 
@@ -470,7 +470,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val images = createImages(numImages, contest1, contest2)
 
         def binaryRound(number: Long) =
-          roundDao.create(
+          TestData.insertRound(
             Round(
               None,
               number,
@@ -496,7 +496,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         VoteJdbc.rate(images(0).pageId, juryIds(0), dbRoundA.getId, 1)
         VoteJdbc.rate(images(2).pageId, juryIds(0), dbRoundB.getId, 1)
 
-        val dbRound3 = roundDao.create(
+        val dbRound3 = TestData.insertRound(
           Round(
             None,
             3,
@@ -528,7 +528,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         val images = createImages(numImages, contest1, contest2)
 
         def binaryRound(number: Long) =
-          roundDao.create(
+          TestData.insertRound(
             Round(
               None,
               number,
@@ -558,7 +558,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         VoteJdbc.rate(images(1).pageId, juryIds(0), dbRoundA.getId, 1)
         VoteJdbc.rate(images(1).pageId, juryIds(1), dbRoundB.getId, 1)
 
-        val dbRound3 = roundDao.create(
+        val dbRound3 = TestData.insertRound(
           Round(
             None,
             3,
@@ -590,13 +590,13 @@ class ImageDistributorSpec extends DbSpec with Mockito {
         implicit val contest = createContests(contest1, contest2).head
         createImages(4, contest1, contest2)
 
-        val binary = roundDao.create(
+        val binary = TestData.insertRound(
           Round(None, 1, Some("bin"), contest1, Set("jury"), 0, Round.binaryRound, active = true)
         )
-        val rated = roundDao.create(
+        val rated = TestData.insertRound(
           Round(None, 2, Some("rated"), contest1, Set("jury"), 0, Round.ratesById(10), active = true)
         )
-        val next = roundDao.create(
+        val next = TestData.insertRound(
           Round(
             None,
             3,

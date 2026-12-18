@@ -160,15 +160,17 @@ object PrevRoundsRejectedBenchmark {
     GlobalSettings.loggingSQLAndTime = LoggingSQLAndTimeSettings(enabled = false)
     val a = f.roundBinaryId
     val b =
-      Round.create(Round(None, 2, Some("Binary copy"), f.contestId, rates = Round.binaryRound, active = false)).getId
+      TestData.insertRound(
+        Round(None, 2, Some("Binary copy"), f.contestId, rates = Round.binaryRound, active = false)).getId
     sql"""INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id)
           SELECT page_id, IF(page_id % 3 = 0, -rate, rate), jury_id, $b, monument_id FROM vote WHERE round_id = $a"""
       .update()
     val prev = Seq(a, b)
-    val target = Round.create(Round(None, 3, Some("Target"), f.contestId, rates = Round.binaryRound, active = true,
-      distribution = 1, previous = Some(prev.mkString(",")),
-      prevRejectedBy = Some(n)))
-      .getId
+    val target =
+      TestData.insertRound(Round(None, 3, Some("Target"), f.contestId, rates = Round.binaryRound, active = true,
+        distribution = 1, previous = Some(prev.mkString(",")),
+        prevRejectedBy = Some(n)))
+        .getId
     val juror = f.jurors.head._1
     TestData.addRoundUsers(Round.findById(target).get, Seq(RoundUser(target, juror, "jury", active = true)))
     val votes = prev.map(r => r -> sql"SELECT COUNT(*) FROM vote WHERE round_id = $r".map(_.long(1)).single().get)
