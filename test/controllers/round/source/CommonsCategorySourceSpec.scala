@@ -13,6 +13,7 @@ import services.distribution.{DistributionSource, RoundDistributionHandler, Roun
 import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, CsrfTestApp}
 
 import scala.jdk.CollectionConverters._
@@ -330,8 +331,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     val contest = contestDao.create(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     val images = Seq(1L, 2L, 3L).map(image)
-    imageDao.batchInsert(images)
-    db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     (contest,
       TestData.createAccount(
         User("Admin", s"admin${contest.getId}@example.com", None, Set("admin"), contestId = contest.id)))

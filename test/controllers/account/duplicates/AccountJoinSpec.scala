@@ -17,6 +17,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.TestData
+import testkit.TestData.addToContestCategory
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -392,7 +393,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         startedJob(serviceStart(h, root, Some(10), k, j)._1).status === JobStatus.Failed
         // round creation (users-first): the retiring account left out, the kept one in
         val imgs = (1 to 2).map(_ => image())
-        CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+        addToContestCategory(contest.getId, imgs)
         val created = TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("New"), contest.getId, distribution = 0, rates = Round.binaryRound, active = true),
           Seq(k.getId, j.getId, y.getId))
@@ -627,7 +628,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val (contest, root, admin) = (ac.contest, ac.root, ac.admin)
         val (k, j, y) = (ac.juror("K"), ac.juror("J"), ac.juror("Y"))
         val imgs = (1 to 2).map(_ => image())
-        CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+        addToContestCategory(contest.getId, imgs)
         val open = TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("Open"), contest.getId, distribution = 0, rates = Round.binaryRound, active = true),
           Seq(y.getId))

@@ -68,12 +68,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     def votes(u: User, rates: (Long, Int)*) = rates.map { case (p, r) => Vote(images(p), u, round, r) }
     selectionDao.batchInsert(
       votes(juror, 1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0) ++ votes(juror2, 1L -> 0, 7L -> 0))
-    DB.localTx { implicit s =>
-      val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Round authors')".updateAndReturnGeneratedKey()
-      sql"UPDATE contest_jury SET category_id = $categoryId WHERE id = ${contest.getId}".update()
-      images.keys.foreach(id =>
-        sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, $id)".update())
-    }
+    TestData.addToContestCategory(contest.getId, images.values.toSeq.sortBy(_.pageId))
     CommentJdbc.create(juror.getId, "juror", round.getId, contest.id, 3L, "a comment")
     Fixture(contest, round, juror, juror2, organizer, admin, otherOrganizer, root)
   }

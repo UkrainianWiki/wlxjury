@@ -13,6 +13,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, RulesSection}
 
 import java.time.{Instant, LocalDate}
@@ -63,8 +64,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
     val contest = contestDao.create(None, "WLE", 2026, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     if (images.nonEmpty) {
-      imageDao.batchInsert(images)
-      db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+      addContestFiles(contest.getId, images)
     }
     DB.autoCommit { implicit s =>
       recorded.foreach { case (id, at) =>
@@ -199,8 +199,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val round = Round.findByContest(contest.getId).head
         val filled = inRound(round.getId)
         // new contest files: two in the range, two outside it, one unknown (15)
-        imageDao.batchInsert(later)
-        db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, later)
+        addContestFiles(contest.getId, later)
         DB.autoCommit(implicit s =>
           recorded.filter(_._1 > 10).foreach { case (id, at) =>
             sql"UPDATE images SET first_upload_ms = ${at.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = $id".update()
@@ -438,8 +437,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        imageDao.batchInsert(later)
-        db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, later)
+        addContestFiles(contest.getId, later)
         DB.autoCommit(implicit s =>
           sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = 12".update())
         val counted = app.injector.instanceOf[RoundDistributionHandler].countNewDetail(round.getId)

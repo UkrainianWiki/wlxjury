@@ -3,11 +3,12 @@ package account.members.roles
 
 import RemoveMemberFixture.{admin, changes, invitation, liveLinks, placeholder, retired, role}
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
+import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.MembershipRemoval._
 import services.{MembershipRemoval, TestRoundServices}
 import testkit.TestData
+import testkit.TestData.{addToContestCategory, createFiles}
 import testkit.{AccountTestSupport, DbSpec}
 
 import java.util.concurrent.CountDownLatch
@@ -85,10 +86,8 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
 
     def setUp(): (ContestJury, Seq[User], User, User) = {
       implicit val contest: ContestJury = createContests(10).head
-      val imgs =
-        (1 to 4).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
-      imageDao.batchInsert(imgs)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+      val imgs = createFiles(1L to 4L)(i => s"12-345-$i")
+      addToContestCategory(contest.getId, imgs)
       val js = createUsers("jury", 1 to 2).sortBy(_.getId)
       val extra = createUsers("jury", 100).head
       (contest, js, extra, admin("a@example.com"))

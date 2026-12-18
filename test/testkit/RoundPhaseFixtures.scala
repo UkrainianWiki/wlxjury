@@ -11,6 +11,7 @@ import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
+import testkit.TestData.addContestFiles
 
 /** A contest with an account of each kind and a round in each phase (`flow.Phase`), made as the specs of the
   * round's states make them: for specs that hold what a round page offers to `flow.RoundActions`. For a spec with
@@ -63,8 +64,7 @@ trait RoundPhaseFixtures { self: TestDb =>
       if (i <= smallFiles) Image(first + i, file, None, None, 1000, 800, Some(s"80-361-000$i"))
       else Image(first + i, file, None, None, 3000, 2000, Some(s"80-361-000$i"))
     }
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    addContestFiles(contest.getId, imgs)
     def member(account: String, role: String, in: ContestJury = contest) = {
       val email = if (plain) s"$account@example.com" else s"$account.$tag@example.com"
       TestData.createAccount(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), in.id))

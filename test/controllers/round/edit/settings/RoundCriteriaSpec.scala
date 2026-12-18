@@ -2,7 +2,7 @@ package controllers
 package round.edit.settings
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, CriteriaRate, Criterion, Image}
+import org.intracer.wmua.{ContestJury, CriteriaRate, Criterion}
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -11,7 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
-import testkit.TestData.member
+import testkit.TestData.{addToContestCategory, createFiles, member}
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
@@ -28,8 +28,6 @@ import scala.jdk.CollectionConverters._
   */
 class RoundCriteriaSpec extends AppDbSpec {
 
-  private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
-
   /** Contest A with an admin, an organizer, two jurors and four files in its category, a
     * juror who is also contest B's admin; contest B with its own admin; a root.
     */
@@ -40,9 +38,8 @@ class RoundCriteriaSpec extends AppDbSpec {
     val jurors = AuthzCast(a.getId, b.getId, jurors = Seq("juror1", "juror2")).create().jurors
     val both = member("both@example.com", "jury", a.getId)
     TestData.addMembership(both.getId, b.getId, "admin")
-    val images = (1L to 4L).map(image)
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(a.getId).get.categoryId.get, images)
+    val images = createFiles(1L to 4L)(i => s"12-345-$i")
+    addToContestCategory(a.getId, images)
     (a, b, jurors)
   }
 

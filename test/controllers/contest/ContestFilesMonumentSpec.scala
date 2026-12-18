@@ -36,17 +36,16 @@ class ContestFilesMonumentSpec extends AppDbSpec {
     def image(id: Long, monument: String, author: Option[String] = None) =
       Image(id, s"File:F$id.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/F$id.jpg"), None, 800, 600,
         monumentId = Some(monument), author = author)
-    imageDao.batchInsert(Seq(image(1, "07-101-0001", Some(Author)), image(2, "07-101-0001", Some(Author)),
+    val files = Seq(image(1, "07-101-0001", Some(Author)), image(2, "07-101-0001", Some(Author)),
       image(3, "07-101-0002", Some("HiddenOther")), image(4, "07-101-000A"), image(5, "07-101-0001"),
-      image(6, "14-101-0001")))
+      image(6, "14-101-0001"))
+    imageDao.batchInsert(files)
     val round = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     Seq(1L, 3L).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = round.getId))
+    TestData.addToContestCategory(contest.getId, files)
     DB.localTx { implicit s =>
-      val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Test')".updateAndReturnGeneratedKey()
-      sql"""UPDATE contest_jury SET category_id = $categoryId, monument_id_template = 'UkrainianMonument'
-            WHERE id = ${contest.getId}""".update()
-      (1L to 6L).foreach(id => sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, $id)".update())
+      sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
       DeletedFiles.markDeleted(Seq(2L))
     }
     RegionCountCache.clear()
