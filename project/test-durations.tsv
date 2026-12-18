@@ -439,6 +439,8 @@
 0.0	views.site.HeadingsViewSpec
 0.0	views.site.JobStatusViewSpec
 0.0	views.site.LayoutSpec
+0.4	views.site.NavbarFactsLoadSpec
+0.4	views.site.NavbarMenusViewSpec
 0.2	views.site.StyleViewSpec
 0.0	views.site.TabIconSpec
 0.1	views.site.ThemeViewSpec

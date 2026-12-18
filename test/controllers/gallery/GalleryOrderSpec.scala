@@ -10,7 +10,6 @@ import play.api.test.FakeRequest
 import testkit.{AppDbSpec, NavMenus}
 
 import scala.concurrent.Future
-import scala.jdk.CollectionConverters._
 
 /** A juror's own gallery: where it starts, its order (file order unless the juror chose by
   * rate, remembered in a cookie) and its tabs by vote. Through the router, as the browser opens
@@ -140,19 +139,6 @@ class GalleryOrderSpec extends AppDbSpec {
         NavMenus.button(org.jsoup.Jsoup.parse(page(gallery(f), f)), "votes-menu") === Some("Votes: All 20 · 19 unrated")
         NavMenus.button(org.jsoup.Jsoup.parse(page(gallery(f, "?filter=rated"), f)), "votes-menu") === Some(
           "Votes: Rated 1")
-        // a rated round's icons: the unrated's circle, the rated's star, both on All, on the
-        // button as on its items
-        def icons(h: String, at: String) =
-          org.jsoup.Jsoup.parse(h).select(s"#votes-menu $at > span[aria-hidden=true] > i").asScala.map(
-            _.className).toSeq
-        icons(html, "> button") === Seq("bi bi-circle wlx-vote-icon-unrated")
-        icons(page(gallery(f), f), "> button") === Seq("bi bi-circle wlx-vote-icon-unrated", "bi bi-star-fill")
-        // All's two squeezed into one icon's box on a diagonal (main.css wlx-vote-icons-rated)
-        org.jsoup.Jsoup.parse(page(gallery(f), f)).select("#votes-menu > button > span").first.className ===
-          "wlx-vote-icons wlx-vote-icons-rated wlx-lead-icon"
-        icons(html, ".dropdown-item") ===
-          Seq("bi bi-circle wlx-vote-icon-unrated", "bi bi-star-fill", "bi bi-circle wlx-vote-icon-unrated",
-            "bi bi-star-fill")
         // no choice of order on the unrated tab, where every file has the same (no) rate; the
         // all files tab has it
         html must not(contain(s"""href="$base?filter=unrated&sort=rate""""))
@@ -239,7 +225,7 @@ class GalleryOrderSpec extends AppDbSpec {
       }
     }
 
-    "have a binary round's Votes choices: all, unrated, selected and rejected, the two tinted" in {
+    "have a binary round's Votes choices: all, unrated, selected and rejected" in {
       testDbApp { implicit app =>
         val f = fixture(Round.binaryRound)
         VoteJdbc.rate(f.pageIds(0), f.juror.getId, f.round.getId, 1)
@@ -253,16 +239,6 @@ class GalleryOrderSpec extends AppDbSpec {
           Seq(s"$base?filter=selected&sort=file", s"$base?filter=rejected&sort=file")
         NavMenus.votes(org.jsoup.Jsoup.parse(html)).map(i => (i.name, i.count)) ===
           Seq("All" -> Some(20), "Unrated" -> Some(18), "Selected" -> Some(1), "Rejected" -> Some(1))
-        // each item's icon (✓ selected, ✗ rejected, an empty circle unrated, all three on All)
-        // carries the tint, the text keeps its colour; hidden from screen readers
-        val items = org.jsoup.Jsoup.parse(html).select("#votes-menu .dropdown-item").asScala.toSeq
-        items.map(_.select("> span[aria-hidden=true] > i").asScala.map(_.className).toSeq) === Seq(
-          Seq("bi bi-circle wlx-vote-icon-unrated", "bi bi-check-lg wlx-vote-icon-selected",
-            "bi bi-x-lg wlx-vote-icon-rejected"),
-          Seq("bi bi-circle wlx-vote-icon-unrated"),
-          Seq("bi bi-check-lg wlx-vote-icon-selected"),
-          Seq("bi bi-x-lg wlx-vote-icon-rejected"))
-        org.jsoup.Jsoup.parse(html).select("#votes-menu [class*=thumbs]").size === 0
       }
     }
 
