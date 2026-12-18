@@ -383,17 +383,23 @@ object RoundSourceSnapshot {
     }
 
   private def parseLines(list: String): Seq[(Int, String, String)] = {
+    val kept = lines(list).split("\n", -1).toSeq.zipWithIndex.filter { case (raw, _) => raw.trim.nonEmpty }
+    kept.zip(savedOutcomes(kept.map(_._1))).map { case ((raw, index), outcome) => (index + 1, raw, outcome) }
+  }
+
+  /** The outcomes of a list's non-empty lines, in order, known on saving ([[parse]], [[resetLookup]]): a line
+    * with no file title `unreadable`, one with the title of an earlier line `duplicate`, the others `pending`;
+    * a line that gives a page id is never a duplicate by its title, nor makes a later line one.
+    */
+  def savedOutcomes(raws: Seq[String]): Seq[String] = {
     val seen = scala.collection.mutable.Set.empty[String]
-    lines(list).split("\n", -1).toSeq.zipWithIndex.collect {
-      case (raw, index) if raw.trim.nonEmpty =>
-        val title = titleOf(raw)
-        val byTitle = givenId(raw).isEmpty
-        val outcome = title match {
-          case None                          => "unreadable"
-          case Some(t) if byTitle && seen(t) => "duplicate"
-          case Some(t)                       => if (byTitle) seen.add(t); "pending"
-        }
-        (index + 1, raw, outcome)
+    raws.map { raw =>
+      val byTitle = givenId(raw).isEmpty
+      titleOf(raw) match {
+        case None                          => "unreadable"
+        case Some(t) if byTitle && seen(t) => "duplicate"
+        case Some(t)                       => if (byTitle) seen.add(t); "pending"
+      }
     }
   }
 
@@ -536,14 +542,7 @@ object RoundSourceSnapshot {
       sql"SELECT line_number, submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
         .map(rs => rs.int(1) -> rs.string(2)).list()
     // as [[parse]] has them (a line giving a file_id, R6a, never a duplicate by its title), in JDBC batches
-    val seen = scala.collection.mutable.Set.empty[String]
-    val rows = lines.map { case (number, raw) =>
-      val byTitle = givenId(raw).isEmpty
-      val outcome = titleOf(raw) match {
-        case None                          => "unreadable"
-        case Some(t) if byTitle && seen(t) => "duplicate"
-        case Some(t)                       => if (byTitle) seen.add(t); "pending"
-      }
+    val rows = lines.zip(savedOutcomes(lines.map(_._2))).map { case ((number, _), outcome) =>
       Seq(outcome, sourceId, number)
     }
     rows.grouped(InsertBatch).foreach(batch =>

@@ -62,6 +62,7 @@
 2.1	controllers.contest.imports.ImportIdentityWarningSpec
 0.0	controllers.contest.imports.ImportResultsSpec
 6.7	controllers.contest.imports.ImportSourceCheckSpec
+0.1	controllers.contest.imports.ImportSourceCheckUnitSpec
 0.4	controllers.contest.imports.UploadPeriodSpec
 1.5	controllers.contest.imports.WikiLinkSourceSpec
 0.5	controllers.contest.series.ReuseReportControllerSpec
@@ -340,6 +341,7 @@
 3.4	services.distribution.source.CoiRoundSpec
 2.8	services.distribution.source.CommonsCategoryIntakeSpec
 3.4	services.distribution.source.ExcludeRoundsSpec
+0.1	services.distribution.source.ListLineOutcomesUnitSpec
 0.3	services.distribution.source.ListReasonsSpec
 6.6	services.distribution.source.RoundConflictsHandlerSpec
 1.1	services.distribution.source.RoundFileListSpec

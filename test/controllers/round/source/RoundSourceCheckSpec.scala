@@ -24,7 +24,9 @@ import scala.jdk.CollectionConverters._
 
 /** A round whose files come from a pasted list (R1; the maintainer's decisions of 2026-11-29): saved
   * with the round form's one button, its lines looked up on Commons by the round's fill job, its files
-  * the eligible ones a line names, never the contest's; its lines browsable, read only, in step 2.
+  * the eligible ones a line names, never the contest's; its lines browsable, read only, in step 2. Each
+  * line's outcome as a value: [[services.distribution.source.ListLineOutcomesUnitSpec]]; here, that they
+  * reach the version and the round.
   */
 class RoundSourceCheckSpec extends AppDbSpec {
 
@@ -48,19 +50,28 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "record each line's outcome, taking only files a line names, renamed ones by Commons redirects [S1]" in {
       val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)),
         FakeFile(Image(102L, "File:New two.jpg", None, None, 1000, 800)),
-        FakeFile(Image(103L, "File:New three.jpg", None, None, 1000, 800)))
-      val commons = new FakeCommonsSource(files,
+        FakeFile(Image(103L, "File:New three.jpg", None, None, 1000, 800)),
+        FakeFile(Image(104L, "File:Something else.jpg", None, None, 1000, 800)))
+      // two titles a request: the fill looks the lines up in three chunks, the duplicate of line 6 named in another
+      val commons = new FakeCommonsSource(files, maxIdsPerRequest = 2,
         renamed = Map("File:Old two.jpg" -> "File:New two.jpg",
-          "File:Old three.jpg" -> "File:New three.jpg"))
+          "File:Old three.jpg" -> "File:New three.jpg", "File:Asked.jpg" -> "File:Something else.jpg")) {
+        // Commons gives file 104 for "File:Asked.jpg" without saying which title it answers: no line names it
+        override def titleTargets(titles: Seq[String]): Map[String, String] =
+          super.titleTargets(titles) - "File:Asked.jpg"
+      }
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val list = Seq("File:One.jpg", "File:One.jpg", "https://example.org/x", "File:Old two.jpg", "File:Old three.jpg",
-          "File:New two.jpg", "File:Missing.jpg").mkString("\n")
+          "File:New two.jpg", "File:Missing.jpg", "File:Asked.jpg").mkString("\n")
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, list))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         (outcomes(round) === Seq("found" -> Some(101L), "duplicate" -> None, "unreadable" -> None,
-          "renamed" -> Some(102L), "renamed" -> Some(103L), "duplicate" -> Some(102L), "missing" -> None)) and
-          (inRound(round.getId) === Set(101L, 102L, 103L))
+          "renamed" -> Some(102L), "renamed" -> Some(103L), "duplicate" -> Some(102L), "missing" -> None,
+          "unresolved" -> None)) and
+          (inRound(round.getId) === Set(101L, 102L, 103L)) and
+          (DB.readOnly(implicit s => sql"SELECT page_id FROM images ORDER BY page_id".map(_.long(1)).list()) ===
+            List(101L, 102L, 103L))
       }
     }
 
@@ -118,22 +129,6 @@ class RoundSourceCheckSpec extends AppDbSpec {
         (saved must beSuccessfulTry(SEE_OTHER)) and (round.map(r => inRound(r.getId)) === Some(Set(101L))) and
           (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L)) ===
             Map(101L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
-      }
-    }
-
-    "leave out a file Commons gives that no line names [S1]" in {
-      val commons = new FakeCommonsSource(Seq(FakeFile(Image(102L, "File:Something else.jpg", None, None, 1000, 800))),
-        renamed = Map("File:Asked.jpg" -> "File:Something else.jpg")) {
-        // Commons gives a file without saying which title it answers
-        override def titleTargets(titles: Seq[String]): Map[String, String] = Map.empty
-      }
-      testDbAppFaking(Fakes.commons(commons)) { implicit app =>
-        val (contest, admin) = contestWithFiles(Nil)
-        status(postAs(app, Some(admin.email), "/admin/rounds/save",
-          listFields(contest.getId, "File:Asked.jpg"))) must_== SEE_OTHER
-        val round = Round.findByContest(contest.getId).head
-        (outcomes(round) === Seq("unresolved" -> None)) and (inRound(round.getId) must beEmpty) and
-          (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM images".map(_.int(1)).single()) must beSome(0))
       }
     }
 
