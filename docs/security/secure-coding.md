@@ -93,8 +93,8 @@ the infra plan).
 ## 3. Password storage
 
 **Rule.** Passwords are hashed only by `services.PasswordHasher` (bcrypt `$2b$`, cost 12, at
-most 72 bytes); no other digest of a password. Statements that write a hash are not logged
-(`User.quietTx`). A legacy SHA-1 hash is only checked at sign-in and replaced; after its grace
+most 72 bytes); no other digest of a password. Statements that bind a hash are never logged: they
+take a `QuietSession` (from the runner's `tx.quiet`), not a plain session. A legacy SHA-1 hash is only checked at sign-in and replaced; after its grace
 period (V81, 3 months from the S6 deploy) it no longer signs in and is replaced by an unusable
 value (`PasswordHasher.RetiredLegacy`, `LegacyPasswordRetirementJdbc.retire`), the account
 recorded in `legacy_password_retired`. A password is checked against `User.usableHash` (sign-in,
@@ -103,15 +103,22 @@ the current password of one's own change); "has a password" for invitations mean
 
 **Example.** `PasswordHasher.hash` / `PasswordHasher.check` (constant time, a dummy hash for
 unknown accounts, `bcrypt.maxConcurrent` turns). The cost is 12 (`bcrypt.*` in
-`application.conf`), never below 10 outside the tests' cost 4. A password is set only with
-`User.setPassword`, or `PasswordHasher.default.hash` then `User.setPasswordHash` when a form must
-hash before writing anything (trimmed, at most 72 bytes: `PasswordHasher.newPassword` on forms);
-`User.login` accepts a legacy SHA-1 hash once and replaces it. Sign-in and sign-up run on
-`SignInExecutionContext`. A statement that binds a password or hash runs through `User.quietly`
-(ScalikeJDBC's statement and error logging off).
+`application.conf`), never below 10 outside the tests' cost 4. A password is set only by
+`PasswordHasher.default.hash` and then `User.setPasswordHash`, hashing before anything is written
+(trimmed, at most 72 bytes: `PasswordHasher.newPassword` on forms); `User.login` accepts a legacy
+SHA-1 hash once and replaces it. Sign-in and sign-up run on `SignInExecutionContext`. A statement
+that binds a password hash takes `(implicit q: QuietSession)`: `User.setPasswordHash`,
+`User.replaceHash`, `User.createFirstRoot`, `AccountTokenService`'s proof of a link or an admin's
+password, `LegacyPasswordRetirementJdbc.retire`. Only a `QuietTxRunner` makes one
+(`tx.quiet.localTx` / `tx.quiet.autoCommit`, `db.scalikejdbc.TxRunner`), with ScalikeJDBC's statement
+and error logging off (`TxRunner.QuietSettings`), so such a statement can't run in an ordinary
+session. `User.create` with a password still runs its insert in a quiet session of its own under the
+auto session, until it is split (the explicit-sessions plan's `writers-no-default`).
 
 **Guards.** `PasswordHasherSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
-retirement);
+retirement; no hash in the SQL log with ScalikeJDBC's logs on), `SetupSpec` (the same for the first
+root), `UserPasswordSpec` and `TxRunnerSpec` (the quiet sessions' contract),
+`security.data.SessionDefaultsSpec` (a `QuietSession` is made only in `TxRunner.scala`);
 `security.data.RawSqlSpec` G4b (`MessageDigest` only in listed files, SHA-1 only in `PasswordHasher`).
 
 **Exceptions** (`RawSqlSpec.Digests`): `ApiTokenService.hash`, SHA-256 of random 256-bit
@@ -682,8 +689,8 @@ signed out); refreshes `last_seen` at most every `touchMinutes` (an upgrade or r
 by a page request or a POST); and writes a kept session's cookie with Max-Age (Play's
 `session.maxAge` stays unset: otherwise a browser-session cookie); never on a response a shared
 cache may keep. Through the router a kept session is in `cookies(result)`, not
-`session(result)`. `users.auth_version` ends every session of an account: `User.endSessions`
-("Sign out everywhere", `POST /logout/everywhere`; root's "End sessions",
+`session(result)`. `users.auth_version` ends every session of an account: `User.endSessionsIn`,
+in the caller's transaction (`tx.localTx`; "Sign out everywhere", `POST /logout/everywhere`; root's "End sessions",
 `POST /users/:id/sessions/end`), `User.setPasswordHash` (one's own change keeps that browser with
 the new version), accepted links and email changes. API tokens survive one's own password
 change; `POST /users/tokens/revoke-all` revokes them. Rotating `PLAY_HTTP_SECRET_KEY` ends every

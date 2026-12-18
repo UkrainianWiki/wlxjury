@@ -37,7 +37,8 @@ same commit as the fix.
 
 - [ ] Every new SQL fragment is bound or comes from an enumerated set; a new `createUnsafely` or
   `SQL(s"…")` is in `RawSqlSpec.Allowed` with a reason (§1).
-- [ ] Passwords hashed only by `PasswordHasher`; statements writing a hash are quiet (§3).
+- [ ] Passwords hashed only by `PasswordHasher`; statements binding a hash take a `QuietSession` from `tx.quiet`,
+  never a plain session (§3).
 
 ## Views and JavaScript
 

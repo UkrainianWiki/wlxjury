@@ -12,8 +12,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.{PasswordHasher, SMTPOrWikiMail, UserService}
-import testkit.AppDbSpec
 import testkit.TestData
+import testkit.{AppDbSpec, LogCapture}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -113,7 +113,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "not overwrite a password changed after the legacy hash was read" in {
       testDbApp { implicit app =>
         val user = root(hash = legacy("old"))
-        PoolTxRunner.quiet.localTx(implicit s => User.setPassword(user.getId, "new"))
+        PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, PasswordHasher.default.hash("new")))
         val changed = stored(user.getId)
         status(signIn(user.email, "old")) === BAD_REQUEST
         stored(user.getId) === changed
@@ -532,6 +532,26 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         passwords.size === 3 // first, given, legacy
         passwords.collect { case (email, Some(p)) if p.matches(Legacy) => email } must beEmpty
         passwords.collect { case (email, p) if !p.exists(_.matches(Bcrypt4)) => email } must beEmpty
+      }
+    }
+  }
+
+  "storing a password's hash" should {
+    "never put it in the SQL log, ScalikeJDBC's statement and failure logs on: the profile, a link, a rehash" in {
+      testDbApp { implicit app =>
+        val first = root("first@example.com")
+        val invitee = TestData.createAccount(User("Invitee", "invitee@example.com"))
+        val old = root("legacy@example.com", legacy("legacy-password"))
+        val (outcomes, lines) = LogCapture.sql {
+          (status(saveProfile(first, "changed-password")), status(acceptLink(invitee, "accepted-password")),
+            signedIn(signIn(old.email, "legacy-password")))
+        }
+        outcomes === ((SEE_OTHER, SEE_OTHER, true))
+        val hashes = Seq(first, invitee, old).flatMap(u => stored(u.getId))
+        (hashes must haveSize(3)) and (hashes.forall(_.matches(Bcrypt4)) must beTrue) and
+          // the logs were on: the requests' other statements are there
+          (lines.exists(_.contains("users")) must beTrue) and
+          (lines.filter(l => hashes.exists(l.contains)) must beEmpty)
       }
     }
   }

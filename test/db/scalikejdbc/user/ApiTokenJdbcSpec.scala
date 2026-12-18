@@ -39,7 +39,7 @@ class ApiTokenJdbcSpec extends DbSpec {
     "go with its user" in {
       val user = newUser("alice@example.com")
       ApiTokenService.create(user.getId, "cli", Some(90))
-      User.deleteById(user.getId)
+      DB.autoCommit(implicit s => sql"DELETE FROM users WHERE id = ${user.getId}".update.apply())
       ApiTokenJdbc.findByUser(user.getId) must beEmpty
     }
 

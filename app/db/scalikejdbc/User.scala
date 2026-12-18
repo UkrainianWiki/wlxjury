@@ -447,25 +447,23 @@ object User extends CRUDMapper[User] {
         true
     }
 
-  /** Stores a new password's bcrypt hash ([[setPasswordHash]]: in a quiet session). */
-  def setPassword(id: Long, password: String)(implicit session: DBSession): Unit = {
-    setPasswordHash(id, PasswordHasher.default.hash(password))
-    ()
-  }
-
   /** Replaces the stored hash `expected` (only it: not a password changed since it was read), in
-    * an auto-commit session of its own, quiet ([[TxRunner.quiet]]): a sign-in's rehash, which may
-    * fail without failing the sign-in ([[upgradeHash]]).
+    * the caller's quiet session ([[TxRunner.quiet]]): a sign-in's rehash ([[upgradeHash]]).
     */
-  private[db] def replaceHash(id: Long, expected: String, hash: String): Boolean =
-    PoolTxRunner.quiet.autoCommit(implicit session =>
-      sql"UPDATE users SET password = $hash WHERE id = $id AND password = $expected".update.apply() == 1)
+  private[db] def replaceHash(id: Long, expected: String, hash: String)(implicit q: QuietSession): Boolean =
+    sql"UPDATE users SET password = $hash WHERE id = $id AND password = $expected".update.apply()(q.session) == 1
+
+  /** [[replaceHash]] in a quiet auto-commit session of its own: a sign-in's rehash, which may fail
+    * without failing the sign-in.
+    */
+  private def replaceHashAtOnce(id: Long, expected: String, hash: String): Boolean =
+    PoolTxRunner.quiet.autoCommit(implicit q => replaceHash(id, expected, hash))
 
   /** The signed-in user after storing `hash` in place of `stored`; a failure to store it
     * (a lock timeout, a read-only database) doesn't fail the sign-in: the next one tries again.
     */
   private[db] def upgradeHash(user: User, stored: String, hash: String)(
-      replace: (Long, String, String) => Boolean = replaceHash): User =
+      replace: (Long, String, String) => Boolean = replaceHashAtOnce): User =
     try {
       if (replace(user.getId, stored, hash)) {
         passwordLogger.info(s"password hash upgraded: accountId=${user.getId}")
@@ -875,10 +873,11 @@ object User extends CRUDMapper[User] {
 
   /** Inserts the user and, when [[User.contestId]] and a contest role are set, their
     * membership in that contest, in the caller's session. [[User.isRoot]] (or a root role, for
-    * tests and setup) sets users.is_root. A user with a password hash is created in a quiet
-    * session ([[TxRunner.quiet]]), so that the statement, which binds it, is never logged; the
-    * auto session, still the default here (the explicit-sessions plan's `writers-no-default`, its
-    * next PR), runs the insert in one.
+    * tests and setup) sets users.is_root. The insert binds the password hash: the auto session,
+    * still the default here, runs it in a quiet session of its own ([[TxRunner.quiet]]), so it is
+    * never logged, unless a caller's own session runs it ([[createFirstRoot]]'s is quiet). The
+    * explicit-sessions plan's `writers-no-default`, its next PR, splits it: `create` without a
+    * password, `createWithHash` in a [[QuietSession]].
     */
   def create(user: User)(implicit session: DBSession = AutoSession): User = {
     // before anything is written: a contest role is an allowlisted one, nothing else
@@ -901,8 +900,9 @@ object User extends CRUDMapper[User] {
           column.authVersion -> user.authVersion
         )
     }.updateAndReturnGeneratedKey
+    // it binds the hash: never logged, unless a caller's own session (a test's) runs it
     val id = session match {
-      case AutoSession => PoolTxRunner.quiet.autoCommit(insertUser.apply()(_))
+      case AutoSession => PoolTxRunner.quiet.autoCommit(q => insertUser.apply()(q.session))
       case own         => insertUser.apply()(own)
     }
 
@@ -1069,9 +1069,11 @@ object User extends CRUDMapper[User] {
     * (auth_version + 1, S3); the new version (None: no such account), for the session that
     * changed it to stay signed in with. API tokens stay (the user's decision: like MediaWiki's
     * bot passwords). A hash upgrade of the same password ([[replaceHash]]) ends none. In the
-    * caller's session, which must be quiet ([[TxRunner.quiet]]): the statement binds the hash.
+    * caller's quiet session ([[TxRunner.quiet]]): the statement binds the hash.
     */
-  def setPasswordHash(id: Long, hash: String)(implicit session: DBSession): Option[Int] = {
+  def setPasswordHash(id: Long, hash: String)(implicit q: QuietSession): Option[Int] = {
+    // named as the object's implicit autoSession, which it shadows here
+    implicit val session: DBSession = q.session
     sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
     authVersionOf(id)
   }
@@ -1200,11 +1202,13 @@ object User extends CRUDMapper[User] {
 
   /** The first account of an empty installation (P20, [[controllers.LoginController.setup]]): root,
     * its email taken as verified (the operator's). None, creating nothing, if any account exists.
-    * Under a named lock, in the caller's auto-commit session, which must be quiet
-    * ([[TxRunner.quiet]]: the insert binds the hash), so that the insert is committed before the
-    * lock is released: of two concurrent setups, the second sees the first's account.
+    * Under a named lock, in the caller's quiet auto-commit session ([[TxRunner.quiet]]: the insert
+    * binds the hash), so that the insert is committed before the lock is released: of two
+    * concurrent setups, the second sees the first's account.
     */
-  def createFirstRoot(email: String, passwordHash: String)(implicit session: DBSession): Option[User] = {
+  def createFirstRoot(email: String, passwordHash: String)(implicit q: QuietSession): Option[User] = {
+    // named as the object's implicit autoSession, which it shadows here
+    implicit val session: DBSession = q.session
     val locked = sql"SELECT GET_LOCK('wlxjury.setup', 10)".map(_.intOpt(1)).single.apply().flatten.contains(1)
     try {
       val empty = locked && sql"SELECT COUNT(*) FROM users".map(_.long(1)).single.apply().contains(0L)

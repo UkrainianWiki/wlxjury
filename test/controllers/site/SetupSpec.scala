@@ -7,7 +7,7 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.PasswordHasher
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
 
 import java.util.concurrent.{Callable, Executors}
 
@@ -80,6 +80,19 @@ class SetupSpec extends AppDbSpec with AccountTestSupport {
         status(post(form(email = "\u00a0Root@Example.com\t\u00a0"): _*)) === SEE_OTHER
         User.findByEmail("root@example.com").map(_.isRoot) === Seq(true)
         User.login("root@example.com", "root-password").flatMap(_.id) must beSome
+      }
+    }
+
+    "never put root's password hash in the SQL log, ScalikeJDBC's statement and failure logs on" in {
+      testDbApp { implicit app =>
+        SharedTestDb.truncateAll()
+        val (created, lines) = LogCapture.sql(status(post(form(): _*)))
+        created === SEE_OTHER
+        val hash = User.findByEmail("root@example.com").flatMap(_.password)
+        (hash must haveSize(1)) and
+          // the logs were on: the setup's other statements are there
+          (lines.exists(_.contains("users")) must beTrue) and
+          (lines.filter(l => hash.exists(l.contains)) must beEmpty)
       }
     }
 

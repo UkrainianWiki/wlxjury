@@ -8,8 +8,8 @@ import org.slf4j.LoggerFactory
 import play.api.inject.guice.GuiceApplicationBuilder
 import scalikejdbc._
 import services.PasswordHasher
-import testkit.DbSpec
 import testkit.TestData
+import testkit.{DbSpec, LogCapture}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -47,14 +47,15 @@ class UserPasswordSpec extends DbSpec {
     "replace only the hash it read: a password changed meanwhile is kept" in {
       val user = TestData.createAccount(User("A", "a@example.com", password = Some(legacy("old"))))
       val read = stored(user.getId).get
-      PoolTxRunner.quiet.localTx(implicit s => User.setPassword(user.getId, "new"))
+      PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, PasswordHasher.default.hash("new")))
       val changed = stored(user.getId)
 
-      User.replaceHash(user.getId, read, PasswordHasher.default.hash("old")) must beFalse
+      PoolTxRunner.quiet.autoCommit(implicit q =>
+        User.replaceHash(user.getId, read, PasswordHasher.default.hash("old"))) must beFalse
       stored(user.getId) === changed
 
       val upgraded = PasswordHasher.default.hash("new")
-      User.replaceHash(user.getId, changed.get, upgraded) must beTrue
+      PoolTxRunner.quiet.autoCommit(implicit q => User.replaceHash(user.getId, changed.get, upgraded)) must beTrue
       stored(user.getId) === Some(upgraded)
     }
 
@@ -83,31 +84,37 @@ class UserPasswordSpec extends DbSpec {
     "log neither the statement nor its failure, with the hash in it" in {
       val user = TestData.createAccount(User("A", "a@example.com", password = Some("hash")))
 
-      // the check itself: with ScalikeJDBC's error logging on (S5 turns it off in the app's
-      // config), an ordinary statement that fails logs the value
-      val (control, controlLines) = logged {
-        val before = GlobalSettings.loggingSQLErrors
-        GlobalSettings.loggingSQLErrors = true
-        try Try(sql"UPDATE users SET password = $marker WHERE id = ${user.getId}".update.apply()(AutoSession))
-        finally GlobalSettings.loggingSQLErrors = before
+      // the check itself: with ScalikeJDBC's logs on (S5 turns the failure log off in the app's
+      // config, as the test config does), an ordinary session logs the value, when the statement
+      // runs and when it fails
+      val stored1 = "STORED-" + "y" * 20
+      val (control, controlLines) = LogCapture.sql {
+        DB.autoCommit(implicit s => sql"UPDATE users SET password = $stored1 WHERE id = ${user.getId}".update.apply())
+        Try(DB.autoCommit(implicit s => sql"UPDATE users SET password = $marker WHERE id = ${user.getId}".update.apply()))
       }
       control.isFailure must beTrue
+      controlLines.exists(_.contains("STORED-")) must beTrue
       controlLines.exists(_.contains("MARKER-")) must beTrue
 
-      val (failed, lines) = logged(Try(PoolTxRunner.quiet.localTx(implicit s => User.setPasswordHash(user.getId, marker))))
+      val stored2 = "STORED-" + "z" * 20
+      val (failed, lines) = LogCapture.sql {
+        PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, stored2))
+        Try(PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, marker)))
+      }
       failed.isFailure must beTrue
       failed.failed.get.getMessage must not(contain("MARKER-"))
-      lines.filter(_.contains("MARKER-")) must beEmpty
+      lines.filter(l => l.contains("MARKER-") || l.contains("STORED-")) must beEmpty
 
-      val (replaced, replaceLines) = logged(Try(User.replaceHash(user.getId, "hash", marker)))
+      val (replaced, replaceLines) =
+        LogCapture.sql(Try(PoolTxRunner.quiet.autoCommit(implicit q => User.replaceHash(user.getId, stored2, marker))))
       replaced.isFailure must beTrue
       replaceLines.filter(_.contains("MARKER-")) must beEmpty
 
-      val (created, createLines) = logged(Try(User.create(User("B", "b@example.com", password = Some(marker)))))
+      val (created, createLines) = LogCapture.sql(Try(User.create(User("B", "b@example.com", password = Some(marker)))))
       created.isFailure must beTrue
       createLines.filter(_.contains("MARKER-")) must beEmpty
 
-      stored(user.getId) === Some("hash")
+      stored(user.getId) === Some(stored2)
     }
   }
 

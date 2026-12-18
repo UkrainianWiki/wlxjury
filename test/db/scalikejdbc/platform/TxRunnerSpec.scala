@@ -1,15 +1,10 @@
 package db.scalikejdbc
 package platform
 
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.classic.{Logger => LogbackLogger}
-import ch.qos.logback.core.read.ListAppender
-import org.slf4j.LoggerFactory
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.{DbSpec, LogCapture}
 
 import java.sql.SQLException
-import scala.jdk.CollectionConverters._
 import scala.util.Try
 
 /** The production transaction runner ([[PoolTxRunner]], db practices §5.1): what it commits, what it
@@ -104,49 +99,36 @@ class TxRunnerSpec extends DbSpec {
     }
   }
 
-  /** The messages logged while `body` runs, with ScalikeJDBC's statement logging at WARN and its error logging
-    * on, so that an ordinary session would log both.
+  /** The contract of [[TxRunner.quiet]], for any runner (`runner`; this spec runs it on [[PoolTxRunner]], and a
+    * test's runner is to run it too): its sessions commit as the runner's do, and ScalikeJDBC logs neither their
+    * statements nor their failures, where the same runner's ordinary sessions log both ([[LogCapture.sql]]).
     */
-  private def loggedLoudly[A](body: => A): (A, Seq[String]) = {
-    val root = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[LogbackLogger]
-    val appender = new ListAppender[ILoggingEvent]
-    val (statements, errors) = (GlobalSettings.loggingSQLAndTime, GlobalSettings.loggingSQLErrors)
-    GlobalSettings.loggingSQLAndTime = LoggingSQLAndTimeSettings(enabled = true, logLevel = "warn")
-    GlobalSettings.loggingSQLErrors = true
-    appender.start()
-    root.addAppender(appender)
-    try {
-      val result = body
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally {
-      root.detachAppender(appender)
-      appender.stop()
-      GlobalSettings.loggingSQLAndTime = statements
-      GlobalSettings.loggingSQLErrors = errors
+  private def quietContract(runner: TxRunner) = {
+
+    "commit as the runner does, in a transaction and in auto-commit" in {
+      runner.quiet.localTx(q => add("in a transaction")(q.session))
+      runner.quiet.autoCommit { q => add("at once")(q.session); titles() } === Set("in a transaction", "at once")
+    }
+
+    "log neither its statements nor their failures, where an ordinary session logs both" in {
+      runner.localTx(implicit s => add("MARKER-taken"))
+      val (_, loud) = LogCapture.sql {
+        runner.autoCommit(implicit s => add("MARKER-loud"))
+        Try(runner.autoCommit(implicit s => add("MARKER-taken")))
+      }
+      val (failed, quiet) = LogCapture.sql {
+        runner.quiet.autoCommit(q => add("MARKER-quiet")(q.session))
+        Try(runner.quiet.localTx(q => add("MARKER-taken")(q.session)))
+      }
+      (loud.count(_.contains("MARKER-loud")) must be_>=(1)) and
+        (loud.count(_.contains("MARKER-taken")) must be_>=(1)) and (failed.isFailure must beTrue) and
+        (quiet.filter(_.contains("MARKER-")) must beEmpty) and
+        (titles() === Set("MARKER-taken", "MARKER-loud", "MARKER-quiet"))
     }
   }
 
   "quiet" should {
-
-    "commit as the runner does, in a transaction and in auto-commit" in {
-      tx.quiet.localTx(implicit s => add("in a transaction"))
-      tx.quiet.autoCommit { implicit s => add("at once"); titles() } === Set("in a transaction", "at once")
-    }
-
-    "log neither its statements nor their failures, where an ordinary session logs both" in {
-      tx.localTx(implicit s => add("MARKER-taken"))
-      val (_, loud) = loggedLoudly {
-        tx.autoCommit(implicit s => add("MARKER-loud"))
-        Try(tx.autoCommit(implicit s => add("MARKER-taken")))
-      }
-      val (failed, quiet) = loggedLoudly {
-        tx.quiet.autoCommit(implicit s => add("MARKER-quiet"))
-        Try(tx.quiet.localTx(implicit s => add("MARKER-taken")))
-      }
-      (loud.count(_.contains("MARKER-")) must be_>=(2)) and (failed.isFailure must beTrue) and
-        (quiet.filter(_.contains("MARKER-")) must beEmpty) and
-        (titles() === Set("MARKER-taken", "MARKER-loud", "MARKER-quiet"))
-    }
+    quietContract(tx)
   }
 
   "read" should {

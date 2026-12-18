@@ -43,26 +43,37 @@ object LegacyPasswordRetirementJdbc {
     * accounts are read without locks, then each chunk is replaced in a transaction of its own,
     * only where the hash is still a legacy one (a sign-in that rehashed it meanwhile wins), and
     * exactly those rows are recorded. Sessions are kept (see the plan's S6 review fixes). Quiet
-    * (quiet transactions, [[TxRunner.quiet]]): the statements read password hashes.
+    * (quiet transactions, [[TxRunner.quiet]], their statements taking a [[QuietSession]]): the statements read password hashes.
     */
   def retire(): Int =
     if (!over()) 0
     else {
-      val ids = PoolTxRunner.quiet.localTx(implicit s =>
-        sql"SELECT id FROM users WHERE password REGEXP $LegacyPattern".map(_.long(1)).list.apply())
+      val ids = PoolTxRunner.quiet.localTx(implicit q => legacyAccounts())
       ids.grouped(500).foldLeft(0) { (done, chunk) =>
-        done + (try PoolTxRunner.quiet.localTx { implicit session =>
-            val replaced = sql"""UPDATE users SET password = ${PasswordHasher.RetiredLegacy}
-                                WHERE id IN ($chunk) AND password REGEXP $LegacyPattern""".update.apply()
-            if (replaced > 0)
-              sql"""INSERT IGNORE INTO legacy_password_retired (user_id, retired_at)
-                  SELECT id, NOW(3) FROM users WHERE id IN ($chunk) AND password = ${PasswordHasher.RetiredLegacy}"""
-                .update.apply()
-            replaced
-          }
+        done + (try PoolTxRunner.quiet.localTx(implicit q => retireChunk(chunk))
         catch { case NonFatal(e) => throw new RetireFailed(done, e) })
       }
     }
+
+  /** The accounts with a legacy hash, read without locks, in the caller's quiet session. */
+  private def legacyAccounts()(implicit q: QuietSession): List[Long] = {
+    implicit val session: DBSession = q.session
+    sql"SELECT id FROM users WHERE password REGEXP $LegacyPattern".map(_.long(1)).list.apply()
+  }
+
+  /** [[retire]]'s chunk, in the caller's quiet transaction: the hashes still legacy replaced, and
+    * exactly those accounts recorded; the number replaced.
+    */
+  private def retireChunk(chunk: Seq[Long])(implicit q: QuietSession): Int = {
+    implicit val session: DBSession = q.session
+    val replaced = sql"""UPDATE users SET password = ${PasswordHasher.RetiredLegacy}
+                        WHERE id IN ($chunk) AND password REGEXP $LegacyPattern""".update.apply()
+    if (replaced > 0)
+      sql"""INSERT IGNORE INTO legacy_password_retired (user_id, retired_at)
+          SELECT id, NOW(3) FROM users WHERE id IN ($chunk) AND password = ${PasswordHasher.RetiredLegacy}"""
+        .update.apply()
+    replaced
+  }
 
   /** The accounts whose legacy hash was replaced ([[retire]]), by id. */
   def retiredAccounts()(implicit session: DBSession = AutoSession): Seq[Long] =

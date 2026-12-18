@@ -47,7 +47,7 @@ object TestData {
     * session of its own whose statements aren't logged (they may bind a password hash), as `User.create`'s former
     * default session did. A rollback spec passes its own session to `User.create` instead.
     */
-  def createAccount(user: User): User = PoolTxRunner.quiet.autoCommit(implicit s => User.create(user))
+  def createAccount(user: User): User = PoolTxRunner.quiet.autoCommit(q => User.create(user)(q.session))
 
   /** [[User.create]]'s form with a password hash, roles and a contest, committed as [[createAccount]]: created now. */
   def createAccount(fullname: String, email: String, passwordHash: String, roles: Set[String],
