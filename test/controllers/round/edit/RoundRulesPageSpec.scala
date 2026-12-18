@@ -23,6 +23,11 @@ import scala.jdk.CollectionConverters._
   * the old page accepted and validated. File rules of an existing round takes no origin and has no Cancel: its Save and
   * the header's buttons land back on it with the Rounds page's filter, a re-apply on Matching files; Add round keeps
   * Cancel, to the Rounds page (question B7).
+  *
+  * Here the examples that write or need a fresh database (the POSTs, the session's switch, the retired addresses, a
+  * round's own state). Which section is open and its reason, for every phase, viewer and facts, is
+  * `RoundRulesPageModelSpec`'s, from values; who opens the page, and that each page of a round of every phase shows what
+  * that model gives for its facts, `RoundRulesPageReadSpec`'s, on a fixture built once.
   */
 class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
@@ -93,39 +98,6 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   "File rules at …/rounds/{id}/rules" should {
 
-    "open the round form for those who administer the round (an admin, root, an admin who judges it) and File rules read for an organizer, in a phase of the setup and once given out; File rules marked as the page's own tab" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c, series = false)
-        val seen = for {
-          phase <- Seq(Phase.Ready, Phase.Open, Phase.Stopped)
-          r = roundIn(c, phase)
-          who <- Seq(a.admin, a.root, a.adminJuror, a.organizer)
-        } yield {
-          val d = doc(app, who, rules(r))
-          val form = who != a.organizer
-          val own = d.select("span#round-header-tab-rules[aria-current]").size == 1 && d.select(
-            "a#round-header-tab-rules").isEmpty
-          Option.when(!(if (form) isForm(d, r) else isInfo(d)) || !own)(
-            s"${phase.id}, ${who.name}: form ${isForm(d, r)}, info ${isInfo(d)}, own tab $own")
-        }
-        seen.flatten must beEmpty
-      }
-    }
-
-    "refuse a juror, an inactive membership and another contest's admin as Round info did (403), send the signed out to the sign-in page, answer 404 for a missing round" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c, series = false)
-        val r = roundIn(c, Phase.Open)
-        (Seq(a.juror, a.inactive, a.otherAdmin).map(w => w.name -> answer(get(app, w, rules(r)))) ===
-          Seq("juror" -> "403", "inactive" -> "403", "other-admin" -> "403")) and
-          (answer(get(app, a.signedOut, rules(r))) === "sign-in") and
-          (answer(get(app, a.root, s"/admin/rounds/${r.getId + 1000}/rules")) === "404") and
-          (answer(get(app, a.admin, s"/admin/rounds/${r.getId + 1000}/rules")) === "404")
-      }
-    }
-
     "switch the session to the round's contest on the page's GET" in {
       testDbApp { app =>
         val c = phaseContest()
@@ -188,7 +160,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       }
     }
 
-    "be the File rules tab of every tab, with the Rounds page's filter and no origin, for an admin and an organizer; the tabs on File rules itself carry the filter too" in {
+    "be the File rules tab of every tab, with the Rounds page's filter and no origin, for an admin and an organizer" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = viewers(c, series = false)
@@ -200,13 +172,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
             s"/admin/rounds/$id/files?tab=dq&status=active") ++
             (if (who == a.admin) Seq(s"/admin/rounds/$id/jurors?status=active") else Nil)
         } yield (who.name, path, doc(app, who, path).select("#round-header-tab-rules").attr("href"))
-        // on File rules itself its own tab is text: the others carry the filter there, the form's and the read page's
-        val onRules = Seq(a.admin, a.organizer).map(who =>
-          who.name -> doc(app, who, s"/admin/rounds/$id/rules?status=active").select("#round-header-tab-stat").attr(
-            "href"
-          ))
-        (tabs.filterNot(_._3 == s"/admin/rounds/$id/rules?status=active") must beEmpty) and
-          (onRules === Seq(a.admin, a.organizer).map(_.name -> s"/roundstat/$id?status=active"))
+        tabs.filterNot(_._3 == s"/admin/rounds/$id/rules?status=active") must beEmpty
       }
     }
   }
@@ -326,156 +292,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
   private def messagesEn(app: Application): play.api.i18n.Messages =
     app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
 
-  /** A series admin with a derived Admin role in `c` (a grant from its year, no row of its members). */
-  private def seriesAdmin(c: PhaseContest): User = {
-    import services.series.{ContestSeries, SeriesAdmins}
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
-    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    val u = User.create(User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
-      Some("hash"), c.contest.id))
-    require(SeriesAdmins.grant(c.root, series, u.getId, Some(c.contest.year), None).isRight, "the grant")
-    UserContestJdbc.delete(u.getId, c.id)
-    u
-  }
-
-  /** The action each section of File rules shows, as the plan's task B3 names them: the name, the conflicts of
-    * interest and the new files the form's own button (Re-apply where the round's filters can be re-applied, else
-    * Save); the files Re-apply while the round is set up, the form's button while it is created, "Preview the change"
-    * once given out; the image cache its start.
-    */
-  private def expected(phase: Phase, actions: Map[String, flow.Availability]): Map[String, flow.Availability] = {
-    val button = if (actions("round-form-reapply") == flow.Availability.Offered) actions("round-form-reapply")
-    else actions("round-form-save")
-    if (Phase.setup(phase) || Phase.creating(phase))
-      Map("name" -> button, "files" -> (if (Phase.setup(phase)) actions("round-form-reapply") else button),
-        "coi" -> button,
-        "new-files" -> button, "cache" -> actions("round-cache-start"))
-    // given out (task B5): each section its own form and button
-    else Map("name" -> actions("round-form-save"), "files" -> actions("round-source-preview-submit"),
-      "coi" -> actions("round-coi-save"), "new-files" -> actions("round-new-files"),
-      "cache" -> actions("round-cache-start"))
-  }
-
   "File rules' sections [task B3; Review Focus 5]" should {
-
-    "show each section open where flow.RoundActions offers its action, read with the action's reason where it refuses it, read where it hides it, for a round of every phase, for an admin, root, a series admin, the admin who judges the open round and an organizer; no Save or Re-apply it does not offer" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val messages = messagesEn(app)
-        val series = seriesAdmin(c)
-        val accounts = Seq(c.admin, c.root, series, c.adminJuror, c.organizer)
-        val seen = for {
-          phase <- Phase.all
-          round = roundIn(c, phase)
-          account <- accounts
-        } yield {
-          val r = roundDao.findById(round.getId).get
-          val user = Secured.withDerivedRoles(sessionOf(account, c.id))
-          val viewer = RoundViewers.of(user, r).get
-          val want = expected(phase, flow.RoundActions.of(phase, viewer, RoundActionFacts.read(user, r)))
-          val result = route(app,
-            FakeRequest(GET, rules(r)).withSession(Secured.UserName -> account.email)
-              .withHeaders(ACCEPT_LANGUAGE -> "en").withCSRFToken)
-            .get
-          val where = s"${phase.id}, ${account.email}"
-          if (status(result) != OK) Seq(s"$where: ${status(result)}")
-          else {
-            val d = Jsoup.parse(contentAsString(result))
-            def section(s: String) = Option(d.getElementById(s"round-rules-$s"))
-            val problems = Seq("name", "files", "coi").flatMap { s =>
-              section(s) match {
-                case None    => Seq(s"$where: no section $s")
-                case Some(e) =>
-                  val mode = e.attr("data-mode")
-                  val reason = Option(e.selectFirst(".wlx-rules-reason")).map(_.text)
-                  want(s) match {
-                    case flow.Availability.Offered =>
-                      Option.when(mode != "open" || e.select("input, select, textarea").isEmpty)(
-                        s"$where: $s offered, $mode").toSeq
-                    case flow.Availability.Refused(key) =>
-                      Option.when(mode != "read" || reason.forall(_.isEmpty) ||
-                        (key != "round.membership.half.applied" && key != "round.quorum.half.applied" &&
-                          !reason.exists(_.contains(messages(key, views.RoundLabel.of(r)(messages)).take(40)))))(
-                        s"$where: $s refused ($key), $mode, $reason").toSeq
-                    // the files of a round still set up: the old form's sentence for those who administer it (R6)
-                    case flow.Availability.Hidden if s == "files" && Phase.setup(phase) && account != c.organizer =>
-                      Option.when(mode != "read" || !reason.contains(messages("round.filters.locked")))(
-                        s"$where: $s hidden while set up, $mode, $reason").toSeq
-                    case flow.Availability.Hidden =>
-                      Option.when(mode != "read" || reason.isDefined)(s"$where: $s hidden, $mode, $reason").toSeq
-                  }
-              }
-            }
-            val cache = Option.when((want("cache") == flow.Availability.Offered) != section("cache").isDefined)(
-              s"$where: the cache's section ${section("cache").isDefined}, ${want("cache")}")
-            // the one form's Save, or (given out, task B5) each section's own submit, exactly where its section is open
-            val givenOut = !Phase.setup(phase) && !Phase.creating(phase)
-            val save = if (givenOut)
-              Seq("name", "files", "coi", "new-files").flatMap { s =>
-                val shown = d.select(s"#round-rules-$s form button[type=submit]").size > 0
-                Option.when(shown != (want(s) == flow.Availability.Offered))(
-                  s"$where: $s's submit shown $shown, ${want(s)}")
-              }
-            else {
-              val saveShown =
-                d.select("form#round-form button[type=submit], form#round-form input[type=submit]").size > 0
-              val anyOpen = want.filter { case (k, _) => k != "cache" }.values.exists(_ == flow.Availability.Offered)
-              Option.when(saveShown != anyOpen)(s"$where: Save shown $saveShown, a section open $anyOpen").toSeq
-            }
-            val one = Option.when(d.select("h1").size != 1)(s"$where: h1s")
-            problems ++ cache ++ save ++ one
-          }
-        }
-        seen.flatten must beEmpty
-      }
-    }
-
-    "give an organizer every section read, with no form, no CSRF field, no button that posts, in every phase" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val seen = for (phase <- Phase.all) yield {
-          val r = roundIn(c, phase)
-          val result =
-            route(app, FakeRequest(GET, rules(r)).withSession(Secured.UserName -> c.organizer.email).withCSRFToken).get
-          val d = Jsoup.parse(contentAsString(result))
-          // the round's frame and its tab (the top bar's own forms, the theme's and the account's, are every page's)
-          val frame = d.select("#round-frame")
-          Seq(
-            Option.when(status(result) != OK || frame.isEmpty)(s"${phase.id}: ${status(result)}"),
-            Option.when(frame.select(
-              "form, input[name=csrfToken], button[type=submit], input[type=submit]").size > 0 || frame.outerHtml.contains(
-              "csrfToken"
-            ))(
-              s"${phase.id}: a form, a CSRF field or a submit button"),
-            Option.when(d.select("section[data-mode=open]").size > 0)(s"${phase.id}: an open section"),
-            Option.when(d.select("#round-rules-name[data-mode=read] dd[data-field=name]").size != 1)(
-              s"${phase.id}: no read name"),
-            Option.when(d.select("#round-rules-files[data-mode=read] [data-field=source]").size != 1)(
-              s"${phase.id}: no read source")
-          ).flatten
-        }
-        seen.flatten must beEmpty
-      }
-    }
-
-    "show the rating, the texts for the jurors and the jurors per file nowhere on File rules, in any phase, for an admin or an organizer (question B3)" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val gone = "#voteType_field, #maxRate_field, #averageRule_field, #worstMark_field, #round-criteria, select[name^=criteria], " +
-          "#directions_field, #coordinatorNote_field, #deadline_field, select[name=distribution], #round-form-texts-link, " +
-          "#round-form-rating-link, #round-quorum-form-link, #round-info-rating, #round-info-about, #round-info-jurors"
-        val seen = for {
-          phase <- Phase.all
-          r = roundIn(c, phase)
-          account <- Seq(c.admin, c.organizer)
-          d = Jsoup.parse(contentAsString(
-            route(app, FakeRequest(GET, rules(r)).withSession(Secured.UserName -> account.email).withCSRFToken).get))
-          found = d.select(gone).asScala.map(e => Option(e.id).filter(_.nonEmpty).getOrElse(e.tagName + e.attr("name")))
-          if found.nonEmpty
-        } yield s"${phase.id}, ${account.email}: $found"
-        seen must beEmpty
-      }
-    }
 
     "show the conflicts of interest's disqualified files as a link to Matching files' Disqualified tab, with the filter, for an admin and an organizer" in {
       testDbApp { app =>
@@ -1443,50 +1260,6 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         }
         (reason must contain(messages("round.source.preview.retired"))) and
           (live must not(contain(messages("round.source.preview.retired"))))
-      }
-    }
-  }
-
-  /** What is wrong with a page's attributes: an id that an `aria-describedby`, `aria-labelledby`, `aria-controls` or
-    * `for` names and the page has not, and a value rendered from a Scala value's `toString` (`Some(…)`, `None`,
-    * `List(…)`, `Vector(…)`).
-    */
-  private def attributeFaults(d: Document): Seq[String] = {
-    val ids = d.select("[id]").asScala.map(_.id).toSet
-    val missing = for {
-      attr <- Seq("aria-describedby", "aria-labelledby", "aria-controls", "for")
-      e <- d.select(s"[$attr]").asScala.toSeq
-      id <- e.attr(attr).split("\\s+").toSeq.filter(_.nonEmpty) if !ids(id)
-    } yield s"${e.tagName}#${e.id} $attr names $id, not in the page"
-    val shown = for {
-      e <- d.getAllElements.asScala.toSeq
-      a <- e.attributes.asScala.toSeq if ScalaToString.findFirstIn(a.getValue).isDefined
-    } yield s"${e.tagName}#${e.id} ${a.getKey}=\"${a.getValue}\""
-    missing ++ shown
-  }
-
-  private val ScalaToString = """\b(Some|List|Vector)\(|\bNone\b""".r
-
-  "the round form's attributes" should {
-
-    "name only ids the page has, and hold no Option or Seq by its toString, in every phase (the filters locked in the setup's one form while the round is distributed and for a creation that failed, was cancelled or did not finish), for an admin, root, the admin who judges it and an organizer; and on the new-round form" in {
-      testDbApp { app =>
-        val c = phaseContest()
-        val a = viewers(c, series = false)
-        val seen = for {
-          phase <- Phase.all
-          r = roundIn(c, phase)
-          who <- Seq(a.admin, a.root, a.adminJuror, a.organizer)
-          fault <- attributeFaults(doc(app, who, rules(r)))
-        } yield s"${phase.id}, ${who.name}: $fault"
-        val added = attributeFaults(doc(app, a.admin, s"/admin/rounds/new?contestId=${c.id}")).map("new round: " + _)
-        // a locked field is described by the reason line, by its id exactly
-        val locked = doc(app, a.admin, rules(roundIn(c, Phase.Distributing)))
-        def describedBy(css: String) = locked.select(css).attr("aria-describedby").split(" ").toSeq
-        (seen ++ added must beEmpty) and
-          (locked.select("#round-filters-locked").size === 1) and
-          (describedBy("select#mediaType") must contain("round-filters-locked")) and
-          (describedBy("#previousRound_locked") must contain("round-filters-locked"))
       }
     }
   }

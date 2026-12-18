@@ -16,9 +16,9 @@ import services.RoundLineage
   * is its tab's page with the whole filter and nothing else, and the filter a page reads back from it
   * ([[RoundOrigin.filterOf]], as the controllers do) is the one carried.
   *
-  * That the templates render these values is each call site's own check: the header's tabs `RoundHeaderViewSpec` and
-  * `RoundRulesPageSpec` (every tab's page), the Rounds row's menu `RoundsFilterReadSpec`, the bar and its menus
-  * `RoundFrameReadSpec` and `RoundFrameSpec` (a track the contest has).
+  * That the templates render these values is each call site's own check: the header's tabs `RoundHeaderViewSpec`,
+  * `RoundRulesPageSpec` (every tab's page) and `RoundRulesPageReadSpec` (File rules itself), the Rounds row's menu
+  * `RoundsFilterReadSpec`, the bar and its menus `RoundFrameReadSpec` and `RoundFrameSpec` (a track the contest has).
   */
 class RoundTabLinksUnitSpec extends Specification {
 
