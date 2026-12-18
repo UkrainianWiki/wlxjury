@@ -11,7 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
-import testkit.AuthzCast
+import testkit.{AuthzCast, TestData}
 
 import scala.concurrent.Future
 

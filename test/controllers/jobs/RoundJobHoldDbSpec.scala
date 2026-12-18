@@ -8,7 +8,7 @@ import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, NewJob}
-import testkit.{AuthzCast, DbSpec}
+import testkit.{AuthzCast, DbSpec, TestData}
 
 /** A round held by a job of its own on the database, without the Play app: the start or stop saved during the job, as
   * read from the contest's change log. The examples that render the Rounds page or post a start or stop stay in
