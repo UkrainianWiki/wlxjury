@@ -31,15 +31,16 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
   private def legacy(password: String): String =
     MessageDigest.getInstance("SHA-1").digest(password.getBytes(UTF_8)).map(b => f"${b & 0xff}%02x").mkString
 
-  private def userService(implicit app: Application) = new UserService(mock[SMTPOrWikiMail], app.configuration)
+  private def userService(implicit app: Application) =
+    new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner)
 
   private def loginController(implicit app: Application) =
     new LoginController(userService, app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[modules.SignInExecutionContext])
+      app.injector.instanceOf[modules.SignInExecutionContext], tx = PoolTxRunner)
 
   private def userController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
-      app.injector.instanceOf[modules.BlockingExecutionContext])
+      app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
 
   private def signIn(login: String, password: String)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer

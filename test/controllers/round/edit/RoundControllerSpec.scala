@@ -1,6 +1,7 @@
 package controllers
 package round.edit
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{Round, RoundLimits}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.cmd.DistributeImages
@@ -50,7 +51,7 @@ class RoundControllerSpec extends AppSpec {
         mock[BlockingExecutionContext],
         mock[FormFileParser],
         services.CriteriaSwitch.of(enabled = true),
-        mock[services.distribution.RoundConflictsService]
+        mock[services.distribution.RoundConflictsService], tx = PoolTxRunner
       )
 
       val editRound = EditRound(round, Nil, None, newImages = true)

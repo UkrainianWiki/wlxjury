@@ -379,7 +379,9 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val admin = member("admin@example.com", "admin", contestId)
         val mail = mock[SMTPOrWikiMail]
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mail, app.configuration), app.injector.instanceOf[modules.BlockingExecutionContext])
+          new UserService(mail, app.configuration, tx = PoolTxRunner),
+          app.injector.instanceOf[modules.BlockingExecutionContext],
+          tx = PoolTxRunner)
 
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
@@ -402,8 +404,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         createContests(contestId)
         val admin = member("admin@example.com", "admin", contestId)
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mock[SMTPOrWikiMail], app.configuration),
-          app.injector.instanceOf[modules.BlockingExecutionContext])
+          new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
+          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> contestId.toString)

@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, PoolTxRunner, Round, TxRunner, User}
+import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.Configuration
@@ -26,7 +26,7 @@ class ImageController @Inject() (
     localImageCacheService: LocalImageCacheService,
     blocking: BlockingExecutionContext,
     config: Configuration,
-    tx: TxRunner = PoolTxRunner
+    tx: TxRunner
 )(implicit ec: ExecutionContext)
     extends Secured(cc)
     with I18nSupport {

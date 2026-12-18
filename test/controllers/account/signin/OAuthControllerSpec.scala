@@ -1,6 +1,7 @@
 package controllers
 package account.signin
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
@@ -68,16 +69,16 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       providers,
       app.injector.instanceOf[BlockingExecutionContext],
       app.injector.instanceOf[ControllerComponents],
-      ThemeCookies.default
+      ThemeCookies.default, tx = PoolTxRunner
     )
 
   private def loginPageController(implicit app: Application) =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[modules.SignInExecutionContext], ThemeCookies.default, settings)
+      app.injector.instanceOf[modules.SignInExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
 
   private def profileController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
-      app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings)
+      app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
 
   private def get(path: String, host: String = Host, session: Session = Session()) =
     FakeRequest(GET, path).withHeaders(HOST -> host).withSession(session.data.toSeq: _*)

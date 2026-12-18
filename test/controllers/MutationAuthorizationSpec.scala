@@ -1,5 +1,6 @@
 package controllers
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{ImageJdbc, LegacyJuryOrgView, Round, RoundCriterion, RoundUser, User, UserContestJdbc, VoteJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
@@ -37,7 +38,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
       new BlockingExecutionContext(app.actorSystem),
       app.injector.instanceOf[FormFileParser],
       app.injector.instanceOf[services.CriteriaSwitch],
-      app.injector.instanceOf[services.distribution.RoundConflictsService]
+      app.injector.instanceOf[services.distribution.RoundConflictsService], tx = PoolTxRunner
     )
 
   // "Jurors and voting", the round's jury page, a GET of the same builder the round form's Jurors panel's table had

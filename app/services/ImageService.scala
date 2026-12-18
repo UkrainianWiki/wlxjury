@@ -1,14 +1,6 @@
 package services
 
-import db.scalikejdbc.{
-  CategoryJdbc,
-  CategoryLinkJdbc,
-  ContestJuryJdbc,
-  ImageJdbc,
-  PoolTxRunner,
-  RegionCountCache,
-  TxRunner
-}
+import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, RegionCountCache, TxRunner}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Logging
 import play.api.i18n.Messages
@@ -28,7 +20,7 @@ class ImageService @Inject() (
     jobs: JobScheduler,
     imageImport: ImageImportHandler,
     monumentLists: MonumentListImportHandler,
-    tx: TxRunner = PoolTxRunner
+    tx: TxRunner
 ) extends Logging {
 
   /** Starts adding to the contest's files those of `source` (a category, a template or a

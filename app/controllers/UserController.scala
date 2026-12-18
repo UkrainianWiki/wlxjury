@@ -5,7 +5,6 @@ import db.scalikejdbc.{
   AccountTokenJdbc,
   ApiTokenJdbc,
   ContestJuryJdbc,
-  PoolTxRunner,
   TxRunner,
   User,
   UserContestJdbc,
@@ -45,7 +44,7 @@ class UserController @Inject() (cc: ControllerComponents,
     themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
     commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
-    tx: TxRunner = PoolTxRunner)
+    tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
 

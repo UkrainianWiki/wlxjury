@@ -1,6 +1,7 @@
 package services.imports
 
 import db.scalikejdbc.ImageJdbc
+import db.scalikejdbc.PoolTxRunner
 import gatling.setup.HeapWatcher
 import org.intracer.wmua.Image
 import play.api.Configuration
@@ -94,7 +95,7 @@ class ImportScaleSpec extends DbSpec {
       scheduler.start()
       try {
         val service = new ImageService(scheduler, handler,
-          new MonumentListImportHandler(new FakeMonumentListSource(), Configuration.empty))
+          new MonumentListImportHandler(new FakeMonumentListSource(), Configuration.empty), tx = PoolTxRunner)
         val baseline = heapUsedAfterGcMb() // the fake Commons holds the whole fixture
         HeapWatcher.start("import")
         val started = System.nanoTime()

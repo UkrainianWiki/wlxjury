@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{PlayTestDb, User}
 import org.intracer.wmua.ContestJury
 import org.specs2.mock.Mockito
@@ -20,7 +21,7 @@ class UserControllerSpec extends AppSpec with PlayTestDb with Mockito {
           "Organizing committee of {{ContestType}} {{ContestYear}} {{ContestCountry}} is glad to welcome you as a jury member\n" +
             "Please visit {{JuryToolLink}}\n" +
             "Regards, {{AdminName}}"
-        val admin = new UserService(mock[SMTPOrWikiMail], app.configuration)
+        val admin = new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner)
         val filled = admin.fillGreeting(template, contest, sender, sender)
         filled === "Organizing committee of Wiki Loves Earth 2016 Ukraine is glad to welcome you as a jury member\n" +
           "Please visit https://jury.wle.org.ua/\n" +

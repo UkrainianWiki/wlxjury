@@ -1,5 +1,6 @@
 package services.series
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, Round, SeriesJdbc, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
@@ -253,7 +254,7 @@ class ContestSeriesSpec extends DbSpec {
       val s = series("Wiki Loves Monuments in Nepal")
       val c = contest("Wiki Loves Monuments", 2025, "Nepal")
       ContestSeries.setSeries(c.getId, Some(s), actor.getId, None)
-      val service = new services.ContestService(null)
+      val service = new services.ContestService(null, tx = PoolTxRunner)
       service.updateContest(reload(c).copy(country = "Armenia"), Some(actor.getId)) === Left("series.identity.mismatch")
       service.updateContest(reload(c).copy(year = 2024), Some(actor.getId)) === Right(())
       ContestChangeJdbc.findByContest(c.getId, 5).head.kind === ContestChangeJdbc.Identity
@@ -262,7 +263,8 @@ class ContestSeriesSpec extends DbSpec {
     "record the creator and a created entry for a contest root adds" in {
       implicit val actor: User = root
       val added =
-        new services.ContestService(null).createContest(ContestJury(None, "Wiki Loves Earth", 2026, "Nepal", None),
+        new services.ContestService(null, tx = PoolTxRunner).createContest(
+          ContestJury(None, "Wiki Loves Earth", 2026, "Nepal", None),
           Some(actor.getId), "form")
       ContestSeries.createdInfo(Seq(added.getId)).get(added.getId).map(i => (i._1, i._2.isDefined)) must beSome(
         (Some(actor.getId), true))
