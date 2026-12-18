@@ -91,7 +91,7 @@ class SessionDefaultsSpec extends Specification {
     "app/services/distribution/RoundSourceSnapshot.scala" -> 1,
     "app/services/distribution/RoundStartBlock.scala" -> 2,
     "app/services/distribution/SourcePreview.scala" -> 6,
-    "app/services/jobs/Job.scala" -> 25,
+    "app/services/jobs/Job.scala" -> 22,
     "app/services/series/ContestReuse.scala" -> 1,
     "app/services/series/ContestSeries.scala" -> 5,
     "app/services/series/ReuseScanHandler.scala" -> 3,
