@@ -67,7 +67,7 @@ through typed `Form` mappings or typed route parameters, never by hand-parsing.
 **Example.** `ImageDbNew.SelectionQuery.where` returns `SQLSyntax` with bound values (the
 region filter was Vuln 1); `orderBy` is built from the query's enumerated `sortOrder`.
 
-**Guards.** `security.RawSqlSpec` (G4: `createUnsafely(`/`SQL(s"` only in listed files);
+**Guards.** `security.data.RawSqlSpec` (G4: `createUnsafely(`/`SQL(s"` only in listed files);
 `SelectionQuerySpec`, `ImageDbNewDbSpec` (malicious region input).
 
 **Exceptions** (`RawSqlSpec.Allowed`): `ImageJdbc` (`regionOf` over a fixed column),
@@ -112,7 +112,7 @@ hash before writing anything (trimmed, at most 72 bytes: `PasswordHasher.newPass
 
 **Guards.** `PasswordHasherSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
 retirement);
-`security.RawSqlSpec` G4b (`MessageDigest` only in listed files, SHA-1 only in `PasswordHasher`).
+`security.data.RawSqlSpec` G4b (`MessageDigest` only in listed files, SHA-1 only in `PasswordHasher`).
 
 **Exceptions** (`RawSqlSpec.Digests`): `ApiTokenService.hash`, SHA-256 of random 256-bit
 tokens (API tokens; `AccountTokenService.hash` reuses it for account links); `LoginController`
@@ -166,7 +166,7 @@ No route has the `nocsp` modifier.
 
 **Guards.** `views.scripts.NoInlineScriptsSpec`, `views.scripts.InlineScriptHashesSpec`,
 `views.scripts.ContentSecurityPolicySpec` (exact directive set, no wider than before S7),
-`security.SecurityHeadersSpec` (the header on real responses, Swagger UI's included),
+`security.output.SecurityHeadersSpec` (the header on real responses, Swagger UI's included),
 `ProductionConfigSpec` (production.conf changes none of it).
 
 **Exceptions.** `style-src 'unsafe-inline'` and `img-src`/`media-src https://*` (P3: later,
@@ -198,7 +198,7 @@ colour set's `style` cookie, HttpOnly, written by `modules.StyleCookieFilter` on
 (`SecurityHeadersSpec`, `LoginCsrfSpec`).
 
 **Guards.** `ProductionConfigSpec` ("the cookies in production", "the security headers and
-CSRF in production"), `GalleryOrderSpec`, G6 `security.SecurityHeadersSpec` (S7, P4: a page, a
+CSRF in production"), `GalleryOrderSpec`, G6 `security.output.SecurityHeadersSpec` (S7, P4: a page, a
 token page, a redirect, JSON errors, Swagger UI, a webjar, a CSRF refusal, a bad Host; through a
 running server, a server error and an unparsable request).
 
@@ -250,7 +250,7 @@ so unitegallery's sinks are guarded by the Jest patch tests instead. It does sca
 jQuery's `.append`, `.prepend`, `.before`, `.after` or `jQuery("<…")`, so it wouldn't flag
 data inserted through them in any script. The spec isn't changed yet.
 
-**Guards.** `security.RawHtmlSinksSpec` (G5), `views.texts.WikiLinksSpec`,
+**Guards.** `security.output.RawHtmlSinksSpec` (G5), `views.texts.WikiLinksSpec`,
 `views.gallery.GalleryDescriptionViewSpec`, `ContestFilesPageSpec`, Jest `unitegallery-alt.test.js` and
 `unitegallery-patches.test.js` (hostile titles, urls and marks through the running gallery).
 
@@ -317,8 +317,8 @@ for pages, `withAuthOn(ec)` runs slow blocking JDBC work on that pool, `withAuth
 endpoints called by script. Role checks use `User.hasAnyRole` / `hasContestRole`, contest
 membership `User.isInContest`.
 
-**Guards.** `security.RouteAuthSpec` (G2: every routed action uses a builder or is listed),
-`security.SignedOutSpec` (G2b: every non-public route refuses a request without a session),
+**Guards.** `security.access.RouteAuthSpec` (G2: every routed action uses a builder or is listed),
+`security.access.SignedOutSpec` (G2b: every non-public route refuses a request without a session),
 `MutationAuthorizationSpec`, `CommentAuthorizationSpec`, `OwnVotesSpec`,
 `CoiAuthorizationSpec`, `SecuredSpec`, `api.ApiSpec` (the API's own authentication).
 
@@ -376,7 +376,7 @@ any write;
 `UserContestJdbc.createMembership`/`updateRole` and `User.create` `require` a contest role;
 `UserContest.roles` ignores any other stored value (the membership is inactive).
 
-**Guards.** `security.RoleValuesSpec` (G1: no split of a role value; role form fields
+**Guards.** `security.access.RoleValuesSpec` (G1: no split of a role value; role form fields
 allowlisted; the allowlist is exact), `RoleAssignmentSpec` and `RoleAssignmentDbSpec`, `UserContestSpec` (the DAO's writers;
 "the role constraint", V76's `CHECK`), `UserContestRolesSpec`, `LastAdminGuardSpec` and `LastAdminGuardDbSpec` (the last admin),
 `services.JurorRecheckSpec` (a juror set to "No role" while a page is open).
@@ -426,7 +426,7 @@ plan (`98a8a79e:docs/plans/2026-10-27-error-handling.md`) §3–§4.
 **Example.** `ErrorHandler` (a server error shows a reference); `services.jobs.JobError` (a
 job's error is a key, numeric arguments and the reference of its ERROR log line).
 
-**Guards.** `security.ErrorTextSpec` (G13), `ErrorHandlerSpec`, `JobControllerSpec`.
+**Guards.** `security.output.ErrorTextSpec` (G13), `ErrorHandlerSpec`, `JobControllerSpec`.
 
 **Exceptions** (`ErrorTextSpec.Allowed`, capped per file): `RoundController` (the text of our
 own `require` on round settings), `Job` (the dedupe index's name), `DbErrors` (deadlock and lock
@@ -444,7 +444,7 @@ in production logs. Paths with a token are masked (`Secured.logPath`).
 exception's class, SQLState and code); `conf/logback-production.xml` keeps `org.mariadb.jdbc` at
 ERROR (the driver's WARN lines carry bound values).
 
-**Guards.** `security.LogHygieneSpec` (G9), `SqlLoggingSpec`, `SecuredSpec` (denial line),
+**Guards.** `security.output.LogHygieneSpec` (G9), `SqlLoggingSpec`, `SecuredSpec` (denial line),
 `AccountReviewFixesSpec` (no token in log lines).
 
 **Exceptions** (`LogHygieneSpec.Allowed`): none. The production logback ships in the release
@@ -712,7 +712,7 @@ starting with `'` as it is, its bytes as before (`CsvFormatSpec`).
 
 **Example.** `Csv.rateRows` (juror names in the header, file titles in rows).
 
-**Guards.** `security.ExportsSpec` (G8), `CsvSpec`.
+**Guards.** `security.output.ExportsSpec` (G8), `CsvSpec`.
 
 **Exceptions** (`ExportsSpec.Allowed`): `Csv.scala`.
 
@@ -846,23 +846,23 @@ deploy (register). `useSSL=false` for a local DB (S8).
 
 | Rule | Enforced by | State |
 |---|---|---|
-| G1 §10 roles: no split of a role value; role form fields allowlisted | `security.RoleValuesSpec` | built (S1) |
-| G2 §9 every routed action uses a `Secured` builder or is listed | `security.RouteAuthSpec` | built (S1) |
-| G2b §9 every non-public route refuses a request without a session | `security.SignedOutSpec` | built (S1) |
+| G1 §10 roles: no split of a role value; role form fields allowlisted | `security.access.RoleValuesSpec` | built (S1) |
+| G2 §9 every routed action uses a `Secured` builder or is listed | `security.access.RouteAuthSpec` | built (S1) |
+| G2b §9 every non-public route refuses a request without a session | `security.access.SignedOutSpec` | built (S1) |
 | G3 §11 every POST route refused without a token; G3b GET actions with mutating names allowlisted | `security.CsrfCoverageSpec` | planned (S4 was skipped; with the infra plan's fail2ban work, postponed) |
-| G4 §1 `createUnsafely(`/`SQL(s"` only in listed files; G4b §3 `MessageDigest`, SHA-1 only in listed files | `security.RawSqlSpec` | built (S5) |
-| G5 §8 raw HTML sinks in `app/` and `public/javascripts/` only in listed files | `security.RawHtmlSinksSpec` | built (S5) |
-| G6 §5, §6 security headers on real responses | `security.SecurityHeadersSpec` | built (S7) |
+| G4 §1 `createUnsafely(`/`SQL(s"` only in listed files; G4b §3 `MessageDigest`, SHA-1 only in listed files | `security.data.RawSqlSpec` | built (S5) |
+| G5 §8 raw HTML sinks in `app/` and `public/javascripts/` only in listed files | `security.output.RawHtmlSinksSpec` | built (S5) |
+| G6 §5, §6 security headers on real responses | `security.output.SecurityHeadersSpec` | built (S7) |
 | G7 §15 session `maxAge`, `httpOnly`, production `secure` | `security.SessionConfigSpec` | planned (S3 left it) |
-| G8 §16 CSV only through `Csv` / `csvStream` | `security.ExportsSpec` | built (S5) |
-| G9 §13 log calls don't interpolate email, name, password, token, secret | `security.LogHygieneSpec` | built (S5) |
+| G8 §16 CSV only through `Csv` / `csvStream` | `security.output.ExportsSpec` | built (S5) |
+| G9 §13 log calls don't interpolate email, name, password, token, secret | `security.output.LogHygieneSpec` | built (S5) |
 | G10 §17 outbound call sites match a list; G10b §7 no `request.host`/`absoluteURL` outside a list | `security.OutboundHostsSpec` | planned (not done in S6) |
 | G11 §19 dependency update and vulnerability report at the release gate (a report, not a failure) | sbt/npm task | planned (S10: no plugin yet) |
 | G12 §2, §4 no secret-shaped literal, `MYSQL_PWD` or `--password=` in tracked files | `security.NoSecretsSpec` or infra's `check-no-secrets.sh` | planned (infra plan) |
-| G13 §12 no exception text in responses or user-visible persisted fields | `security.ErrorTextSpec` | built (S5) |
+| G13 §12 no exception text in responses or user-visible persisted fields | `security.output.ErrorTextSpec` | built (S5) |
 | G14 §20 B5's keys in the deployed config template | `deployment.ProductionConfigParitySpec` | planned (S8, infra plan) |
-| §7.2 of db practices: raw structural writes listed with their lock | `security.StructuralWritesSpec` | built |
-| §5.2 of db practices: `DBSession` parameters defaulting to an auto session, and implicit providers of one, within each file's allowances (which only shrink) | `security.SessionDefaultsSpec` | built |
+| §7.2 of db practices: raw structural writes listed with their lock | `security.data.StructuralWritesSpec` | built |
+| §5.2 of db practices: `DBSession` parameters defaulting to an auto session, and implicit providers of one, within each file's allowances (which only shrink) | `security.data.SessionDefaultsSpec` | built |
 | §22 juror confidentiality, file authors, conflicts of interest | `OwnVotesSpec`, `LargeImageSpec`, `CoiAuthorizationSpec` | built |
 | §22 dumps anonymised, never committed | review | planned: none (a scan for dump-shaped files in tracked paths is possible) |
 
@@ -934,7 +934,7 @@ comments report's link to all of them), Jurors and voting's columns of others' v
 (`RoundReviewController.JurorsReading.others`), the cut control's link to the previous open round's rating view, nor,
 for one who does not administer the round (an organizer who judges it), a source preview's page, the review page's
 latest-change line and the lines tab's link back to the preview, whose counts are every juror's votes
-(`RoundSourcePreviewController.mayOpenPreview`, `othersVotesSeen`; `security.SeriesReachGuardSpec` lists every place
+(`RoundSourcePreviewController.mayOpenPreview`, `othersVotesSeen`; `security.access.SeriesReachGuardSpec` lists every place
 that applies the rule). An admin or root who judges the round opens the preview page as its administrator: its tiles
 count the round's voted and unvoted files and tasks per file, not whose votes they are. A preview's proposed file list
 is not behind the rule (the maintainer, 2026-12-08): its lines, its counts and its CSV hold no vote of the round, so
@@ -999,7 +999,7 @@ restored only into an isolated database and anonymised there right after the res
 a dump, a restored or derived copy, or query output with personal data, and never put one under
 `data/cache` (performance §2.7). *Why:* a committed copy can't be recalled.
 
-**Guards.** `OwnVotesSpec`, `CoiAuthorizationSpec`, `security.LogHygieneSpec` (§13); dumps:
+**Guards.** `OwnVotesSpec`, `CoiAuthorizationSpec`, `security.output.LogHygieneSpec` (§13); dumps:
 review only.
 
 **Exceptions.** `scripts/run-with-prod-dump.sh` restores a production dump into a local

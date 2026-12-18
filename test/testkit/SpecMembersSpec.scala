@@ -13,7 +13,7 @@ class SpecMembersSpec extends Specification {
 
   /** Files whose spec keeps a member public because another spec reads it; one reason each. */
   private val Allowed: Map[String, String] = Map(
-    "test/security/RouteAuthSpec.scala" -> "RouteAuthSpec.Public: SignedOutSpec skips the public routes by it",
+    "test/security/access/RouteAuthSpec.scala" -> "RouteAuthSpec.Public: SignedOutSpec skips the public routes by it",
     "test/db/migrations/MigrationNamingSpec.scala" -> "MigrationNamingSpec.version: MigrationSchemaSpec picks its migrations by it"
   )
 

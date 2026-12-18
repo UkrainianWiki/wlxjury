@@ -7,7 +7,7 @@ import java.security.MessageDigest
 
 /** The fingerprint of a round's settings (R2b plan §5): the SHA-256 of their canonical JSON
   * ([[RoundService.canonicalSettings]]). Compared for equality, not a secret; the only use of
-  * `MessageDigest` here (`security.RawSqlSpec` allowlists this file).
+  * `MessageDigest` here (`security.data.RawSqlSpec` allowlists this file).
   */
 object SettingsHash {
 

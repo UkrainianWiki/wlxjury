@@ -29,11 +29,11 @@ import javax.inject.Inject
   * docs/ui/practices.md §3.7 point here):
   *  - this class (with its helpers `choiceUrl` and `movedTo`) and the block "RETIRED ROUND PAGES" of `conf/routes`;
   *  - `controllers.round.header.RetiredRoundPagesSpec`, which holds the block and the class to each other;
-  *  - the retired-address examples of `controllers.round.edit.RoundRulesPageSpec` ("the retired address …/edit", "… …/info",
+  *  - the retired-address examples of `controllers.round.edit.steps.RoundRulesPageSpec` ("the retired address …/edit", "… …/info",
   *    "… …/source/edit");
   *  - the `round.retired` logger lines of `conf/logback.xml` and `conf/logback-production.xml`, and its sentence in
   *    docs/operations/practices.md §1.3;
-  *  - this file's entry in `security.SeriesReachGuardSpec`'s derived opt-ins;
+  *  - this file's entry in `security.access.SeriesReachGuardSpec`'s derived opt-ins;
   *  - the old-address examples of `controllers.round.files.RoundFilesPageSpec` ("the review page's old addresses"),
   *    `RoundFilesDisqualifiedSpec` ("the retired page's address, …/conflicts", and its old address in two examples) and
   *    `RoundFilesLinesSpec` ("the old address of a list's lines", and its statements example's old address),
