@@ -50,20 +50,28 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "record each line's outcome, taking only files a line names, renamed ones by Commons redirects [S1]" in {
       val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)),
         FakeFile(Image(102L, "File:New two.jpg", None, None, 1000, 800)),
-        FakeFile(Image(103L, "File:New three.jpg", None, None, 1000, 800)))
+        FakeFile(Image(103L, "File:New three.jpg", None, None, 1000, 800)),
+        FakeFile(Image(104L, "File:Something else.jpg", None, None, 1000, 800)))
       // two titles a request: the fill looks the lines up in three chunks, the duplicate of line 6 named in another
       val commons = new FakeCommonsSource(files, maxIdsPerRequest = 2,
         renamed = Map("File:Old two.jpg" -> "File:New two.jpg",
-          "File:Old three.jpg" -> "File:New three.jpg"))
+          "File:Old three.jpg" -> "File:New three.jpg", "File:Asked.jpg" -> "File:Something else.jpg")) {
+        // Commons gives file 104 for "File:Asked.jpg" without saying which title it answers: no line names it
+        override def titleTargets(titles: Seq[String]): Map[String, String] =
+          super.titleTargets(titles) - "File:Asked.jpg"
+      }
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val list = Seq("File:One.jpg", "File:One.jpg", "https://example.org/x", "File:Old two.jpg", "File:Old three.jpg",
-          "File:New two.jpg", "File:Missing.jpg").mkString("\n")
+          "File:New two.jpg", "File:Missing.jpg", "File:Asked.jpg").mkString("\n")
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, list))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         (outcomes(round) === Seq("found" -> Some(101L), "duplicate" -> None, "unreadable" -> None,
-          "renamed" -> Some(102L), "renamed" -> Some(103L), "duplicate" -> Some(102L), "missing" -> None)) and
-          (inRound(round.getId) === Set(101L, 102L, 103L))
+          "renamed" -> Some(102L), "renamed" -> Some(103L), "duplicate" -> Some(102L), "missing" -> None,
+          "unresolved" -> None)) and
+          (inRound(round.getId) === Set(101L, 102L, 103L)) and
+          (DB.readOnly(implicit s => sql"SELECT page_id FROM images ORDER BY page_id".map(_.long(1)).list()) ===
+            List(101L, 102L, 103L))
       }
     }
 

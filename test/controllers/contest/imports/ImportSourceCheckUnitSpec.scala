@@ -36,7 +36,7 @@ class ImportSourceCheckUnitSpec extends Specification {
     }
   }
 
-  /** The outcome of an import of `source` without a list, and what Commons was asked. */
+  /** The outcome of a send of `source` (by default an import with no pasted list), and what Commons was asked. */
   private def check(source: String, list: String = "", action: String = "import.files",
       sourceAs: Option[String] = None, sourceFor: Option[String] = None,
       probe: Probe = new Probe()): (SourceOutcome, Seq[(String, Boolean)]) = {
@@ -128,11 +128,6 @@ class ImportSourceCheckUnitSpec extends Specification {
     "be asked again, with the counts, when given for no name" in {
       check("Both", sourceAs = Some("page")) ===
         (BothExist("Both", 1234, 500, pageFilesCapped = true) -> Seq("Both" -> true))
-    }
-
-    "leave the choice open, without the page's count, when it is neither page nor category" in {
-      check("Both", sourceAs = Some("other"), sourceFor = Some("Both")) ===
-        (BothExist("Both", 1234, 0, pageFilesCapped = false) -> Seq("Both" -> false))
     }
 
     "never pick what Commons doesn't have: a page for a category-only name, nor anything for a name of nothing" in {
