@@ -269,22 +269,13 @@ class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Rounds] {
       }
     }
 
+    // which brackets count, and the document rules (unused or duplicate fragments): GraphQLSchemaSpec's, as values
     "refuse a document nested deeper than the parser should see, the app still answering" in {
       readApp { app =>
-        forall(Seq("{a" * 30000, "{ contest(id: " + "[" * 30000 + ") { id } }")) { query =>
-          val result = gql(app, query, as = Some(jurorEmail))
-          status(result) === OK
-          messages(result) === Seq("query_too_deep")
-        }
+        val result = gql(app, "{a" * 30000, as = Some(jurorEmail))
+        status(result) === OK
+        messages(result) === Seq("query_too_deep")
         status(gql(app, meQuery, as = Some(jurorEmail))) === OK
-      }
-    }
-
-    "refuse an unused fragment bomb before validation" in {
-      readApp { app =>
-        val unused = (0 until 40).map(i => s"fragment F$i on Query { ...F${i + 1} ...F${i + 1} }").mkString(" ") +
-          " fragment F40 on Query { me { id } } query { me { id } }"
-        messages(gql(app, unused, as = Some(jurorEmail))) === Seq("unused_fragment")
       }
     }
 

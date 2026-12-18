@@ -338,5 +338,22 @@ class SourcePreviewListSpec extends DbSpec {
           (goneRetry.left.map(_.messageKey) must beLeft(SourcePreview.ListGoneKey)) and
           (versions(r).collect { case (_, Some(j)) => j } must beEmpty) and (rows(r).size === 12)
       }
+
+    "look a Retry's lines up again as on saving: a line repeating an earlier one's title stays a duplicate of no file" in {
+      val (contest, jurors) = setUp()
+      val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
+      commons.down = true
+      val failed = listPreview(r, titles(5, 5, 100))
+      val kept = RoundSourceSnapshot.proposedOf(failed.id)
+      commons.down = false
+      val retried = scheduler.retry(failed.id)
+      val lines = kept.toSeq.flatMap(id =>
+        DB.readOnly(implicit s =>
+          sql"SELECT line_number, outcome, page_id FROM round_source_input WHERE source_id = $id ORDER BY line_number"
+            .map(rs => (rs.int(1), rs.string(2), rs.longOpt(3))).list()))
+      // the lookup would name file 5 on line 2 too: the reset kept its outcome on saving
+      (retried.map(_.status) must beRight(JobStatus.Done)) and
+        (lines === Seq((1, "found", Some(5L)), (2, "duplicate", None), (3, "found", Some(100L))))
+    }
   }
 }

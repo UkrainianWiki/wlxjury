@@ -10,14 +10,14 @@ import play.api.i18n.I18nSupport
 import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import services.diagnostics.ContestHealth
-import services.imports.{CommonsSource, FileTitles, ImportSource, SourceName}
+import services.imports.{CommonsSource, FileTitles, ImportSource, NameProbe, SourceName}
 import services.jobs.Job
 import services.{ImageService, LocalImageCacheService}
 
 import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.duration._
-import scala.util.control.NonFatal
+import scala.util.{Failure, Success, Try}
 
 class ImageController @Inject() (
     commonsSource: CommonsSource,
@@ -133,40 +133,21 @@ class ImageController @Inject() (
         }
     }
 
-  /** The source an import or update starts from ([[importImages]], DG11): the typed one as it
-    * is, unless it is a name without a namespace prefix that the action reads (any update; an
-    * import without a pasted list), which Commons is asked about on every send. The form's choice
-    * (`sourceAs` for `sourceFor`, the same name) counts only when Commons still has both: a
-    * forged or stale one never picks something that isn't there, and never skips the check.
+  /** The source an import or update starts from ([[importImages]], DG11): [[ImageController.sourceOutcome]] of
+    * the form's fields and its choice, Commons asked within `diagnostics.sourceCheckTimeout`; a failed check
+    * logged with the name quoted, never Commons' text.
     */
   private def checkedSource(contest: ContestJury, source: String, list: String, action: String)(implicit
       request: Request[AnyContent]): ImageController.SourceOutcome = {
-    val name = source.trim
-    val readsSource = action == "update.monuments" || (action == "import.files" && ImportSource.titles(list).isEmpty)
-    if (!readsSource || !SourceName.prefixless(name)) ImageController.Checked(source)
-    else {
-      val (sourceAs, sourceFor) = sourceChoiceForm.bindFromRequest().value.getOrElse((None, None))
-      val chosen = sourceAs.filter(_ => sourceFor.map(_.trim).contains(name))
-      try {
-        // a choice made: the counts aren't shown again, so the page's files aren't asked for
-        val found = commonsSource.probeName(name, sourceCheckTimeout, countPageFiles = chosen.isEmpty)
-        (found.page, found.category) match {
-          case (true, false) => ImageController.Checked(source)
-          case (false, true) => ImageController.Checked(SourceName.category(name))
-          case (true, true) if chosen.contains(ImageController.AsPage)     => ImageController.Checked(source)
-          case (true, true) if chosen.contains(ImageController.AsCategory) =>
-            ImageController.Checked(SourceName.category(name))
-          case (true, true) =>
-            ImageController.BothExist(name, found.categoryFiles, found.pageFiles.getOrElse(0), found.pageFilesCapped)
-          case (false, false) => ImageController.NoSuchName(name)
-        }
-      } catch {
-        case NonFatal(e) =>
-          // the name is the admin's, quoted; the exception's text is Commons', not logged
-          ImageController.logger.warn(s"import_source_check_failed contestId=${contest.getId} " +
-            s"source=${Secured.logValue(name)} error=${e.getClass.getSimpleName}")
-          ImageController.Unreachable(name)
+    val (sourceAs, sourceFor) = sourceChoiceForm.bindFromRequest().value.getOrElse((None, None))
+    ImageController.sourceOutcome(source, list, action, sourceAs, sourceFor) { (name, countPageFiles) =>
+      val found = Try(commonsSource.probeName(name, sourceCheckTimeout, countPageFiles))
+      found.failed.foreach { e =>
+        // the name is the admin's, quoted; the exception's text is Commons', not logged
+        ImageController.logger.warn(s"import_source_check_failed contestId=${contest.getId} " +
+          s"source=${Secured.logValue(name)} error=${e.getClass.getSimpleName}")
       }
+      found
     }
   }
 
@@ -394,6 +375,37 @@ object ImageController {
     */
   val AsPage = "page"
   val AsCategory = "category"
+
+  /** The source an import or update starts from ([[ImageController.importImages]], DG11): the typed one as
+    * it is, unless it is a name without a namespace prefix that the action reads (any update; an import
+    * without a pasted list), which `probe` asks Commons about (the trimmed name, and whether to count the
+    * page's files: not once a choice is made, as the counts aren't shown again) on every send. The form's
+    * choice (`sourceAs` for `sourceFor`, the same name) counts only when Commons still has both: a forged or
+    * stale one never picks something that isn't there, and never skips the check. A failed probe: Commons
+    * couldn't be reached ([[Unreachable]]).
+    */
+  def sourceOutcome(source: String, list: String, action: String, sourceAs: Option[String],
+      sourceFor: Option[String])(probe: (String, Boolean) => Try[NameProbe]): SourceOutcome = {
+    val name = source.trim
+    val readsSource = action == "update.monuments" || (action == "import.files" && ImportSource.titles(list).isEmpty)
+    if (!readsSource || !SourceName.prefixless(name)) Checked(source)
+    else {
+      val chosen = sourceAs.filter(_ => sourceFor.map(_.trim).contains(name))
+      probe(name, chosen.isEmpty) match {
+        case Failure(_)     => Unreachable(name)
+        case Success(found) =>
+          (found.page, found.category) match {
+            case (true, false)                               => Checked(source)
+            case (false, true)                               => Checked(SourceName.category(name))
+            case (true, true) if chosen.contains(AsPage)     => Checked(source)
+            case (true, true) if chosen.contains(AsCategory) => Checked(SourceName.category(name))
+            case (true, true)                                =>
+              BothExist(name, found.categoryFiles, found.pageFiles.getOrElse(0), found.pageFilesCapped)
+            case (false, false) => NoSuchName(name)
+          }
+      }
+    }
+  }
 
   /** The outcome of a source name's check ([[ImageController.importImages]], DG11). */
   sealed trait SourceOutcome

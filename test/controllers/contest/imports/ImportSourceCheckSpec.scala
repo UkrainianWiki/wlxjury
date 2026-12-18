@@ -32,10 +32,11 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** The files page's check of a source name without a namespace prefix (support diagnostics plan,
-  * D-0b, DG11), over a stub Commons ([[FakeCommonsSource]]): the page or the category, whichever
-  * exists; both: the choice with both counts, the category preselected; neither: refused; Commons
-  * down: said so, and the next send reads the name as a page. A prefixed source and a pasted list
-  * are read as before, unchecked. And an import that found no files says so on the page.
+  * D-0b, DG11), over a stub Commons ([[FakeCommonsSource]]), through the form: each outcome's answer
+  * (the category queued; both: the choice with both counts, the category preselected; neither:
+  * refused; Commons down: said so, logged), the form's fields and choice reaching the rule, and who
+  * may send it. The rule's cases: [[ImportSourceCheckUnitSpec]]. And an import that found no files
+  * says so on the page.
   */
 class ImportSourceCheckSpec extends AppDbSpec {
 
@@ -85,19 +86,15 @@ class ImportSourceCheckSpec extends AppDbSpec {
 
   "a source name without a namespace prefix (DG11) [A-09]" should {
 
-    "be imported as the page when only the page exists, as the category when only the category does" in {
+    "be imported as the category when only the category exists, the name trimmed" in {
       val commons = new FakeCommonsSource(Seq(file), names = names)
       withCommons(commons) { implicit app =>
         val (contest, admin) = fixture()
-        val page = send(app, contest, admin, "source" -> "Only a page")
-        status(page) === SEE_OTHER
-        importSource(contest) must beSome("Only a page")
-
         val category = send(app, contest, admin, "source" -> " Only a category ")
         status(category) === SEE_OTHER
         importSource(contest) must beSome("Category:Only a category")
         contestDao.findById(contest.getId).flatMap(_.images) must beSome("Category:Only a category")
-        probed(commons) === Seq("Only a page", "Only a category")
+        probed(commons) === Seq("Only a category")
       }
     }
 
@@ -123,12 +120,8 @@ class ImportSourceCheckSpec extends AppDbSpec {
         views.ExternalLinksCheck.problems(doc) must beEmpty
         jobs(contest) === 0
 
-        status(send(app, contest, admin, "source" -> name, "sourceAs" -> "category", "sourceFor" -> name)) === SEE_OTHER
-        importSource(contest) must beSome(s"Category:$name")
         status(send(app, contest, admin, "source" -> name, "sourceAs" -> "page", "sourceFor" -> name)) === SEE_OTHER
         importSource(contest) must beSome(name)
-        // every send asks Commons again: the choice counts only while both exist
-        probed(commons) === Seq(name, name, name)
       }
     }
 
@@ -141,30 +134,6 @@ class ImportSourceCheckSpec extends AppDbSpec {
         // the choice made: the counts aren't asked for
         status(send(app, contest, admin, "source" -> name, "sourceAs" -> "category", "sourceFor" -> name)) === SEE_OTHER
         importSource(contest) must beSome(s"Category:$name")
-        // without a choice the counts are needed: Commons couldn't answer, nothing queued
-        val down = send(app, contest, admin, "source" -> name)
-        status(down) === OK
-        contentAsString(down) must contain("id=\"source-unreachable\"")
-      }
-    }
-
-    "take a choice only for a name Commons still has as both, never instead of the check" in {
-      val commons = new FakeCommonsSource(Seq(file), names = names)
-      withCommons(commons) { implicit app =>
-        val (contest, admin) = fixture()
-        // a forged choice for a name that is only a category: the category, not the page
-        status(send(app, contest, admin, "source" -> "Only a category", "sourceAs" -> "page",
-          "sourceFor" -> "Only a category")) === SEE_OTHER
-        importSource(contest) must beSome("Category:Only a category")
-        // for a name of nothing: refused all the same
-        status(send(app, contest, admin, "source" -> "Wiki Loves Mistakes", "sourceAs" -> "page",
-          "sourceFor" -> "Wiki Loves Mistakes")) === BAD_REQUEST
-        // a choice given for another name: the choice is asked again
-        val name = "Wiki Loves Monuments 2026 in Nepal"
-        val asked = send(app, contest, admin, "source" -> name, "sourceAs" -> "page", "sourceFor" -> "Other")
-        status(asked) === OK
-        contentAsString(asked) must contain("""id="source-choice"""")
-        probed(commons) === Seq("Only a category", "Wiki Loves Mistakes", name)
       }
     }
 
@@ -181,7 +150,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
       }
     }
 
-    "say when Commons can't be reached, keep the name, and queue nothing, on every send (no page fallback)" in {
+    "say when Commons can't be reached, keep the name, and queue nothing" in {
       val commons = new FakeCommonsSource(Seq(file), names = names)
       commons.probeFailure = Some(new java.util.concurrent.TimeoutException("Commons is slow"))
       withCommons(commons) { implicit app =>
@@ -200,29 +169,13 @@ class ImportSourceCheckSpec extends AppDbSpec {
         jobs(contest) === 0
         logs("services.imports.SourceName") === Seq(
           s"""import_source_check_failed contestId=${contest.getId} source="$name" error=TimeoutException""")
-
-        // a second send, with a choice or without: still checked, still nothing queued
-        status(send(app, contest, admin, "source" -> name)) === OK
-        status(send(app, contest, admin, "source" -> name, "sourceAs" -> "page", "sourceFor" -> name)) === OK
-        jobs(contest) === 0
-        // a prefixed source still works while Commons is down
-        status(send(app, contest, admin, "source" -> "Category:Images from somewhere")) === SEE_OTHER
-        importSource(contest) must beSome("Category:Images from somewhere")
-        probed(commons) === Seq(name, name, name)
       }
     }
 
-    "leave a prefixed source and a pasted file list as they are, unchecked" in {
+    "leave a pasted file list as it is, its prefix-less source unchecked" in {
       val commons = new FakeCommonsSource(Seq(file), names = names)
       withCommons(commons) { implicit app =>
         val (contest, admin) = fixture()
-        status(
-          send(app, contest, admin, "source" -> "Category:Images from Wiki Loves Earth 2026 in Nepal")) === SEE_OTHER
-        importSource(contest) must beSome("Category:Images from Wiki Loves Earth 2026 in Nepal")
-        status(send(app, contest, admin, "source" -> "Template:Monument Nepal")) === SEE_OTHER
-        importSource(contest) must beSome("Template:Monument Nepal")
-        status(send(app, contest, admin, "source" -> "Commons:Wiki Loves Monuments 2026/Winners")) === SEE_OTHER
-        importSource(contest) must beSome("Commons:Wiki Loves Monuments 2026/Winners")
         // a list with a prefix-less source (the contest's own, pre-filled): the list's files, as before
         status(send(app, contest, admin, "source" -> "Wiki Loves Mistakes", "list" -> "File:Nepal 1.jpg")) === SEE_OTHER
         JobJdbc.latestBySubjects(ImageImportHandler.Kind, ImageImportHandler.SubjectType, Seq(contest.getId))
@@ -231,19 +184,22 @@ class ImportSourceCheckSpec extends AppDbSpec {
       }
     }
 
-    "check the name for Update monuments too" in {
+    "check the name for Update monuments too, a pasted list beside it or not" in {
       val commons = new FakeCommonsSource(Seq(file), names = names)
       withCommons(commons) { implicit app =>
         // a contest with a monument id template: the action is offered
         val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
         val refused = send(app, contest, admin, "source" -> "Wiki Loves Mistakes", "action" -> "update.monuments")
         status(refused) === BAD_REQUEST
+        // the form posts its list with either button: an update reads the source all the same
+        status(send(app, contest, admin, "source" -> "Wiki Loves Mistakes", "action" -> "update.monuments",
+          "list" -> "File:Nepal 1.jpg")) === BAD_REQUEST
         jobs(contest) === 0
         status(send(app, contest, admin, "source" -> "Only a category", "action" -> "update.monuments")) === SEE_OTHER
         importSource(contest) must beSome("Category:Only a category")
         JobJdbc.latestBySubjects(MonumentListImportHandler.Kind, ImageImportHandler.SubjectType, Seq(contest.getId))
           .get(contest.getId) must beSome
-        probed(commons) === Seq("Wiki Loves Mistakes", "Only a category")
+        probed(commons) === Seq("Wiki Loves Mistakes", "Wiki Loves Mistakes", "Only a category")
       }
     }
 

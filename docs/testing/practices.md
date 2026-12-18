@@ -127,11 +127,32 @@ rule; on the model a case costs microseconds.
 
 A rule a service applies in more than one save (what a save writes and refuses, from what was
 posted and what is stored) is likewise one value, called by each save in its transaction after its
-locks (db practices §5.4), with a pure spec of every case; the app-level specs keep one wiring
-example per call site (each proved by a mutation) and every authorization, CSRF and negative case.
-Where two copies of a rule differ, the value names the differences and they are recorded for the
+locks (db practices §5.4); its call sites keep their wiring examples as §1.6a says. Where two
+copies of such a rule differ, the value names the differences and they are recorded for the
 maintainer's decision, not kept as a pattern. Example: `services.RatingEdit` (the jurors form's
 Distribute and the Rating section's save), `services.round.RatingEditSpec`.
+
+**1.6a A rule with a pure spec isn't run again through the app.** Once a rule's cases are checked
+as values, a spec through the app or the database keeps one example per place that applies the
+rule (its call site), chosen so that breaking that place's wiring fails it, as a mutation shows
+when the example is written; plus authorization, CSRF and every negative case (§6.3). It doesn't
+repeat the rule's cases. A place may read the rule wrongly in a way only some inputs show (the
+round's columns instead of the rule's operands, a country's scheme instead of the contest's):
+the kept examples include such an input. Example: the category rule. `CategoryRuleSpec` has the
+truth tables, empty and identical operands and the clauses inferred from older rows;
+`CategoryClauseSpec` runs a union and a minus through the reference filter, round creation, "Count
+new files" and a top-up, and an older, never canonicalized row whose operand is not its column (an
+exclusion stored as the second category, without a clause). A union is lost if the round is read
+back without its clause, a minus fails if the two operands are swapped, and the older row fails if
+a place reads `round.category` instead of the rule's first operand. In the same way
+`RegionSchemeSpec` names regions while the gallery's region menu keeps a Ukrainian contest's
+nomination and another country's ids, the contest files' menu and the monument card a nomination
+each; and `RoundCountsSpec` does the counts' arithmetic while `RoundCountsVoteSpec` keeps the votes'
+routes, the worst mark and the gate. *Why:* the 16 category cases removed took about 4 s through
+round creation and repeated the value spec's cases. Only one of them (an exclusion stored as the
+second category) told the rule's operands from the round's columns, and only in the reference
+filter: creation stores the canonical form, so no case checked how the production places read
+them. One example with the right input checks more than many cases.
 
 **1.7 Where a DAO or migration spec goes.** A DAO spec is in the sub-package of
 `db.scalikejdbc` for the tables it tests:
