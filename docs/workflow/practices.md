@@ -331,6 +331,36 @@ at a time across worktrees until 2026-12-10, when two fixture servers and a Play
 side by side beside targeted sbt runs (all three slots held) with no failure; the lock's memory check now covers them
 ([the slots plan](../plans/2026-12-04-sbt-run-slots.md), decisions 4 and 6).
 
+**4.8 The shared compile cache.** A fresh worktree's first `Test/compile` (about 2 minutes and
+a 3g sbt heap) can come from the shared remote cache instead: the classes and Zinc analysis of
+`Compile` and `Test` of both projects, kept in the folder `.sbt-remote-cache` beside the lock, the
+same for every worktree:
+`RC="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.sbt-remote-cache"`. The build uses it
+only when `-Dwlxjury.remote-cache="$RC"` (or `WLXJURY_REMOTE_CACHE`) names it; without it nothing
+changes, and `pullRemoteCache` or `pushRemoteCache` fails (sbt's `empty.head`: no folder named). In a fresh worktree, pull before the compile and push after it:
+
+```bash
+python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD \
+  sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 -Dwlxjury.remote-cache="$RC" pullRemoteCache fmt Test/compile pushRemoteCache 'testOnly …'
+```
+
+`pullRemoteCache` fetches the entry whose key matches the worktree's sources and says "remote cache
+artifact not found" otherwise; `pushRemoteCache` stores the current classes (about 3 s, 36 MB an
+entry). An entry is keyed by everything its classes are compiled from (`remoteCacheKey` in
+`build.sbt`): the sources with their paths, the generated Twirl and routes sources, the resources,
+the libraries, the Scala and sbt versions, the compiler options, and the key of the configuration
+compiled before it (`flow` before the app, `Compile` before `Test`). A `git merge` or any edit that
+changes one of those gives a new key, so the pull finds nothing and the compile is the ordinary
+incremental one; push again once it is compiled. An entry that doesn't match can't give wrong
+classes either: after a pull Zinc checks each source and library against the analysis, as in any
+incremental compile, and recompiles what differs (checked: an entry of other sources, forced, gave
+classes byte for byte equal to a clean compile's). The folder is a cache: deleting it, or entries in
+it, only costs the next compile (`find "$RC" -type d -name '0.0.0-*' -mtime +14 -exec rm -r {} +`
+drops those older than two weeks). Two runs pushing the same key at once both write it, so a pull
+at that moment may fail (not tested); run it again. CI doesn't use it. *Why:* a fresh worktree from
+`git worktree add` to a green `ContestFilesPageSpec` took 153–155 s without it and 38 s with it
+(the test framework plan, §14).
+
 ## 5. Commits
 
 **5.1 Commit only your paths.** `git commit -- <paths>`, never `git commit -a` in a shared tree.
@@ -544,7 +574,7 @@ takes a slot of the shared sbt lock, `--lock --exclusive` the whole lock for a r
 alone (§4.2); `--timeout` stops a stalled run (testing §8.1a). Compile
 changed Scala/tests before a costly run; on Windows use the direct sbt launcher from Git Bash,
 on Linux and macOS `sbt` (§4.4), with `-Xmx3g` and about 5 GB free for a fresh worktree's first
-test compile (§4.7). After editing Scala, format it in the same sbt run as the compile:
+test compile (§4.7), which the shared compile cache can replace (§4.8). After editing Scala, format it in the same sbt run as the compile:
 `agent-check.py --lock -- sbt fmt Test/compile …` (§5.5); `fmt` needs no test forks.
 
 **9.5 Long runs and waits.** The Bash tool's foreground limit is 600 s (10 min): run a check
