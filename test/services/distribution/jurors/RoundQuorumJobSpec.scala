@@ -19,8 +19,9 @@ import scala.concurrent.duration._
 /** Changing a running or a stopped round's jurors per file (a `round_rebalance` job of action `quorum`, R5,
   * docs/plans/2026-11-30-round-quorum.md §6): the trim (rated rows never go, departed jurors' rows first), the fill
   * (no duplicate, never the file's author: D2), N = 0 both ways, the preview's figures against the job's and the
-  * scores, the pause (that the job holds its round, a stopped one too; the hold's rules, a Start or Stop saved for its
-  * end through a failure and a takeover among them, are [[services.distribution.RoundHoldSpec]]'s), Cancel, Retry,
+  * scores, the pause (that the job holds its round, a stopped one too, and again in a Retry after its commit; the
+  * hold's rules, a Start or Stop saved for its end through a failure and a takeover among them, are
+  * [[services.distribution.RoundHoldSpec]]'s), Cancel, Retry,
   * the half-applied refusals, root's Abandon, and the author rule in the distribution's top-up tick.
   */
 class RoundQuorumJobSpec extends DbSpec with AfterEach {
@@ -510,6 +511,21 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
 
   "the quorum job's pause, Cancel, Retry and Abandon" should {
 
+    "leave a stopped round stopped, also after a failure and its Retry" in {
+      val (round, _, admin) = setUp(8, 2, jurors = 3)
+      val r = round.getId
+      sql"UPDATE round SET active = FALSE, status = ${Round.Status.Paused} WHERE id = $r".update()
+      val h = new Hooks(chunkRows = 2)
+      h.failAt = Some(2)
+      val (service, scheduler) = inline(h)
+      val job = queued(change(service, round, 1, admin))
+      val afterFail = flags(r)
+      scheduler.retry(job.id)
+      (job.status === JobStatus.Failed) and (afterFail === (false -> 0)) and
+        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and (flags(r) === (false -> 0)) and
+        (distribution(r) === 1) and (perPage(r).values.toSet === Set(1)) and clean(r)
+    }
+
     "save a Start or Stop made while it holds the round for its end, going on to its end, the round ending as last set [F11]" in {
       Seq(true, false).map { startedMeanwhile =>
         SharedTestDb.truncateAll()
@@ -546,32 +562,37 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         (changes(r).map(_._2).flatten must not(contain(RoundRebalanceHandler.Action.Quorum)))
     }
 
-    "release the round on a failure in trim window 2, refuse Cancel, and Retry to the result of an uninterrupted run" in {
-      def run(failAt: Option[Int]): (Map[Long, Seq[Long]], Option[Either[String, Unit]], (Boolean, Int), Int) = {
-        SharedTestDb.truncateAll()
-        val (round, js, admin) = setUp(8, 2, jurors = 3)
-        val r = round.getId
-        val h = new Hooks(chunkRows = 2)
-        h.failAt = failAt
-        val (service, scheduler) = inline(h)
-        val job = queued(change(service, round, 1, admin))
-        val afterFail = flags(r)
-        val cancel = failAt.map { _ =>
-          scheduler.cancelOrRefuse(job.id).fold(refused => Left(refused.messageKey), _ => Right(()))
+    "release the round on a failure in trim window 2, refuse Cancel, and Retry, the round paused again while it " +
+      "works, to the result of an uninterrupted run" in {
+        def run(failAt: Option[Int])
+            : (Map[Long, Seq[Long]], Option[Either[String, Unit]], (Boolean, Int), Int, Option[Boolean]) = {
+          SharedTestDb.truncateAll()
+          val (round, js, admin) = setUp(8, 2, jurors = 3)
+          val r = round.getId
+          val h = new Hooks(chunkRows = 2)
+          h.failAt = failAt
+          val (service, scheduler) = inline(h)
+          val job = queued(change(service, round, 1, admin))
+          val afterFail = flags(r)
+          val cancel = failAt.map { _ =>
+            scheduler.cancelOrRefuse(job.id).fold(refused => Left(refused.messageKey), _ => Right(()))
+          }
+          val distributionAfterFail = distribution(r)
+          // the Retry's first trim, read on another connection: the round paused again by the Retry before it works
+          @volatile var pausedInRetry: Option[Boolean] = None
+          h.onLock = Some(_ => pausedInRetry = Some(DB.readOnly(s => Round.isPaused(r)(s))))
+          if (failAt.isDefined) scheduler.retry(job.id)
+          // each file's holders by the jurors' places in js: the two runs' accounts have different ids
+          val holders = sql"SELECT page_id, jury_id FROM vote WHERE round_id = $r ORDER BY page_id, jury_id"
+            .map(rs => rs.long(1) -> js.indexWhere(_.getId == rs.long(2)).toLong).list().groupMap(_._1)(_._2)
+          JobJdbc.findById(job.id).get.status must_=== JobStatus.Done
+          (holders, cancel, afterFail, distributionAfterFail, pausedInRetry)
         }
-        val distributionAfterFail = distribution(r)
-        if (failAt.isDefined) scheduler.retry(job.id)
-        // each file's holders by the jurors' places in js: the two runs' accounts have different ids
-        val holders = sql"SELECT page_id, jury_id FROM vote WHERE round_id = $r ORDER BY page_id, jury_id"
-          .map(rs => rs.long(1) -> js.indexWhere(_.getId == rs.long(2)).toLong).list().groupMap(_._1)(_._2)
-        JobJdbc.findById(job.id).get.status must_=== JobStatus.Done
-        (holders, cancel, afterFail, distributionAfterFail)
+        val plain = run(None)
+        val retried = run(Some(2))
+        (retried._1 === plain._1) and (retried._2 must beSome(Left(RoundQuorum.CommittedKey))) and
+          (retried._3 === (true -> 0)) and (retried._4 === 1) and (retried._5 must beSome(true))
       }
-      val plain = run(None)
-      val retried = run(Some(2))
-      (retried._1 === plain._1) and (retried._2 must beSome(Left(RoundQuorum.CommittedKey))) and
-        (retried._3 === (true -> 0)) and (retried._4 === 1)
-    }
 
     "refuse other changes while half applied; refuse Retry once the round is finished; root abandons it" in {
       val (round, js, admin) = setUp(8, 2, jurors = 3)

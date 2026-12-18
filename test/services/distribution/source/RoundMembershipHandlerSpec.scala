@@ -667,31 +667,38 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
   "an interrupted job" should {
 
-    "release the round on a failure in its second remove window; Retry finishes it with every count right" in {
-      val s = new Setup(chunkRows = 3)
-      val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      VoteJdbc.rate(2, jurors.head.getId, r, 1)
-      val pv = previewOf(s, r, minSize, by = admin)
-      val inBefore = ins(r).size
-      s.membership.failAtRemove = Some(2)
-      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
-      val atFailure = (failed.status === JobStatus.Failed) and (roundState(r) === OpenState) and
-        (RoundMembershipHandler.stateOf(failed).committed must beTrue) and
-        // Cancel refused once the change is saved; the job as it was
-        (s.scheduler.cancelOrRefuse(failed.id).left.map(_.messageKey) must beLeft(
-          RoundMembershipHandler.CommittedKey)) and
-        (JobJdbc.findById(failed.id).map(_.status) must beSome(JobStatus.Failed)) and
-        (RoundMembershipHandler.cancellable(JobJdbc.findById(failed.id).get) must beFalse)
-      val retried = s.scheduler.retry(failed.id).toOption.get
-      val st = RoundMembershipHandler.stateOf(retried)
-      new services.counts.RoundCountsRecompute(
-        services.counts.RoundCountsRecompute.Settings(background = false, window = 2))
-        .untilClean()
-      atFailure and (retried.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L, 4L)) and
-        (st.counts.left === 4L) and (ins(r).size === inBefore - 4) and (roundState(r) === OpenState) and
-        (RoundImageInvariants.violations(r) must beEmpty) and (RoundCounts.drift(r) must beEmpty)
-    }
+    "release the round on a failure in its second remove window; Retry, the round paused again while it removes, " +
+      "finishes it with every count right" in {
+        val s = new Setup(chunkRows = 3)
+        val (contest, jurors, admin) = contestOf()
+        val r = openRound(s, contest, jurors)
+        VoteJdbc.rate(2, jurors.head.getId, r, 1)
+        val pv = previewOf(s, r, minSize, by = admin)
+        val inBefore = ins(r).size
+        s.membership.failAtRemove = Some(2)
+        val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
+        val atFailure = (failed.status === JobStatus.Failed) and (roundState(r) === OpenState) and
+          (RoundMembershipHandler.stateOf(failed).committed must beTrue) and
+          // Cancel refused once the change is saved; the job as it was
+          (s.scheduler.cancelOrRefuse(failed.id).left.map(_.messageKey) must beLeft(
+            RoundMembershipHandler.CommittedKey)) and
+          (JobJdbc.findById(failed.id).map(_.status) must beSome(JobStatus.Failed)) and
+          (RoundMembershipHandler.cancellable(JobJdbc.findById(failed.id).get) must beFalse)
+        // the Retry's first "remove" window, read on other connections: the round paused again for its jurors
+        val juror = User.findInContest(jurors(1).getId, contest.getId).get
+        val seenInRetry = mutable.Buffer.empty[(Boolean, Boolean)]
+        s.membership.duringRemove = Some(() =>
+          if (seenInRetry.isEmpty) seenInRetry += ((Round.isPaused(r), new GalleryService().pausedFor(juror, round(r)))))
+        val retried = s.scheduler.retry(failed.id).toOption.get
+        val st = RoundMembershipHandler.stateOf(retried)
+        new services.counts.RoundCountsRecompute(
+          services.counts.RoundCountsRecompute.Settings(background = false, window = 2))
+          .untilClean()
+        atFailure and (retried.status === JobStatus.Done) and (seenInRetry.toSeq === Seq((true, true))) and
+          (sourceDq(r) === Seq(1L, 2L, 3L, 4L)) and
+          (st.counts.left === 4L) and (ins(r).size === inBefore - 4) and (roundState(r) === OpenState) and
+          (RoundImageInvariants.violations(r) must beEmpty) and (RoundCounts.drift(r) must beEmpty)
+      }
 
     "while half applied, refuse a new preview, apply and \"Distribute new files\"; refuse its Retry once the settings changed" in {
       val s = new Setup(chunkRows = 3)

@@ -25,7 +25,7 @@ import scala.concurrent.duration._
   * another instance after the job's own died. A job of another kind that freezes the round holds nothing. Each
   * handler's spec keeps one example that it holds its round (`RoundMembershipHandlerSpec`, `RoundRebalanceJobSpec`,
   * `RoundReassignJobSpec`, `RoundQuorumJobSpec`, `RoundConflictsHandlerSpec`); the Rounds page's view of the hold is
-  * `controllers.jobs.RoundJobHoldSpec`'s. Jobs run inline; truncation.
+  * `controllers.jobs.RoundJobHoldSpec`'s. Jobs run inline, the takeover's on a background scheduler; truncation.
   */
 class RoundHoldSpec extends DbSpec with AfterEach {
 
@@ -41,8 +41,9 @@ class RoundHoldSpec extends DbSpec with AfterEach {
   /** The least a job does to hold its round, as the pausing kinds' handlers do: its first step freezes the round under
     * its lock and lists it in its state's `frozen` (a step run again after a takeover finds it there and freezes
     * nothing), its last releases it; a failure and a Cancel release it, and so does a Retry, whose next step freezes it
-    * again. Hooks: code run as a step starts, before it locks anything, or after its commit, and a step that crashes
-    * once.
+    * again. (The source apply and the quorum change, Retried after their commit, freeze it in the Retry itself and
+    * resume at their cursor: their specs check the round paused in the Retry's work.) Hooks: code run as a step
+    * starts, before it locks anything, or after its commit, and a step that crashes once.
     */
   private final class Holding(val kind: String, steps: Int = 3) extends JobHandler {
     val before: TrieMap[Int, () => Unit] = TrieMap.empty
@@ -248,7 +249,7 @@ class RoundHoldSpec extends DbSpec with AfterEach {
       }
     }
 
-    "apply a Start or a Stop at once while it is queued, not yet holding the round" in {
+    "apply at once a Start or a Stop made before it holds the round (its first step started, the round not frozen yet)" in {
       eachKind { kind =>
         val f = fixture(kind)
         val h = new Holding(kind)
