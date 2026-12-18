@@ -90,7 +90,7 @@ class CoiMembersSpec extends DbSpec {
     "be stored, two of them, with a NULL email" in {
       createContests(10)
       val a = TestData.createAccount(User("", "", None, Set("board"), Some("hash"), Some(10L), wikiAccount = Some("A")))
-      val b = User.create(User("", "", None, Set("staff"), Some("hash"), Some(10L), wikiAccount = Some("B")))
+      val b = TestData.createAccount(User("", "", None, Set("staff"), Some("hash"), Some(10L), wikiAccount = Some("B")))
       User.findById(a.getId).map(_.email) === Some("")
       User.findById(b.getId).map(_.email) === Some("")
       DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM users WHERE email IS NULL".map(_.int(1)).single()) === Some(2)

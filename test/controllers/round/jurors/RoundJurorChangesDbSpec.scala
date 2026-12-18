@@ -5,6 +5,7 @@ import controllers.round.jurors.RoundJurorChangesFixture.{entries, fixture, line
 import db.scalikejdbc._
 import org.intracer.wmua._
 import services.TestRoundServices
+import testkit.TestData
 import testkit.{DbSpec, LogCapture}
 
 /** A round closed by creating the next round, or stopped through `setCurrentRound`, by an account that judges it,
@@ -71,7 +72,8 @@ private[jurors] object RoundJurorChangesFixture extends TestDb {
     imageDao.batchInsert(images)
     CategoryLinkJdbc.addToCategory(contestDao.findById(c.getId).get.categoryId.get, images)
     def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = c.id))
+      TestData.createAccount(
+        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = c.id))
     val juror = user("Juror One", "jury")
     val adminJ = user("Admin Juror", "admin")
     val admin = user("Admin Only", "admin")

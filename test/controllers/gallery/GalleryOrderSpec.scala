@@ -7,6 +7,7 @@ import play.api.Application
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData
 import testkit.{AppDbSpec, NavMenus}
 
 import scala.concurrent.Future
@@ -22,7 +23,7 @@ class GalleryOrderSpec extends AppDbSpec {
   /** A round of `rates` with 20 of the juror's files, unrated, page ids 1..20 in file order. */
   private def fixture(rates: Rates = Round.ratesById(5)): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
-    val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+    val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
     val round = roundDao.create(Round(None, 1, None, contest.getId, rates = rates, active = true))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     val images = (1 to 20).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
@@ -279,7 +280,7 @@ class GalleryOrderSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val organizer =
-          userDao.create(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))
+          TestData.createAccount(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))
         val result = route(app,
           FakeRequest(GET, gallery(f)).withSession(Secured.UserName -> organizer.email)
             .withHeaders(ACCEPT -> "text/html").withCSRFToken)

@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import play.api.test.FakeRequest
 import testkit.DbSpec
+import testkit.TestData
 
 /** A round list's author filter ([[RoundList.author]], `author=`; the round filters proposal v4,
   * PR-4): only the files whose stored author is one value exactly, in the viewer's list, carried by
@@ -28,7 +29,8 @@ class RoundListAuthorSpec extends DbSpec {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
     val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = Round.binaryRound, active = true,
       specialNomination = specialNomination))
-    def juror(name: String) = userDao.create(User(name, s"$name@example.com", None, Set("jury"), contestId = contest.id))
+    def juror(name: String) =
+      TestData.createAccount(User(name, s"$name@example.com", None, Set("jury"), contestId = contest.id))
     val (j1, j2) = (juror("juror1"), juror("juror2"))
     val authors = Map(1L -> A, 2L -> A, 3L -> A, 6L -> A, 7L -> A, 4L -> "o'brien \"x\"", 5L -> "Other", 9L -> (A + " "))
     val monuments = Map(1L -> M1, 2L -> M1, 4L -> M1, 5L -> M1, 7L -> M1, 3L -> "07-101-0002")

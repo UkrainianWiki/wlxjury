@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.TestData
 
 import java.net.URLEncoder
 
@@ -35,7 +36,8 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
   private def fixture(name: String, country: String, year: Int, template: Option[String], monumentIds: Seq[String])
       : Fixture = {
     val contest = contestDao.create(None, name, year, country, monumentIdTemplate = template)
-    def user(role: String) = userDao.create(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
+    def user(
+        role: String) = TestData.createAccount(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
     val Seq(admin, juror) = Seq("admin", "jury").map(user)
     val round = roundDao.create(Round(None, 1, None, contest.getId, rates = Round.binaryRound, active = true))
     val images = monumentIds.zipWithIndex.map { case (id, i) =>
@@ -109,7 +111,8 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
       withRegionCounts("all") { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
-        val second = userDao.create(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
+        val second =
+          TestData.createAccount(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
         val image = imageDao.findById(1L).get
         selectionDao.batchInsert(Seq(Vote(image, second, f.round, 1)))
         val url = s"/byrate/round/${f.round.getId}/user/0/page/1"
@@ -123,7 +126,8 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
       withRegionCounts("all") { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
-        val second = userDao.create(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
+        val second =
+          TestData.createAccount(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
         selectionDao.batchInsert(Seq(Vote(imageDao.findById(1L).get, second, f.round, 1)))
         val url = s"/byrate/round/${f.round.getId}/user/0/page/1?filter=unrated"
         regionNames(url, f.admin) === List("Volyn O. (2)", "Donetsk O. (1)")

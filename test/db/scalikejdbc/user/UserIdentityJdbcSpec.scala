@@ -3,13 +3,14 @@ package user
 
 import scalikejdbc._
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 import java.sql.SQLIntegrityConstraintViolationException
 
 class UserIdentityJdbcSpec extends RollbackDbSpec {
 
   private def insertUser(email: String)(implicit session: DBSession): Long =
-    userDao.create(User("name", email, password = Some("hash"))).getId
+    TestData.createAccountIn(User("name", email, password = Some("hash"))).getId
 
   "UserIdentityJdbc" should {
     "create and find an identity" in new AutoRollbackDb {

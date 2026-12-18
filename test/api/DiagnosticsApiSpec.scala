@@ -90,7 +90,8 @@ class DiagnosticsApiSpec extends AppDbSpec {
           TestData.createAccount(User(role, s"$role@example.org", None, Set(role), contestId = n.contest.id))
         val otherContest = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(800L))
         val otherAdmin =
-          User.create(User("Other", "other.admin@example.org", None, Set("admin"), contestId = otherContest.id))
+          TestData.createAccount(
+            User("Other", "other.admin@example.org", None, Set("admin"), contestId = otherContest.id))
         val refused = Seq("organizer", "jury", "no").map(member).map(_ -> n.contest.id) ++
           Seq(otherAdmin -> otherContest.id, otherAdmin -> n.contest.id)
         val (_, logs) = LogCapture("security.authz") {

@@ -4,6 +4,7 @@ import db.scalikejdbc.{ContestJuryJdbc, CountryFilesCache, ImageJdbc, User}
 import scalikejdbc._
 import services.diagnostics.ContestHealth
 import services.imports.ContestCountries
+import testkit.TestData
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
@@ -79,7 +80,7 @@ object ContestHealthBenchmark {
     val files = sql"SELECT COUNT(*) FROM category_members WHERE category_id = $categoryId".map(_.long(1)).single().get
     val linked = sql"SELECT COUNT(*) FROM category_members WHERE category_id IN ($ids)".map(_.long(1)).single().get
     val root = User.findByEmail("root@ui-shots.test").headOption.getOrElse(
-      User.create(User("Bench root", "bench-root@example.org", None, Set(User.ROOT_ROLE), isRoot = true)))
+      TestData.createAccountIn(User("Bench root", "bench-root@example.org", None, Set(User.ROOT_ROLE), isRoot = true)))
     val prefixes = ContestCountries.prefixes(contest)
 
     def timed(name: String)(f: => Any): (String, Seq[Double]) = {

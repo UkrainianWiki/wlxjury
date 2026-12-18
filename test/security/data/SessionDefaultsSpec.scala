@@ -60,7 +60,7 @@ class SessionDefaultsSpec extends Specification {
     "app/db/scalikejdbc/SeriesAdminJdbc.scala" -> 17,
     "app/db/scalikejdbc/SeriesJdbc.scala" -> 4,
     "app/db/scalikejdbc/SessionUpgradeWindowJdbc.scala" -> 1,
-    "app/db/scalikejdbc/User.scala" -> 23,
+    "app/db/scalikejdbc/User.scala" -> 22,
     "app/db/scalikejdbc/UserContestJdbc.scala" -> 9,
     "app/db/scalikejdbc/UserIdentityJdbc.scala" -> 5,
     "app/db/scalikejdbc/VoteJdbc.scala" -> 5,
@@ -229,16 +229,26 @@ class SessionDefaultsSpec extends Specification {
 
   /** `CRUDMapper`'s writers that `User` inherits, each with an auto-session default that an override
     * can't take away (the explicit-sessions plan's `writers-no-default`: `User` keeps extending it for
-    * its finders). Not a writer of `User`'s own (`updateUser`, …): those take the caller's session.
+    * its finders). Not a writer of `User`'s own (`updateUser`, `createWithHash`, …): those take the caller's session.
     */
-  private val InheritedWriter = """(updateById|updateBy|deleteById|deleteBy|deleteAll|createWith\w*|softDelete\w*)\b"""
+  private val InheritedWriter =
+    """(updateBy(?:Id(?:AndTimestamp|AndVersion)?|Handler)?|deleteBy(?:Id(?:AndOptionalTimestamp|AndTimestamp|AndVersion)?)?""" +
+      """|deleteAll|createWith(?:Attributes|NamedValues|PermittedAttributes)|softDelete\w*)\b"""
 
   /** A name standing for the `User` object (`val userDao: User.type = User`, testkit's `TestDb`): group 1. */
   private val UserAlias = """\b(?:val|def|lazy\s+val)\s+(\w+)\s*:\s*(?:[\w.]+\.)?User\.type\b""".r
 
-  /** The inherited writers called on `User` or on one of `aliases`. */
+  /** A step of a chain between the mapper and the writer (`.joins(…)`, `.withAlias(…)`,
+    * `.withTableName(…)`): a name and its arguments, if any, nested one level.
+    */
+  private val ChainStep = """\s*\.\s*\w+\s*(?:\((?:[^()]|\([^()]*\))*\))?"""
+
+  /** The inherited writers called on `User` or on one of `aliases`, directly or at the end of a
+    * chain of up to four steps (`User.joins(…).deleteById(id)`).
+    */
   private def userInheritedWriter(aliases: Set[String]) =
-    ("""\b(?:""" + (aliases + "User").toSeq.sorted.mkString("|") + """)\s*\.\s*""" + InheritedWriter).r
+    ("""\b(?:""" + (aliases + "User").toSeq.sorted.mkString("|") + """)(?:""" + ChainStep + """){0,4}?\s*\.\s*""" +
+      InheritedWriter).r
 
   private def aliasesIn(sources: Seq[SourceScan.Source]): Set[String] =
     sources.flatMap(s => UserAlias.findAllMatchIn(s.text).map(_.group(1))).toSet
@@ -257,7 +267,7 @@ class SessionDefaultsSpec extends Specification {
 
   "User's inherited CRUDMapper writers" should {
 
-    "find the calls, qualified and bare (it is not vacuous)" in {
+    "find the calls, qualified, chained and bare (it is not vacuous)" in {
       val called = SourceScan.Source("Sample.scala",
         """User.deleteById(1)
           |db.scalikejdbc.User .updateById(id).withAttributes("theme" -> "dark")
@@ -265,6 +275,8 @@ class SessionDefaultsSpec extends Specification {
           |val dao: db.scalikejdbc.User.type = User
           |dao.deleteById(2)
           |UserContestJdbc.deleteById(3)
+          |User.createWithHash(user)
+          |User.deleteByIdAndVersion(4, 1)
           |""".stripMargin)
       val user = SourceScan.Source("User.scala",
         """def setTheme(id: Long)(implicit session: DBSession): Unit =
@@ -276,9 +288,20 @@ class SessionDefaultsSpec extends Specification {
           |implicit def session: DBSession = autoSession
           |  deleteAll()
           |""".stripMargin)
-      (aliasesIn(Seq(called)) === Set("dao")) and
+      val chained = SourceScan.Source("Chained.scala",
+        """User.joins(User.contestsRef).deleteById(5)
+          |userDao.withAlias(u => u).updateById(1).withAttributes("theme" -> "dark")
+          |User
+          |  .withTableName("users")
+          |  .deleteAll()
+          |User.findById(1).map(u => UserContestJdbc.deleteById(u.getId))
+          |User.where("email" -> "a").apply().map(_.id)
+          |""".stripMargin)
+      (SourceScan.hits(Seq(chained), userInheritedWriter(Set("userDao"))) ===
+        Map("Chained.scala" -> Seq(1, 2, 3))) and
+        (aliasesIn(Seq(called)) === Set("dao")) and
         (SourceScan.hits(Seq(called), userInheritedWriter(aliasesIn(Seq(called)))) ===
-          Map("Sample.scala" -> Seq(1, 2, 3, 5))) and
+          Map("Sample.scala" -> Seq(1, 2, 3, 5, 8))) and
         (bareWithoutSession(user) === Seq(4, 8))
     }
 
@@ -303,10 +326,22 @@ class SessionDefaultsSpec extends Specification {
 
   "a QuietSession (a session that logs nothing, for the statements that bind a password hash)" should {
 
-    "be made only by the runner, in TxRunner.scala (secure-coding §13)" in {
+    "be made only by the runner, in TxRunner.scala, and for specs' own sessions (secure-coding §13)" in {
       val made = SourceScan.hits(SourceScan.files("app", ".scala") ++ SourceScan.files("test", ".scala"),
         """\bnew\s+(?:[\w.]+\.)?QuietSession\b""".r)
-      (made.keySet.map(_.replaceFirst("^.*?(app/|test/)", "$1")) === Set("app/db/scalikejdbc/TxRunner.scala"))
+      // and test/db/scalikejdbc/SpecSessions.scala: a spec's own (rollback) session, for its fixtures' hashes
+      (made.keySet.map(_.replaceFirst("^.*?(app/|test/)", "$1")) ===
+        Set("app/db/scalikejdbc/TxRunner.scala", "test/db/scalikejdbc/SpecSessions.scala"))
+    }
+
+    "be made from a spec's own session only by TestData (SpecSessions.asQuiet: its fixture hashes may be logged)" in {
+      val called = SourceScan.hits(
+        (SourceScan.files("app", ".scala") ++ SourceScan.files("test", ".scala"))
+          .filterNot(_.path.endsWith("security/data/SessionDefaultsSpec.scala")),
+        """\basQuiet\s*\(""".r)
+      // its definition, and TestData.createAccountIn
+      called.keySet.map(_.replaceFirst("^.*?(app/|test/)", "$1")) ===
+        Set("test/db/scalikejdbc/SpecSessions.scala", "test/testkit/TestData.scala")
     }
   }
 }

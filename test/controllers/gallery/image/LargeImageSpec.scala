@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
 import services.GalleryService
+import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, TestBlocking}
 
 class LargeImageSpec extends AppDbSpec {
@@ -30,7 +31,7 @@ class LargeImageSpec extends AppDbSpec {
     round = roundDao.create(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
-    user = userDao.create(
+    user = TestData.createAccount(
       User("fullname", email, None, Set("jury"), contestId = contest.id)
     )
     round.addUsers(Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
@@ -461,7 +462,7 @@ class LargeImageSpec extends AppDbSpec {
       round = roundDao.findById(round.getId).get
       val Seq(mine, others) = createImages(2)
       createSelection(Seq(mine))
-      val other = userDao.create(User("Other", "other@example.com", None, Set("jury"), contestId = contest.id))
+      val other = TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = contest.id))
       round.addUsers(Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
       createSelection(Seq(others), user = other)
       val selection = VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get
@@ -660,14 +661,15 @@ class LargeImageSpec extends AppDbSpec {
         roundDao.create(Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
       val roundB =
         roundDao.create(Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
-      val juror1 = userDao.create(User("Juror 1", "juror1@example.com", None, Set("jury"), contestId = a.id))
-      val juror2 = userDao.create(User("Juror 2", "juror2@example.com", None, Set("jury"), contestId = a.id))
-      val jurorB = userDao.create(User("Juror B", "jurorb@example.com", None, Set("jury"), contestId = b.id))
-      val former = userDao.create(User("Former", "former@example.com", None, Set("jury"), contestId = b.id))
+      val juror1 = TestData.createAccount(User("Juror 1", "juror1@example.com", None, Set("jury"), contestId = a.id))
+      val juror2 = TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), contestId = a.id))
+      val jurorB = TestData.createAccount(User("Juror B", "jurorb@example.com", None, Set("jury"), contestId = b.id))
+      val former = TestData.createAccount(User("Former", "former@example.com", None, Set("jury"), contestId = b.id))
       UserContestJdbc.createMembership(former.getId, a.getId, User.NO_ROLE)
-      val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = a.id))
-      val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
-      val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+      val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = a.id))
+      val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
+      val root =
+        TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
       val images = createImages(2)
       Seq(roundA -> Seq(juror1, juror2, former), roundB -> Seq(jurorB)).foreach { case (r, jurors) =>
         r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
@@ -861,7 +863,7 @@ class LargeImageSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val contestC = contestDao.create(None, "WLE", 2024, "Ukraine")
-        val idle = userDao.create(User("Idle", "idle@example.com", None, Set("jury"), contestId = contestC.id))
+        val idle = TestData.createAccount(User("Idle", "idle@example.com", None, Set("jury"), contestId = contestC.id))
         val req = FakeRequest(GET, s"/large/user/${idle.getId}/pageid/1").withSession(Secured.UserName -> idle.email)
 
         val result = call(appController(app).large(idle.getId, 1L, "all", 0L), req)

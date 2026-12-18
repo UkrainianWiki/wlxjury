@@ -9,6 +9,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.TestData
 import testkit.TestData.member
 
 import scala.concurrent.Future
@@ -43,7 +44,7 @@ class RoundJurorWarningsSpec extends AppDbSpec {
       "juror3" -> member("juror3@example.com", "jury", contestId),
       "organizer" -> member("organizer@example.com", "organizer", contestId),
       "admin" -> member(Admin, "admin", contestId),
-      "root" -> User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE),
+      "root" -> TestData.createAccountIn(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE),
         Some(testkit.TestPasswords.secretHash)))
     )
     val open = roundDao.create(Round(None, 1, Some("Open"), contestId, distribution = 0, active = true))

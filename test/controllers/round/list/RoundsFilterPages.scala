@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -46,7 +47,7 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
     val fin = round(a, 5, "Final", Round.binaryRound, active = true)
     val roundB = round(b, 1, "Other contest", Round.binaryRound, active = true)
     def user(name: String, role: String, c: ContestJury) =
-      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
+      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
     val admin = user("Admin", "admin", a)
     val organizer = user("Org", "organizer", a)
     val juror = user("Juror", "jury", a)

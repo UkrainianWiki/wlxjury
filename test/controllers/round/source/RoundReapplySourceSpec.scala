@@ -15,6 +15,7 @@ import services.distribution.{DistributionSource, RoundSourceSnapshot}
 import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 
 /** "Re-apply filters" of a round in review posted without the source choice (no `sourceControlsShown`, no
   * `sourceMode`: an older page or a hand-made request; the round form always posts the choice when the filters are
@@ -249,7 +250,7 @@ class RoundReapplySourceSpec extends AppDbSpec {
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     imageDao.batchInsert(images)
     db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
-    (contest, userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
+    (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
   }
 
   private def base(contestId: Long): Seq[(String, String)] =

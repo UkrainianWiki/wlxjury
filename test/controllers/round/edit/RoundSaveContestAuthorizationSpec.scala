@@ -16,6 +16,7 @@ import services.distribution.{DistributionSource, RoundSourceSnapshot}
 import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -113,7 +114,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
   private val hash = testkit.TestPasswords.secretHash
 
   private def account(email: String, role: String, contest: Long): User =
-    User.create(User(email, email, None, Set(role), Some(hash), Some(contest)))
+    TestData.createAccountIn(User(email, email, None, Set(role), Some(hash), Some(contest)))
 
   /** An admin of contest `a` with `role` in contest `b`. */
   private def twoContests(a: PhaseContest, b: PhaseContest, role: String): User = {

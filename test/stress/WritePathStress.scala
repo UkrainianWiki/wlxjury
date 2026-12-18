@@ -11,6 +11,7 @@ import services.distribution.{RoundDistributionHandler, RoundImageCheckHandler}
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile}
 import services.jobs.{Job, JobError, JobJdbc}
 import services.{RoundService, TestRoundServices}
+import testkit.TestData
 
 import java.io.{File, PrintWriter}
 import java.sql.{Connection, DriverManager}
@@ -396,10 +397,10 @@ object WritePathStress {
     TestDb.setSource(1L, Some("Images from Stress"))
     val categoryId = ContestJuryJdbc.findById(1L).flatMap(_.categoryId).get
     val jurors = (1 to jurorCount).map { i =>
-      User.create(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), Some("h"), contest.id,
+      TestData.createAccountIn(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), Some("h"), contest.id,
         wikiAccount = Some(s"Juror $i")))
     }
-    val admin = User.create(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
+    val admin = TestData.createAccountIn(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
     // every 40th file is by juror 1: a conflict of interest
     val images = (1 to imageCount).map { i =>
       Image(i.toLong, s"File:Stress $i.jpg", Some(s"https://upload.example/$i.jpg"), None, 640, 480,

@@ -9,6 +9,7 @@ import play.api.libs.json.{JsNull, JsObject, JsString, JsValue}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
@@ -242,9 +243,11 @@ class RoundChangesSpec extends AppDbSpec {
           // the round's and the actor's names with markup: the statistics' head and the change log's actor column
           // show them as text
           Round.updateRound(round.getId, round.copy(name = Some("<b>x</b>")))
-          val actor = User.create(User("<b>Ann</b>", "actor@example.com", None, Set("admin"), None, Some(contestId)))
-          val jane = User.create(User("Jane Juror", "jane@example.com", None, Set("jury"), None, Some(contestId)))
-          val wiki = User.create(
+          val actor =
+            TestData.createAccount(User("<b>Ann</b>", "actor@example.com", None, Set("admin"), None, Some(contestId)))
+          val jane =
+            TestData.createAccount(User("Jane Juror", "jane@example.com", None, Set("jury"), None, Some(contestId)))
+          val wiki = TestData.createAccount(
             User("", "wiki@example.com", None, Set("jury"), None, Some(contestId), wikiAccount = Some("WikiJuror")))
           def entry(jury: play.api.libs.json.JsObject) = scalikejdbc.DB.localTx { implicit s =>
             ContestChangeJdbc.create(Some(contestId), None, actor.getId, ContestChangeJdbc.RoundChanged,
@@ -261,7 +264,7 @@ class RoundChangesSpec extends AppDbSpec {
             .map(_.replaceFirst("^.* UTC — ", "")).toSeq.reverse
           val expected = Seq("Round “<b>x</b>”: juror added by <b>Ann</b>: WikiJuror; Files taken from: Jane Juror",
             "Round “<b>x</b>”: juror added by <b>Ann</b>: #999999")
-          User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+          TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
           def changeLog(lang: Option[String] = None) =
             Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series", lang)))
               .select("tr.contest-change[data-kind=round_changed]")
@@ -325,7 +328,7 @@ class RoundChangesSpec extends AppDbSpec {
     "show in the contest's change log to root, which stays root's only" in {
       testDbApp { app =>
         val round = setUp()
-        User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         status(save(app, "admin@example.com", form(round, "R2"))) === SEE_OTHER
         val doc = Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series")))
         val row = doc.select("tr.contest-change[data-kind=round_changed]")

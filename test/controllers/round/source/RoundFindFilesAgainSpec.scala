@@ -13,6 +13,7 @@ import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast}
 
@@ -198,7 +199,7 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
     "find the files again in their series' contests from their start year on; refused below it and in another series" in {
       testDbApp { app =>
         val thisYear = java.time.Year.now().getValue
-        val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccountIn(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         // series S (2019, last year, this year) and T (this year), each contest with 3 files in its category
         def series(name: String, years: Int*): (Long, Seq[Long]) = {
           val id =

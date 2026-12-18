@@ -438,7 +438,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "refuse an account whose only login name another account has too" in testDbApp { implicit app =>
       // a session is read by its name (User.byUserName): a shared wiki account names no one
       TestData.createAccount(User("other", "other@example.com", password = Some("hash"), wikiAccount = Some("Twin")))
-      val twin = User.create(User("twin", "", password = None, wikiAccount = Some("Twin")))
+      val twin = TestData.createAccount(User("twin", "", password = None, wikiAccount = Some("Twin")))
       DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("wikimedia", "777", twin.getId)))
       wikimedia.profile = ExternalProfile("wikimedia", "777", username = Some("Twin"))
 

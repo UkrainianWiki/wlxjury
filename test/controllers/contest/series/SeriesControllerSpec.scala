@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.series.ContestSeries
 import testkit.AppDbSpec
+import testkit.TestData
 import testkit.TestData.createRoot
 
 import scala.concurrent.Future
@@ -34,7 +35,8 @@ class SeriesControllerSpec extends AppDbSpec {
   }
 
   private def member(role: String, contest: ContestJury) =
-    User.create(User(role, s"$role${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
+    TestData.createAccount(
+      User(role, s"$role${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
 
   "the series pages" should {
 

@@ -2,6 +2,7 @@ package db.scalikejdbc
 package user
 
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 class UserDbSpec extends RollbackDbSpec {
 
@@ -19,7 +20,7 @@ class UserDbSpec extends RollbackDbSpec {
         lang = Some("en"),
         createdAt = Some(now)
       )
-      val created = userDao.create(user)
+      val created = TestData.createAccountIn(user)
       val id = created.id.get
 
       val found = userDao.findById(id)
@@ -32,10 +33,10 @@ class UserDbSpec extends RollbackDbSpec {
     }
 
     "keep the user's colour mode (V71), none until chosen" in new AutoRollbackDb {
-      val created = userDao.create(User("themed", "themed@example.com", theme = Some("dark")))
+      val created = TestData.createAccountIn(User("themed", "themed@example.com", theme = Some("dark")))
       userDao.findById(created.getId).flatMap(_.theme) === Some("dark")
 
-      val plain = userDao.create(User("plain", "plain@example.com"))
+      val plain = TestData.createAccountIn(User("plain", "plain@example.com"))
       userDao.findById(plain.getId).flatMap(_.theme) === None
       userDao.updateTheme(plain.getId, controllers.Theme.Auto)
       userDao.findById(plain.getId).flatMap(_.theme) === Some("auto")
@@ -45,7 +46,8 @@ class UserDbSpec extends RollbackDbSpec {
 
     "create a contest member, found with the role in that contest only" in new AutoRollbackDb {
       createContests(10, 20)
-      val created = userDao.create(User("juror", "juror@example.com", None, Set("jury"), Some("hash"), Some(10L)))
+      val created =
+        TestData.createAccountIn(User("juror", "juror@example.com", None, Set("jury"), Some("hash"), Some(10L)))
       UserContestJdbc.createMembership(created.getId, 20L, "organizer")
 
       UserContestJdbc.findByUser(created.getId) ===
@@ -59,13 +61,14 @@ class UserDbSpec extends RollbackDbSpec {
 
     "make a user created with the root role root, without a membership" in new AutoRollbackDb {
       createContests(10)
-      val root = userDao.create(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), Some(10L)))
+      val root =
+        TestData.createAccountIn(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), Some(10L)))
       userDao.findById(root.getId).map(_.isRoot) === Some(true)
       UserContestJdbc.findByUser(root.getId) must beEmpty
     }
 
     "mark root user" in new AutoRollbackDb {
-      val root = userDao.create(
+      val root = TestData.createAccountIn(
         User("root", "root@example.com", isRoot = true, password = Some("hash"))
       )
       val found = userDao.findById(root.getId)

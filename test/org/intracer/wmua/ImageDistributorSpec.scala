@@ -27,10 +27,10 @@ class ImageDistributorSpec extends DbSpec with Mockito {
   )(implicit contest: ContestJury) = {
 
     val jurors = (start until jurorsNum + start).map(contestUser(_))
-    val dbJurors = jurors.map(userDao.create)
+    val dbJurors = jurors.map(TestData.createAccount)
 
     val preJurors = (start until jurorsNum + start).map(i => contestUser(i + 100, User.NO_ROLE)) // members, not jurors
-    preJurors.foreach(userDao.create)
+    preJurors.foreach(TestData.createAccount)
 
     if (start == 1) {
       val orgCom = contestUser(200, "organizer")
@@ -38,7 +38,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
       val otherContestJurors =
         (1 to jurorsNum).map(i => contestUser(i + 300, "jury")(contest.copy(id = otherContestId)))
-      otherContestJurors.foreach(userDao.create)
+      otherContestJurors.foreach(TestData.createAccount)
     }
 
     dbJurors

@@ -13,6 +13,7 @@ import services.TestRoundServices
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 import testkit.AuthzCast
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.member
 
 import scala.concurrent.Future
@@ -35,7 +36,7 @@ private[jurors] object RoundQuorumFixture extends TestDb {
 
   def setUp(): Fixture = {
     import org.specs2.matcher.MustThrownMatchers._
-    val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+    val root = TestData.createAccountIn(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
     val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
       .toOption.get
     val Seq(old, now) = Seq(2019, thisYear).map { y =>

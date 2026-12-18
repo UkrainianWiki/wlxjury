@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -30,8 +31,8 @@ class ViewMenuSpec extends AppDbSpec {
     val binary = roundDao.create(Round(None, 1, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = true))
     val rated = roundDao.create(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5), active = true))
     val jurors = (1 to 2).map(i =>
-      userDao.create(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
-    val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+      TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
+    val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
     val images = (1 to 3).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
     imageDao.batchInsert(images)
     Seq(binary, rated).foreach { r =>

@@ -10,6 +10,7 @@ import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.AppDbSpec
+import testkit.TestData
 import testkit.TestData._
 
 /** The monument page (decisions D5-D8 of 2026-11-13): the public list data for every signed-in
@@ -224,7 +225,7 @@ class MonumentControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val stranger =
-          userDao.create(
+          TestData.createAccount(
             User("stranger", "stranger@example.com", None, Set("jury"), contestId = createContests(30).head.id))
         files(page(stranger, contestQuery(f, Some(f.round)))) === None
         files(page(stranger, s"?round=${f.round}")) === None
@@ -239,10 +240,12 @@ class MonumentControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val former =
-          userDao.create(User("former", "former@example.com", None, Set("jury"), contestId = createContests(30).head.id))
+          TestData.createAccount(
+            User("former", "former@example.com", None, Set("jury"), contestId = createContests(30).head.id))
         UserContestJdbc.createMembership(former.getId, f.contest.getId, User.NO_ROLE)
         val board =
-          userDao.create(User("board", "board@example.com", None, Set("jury"), contestId = createContests(40).head.id))
+          TestData.createAccount(
+            User("board", "board@example.com", None, Set("jury"), contestId = createContests(40).head.id))
         UserContestJdbc.createMembership(board.getId, f.contest.getId, User.BOARD_ROLE)
         Seq(former, board).map(u => files(page(u, contestQuery(f, Some(f.round))))) === Seq(None, None)
       }
@@ -252,7 +255,8 @@ class MonumentControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val both =
-          userDao.create(User("both", "both@example.com", None, Set("jury"), contestId = createContests(30).head.id))
+          TestData.createAccount(
+            User("both", "both@example.com", None, Set("jury"), contestId = createContests(30).head.id))
         UserContestJdbc.createMembership(both.getId, f.contest.getId, "jury")
         Round.findById(f.round).get.addUsers(Seq(RoundUser(f.round, both.getId, "jury", active = true)))
         selectionDao.create(1L, rate = 0, juryId = both.getId, roundId = f.round)

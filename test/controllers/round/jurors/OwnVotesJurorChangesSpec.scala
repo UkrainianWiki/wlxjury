@@ -15,6 +15,7 @@ import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob, Progress}
 import testkit.AppDbSpec
 import testkit.SignIn._
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -43,7 +44,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
       all: Round, shares: Round, rated: Round)
 
   private def member(name: String, role: String): User =
-    User.create(User(name, s"$name@example.com", None, Set(role), Some(testkit.TestPasswords.secretHash),
+    TestData.createAccount(User(name, s"$name@example.com", None, Set(role), Some(testkit.TestPasswords.secretHash),
       Some(contestId)))
 
   private def setUp(): Fx = {
@@ -56,7 +57,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     val juror2 = member("juror2", "jury")
     // a juror of the contest in none of its rounds: the one to add
     val candidate = member("candidate", "jury")
-    val root = User.create(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+    val root = TestData.createAccount(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     def round(number: Int, name: String, distribution: Int, rates: Rates): Round = {
       val r = roundDao.create(
         Round(None, number, Some(name), contestId, distribution = distribution, rates = rates, active = true))
@@ -357,7 +358,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     }
     CategoryLinkJdbc.addToCategory(ContestJuryJdbc.findById(contestId).get.categoryId.get,
       ImageJdbc.findByPageIds(1L to 8L).values.toSeq)
-    User.create(User("board", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), Some(contestId),
+    TestData.createAccount(User("board", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), Some(contestId),
       wikiAccount = Some("Board member")))
     val fresh = roundDao.create(
       Round(None, 4, Some("Fresh"), contestId, distribution = 0, rates = Round.binaryRound, active = true))

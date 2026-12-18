@@ -4,6 +4,7 @@ import controllers.{GalleryView, Pager, RoundList}
 import db.scalikejdbc.{Round, RoundCriterion, SharedTestDb}
 import org.intracer.wmua.{CriteriaRate, CriteriaResults}
 import scalikejdbc._
+import testkit.TestData
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
@@ -74,7 +75,7 @@ object CriteriaResultsBenchmark {
     val rnd = new Random(42)
     db.scalikejdbc.ContestJuryJdbc.create(Some(1), "Bench", 2026, "Ukraine")
     val users = (1 to jurors).map { i =>
-      db.scalikejdbc.User.create(db.scalikejdbc.User(s"Juror $i", s"juror$i@example.com", None, Set("jury"),
+      TestData.createAccountIn(db.scalikejdbc.User(s"Juror $i", s"juror$i@example.com", None, Set("jury"),
         contestId = Some(1)))
         .getId
     }

@@ -362,7 +362,7 @@ class ApiTokenPageSpec extends AppDbSpec {
     def setUpWithRoot(): Unit = {
       setUp(tinaRoot = false)
       TestData.createAccount(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
-      val admin = User.create(User(adminEmail, adminEmail, password = Some(testkit.TestPasswords.secretHash)))
+      val admin = TestData.createAccount(User(adminEmail, adminEmail, password = Some(testkit.TestPasswords.secretHash)))
       UserContestJdbc.createMembership(admin.getId, 10, User.ADMIN_ROLE)
     }
 

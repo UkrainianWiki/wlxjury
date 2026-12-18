@@ -11,6 +11,7 @@ import services.imports.{FakeCommonsSource, FakeFile, FakeMonumentListSource, Im
 import services.jobs.JobJdbc
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -27,7 +28,7 @@ class WikiLinkSourceSpec extends AppDbSpec {
 
   private def fixture(): (ContestJury, User) = {
     val contest = contestDao.create(None, "Wiki Loves Earth", 2020, "Brazil")
-    val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }
 

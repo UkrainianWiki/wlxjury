@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.counts.RoundCountsRecompute
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -34,7 +35,7 @@ class AverageRulePagesSpec extends AppDbSpec {
     val round = roundDao.create(Round(None, 1, Some("Rated"), contestId = contest.getId, rates = Round.ratesById(10),
       active = true))
     def user(name: String, role: String) =
-      userDao.create(
+      TestData.createAccount(
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
     val jurors = (1 to 3).map(i => user(s"Juror $i", "jury"))
     val organizer = user("Org", "organizer")

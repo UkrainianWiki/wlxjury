@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -37,14 +38,17 @@ class JurorConflictVotesSpec extends AppDbSpec {
     val round = roundDao.create(Round(None, 1, Some("R"), contestId = c.getId, rates = Round.binaryRound, active = true))
     val other = roundDao.create(Round(None, 2, Some("R2"), contestId = c.getId, rates = Round.binaryRound, active = true))
     def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = c.id))
+      TestData.createAccount(
+        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = c.id))
     val juror2 = user("Juror Two", "jury")
     val adminJ = user("Admin Juror", "admin")
     val orgJ = user("Org Juror", "organizer")
     val seriesJ = user("Series Juror", "organizer")
-    val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    val root =
+      TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     val rootJ =
-      User.create(User("Root Juror", "rootjuror@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+      TestData.createAccount(
+        User("Root Juror", "rootjuror@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     val s = ContestSeries.createSeriesTx("WLE in Ukraine", Some("wle"), Some("Ukraine"), None, root.getId).toOption.get
     ContestSeries.setSeries(c.getId, Some(s), root.getId, None) must beRight
     SeriesAdmins.grant(root, s, seriesJ.getId, None, None) must beRight

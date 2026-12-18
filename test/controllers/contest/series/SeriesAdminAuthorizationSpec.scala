@@ -12,6 +12,7 @@ import services.AccountTokenService
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData
 import testkit.TestData.createRoot
 
 import scala.concurrent.Future
@@ -41,7 +42,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
   }
 
   private def member(name: String, contest: ContestJury, role: String): User =
-    User.create(User(name, s"$name${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
+    TestData.createAccount(
+      User(name, s"$name${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
 
   /** Series S (years 2019, last year, this year), series T (this year); `sa` a series admin of S
     * from last year (the default) with no real row left; `saT` of T; members of S's newest contest.
@@ -277,7 +279,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     "accept an invitation issued under a grant, give no role once the grant gives nothing, and revoke it with the grant" in {
       testDbApp { implicit app =>
         val f = fixture()
-        def invitee(name: String) = User.create(User(name, s"$name${System.nanoTime()}@example.org", None))
+        def invitee(name: String) = TestData.createAccount(User(name, s"$name${System.nanoTime()}@example.org", None))
         val (first, second, third) = (invitee("First"), invitee("Second"), invitee("Third"))
         def invite(u: User) = AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation, u.email, f.cNow.id,
           Some(User.JURY_ROLE), f.sa.id)._2

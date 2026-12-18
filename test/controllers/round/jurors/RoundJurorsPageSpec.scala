@@ -13,6 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import java.time.LocalDate
@@ -677,8 +678,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A juror of the contest in none of its rounds: the one to add. */
   private def candidate(c: PhaseContest): User =
-    User.create(User(s"candidate.${c.id}@example.com", s"candidate.${c.id}@example.com", None, Set("jury"), Some("hash"),
-      c.contest.id))
+    TestData.createAccount(
+      User(s"candidate.${c.id}@example.com", s"candidate.${c.id}@example.com", None, Set("jury"), Some("hash"),
+        c.contest.id))
 
   private def page(app: Application, user: User, r: Round, query: String): Document = {
     val result = get(app, Some(user), jurorsPath(r) + query)

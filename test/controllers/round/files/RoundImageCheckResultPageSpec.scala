@@ -9,6 +9,7 @@ import scalikejdbc._
 import services.distribution.{ImageCheckState, RoundImageCheckHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import testkit.AppDbSpec
+import testkit.TestData
 import testkit.TestData.member
 
 /** The file list repair job's progress and outcome on the page that started it, root's only: every round's on the
@@ -23,7 +24,7 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
   private def setUp(): Round = {
     createContests(contestId)
     member("admin@example.com", "admin", contestId)
-    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+    TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     roundDao.create(Round(None, 1, Some("R"), contestId, active = true))
   }
 

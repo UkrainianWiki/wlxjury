@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** A file's place in a juror's own list and the files around it ([[RoundList.position]],
   * [[RoundList.around]], read from the file's row and a count of the rows ordered before it), and
@@ -48,7 +49,7 @@ class JurorListPlacesSpec extends DbSpec {
     val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = rates, active = true))
     (round,
       (1 to jurors).map(n =>
-        userDao.create(User(s"Juror $n", s"juror$n@example.org", None, Set("jury"), contestId = contest.id))))
+        TestData.createAccount(User(s"Juror $n", s"juror$n@example.org", None, Set("jury"), contestId = contest.id))))
   }
 
   private def list(f: Fixture, order: ListOrder = ListOrder.ByRate, filter: VoteFilter = VoteFilter.All,

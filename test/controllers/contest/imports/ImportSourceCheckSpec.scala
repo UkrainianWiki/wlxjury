@@ -26,6 +26,7 @@ import services.imports.{
 }
 import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, LogCapture}
 
 import scala.concurrent.Future
@@ -57,7 +58,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
 
   private def fixture(name: String = "Wiki Loves Earth", country: String = "Nepal"): (ContestJury, User) = {
     val contest = contestDao.create(None, name, 2026, country)
-    val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }
 
@@ -208,9 +209,11 @@ class ImportSourceCheckSpec extends AppDbSpec {
       withCommons(commons) { implicit app =>
         val (contest, _) = fixture()
         val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Armenia")
-        val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
-        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val otherAdmin = userDao.create(User("Admin B", "adminb@example.com", None, Set("admin"), contestId = other.id))
+        val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+        val organizer =
+          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+        val otherAdmin =
+          TestData.createAccount(User("Admin B", "adminb@example.com", None, Set("admin"), contestId = other.id))
         forall(Seq(juror, organizer, otherAdmin)) { user =>
           status(send(app, contest, user, "source" -> "Only a category")) === FORBIDDEN
         }

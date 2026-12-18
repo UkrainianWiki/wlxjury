@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData
 import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -82,7 +83,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
   private val hash = testkit.TestPasswords.secretHash
 
   private def account(email: String, role: String, contest: Long): User =
-    User.create(User(email, email, None, Set(role), Some(hash), Some(contest)))
+    TestData.createAccount(User(email, email, None, Set(role), Some(hash), Some(contest)))
 
   "the cut list of a round of contest A for an admin of A whose session is in another of their contests" should {
 

@@ -1,6 +1,7 @@
 package gatling.setup
 
 import scalikejdbc._
+import testkit.TestData
 
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
@@ -154,14 +155,14 @@ object UiShotsServer {
     // a root account, in this run's container only, for the root-only pages (the contests page)
     val (rootEmail, rootPassword) = ("root@ui-shots.test", "rootpass")
     if (db.scalikejdbc.User.findByEmail(rootEmail).isEmpty)
-      db.scalikejdbc.User.create(fullname = "Root", email = rootEmail,
+      testkit.TestData.createAccount(fullname = "Root", email = rootEmail,
         passwordHash = services.PasswordHasher.default.hash(rootPassword),
         roles = Set(db.scalikejdbc.User.ROOT_ROLE), contestId = None)
     // an account with the contest's organizer role (the fixture's organizer is its admin), in
     // this run's container only
     val (orgRoleEmail, orgRolePassword) = ("organizer-role@ui-shots.test", "orgrolepass")
     if (db.scalikejdbc.User.findByEmail(orgRoleEmail).isEmpty)
-      db.scalikejdbc.User.create(fullname = "Organizer role", email = orgRoleEmail,
+      testkit.TestData.createAccount(fullname = "Organizer role", email = orgRoleEmail,
         passwordHash = services.PasswordHasher.default.hash(orgRolePassword),
         roles = db.scalikejdbc.User.ORG_COM_ROLES, contestId = Some(f.contestId))
     // accounts in no contest, one per engine, for the users page's search (users.spec.js): an
@@ -170,7 +171,7 @@ object UiShotsServer {
     val searchTargets = (1 to 3).map { n =>
       val (name, email) = (s"Search Target $n", s"search-target-$n@ui-shots.test")
       val id = db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse(
-        db.scalikejdbc.User.create(fullname = name, email = email,
+        testkit.TestData.createAccount(fullname = name, email = email,
           passwordHash = services.PasswordHasher.default.hash(s"target-$n-pass"), roles = Set.empty,
           contestId = None).getId)
       s"""{"id": $id, "name": ${q(name)}, "login": ${q(email)}}"""
@@ -183,7 +184,7 @@ object UiShotsServer {
     val wikiTaken = (1 to 3).map { n =>
       def account(name: String, email: String, contestId: Option[Long], roles: Set[String]) =
         db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse(
-          db.scalikejdbc.User.create(fullname = name, email = email,
+          testkit.TestData.createAccount(fullname = name, email = email,
             passwordHash = services.PasswordHasher.default.hash(s"taken-$n-pass"), roles = roles,
             contestId = contestId).getId)
       val edited = account(s"Taken Edited $n", s"taken-edited-$n@ui-shots.test", Some(f.contestId),
@@ -202,7 +203,7 @@ object UiShotsServer {
       val wiki = s"Confirm Wiki $n"
       def account(name: String, email: String) =
         db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse {
-          val id = db.scalikejdbc.User.create(fullname = name, email = email,
+          val id = testkit.TestData.createAccount(fullname = name, email = email,
             passwordHash = services.PasswordHasher.default.hash(s"confirm-$n-pass"), roles = Set.empty,
             contestId = None).getId
           db.scalikejdbc.User.setWikiAccount(id, Some(wiki))
@@ -231,7 +232,7 @@ object UiShotsServer {
       def account(name: String, email: String, password: String, contestId: Long, role: String,
           wiki: Option[String] = None): Long =
         User.findByEmail(email).headOption.map(_.getId).getOrElse(
-          User.create(User(name, email, None, Set(role), Some(services.PasswordHasher.default.hash(password)),
+          TestData.createAccountIn(User(name, email, None, Set(role), Some(services.PasswordHasher.default.hash(password)),
             Some(contestId), wikiAccount = wiki,
             emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
             .getId)
@@ -240,7 +241,7 @@ object UiShotsServer {
       UserContestJdbc.createMembership(admin, source, User.ADMIN_ROLE)
       val wikiOnlyName = "Add-from Wiki Only"
       if (User.findByAccount(wikiOnlyName).isEmpty)
-        User.create(
+        TestData.createAccountIn(
           User(wikiOnlyName, "", None, Set(User.JURY_ROLE), None, Some(source), wikiAccount = Some(wikiOnlyName)))
       val targets = (1 to 3).map { n =>
         (1 to 3).map { k =>
@@ -269,7 +270,7 @@ object UiShotsServer {
       val pairs = for (contestId <- retireContest.toSeq; k <- 1 to 3) yield {
         def account(name: String, email: String, contest: Option[Long], roles: Set[String], wiki: String) =
           db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse(
-            db.scalikejdbc.User.create(db.scalikejdbc.User(name, email, None, roles,
+            TestData.createAccountIn(db.scalikejdbc.User(name, email, None, roles,
               Some(services.PasswordHasher.default.hash(s"retire-$n-$k-pass")), contest,
               wikiAccount = Some(wiki)))
               .getId)
@@ -297,7 +298,7 @@ object UiShotsServer {
           .foreach { case (x, stored, contest) =>
             val email = s"dup-$n-$k-$x@ui-shots.test"
             if (f.docsPhotos.isEmpty && db.scalikejdbc.User.findByEmail(email).isEmpty)
-              db.scalikejdbc.User.create(db.scalikejdbc.User(s"Duplicate $n-$k ${x.toUpperCase}", email, None,
+              TestData.createAccountIn(db.scalikejdbc.User(s"Duplicate $n-$k ${x.toUpperCase}", email, None,
                 if (contest.isDefined) Set("no") else Set.empty,
                 Some(services.PasswordHasher.default.hash(s"dup-$n-$k-$x-pass")), contest, wikiAccount = Some(stored)))
           }
@@ -319,7 +320,7 @@ object UiShotsServer {
       val pairs = for (contestId <- joinContest.toSeq; k <- 1 to 3) yield {
         def account(name: String, email: String, wiki: String) =
           db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse(
-            db.scalikejdbc.User.create(db.scalikejdbc.User(name, email, None, Set("no"),
+            TestData.createAccountIn(db.scalikejdbc.User(name, email, None, Set("no"),
               Some(services.PasswordHasher.default.hash(s"join-$n-$k-pass")), Some(contestId),
               wikiAccount = Some(wiki)))
               .getId)
@@ -415,7 +416,7 @@ object UiShotsServer {
       (1 to 3).map { n =>
         val (email, password) = (s"closed-round-$n@ui-shots.test", s"closed-round-$n-pass")
         val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
-          User.create(User(s"Closed Round Juror $n", email, None, Set(User.JURY_ROLE),
+          TestData.createAccountIn(User(s"Closed Round Juror $n", email, None, Set(User.JURY_ROLE),
             Some(services.PasswordHasher.default.hash(password)), Some(contest),
             emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
             .getId)
@@ -436,7 +437,7 @@ object UiShotsServer {
         .getOrElse(ContestJuryJdbc.create(None, name, 2026, "Ukraine").getId)
       val email = "one-juror@ui-shots.test"
       val juror = User.findByEmail(email).headOption.map(_.getId).getOrElse(
-        User.create(User("One Juror", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
+        TestData.createAccountIn(User("One Juror", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
       val round = Round.findByContest(contest).headOption.getOrElse {
         val r =
           Round.create(Round(None, 1, name = Some("One juror"), contestId = contest, distribution = 1, active = true))
@@ -459,7 +460,7 @@ object UiShotsServer {
       def juror(n: Int) = {
         val email = s"add-juror-$n@ui-shots.test"
         User.findByEmail(email).headOption.map(_.getId).getOrElse(
-          User.create(User(s"Add Juror $n", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
+          TestData.createAccountIn(User(s"Add Juror $n", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
       }
       val inRound = juror(1)
       (2 to 51).foreach(juror)
@@ -485,7 +486,8 @@ object UiShotsServer {
         .getOrElse(ContestJuryJdbc.create(None, name, 2026, "Ukraine").getId)
       def member(fullname: String, email: String, role: String, wiki: String) =
         User.findByEmail(email).headOption.map(_.getId).getOrElse(
-          User.create(User(fullname, email, None, Set(role), None, Some(contest), wikiAccount = Some(wiki))).getId)
+          TestData.createAccountIn(
+            User(fullname, email, None, Set(role), None, Some(contest), wikiAccount = Some(wiki))).getId)
       val juror = member("Conflicts Juror", "conflicts-juror@ui-shots.test", User.JURY_ROLE, "Conflicts tour juror")
       member("Conflicts Organizer", "conflicts-organizer@ui-shots.test", "organizer", "Conflicts tour organizer")
       val round = Round.findByContest(contest).headOption.getOrElse {
@@ -514,7 +516,7 @@ object UiShotsServer {
         .getOrElse(ContestJuryJdbc.create(None, name, 2026, "Ukraine").getId)
       val email = "anchor-juror@ui-shots.test"
       val juror = User.findByEmail(email).headOption.map(_.getId).getOrElse(
-        User.create(User("Anchor Juror", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
+        TestData.createAccountIn(User("Anchor Juror", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
       val round = Round.findByContest(contest).headOption.getOrElse {
         val r = Round.create(
           Round(None, 1, name = Some("Comments anchor"), contestId = contest, distribution = 1, active = true))
@@ -539,7 +541,7 @@ object UiShotsServer {
       val jurors = (1 to 3).map { n =>
         val (email, password) = (s"one-criterion-$n@ui-shots.test", s"one-criterion-$n-pass")
         val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
-          User.create(User(s"One Criterion Juror $n", email, None, Set(User.JURY_ROLE),
+          TestData.createAccountIn(User(s"One Criterion Juror $n", email, None, Set(User.JURY_ROLE),
             Some(services.PasswordHasher.default.hash(password)), Some(contest),
             emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
             .getId
@@ -656,7 +658,7 @@ object UiShotsServer {
       }
       val (email, password) = ("unbroken-organizer@ui-shots.test", "unbrokenpass")
       if (db.scalikejdbc.User.findByEmail(email).isEmpty)
-        db.scalikejdbc.User.create(fullname = "Unbroken organizer", email = email,
+        testkit.TestData.createAccount(fullname = "Unbroken organizer", email = email,
           passwordHash = services.PasswordHasher.default.hash(password),
           roles = db.scalikejdbc.User.ORG_COM_ROLES, contestId = Some(contest.getId))
       (contest.getId, Round.findByContest(contest.getId).filter(_.number == 2).flatMap(_.id).headOption.getOrElse(0L),
