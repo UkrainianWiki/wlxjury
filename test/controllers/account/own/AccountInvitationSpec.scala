@@ -353,14 +353,18 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         // no password: it signs in with Google only (the identity linked by its verified address)
         val google = account("google@example.com", None, "no", password = None, verified = true)
-        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.com")))
+        DB.autoCommit(implicit s =>
+          UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.com"))))
         // a password and an identity: greeted with "the password you already use", as before
         val both = account("both@example.com", None, "no", verified = true)
-        UserIdentityJdbc.create(UserIdentity("wikimedia", "w-sub", both.getId, Some("both@example.com")))
+        DB.autoCommit(implicit s =>
+          UserIdentityJdbc.create(UserIdentity("wikimedia", "w-sub", both.getId, Some("both@example.com"))))
         // an unlinked identity (a tombstone) signs in no more: an invitation sets a password
         val unlinked = account("unlinked@example.com", None, "no", password = None, verified = true)
-        UserIdentityJdbc.create(UserIdentity("google", "g-gone", unlinked.getId, Some("unlinked@example.com")))
-        UserIdentityJdbc.deleteByUser(unlinked.getId)
+        DB.autoCommit { implicit s =>
+          UserIdentityJdbc.create(UserIdentity("google", "g-gone", unlinked.getId, Some("unlinked@example.com")))
+          UserIdentityJdbc.deleteByUser(unlinked.getId)
+        }
         val mail = new RecordingMail
 
         val r = addWithGoogle(mail, admin, 10, "google@example.com", Seq("localhost"))
@@ -400,7 +404,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         def googleOnly(email: String) = {
           val a = account(email, None, "no", password = None, verified = true)
-          UserIdentityJdbc.create(UserIdentity("google", "g-" + email, a.getId, Some(email)))
+          DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-" + email, a.getId, Some(email))))
           a
         }
         val off = googleOnly("off@example.com")

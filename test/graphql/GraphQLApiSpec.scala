@@ -62,8 +62,9 @@ class GraphQLApiSpec extends AppDbSpec {
         status(gql(app, meQuery, headers = Seq(bearer(jwt)))) === UNAUTHORIZED
         status(gql(app, meQuery, headers = Seq(bearer("wlxj_" + "A" * 43)))) === UNAUTHORIZED
         val token = tokenOf(rootEmail)
-        db.scalikejdbc.ApiTokenJdbc.revoke(db.scalikejdbc.ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id,
-          userId(rootEmail))
+        DB.autoCommit(implicit s =>
+          db.scalikejdbc.ApiTokenJdbc.revoke(db.scalikejdbc.ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id,
+            userId(rootEmail)))
         status(gql(app, meQuery, headers = Seq(bearer(token)))) === UNAUTHORIZED
         val expired = tokenOf(jurorEmail)
         DB.autoCommit(implicit s =>

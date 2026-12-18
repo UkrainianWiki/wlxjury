@@ -20,7 +20,9 @@ import scala.concurrent.duration._
 /** Reassigning a juror's unrated files in a running round (`round_rebalance` with `params.from`,
   * docs/plans/2026-11-16-round-editing.md §7, §11 "Reassign (3)"): the quotas, the receivers (D1),
   * unrated files only, the files left waiting and their opt-in top-up, the rows set aside, a restore
-  * caught by "verify", the refusals, Cancel and Retry, and votes cast while it moves.
+  * caught by "verify", the refusals, Cancel and Retry, and votes cast while it moves; that it holds its round (a Stop
+  * saved for its end). The hold's rules (the round's key refusing a juror's Start or Stop and a round reading it among
+  * them) are [[services.distribution.RoundHoldSpec]]'s.
   */
 class RoundReassignJobSpec extends DbSpec with AfterEach {
 
@@ -530,31 +532,18 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         (rebalanceJobs() must beEmpty) and (roundUser(r, x.getId) must beSome(true))
     }
 
-    "while it holds the round: refuse Start/Stop and a round reading it; a freeze between steps fails it, releasing the round" in {
+    "fail when another job freezes the round between its steps, releasing the round" in {
       val (round, js, admin) = setUp(6, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
-      val idle = new JobScheduler(Seq(new Hooks(10)), JobScheduler.Settings())
-      val service = new RoundRebalanceService(idle)
-      val job =
-        queued(service.reassign(round, x.getId, admin, service.preview(round, 0L).signature, Seq(a.getId, b.getId)))
-      val startStop = RoundRebalanceService.setJurorActive(r, a.getId, active = false)
-      val next =
-        Round(None, 0, Some("Next"), round.contestId, distribution = 0, active = true, previous = Some(r.toString))
-      val created = scala.util.Try(roundService.createNewRound(next, js.map(_.getId)))
-      idle.cancel(job.id)
       // a freeze by another job between steps
       val h = new Hooks(chunkRows = 1)
       h.afterStep = Some(RoundRebalanceHandler.Phase.Move -> (() => DB.localTx { s => Round.freeze(Seq(r))(s) }))
-      implicit val (inlineService, scheduler) = inline(h)
-      val failed =
-        queued(inlineService.reassign(Round.findById(r).get, x.getId, admin, inlineService.preview(round, 0L).signature,
-          Seq(a.getId, b.getId)))
+      val (service, _) = inline(h)
+      val failed = queued(service.reassign(Round.findById(r).get, x.getId, admin, service.preview(round, 0L).signature,
+        Seq(a.getId, b.getId)))
       val failedJob = JobJdbc.findById(failed.id).get
-      (startStop must beFalse) and (roundUser(r, a.getId) must beSome(true)) and
-        (created.failed.toOption.collect { case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key }
-          must beSome(RoundDistributionHandler.PreviousRebalancing)) and
-        (failedJob.status === JobStatus.Failed) and
+      (failedJob.status === JobStatus.Failed) and
         // released by the job; the other job's freeze stays
         (flags(r)._2 === 1)
     }

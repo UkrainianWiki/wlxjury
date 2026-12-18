@@ -129,7 +129,7 @@ object AccountChangeJdbc {
       newValue: Option[String] = None,
       mailSent: Option[Boolean] = None,
       comment: Option[String] = None
-  )(implicit session: DBSession = AutoSession): Long = {
+  )(implicit session: DBSession): Long = {
     require(Fields.contains(field), "not an account change field")
     val (oldV, newV) = (cut(oldValue, ValueMaxLength), cut(newValue, ValueMaxLength))
     val text = cut(comment, CommentMaxLength)
@@ -140,7 +140,7 @@ object AccountChangeJdbc {
   }
 
   /** Sets whether the entry's mail went out (an invitation's, written before its mail). */
-  def setMailSent(id: Long, sent: Boolean)(implicit session: DBSession = AutoSession): Unit = {
+  def setMailSent(id: Long, sent: Boolean)(implicit session: DBSession): Unit = {
     sql"UPDATE account_change SET mail_sent = $sent WHERE id = $id".update.apply()
     ()
   }

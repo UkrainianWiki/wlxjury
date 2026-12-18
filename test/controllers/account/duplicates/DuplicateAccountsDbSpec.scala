@@ -41,16 +41,20 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
       val proved = person("Proved", "same@example.org", Some(10))
       val signIn = person("Sign-in", "other@example.org", Some(10), verified = false)
-      UserIdentityJdbc.create(UserIdentity("google", "g-1", signIn.getId, Some("same@example.org"), None))
+      DB.autoCommit(implicit s =>
+        UserIdentityJdbc.create(UserIdentity("google", "g-1", signIn.getId, Some("same@example.org"), None)))
       // unverified address, an unlinked sign-in, or the account's own: no group
       val unverified = person("Unverified", "unverified@example.org", Some(10), verified = false)
       val third = person("Third", "third@example.org", Some(10))
-      UserIdentityJdbc.create(UserIdentity("google", "g-2", third.getId, Some("unverified@example.org"), None))
+      DB.autoCommit(implicit s =>
+        UserIdentityJdbc.create(UserIdentity("google", "g-2", third.getId, Some("unverified@example.org"), None)))
       val unlinked = person("Unlinked", "unlinked@example.org", Some(10))
-      UserIdentityJdbc.create(UserIdentity("google", "g-3", unlinked.getId, Some("proved2@example.org"), None))
+      DB.autoCommit(implicit s =>
+        UserIdentityJdbc.create(UserIdentity("google", "g-3", unlinked.getId, Some("proved2@example.org"), None)))
       person("Proved Two", "proved2@example.org", Some(10))
       DB.autoCommit(implicit s => sql"UPDATE user_identity SET unlinked_at = NOW(3) WHERE subject = 'g-3'".update())
-      UserIdentityJdbc.create(UserIdentity("wikimedia", "w-1", proved.getId, Some("same@example.org"), None))
+      DB.autoCommit(implicit s =>
+        UserIdentityJdbc.create(UserIdentity("wikimedia", "w-1", proved.getId, Some("same@example.org"), None)))
       unverified.getId must be_>(0L)
 
       // root's only, while that reading of the plan waits for the maintainer: no email group for
@@ -62,7 +66,8 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
         Seq((DuplicateAccounts.SameEmail, "same@example.org", idsOf(proved, signIn)))
       // kept apart from both holders of its address: the holders stay a group, the address in full
       val other = person("Other sign-in", "other2@example.org", Some(10), verified = false)
-      UserIdentityJdbc.create(UserIdentity("google", "g-4", other.getId, Some("same@example.org"), None))
+      DB.autoCommit(implicit s =>
+        UserIdentityJdbc.create(UserIdentity("google", "g-4", other.getId, Some("same@example.org"), None)))
       DuplicateAccounts.keepSeparate(root, None, idsOf(proved, signIn, other), Some(proved.getId)) ===
         DuplicateAccounts.KeptApart(2)
       DuplicateAccounts.report(root, None).groups.map(g => (g.shared, g.found.ids)) ===

@@ -471,7 +471,8 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true).admin
         val noPassword = person("No Password", "nopass@example.org", Some(20), password = None)
         val google = person("Google", "google@example.org", Some(20), password = None)
-        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org")))
+        DB.autoCommit(implicit s =>
+          UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org"))))
         val noRole = person("No Role", "norole@example.org", Some(20), User.NO_ROLE)
         val board = person("Board", "board@example.org", Some(20))
         val juror = person("Juror", "juror@example.org", Some(20))

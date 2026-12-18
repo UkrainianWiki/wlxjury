@@ -239,7 +239,7 @@ level further, as §1.8's are:
 | `services.round` | a round through `RoundService`: its creation and number, its settings log, the rating change, the lineage and track, the settings fingerprint, the criteria switch, the cut picker |
 | `services.images` | the local image cache (`LocalImageCacheService`, its benchmarks, its live and Docker specs), changed images |
 | `services.site` | the safeguards every part uses: `PasswordHasher`, `LogSafe`, the links and User-Agent towards Commons |
-| `services.distribution` | the distribution job itself: its passes, end check and image check, the previous rounds merged, the review and its Distribute |
+| `services.distribution` | the distribution job itself: its passes, end check and image check, the previous rounds merged, the review and its Distribute; the hold of a round by a job of the pausing kinds (`RoundHoldSpec`, with a handler of its own; each handler's spec keeps one example that it holds its round) |
 | `services.distribution.source` | which files a round takes and keeps: filters, categories, rounds left out, lists and CSV, the source preview and its apply (`RoundMembershipHandler`), conflicts of interest (`RoundConflictsHandler`) |
 | `services.distribution.jurors` | a distributed round's jurors (`RoundRebalanceHandler`): a juror added, the jurors per file, a reassign, the jury's changes in the log, the handlers' locks, a juror's role re-checked |
 | `services.imports` | the import jobs: a contest's files, winners pages, monument lists, authors, first uploads, the file check and deleted files, contests from a category; the fake sources |
@@ -678,6 +678,13 @@ is the rendering of `RoundHeader.load` for the page's user (`RoundActionsPagesSp
 The view spec proves the rendering, not the rules: their answers are proved by the module's `flow.RoundActionsSpec`
 and `flow.RoundMenuRuleSpec`, and the mapping of an account to its viewer by `RoundViewersSpec` and
 `RoundMenuParitySpec`.
+The navbar is one too: it renders values, its database facts read once by `views.NavbarFacts.load` (main, mainAdmin).
+`views.site.NavbarMenusViewSpec` renders its Votes, Comments and Pages menus with no app and no database for each kind
+of viewer and the facts they read, its expectations the rules written out in the spec (a juror's menus open only their
+own list; the organisers' bar only with others' votes visible), and `views.site.NavbarFactsLoadSpec` what the load
+reads for which bar. The page specs (`NavbarMenusReadSpec`,
+`NavbarMenusSpec`, the comments specs, `GalleryOrderSpec`) keep the counts the controllers pass, each fact's wiring and
+every refusal, not the menus' rendering again.
 
 ## 5. Wikimedia, live and high-load tests
 

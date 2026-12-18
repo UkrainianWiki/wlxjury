@@ -54,9 +54,9 @@ source and the build files, `sbt fmtCheck` checks them; run `sbt fmt` before com
    **PR title and description become the commit message** on master, so the title says what
    changed and the description is a short summary of why. Keep long notes, screenshots and
    test logs in PR comments.
-5. CI must be green, above all **`sbt test (mariadb:10.6.22)`** (the full sbt suite and Jest);
-   making it a required check is planned, once the maintainer sets it. The browser tests and
-   coverage run on every PR too; a red one is looked at, but they are not required.
+5. CI must be green. The `master` ruleset requires **`sbt test (mariadb:10.6.22)`** (the full
+   sbt suite and Jest), `private-strings` and `scalafmt` (the format check). The browser tests
+   and coverage run on every PR too; a red one is looked at, but they are not required.
 
 ### Stacked PRs
 

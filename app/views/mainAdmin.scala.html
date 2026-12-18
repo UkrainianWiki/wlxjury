@@ -28,8 +28,9 @@
         }
         @head
 } {
-        @navbar(title.name, user, asUserId, selectedRound, rounds, pager = pager, contestId = contestId, pagesInline = !gallery, roundFilter = roundFilter,
-            filters = filters, orders = orders, pageRound = title.round, pageFilter = title.filter)
+        @navbar(title, user, asUserId, selectedRound, rounds, pager = pager, contestId = contestId, pagesInline = !gallery, roundFilter = roundFilter,
+            filters = filters, orders = orders, account = logged(user),
+            facts = views.NavbarFacts.load(user, asUserId, selectedRound, rounds, None, contestId, title.round))
         @accountNoticeBar(user)
 
         @* admin pages and their tables: up to the xxl container's width; forms narrow

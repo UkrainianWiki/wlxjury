@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{User, UserIdentityJdbc}
+import db.scalikejdbc.{PoolTxRunner, TxRunner, User, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import play.api.Logger
 import play.api.i18n.I18nSupport
@@ -32,7 +32,8 @@ class OAuthController @Inject() (
     providers: OAuthProviders,
     blocking: BlockingExecutionContext,
     cc: ControllerComponents,
-    val themeCookies: ThemeCookies
+    val themeCookies: ThemeCookies,
+    tx: TxRunner = PoolTxRunner
 ) extends Secured(cc)
     with I18nSupport
     with LoginResults {
@@ -86,7 +87,7 @@ class OAuthController @Inject() (
     val subject = request.body.asFormUrlEncoded.flatMap(_.get("subject")).flatMap(_.headOption)
     // the unlink and the sessions' end commit together: an unlink without it couldn't be
     // repaired by a retry (the identity is no longer the user's, so a retry ends nothing)
-    val (unlinked, version) = scalikejdbc.DB.localTx { implicit s =>
+    val (unlinked, version) = tx.localTx { implicit s =>
       val unlinked = subject.exists(UserIdentityJdbc.delete(user.getId, provider, _))
       (unlinked, if (unlinked) User.endSessionsIn(user.getId) else None)
     }

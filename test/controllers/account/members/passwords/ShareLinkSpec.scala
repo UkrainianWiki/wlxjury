@@ -194,7 +194,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val apiToken = ApiTokenService.create(juror.getId, "tool", Some(30))
-        UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId))
+        DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId)))
         val mail = new RecordingMail
 
         val page = editPage(mail, admin, juror.getId, Some(10))

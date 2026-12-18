@@ -25,6 +25,12 @@ trait TxRunner {
 
   /** A read-only session: a write through it is refused. */
   def read[A](f: DBSession => A): A
+
+  /** An auto-commit session, no transaction: for one statement, or statements that need no
+    * atomicity; commits each at once, as the former auto session did (a failing statement leaves
+    * the ones before it committed).
+    */
+  def autoCommit[A](f: DBSession => A): A
 }
 
 object TxRunner {
@@ -57,6 +63,8 @@ class PoolTxRunner extends TxRunner {
   override def localTx[A](f: DBSession => A): A = DB.localTx(f)
 
   override def read[A](f: DBSession => A): A = DB.readOnly(f)
+
+  override def autoCommit[A](f: DBSession => A): A = DB.autoCommit(f)
 }
 
 /** The one production runner, for the code that isn't injected yet ([[WriteTx]]) and for
