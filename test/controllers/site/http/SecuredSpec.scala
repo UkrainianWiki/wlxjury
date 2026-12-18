@@ -8,6 +8,7 @@ import play.api.http.HttpEntity
 import play.api.mvc.{ControllerComponents, RequestHeader, Session}
 import play.api.test.{FakeRequest, Helpers}
 import testkit.AppDbSpec
+import testkit.TestData
 
 class SecuredWithCc extends Secured(Helpers.stubControllerComponents())
 
@@ -103,7 +104,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
   "access denial [J-35, S-01]" should {
     "return 403 and identify the signed-in account" in {
       testDbApp { implicit app =>
-        val user = userDao.create(User("Wrong account", "wrong-account@server.com"))
+        val user = TestData.createAccount(User("Wrong account", "wrong-account@server.com"))
         val request = FakeRequest("GET", "/contest/628/files")
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(user, request)
@@ -117,7 +118,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     "suggest page one of a nonbinary gallery so its pager remains available" in {
       testDbApp { implicit app =>
         val contest = createContests(2025).head
-        val user = userDao.create(
+        val user = TestData.createAccount(
           User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(contest.getId))
         )
         val round = Round.create(
@@ -140,7 +141,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     "suggest accessible contest files and keep that destination in the navigation" in {
       testDbApp { implicit app =>
         createContests(2025, 603)
-        val organizer = User.create(
+        val organizer = TestData.createAccount(
           User("Organizer", "organizer@server.com", None, Set("organizer"), Some("hash"), Some(2025L))
         )
         val signedIn = Secured.inCurrentContest(organizer, Some("2025"))
@@ -166,7 +167,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     "say what the page needs, the user's role here, whom to ask and the reference" in {
       testDbApp { implicit app =>
         createContests(2025)
-        val juror = User.create(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
+        val juror = TestData.createAccount(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
         val (status, html) = page(Secured.inCurrentContest(juror, None),
           Secured.Denial.contest(Some(2025L), User.ADMIN_ROLES))
 
@@ -186,7 +187,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     "say a page of another contest is one the account has no role in, without naming it" in {
       testDbApp { implicit app =>
         createContests(2025, 603)
-        val juror = User.create(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
+        val juror = TestData.createAccount(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
         val (status, html) = page(Secured.inCurrentContest(juror, None),
           Secured.Denial.contest(Some(603L), User.ADMIN_ROLES))
 
@@ -205,7 +206,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     "tell a deactivated member so" in {
       testDbApp { implicit app =>
         createContests(2025, 603)
-        val juror = User.create(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
+        val juror = TestData.createAccount(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
         UserContestJdbc.createMembership(juror.getId, 603L, User.NO_ROLE)
         val (_, html) = page(Secured.inCurrentContest(juror, None), Secured.Denial.contest(Some(603L), Set("jury")))
 
@@ -216,7 +217,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     "suggest a gallery of the current contest before another contest's files" in {
       testDbApp { implicit app =>
         createContests(2025, 603)
-        val juror = User.create(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
+        val juror = TestData.createAccount(User("Juror", "juror@server.com", None, Set("jury"), Some("hash"), Some(2025L)))
         UserContestJdbc.createMembership(juror.getId, 603L, "organizer")
         val round = Round.create(Round(None, 1, None, 2025L, rates = Round.binaryRound, active = true))
         round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
@@ -315,7 +316,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     "load from db with contest membership" in {
       val username = "user@server.com"
       val user = User("fullname", username, None, Set.empty, Some("password hash"), createdAt = Some(now))
-      val created = userDao.create(user)
+      val created = TestData.createAccount(user)
 
       val contests = createContests(10L)
       UserContestJdbc.createMembership(created.getId, 10L, "jury")
@@ -331,7 +332,8 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
 
     "be in the session's contest, with the role there" in {
       createContests(10L, 20L)
-      val created = User.create(User("fullname", "multi@server.com", None, Set("jury"), Some("hash"), Some(10L)))
+      val created =
+        TestData.createAccount(User("fullname", "multi@server.com", None, Set("jury"), Some("hash"), Some(10L)))
       UserContestJdbc.createMembership(created.getId, 20L, "admin")
       val secured = new SecuredWithCc()
 
@@ -346,7 +348,8 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
 
     "be in the latest contest when the session has none, or one the user isn't in" in {
       createContests(10L, 20L, 30L)
-      val created = User.create(User("fullname", "multi@server.com", None, Set("jury"), Some("hash"), Some(10L)))
+      val created =
+        TestData.createAccount(User("fullname", "multi@server.com", None, Set("jury"), Some("hash"), Some(10L)))
       UserContestJdbc.createMembership(created.getId, 20L, "organizer")
       val secured = new SecuredWithCc()
 
@@ -357,7 +360,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     }
 
     "be root without a contest" in {
-      User.create(User("root", "root@server.com", None, Set(User.ROOT_ROLE), Some("hash")))
+      TestData.createAccount(User("root", "root@server.com", None, Set(User.ROOT_ROLE), Some("hash")))
       val root = new SecuredWithCc().userFromRequest(mockRequest("root@server.com")).get
       root.isRoot === true
       root.hasRole(User.ROOT_ROLE) === true
@@ -366,7 +369,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
 
     "be None for a session of an older version, another account, or past its limits (S3)" in {
       createContests(10L)
-      val created = User.create(User("fullname", "sess@server.com", None, Set("jury"), Some("hash"), Some(10L),
+      val created = TestData.createAccount(User("fullname", "sess@server.com", None, Set("jury"), Some("hash"), Some(10L),
         authVersion = 7))
       val now = SessionLifetime.nowSeconds()
       def request(changes: (String, String)*) = FakeRequest().withSession((Map(
@@ -401,7 +404,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
       val username = "user login"
       val user = User("fullname", username, None, Set("jury"), Some("password hash"), Some(10))
 
-      val created = userDao.create(user)
+      val created = TestData.createAccount(user)
 
       val request: RequestHeader = mockRequest(username + " other")
       new SecuredWithCc().userFromRequest(request) === None

@@ -13,6 +13,7 @@ import services.{AccountTokenService, ApiTokenService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -243,7 +244,8 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val ac = adminContest(root = true)
         val (root, admin) = (ac.root, ac.admin)
-        val wiki = User.create(User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
+        val wiki = TestData.createAccount(
+          User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
         // Wikimedia sign-in offered: an account without an email signs in with it, no password
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))

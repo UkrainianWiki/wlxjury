@@ -8,6 +8,7 @@ import services.ImageService
 import services.distribution.RoundDistributionHandler
 import services.imports.{ImageImportHandler, ImportParams, ImportState}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
+import testkit.TestData
 
 /** Committed rows for the health report's specs (the service reads with `autoSession`): run after
   * `SharedTestDb.truncateAll()`.
@@ -146,8 +147,10 @@ object HealthFixtures {
     val nepalFiles = 101L to 112L
     val contest = contestWithFiles("Wiki Loves Earth", 2020, "", Some(NepalCategory), old ++ nepalFiles)
     inCountries(WleCountries, "Armenia" -> (1L to 8L), "Sri Lanka" -> (9L to 14L), "Bhutan" -> (15L to 20L))
-    val admin = User.create(User("Nepal Admin", "nepal.admin@example.org", None, Set("admin"), contestId = contest.id))
-    val juror = User.create(User("Nepal Juror", "nepal.juror@example.org", None, Set("jury"), contestId = contest.id))
+    val admin =
+      TestData.createAccount(User("Nepal Admin", "nepal.admin@example.org", None, Set("admin"), contestId = contest.id))
+    val juror =
+      TestData.createAccount(User("Nepal Juror", "nepal.juror@example.org", None, Set("jury"), contestId = contest.id))
     // imported again since imports record countries: its files have theirs
     val wleImport =
       importJob(contest, "Category:Images from Wiki Loves Earth 2020", ImportState(seen = 20, inserted = 20),

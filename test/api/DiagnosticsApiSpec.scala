@@ -13,6 +13,7 @@ import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
 import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -27,7 +28,8 @@ import scala.concurrent.Future
   */
 class DiagnosticsApiSpec extends AppDbSpec {
 
-  private def root(): User = User.create(User("Root", "root@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+  private def root(): User =
+    TestData.createAccount(User("Root", "root@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
 
   private def get(app: Application, path: String, as: Option[User] = None, token: Option[String] = None,
       current: Option[Long] = None): Future[Result] = {
@@ -84,7 +86,8 @@ class DiagnosticsApiSpec extends AppDbSpec {
         status(get(app, s"/api/contests/$id/health")) === UNAUTHORIZED
 
         def member(
-            role: String) = User.create(User(role, s"$role@example.org", None, Set(role), contestId = n.contest.id))
+            role: String) =
+          TestData.createAccount(User(role, s"$role@example.org", None, Set(role), contestId = n.contest.id))
         val otherContest = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(800L))
         val otherAdmin =
           User.create(User("Other", "other.admin@example.org", None, Set("admin"), contestId = otherContest.id))

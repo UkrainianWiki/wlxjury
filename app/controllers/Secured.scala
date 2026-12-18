@@ -322,7 +322,7 @@ object Secured {
   /** The account's users.auth_version when the session was signed in (absent: 0, a session from
     * before V77): a session of another version is refused ([[sessionUser]]). It goes up, ending
     * every session of the account, on a password change or link, an email change, "sign out
-    * everywhere" and root's "end sessions" (S3, [[User.endSessions]]).
+    * everywhere" and root's "end sessions" (S3, [[User.endSessionsIn]]).
     */
   val AuthVersion = "auth_version"
 

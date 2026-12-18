@@ -2,6 +2,7 @@ package plans
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
 import plans.PlanDb.{execute, long, rows}
+import testkit.TestData
 
 import java.sql.Connection
 
@@ -99,9 +100,10 @@ object PlanSeed {
     db.scalikejdbc.TestDb.setSource(contest.getId, Some("Category:Query plan corner"))
     val fillerContest = ContestJuryJdbc.create(None, "Query plans: filler", 2026, "Filler")
 
-    val juror = User.create(User("Corner juror", "corner-juror@plans.test", None, Set("jury"), contestId = contest.id))
+    val juror =
+      TestData.createAccount(User("Corner juror", "corner-juror@plans.test", None, Set("jury"), contestId = contest.id))
     val fillerJurors = (1 to FillerJurors).map(i =>
-      User.create(
+      TestData.createAccount(
         User(s"Filler juror $i", s"filler-juror-$i@plans.test", None, Set("jury"), contestId = fillerContest.id)))
 
     def round(contestId: Long, number: Int, name: String, active: Boolean, jurors: Seq[User]): Round = {
@@ -220,7 +222,8 @@ object PlanSeed {
 
     val contest = ContestJuryJdbc.create(None, "Query plans: vote moves", 2026, "Moves")
     val jurors = (1 to 3).map(i =>
-      User.create(User(s"Moves juror $i", s"moves-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))
+      TestData.createAccount(
+        User(s"Moves juror $i", s"moves-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))
     def round(number: Int, active: Boolean): Long = {
       val r = Round.create(Round(None, number, Some(s"Moves round $number"), contest.getId, active = active))
       r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))

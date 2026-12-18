@@ -20,6 +20,7 @@ import services.distribution.{
 import services.jobs.{JobJdbc, JobStatus}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -78,8 +79,9 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
     val other = phaseContest("WLE", "Nepal")
     val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
     require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    val sa = User.create(User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
-      Some("hash"), c.contest.id))
+    val sa = TestData.createAccount(
+      User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
+        Some("hash"), c.contest.id))
     require(SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight, "the grant")
     UserContestJdbc.delete(sa.getId, c.id)
     UserContestJdbc.createMembership(c.adminJuror.getId, other.id, User.ADMIN_ROLE)

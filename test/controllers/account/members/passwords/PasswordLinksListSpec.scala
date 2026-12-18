@@ -13,6 +13,7 @@ import scalikejdbc._
 import services.AccountTokenService
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -332,7 +333,8 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
           Seq((invitee.getId, Some(10L), Some(AccountTokenJdbc.Invitation), Some(true), None, None))
 
         // a shared invitation
-        val wiki = User.create(User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
+        val wiki = TestData.createAccount(
+          User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
         status(accept(linkIn(shareInvitation(admin, wiki.getId, 10)), "wiki-password")) === SEE_OTHER
         passwordSet(wiki.getId).map(e => (e.actorId, e.contestId, e.newValue, e.mailSent)) ===
           Seq((wiki.getId, Some(10L), Some(AccountTokenJdbc.Invitation), Some(false)))

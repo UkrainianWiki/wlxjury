@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.imports.AuthorNormalizeHandler
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData
 import testkit.TestData.member
 
 import scala.concurrent.Future
@@ -31,7 +32,7 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
     member("juror@example.com", "jury", contestId)
     member("organizer@example.com", "organizer", contestId)
     member("admin@example.com", "admin", contestId)
-    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+    TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
   }
 
   private def jobs(): Seq[(Option[Long], String)] = DB.readOnly { implicit s =>

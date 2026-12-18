@@ -7,6 +7,7 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -21,7 +22,7 @@ class SignOutAndSwitchSpec extends AppDbSpec {
   /** A juror of contest 10 and an organizer of contest 20, the session in 10. */
   private def setUp(): Unit = {
     createContests(10, 20)
-    val gina = User.create(User(email, email, None, Set("jury"), Some("hash"), Some(10L)))
+    val gina = TestData.createAccount(User(email, email, None, Set("jury"), Some("hash"), Some(10L)))
     UserContestJdbc.createMembership(gina.getId, 20, "organizer")
   }
 

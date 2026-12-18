@@ -12,6 +12,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FirstUpload
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
@@ -152,7 +153,7 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
     "need the CSRF token" in {
       withCsrfApp { app =>
         createContests(contestId)
-        User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+        TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
         val csrf = token(app)
         def send(body: (String, String)*) = route(app,
           FakeRequest(POST, "/admin/uploads/backfill")

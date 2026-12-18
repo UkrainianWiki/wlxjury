@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
+import testkit.TestData
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -35,7 +36,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
   case class Fixture(binary: Long, rated: Long, distributing: Long, other20: Long)
 
   def account(email: String, root: Boolean = false): User =
-    User.create(User(email, email, password = Some(testkit.TestPasswords.secretHash), isRoot = root))
+    TestData.createAccount(User(email, email, password = Some(testkit.TestPasswords.secretHash), isRoot = root))
 
   def userId(email: String): Long = User.findByEmail(email).head.getId
 

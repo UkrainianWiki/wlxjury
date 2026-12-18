@@ -73,7 +73,8 @@ trait AccountTestSupport {
   /** A member of the contest with the role, a password, and the email verified or not. */
   def account(email: String, contestId: Option[Long], role: String, password: Option[String] = Some("secret"),
       verified: Boolean = false, wikiAccount: Option[String] = None, root: Boolean = false): User =
-    User.create(User(email, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), password.map(hash), contestId,
+    TestData.createAccount(User(email, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), password.map(hash),
+      contestId,
       wikiAccount = wikiAccount, isRoot = root,
       emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None))
 
@@ -84,7 +85,8 @@ trait AccountTestSupport {
   def person(name: String, email: String, contestId: Option[Long], role: String = "jury", verified: Boolean = true,
       password: Option[String] = Some("secret"), wiki: Option[String] = None, wikiVerified: Boolean = false,
       root: Boolean = false): User =
-    User.create(User(name, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), password.map(hash), contestId,
+    TestData.createAccount(User(name, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), password.map(hash),
+      contestId,
       wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None,
       wikiAccountVerifiedAt = if (wikiVerified) Some(java.time.ZonedDateTime.now) else None))
 

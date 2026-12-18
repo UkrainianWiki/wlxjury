@@ -10,6 +10,7 @@ import scalikejdbc._
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 
 /** The source preview of a round (R2b, docs/plans/2026-11-30-round-source-preview.md §8): parity with a
   * re-apply as the oracle (its three stated differences each asserted), legacy rows judged by today's
@@ -30,7 +31,7 @@ class SourcePreviewSpec extends DbSpec {
   private def setUp(n: Int = 12): (ContestJury, Seq[User]) = {
     implicit val contest: ContestJury = createContests(10).head
     addImages(contest, (1 to n).map(_.toLong))
-    User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+    TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
       wikiAccount = Some("Board_member")))
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId))
   }

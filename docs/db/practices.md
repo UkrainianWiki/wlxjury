@@ -276,7 +276,13 @@ Gatling fixture and `FixtureVersion` are §1.2 there.
 another): `write` (a transaction run again when it is a deadlock's victim, §7.5), `localTx` (a
 plain transaction, no retry), `read` (a read-only session) and `autoCommit` (no transaction: each
 statement committed at once, for one statement or statements that need no atomicity, as a former
-auto-session write outside any transaction ran). Services and controllers take
+auto-session write outside any transaction ran). Its `quiet` runner (`QuietTxRunner`) has `localTx`
+and `autoCommit` on sessions that log neither their statements nor their failures
+(`TxRunner.QuietSettings`, every implementation's contract), handed out as a `QuietSession`, which
+only it makes: a statement that binds a password hash takes `(implicit q: QuietSession)`, never a
+plain session (`User.setPasswordHash`, `createFirstRoot`, `replaceHash`; secure-coding §3, §13), and
+its body brings `q.session` in for the other calls of its transaction.
+Services and controllers take
 it injected and pass its session on (the explicit-sessions plan,
 `docs/plans/2026-12-16-explicit-db-sessions.md` §3; `TxRunnerSpec`). The old names are what it
 wraps for now, for the callers not moved yet: `WriteTx.write` is `PoolTxRunner.write`,
@@ -307,7 +313,10 @@ counts, per file in `app/`, the `DBSession` parameters defaulting to an auto ses
 (`AutoSession`, `autoSession`, `ReadOnlyAutoSession`, the named ones) and the implicit providers
 of one, each against its own allowance, and fails when a file has more than its allowance, or
 fewer (its entry is then lowered in the same change: the allowances only shrink, as the
-explicit-sessions plan moves the rest). The round-first
+explicit-sessions plan moves the rest). It also refuses a call of the writers `User` inherits
+from `CRUDMapper` (`updateById`, `deleteById`, `createWith…`, …, which default to an auto session
+that an override can't take away) on `User` in `app/` and `test/`, and a bare one in `User.scala`
+outside a method taking the caller's session. The round-first
 guard (`RoundWrites.requireRounds`) refuses a structural write outside a transaction.
 
 **5.3 Nothing outside the database before commit.** No HTTP (Commons, monument lists), mail
@@ -992,14 +1001,16 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   a longer title is truncated with a warning, and the following `SELECT … WHERE title = ?`
   then finds another row or none (`.get` throws).
 - **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables, not yet the runner's
-  `localTx`: `Round.addUsers` (writes `round_user`), `CriterionJdbc.add`, `User.endSessions`,
-  `User.setVerifiedWikiAccount`, `User.quietTx` (its quiet settings), `DuplicateAccounts.keepSeparate`,
+  `localTx`: `Round.addUsers` (writes `round_user`), `CriterionJdbc.add`, `DuplicateAccounts.keepSeparate`,
   `CommentJdbc.createLive`, `ImageService.updateMonuments` and `start`, `ContestService.createContest`,
   `ContestSeries.createSeriesTx`, `rename`, `retireSeries`, `unretireSeries`, `inTx` and `confirm`,
   `SeriesAdmins.grant`, `revoke`, `setFromYear` and `confirm`. `RoundWrites.inRounds` is
   unused. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
   plan): `UserService`, `UserController` and `OAuthController` take the injected runner,
-  `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`.
+  `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`. `User`'s
+  own transactions (`endSessions`, `setVerifiedWikiAccount`, `quietTx`) are its callers' now: they
+  take the caller's session (a `QuietSession` for a hash), the callers run `localTx` or the quiet
+  runner's.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool
   (marked `blocking`, not on a database pool).
 - **V10 (6.2), Low:** `CriteriaRate.rateCriterionIn` checks `round_user` in an unlocked

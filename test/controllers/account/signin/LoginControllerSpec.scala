@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
+import testkit.TestData
 
 class LoginControllerSpec extends AppDbSpec with Results with Mockito {
 
@@ -65,7 +66,8 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "keep the login page, with its error, for a wrong password [J-03]" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        User.create(User("name", "qwerty@dot.com", password = Some(services.PasswordHasher.default.hash("strong"))))
+        TestData.createAccount(
+          User("name", "qwerty@dot.com", password = Some(services.PasswordHasher.default.hash("strong"))))
 
         val result = login
           .auth()
@@ -90,7 +92,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "no rights" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        User.create(
+        TestData.createAccount(
           User("name", "qwerty@dot.com", password = Some(services.PasswordHasher.default.hash("strong"))))
         val result = appLogin
           .auth()
@@ -113,7 +115,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "root rights" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        User.create(
+        TestData.createAccount(
           User("name",
             "qwerty@dot.com",
             password = Some(services.PasswordHasher.default.hash("strong")),
@@ -137,7 +139,8 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "return to the requested local page after signing in [J-07]" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        User.create(User("name", "return@dot.com", password = Some(services.PasswordHasher.default.hash("strong"))))
+        TestData.createAccount(
+          User("name", "return@dot.com", password = Some(services.PasswordHasher.default.hash("strong"))))
 
         val result = login.auth().apply(
           FakeRequest()
@@ -161,7 +164,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
-        val juror = User.create(User("Juror", "juror@dot.com", None, Set("jury"),
+        val juror = TestData.createAccount(User("Juror", "juror@dot.com", None, Set("jury"),
           Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
         UserContestJdbc.createMembership(juror.getId, 20L, User.NO_ROLE)
 
@@ -181,7 +184,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
-        val former = User.create(User("Former", "former@dot.com", None, Set(User.NO_ROLE),
+        val former = TestData.createAccount(User("Former", "former@dot.com", None, Set(User.NO_ROLE),
           Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
         UserContestJdbc.createMembership(former.getId, 20L, User.NO_ROLE)
 
@@ -202,7 +205,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "ignore an external return URL after signing in [J-07]" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        User.create(
+        TestData.createAccount(
           User(
             "root",
             "root-return@dot.com",
@@ -247,7 +250,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "show only known messages, never the link's text" in {
       testDbApp { implicit app =>
         val contest = createContests(10).head
-        val juror = User.create(User("Juror", "juror@dot.com", None, Set("jury"), Some("hash"), contest.id))
+        val juror = TestData.createAccount(User("Juror", "juror@dot.com", None, Set("jury"), Some("hash"), contest.id))
 
         def errorPage(message: String) = {
           val result = route(app,
@@ -276,7 +279,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "send a juror without an active round to a page saying so [J-08]" in {
       testDbApp { implicit app =>
         val contest = createContests(10).head
-        val juror = User.create(User("Juror", "juror@dot.com", None, Set("jury"), Some("hash"), contest.id))
+        val juror = TestData.createAccount(User("Juror", "juror@dot.com", None, Set("jury"), Some("hash"), contest.id))
 
         val result = route(app, FakeRequest(GET, "/").withSession(Secured.UserName -> juror.email)).get
         status(result) === OK
@@ -302,7 +305,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "put the account's auth version in the session, which a later version refuses" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val root = User.create(User("root", "versioned@dot.com",
+        val root = TestData.createAccount(User("root", "versioned@dot.com",
           password = Some(services.PasswordHasher.default.hash("strong")), isRoot = true))
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL("UPDATE users SET auth_version = 3 WHERE id = ?").bind(root.getId).update.apply()

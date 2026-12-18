@@ -82,7 +82,7 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
         val home = route(app, request(GET, "/", signedIn)).get
         redirectLocation(home) === Some(routes.RoundController.currentRoundStat().url)
 
-        User.endSessions(alice.getId)
+        DB.localTx(implicit s => User.endSessionsIn(alice.getId))
         val ended = route(app, request(GET, "/", signedIn)).get
         redirectLocation(ended).get must startWith("/auth")
       }

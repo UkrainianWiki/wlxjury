@@ -15,6 +15,7 @@ import services.distribution.RoundDistributionHandler
 import services.imports.ImageImportHandler
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -34,7 +35,7 @@ class JobControlsReturnSpec extends AppDbSpec {
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
     def member(email: String, role: String) =
-      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), Some(contestId)))
+      TestData.createAccount(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), Some(contestId)))
     val juror = member("juror@example.com", "jury")
     member("admin@example.com", "admin")
     TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), contestId, active = true),

@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
 import org.specs2.matcher.ThrownExpectations
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 import java.time.{Instant, ZoneId, ZonedDateTime}
 
@@ -23,7 +24,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
 
   private def fixture(rates: Rates = Round.ratesById(5), criteria: Seq[Long] = Nil): Fixture = {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val juror = userDao.create(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id))
+    val juror = TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id))
     val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = rates, active = true,
       criterionIds = criteria))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))

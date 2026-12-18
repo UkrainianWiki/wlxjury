@@ -5,6 +5,7 @@ import db.scalikejdbc.{
   CategoryLinkJdbc,
   ContestJuryJdbc,
   ImageJdbc,
+  PoolTxRunner,
   Rates,
   Round,
   RoundUser,
@@ -41,6 +42,28 @@ object TestData {
   def createContest(name: String = "WLM", year: Int = 2026, country: String = "Ukraine")(implicit session: DBSession =
         AutoSession): ContestJury =
     ContestJuryJdbc.create(None, name, year, country)
+
+  /** [[User.create]] for a spec's setup outside a transaction: the account committed at once, in an auto-commit
+    * session of its own whose statements aren't logged (they may bind a password hash), as `User.create`'s former
+    * default session did. A rollback spec passes its own session to `User.create` instead.
+    */
+  def createAccount(user: User): User = PoolTxRunner.quiet.autoCommit(q => User.create(user)(q.session))
+
+  /** [[User.create]]'s form with a password hash, roles and a contest, committed as [[createAccount]]: created now. */
+  def createAccount(fullname: String, email: String, passwordHash: String, roles: Set[String],
+      contestId: Option[Long]): User =
+    createAccount(fullname, email, passwordHash, roles, contestId, None, Some(java.time.ZonedDateTime.now))
+
+  /** The same, with a language. */
+  def createAccount(fullname: String, email: String, passwordHash: String, roles: Set[String],
+      contestId: Option[Long], lang: Option[String]): User =
+    createAccount(fullname, email, passwordHash, roles, contestId, lang, Some(java.time.ZonedDateTime.now))
+
+  /** The same, with a language and a creation time. */
+  def createAccount(fullname: String, email: String, passwordHash: String, roles: Set[String],
+      contestId: Option[Long], lang: Option[String], createdAt: Option[java.time.ZonedDateTime]): User =
+    createAccount(User(fullname = fullname, email = email, password = Some(passwordHash), roles = roles,
+      contestId = contestId, lang = lang, createdAt = createdAt))
 
   /** An account named `name`, without a password, with the role in the contest (if any); its email is the name in
     * lower case without spaces at example.com ("Juror 1": `juror1@example.com`).

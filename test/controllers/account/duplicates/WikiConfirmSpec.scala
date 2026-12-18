@@ -376,7 +376,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.findByUser(other.getId) must beEmpty
 
         // its wiki account changed meanwhile: no longer one it names
-        User.setWikiAccount(named.getId, Some("Renamed Wiki"))
+        DB.autoCommit(implicit s => User.setWikiAccount(named.getId, Some("Renamed Wiki")))
         status(confirm(admin, 10, "Named Wiki", named.id)) === NOT_FOUND
         UserContestJdbc.findByUser(named.getId) must beEmpty
 

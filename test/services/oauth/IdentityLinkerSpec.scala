@@ -4,6 +4,7 @@ import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc, UserIdentity, Us
 import scalikejdbc._
 import services.AccountTokenService
 import testkit.DbSpec
+import testkit.TestData
 
 import java.time.ZonedDateTime
 
@@ -14,16 +15,16 @@ class IdentityLinkerSpec extends DbSpec {
 
   /** An account whose holder proved its email (an accepted invitation): it has a password. */
   private def user(email: String, wikiAccount: Option[String] = None): User =
-    User.create(
+    TestData.createAccount(
       User("name", email, password = Some("hash"), wikiAccount = wikiAccount, emailVerifiedAt = Some(ZonedDateTime.now)))
 
   /** An account with a password and an email nobody proved (a pre-S2 sign-up, say). */
   private def unverified(email: String, wikiAccount: Option[String] = None): User =
-    User.create(User("name", email, password = Some("hash"), wikiAccount = wikiAccount))
+    TestData.createAccount(User("name", email, password = Some("hash"), wikiAccount = wikiAccount))
 
   /** An invitee who has not accepted yet: no password. */
   private def invitee(email: String, wikiAccount: Option[String] = None): User =
-    User.create(User("name", email, password = None, wikiAccount = wikiAccount))
+    TestData.createAccount(User("name", email, password = None, wikiAccount = wikiAccount))
 
   private def verifyWiki(u: User): User = {
     DB.autoCommit { implicit s =>
@@ -35,7 +36,8 @@ class IdentityLinkerSpec extends DbSpec {
   /** A live invitation of the account to `email` into contest 10 as a juror, sent by root. */
   private def invite(u: User, email: String): Long = {
     val root = User.findByEmail("root@example.com").headOption
-      .getOrElse(User.create(User("root", "root@example.com", isRoot = true, emailVerifiedAt = Some(ZonedDateTime.now))))
+      .getOrElse(
+        TestData.createAccount(User("root", "root@example.com", isRoot = true, emailVerifiedAt = Some(ZonedDateTime.now))))
     AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation, email, Some(10L), Some("jury"), root.id)._1
   }
 

@@ -4,6 +4,7 @@ package vote
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** [[VoteJdbc.castIn]]: a cast vote is a rate other than 0, or a criterion's mark (a criteria rate above 0) on a vote
   * whose own rate is 0, in `vote` or aside in `vote_aside`; the rows of rate 0 a distribution adds, and a mark cleared
@@ -18,7 +19,7 @@ class VoteCastSpec extends DbSpec {
 
   private def fixture(): Fixture = {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val juror = userDao.create(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id))
+    val juror = TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id))
     imageDao.batchInsert((1 to 3).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None)))
     Fixture(contest, juror, CriterionJdbc.all().take(2).map(_.id))
   }

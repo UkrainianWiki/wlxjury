@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.jobs.JobJdbc
 import testkit.DbSpec
+import testkit.TestData
 
 import java.time.{Instant, LocalDateTime, ZoneId, ZoneOffset}
 
@@ -46,7 +47,7 @@ class DbTimeZoneSpec extends DbSpec {
 
   private def fixture(): Fixture = {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val user = userDao.create(User("Admin", "admin@example.org", None, Set("admin"), contestId = contest.id))
+    val user = TestData.createAccount(User("Admin", "admin@example.org", None, Set("admin"), contestId = contest.id))
     val round = roundDao.create(Round(None, 1, contestId = contest.getId, active = true))
     imageDao.batchInsert(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
     Fixture(contest, user, round)

@@ -5,6 +5,7 @@ import db.scalikejdbc.{
   AccountTokenJdbc,
   ApiTokenJdbc,
   PoolTxRunner,
+  QuietSession,
   User,
   UserContestJdbc,
   UserIdentityJdbc
@@ -170,7 +171,8 @@ object AccountTokenService {
     if (!Format.matches(token)) Left(Malformed)
     else {
       // quiet: the statements bind the password hash, which must not reach the SQL log
-      val result = User.quietTx { implicit session =>
+      val result = PoolTxRunner.quiet.localTx { quiet =>
+        implicit val session: DBSession = quiet.session
         // the account's row first, then the link's (the order of every transaction that locks
         // both: ShareLinkService.create, UserService.sendChooseLink, acceptByProvider,
         // confirmEmailChange; UserService.addToContest's the account's row alone), before
@@ -183,7 +185,7 @@ object AccountTokenService {
           case Some(t) if !AccountTokenJdbc.SetsPassword.contains(t.purpose) => refused(WrongPurpose, Some(t))
           case Some(t)                                                       =>
             checked(t, wikimediaSignIn).flatMap { case (link, user) =>
-              proveEmail(link, user, Some(passwordHash), emailProven = !link.shared)
+              proveEmail(link, user, NewPassword(passwordHash, quiet), emailProven = !link.shared)
                 .map { case (proven, line) => (link, proven, line) }
             }
         }
@@ -217,7 +219,8 @@ object AccountTokenService {
         (links.headOption, user) match {
           case (Some(t), Some(u)) if u.password.isEmpty && u.emailLo == email && t.email == email =>
             // the provider verified the address: proven, whether the link was mailed or shared
-            val (proven, line) = proveEmail(t, u, None, emailProven = true).fold(_ => throw new Abort(None), identity)
+            val (proven, line) =
+              proveEmail(t, u, NoPassword(session), emailProven = true).fold(_ => throw new Abort(None), identity)
             // the identity in the same transaction: a refusal undoes the proof too
             link(proven, session).fold(e => throw new Abort(Some(e)), _ => (proven, line))
           case _ => throw new Abort(None)
@@ -251,22 +254,42 @@ object AccountTokenService {
     * password again and verifies the email. A pending invitation gives its role only if the
     * link's creator may give it in that contest too (the others are revoked with the rest).
     */
-  private def proveEmail(link: AccountToken, user: User, passwordHash: Option[String], emailProven: Boolean)(implicit
-      session: DBSession
-  ): Either[Refusal, (User, String)] = {
+  private def proveEmail(link: AccountToken, user: User, tx: ProofTx, emailProven: Boolean)
+      : Either[Refusal, (User, String)] = {
+    implicit val session: DBSession = tx.session
     val pending = AccountTokenJdbc.pendingInvitationsOf(user.getId, link.email)
     if (!AccountTokenJdbc.markUsed(link.id)) refused(NotLive, Some(link))
     else {
-      val proof = applyProof(user, Some(link.id), link.createdBy, pending, passwordHash, emailProven)
+      val proof = applyProof(user, Some(link.id), link.createdBy, pending, tx, emailProven)
       // the account change log, in the same transaction: the password a link set (a provider's
       // sign-in sets none), by the account itself
-      if (passwordHash.nonEmpty) AccountChangeLog.linkUsed(link, user.getId)
-      val by = if (passwordHash.isEmpty) "provider" else if (link.shared) "shared_link" else "link"
+      if (tx.setsPassword) AccountChangeLog.linkUsed(link, user.getId)
+      val by = if (!tx.setsPassword) "provider" else if (link.shared) "shared_link" else "link"
       val line =
         s"account_link_accepted purpose=${link.purpose} tokenId=${link.id} accountId=${user.getId} by=$by " +
           s"emailProven=$emailProven ${proof.counts}"
       Right(proof.user -> line)
     }
+  }
+
+  /** The transaction a proof ([[proveEmail]], [[applyProof]]) runs in, and the password it sets if any. With one,
+    * the session is the quiet one that stores the hash: every write of the proof, the hash's included, is on
+    * the one connection that holds the account's row lock ([[db.scalikejdbc.TxRunner.quiet]]).
+    */
+  private sealed trait ProofTx {
+    def session: DBSession
+    def setsPassword: Boolean
+  }
+
+  /** A proof that sets no password (a provider's sign-in), in `session`'s transaction. */
+  private final case class NoPassword(session: DBSession) extends ProofTx {
+    def setsPassword: Boolean = false
+  }
+
+  /** A proof that sets the password to `hash`, in `quiet`'s transaction. */
+  private final case class NewPassword(hash: String, quiet: QuietSession) extends ProofTx {
+    def session: DBSession = quiet.session
+    def setsPassword: Boolean = true
   }
 
   /** What [[applyProof]] changed: the account as stored now, and the counts for the log line. */
@@ -285,18 +308,11 @@ object AccountTokenService {
     * invitations, read before the link was marked used.
     */
   private def applyProof(user: User, usedLinkId: Option[Long], createdBy: Option[Long], pending: Seq[AccountToken],
-      passwordHash: Option[String], emailProven: Boolean)(implicit session: DBSession): Proof = {
-    (passwordHash, emailProven) match {
-      // a proved address is its owner's: no longer one an admin set (V96)
-      case (Some(h), true) =>
-        sql"""UPDATE users SET password = $h, email_verified_at = NOW(3), email_set_by_admin_at = NULL,
-                auth_version = ${User.BumpAuthVersion}
-              WHERE id = ${user.getId}""".update.apply()
-      case (Some(h), false) =>
-        sql"""UPDATE users SET password = $h, email_verified_at = NULL, wiki_account_verified_at = NULL,
-                auth_version = ${User.BumpAuthVersion}
-              WHERE id = ${user.getId}""".update.apply()
-      case (None, _) =>
+      tx: ProofTx, emailProven: Boolean): Proof = {
+    implicit val session: DBSession = tx.session
+    tx match {
+      case NewPassword(h, quiet) => storeProvenHash(user.getId, h, emailProven)(quiet)
+      case NoPassword(_)         =>
         sql"""UPDATE users SET email_verified_at = NOW(3), email_set_by_admin_at = NULL,
                 auth_version = ${User.BumpAuthVersion}
               WHERE id = ${user.getId}""".update.apply()
@@ -342,6 +358,24 @@ object AccountTokenService {
     Proof(User.findById(user.getId)(session).get, revokedApiCount, unlinked, revokedLinks, roles)
   }
 
+  /** [[applyProof]]'s password: the hash stored, the email verified if `emailProven` (a proved
+    * address is its owner's: no longer one an admin set, V96), else the email and the wiki account
+    * unverified; every session ends. In the transaction's quiet session: the statement binds the
+    * hash.
+    */
+  private def storeProvenHash(userId: Long, hash: String, emailProven: Boolean)(implicit q: QuietSession): Unit = {
+    implicit val session: DBSession = q.session
+    if (emailProven)
+      sql"""UPDATE users SET password = $hash, email_verified_at = NOW(3), email_set_by_admin_at = NULL,
+              auth_version = ${User.BumpAuthVersion}
+            WHERE id = $userId""".update.apply()
+    else
+      sql"""UPDATE users SET password = $hash, email_verified_at = NULL, wiki_account_verified_at = NULL,
+              auth_version = ${User.BumpAuthVersion}
+            WHERE id = $userId""".update.apply()
+    ()
+  }
+
   /** Sets another account's password from its edit page (the maintainer, 2026-11-10: while new
     * ways of signing in are tried, admins and root keep setting it, as before S2): exactly where
     * `actor` may create a shared password link for the account in `contestId`
@@ -357,7 +391,8 @@ object AccountTokenService {
   def setPasswordByAdmin(actor: User, accountId: Long, contestId: Option[Long], passwordHash: String,
       wikimediaSignIn: Boolean, comment: Option[String] = None,
       logContest: Option[Long] = None): Either[ShareLinkService.Refusal, User] = {
-    val result = User.quietTx { implicit session =>
+    val result = PoolTxRunner.quiet.localTx { quiet =>
+      implicit val session: DBSession = quiet.session
       User.lockRow(accountId).toRight(ShareLinkService.NotInContest).flatMap { account =>
         // an account an account join holds (J-2): its pending invitations would give roles meanwhile
         (if (db.scalikejdbc.AccountJoinJdbc.joining(Seq(accountId)).nonEmpty) Some(ShareLinkService.InJoin)
@@ -366,7 +401,8 @@ object AccountTokenService {
           .map { _ =>
             // the invitations a shared link sent to the account's address would find
             val pending = AccountTokenJdbc.pendingInvitationsOf(accountId, account.emailLo)
-            val proof = applyProof(account, None, actor.id, pending, Some(passwordHash), emailProven = false)
+            val proof =
+              applyProof(account, None, actor.id, pending, NewPassword(passwordHash, quiet), emailProven = false)
             // the account change log, in the same transaction (never the hash), in the account's
             // contest (`logContest`), not the request's
             AccountChangeLog.record(actor, accountId, logContest, db.scalikejdbc.AccountChangeJdbc.Password,

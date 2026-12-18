@@ -13,6 +13,7 @@ import services.{AccountTokenService, ApiTokenService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, OfflineWikiAccounts, RecordingMail}
 
 import scala.concurrent.Future
@@ -174,7 +175,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         val admin = adminContest().admin
-        val wiki = User.create(User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
+        val wiki = TestData.createAccount(
+          User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
         val mail = new RecordingMail
         usersPage(mail, admin, 10) must contain(routes.UserController.shareInvitation(wiki.getId, 10).url)
 
@@ -444,7 +446,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         val admin = adminContest().admin
-        val wiki = User.create(User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
+        val wiki = TestData.createAccount(
+          User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val mail = new RecordingMail
@@ -469,7 +472,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         val admin = adminContest().admin
-        val wiki = User.create(User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
+        val wiki = TestData.createAccount(
+          User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
         val mail = new RecordingMail
         val Seq(token) = linksIn(shareInvitation(mail, admin, wiki.getId, 10)) // not offered yet
         val settings = new OAuthSettings(Configuration.from(Map(

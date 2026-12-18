@@ -1791,7 +1791,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // another contest's admin with a wiki account and a file of theirs in this round (no conflict here), and a
         // member of this contest with a wiki account and no file in the round: neither adds a file
         val otherAdmin = idOf("other-admin@example.com")
-        User.setWikiAccount(otherAdmin, Some("Other admin"))
+        DB.autoCommit(implicit s => User.setWikiAccount(otherAdmin, Some("Other admin")))
         member("no-files@example.com", "jury", contestId, wikiAccount = Some("No files"))
         DB.autoCommit { implicit s =>
           sql"INSERT INTO images (page_id, title, width, height, author) VALUES (9001, 'File:Other admin.jpg', 640, 480, 'Other admin')".update()

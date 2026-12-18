@@ -1,12 +1,13 @@
 package controllers
 package site
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{SharedTestDb, User}
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.PasswordHasher
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
 
 import java.util.concurrent.{Callable, Executors}
 
@@ -82,6 +83,19 @@ class SetupSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
+    "never put root's password hash in the SQL log, ScalikeJDBC's statement and failure logs on" in {
+      testDbApp { implicit app =>
+        SharedTestDb.truncateAll()
+        val (created, lines) = LogCapture.sql(status(post(form(): _*)))
+        created === SEE_OTHER
+        val hash = User.findByEmail("root@example.com").flatMap(_.password)
+        (hash must haveSize(1)) and
+          // the logs were on: the setup's other statements are there
+          (lines.exists(_.contains("users")) must beTrue) and
+          (lines.filter(l => hash.exists(l.contains)) must beEmpty)
+      }
+    }
+
     "create one root of two concurrent setups" in {
       testDbApp { implicit app =>
         SharedTestDb.truncateAll()
@@ -89,7 +103,10 @@ class SetupSpec extends AppDbSpec with AccountTestSupport {
         val pool = Executors.newFixedThreadPool(2)
         try {
           val results = Seq("first@example.com", "second@example.com")
-            .map(email => pool.submit(new Callable[Option[User]] { def call() = User.createFirstRoot(email, hash) }))
+            .map(email =>
+              pool.submit(new Callable[Option[User]] {
+                def call() = PoolTxRunner.quiet.autoCommit(implicit s => User.createFirstRoot(email, hash))
+              }))
             .map(_.get())
           results.count(_.isDefined) === 1
           User.findAll().count(_.isRoot) === 1

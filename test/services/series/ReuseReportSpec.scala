@@ -7,6 +7,7 @@ import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
 import services.series.ReuseReport.{Action, Eras, Kind, Verdict, YearCentre}
 import testkit.DbSpec
+import testkit.TestData
 
 /** The reuse dry-run report of one contest (contest series plan §4.1–§4.3, CY-0): its clusters
   * under `previous`, each cluster's identity from its own signals (S5r, S2; never the host's, R4),
@@ -21,7 +22,7 @@ class ReuseReportSpec extends DbSpec {
   private def report(c: ContestJury, eras: Eras = Eras.empty) = DB.readOnly(implicit s =>
     ReuseReport.report(c, eras, settings))
   private def account(
-      name: String) = User.create(User(name, s"${name.replace(' ', '.')}${System.nanoTime()}@example.org"))
+      name: String) = TestData.createAccount(User(name, s"${name.replace(' ', '.')}${System.nanoTime()}@example.org"))
 
   /** Contest 466 in small (§4.7): WLE 2020 Nepal holding its own 2020 rounds, WLE Nepal 2021 (R1),
     * Wiki Loves Fashion 2022 in the Philippines (R2), WLE 2023 Philippines rounds with no files
@@ -144,7 +145,8 @@ class ReuseReportSpec extends DbSpec {
     "offer an existing series and its contest of the year as the target" in {
       val n = nepal466()
       val root =
-        User.create(User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+        TestData.createAccount(
+          User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
       val seriesId =
         ContestSeries.createSeriesTx("WLE Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
       val y2021 = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Earth", 2021, "Nepal")

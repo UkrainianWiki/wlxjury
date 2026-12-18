@@ -12,6 +12,7 @@ import services.{AccountTokenService, ApiTokenService, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -192,7 +193,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
           sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE token_hash = ${AccountTokenService.hash(expired)}".update.apply()
           sql"UPDATE account_token SET revoked_at = NOW(3) WHERE token_hash = ${AccountTokenService.hash(revoked)}".update.apply()
         }
-        User.setEmail(User.findByEmail("c@example.com").head.getId, "c2@example.com", verified = false)
+        DB.autoCommit(implicit s =>
+          User.setEmail(User.findByEmail("c@example.com").head.getId, "c2@example.com", verified = false))
 
         val bodies = Seq(expired, revoked, moved, AccountTokenService.generate(), "short").map { t =>
           val result = accept(t, "new-password")
@@ -209,7 +211,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
       withCsrfApp { app =>
         implicit val a: Application = app
         createContests(10)
-        val invitee = User.create(User("Invitee", "invitee@example.com", None, Set("jury"), None, Some(10L)))
+        val invitee = TestData.createAccount(User("Invitee", "invitee@example.com", None, Set("jury"), None, Some(10L)))
         val (_, token) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(10L))
         val sessionToken = csrfToken(app)
         def post(fields: (String, String)*) =
@@ -714,7 +716,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
   "the password hasher's limits" should {
     "apply to accepting an invitation: no turn, nothing changes" in {
       testDbApp { implicit app =>
-        val invitee = User.create(User("Invitee", "invitee@example.com"))
+        val invitee = TestData.createAccount(User("Invitee", "invitee@example.com"))
         val (_, token) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email)
         val request = FakeRequest(POST, "/invitation")
           .withFormUrlEncodedBody("token" -> token, "password" -> "p4ssword",

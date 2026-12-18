@@ -7,6 +7,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData
 import testkit.TestData.memberOf
 
 import scala.concurrent.Future
@@ -176,7 +177,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
     "send root without a current contest to pick one, as before" in {
       testDbApp { implicit app =>
         fixture()
-        val root = User.create(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+        val root = TestData.createAccount(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
         pages.foreach(path => status(get(path, root, None)) aka path mustEqual SEE_OTHER)
         status(get("/admin/rounds?contestId=20", root, None)) mustEqual OK
       }

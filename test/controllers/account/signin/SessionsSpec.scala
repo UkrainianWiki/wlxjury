@@ -6,6 +6,7 @@ import play.api.Application
 import play.api.http.HeaderNames
 import play.api.mvc.{CookieHeaderEncoding, FlashCookieBaker, Result, SessionCookieBaker}
 import play.api.test.FakeRequest
+import scalikejdbc.DB
 import services.ApiTokenService
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
@@ -398,7 +399,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         session(refused).get(Secured.UserName) must beNone
         session(refused).get("csrfToken") === Some(csrf)
 
-        User.endSessions(juror.getId)
+        DB.localTx(implicit s => User.endSessionsIn(juror.getId))
         signedInAs(app, juror, Seq(Secured.UserName -> juror.email)) must beFalse
       }
     }
@@ -524,7 +525,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = contestMember("juror@example.com")
         val before = signedIn(juror)
-        User.endSessions(juror.getId)
+        DB.localTx(implicit s => User.endSessionsIn(juror.getId))
         signedInAs(app, juror, before) must beFalse
         signedInAs(app, juror, signedIn(User.findById(juror.getId).get)) must beTrue
       }

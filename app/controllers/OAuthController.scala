@@ -120,7 +120,7 @@ class OAuthController @Inject() (
     val subject = request.body.asFormUrlEncoded.flatMap(_.get("subject")).flatMap(_.headOption).getOrElse("")
     val back = Redirect(routes.UserController.editUser(user.getId))
     ownWikimediaName(user, subject).fold(back.flashing(FlashError -> "oauth.failed")) { name =>
-      User.setVerifiedWikiAccount(user.getId, name) match {
+      tx.localTx(implicit s => User.setVerifiedWikiAccount(user.getId, name)) match {
         case Left(refusal)  => back.flashing(FlashError -> refusal.messageKey)
         case Right(version) =>
           log.info(s"wiki_account_set accountId=${user.getId} by=self via=oauth")

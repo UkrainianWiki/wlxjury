@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.TestData
 
 /** An account an account join retires (J-2) is refused on the API as it is on the session path:
   * its tokens, of either scope, get 401 on a REST endpoint and on `/api/graphql`, the refusal is
@@ -20,8 +21,8 @@ class ApiTokenRetiringSpec extends AppDbSpec {
 
   private def setUp(): Unit = {
     createContests(10)
-    User.create(User(rootEmail, rootEmail, isRoot = true))
-    User.create(User(retiringEmail, retiringEmail, isRoot = true))
+    TestData.createAccount(User(rootEmail, rootEmail, isRoot = true))
+    TestData.createAccount(User(retiringEmail, retiringEmail, isRoot = true))
   }
 
   private def userId(email: String): Long = User.findByEmail(email).head.getId

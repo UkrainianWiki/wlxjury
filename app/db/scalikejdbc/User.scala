@@ -447,21 +447,23 @@ object User extends CRUDMapper[User] {
         true
     }
 
-  /** Stores a new password's bcrypt hash. */
-  def setPassword(id: Long, password: String): Unit = {
-    setPasswordHash(id, PasswordHasher.default.hash(password))
-    ()
-  }
+  /** Replaces the stored hash `expected` (only it: not a password changed since it was read), in
+    * the caller's quiet session ([[TxRunner.quiet]]): a sign-in's rehash ([[upgradeHash]]).
+    */
+  private[db] def replaceHash(id: Long, expected: String, hash: String)(implicit q: QuietSession): Boolean =
+    sql"UPDATE users SET password = $hash WHERE id = $id AND password = $expected".update.apply()(q.session) == 1
 
-  /** Replaces the stored hash `expected` (only it: not a password changed since it was read). */
-  private[db] def replaceHash(id: Long, expected: String, hash: String): Boolean =
-    quietly(s => sql"UPDATE users SET password = $hash WHERE id = $id AND password = $expected".update.apply()(s) == 1)
+  /** [[replaceHash]] in a quiet auto-commit session of its own: a sign-in's rehash, which may fail
+    * without failing the sign-in.
+    */
+  private def replaceHashAtOnce(id: Long, expected: String, hash: String): Boolean =
+    PoolTxRunner.quiet.autoCommit(implicit q => replaceHash(id, expected, hash))
 
   /** The signed-in user after storing `hash` in place of `stored`; a failure to store it
     * (a lock timeout, a read-only database) doesn't fail the sign-in: the next one tries again.
     */
   private[db] def upgradeHash(user: User, stored: String, hash: String)(
-      replace: (Long, String, String) => Boolean = replaceHash): User =
+      replace: (Long, String, String) => Boolean = replaceHashAtOnce): User =
     try {
       if (replace(user.getId, stored, hash)) {
         passwordLogger.info(s"password hash upgraded: accountId=${user.getId}")
@@ -870,8 +872,12 @@ object User extends CRUDMapper[User] {
     )
 
   /** Inserts the user and, when [[User.contestId]] and a contest role are set, their
-    * membership in that contest. [[User.isRoot]] (or a root role, for tests and setup) sets
-    * users.is_root.
+    * membership in that contest, in the caller's session. [[User.isRoot]] (or a root role, for
+    * tests and setup) sets users.is_root. The insert binds the password hash: the auto session,
+    * still the default here, runs it in a quiet session of its own ([[TxRunner.quiet]]), so it is
+    * never logged, unless a caller's own session runs it ([[createFirstRoot]]'s is quiet). The
+    * explicit-sessions plan's `writers-no-default`, its next PR, splits it: `create` without a
+    * password, `createWithHash` in a [[QuietSession]].
     */
   def create(user: User)(implicit session: DBSession = AutoSession): User = {
     // before anything is written: a contest role is an allowlisted one, nothing else
@@ -896,7 +902,7 @@ object User extends CRUDMapper[User] {
     }.updateAndReturnGeneratedKey
     // it binds the hash: never logged, unless a caller's own session (a test's) runs it
     val id = session match {
-      case AutoSession => quietly(insertUser.apply()(_))
+      case AutoSession => PoolTxRunner.quiet.autoCommit(q => insertUser.apply()(q.session))
       case own         => insertUser.apply()(own)
     }
 
@@ -918,7 +924,7 @@ object User extends CRUDMapper[User] {
       id: Long,
       fullname: String,
       lang: Option[String]
-  )(implicit session: DBSession = autoSession): Unit =
+  )(implicit session: DBSession): Unit =
     updateById(id)
       .withAttributes(
         "fullname" -> fullname,
@@ -939,7 +945,7 @@ object User extends CRUDMapper[User] {
     * sessions end (auth_version + 1): one signed in by the old name, or one from before S2 that
     * named the new one, must not act as this account (H2).
     */
-  def setWikiAccount(id: Long, wikiAccount: Option[String])(implicit session: DBSession = autoSession): Unit =
+  def setWikiAccount(id: Long, wikiAccount: Option[String])(implicit session: DBSession): Unit =
     sql"""UPDATE users SET
             wiki_account_verified_at = IF(wiki_account <=> $wikiAccount, wiki_account_verified_at, NULL),
             auth_version = IF(wiki_account <=> $wikiAccount, auth_version, $BumpAuthVersion),
@@ -951,7 +957,7 @@ object User extends CRUDMapper[User] {
     * invitee's address leaves it unverified.
     */
   def setEmail(id: Long, email: String, verified: Boolean, byAdmin: Boolean = false)(implicit
-      session: DBSession = autoSession): Unit = {
+      session: DBSession): Unit = {
     val stored = storedEmail(email)
     // a changed address ends the account's sessions (auth_version + 1): see setWikiAccount. An
     // address a non-root admin set is marked (V96, [[emailSetByAdmin]]); a proved one, or one
@@ -1007,14 +1013,14 @@ object User extends CRUDMapper[User] {
   }
 
   /** The user's colour mode ([[controllers.Theme]]): one of its three values only. */
-  def updateTheme(id: Long, theme: controllers.Theme)(implicit session: DBSession = autoSession): Unit =
+  def updateTheme(id: Long, theme: controllers.Theme)(implicit session: DBSession): Unit =
     updateById(id)
       .withAttributes("theme" -> theme.value)
 
   /** The user's colour set ([[controllers.Style]]): one of its three values, or none, "As the
     * contest" (NULL).
     */
-  def updateStyle(id: Long, style: Option[controllers.Style])(implicit session: DBSession = autoSession): Unit = {
+  def updateStyle(id: Long, style: Option[controllers.Style])(implicit session: DBSession): Unit = {
     withSQL {
       update(User).set(column.style -> style.map(_.value)).where.eq(column.id, id)
     }.update.apply()
@@ -1062,23 +1068,20 @@ object User extends CRUDMapper[User] {
     * [[setPassword]] hashes and stores. A new password ends every session of the account
     * (auth_version + 1, S3); the new version (None: no such account), for the session that
     * changed it to stay signed in with. API tokens stay (the user's decision: like MediaWiki's
-    * bot passwords). A hash upgrade of the same password ([[replaceHash]]) ends none.
+    * bot passwords). A hash upgrade of the same password ([[replaceHash]]) ends none. In the
+    * caller's quiet session ([[TxRunner.quiet]]): the statement binds the hash.
     */
-  def setPasswordHash(id: Long, hash: String): Option[Int] =
-    quietTx { s =>
-      // named as the object's implicit autoSession, which it shadows here
-      implicit val session: DBSession = s
-      sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
-      authVersionOf(id)
-    }
+  def setPasswordHash(id: Long, hash: String)(implicit q: QuietSession): Option[Int] = {
+    // named as the object's implicit autoSession, which it shadows here
+    implicit val session: DBSession = q.session
+    sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
+    authVersionOf(id)
+  }
 
-  /** Ends every session of the account (auth_version + 1): "sign out everywhere", root's "end
-    * sessions" (S3). The new version; None if there is no such account.
+  /** Ends every session of the account (auth_version + 1), in the caller's transaction, with the
+    * write it belongs to if any: "sign out everywhere", root's "end sessions" (S3). The new
+    * version; None if there is no such account.
     */
-  def endSessions(id: Long): Option[Int] =
-    DB.localTx(s => endSessionsIn(id)(s))
-
-  /** [[endSessions]] in the caller's transaction, with the write it belongs to. */
   def endSessionsIn(id: Long)(implicit session: DBSession): Option[Int] = {
     sql"UPDATE users SET auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
     authVersionOf(id)
@@ -1088,14 +1091,14 @@ object User extends CRUDMapper[User] {
     * a Wikimedia sign-in by that very name proved it (services.oauth.IdentityLinker). The name
     * stays, so no session ends.
     */
-  def verifyWikiAccount(id: Long, wikiAccount: String)(implicit session: DBSession = autoSession): Unit =
+  def verifyWikiAccount(id: Long, wikiAccount: String)(implicit session: DBSession): Unit =
     sql"""UPDATE users SET wiki_account_verified_at = NOW(3)
           WHERE id = $id AND wiki_account = $wikiAccount AND wiki_account_verified_at IS NULL""".update.apply()
 
   /** Clears the wiki account's verification: the Wikimedia account that proved it was renamed
     * (M1), so the name may now be someone else's.
     */
-  def unverifyWikiAccount(id: Long)(implicit session: DBSession = autoSession): Unit =
+  def unverifyWikiAccount(id: Long)(implicit session: DBSession): Unit =
     sql"UPDATE users SET wiki_account_verified_at = NULL WHERE id = $id".update.apply()
 
   /** Why [[setVerifiedWikiAccount]] set nothing. */
@@ -1105,30 +1108,29 @@ object User extends CRUDMapper[User] {
 
   /** Sets the account's wiki account to `wikiAccount` (normalised, [[normalizeWikiAccount]]),
     * verified now: its holder linked that Wikimedia account from their own profile and confirmed
-    * (B4). In one transaction, the account's row locked: only if its wiki account is empty or
-    * already this name, and no other account has the name. A changed name ends the account's
-    * sessions, as [[setWikiAccount]]; the new version, for the session that changed it to stay
-    * signed in with.
+    * (B4). In the caller's transaction, the account's row locked: only if its wiki account is
+    * empty or already this name, and no other account has the name. A changed name ends the
+    * account's sessions, as [[setWikiAccount]]; the new version, for the session that changed it
+    * to stay signed in with.
     */
-  def setVerifiedWikiAccount(id: Long, wikiAccount: String): Either[WikiAccountRefusal, Int] =
-    DB.localTx { s =>
-      implicit val session: DBSession = s
-      val current =
-        sql"SELECT wiki_account FROM users WHERE id = $id FOR UPDATE".map(_.stringOpt(1)).single.apply().flatten
-          .map(_.trim).filter(_.nonEmpty)
-      if (current.exists(c => normalizeWikiAccount(c).toOption.flatten.forall(_ != wikiAccount))) Left(WikiAccountOther)
-      else if (sql"""SELECT EXISTS(SELECT 1 FROM users WHERE wiki_account = $wikiAccount AND id <> $id
+  def setVerifiedWikiAccount(id: Long, wikiAccount: String)(implicit
+      session: DBSession): Either[WikiAccountRefusal, Int] = {
+    val current =
+      sql"SELECT wiki_account FROM users WHERE id = $id FOR UPDATE".map(_.stringOpt(1)).single.apply().flatten
+        .map(_.trim).filter(_.nonEmpty)
+    if (current.exists(c => normalizeWikiAccount(c).toOption.flatten.forall(_ != wikiAccount))) Left(WikiAccountOther)
+    else if (sql"""SELECT EXISTS(SELECT 1 FROM users WHERE wiki_account = $wikiAccount AND id <> $id
                      AND deleted_at IS NULL)""".map(_.boolean(1)).single.apply().contains(true)) Left(WikiAccountTaken)
-      else {
-        // MariaDB assigns left to right: the version reads the old name, as in setWikiAccount
-        sql"""UPDATE users SET
+    else {
+      // MariaDB assigns left to right: the version reads the old name, as in setWikiAccount
+      sql"""UPDATE users SET
                 wiki_account_verified_at = NOW(3),
                 auth_version = IF(wiki_account <=> $wikiAccount, auth_version, $BumpAuthVersion),
                 wiki_account = $wikiAccount
               WHERE id = $id""".update.apply()
-        authVersionOf(id).toRight(WikiAccountOther)
-      }
+      authVersionOf(id).toRight(WikiAccountOther)
     }
+  }
 
   /** Of the accounts `ids`, those not deleted, read under a shared lock on each one's users row
     * (in id order) until the transaction ends: the re-check of every `round_user` insert (the
@@ -1198,45 +1200,25 @@ object User extends CRUDMapper[User] {
   private def authVersionOf(id: Long)(implicit session: DBSession): Option[Int] =
     sql"SELECT auth_version FROM users WHERE id = $id".map(_.int(1)).single.apply()
 
-  /** ScalikeJDBC's settings for a statement that binds a password hash: it logs neither the
-    * statement (`loggingSQLAndTime`, including the slow-statement warning) nor its failure
-    * (`loggingSQLErrors`), both of which print the bound values.
-    */
-  private val quietSettings: SettingsProvider = SettingsProvider.default.copy(
-    loggingSQLAndTime = _.copy(enabled = false, warningEnabled = false),
-    loggingSQLErrors = _ => false
-  )
-
   /** The first account of an empty installation (P20, [[controllers.LoginController.setup]]): root,
     * its email taken as verified (the operator's). None, creating nothing, if any account exists.
-    * Under a named lock, in auto-commit (the insert is committed before the lock is released):
-    * of two concurrent setups, the second sees the first's account.
+    * Under a named lock, in the caller's quiet auto-commit session ([[TxRunner.quiet]]: the insert
+    * binds the hash), so that the insert is committed before the lock is released: of two
+    * concurrent setups, the second sees the first's account.
     */
-  def createFirstRoot(email: String, passwordHash: String): Option[User] =
-    quietly { s =>
-      // named as the object's implicit autoSession, which it shadows here
-      implicit val session: DBSession = s
-      val locked = sql"SELECT GET_LOCK('wlxjury.setup', 10)".map(_.intOpt(1)).single.apply().flatten.contains(1)
-      try {
-        val empty = locked && sql"SELECT COUNT(*) FROM users".map(_.long(1)).single.apply().contains(0L)
-        if (!empty) None
-        else
-          Some(create(User(fullname = "", email = email, password = Some(passwordHash), isRoot = true,
-            createdAt = Some(ZonedDateTime.now), emailVerifiedAt = Some(ZonedDateTime.now),
-            authVersion = newAuthVersion()))(
-            s))
-      } finally if (locked) sql"SELECT RELEASE_LOCK('wlxjury.setup')".map(_.intOpt(1)).single.apply()
-    }
-
-  /** `f` in a transaction with [[quietSettings]]: for statements that bind a password hash. */
-  def quietTx[A](f: DBSession => A): A = {
-    implicit val settings: SettingsProvider = quietSettings
-    DB.localTx(f)
+  def createFirstRoot(email: String, passwordHash: String)(implicit q: QuietSession): Option[User] = {
+    // named as the object's implicit autoSession, which it shadows here
+    implicit val session: DBSession = q.session
+    val locked = sql"SELECT GET_LOCK('wlxjury.setup', 10)".map(_.intOpt(1)).single.apply().flatten.contains(1)
+    try {
+      val empty = locked && sql"SELECT COUNT(*) FROM users".map(_.long(1)).single.apply().contains(0L)
+      if (!empty) None
+      else
+        Some(create(User(fullname = "", email = email, password = Some(passwordHash), isRoot = true,
+          createdAt = Some(ZonedDateTime.now), emailVerifiedAt = Some(ZonedDateTime.now),
+          authVersion = newAuthVersion())))
+    } finally if (locked) sql"SELECT RELEASE_LOCK('wlxjury.setup')".map(_.intOpt(1)).single.apply()
   }
-
-  /** `f` in its own auto-commit session with [[quietSettings]]. */
-  private[db] def quietly[A](f: DBSession => A): A =
-    DB.autoCommit(f)(NoConnectionPoolContext, quietSettings)
 
   def loadJurors(contestId: Long)(implicit session: DBSession = autoSession): Seq[User] =
     contestMembers(contestId, roles = Some(Seq(JURY_ROLE)))

@@ -24,6 +24,7 @@ import play.api.test.FakeRequest
 import sttp.model.Method
 import sttp.tapir.EndpointIO
 import testkit.AppDbSpec
+import testkit.TestData
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
@@ -203,7 +204,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
     "run GraphQL's handler with the request's own caller, and without one not at all" in {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
-        val root = User.create(User(rootEmail, rootEmail,
+        val root = TestData.createAccount(User(rootEmail, rootEmail,
           password = Some(testkit.TestPasswords.secretHash), isRoot = true))
         val router = app.injector.instanceOf[ApiRouter]
         val graphqlController = app.injector.instanceOf[graphql.GraphQLController]
@@ -298,7 +299,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
     "answer a group's path with its 401 to forged or foreign credentials, and run it for a signed session" in {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
-        val root = User.create(User(rootEmail, rootEmail,
+        val root = TestData.createAccount(User(rootEmail, rootEmail,
           password = Some(testkit.TestPasswords.secretHash), isRoot = true))
         val graphqlController = app.injector.instanceOf[graphql.GraphQLController]
         val expected = answer(Future.successful(graphqlController.noCaller))

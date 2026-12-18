@@ -31,12 +31,50 @@ trait TxRunner {
     * the ones before it committed).
     */
   def autoCommit[A](f: DBSession => A): A
+
+  /** This runner's quiet sessions ([[QuietSession]]): ScalikeJDBC logs neither their statements
+    * (`loggingSQLAndTime`, the slow-statement warning included) nor their failures
+    * (`loggingSQLErrors`), both of which print the bound values. Every statement that binds a
+    * password hash takes one ([[User.setPasswordHash]], [[User.createFirstRoot]], an account's
+    * proof in [[services.AccountTokenService]]; secure-coding §3, §13), so that it can't run in
+    * an ordinary session.
+    *
+    * The contract of every implementation, a test's runner included: its sessions run with
+    * [[TxRunner.QuietSettings]] (`TxRunnerSpec`'s quiet examples check a runner for it).
+    */
+  def quiet: QuietTxRunner
+}
+
+/** A session ScalikeJDBC logs nothing of ([[TxRunner.QuietSettings]]): what a statement that binds
+  * a password hash takes in place of a [[DBSession]], so that it can't run in an ordinary one. Made
+  * only by a [[QuietTxRunner]] in this package (its constructor is package-private; the guard
+  * `security.data.SessionDefaultsSpec` keeps it to `TxRunner.scala`). A body brings `session` in as
+  * its implicit for the other DAO calls of its transaction.
+  */
+final class QuietSession private[scalikejdbc] (val session: DBSession)
+
+/** [[TxRunner.quiet]]: its transactions and auto-commit sessions as [[QuietSession]]s. */
+trait QuietTxRunner {
+
+  /** A plain transaction, not retried ([[TxRunner.localTx]]), quiet. */
+  def localTx[A](f: QuietSession => A): A
+
+  /** An auto-commit session ([[TxRunner.autoCommit]]), quiet. */
+  def autoCommit[A](f: QuietSession => A): A
 }
 
 object TxRunner {
 
   /** Attempts in all of [[TxRunner.write]] while it fails as a deadlock's victim. */
   val Attempts = 3
+
+  /** ScalikeJDBC's settings of a [[TxRunner.quiet]] session: no statement log, no failure log (the
+    * global settings for the rest).
+    */
+  val QuietSettings: SettingsProvider = SettingsProvider.default.copy(
+    loggingSQLAndTime = _.copy(enabled = false, warningEnabled = false),
+    loggingSQLErrors = _ => false
+  )
 
   /** `tx` again, up to [[Attempts]] times in all, while it fails as a deadlock's victim
     * ([[DbErrors.isDeadlock]]); a lock wait timeout (1205) is not retried here.
@@ -55,7 +93,9 @@ object TxRunner {
   }
 }
 
-/** The production runner: connections of the default pool. */
+/** The production runner: connections of the default pool, their sessions with ScalikeJDBC's
+  * settings ([[TxRunner.QuietSettings]] for [[quiet]]'s).
+  */
 class PoolTxRunner extends TxRunner {
 
   override def write[A](f: DBSession => A): A = TxRunner.retry(DB.localTx(f))
@@ -65,6 +105,14 @@ class PoolTxRunner extends TxRunner {
   override def read[A](f: DBSession => A): A = DB.readOnly(f)
 
   override def autoCommit[A](f: DBSession => A): A = DB.autoCommit(f)
+
+  override val quiet: QuietTxRunner = new QuietTxRunner {
+    private implicit val settings: SettingsProvider = TxRunner.QuietSettings
+
+    override def localTx[A](f: QuietSession => A): A = DB.localTx(s => f(new QuietSession(s)))
+
+    override def autoCommit[A](f: QuietSession => A): A = DB.autoCommit(s => f(new QuietSession(s)))
+  }
 }
 
 /** The one production runner, for the code that isn't injected yet ([[WriteTx]]) and for

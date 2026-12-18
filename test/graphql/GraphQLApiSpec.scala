@@ -9,6 +9,7 @@ import scalikejdbc._
 import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.concurrent.duration._
@@ -311,7 +312,7 @@ class GraphQLApiSpec extends AppDbSpec {
       */
     def seriesSetUp(): SeriesFixture = {
       val thisYear = java.time.Year.now().getValue
-      val root = User.create(User("Root", rootEmail, None, isRoot = true))
+      val root = TestData.createAccount(User("Root", rootEmail, None, isRoot = true))
       def series(name: String) =
         services.series.ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
       def contest(seriesId: Long, year: Int, country: String) = {

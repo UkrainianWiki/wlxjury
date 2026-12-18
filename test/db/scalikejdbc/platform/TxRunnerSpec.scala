@@ -2,12 +2,14 @@ package db.scalikejdbc
 package platform
 
 import scalikejdbc._
-import testkit.DbSpec
+import testkit.{DbSpec, LogCapture}
 
 import java.sql.SQLException
+import scala.util.Try
 
 /** The production transaction runner ([[PoolTxRunner]], db practices §5.1): what it commits, what it
-  * rolls back, the retry of a deadlock's victim, the auto-commit and the read-only sessions. Its transactions
+  * rolls back, the retry of a deadlock's victim, the auto-commit and the read-only sessions, and its quiet
+  * sessions that log neither statements nor failures (secure-coding §13). Its transactions
   * commit on the shared pool, so the tables are truncated before each example ([[DbSpec]]).
   */
 class TxRunnerSpec extends DbSpec {
@@ -95,6 +97,38 @@ class TxRunnerSpec extends DbSpec {
       tx.autoCommit[Int] { implicit s => add("first"); add("first") } must throwA[SQLException]
       titles() === Set("first")
     }
+  }
+
+  /** The contract of [[TxRunner.quiet]], for any runner (`runner`; this spec runs it on [[PoolTxRunner]], and a
+    * test's runner is to run it too): its sessions commit as the runner's do, and ScalikeJDBC logs neither their
+    * statements nor their failures, where the same runner's ordinary sessions log both ([[LogCapture.sql]]).
+    */
+  private def quietContract(runner: TxRunner) = {
+
+    "commit as the runner does, in a transaction and in auto-commit" in {
+      runner.quiet.localTx(q => add("in a transaction")(q.session))
+      runner.quiet.autoCommit { q => add("at once")(q.session); titles() } === Set("in a transaction", "at once")
+    }
+
+    "log neither its statements nor their failures, where an ordinary session logs both" in {
+      runner.localTx(implicit s => add("MARKER-taken"))
+      val (_, loud) = LogCapture.sql {
+        runner.autoCommit(implicit s => add("MARKER-loud"))
+        Try(runner.autoCommit(implicit s => add("MARKER-taken")))
+      }
+      val (failed, quiet) = LogCapture.sql {
+        runner.quiet.autoCommit(q => add("MARKER-quiet")(q.session))
+        Try(runner.quiet.localTx(q => add("MARKER-taken")(q.session)))
+      }
+      (loud.count(_.contains("MARKER-loud")) must be_>=(1)) and
+        (loud.count(_.contains("MARKER-taken")) must be_>=(1)) and (failed.isFailure must beTrue) and
+        (quiet.filter(_.contains("MARKER-")) must beEmpty) and
+        (titles() === Set("MARKER-taken", "MARKER-loud", "MARKER-quiet"))
+    }
+  }
+
+  "quiet" should {
+    quietContract(tx)
   }
 
   "read" should {

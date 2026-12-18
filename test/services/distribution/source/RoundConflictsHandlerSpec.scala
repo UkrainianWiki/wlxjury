@@ -12,6 +12,7 @@ import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -89,10 +90,11 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     imageDao.batchInsert(images)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
     val jurors: Seq[User] = Seq(
-      User.create(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id)),
-      User.create(User("Juror 2", "juror2@example.com", None, Set("jury"), Some("h"), contest.id)))
-    val admin: User = User.create(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
-    val board: User = User.create(User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+      TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id)),
+      TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), Some("h"), contest.id)))
+    val admin: User =
+      TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
+    val board: User = TestData.createAccount(User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
       wikiAccount = Some("Board member")))
     val r: Long = rounds.createNewRound(Round(None, 1, Some("R"), contest.getId, distribution = 0, active = true),
       jurors.map(_.getId)).getId
@@ -519,7 +521,8 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val r = f.r
       f.run(Action.Disqualify, f.conflictIds).status === JobStatus.Done
       // a vote row written around the app for a dq file, of a third juror
-      val third = User.create(User("Juror 3", "juror3@example.com", None, Set("jury"), Some("h"), f.contest.id))
+      val third =
+        TestData.createAccount(User("Juror 3", "juror3@example.com", None, Set("jury"), Some("h"), f.contest.id))
       DB.autoCommit(implicit s => sql"""INSERT INTO vote (page_id, jury_id, round_id, rate)
         VALUES (${f.conflictIds.head}, ${third.getId}, $r, 0)""".update())
       val job = f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch))
@@ -1058,7 +1061,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     "fix the files of each selection under the round's lock: every conflict, a person's, the pages ticked that are conflicts" in {
       val f = new Fixture(conflicts = 4, window = 2)
       // file 1003 and 1004 by another member of the contest (a juror's account)
-      val other = User.create(User("Staff", "staff@example.com", None, Set("staff"), Some("h"), f.contest.id,
+      val other = TestData.createAccount(User("Staff", "staff@example.com", None, Set("staff"), Some("h"), f.contest.id,
         wikiAccount = Some("Staffer")))
       DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Staffer' WHERE page_id IN (1003, 1004)".update())
       def pages(e: Either[JobError, Job]) = e.map(RoundConflictsHandler.pagesParam(_).ids)

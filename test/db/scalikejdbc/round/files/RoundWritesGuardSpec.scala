@@ -5,6 +5,7 @@ package files
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** The round-first rule's run-time guard ([[RoundWrites]], W2 of
   * docs/plans/2026-11-03-write-path-simplification.md): a structural writer that hasn't
@@ -54,13 +55,13 @@ class RoundWritesGuardSpec extends DbSpec {
   "an account join's move of a round" should {
     "fail without the round's lock, and move nothing" in {
       val (round, juror) = setUp()
-      val kept = User.create(User("Kept", "kept.guard@example.org", None, Set("jury"), None, Some(10))).getId
+      val kept = TestData.createAccount(User("Kept", "kept.guard@example.org", None, Set("jury"), None, Some(10))).getId
       (DB.localTx(implicit s => AccountJoinJdbc.moveRound(round, kept, juror)) must throwA[IllegalStateException](
         "without its round lock")) and (VoteJdbc.byRound(round).map(_.juryId) === Seq(juror))
     }
     "run with it" in {
       val (round, juror) = setUp()
-      val kept = User.create(User("Kept", "kept.guard@example.org", None, Set("jury"), None, Some(10))).getId
+      val kept = TestData.createAccount(User("Kept", "kept.guard@example.org", None, Set("jury"), None, Some(10))).getId
       (DB.localTx { implicit s => RoundWrites.lock(Seq(round)); AccountJoinJdbc.moveRound(round, kept, juror) }
         .map(_.votes) must beRight(1)) and (VoteJdbc.byRound(round).map(_.juryId) === Seq(kept)) and
         (RoundImageInvariants.violations(round) must beEmpty)

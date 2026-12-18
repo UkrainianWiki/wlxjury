@@ -9,6 +9,7 @@ import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 
 /** A round that leaves out conflicts of interest ([[Round.excludeCoi]]): its distribution
   * leaves out the files of the contest's members in [[User.COI_ROLES]] and of root users,
@@ -48,14 +49,14 @@ class CoiRoundSpec extends DbSpec {
     imageDao.batchInsert(images)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
     val jurors = Seq(
-      User.create(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id,
+      TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id,
         wikiAccount = Some("Juror one"))),
-      User.create(User("Juror 2", "juror2@example.com", None, Set("jury"), Some("h"), contest.id))
+      TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), Some("h"), contest.id))
     )
-    val board = User.create(User("Board", "", None, Set("board"), Some("h"), contest.id,
+    val board = TestData.createAccount(User("Board", "", None, Set("board"), Some("h"), contest.id,
       wikiAccount = Some("Board_member")))
-    User.create(User("Staff", "", None, Set("staff"), Some("h"), contest.id, wikiAccount = Some("Staffer")))
-    User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), Some("h"), None,
+    TestData.createAccount(User("Staff", "", None, Set("staff"), Some("h"), contest.id, wikiAccount = Some("Staffer")))
+    TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), Some("h"), None,
       wikiAccount = Some("Root user")))
     (contest, jurors, board)
   }
@@ -93,7 +94,7 @@ class CoiRoundSpec extends DbSpec {
       val first = svc.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       VoteJdbc.byRound(first.getId).foreach(s => VoteJdbc.rate(s.pageId, s.juryId, first.getId, 1))
       // file 8's author joins the contest's staff after round 1
-      User.create(User("Somebody", "somebody@example.com", None, Set("staff"), Some("h"), contest.id,
+      TestData.createAccount(User("Somebody", "somebody@example.com", None, Set("staff"), Some("h"), contest.id,
         wikiAccount = Some("Somebody")))
 
       val next = svc.createNewRound(

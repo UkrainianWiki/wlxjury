@@ -12,6 +12,7 @@ import services.{AccountTokenService, LinkHost, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -100,7 +101,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
             "password" -> "pw-a").withCSRFToken)
         val s = session(signedIn)
         s.get(Secured.AccountId) === a.id.map(_.toString)
-        User.setEmail(a.getId, "a2@example.com", verified = true)
+        DB.autoCommit(implicit s => User.setEmail(a.getId, "a2@example.com", verified = true))
         val b = account("a@example.com", None, "no", root = true)
         DB.autoCommit(implicit sess =>
           sql"UPDATE users SET auth_version = ${s.get(Secured.AuthVersion).get.toInt} WHERE id = ${b.getId}".update.apply())
@@ -268,7 +269,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
   "mailed links" should {
     "point at the request's host only if it is a configured one, else at wlxjury.host" in {
       testDbApp { implicit app =>
-        val user = User.create(User("Invitee", "invitee@example.com"))
+        val user = TestData.createAccount(User("Invitee", "invitee@example.com"))
         val mail = new RecordingMail
         val config = Configuration("wlxjury.allowedHosts" -> "jury.wlm.org.ua, jury.wle.org.ua, .example.org")
           .withFallback(app.configuration)

@@ -14,6 +14,7 @@ import services.jobs.JobScheduler
 import services.series.ReuseScanHandler
 import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.TestData
 import testkit.TestData.createRoot
 
 import scala.concurrent.Future
@@ -47,7 +48,7 @@ class ReuseApiSpec extends AppDbSpec {
         db.scalikejdbc.SharedTestDb.truncateAll()
         val c = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, (1L to 10L) ++ (101L to 110L))
         HealthFixtures.inCountries("Category:Images from Wiki Loves Earth 2021 in ", "Nepal" -> (101L to 110L))
-        val juror = User.create(User("Secret Juror", "secret.juror@example.org"))
+        val juror = TestData.createAccount(User("Secret Juror", "secret.juror@example.org"))
         HealthFixtures.round(c, 1, "2020", status = Round.Status.Paused, files = 1L to 10L)
         val r2021 =
           HealthFixtures.round(c, 2, "2021", category = Some("Category:Images from Wiki Loves Earth 2021 in Nepal"),
@@ -103,7 +104,7 @@ class ReuseApiSpec extends AppDbSpec {
         val paths = Seq("/api/diagnostics/reuse", s"/api/diagnostics/reuse/${c.getId}")
         paths.map(p => status(get(app, p))).distinct === Seq(UNAUTHORIZED)
 
-        val admin = User.create(User("Admin", "admin@example.org", None, Set("admin"), contestId = c.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.org", None, Set("admin"), contestId = c.id))
         val (statuses, logs) = LogCapture("security.authz")(paths.map(p => status(get(app, p, as = Some(admin)))))
         statuses.distinct === Seq(FORBIDDEN)
         logs("security.authz").count(_.contains("requiredRoles=\"root\"")) === 2

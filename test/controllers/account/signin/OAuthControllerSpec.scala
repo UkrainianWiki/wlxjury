@@ -11,6 +11,7 @@ import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.oauth._
 import testkit.Fixtures.verifiedRoot
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import java.net.URI
@@ -218,7 +219,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
     "sign in a wiki-only placeholder by its wiki account, verifying it" in testDbApp { implicit app =>
       createContests(10L)
-      val jane = User.create(User("Jane", "", password = None, wikiAccount = Some("Jane_Doe")))
+      val jane = TestData.createAccount(User("Jane", "", password = None, wikiAccount = Some("Jane_Doe")))
       UserContestJdbc.createMembership(jane.getId, 10L, "jury")
       wikimedia.profile = ExternalProfile("wikimedia", "777", username = Some("Jane Doe"))
 
@@ -230,7 +231,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       implicit app =>
         createContests(10L)
         val root = verifiedRoot()
-        val bob = User.create(User("Bob", "bob@example.com", password = None))
+        val bob = TestData.createAccount(User("Bob", "bob@example.com", password = None))
         services.AccountTokenService.create(bob.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, "bob@example.com",
           Some(10L), Some("organizer"), root.id)
         google.profile = googleProfile("g-5", "bob@example.com")
@@ -427,7 +428,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         val s = sessionOf(signIn("google", good))
         actsAs(s) === Some(alice.getId)
 
-        User.endSessions(alice.getId)
+        DB.localTx(implicit s => User.endSessionsIn(alice.getId))
 
         actsAs(s) must beNone
         // signing in again with Google gives a session of the new version
@@ -436,7 +437,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
     "refuse an account whose only login name another account has too" in testDbApp { implicit app =>
       // a session is read by its name (User.byUserName): a shared wiki account names no one
-      User.create(User("other", "other@example.com", password = Some("hash"), wikiAccount = Some("Twin")))
+      TestData.createAccount(User("other", "other@example.com", password = Some("hash"), wikiAccount = Some("Twin")))
       val twin = User.create(User("twin", "", password = None, wikiAccount = Some("Twin")))
       DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("wikimedia", "777", twin.getId)))
       wikimedia.profile = ExternalProfile("wikimedia", "777", username = Some("Twin"))
@@ -492,7 +493,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       google.profile = googleProfile("g-9", "x@gmail.com")
       val started = linkStart("google", alice)
       val s = sessionOf(started)
-      User.endSessions(alice.getId)
+      DB.localTx(implicit s => User.endSessionsIn(alice.getId))
 
       val result = controller.callback("google")(get(s"/oauth/google/callback?${good(s.data)}", session = s))
 
@@ -750,7 +751,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "unlink every identity of an invitee whose email an admin changes" in testDbApp { implicit app =>
       createContests(10L)
       val admin = verified("admin@example.com", role = Some("admin"))
-      val invitee = User.create(User("Ivy", "typo@example.com", password = None))
+      val invitee = TestData.createAccount(User("Ivy", "typo@example.com", password = None))
       UserContestJdbc.createMembership(invitee.getId, 10L, "jury")
       DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-typo", invitee.getId)))
 

@@ -13,6 +13,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.jobs._
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.jdk.CollectionConverters._
 
@@ -31,7 +32,7 @@ class JobControllerSpec extends AppDbSpec {
 
   private def setup(app: Application) = {
     val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
-    val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val scheduler = services.TestRoundServices.inlineScheduler(Crashing)
     val controller = new JobController(
       app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem))
@@ -104,7 +105,7 @@ class JobControllerSpec extends AppDbSpec {
         import play.api.libs.json.Json
         import scalikejdbc._
         val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
         val round = roundDao.create(db.scalikejdbc.Round(None, 3, Some("Final"), contest.getId))
         def job(kind: String, subject: Option[Long], params: play.api.libs.json.JsObject): Long = DB.localTx {
           implicit s =>

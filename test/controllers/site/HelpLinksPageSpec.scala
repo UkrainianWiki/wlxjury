@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.DB
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.jdk.CollectionConverters._
 
@@ -31,7 +32,7 @@ class HelpLinksPageSpec extends AppDbSpec {
     val previous = roundDao.create(Round(None, 1, Some("Round 1"), contest.getId, rates = Round.binaryRound))
     val round = roundDao.create(Round(None, 2, Some("Round 2"), contest.getId, active = true, rates = Round.ratesById(5)))
     def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))
+      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))
     val admin = user("Admin", "admin")
     val organizer = user("Org", "organizer")
     val juror = user("Juror", "jury")
@@ -366,7 +367,7 @@ class HelpLinksPageSpec extends AppDbSpec {
     "show root the Contests, Series and file list repair topics" in {
       testDbApp { app =>
         val f = fixture()
-        val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         val contests = page(app, root, "/contests")
         val series = page(app, root, "/admin/series")
         val rounds = page(app, root, s"/admin/rounds?contestId=${f.contest.getId}")

@@ -15,6 +15,7 @@ import play.api.test._
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.Fixtures.adminContest
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -309,7 +310,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         createContests(10)
         val boss = root("boss@example.com")
         // an invitee who has not set a password: their new email would get an invitation
-        val invitee = User.create(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
+        val invitee = TestData.createAccount(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
         UserContestJdbc.createMembership(invitee.getId, 10, "jury")
         val fields = Seq("id" -> invitee.getId.toString, "fullname" -> invitee.fullname, "email" -> "other@example.com",
           "roles" -> "jury", "contest" -> "10") ++ rootTicked

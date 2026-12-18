@@ -11,6 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.ApiTokenService
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -28,8 +29,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
 
   private def setUp(): Unit = {
     createContests(10, 20)
-    User.create(User(rootEmail, rootEmail, isRoot = true))
-    val admin = User.create(User(adminEmail, adminEmail))
+    TestData.createAccount(User(rootEmail, rootEmail, isRoot = true))
+    val admin = TestData.createAccount(User(adminEmail, adminEmail))
     UserContestJdbc.createMembership(admin.getId, 10, User.ADMIN_ROLE)
   }
 

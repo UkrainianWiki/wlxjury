@@ -7,6 +7,7 @@ import services.diagnostics.HealthFixtures._
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
 import testkit.DbSpec
+import testkit.TestData
 
 /** The contest health report (support diagnostics plan, D-1a): each check of the Nepal case, its
   * results and hints, against committed rows (the report reads with `autoSession`).
@@ -64,7 +65,7 @@ class ContestHealthSpec extends DbSpec {
       inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> (1L to 6L), "Bhutan" -> (7L to 10L))
       importJob(contest, "Category:Images from Wiki Loves Earth 2026", ImportState(seen = 10, inserted = 10))
       round(contest, 1, "First", files = 1L to 10L,
-        jurors = Seq(User.create(User("J", "j@example.org", None,
+        jurors = Seq(TestData.createAccount(User("J", "j@example.org", None,
           Set("jury"), contestId = contest.id))))
       val report = ContestHealth.report(contest, root)
       Seq("H1", "H2", "H4", "H5", "H7", "H8", "H9", "H10", "H12").map(c => c -> report.check(c).map(_.outcome)) ===
@@ -187,7 +188,7 @@ class ContestHealthSpec extends DbSpec {
         ImportState(seen = 8, inserted = 5, notInCountries = 3, byCountry = Some(true)))
       // with a juror: an open round nobody can vote in is H12's warning
       round(contest, 4, "Every file", files = 201L to 235L,
-        jurors = Seq(User.create(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))))
+        jurors = Seq(TestData.createAccount(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))))
       val report = ContestHealth.report(contest, root)
       report.countries.map(c => (c.none, c.noneRecorded)) must beSome((30L, 0L))
       keys(report, "H2") === Seq((Outcome.Info, "health.h2.partly", Seq(30L)))
@@ -201,7 +202,7 @@ class ContestHealthSpec extends DbSpec {
     "warn on a slow distribution, fail a failed one and a round frozen with no job (H9, H10)" in {
       val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, 1L to 5L)
       inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> (1L to 5L))
-      val juror = User.create(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))
+      val juror = TestData.createAccount(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))
       round(contest, 1, "Open", files = 1L to 5L, jurors = Seq(juror))
       val slow = round(contest, 2, "Slow", status = Round.Status.Draft, distributing = true)
       val slowJob = distributionJob(slow, JobStatus.Running, 2, 1, minutesAgo = 45)
@@ -227,7 +228,7 @@ class ContestHealthSpec extends DbSpec {
 
     "show a distribute's failed end check as the job's own error, not as a count check" in {
       val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, 1L to 5L)
-      val juror = User.create(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))
+      val juror = TestData.createAccount(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))
       val left = round(contest, 1, "Left", files = 1L to 5L, jurors = Seq(juror))
       distributionJob(left, JobStatus.Failed, 5, 5,
         error = Some(JobError(JobError.DistributeLeftKey, Seq(left.getId.toString, "2")).encode))
@@ -300,7 +301,8 @@ class ContestHealthSpec extends DbSpec {
 
     "warn of each open round no juror can vote in, in a contest with recent activity (H12)" in {
       val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(1L, 2L))
-      def juror(n: Int) = User.create(User(s"J$n", s"j$n@example.org", None, Set("jury"), contestId = contest.id))
+      def juror(
+          n: Int) = TestData.createAccount(User(s"J$n", s"j$n@example.org", None, Set("jury"), contestId = contest.id))
       val (j1, j2, j3) = (juror(1), juror(2), juror(3))
       val voting = round(contest, 1, "Voting", files = Seq(1L), jurors = Seq(j1))
       val paused = round(contest, 2, "All paused", files = Seq(2L), jurors = Seq(j2, j3))
@@ -357,7 +359,8 @@ class ContestHealthSpec extends DbSpec {
     "be named for members, masked, and for root only outside the contest" in {
       val n = nepal()
       val named =
-        User.create(User("Ann ann@example.org", "ann@example.org", None, Set("organizer"), contestId = n.contest.id))
+        TestData.createAccount(
+          User("Ann ann@example.org", "ann@example.org", None, Set("organizer"), contestId = n.contest.id))
       val outsider = User.create(User("Outside Person", "out@example.org", None, Set.empty))
       importJob(n.contest, NepalCategory, ImportState(), createdBy = named.id)
       importJob(n.contest, NepalCategory, ImportState(), createdBy = outsider.id)
