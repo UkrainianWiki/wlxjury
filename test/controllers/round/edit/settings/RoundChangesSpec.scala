@@ -37,7 +37,7 @@ class RoundChangesSpec extends AppDbSpec {
     member("organizer@example.com", "organizer", contestId)
     member("admin@example.com", "admin", contestId)
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
-    round.addUsers(Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
     VoteJdbc.create(1, 0, adminJ.getId, round.getId)
     round
@@ -175,7 +175,7 @@ class RoundChangesSpec extends AppDbSpec {
       testDbApp { app =>
         val round = setUp()
         val orgJ = member("orgj@example.com", "organizer", contestId)
-        round.addUsers(Seq(RoundUser(round.getId, orgJ.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, orgJ.getId, "jury", active = true)))
         status(save(app, "admin@example.com", form(round, "R2"))) === SEE_OTHER
         def lines(email: String) = Jsoup.parse(contentAsString(page(app, email, s"/roundstat/${round.getId}")))
           .select("#round-setting-changes li.round-setting-change")
@@ -194,7 +194,7 @@ class RoundChangesSpec extends AppDbSpec {
         testDbApp { app =>
           val round = setUp()
           val orgJ = member("orgj@example.com", "organizer", contestId)
-          round.addUsers(Seq(RoundUser(round.getId, orgJ.getId, "jury", active = true)))
+          TestData.addRoundUsers(round, Seq(RoundUser(round.getId, orgJ.getId, "jury", active = true)))
           val admin = User.findByEmail("admin@example.com").head
           def entry(path: String, comment: String) = scalikejdbc.DB.localTx { implicit s =>
             ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundFiltersReapplied,
@@ -242,7 +242,7 @@ class RoundChangesSpec extends AppDbSpec {
           val round = setUp()
           // the round's and the actor's names with markup: the statistics' head and the change log's actor column
           // show them as text
-          Round.updateRound(round.getId, round.copy(name = Some("<b>x</b>")))
+          TestData.updateRound(round.getId, round.copy(name = Some("<b>x</b>")))
           val actor =
             TestData.createAccount(User("<b>Ann</b>", "actor@example.com", None, Set("admin"), None, Some(contestId)))
           val jane =

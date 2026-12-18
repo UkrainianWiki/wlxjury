@@ -64,7 +64,7 @@ class OwnVotesSpec extends AppDbSpec {
     imageDao.batchInsert(images)
     Seq(roundA -> Seq(juror1, juror2), orgViewRound -> Seq(juror1, juror2), roundB -> Seq(jurorB)).foreach {
       case (r, jurors) =>
-        r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+        TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         selectionDao.batchInsert(for (j <- jurors; (image, i) <- images.zipWithIndex)
           yield Vote(image, j, r, rate = i + 3))
     }
@@ -148,7 +148,8 @@ class OwnVotesSpec extends AppDbSpec {
         val f = fixture()
         val binary = roundDao.create(Round(None, 3, Some("A yes/no round"), contestId = f.roundA.contestId,
           rates = Round.binaryRound, active = true))
-        binary.addUsers(Seq(f.juror1, f.juror2).map(j => RoundUser(binary.getId, j.getId, "jury", active = true)))
+        TestData.addRoundUsers(binary,
+          Seq(f.juror1, f.juror2).map(j => RoundUser(binary.getId, j.getId, "jury", active = true)))
         val image = f.images.head
         selectionDao.batchInsert(Seq(Vote(image, f.juror1, binary, rate = -1), Vote(image, f.juror2, binary, rate = 0)))
         def votes(viewer: User, asUserId: Long) =
@@ -206,7 +207,7 @@ class OwnVotesSpec extends AppDbSpec {
         val f = fixture()
         val newcomer = TestData.createAccount(User("Newcomer", "newcomer@example.com", None, Set("jury"),
           contestId = Some(f.roundA.contestId)))
-        f.roundA.addUsers(Seq(RoundUser(f.roundA.getId, newcomer.getId, "jury", active = true)))
+        TestData.addRoundUsers(f.roundA, Seq(RoundUser(f.roundA.getId, newcomer.getId, "jury", active = true)))
 
         forall(Seq(
           s"/gallery/round/${f.roundA.getId}/user/${newcomer.getId}/page/1",
@@ -252,10 +253,10 @@ class OwnVotesSpec extends AppDbSpec {
       val assigned = round(5, "Juror 1 assigned", Round.ratesById(5))
       val votesOnly = round(6, "Juror 1's votes only", Round.ratesById(5))
       Seq(rated, binary).foreach { r =>
-        r.addUsers(Seq(RoundUser(r.getId, f.juror2.getId, "jury", active = true)))
+        TestData.addRoundUsers(r, Seq(RoundUser(r.getId, f.juror2.getId, "jury", active = true)))
         selectionDao.batchInsert(f.images.map(image => Vote(image, f.juror2, r, rate = 1)))
       }
-      assigned.addUsers(Seq(RoundUser(assigned.getId, f.juror1.getId, "jury", active = true)))
+      TestData.addRoundUsers(assigned, Seq(RoundUser(assigned.getId, f.juror1.getId, "jury", active = true)))
       selectionDao.batchInsert(f.images.map(image => Vote(image, f.juror1, votesOnly, rate = 2)))
       (rated, binary, assigned, votesOnly)
     }

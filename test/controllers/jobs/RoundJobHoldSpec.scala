@@ -14,6 +14,7 @@ import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -244,7 +245,7 @@ class RoundJobHoldSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val open = round(f, 1, open = true)
-        open.addUsers(Seq(RoundUser(open.getId, f.admin.getId, "jury", active = true)))
+        TestData.addRoundUsers(open, Seq(RoundUser(open.getId, f.admin.getId, "jury", active = true)))
         addJob(f, open)
         status(setRound(app, Some(f.admin), f, open, active = false))
         logged(open) === Seq("" -> None, RoundChanges.Path.StopDuringJob -> Some(true -> false))
@@ -255,7 +256,7 @@ class RoundJobHoldSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val stopped = round(f, 1, open = false)
-        RoundUser.setActive(stopped.getId, f.juror.getId, active = false)
+        TestData.setRoundUserActive(stopped.getId, f.juror.getId, active = false)
         sourceJob(f, stopped)
         val start = setRound(app, Some(f.admin), f, stopped, active = true)
         (flash(start).get("success") must beSome(startWith("Round “Round 1” will be started when its job ends"))) and

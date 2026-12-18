@@ -33,7 +33,7 @@ class RoundStatePageSpec extends AppDbSpec {
     val open = roundDao.create(Round(None, 1, Some("Open one"), contestId = contest.getId, active = true))
     val tested = roundDao.create(round(contest.getId))
     Seq(open, tested).foreach { r =>
-      r.addUsers(Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       VoteJdbc.create(pageId, 0, juror.getId, r.getId)
     }
     Fixture(contest.getId, juror, open, tested)
@@ -110,7 +110,7 @@ class RoundStatePageSpec extends AppDbSpec {
     "show a juror stopped on an open round their state page" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Busy one"), contestId = c, active = true))
-        RoundUser.setActive(f.round.getId, f.juror.getId, active = false)
+        TestData.setRoundUserActive(f.round.getId, f.juror.getId, active = false)
         statePages(app, f, "juror_stopped", "has paused your voting in round “Busy one”")
       }
     }
@@ -275,7 +275,7 @@ class RoundStatePageSpec extends AppDbSpec {
         status(stopped) === CONFLICT
         (contentAsJson(stopped) \ "error").as[String] === "round_closed"
 
-        RoundUser.setActive(f.open.getId, f.juror.getId, active = false)
+        TestData.setRoundUserActive(f.open.getId, f.juror.getId, active = false)
         val jurorStopped = vote(f.open)
         status(jurorStopped) === CONFLICT
         (contentAsJson(jurorStopped) \ "error").as[String] === "round_closed"
@@ -294,7 +294,7 @@ class RoundStatePageSpec extends AppDbSpec {
           scalikejdbc.SQL(
             "UPDATE round_user SET active = NULL WHERE round_id = ? AND user_id = ?")
             .bind(f.round.getId, f.juror.getId).update.apply())) must beAFailedTry
-        RoundUser.setActive(f.round.getId, f.juror.getId, active = false)
+        TestData.setRoundUserActive(f.round.getId, f.juror.getId, active = false)
         val gallery = get(app, galleryUrl(f.round, f.juror), f.juror)
         status(gallery) === OK
         contentAsString(gallery) must contain("data-reason=\"juror_stopped\"")

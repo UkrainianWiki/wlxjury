@@ -14,6 +14,7 @@ import services.distribution.SourcePreview
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -39,7 +40,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
     val c = phaseContest(smallFiles = 0, plain = true, jurors = 3, organizer = false, adminJuror = false, root = false)
     val (contest, jurors) = (c.contest, c.jurors)
     val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
-    prev.addUsers(jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
+    TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
     for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8, 4L -> 8, 5L -> 7, 6L -> 6, 7L -> 6, 8L -> 5); j <- jurors)
       VoteJdbc.create(page, rate, j.getId, prev.getId)
     (contestDao.findById(contest.getId).get, roundDao.findById(prev.getId).get, jurors)

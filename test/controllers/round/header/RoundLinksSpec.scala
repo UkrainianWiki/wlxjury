@@ -7,6 +7,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
 
@@ -40,7 +41,7 @@ class RoundLinksSpec extends AppDbSpec {
       roundDao.create(Round(None, 4, Some("Gone"), contestId, distribution = 0, previous = Some(second.getId.toString)))
     sql"UPDATE round SET status = ${Round.Status.Cancelled}, distributing = 1 WHERE id = ${cancelled.getId}".update()
     val lone = roundDao.create(Round(None, 5, None, contestId, distribution = 0))
-    second.addUsers(Seq(RoundUser(second.getId, users("juror").getId, "jury", active = true)))
+    TestData.addRoundUsers(second, Seq(RoundUser(second.getId, users("juror").getId, "jury", active = true)))
     (Seq(first, second, third, cancelled, lone), users)
   }
 

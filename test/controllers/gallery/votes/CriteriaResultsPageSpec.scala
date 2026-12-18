@@ -53,7 +53,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     val jurorB = user("Juror B", "jury", b)
     val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
-    round.addUsers(Seq(juror1, juror2, juror3).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    TestData.addRoundUsers(round,
+      Seq(juror1, juror2, juror3).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     selectionDao.batchInsert(
       for (j <- Seq(juror1, juror2, juror3); image <- images) yield Vote(image, j, round, rate = 0))
     def rate(image: Image, juror: User, rates: (Long, Int)*): Unit = {
@@ -335,7 +336,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         CriteriaRate.getRates(otherVote.getId) must beEmpty
 
         // juror 2 stopped on the round: as a closed round (409), nothing written
-        RoundUser.setActive(f.round.getId, f.juror2.getId, active = false)
+        TestData.setRoundUserActive(f.round.getId, f.juror2.getId, active = false)
         status(tileVote(f, f.images(1).pageId, 6, "?criteria=1")) === CONFLICT
         stored(f.images(1).pageId) === ((0, Seq(0)))
       }

@@ -27,7 +27,7 @@ class RoundJurorChangesDbSpec extends DbSpec {
       }
       val (created, logs) = LogCapture("security.authz")(next("R2", f.adminJ))
       val closed = roundDao.findById(f.round.getId).map(_.active)
-      Round.setActive(f.round.getId, active = true)
+      TestData.setRoundActive(f.round.getId, active = true)
       val (_, otherLogs) = LogCapture("security.authz")(next("R3", f.admin))
       (closed === Some(false)) and
         (entries(f).map(e =>
@@ -46,7 +46,7 @@ class RoundJurorChangesDbSpec extends DbSpec {
         Round(None, 2, Some("R2"), contestId = f.contest.getId, rates = Round.binaryRound, active = false))
       val (_, logs) = LogCapture("security.authz")(service.setCurrentRound(Seq(f.round.getId), other, f.adminJ.id))
       val stopped = roundDao.findById(f.round.getId).map(_.active)
-      Round.setActive(f.round.getId, active = true)
+      TestData.setRoundActive(f.round.getId, active = true)
       val (_, otherLogs) = LogCapture("security.authz")(service.setCurrentRound(Seq(f.round.getId), other, f.admin.id))
       (stopped === Some(false)) and
         (entries(f).map(e => (e.kind, e.actorId)) === Seq((ContestChangeJdbc.RoundJurorStopped, f.adminJ.getId))) and
@@ -78,7 +78,7 @@ private[jurors] object RoundJurorChangesFixture extends TestDb {
     val adminJ = user("Admin Juror", "admin")
     val admin = user("Admin Only", "admin")
     val round = roundDao.create(Round(None, 1, Some("R"), contestId = c.getId, rates = Round.binaryRound, active = true))
-    round.addUsers(Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     selectionDao.batchInsert(for (j <- Seq(juror, adminJ); image <- images) yield Vote(image, j, round, rate = 1))
     Fixture(contestDao.findById(c.getId).get, round, adminJ, admin, juror)
   }

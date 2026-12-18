@@ -51,7 +51,7 @@ private[site] object JurorContestsFixture extends TestDb {
   def openRound(contestId: Long, juror: User, active: Boolean = true, jurorActive: Boolean = true,
       distributing: Boolean = false): Round = {
     val round = Round.create(Round(None, 1, contestId = contestId, active = active))
-    round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = jurorActive)))
+    TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = jurorActive)))
     if (distributing)
       scalikejdbc.DB.autoCommit(implicit s =>
         scalikejdbc.SQL("UPDATE round SET distributing = TRUE WHERE id = ?")

@@ -5,6 +5,7 @@ import org.intracer.wmua.RejectedMode
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler.PrevVotes
 import services.distribution.{DistributionSource, RoundDistributionHandler, Window}
+import testkit.TestData
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
@@ -169,7 +170,7 @@ object PrevRoundsRejectedBenchmark {
       prevRejectedBy = Some(n)))
       .getId
     val juror = f.jurors.head._1
-    Round.findById(target).get.addUsers(Seq(RoundUser(target, juror, "jury", active = true)))
+    TestData.addRoundUsers(Round.findById(target).get, Seq(RoundUser(target, juror, "jury", active = true)))
     val votes = prev.map(r => r -> sql"SELECT COUNT(*) FROM vote WHERE round_id = $r".map(_.long(1)).single().get)
     say(s"previous rounds ${votes.map { case (r, c) => s"$r ($c votes)" }.mkString(", ")}, target $target, " +
       s"rejected by at least $n, window $windowSize, MariaDB ${sql"SELECT VERSION()".map(_.string(1)).single().get}")

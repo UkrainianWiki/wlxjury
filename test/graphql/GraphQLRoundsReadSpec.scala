@@ -8,6 +8,7 @@ import play.api.libs.json.{JsNull, JsObject, JsValue, Json}
 import play.api.mvc.Result
 import scalikejdbc._
 import testkit.ReadOnlyFixtureSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -55,7 +56,7 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
     // a rated round of juror A with 80 files ("read a constant number of statements a page")
     val a = User.findByEmail(jurorAEmail).head
     val big = Round.create(Round(None, 5, Some("big"), 10, rates = Round.ratesById(5), active = true))
-    big.addUsers(Seq(RoundUser(big.getId, a.getId, "jury", active = true)))
+    TestData.addRoundUsers(big, Seq(RoundUser(big.getId, a.getId, "jury", active = true)))
     val files = (1001 to 1080).map(i =>
       Image(i.toLong, s"File:B$i.jpg",
         Some(s"https://upload.wikimedia.org/wikipedia/commons/b/bc/B$i.jpg"), None, 800, 600,

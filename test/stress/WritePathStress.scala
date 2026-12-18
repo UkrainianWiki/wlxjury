@@ -540,9 +540,9 @@ object WritePathStress {
             case Left(refused) => throw Visible(s"criteria change refused: ${refused.messageKey}")
           }
         }),
-      Path("round_edit", 1, adminThinkMs * 4, "request: Round.updateRound + setExcludeCoi (autocommit)",
+      Path("round_edit", 1, adminThinkMs * 4, "request: Round.updateRound (autocommit)",
         (_, rnd) => {
-          val r = f.distributed(rnd.nextInt(4)); Round.updateRound(r, Round(None, 0, Some(s"R ${rnd.nextInt(99)}"), 0));
+          val r = f.distributed(rnd.nextInt(4)); TestData.updateRound(r, Round(None, 0, Some(s"R ${rnd.nextInt(99)}"), 0));
           true
         }),
       Path("activation", 1, adminThinkMs * 4, "request: RoundService.setCurrentRound -> Round.setActiveGuarded",

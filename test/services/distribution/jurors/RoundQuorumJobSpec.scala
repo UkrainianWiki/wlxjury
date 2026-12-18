@@ -183,7 +183,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       // f3: both open, b stopped: b's row goes
       rateCriteria(f4, b, Seq(1L -> 7)) // partly rated: kept, a's open row goes
       DB.localTx { implicit autoSession => DeletedFiles.markDeleted(Seq(f5)) } // its rows set aside
-      RoundUser.setActive(r, b.getId, active = false)
+      TestData.setRoundUserActive(r, b.getId, active = false)
       val asideBefore = asideRows(r)
       val preview = plan(round, 1)
       implicit val (service, _) = inline(new Hooks(chunkRows = 2))
@@ -229,7 +229,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val (round, js, admin) = setUp(8, 1, jurors = 4)
       val r = round.getId
       val Seq(a, b, c, _) = js
-      RoundUser.setActive(r, a.getId, active = false)
+      TestData.setRoundUserActive(r, a.getId, active = false)
       // a file c could take, held by b: c is its author (conflicts of interest kept in the round)
       val fx = jurorPages(r, b.getId).head
       sql"UPDATE images SET author = 'Juror 3' WHERE page_id = $fx".update()

@@ -246,7 +246,7 @@ class RoundStartBlockSpec extends AppDbSpec {
         // with a juror, so the round form's "Distribute new files" isn't read only
         val juror =
           TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = Some(f.contestId)))
-        cancelledOne.addUsers(Seq(RoundUser(cancelledOne.getId, juror.getId, "jury", active = true)))
+        TestData.addRoundUsers(cancelledOne, Seq(RoundUser(cancelledOne.getId, juror.getId, "jury", active = true)))
         val unfinished = draft(f, 5)
         val cancelledNoJurors = cancelled(f, 6)
         endedJob(f, cancelledNoJurors, "cancelled")

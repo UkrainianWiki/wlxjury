@@ -205,7 +205,7 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
         val root = Who("root", c.root, c.id)
         val abandon = s"""form.round-membership-abandon[data-job=$id]"""
         val notJudging = row(app, root, c, r)
-        r.addUsers(Seq(RoundUser(r.getId, c.root.getId, "jury", active = true)))
+        TestData.addRoundUsers(r, Seq(RoundUser(r.getId, c.root.getId, "jury", active = true)))
         val judging = row(app, root, c, r)
         val admin = row(app, Who("admin", c.admin, c.id), c, r)
         (notJudging.select(abandon).size === 1) and (offered(notJudging, id) must beTrue) and

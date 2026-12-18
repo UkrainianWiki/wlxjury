@@ -149,10 +149,58 @@ object TestData {
   def addJurors(round: Round, users: User*)(implicit session: DBSession = AutoSession): Unit = {
     val rows = users.map(u => RoundUser(round.getId, u.getId, "jury", active = true))
     session match {
-      case AutoSession => round.addUsers(rows) // in a transaction of its own
+      case AutoSession => addRoundUsers(round, rows) // in a transaction of its own
       case _           => round.addUsersIn(rows)
     }
   }
+
+  /** The round's `round_user` rows, inserted in a transaction of their own (as `Round.addUsers` did). */
+  def addRoundUsers(round: Round, users: Seq[RoundUser]): Unit =
+    PoolTxRunner.localTx(implicit s => round.addUsersIn(users))
+
+  /** Starts or stops the round, unguarded ([[Round.setActive]]), in the caller's session, else the auto session. */
+  def setRoundActive(id: Long, active: Boolean)(implicit session: DBSession = AutoSession): Unit =
+    Round.setActive(id, active)
+
+  /** Starts or stops the juror on the round ([[RoundUser.setActive]]), in the caller's session, else the auto session. */
+  def setRoundUserActive(roundId: Long, userId: Long, active: Boolean)(implicit session: DBSession = AutoSession)
+      : Int =
+    RoundUser.setActive(roundId, userId, active)
+
+  /** "Leave out conflicts of interest" set on the round ([[Round.writeExcludeCoi]]), in the caller's session, else the
+    * auto session.
+    */
+  def setExcludeCoi(roundId: Long, excludeCoi: Boolean)(implicit session: DBSession = AutoSession): Unit =
+    Round.writeExcludeCoi(roundId, excludeCoi)
+
+  /** The round's name, average rule and worst mark as `round` has them ([[Round.updateRound]]), in the caller's
+    * session, else the auto session.
+    */
+  def updateRound(roundId: Long, round: Round)(implicit session: DBSession = AutoSession): Unit =
+    Round.updateRound(roundId, round)
+
+  /** The round's manual track label ([[Round.setTrack]]), in the caller's session, else the auto session. */
+  def setRoundTrack(roundId: Long, track: Option[String])(implicit session: DBSession = AutoSession): Boolean =
+    Round.setTrack(roundId, track)
+
+  /** The round's directions, coordinator note and deadline ([[Round.setDetails]]), in the caller's session, else the
+    * auto session.
+    */
+  def setRoundDetails(roundId: Long, directions: Option[String], coordinatorNote: Option[String],
+      deadline: Option[java.time.LocalDate])(implicit session: DBSession = AutoSession): Boolean =
+    Round.setDetails(roundId, directions, coordinatorNote, deadline)
+
+  /** The user's `round_user` row of the round deleted ([[Round.deleteUser]]), in the caller's session, else the auto
+    * session.
+    */
+  def removeRoundUser(round: Round, user: User)(implicit session: DBSession = AutoSession): Unit =
+    round.deleteUser(user)
+
+  /** The round's columns set as given, a state no page makes ([[Round.updateColumns]]), in the caller's session, else
+    * the auto session.
+    */
+  def setRoundColumns(roundId: Long, columns: (String, Any)*)(implicit session: DBSession = AutoSession): Unit =
+    Round.updateColumns(roundId, columns: _*)
 
   /** Files `File:Image<id>.jpg` of 640×480, each with its monument id, inserted. */
   def createFiles(ids: Seq[Long])(monumentId: Long => String)(implicit session: DBSession = AutoSession): Seq[Image] = {

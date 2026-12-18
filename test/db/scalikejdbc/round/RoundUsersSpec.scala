@@ -5,7 +5,7 @@ import org.intracer.wmua.ContestJury
 import testkit.DbSpec
 import testkit.TestData
 
-/** `Round.addUsers` commits through `autoSession`, so the example's data is committed: a [[DbSpec]]. */
+/** `TestData.addRoundUsers` commits in a transaction of its own, so the example's data is committed: a [[DbSpec]]. */
 class RoundUsersSpec extends DbSpec {
 
   stopOnFail
@@ -31,7 +31,7 @@ class RoundUsersSpec extends DbSpec {
         RoundUser(round1, organiser)
       ).flatten
 
-      round1.addUsers(roundUsers)
+      TestData.addRoundUsers(round1, roundUsers)
 
       eventually {
         RoundUser.findAll() === roundUsers

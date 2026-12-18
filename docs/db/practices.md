@@ -1005,7 +1005,7 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   a longer title is truncated with a warning, and the following `SELECT … WHERE title = ?`
   then finds another row or none (`.get` throws).
 - **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables, not yet the runner's
-  `localTx`: `Round.addUsers` (writes `round_user`), `CriterionJdbc.add`, `DuplicateAccounts.keepSeparate`,
+  `localTx`: `CriterionJdbc.add`, `DuplicateAccounts.keepSeparate`,
   `CommentJdbc.createLive`, `ImageService.updateMonuments` and `start`, `ContestService.createContest`,
   `ContestSeries.createSeriesTx`, `rename`, `retireSeries`, `unretireSeries`, `inTx` and `confirm`,
   `SeriesAdmins.grant`, `revoke`, `setFromYear` and `confirm`. `RoundWrites.inRounds` is
@@ -1018,6 +1018,10 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   take the caller's session too; their app callers were already in their transactions. So do the
   accounts' service writers (`AccountTokenService.create`, `ApiTokenService.create`,
   `IdentityLinker.link`): a caller outside a transaction runs them in the runner's `autoCommit`.
+  `Round`'s writers but `create` take the caller's session too (`updateRound`, `setTrack`, `setDetails`,
+  `deleteUser`, `setActive`, `RoundUser.setActive`); their app callers were already in their transactions.
+  `Round.addUsers`, a test-only `DB.localTx`, is gone: the specs' `TestData.addRoundUsers` runs `addUsersIn` in
+  the runner's `localTx`.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool
   (marked `blocking`, not on a database pool).
 - **V10 (6.2), Low:** `CriteriaRate.rateCriterionIn` checks `round_user` in an unlocked

@@ -10,6 +10,7 @@ import scalikejdbc.{DB, DBSession}
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, NewJob, Progress}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.io.FileReader
 import java.util.{Properties, UUID}
@@ -202,8 +203,8 @@ class ExcludeRoundsSpec extends DbSpec {
           throwA[IllegalArgumentException](message = "must be other rounds of contest")
       // a stored round that leaves out its own files (only SQL makes one): its distribution refused
       val self = roundDao.create(s.q001Settings.copy(number = 9, excludeRounds = Nil))
-      self.addUsers(s.jurors.map(u => RoundUser(self.getId, u.getId, "jury", active = true)))
-      Round.updateById(self.getId).withAttributes("excludeRounds" -> self.getId.toString)
+      TestData.addRoundUsers(self, s.jurors.map(u => RoundUser(self.getId, u.getId, "jury", active = true)))
+      TestData.setRoundColumns(self.getId, "excludeRounds" -> self.getId.toString)
       refused(Seq(other.getId)) and refused(Seq(s.q01.getId, other.getId + 1000)) and
         (roundDao.findByContest(s.contest.getId).size === before + 1) and
         (roundDao.findById(self.getId).get.excludeRounds === Seq(self.getId)) and
@@ -235,16 +236,16 @@ class ExcludeRoundsSpec extends DbSpec {
 
     "refuse a round being distributed (being created, or with a queued or running job), its files still coming" in {
       val s = setUp()
-      Round.updateById(s.q01.getId).withAttributes("distributing" -> true)
+      TestData.setRoundColumns(s.q01.getId, "distributing" -> true)
       val creating = s.service.submit(s.q001Settings, s.jurors.map(_.getId), review = false) must
         throwA[H.ExcludeRoundsRefused].like { case e: H.ExcludeRoundsRefused =>
           (e.refusal.key === H.ExcludeRoundsBusy) and (e.refusal.args === Seq(s.q01.number.toString))
         }
       // "Count new files" only reads: it counts by Q-01's files as they are, busy or not
       val counted = roundDao.create(s.q001Settings.copy(number = 9))
-      counted.addUsers(s.jurors.map(u => RoundUser(counted.getId, u.getId, "jury", active = true)))
+      TestData.addRoundUsers(counted, s.jurors.map(u => RoundUser(counted.getId, u.getId, "jury", active = true)))
       val count = s.service.newFilesCount(counted.getId)
-      Round.updateById(s.q01.getId).withAttributes("distributing" -> false)
+      TestData.setRoundColumns(s.q01.getId, "distributing" -> false)
       creating and (count === 3L) and
         (refusalKey(s.q001Settings, busy = _.id.contains(s.q01.getId)) must beSome(H.ExcludeRoundsBusy)) and
         (H.distributingNow(roundDao.findById(s.q01.getId).get) must beFalse)
@@ -262,7 +263,7 @@ class ExcludeRoundsSpec extends DbSpec {
       // Q-00-1 stored (as by a run that passed the service's check before Q-01's job was queued),
       // its job run now: the job's check refuses it, the job page says why
       val q001 = roundDao.create(s.q001Settings.copy(number = 9))
-      q001.addUsers(s.jurors.map(u => RoundUser(q001.getId, u.getId, "jury", active = true)))
+      TestData.addRoundUsers(q001, s.jurors.map(u => RoundUser(q001.getId, u.getId, "jury", active = true)))
       val job = runJob(h, q001)
       (roundDao.findById(s.q01.getId).get.distributing must beFalse) and
         (H.distributingNow(roundDao.findById(s.q01.getId).get) must beTrue) and atService and
@@ -313,8 +314,8 @@ class ExcludeRoundsSpec extends DbSpec {
       val other = roundDao.create(Round(None, 1, Some("Other"), createContests(2).head.getId))
       def stored(excluded: Long): Long = {
         val round = roundDao.create(s.q001Settings.copy(number = 9, excludeRounds = Nil))
-        round.addUsers(s.jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
-        Round.updateById(round.getId).withAttributes("excludeRounds" -> excluded.toString)
+        TestData.addRoundUsers(round, s.jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+        TestData.setRoundColumns(round.getId, "excludeRounds" -> excluded.toString)
         round.getId
       }
       val gone = other.getId + 1000

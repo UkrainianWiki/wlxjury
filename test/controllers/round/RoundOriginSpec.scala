@@ -98,7 +98,7 @@ class RoundOriginSpec extends AppDbSpec {
     val juror = user("Juror", "jury")
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
-    stars.addUsers(Seq(RoundUser(stars.getId, juror.getId, "jury", active = true)))
+    TestData.addRoundUsers(stars, Seq(RoundUser(stars.getId, juror.getId, "jury", active = true)))
     selectionDao.batchInsert(images.map(i => Vote(i, juror, stars, 0)))
     Fixture(a, stars, admin, juror)
   }
@@ -248,7 +248,7 @@ class RoundOriginSpec extends AppDbSpec {
         val f = fixture()
         val r = f.stars.getId
         // a paused juror, whose row has Resume and give a fair share…
-        RoundUser.setActive(r, f.juror.getId, active = false)
+        TestData.setRoundUserActive(r, f.juror.getId, active = false)
         val doc = page(app, f.admin, s"/admin/rounds/$r/jurors?status=active")
         val fields = doc.select(s"form#set-active-form-${f.juror.getId} input[type=hidden]").asScala
           .map(i => i.attr("name") -> i.attr("value")).toSet

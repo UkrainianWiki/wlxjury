@@ -757,7 +757,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     "finish the job of an admin who judges the round, asked on the stopped round, when a Start is saved while it holds it: the round open after (F11; the refusal is not asked of a round the job holds) [part 3 fix round, H3]" in {
       val f = new Fixture(conflicts = 6, window = 2)
       val r = f.r
-      f.round.addUsers(Seq(RoundUser(r, f.admin.getId, "jury", active = true)))
+      TestData.addRoundUsers(f.round, Seq(RoundUser(r, f.admin.getId, "jury", active = true)))
       val started = new java.util.concurrent.atomic.AtomicReference[Round.StartStop]()
       f.handler.afterWindows(1) = () => started.set(Round.setActiveOutcome(r, active = true, by = Some(f.admin.getId)))
       val job = f.run(Action.Disqualify, f.conflictIds)
@@ -770,7 +770,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     "take the job of an admin who judges the open round as any admin's, the round open after, its job theirs to manage; Retry a job an earlier version failed with job.error.coi.own.votes (the maintainer, 2026-12-10; was refused, part 3, question 4 (5))" in {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r
-      f.round.addUsers(Seq(RoundUser(r, f.admin.getId, "jury", active = true)))
+      TestData.addRoundUsers(f.round, Seq(RoundUser(r, f.admin.getId, "jury", active = true)))
       require(Round.setActiveGuarded(r, active = true))
       val job = f.run(Action.Disqualify, f.conflictIds)
       val admin = User.findInContest(f.admin.getId, f.contest.getId).get

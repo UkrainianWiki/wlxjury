@@ -266,7 +266,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           val f = setUp()
           job(f)
           val r = f.round
-          Round.setActive(r.getId, active = false)
+          TestData.setRoundActive(r.getId, active = false)
           val refused = save(app, f, r, "section" -> "coi", "excludeCoi" -> "true")
           val refusedCode = status(refused)
           val doc = Jsoup.parse(contentAsString(refused))

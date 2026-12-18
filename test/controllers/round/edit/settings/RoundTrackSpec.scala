@@ -54,7 +54,7 @@ class RoundTrackSpec extends AppDbSpec {
     val adminB = user("AdminB", "admin", other)
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
-    merge.addUsers(Seq(RoundUser(merge.getId, juror.getId, "jury", active = true)))
+    TestData.addRoundUsers(merge, Seq(RoundUser(merge.getId, juror.getId, "jury", active = true)))
     selectionDao.batchInsert(images.map(i => Vote(i, juror, merge, 0)))
     Fixture(contest, q00, qn00, q01, merge, admin, organizer, juror, adminB)
   }
@@ -266,14 +266,14 @@ class RoundTrackSpec extends AppDbSpec {
     "choose an accessible authors round when the first matching track round is restricted" in {
       testDbApp { app =>
         val f = fixture()
-        Round.setActive(f.q00.getId, active = true)
-        f.q00.addUsers(Seq(RoundUser(f.q00.getId, f.organizer.getId, "jury", active = true)))
+        TestData.setRoundActive(f.q00.getId, active = true)
+        TestData.addRoundUsers(f.q00, Seq(RoundUser(f.q00.getId, f.organizer.getId, "jury", active = true)))
         val authors = page(app, f.organizer, s"/contest/${f.contest.getId}/authors?round=${f.qn00.getId}")
         val qualityUrl = trackMenu(authors).find(_._1 == "Quality").get._3
         val selected = page(app, f.organizer, qualityUrl)
         val firstDenied = status(get(app, f.organizer, s"/contest/${f.contest.getId}/authors?round=${f.q00.getId}"))
-        Round.setActive(f.q01.getId, active = true)
-        f.q01.addUsers(Seq(RoundUser(f.q01.getId, f.organizer.getId, "jury", active = true)))
+        TestData.setRoundActive(f.q01.getId, active = true)
+        TestData.addRoundUsers(f.q01, Seq(RoundUser(f.q01.getId, f.organizer.getId, "jury", active = true)))
         val restricted =
           page(app, f.organizer, s"/contest/${f.contest.getId}/authors?round=${f.qn00.getId}&track=category%3AQuality")
         (qualityUrl must contain(s"round=${f.q01.getId}")) and
@@ -378,7 +378,7 @@ class RoundTrackSpec extends AppDbSpec {
     "be offered to an admin, with the contest's labels and Main, and the round's automatic track in its help" in {
       testDbApp { app =>
         val f = fixture()
-        Round.setTrack(f.q01.getId, Some("Second look"))
+        TestData.setRoundTrack(f.q01.getId, Some("Second look"))
         val doc = page(app, f.admin, s"/admin/rounds/${f.q01.getId}/rules")
         val input = doc.getElementById("trackLabel")
         // the column's length as its maxlength, from the constraint, as the name's (controllers.ColumnLength)
@@ -408,7 +408,7 @@ class RoundTrackSpec extends AppDbSpec {
           (page(app, f.admin, s"/admin/rounds/new?contestId=${f.contest.getId}").getElementById("trackLabel")
             .attr("placeholder") === "Automatic") and {
             // Main as the page's language names it
-            Round.setTrack(f.q00.getId, Some("Main"))
+            TestData.setRoundTrack(f.q00.getId, Some("Main"))
             page(app, f.admin, s"/admin/rounds/${f.q00.getId}/rules", "uk")
               .getElementById("trackLabel").attr("value") === "Основний"
           }
@@ -509,7 +509,7 @@ class RoundTrackSpec extends AppDbSpec {
     "be refused, unchanged, to a juror, an organizer and another contest's admin, who get no form" in {
       testDbApp { app =>
         val f = fixture()
-        Round.setTrack(f.q00.getId, Some("Main"))
+        TestData.setRoundTrack(f.q00.getId, Some("Main"))
         val refused = Seq(f.juror, f.organizer, f.adminB).map { u =>
           status(save(app, u, Some(f.q00), f.contest.getId, "trackLabel" -> "Hijacked", "trackShown" -> "true"))
         }
@@ -594,7 +594,7 @@ class RoundTrackSpec extends AppDbSpec {
           (doc.getElementById("rounds-main-hint") must beNull) and
           (doc.text must not(contain("joins rounds of several tracks"))) and {
             // labelled Main: the main rounds on Main
-            Round.setTrack(f.q00.getId, Some("Main"))
+            TestData.setRoundTrack(f.q00.getId, Some("Main"))
             val labelled = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}")
             rowChips(labelled) === Map("Q-00" -> "Main", "Qn-00" -> "Quantity", "Q-01" -> "Main", "Q-02" -> "Main")
           }

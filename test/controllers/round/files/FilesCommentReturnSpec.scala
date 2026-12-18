@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -160,7 +161,7 @@ class FilesCommentReturnSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         val p = c.id * 1000 + 1
         val (action, fields) = form(doc(app, c.admin, c.id, s"${files(r)}/file/$p?back=dq&$q")).get
-        Round.setActive(r, active = false)
+        TestData.setRoundActive(r, active = false)
         val res = send(app, c.admin, c.id, action, fields, "too late")
         val back = Jsoup.parse(contentAsString(res)).select("a.btn.btn-primary").asScala.map(_.attr("href")).toSeq
         (status(res) === FORBIDDEN) and (written(c.id, r, p, c.admin, "too late") must beFalse) and

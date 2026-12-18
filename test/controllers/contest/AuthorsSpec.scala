@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{CriteriaRate, Vote}
 import org.jsoup.Jsoup
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.jdk.CollectionConverters._
 
@@ -82,7 +83,7 @@ class AuthorsSpec extends AppDbSpec {
         val f = fixture()
         val criteria = roundDao.create(Round(None, 2, Some("Criteria"), contestId = f.contest.getId,
           rates = Round.ratesById(10), active = true, criterionIds = Seq(1L, 2L)))
-        criteria.addUsers(Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
+        TestData.addRoundUsers(criteria, Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
         selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, criteria.getId)))
         val vote = VoteJdbc.findBy(1L, f.juror.getId, criteria.getId).get
         // 10 + 10 stored as 20: 10 stars a criterion

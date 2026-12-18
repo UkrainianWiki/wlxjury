@@ -15,6 +15,7 @@ import services.AccountNotices
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.duration._
@@ -239,10 +240,10 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
           Vote(image().pageId, voted.getId, round.getId, 0)))
         sql"""INSERT INTO vote_aside (page_id, jury_id, round_id, rate)
               VALUES (${image().pageId}, ${aside.getId}, ${round.getId}, 1)""".update()
-        round.addUsers(Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
         CommentJdbc.create(commented.getId, commented.fullname, round.getId, Some(10), image().pageId, "a comment")
         UserContestJdbc.createMembership(workedElsewhere.getId, 20, "jury")
-        elsewhere.addUsers(Seq(RoundUser(elsewhere.getId, workedElsewhere.getId, "jury", active = true)))
+        TestData.addRoundUsers(elsewhere, Seq(RoundUser(elsewhere.getId, workedElsewhere.getId, "jury", active = true)))
         val facts = Jsoup.parse(contentAsString(page(a, voted.getId))).selectFirst("#member-remove-facts").text()
         val refused = Seq(voted, aside, assigned, commented).map(u => post(a, u.getId))
         (facts === "Role in this contest: Juror. Rounds: 1, votes: 2, comments: 0.") and

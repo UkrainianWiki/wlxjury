@@ -464,7 +464,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           round = roundIn(c, phase)
           r = roundDao.findById(round.getId).get
           _ = if (r.distributing && RoundUser.byRoundId(r.getId).isEmpty)
-            r.addUsers(c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+            TestData.addRoundUsers(r, c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
           account <- Seq(c.admin, c.organizer)
           d = stat(account, r)
           count = Option(d.getElementById("round-jurors-count-line")).map(_.text)
@@ -647,7 +647,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         storedOtherwise(id, coi = true)
         val form = doc(app, admin, rules(r)).selectFirst("#round-rules-new-files form").asInstanceOf[FormElement]
         // renamed by Name and track's save after this form was loaded: the confirmation names it as saved (review of #373)
-        Round.updateById(id).withAttributes("name" -> "Renamed meanwhile")
+        TestData.setRoundColumns(id, "name" -> "Renamed meanwhile")
         val before = roundRow(id)
         val given = route(app,
           FakeRequest(POST, form.attr("action"))
@@ -1079,7 +1079,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           kv._1 == "csrfToken" || kv._1 == "excludeCoi" || kv._1 == "newImages" || kv._1 == "reapply") ++
           Seq("excludeCoi" -> "true", "newImages" -> "true")
         val raced = body.filterNot(_._1 == "name") :+ ("name" -> "Raced name")
-        r.addUsers(c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+        TestData.addRoundUsers(r, c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         // a conflict of interest in the round: a board member's file
         TestData.createAccount(
           User("board.rules@example.com", "board.rules@example.com", None, Set(User.BOARD_ROLE), Some("hash"),

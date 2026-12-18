@@ -13,6 +13,7 @@ import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
@@ -43,10 +44,11 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     imageDao.batchInsert(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = cast.create().byName
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, distribution = 0, active = true))
-    round.addUsers(Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
+    TestData.addRoundUsers(round,
+      Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
     for (p <- Seq(1L, 2L, 3L); k <- Seq("juror", "juror2")) VoteJdbc.create(p, 0, users(k).getId, round.getId)
     val other = roundDao.create(Round(None, 1, Some("O"), 20, distribution = 0, active = true))
-    other.addUsers(Seq(RoundUser(other.getId, users("other-juror").getId, "jury", active = true)))
+    TestData.addRoundUsers(other, Seq(RoundUser(other.getId, users("other-juror").getId, "jury", active = true)))
     (round, other, users)
   }
 
@@ -149,7 +151,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        RoundUser.setActive(r, users("juror2").getId, active = false)
+        TestData.setRoundUserActive(r, users("juror2").getId, active = false)
         val body = contentAsString(get(app, Some("admin@example.com"), page(r)))
         // the round's jurors are listed in its table, not offered
         (options(body) === Seq(users("newjuror").getId.toString)) and
@@ -338,7 +340,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        RoundUser.setActive(r, users("juror2").getId, active = false)
+        TestData.setRoundUserActive(r, users("juror2").getId, active = false)
         pause(round, users("newjuror"))
         val vote = route(app,
           FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}")
@@ -391,7 +393,8 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
   private def roundOfOne(users: Map[String, User]): Round = {
     imageDao.batchInsert(Seq(4L, 5L, 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val round = roundDao.create(Round(None, 2, Some("N1"), contestId, distribution = 1, active = true))
-    round.addUsers(Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
+    TestData.addRoundUsers(round,
+      Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
     Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, 0, users("juror").getId, round.getId))
     Seq(4L, 5L, 6L).foreach(p => VoteJdbc.create(p, 0, users("juror2").getId, round.getId))
     round
@@ -431,7 +434,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        RoundUser.setActive(r, users("juror2").getId, active = false)
+        TestData.setRoundUserActive(r, users("juror2").getId, active = false)
         val link = page(r) + s"?add=${users("juror2").getId}"
         val stat = s"/roundstat/$r"
         // on Jurors and voting, the page its admin opens; never on the statistics
@@ -448,7 +451,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
         val (round, _, users) = setUp()
         val r = round.getId
         val stopped = users("juror2")
-        RoundUser.setActive(r, stopped.getId, active = false)
+        TestData.setRoundUserActive(r, stopped.getId, active = false)
         // juror2 lacks file 3: the restart gives it
         sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${stopped.getId} AND page_id = 3".update()
         val body = contentAsString(get(app, Some("admin@example.com"), page(r) + s"?add=${stopped.getId}"))
@@ -483,7 +486,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
 
   private val cases = Seq(
     Case("running", offered = true, pageAllows = true)((_, _) => ()),
-    Case("stopped", offered = true, pageAllows = true)((r, _) => Round.setActive(r.getId, active = false)),
+    Case("stopped", offered = true, pageAllows = true)((r, _) => TestData.setRoundActive(r.getId, active = false)),
     Case("being created", offered = false, pageAllows = false)((r, _) =>
       sql"UPDATE round SET distributing = 1, active = 0, status = 'draft' WHERE id = ${r.getId}".update()),
     // the plan's allowed exception: the page and the POST add the round_user row only; not linked (its
@@ -492,7 +495,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
       sql"UPDATE round SET distributing = 1, active = 0, status = 'paused' WHERE id = ${r.getId}".update()),
     Case("running, frozen by another job", offered = false, pageAllows = false)((r, _) => freeze(r.getId)),
     Case("stopped, frozen by another job", offered = false, pageAllows = false)((r, _) => {
-      Round.setActive(r.getId, active = false); freeze(r.getId)
+      TestData.setRoundActive(r.getId, active = false); freeze(r.getId)
     }),
     Case("holding a queued job's key", offered = false, pageAllows = false)((r, _) =>
       JobJdbc.insert(
@@ -502,7 +505,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     Case("legacy", offered = false, pageAllows = false, legacy = true)((_, _) => ()),
     // root reaches a retired contest's round; its admins get the 403 page
     Case("a retired contest's, stopped", offered = false, pageAllows = false, actor = "root@example.com")((r, _) => {
-      Round.setActive(r.getId, active = false)
+      TestData.setRoundActive(r.getId, active = false)
       sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${r.contestId}".update()
     })
   )
@@ -523,7 +526,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
             }
           val r = round.getId
           // a paused juror of the round, whose row offers "Resume and give a fair share…"
-          if (!c.legacy) RoundUser.setActive(r, users("juror2").getId, active = false)
+          if (!c.legacy) TestData.setRoundUserActive(r, users("juror2").getId, active = false)
           c.set(round, users)
           val actor = Some(c.actor)
           val stat = get(app, actor, s"/roundstat/$r")
@@ -569,7 +572,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        RoundUser.setActive(r, users("juror2").getId, active = false)
+        TestData.setRoundUserActive(r, users("juror2").getId, active = false)
         def pages() = Seq(page(r) + s"?add=${users("newjuror").getId}", page(r) + s"?add=${users("juror2").getId}")
           .map(p => contentAsString(get(app, Some("admin@example.com"), p)))
         // a cancelled creation from it doesn't count
@@ -580,7 +583,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
         val other = roundDao.create(Round(None, 4, None, contestId, previous = Some(s"${r},${semi.getId}")))
         val two = pages()
         // a juror's row in round 3, so that its add is offered (no rows: a legacy round, refused)
-        semi.addUsers(Seq(RoundUser(semi.getId, users("juror").getId, "jury", active = true)))
+        TestData.addRoundUsers(semi, Seq(RoundUser(semi.getId, users("juror").getId, "jury", active = true)))
         val semiPages =
           Seq(contentAsString(get(app, Some("admin@example.com"), page(semi.getId) + s"?add=${users("newjuror").getId}")))
         none.map(b => b must not(contain("round-juror-add-next"))).reduce(_ and _) and
@@ -608,7 +611,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
         val (round, _, users) = setUp()
         val r = round.getId
         val juror = users("juror")
-        Round.setActive(r, active = false)
+        TestData.setRoundActive(r, active = false)
         pause(round, users("newjuror"))
         val vote = route(app,
           FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}")
@@ -635,7 +638,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
         val (round, _, users) = setUp()
         val r = round.getId
         val y = users("newjuror")
-        Round.setActive(r, active = false)
+        TestData.setRoundActive(r, active = false)
         val shown = contentAsString(get(app, Some("admin@example.com"), page(r) + s"?add=${y.getId}"))
         val result = post(app, Some("admin@example.com"), addAt(r), "juror" -> y.getId.toString, "jury" -> jury(r))
         (shown must contain("id=\"round-juror-add-stopped\"")) and (shown must not(
@@ -652,8 +655,8 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        Round.setActive(r, active = false)
-        RoundUser.setActive(r, users("juror2").getId, active = false)
+        TestData.setRoundActive(r, active = false)
+        TestData.setRoundUserActive(r, users("juror2").getId, active = false)
         val body = Seq("juror" -> users("newjuror").getId.toString, "jury" -> jury(r))
         Seq("organizer@example.com", "juror@example.com", "other-admin@example.com").map { e =>
           (status(get(app, Some(e), page(r))) aka s"$e: page" must_== FORBIDDEN) and

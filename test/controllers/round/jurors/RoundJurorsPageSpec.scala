@@ -288,7 +288,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        Round.setDetails(round.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        TestData.setRoundDetails(round.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
         val kept = stored(round)
         val long = post(app, Some(c.admin), round, texts("x" * 2001, "Typed note", ""))
         val longDoc = doc(long)
@@ -503,7 +503,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        Round.setDetails(round.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        TestData.setRoundDetails(round.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
         def votes = DB.readOnly { implicit s =>
           sql"SELECT id, page_id, jury_id, rate FROM vote WHERE round_id = ${round.getId} ORDER BY id"
             .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()

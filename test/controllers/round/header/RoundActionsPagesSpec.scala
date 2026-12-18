@@ -275,7 +275,7 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val stopped = roundIn(c, Phase.Stopped)
         val ready = roundIn(c, Phase.Ready)
-        c.jurors.foreach(j => RoundUser.setActive(stopped.getId, j.getId, active = false))
+        c.jurors.foreach(j => TestData.setRoundUserActive(stopped.getId, j.getId, active = false))
         val filter = "?status=active&type=rated"
         val form = get(app, c.admin.email, formPath(c, stopped, filter)).get
         val start = form.selectFirst("#round-header-start-stop form")

@@ -163,7 +163,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       imageDao.batchInsert(Seq(Image(501L, "File:Given.jpg", None, None, 1000, 800)))
       val r = roundDao.create(
         Round(None, 1, Some("R1"), c, distributing = false, status = Some(Round.Status.Active), active = true))
-      r.addUsers(Seq(db.scalikejdbc.RoundUser(r.getId, admin.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, Seq(db.scalikejdbc.RoundUser(r.getId, admin.getId, "jury", active = true)))
       db.scalikejdbc.VoteJdbc.create(501L, 1, admin.getId, r.getId)
       def reason() =
         RoundEditState.load(admin, Round.findById(r.getId).get, Round.findByContest(c), criteriaEnabled = true).rates

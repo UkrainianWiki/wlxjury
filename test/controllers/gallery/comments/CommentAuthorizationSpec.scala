@@ -54,7 +54,7 @@ class CommentAuthorizationSpec extends AppDbSpec {
       TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     val image = Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))
     imageDao.batchInsert(Seq(image))
-    round.addUsers(Seq(juror, both).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(juror, both).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     selectionDao.batchInsert(Seq(juror, both).map(j => Vote(image, j, round)))
     Fixture(a, b, round, image, juror, member, both, jurorB, organizer, admin, root)
   }
@@ -73,7 +73,7 @@ class CommentAuthorizationSpec extends AppDbSpec {
   }
 
   private def stop(f: Fixture): Fixture = {
-    Round.setActive(f.round.getId, active = false)
+    TestData.setRoundActive(f.round.getId, active = false)
     f.copy(round = Round.findById(f.round.getId).get)
   }
 

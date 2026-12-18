@@ -257,23 +257,7 @@ case class Round(
     )
   }
 
-  def addUser(
-      ru: RoundUser
-  )(implicit session: DBSession = RoundUser.autoSession): Unit = {
-    RoundUser.withColumns { c =>
-      RoundUser.createWithNamedValues(
-        c.roundId -> id,
-        c.userId -> ru.userId,
-        c.role -> ru.role,
-        c.active -> ru.active
-      )
-    }
-  }
-
-  def addUsers(users: Seq[RoundUser]): Unit =
-    DB localTx { implicit session => addUsersIn(users) }
-
-  /** [[addUsers]] in the caller's session (transaction). */
+  /** The round's jurors, inserted in the caller's session (transaction). */
   def addUsersIn(users: Seq[RoundUser])(implicit session: DBSession): Unit =
     withSQL {
       val c = RoundUser.column
@@ -288,9 +272,10 @@ case class Round(
     }.batch(users.map(ru => Seq(id, ru.userId, ru.role, ru.active)): _*)
       .apply()
 
+  /** The user's row of the round, deleted in the caller's session. */
   def deleteUser(
       user: User
-  )(implicit session: DBSession = RoundUser.autoSession): Unit = {
+  )(implicit session: DBSession): Unit = {
     RoundUser.withColumns { c =>
       withSQL {
         delete.from(RoundUser).where.eq(c.roundId, id).and.eq(c.userId, user.id)
@@ -531,7 +516,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * mark too: turned off, the ✗ votes given stay (shown, and counted as 0), and no new one is
     * taken.
     */
-  def updateRound(id: Long, round: Round)(implicit session: DBSession = AutoSession): Unit =
+  def updateRound(id: Long, round: Round)(implicit session: DBSession): Unit =
     // created_at set to itself: production's has ON UPDATE CURRENT_TIMESTAMP (V86)
     sql"""UPDATE round SET name = ${round.name}, average_rule = ${round.averageRule.param},
             worst_mark = ${round.worstMark}, created_at = created_at
@@ -545,7 +530,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * @return whether the stored label changed
     */
   def setTrack(id: Long, track: Option[String], mainNames: Iterable[String] = Nil)(implicit
-      session: DBSession = AutoSession): Boolean = {
+      session: DBSession): Boolean = {
     val label = trackLabel(track, mainNames)
     sql"""UPDATE round SET track = $label, created_at = created_at
           WHERE id = $id AND NOT (track <=> $label)""".update() > 0
@@ -561,7 +546,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * @return whether any stored value changed
     */
   def setDetails(id: Long, directions: Option[String], coordinatorNote: Option[String],
-      deadline: Option[java.time.LocalDate])(implicit session: DBSession = AutoSession): Boolean = {
+      deadline: Option[java.time.LocalDate])(implicit session: DBSession): Boolean = {
     val (d, n) = (detailText(directions), detailText(coordinatorNote))
     sql"""UPDATE round SET directions = $d, coordinator_note = $n, deadline = $deadline, created_at = created_at
           WHERE id = $id AND NOT ((BINARY directions) <=> $d AND (BINARY coordinator_note) <=> $n
@@ -609,12 +594,6 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     */
   def writeExcludeCoi(id: Long, excludeCoi: Boolean)(implicit session: DBSession): Unit =
     sql"UPDATE round SET exclude_coi = $excludeCoi, created_at = created_at WHERE id = $id".update(): Unit
-
-  /** [[writeExcludeCoi]] in its own transaction by default (tests set the flag with it; the round form writes it with
-    * its other settings, services.distribution.RoundConflictsService.leaveOutIn for a round with conflicts to take out).
-    */
-  def setExcludeCoi(id: Long, excludeCoi: Boolean)(implicit session: DBSession = AutoSession): Unit =
-    writeExcludeCoi(id, excludeCoi)
 
   /** The round is paused for its jurors while a `round_rebalance` job moves its unrated files
     * (docs/plans/2026-11-16-round-editing.md, §5), or a `round_membership` job applies a change of its
@@ -870,10 +849,20 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   private def ratingOf(round: Round)(implicit session: DBSession): (Long, Int) =
     (round.rates.id, if (round.hasCriteria) RoundCriterion.countOf(round.getId) else 0)
 
-  /** Starts or stops the round, its status in step ([[statusOfStartStop]]), unguarded: tests. */
-  def setActive(id: Long, active: Boolean): Unit =
+  /** Starts or stops the round, its status in step ([[statusOfStartStop]]), unguarded, in the caller's session: tests
+    * (`testkit.TestData.setRoundActive`).
+    */
+  def setActive(id: Long, active: Boolean)(implicit session: DBSession): Unit =
     sql"""UPDATE round SET ${statusOfStartStop(active, None)}, active = $active, created_at = created_at
           WHERE id = $id""".update(): Unit
+
+  /** The round's columns set as given (named as the case class's fields), in the caller's session: specs that put a
+    * round in a state no page makes (`testkit.TestData.setRoundColumns`). The inherited `updateById` runs in it (the
+    * explicit-sessions plan's `writers-no-default`: `CRUDMapper`'s writers are wrapped, never called directly,
+    * `security.data.SessionDefaultsSpec`).
+    */
+  def updateColumns(id: Long, columns: (String, Any)*)(implicit session: DBSession): Unit =
+    updateById(id).withAttributes(columns: _*): Unit
 
   /** The status a start or a stop writes, in its UPDATE (round lineage §2.6): `active` or
     * `paused` as the flag it asks for (on a frozen round, the flag the freeze saved), only where
@@ -1225,7 +1214,11 @@ object RoundUser extends JoinTable[RoundUser] {
       sql"""SELECT round_id FROM round_user WHERE round_id IN (${roundIds.distinct}) AND user_id = $userId AND active = FALSE"""
         .map(_.long(1)).list.apply().toSet
 
-  def setActive(roundId: Long, userId: Long, active: Boolean): Int =
+  /** Starts or stops the juror on the round, in the caller's session (the inherited `updateBy` runs in it; the
+    * explicit-sessions plan's `writers-no-default`: the `JoinTable`'s writers are wrapped, never called directly,
+    * `security.data.SessionDefaultsSpec`).
+    */
+  def setActive(roundId: Long, userId: Long, active: Boolean)(implicit session: DBSession): Int =
     updateBy(sqls.eq(ru.roundId, roundId).and.eq(ru.userId, userId))
       .withAttributes("active" -> active)
 }

@@ -232,7 +232,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         createContests(10, 20)
         val jane = member("jane@example.com", 10L -> "jury", 20L -> "jury")
         val round = Round.create(Round(None, 1, contestId = 20, active = true))
-        round.addUsers(Seq(RoundUser(round.getId, jane.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, jane.getId, "jury", active = true)))
 
         val result = call(
           app.injector.instanceOf[GalleryController].list(jane.getId, 1, "all", round.getId),
@@ -363,7 +363,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
         // assigned to a round of contest 20, but no longer a member of it
         val mia = member("mia@example.com", 20L -> "jury")
         val round = Round.create(Round(None, 1, contestId = 20))
-        round.addUsers(Seq(RoundUser(round.getId, mia.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, mia.getId, "jury", active = true)))
         TestData.removeMembership(mia.getId, 20)
 
         status(save(admin, 10, "id" -> "0", "fullname" -> "Mia", "email" -> "mia@example.com",

@@ -54,7 +54,7 @@ private[graphql] object GraphQLApiFixture extends TestDb {
     def round(contest: Long, number: Long, jurors: Seq[User], distributing: Boolean = false) = {
       val r = Round.create(Round(None, number, Some(s"round $number of $contest"), contest, active = !distributing,
         distributing = distributing))
-      r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       if (distributing) DB.autoCommit(implicit s =>
         sql"UPDATE round SET distributing = 1 WHERE id = ${r.getId}".update.apply())
       r.getId

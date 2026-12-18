@@ -173,8 +173,8 @@ object GatlingDbSetup {
     val jurorUsers = jurors.map { case (id, _, _) =>
       RoundUser(roundId = binaryRound.id.get, userId = id, role = "jury", active = true)
     }
-    binaryRound.addUsers(jurorUsers)
-    ratingRound.addUsers(jurorUsers)
+    TestData.addRoundUsers(binaryRound, jurorUsers)
+    TestData.addRoundUsers(ratingRound, jurorUsers)
 
     // ── Bulk inserts — wrapped in a single transaction with constraint checks disabled ──
     // Only batchInsert calls participate; entity creation above uses autoSession. The rows are

@@ -404,7 +404,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           Seq(dqFile, deletedFile).map(p => status(send(act.replace(s"/pageid/$inFile", s"/pageid/$p")))))
         val accepted = inAction.map(act => status(send(act)))
         // stopped: no form, nor a POST taken
-        Round.setActive(o, active = false)
+        TestData.setRoundActive(o, active = false)
         val stoppedView = view(a.admin, s"${files(o)}/file/$inFile?tab=in")
         val stoppedPost = inAction.map(act => status(send(act)))
         // a round in review: as before, its staff's form
@@ -620,10 +620,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           Seq("nope", "//evil.example", "https://evil.example/").map(t => press(other, "from" -> "review", "tab" -> t))
         // each Stop answered before the round is started again for the next
         crafted.foreach(status(_))
-        Round.setActive(other.getId, active = true)
+        TestData.setRoundActive(other.getId, active = true)
         val fromStat = press(other, "from" -> "stat", "tab" -> "dq")
         status(fromStat)
-        Round.setActive(other.getId, active = true)
+        TestData.setRoundActive(other.getId, active = true)
         val fromJurors = press(other, "from" -> "jurors", "tab" -> "dq")
         (tabField(onDq) === Set("dq")) and (tabField(onDeleted) === Set("deleted")) and
           (tabField(onStat) must beEmpty) and
@@ -988,7 +988,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val juror = idOf("juror@example.com")
         // file 1 an open task of the juror's (rate 0)
         DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 0 WHERE round_id = $r AND page_id = 1".update())
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         def vote(p: Long) = route(app,
           FakeRequest(POST, s"/rate/round/$r/pageid/$p/select/1?rates=${round.rates.id}")
             .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
@@ -1042,7 +1042,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         status(sent(app, Some("admin@example.com"), disqualify(r), boardPerson)) === SEE_OTHER
         // file 1 deleted on Commons while disqualified (the round stopped), then the round opened
         DB.localTx(implicit s => services.imports.DeletedFiles.markDeleted(Seq(1L)))
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         val back = sent(app, Some("admin@example.com"), requalify(r), both :+ mistaken: _*)
         val aside =
           DB.readOnly(implicit s => sql"SELECT page_id FROM vote_aside WHERE round_id = $r".map(_.long(1)).list())
@@ -1059,12 +1059,12 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val admin = User.findByEmail("admin@example.com").head
-        round.addUsers(Seq(RoundUser(r, admin.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(r, admin.getId, "jury", active = true)))
         // on the stopped round: offered, done
         val stopped = sent(app, Some("admin@example.com"), disqualify(r), boardPerson)
         // file 2's conflict ended since
         DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Former member' WHERE page_id = 2".update())
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         val d = doc(app, "admin@example.com", tab(r))
         // one after another, each sent once the one before answered (`sent`): its job runs inline within that answer, so
         // the next one finds no job of the round running (sent all at once, the requalify met the disqualify's job on CI)
@@ -1086,7 +1086,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val acts = (status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))),
           status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/retry", "returnTo" -> tab(r))))
         setStatus(services.jobs.JobStatus.Failed)
-        Round.setActive(r, active = false)
+        TestData.setRoundActive(r, active = false)
         val jobStopped = status(get(app, "admin@example.com", s"/admin/jobs/$id"))
         (status(stopped) === SEE_OTHER) and (flash(stopped).get("success") must beSome) and
           // each press answered on its merits, never with the own-votes reason: file 1 requalified; the other two
@@ -1109,7 +1109,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         val former = member("former@example.com", "admin", contestId)
         TestData.setRole(former.getId, contestId, User.NO_ROLE)
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         val refused = for {
           email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com",
             "former@example.com")
@@ -1240,7 +1240,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
             (body must contain("A mistaken match")) and (body must contain("In the round → Disqualified"))
         val admin = contentAsString(get(app, "admin@example.com", tab(r)))
         val organizer = contentAsString(get(app, "organizer@example.com", tab(r)))
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         val open = get(app, "organizer@example.com", tab(r))
         (events.map(e => (e.pageId, e.action)) === Seq(1L -> "requalify", 2L -> "disqualify", 1L -> "disqualify")) and
           shows(admin) and shows(organizer) and (status(open) === OK) and shows(contentAsString(open)) and
@@ -1284,7 +1284,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val stopped = contentAsString(get(app, "admin@example.com", tab(r)))
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         val admin = Jsoup.parse(contentAsString(get(app, "admin@example.com", tab(r))))
         val organizer = Jsoup.parse(contentAsString(get(app, "organizer@example.com", tab(r))))
         (stopped must not(contain("coi-round-stop"))) and (stopped must not(contain("Stop the round to"))) and
@@ -1299,7 +1299,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         val result =
           post(app, Some("admin@example.com"), "/admin/setround", stop(r, "from" -> "review", "tab" -> "dq"): _*)
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(tab(r))) and
@@ -1317,7 +1317,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, other) = setUp()
         val r = round.getId
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         val body = stop(r, "from" -> "review", "tab" -> "dq")
         val refused = Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com")
           .map(email => email -> status(post(app, Some(email), "/admin/setround", body: _*)))
@@ -1334,7 +1334,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       withCsrfApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         val sessionToken = token(app)
         def send(body: (String, String)*) =
           route(app,
@@ -1358,7 +1358,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       withCsrfApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        Round.setActive(r, active = true)
+        TestData.setRoundActive(r, active = true)
         val sessionToken = token(app)
         def send(path: String, body: (String, String)*) =
           route(app,
@@ -1647,8 +1647,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val juror = idOf("juror@example.com")
-        round.addUsers(Seq(RoundUser(r, juror, "jury", active = true)))
-        Round.setActive(r, active = true)
+        TestData.addRoundUsers(round, Seq(RoundUser(r, juror, "jury", active = true)))
+        TestData.setRoundActive(r, active = true)
         val scheduler = app.injector.instanceOf[services.jobs.JobScheduler]
         try {
           val result = post(app, Some("admin@example.com"), disqualify(r), boardPerson)

@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.distribution.{RoundReassign, RoundRebalanceHandler}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast}
 
@@ -43,12 +44,12 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
     imageDao.batchInsert((1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = cast.create().byName
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, distribution = 1, active = true))
-    round.addUsers(
+    TestData.addRoundUsers(round,
       Seq("juror", "juror2", "inactive").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
     Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, 0, users("juror").getId, round.getId))
     Seq(4L, 5L, 6L).foreach(p => VoteJdbc.create(p, 0, users("juror2").getId, round.getId))
     val other = roundDao.create(Round(None, 1, Some("O"), 20, distribution = 1, active = true))
-    other.addUsers(Seq(RoundUser(other.getId, users("other-juror").getId, "jury", active = true)))
+    TestData.addRoundUsers(other, Seq(RoundUser(other.getId, users("other-juror").getId, "jury", active = true)))
     VoteJdbc.create(1, 0, users("other-juror").getId, other.getId)
     (round, other, users)
   }
@@ -90,8 +91,9 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
   private def lone(users: Map[String, User], number: Int, distribution: Int, others: (String, Boolean)*): Long = {
     val rd =
       roundDao.create(Round(None, number, Some(s"R$number"), contestId, distribution = distribution, active = true))
-    rd.addUsers(RoundUser(rd.getId, users("juror").getId, "jury", active = true) +:
-      others.map { case (k, on) => RoundUser(rd.getId, users(k).getId, "jury", active = on) })
+    TestData.addRoundUsers(rd,
+      RoundUser(rd.getId, users("juror").getId, "jury", active = true) +:
+        others.map { case (k, on) => RoundUser(rd.getId, users(k).getId, "jury", active = on) })
     Seq(1L, 2L).foreach(p => VoteJdbc.create(p, 0, users("juror").getId, rd.getId))
     rd.getId
   }
@@ -221,7 +223,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
     "say the round must be started first, with no form, when it isn't running" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
-        Round.setActive(round.getId, active = false)
+        TestData.setRoundActive(round.getId, active = false)
         val result = get(app, Some("admin@example.com"), page(round.getId, users("juror")))
         val d = org.jsoup.Jsoup.parse(contentAsString(result))
         (status(result) === OK) and
@@ -344,7 +346,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         // both refused for their own reasons before the round is stopped below
         status(none)
         status(stale)
-        Round.setActive(r, active = false)
+        TestData.setRoundActive(r, active = false)
         val stopped = send(users("juror2").getId.toString)
         // signed out, a script's POST (the CSRF filter is off in this app): JSON 401
         val signedOut = route(app,
@@ -393,7 +395,8 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val (_, _, users) = setUp()
         val all = roundDao.create(Round(None, 2, Some("All"), contestId, distribution = 0, active = true))
-        all.addUsers(Seq("juror", "juror2").map(k => RoundUser(all.getId, users(k).getId, "jury", active = true)))
+        TestData.addRoundUsers(all,
+          Seq("juror", "juror2").map(k => RoundUser(all.getId, users(k).getId, "jury", active = true)))
         Seq("juror", "juror2").foreach(k => Seq(1L, 2L).foreach(p => VoteJdbc.create(p, 0, users(k).getId, all.getId)))
         val result = post(app, Some("admin@example.com"), path(all.getId), "juror" -> users("juror").getId.toString,
           "jury" -> jury(all.getId))
@@ -469,7 +472,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         sql"DELETE FROM vote WHERE round_id = $r AND page_id = 6".update()
         val waiting = contentAsString(get(app, Some("organizer@example.com"), stat))
         val form = contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/rules"))
-        Round.setActive(r, active = false)
+        TestData.setRoundActive(r, active = false)
         val stopped = contentAsString(get(app, Some("admin@example.com"), stat))
         val stoppedPage = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
         (stopped must not(contain("round-waiting"))) and

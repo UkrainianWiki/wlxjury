@@ -13,6 +13,7 @@ import services.distribution.{
   RoundStartBlock
 }
 import services.jobs.{Job, JobJdbc}
+import testkit.TestData
 import testkit.{DbSpec, RoundPhaseFixtures}
 
 /** What the Rounds page reads once for all its rounds (docs/db/practices.md §3.6) gives each round what the read of
@@ -91,9 +92,9 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
       val (c, rs) = rounds()
       // a cancelled creation with an active juror, an unfinished one with a stopped juror only
       val cancelled = roundIn(c, Phase.CreationCancelled)
-      cancelled.addUsers(Seq(RoundUser(cancelled.getId, c.jurors.head.getId, "jury", active = true)))
+      TestData.addRoundUsers(cancelled, Seq(RoundUser(cancelled.getId, c.jurors.head.getId, "jury", active = true)))
       val incomplete = roundIn(c, Phase.CreationIncomplete)
-      incomplete.addUsers(Seq(RoundUser(incomplete.getId, c.jurors.head.getId, "jury", active = false)))
+      TestData.addRoundUsers(incomplete, Seq(RoundUser(incomplete.getId, c.jurors.head.getId, "jury", active = false)))
       val all = Round.findByContest(c.id)
       val ids = all.flatMap(_.id)
       val each = ids.filter(id => User.findRoundJurors(id).nonEmpty).toSet

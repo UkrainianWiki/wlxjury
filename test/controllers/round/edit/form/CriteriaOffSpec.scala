@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
@@ -380,7 +381,7 @@ class CriteriaOffSpec extends AppDbSpec with AfterAll {
     def running(a: ContestJury, jurors: Seq[User]): Round = {
       val round = roundDao.create(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
         active = true, criterionIds = Seq(1L, 4L)))
-      round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+      TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
       selectionDao.batchInsert(for (j <- jurors; image <- images) yield org.intracer.wmua.Vote(image, j, round, rate = 0))
       roundDao.findById(round.getId).get
     }

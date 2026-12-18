@@ -41,7 +41,7 @@ class HelpLinksPageSpec extends AppDbSpec {
     DB.autoCommit { implicit session =>
       MonumentJdbc.batchInsert(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
     }
-    round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     selectionDao.batchInsert(images.map(i => Vote(i, juror, round, 0)))
     Fixture(contest, previous, round, admin, organizer, juror)
   }
@@ -304,7 +304,7 @@ class HelpLinksPageSpec extends AppDbSpec {
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/files?tab=dq")
         // stopped, with a disqualified file: Requalify's reason, and its help, as the old page offered them
-        Round.setActive(f.round.getId, active = false)
+        TestData.setRoundActive(f.round.getId, active = false)
         DB.autoCommit { implicit s =>
           scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) " +
             s"WHERE round_id = ${f.round.getId} AND page_id = 1")

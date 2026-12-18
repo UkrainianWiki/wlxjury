@@ -7,6 +7,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
@@ -28,7 +29,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = AuthzCast(contestId, other = 20, root = false).create().juror
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = rates, active = true))
-    round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
+    TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
     round
   }
@@ -121,7 +122,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
         val criteria = CriterionJdbc.all().take(2).map(_.id)
         val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(10), active = true,
           criterionIds = criteria))
-        round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
         val withSelects = saveRating(app, "admin@example.com", round,
           rating(round, worst = true,
             extra = Seq("criteriaShown" -> "true") ++ criteria.zipWithIndex.map { case (id, i) =>

@@ -32,7 +32,7 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         val judge = admin("judge@example.com")
         val other = admin("admin@example.com")
         val round = roundDao.create(Round(None, 1, Some("R"), c, active = true, status = Some(Round.Status.Active)))
-        round.addUsers(Seq(db.scalikejdbc.RoundUser(round.getId, judge.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(db.scalikejdbc.RoundUser(round.getId, judge.getId, "jury", active = true)))
         def state(
             u: User) = RoundEditState.load(Secured.withSeries(u, Some(c.toString)), Round.findById(round.getId).get,
           Round.findByContest(c), criteriaEnabled = true)
@@ -43,7 +43,7 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         val open = (state(judge).excludeCoi, state(other).excludeCoi)
         val openBox = box(judge)
         val otherBox = box(other)
-        Round.setActive(round.getId, active = false)
+        TestData.setRoundActive(round.getId, active = false)
         val stopped = state(judge).excludeCoi
         val stoppedBox = box(judge)
         (open === ((Editable, Editable))) and (stopped === Editable) and

@@ -210,7 +210,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val contest = setUp()
         val held = inReview(contest)
-        Round.setDetails(held.getId, Some("Look closely."), Some("Held for review"), Some(LocalDate.of(2026, 12, 20)))
+        TestData.setRoundDetails(held.getId, Some("Look closely."), Some("Held for review"),
+          Some(LocalDate.of(2026, 12, 20)))
         DB.localTx { implicit s =>
           Round.updateRates(held.getId, Round.ratesById(5))
           Round.updateRound(held.getId, held.copy(averageRule = AverageRule.Sum, worstMark = true))
@@ -320,7 +321,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val contest = setUp()
         val held = inReview(contest)
-        Round.setDetails(held.getId, Some("Look closely."), Some("Held for review"), Some(LocalDate.of(2026, 12, 20)))
+        TestData.setRoundDetails(held.getId, Some("Look closely."), Some("Held for review"),
+          Some(LocalDate.of(2026, 12, 20)))
         val doc = page(app, "admin@example.com", contest, jurorsPath(held))
         val form = doc.selectFirst("#round-jurors-form")
         val deadline = form.selectFirst("input[name=deadline]")
@@ -415,7 +417,7 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val contest = setUp()
         val held = inReview(contest)
-        Round.setDetails(held.getId, Some("Kept"), None, None)
+        TestData.setRoundDetails(held.getId, Some("Kept"), None, None)
         val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
         val long = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
           replaced(posted(form), "directions" -> ("x" * 2001), "coordinatorNote" -> "Typed note"))

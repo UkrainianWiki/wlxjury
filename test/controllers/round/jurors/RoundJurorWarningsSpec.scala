@@ -48,16 +48,17 @@ class RoundJurorWarningsSpec extends AppDbSpec {
         Some(testkit.TestPasswords.secretHash)))
     )
     val open = roundDao.create(Round(None, 1, Some("Open"), contestId, distribution = 0, active = true))
-    open.addUsers(Seq("juror", "juror2").map(k => RoundUser(open.getId, users(k).getId, "jury", active = true)))
+    TestData.addRoundUsers(open,
+      Seq("juror", "juror2").map(k => RoundUser(open.getId, users(k).getId, "jury", active = true)))
     val stopped = roundDao.create(Round(None, 2, Some("Stopped"), contestId, distribution = 0, active = false))
-    stopped.addUsers(Seq(RoundUser(stopped.getId, users("juror").getId, "jury", active = false)))
+    TestData.addRoundUsers(stopped, Seq(RoundUser(stopped.getId, users("juror").getId, "jury", active = false)))
     (open, stopped, users)
   }
 
   /** A third round: `tweak` sets its state in SQL; `jurors` its round_user rows, active or not. */
   private def round3(users: Map[String, User], jurors: Seq[(String, Boolean)], tweak: SQLSyntax): Round = {
     val r = roundDao.create(Round(None, 3, Some("Third"), contestId, distribution = 0, active = false))
-    r.addUsers(jurors.map { case (k, a) => RoundUser(r.getId, users(k).getId, "jury", active = a) })
+    TestData.addRoundUsers(r, jurors.map { case (k, a) => RoundUser(r.getId, users(k).getId, "jury", active = a) })
     sql"UPDATE round SET $tweak WHERE id = ${r.getId}".update()
     Round.findById(r.getId).get
   }
@@ -107,7 +108,7 @@ class RoundJurorWarningsSpec extends AppDbSpec {
     "say nothing in an open round, nor in one frozen while open (a job reads it)" in {
       testDbApp { app =>
         val (open, _, users) = setUp()
-        RoundUser.setActive(open.getId, users("juror").getId, active = false)
+        TestData.setRoundUserActive(open.getId, users("juror").getId, active = false)
         val result = setJuror(app, open, users("juror"), active = true)
         val frozen = round3(users, Seq("juror" -> false),
           sqls"active = 0, freeze_count = 1, active_before_freeze = 1, distributing = 0")
@@ -183,8 +184,8 @@ class RoundJurorWarningsSpec extends AppDbSpec {
         // jurors can vote in round 1; round 2 is stopped: no notice, no icon
         val before = (contentAsString(stat(app, Admin, open)), contentAsString(stat(app, Admin, stopped)),
           contentAsString(roundsList(app)))
-        RoundUser.setActive(open.getId, users("juror").getId, active = false)
-        RoundUser.setActive(open.getId, users("juror2").getId, active = false)
+        TestData.setRoundUserActive(open.getId, users("juror").getId, active = false)
+        TestData.setRoundUserActive(open.getId, users("juror2").getId, active = false)
         val asAdmin = contentAsString(stat(app, Admin, open))
         val asRoot = contentAsString(stat(app, "root@example.com", open))
         val asOrganizer = contentAsString(stat(app, "organizer@example.com", open))
@@ -240,7 +241,7 @@ class RoundJurorWarningsSpec extends AppDbSpec {
     "show nothing to a juror, and give an organizer's pause no warning (refused)" in {
       testDbApp { app =>
         val (open, _, users) = setUp()
-        RoundUser.setActive(open.getId, users("juror2").getId, active = false)
+        TestData.setRoundUserActive(open.getId, users("juror2").getId, active = false)
         val jurorList = roundsList(app, "juror@example.com")
         val byOrganizer = setJuror(app, open, users("juror"), active = false, by = "organizer@example.com")
         (status(jurorList) === FORBIDDEN) and (contentAsString(jurorList) must not(contain(Icon))) and
@@ -252,8 +253,8 @@ class RoundJurorWarningsSpec extends AppDbSpec {
     "leave a juror's own gallery page without the notice or the icon" in {
       testDbApp { app =>
         val (open, _, users) = setUp()
-        RoundUser.setActive(open.getId, users("juror2").getId, active = false)
-        RoundUser.setActive(open.getId, users("juror").getId, active = false)
+        TestData.setRoundUserActive(open.getId, users("juror2").getId, active = false)
+        TestData.setRoundUserActive(open.getId, users("juror").getId, active = false)
         val page = contentAsString(get(app, "juror@example.com",
           s"/gallery/round/${open.getId}/user/${users("juror").getId}/page/1"))
         (RoundUser.openWithoutActiveJuror(Seq(open)) === Set(open.getId)) and
