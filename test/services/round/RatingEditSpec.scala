@@ -112,9 +112,11 @@ class RatingEditSpec extends Specification {
   "where the two saves differ" should {
 
     "check a change of the criteria alone against the rating's rule on Distribute only" in {
-      val (distribute, section) = both(Rated10, Seq(1L, 2L), posted = Posted(criteria = Some(Seq(2L, 3L))))
-      (distribute.ruleApplies must beTrue) and (section.ruleApplies must beFalse) and
-        (distribute.copy(ruleApplies = false) === section)
+      def changed(ruleApplies: Boolean) = Plan(Rated10, ratingChanged = false, rated = true, criteria = Seq(2L, 3L),
+        criteriaChanged = true, worstMark = false, ruleApplies = ruleApplies, criteriaRatedOnly = false,
+        worstMarkRefused = false)
+      both(Rated10, Seq(1L, 2L), posted = Posted(criteria = Some(Seq(2L, 3L)))) ===
+        (changed(ruleApplies = true) -> changed(ruleApplies = false))
     }
 
     "ignore criteria posted for a round whose vote type stays unrated on Distribute; the Section refuses them" in {

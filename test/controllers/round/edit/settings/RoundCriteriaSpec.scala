@@ -20,11 +20,10 @@ import scala.jdk.CollectionConverters._
   * written with a new round, prefilled from the contest's latest criteria round; once the round is
   * given out, in the Rating section of "Jurors and voting" (part 3 of
   * docs/plans/2026-12-04-jurors-and-voting.md: the round form of a round given out has no rating),
-  * changed freely while the round is stopped and without votes, read only once it is started (which criteria a
-  * save takes for which vote type: `services.round.RatingEditSpec`; refused for a yes/no round here once, its legacy
-  * criteria round of V83). The
-  * catalogue: listed and added to by root and the admins of the session's contest. Refusals:
-  * a juror, an organizer, another contest's admin (403, nothing written), no CSRF token.
+  * changed freely while the round is stopped and without votes, read only once it is started. Which criteria a save
+  * takes for which vote type is `services.round.RatingEditSpec`'s; here a yes/no round's are refused once, those of a
+  * legacy criteria round of V83. The catalogue: listed and added to by root and the admins of the session's contest.
+  * Refusals: a juror, an organizer, another contest's admin (403, nothing written), no CSRF token.
   */
 class RoundCriteriaSpec extends AppDbSpec {
 

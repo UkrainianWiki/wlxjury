@@ -298,8 +298,9 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         // a file given to its juror by a distribution that didn't finish: a row of rate 0, no vote
         round.addUsers(Seq(RoundUser(round.getId, jurors.head.getId, "jury", active = true)))
         VoteJdbc.create(1L, 0, jurors.head.getId, round.getId)
-        val result =
-          post(app, "admin@example.com", distribute(round.getId), "voteType" -> "binary", "criteriaShown" -> "true")
+        // the criteria selects as a client without the script posts them (the stored ones): dropped all the same
+        val result = post(app, "admin@example.com", distribute(round.getId), "voteType" -> "binary",
+          "criteriaShown" -> "true", "criteria[0]" -> a.toString, "criteria[1]" -> b.toString)
         val code = status(result)
         val logged = ContestChangeJdbc.findByRound(contestId, round.getId, 50, ContestChangeJdbc.RoundSettingKinds)
           .exists(e => (e.detail \ "changed").asOpt[play.api.libs.json.JsObject].exists(_.keys.contains("rates")))
