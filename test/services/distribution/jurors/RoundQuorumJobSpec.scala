@@ -19,8 +19,9 @@ import scala.concurrent.duration._
 /** Changing a running or a stopped round's jurors per file (a `round_rebalance` job of action `quorum`, R5,
   * docs/plans/2026-11-30-round-quorum.md §6): the trim (rated rows never go, departed jurors' rows first), the fill
   * (no duplicate, never the file's author: D2), N = 0 both ways, the preview's figures against the job's and the
-  * scores, the pause, Cancel, Retry, the half-applied refusals, root's Abandon, and the author rule in the
-  * distribution's top-up tick.
+  * scores, the pause (that the job holds its round, a stopped one too; the hold's rules, a Start or Stop saved for its
+  * end through a failure and a takeover among them, are [[services.distribution.RoundHoldSpec]]'s), Cancel, Retry,
+  * the half-applied refusals, root's Abandon, and the author rule in the distribution's top-up tick.
   */
 class RoundQuorumJobSpec extends DbSpec with AfterEach {
 
@@ -509,21 +510,6 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
 
   "the quorum job's pause, Cancel, Retry and Abandon" should {
 
-    "leave a stopped round stopped, also after a failure and its Retry" in {
-      val (round, _, admin) = setUp(8, 2, jurors = 3)
-      val r = round.getId
-      sql"UPDATE round SET active = FALSE, status = ${Round.Status.Paused} WHERE id = $r".update()
-      val h = new Hooks(chunkRows = 2)
-      h.failAt = Some(2)
-      val (service, scheduler) = inline(h)
-      val job = queued(change(service, round, 1, admin))
-      val afterFail = flags(r)
-      scheduler.retry(job.id)
-      (job.status === JobStatus.Failed) and (afterFail === (false -> 0)) and
-        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and (flags(r) === (false -> 0)) and
-        (distribution(r) === 1) and (perPage(r).values.toSet === Set(1)) and clean(r)
-    }
-
     "save a Start or Stop made while it holds the round for its end, going on to its end, the round ending as last set [F11]" in {
       Seq(true, false).map { startedMeanwhile =>
         SharedTestDb.truncateAll()
@@ -543,19 +529,6 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
           clean(r) and (changes(r).map(_._2) must contain(Some(if (startedMeanwhile) RoundChanges.Path.StartDuringJob
           else RoundChanges.Path.StopDuringJob)))
       }.reduce(_ and _)
-    }
-
-    "keep a Stop saved while it holds the round when it fails after its commit, the round ending stopped [F11]" in {
-      val (round, _, admin) = setUp(8, 2, jurors = 3)
-      val r = round.getId
-      val h = new Hooks(chunkRows = 2)
-      h.failAt = Some(2)
-      val outcomes = mutable.Buffer.empty[Round.StartStop]
-      h.afterStepN = Some(1 -> (() => outcomes += Round.setActiveOutcome(r, active = false, admin.id)))
-      val (service, _) = inline(h)
-      val job = queued(change(service, round, 1, admin))
-      (job.status === JobStatus.Failed) and (RoundRebalanceHandler.quorumStateOf(job).committed must beTrue) and
-        (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (flags(r) === (false -> 0))
     }
 
     "change nothing when cancelled while queued" in {
@@ -734,28 +707,6 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         (RoundRebalanceHandler.quorumLastResort(again) must beTrue) and
         (twice must beAnInstanceOf[RoundMembershipService.Started]) and
         (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Cancelled))
-    }
-
-    "resume frozen when another instance takes it over after its own died mid-job" in {
-      val (round, _, admin) = setUp(8, 2, jurors = 3)
-      val r = round.getId
-      // a crashed instance: a failed step leaves the state and the freeze (no cleanup ran)
-      val crashing = new Hooks(chunkRows = 2) {
-        override def onFailed(job: Job, ctx: StepContext): play.api.libs.json.JsObject = job.state
-      }
-      crashing.failAt = Some(2)
-      val (service, _) = inline(crashing)
-      val job = queued(change(service, round, 1, admin))
-      sql"""UPDATE job SET status = 'running', owner = 'dead-instance', heartbeat_at = NOW(3) - INTERVAL 120 SECOND
-            WHERE id = ${job.id}""".update()
-      val held = flags(r)
-      val bg = new JobScheduler(Seq(new Hooks(chunkRows = 2)),
-        JobScheduler.Settings(pollInterval = 50.millis, heartbeatInterval = 200.millis, lease = 60.seconds))
-      schedulers += bg
-      bg.start()
-      val done = bg.await(job.id, 30.seconds)
-      (held === (false -> 1)) and (done.status === JobStatus.Done) and (perPage(r).values.toSet === Set(1)) and
-        (distribution(r) === 1) and (flags(r) === (true -> 0)) and clean(r)
     }
   }
 

@@ -4,7 +4,6 @@ package source
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
-import org.specs2.specification.AfterEach
 import scalikejdbc._
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
@@ -16,18 +15,17 @@ import scala.concurrent.duration._
 
 /** R4 PR A1's apply of a previewed source or filter change (docs/plans/2026-11-30-round-membership-apply.md §9):
   * parity with the preview, the follow-up's additions, a vote after the preview and one racing a "remove" window,
-  * an already-disqualified extra, a later round taking the round's files, an interrupted job (Retry, a lease
-  * takeover), Cancel before and after "commit", the pause and the upload dates. Jobs run inline; truncation.
+  * an already-disqualified extra, a later round taking the round's files, an interrupted job (Retry), Cancel before
+  * and after "commit", root's Abandon, the pause (that the apply holds its round; the hold's rules, a Start or Stop
+  * saved for its end and a takeover among them, are [[services.distribution.RoundHoldSpec]]'s) and the upload dates.
+  * Jobs run inline; truncation.
   */
-class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
+class RoundMembershipHandlerSpec extends DbSpec {
 
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
 
   private implicit val autoSession: DBSession = AutoSession
-
-  private val schedulers = mutable.Buffer.empty[JobScheduler]
-  override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
 
   import SourcePreview.Category
 
@@ -625,62 +623,6 @@ class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
     }
   }
 
-  // ── a start or stop saved while the apply holds the round (F11) ───────────────
-
-  "a Start or Stop saved while the apply holds the round [F11]" should {
-
-    "be saved for the job's end, the apply going on to its end, the round ending as last set" in {
-      Seq(true, false).map { startedMeanwhile =>
-        SharedTestDb.truncateAll()
-        val s = new Setup(chunkRows = 3)
-        val (contest, jurors, admin) = contestOf()
-        val r = openRound(s, contest, jurors)
-        if (startedMeanwhile) stop(r)
-        val pv = previewOf(s, r, minSize, by = admin)
-        val outcomes = mutable.Buffer.empty[Round.StartStop]
-        // after "pause" committed, the round held by the job: the Rounds page's Start or Stop
-        s.membership.afterPhase = Some(RoundMembershipHandler.Phase.Pause -> (() =>
-          outcomes += Round.setActiveOutcome(r, active = startedMeanwhile, admin.id)))
-        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
-        (job.status aka s"started=$startedMeanwhile" must_== JobStatus.Done) and
-          (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (round(r).minMpx must beSome(1)) and
-          (roundState(r) === (if (startedMeanwhile) OpenState else StoppedState)) and
-          (RoundImageInvariants.violations(r) must beEmpty) and
-          (changes(r).map(_._2) must contain(Some(if (startedMeanwhile) RoundChanges.Path.StartDuringJob
-          else RoundChanges.Path.StopDuringJob)))
-      }.reduce(_ and _)
-    }
-  }
-
-  "a Stop saved while the apply holds the round, then a failure or a Cancel [F11]" should {
-
-    "be kept: failed before its commit, failed after it, or cancelled before it, the round ends stopped" in {
-      Seq("crash before commit", "failure after commit", "cancel before commit").map { path =>
-        SharedTestDb.truncateAll()
-        val s = new Setup(chunkRows = 3)
-        val (contest, jurors, admin) = contestOf()
-        val r = openRound(s, contest, jurors)
-        val pv = previewOf(s, r, minSize, by = admin)
-        val outcomes = mutable.Buffer.empty[Round.StartStop]
-        if (path.startsWith("crash")) s.membership.crashAt = Some(RoundMembershipHandler.Phase.Commit)
-        // the second "remove" window, after the commit (as the half-applied specs fail it)
-        if (path.startsWith("failure")) s.membership.failAtRemove = Some(2)
-        // after "pause" committed, the round held by the job: the Rounds page's Stop (and the job page's Cancel)
-        s.membership.afterPhase = Some(RoundMembershipHandler.Phase.Pause -> (() => {
-          outcomes += Round.setActiveOutcome(r, active = false, admin.id)
-          if (path.startsWith("cancel"))
-            s.scheduler.cancel(
-              sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get)
-        }))
-        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
-        (job.status aka path must_== (if (path.startsWith("cancel")) JobStatus.Cancelled else JobStatus.Failed)) and
-          (RoundMembershipHandler.stateOf(job).committed aka path must_== path.startsWith("failure")) and
-          (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (roundState(r) aka path must_== StoppedState) and
-          (RoundImageInvariants.violations(r) must beEmpty)
-      }.reduce(_ and _)
-    }
-  }
-
   // ── a later round ──────────────────────────────────────────────────────────
 
   "a later round taking the round's files" should {
@@ -888,31 +830,6 @@ class RoundMembershipHandlerSpec extends DbSpec with AfterEach {
       (seen.toSeq === Seq(("pause", Some(true), None),
         ("commit", Some(false), Some(RoundMembershipHandler.CommittedKey)))) and
         (job.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L, 4L))
-    }
-
-    "resume frozen when another instance takes it over after its own died mid-job" in {
-      val s = new Setup(chunkRows = 3)
-      val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
-      // a crashed instance: a failed step leaves the state and the freezes (no cleanup ran)
-      val crashing = new TestMembership(s.distribution, s.preview) {
-        override def onFailed(job: Job, ctx: StepContext): play.api.libs.json.JsObject = job.state
-      }
-      crashing.failAtRemove = Some(2)
-      val crashScheduler = TestRoundServices.inlineScheduler(s.distribution, s.preview, crashing)
-      val job = started(new RoundMembershipService(crashScheduler).applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
-      sql"""UPDATE job SET status = 'running', owner = 'dead-instance', heartbeat_at = NOW(3) - INTERVAL 120 SECOND
-            WHERE id = ${job.id}""".update()
-      val held = roundState(r)
-      val bg = new JobScheduler(Seq(s.distribution, s.preview, new TestMembership(s.distribution, s.preview)),
-        JobScheduler.Settings(pollInterval = 50.millis, heartbeatInterval = 200.millis, lease = 60.seconds))
-      schedulers += bg
-      bg.start()
-      val done = bg.await(job.id, 30.seconds)
-      (held === ((false, 1, Some(true), Round.Status.Active))) and (done.status === JobStatus.Done) and
-        (sourceDq(r) === Seq(1L, 2L, 3L, 4L)) and (roundState(r) === OpenState) and
-        (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "on Cancel before the change is saved, leave everything as before, the round back as it was" in {
