@@ -8,34 +8,23 @@ import org.intracer.wmua.{ContestJury, Image}
 import services.TestRoundServices
 import testkit.DbSpec
 
-/** Persisted category operations across creation, count, and subsequent distribution. */
+/** The category rule's wiring: that the clause persisted with a round reaches each place that
+  * filters by it (the reference [[DistributeImages.imagesByRound]], round creation's fill, "Count new
+  * files" and a top-up), with each operand's files read from its own category. The rule itself, its
+  * truth tables, empty and identical operands and the clauses inferred from older rows, is
+  * [[org.intracer.wmua.CategoryRuleSpec]]'s, as values; here two operations, each through every call
+  * site: a union (it keeps the clause, which a reload without it would read as "minus", and its
+  * second category's files outside the contest stay out) and a minus (it tells the operands apart).
+  */
 class CategoryClauseSpec extends DbSpec {
 
   private val categoryA = Some("Category:A")
   private val categoryB = Some("Category:B")
-  private val empty = Some("Category:Empty")
-  private val all = (1L to 8L).toSet
   private val a = Set[Long](2, 4, 6, 8)
   private val b = Set[Long](3, 4, 7, 8)
   private val cases = Seq[(String, Option[String], Option[String], Option[String], Set[Long])](
-    ("include A", categoryA, None, Some("include"), a),
-    ("legacy exclude A", categoryA, None, Some("-1"), all -- a),
-    ("legacy zero exclusion", categoryA, None, Some("0"), all -- a),
-    ("intersection", categoryA, categoryB, Some("and"), Set[Long](4, 8)),
     ("union", categoryA, categoryB, Some("or"), Set[Long](2, 3, 4, 6, 7, 8)),
-    ("minus", categoryA, categoryB, Some("minus"), Set[Long](2, 6)),
-    ("implicit inclusion", categoryA, None, None, a),
-    ("implicit exclusion", None, categoryB, None, all -- b),
-    ("implicit minus", categoryA, categoryB, None, Set[Long](2, 6)),
-    ("no category filter", None, None, None, all),
-    ("empty inclusion", empty, None, Some("include"), Set.empty),
-    ("empty exclusion", empty, None, Some("exclude"), all),
-    ("empty intersection", categoryA, empty, Some("and"), Set.empty),
-    ("union with an empty category", empty, categoryB, Some("or"), b),
-    ("minus an empty category", categoryA, empty, Some("minus"), a),
-    ("identical-category intersection", categoryA, categoryA, Some("and"), a),
-    ("identical-category union", categoryA, categoryA, Some("or"), a),
-    ("identical-category minus", categoryA, categoryA, Some("minus"), Set.empty)
+    ("minus", categoryA, categoryB, Some("minus"), Set[Long](2, 6))
   )
 
   private def add(contest: ContestJury, ids: Range.Inclusive): Unit = {

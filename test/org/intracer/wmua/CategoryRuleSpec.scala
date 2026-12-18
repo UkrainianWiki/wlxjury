@@ -28,6 +28,7 @@ class CategoryRuleSpec extends Specification {
 
     "support disjoint and identical operands" in {
       (selected(rule("and"), Set(1L), Set(2L)) must beEmpty) and
+        (selected(rule("and"), a, a) === a) and
         (selected(rule("or"), a, a) === a) and
         (selected(rule("minus"), a, a) must beEmpty)
     }

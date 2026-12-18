@@ -125,6 +125,20 @@ a page reuses is §1.5's. *Why:* each ordering case behind a Play app and a
 54-line fixture cost a truncation and requests, and the shared fixture hid which row showed which
 rule; on the model a case costs microseconds.
 
+**1.6a A rule with a pure spec isn't run again through the app.** Once a rule's cases are checked
+as values, a spec through the app or the database keeps one example per place that applies the
+rule (its call site), chosen so that breaking that place's wiring fails it, as a mutation shows
+when the example is written; plus authorization with every negative case (§6.3). It doesn't repeat
+the rule's cases. Example: the category rule. `CategoryRuleSpec` has the truth tables, empty and
+identical operands and the clauses inferred from older rows; `CategoryClauseSpec` runs a union and a
+minus through the reference filter, round creation, "Count new files" and a top-up. A union is lost
+if the round is read back without its clause, and a minus fails if the two operands are swapped. In
+the same way `RegionSchemeSpec` names regions and the gallery's region menu, the contest files' menu
+and the monument card keep one nomination each, and `RoundCountsSpec` does the counts' arithmetic
+while `RoundCountsVoteSpec` keeps the votes' routes, the worst mark and the gate. *Why:* the 18
+category cases through round creation took about 4 s and checked nothing the value spec doesn't;
+when the rule changes, there is one place to update.
+
 **1.7 Where a DAO or migration spec goes.** A DAO spec is in the sub-package of
 `db.scalikejdbc` for the tables it tests:
 

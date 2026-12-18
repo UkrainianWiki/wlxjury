@@ -15,8 +15,9 @@ import testkit.AppDbSpec
 /** The region a file's monument card names ([[services.regions.RegionScheme.monumentRegion]]):
   * for a special nomination's own monument (production's `92-232-4801`, the Bulgarian heritage
   * list of Zaporizhzhia Oblast, 2026-11-26) the nomination and the oblast its id carries, on the
-  * round review's file page (the reported page) and in a round's large view; any other monument's
-  * region as before.
+  * round review's file page (the reported page) and in a round's large view: one check a page that
+  * the contest's scheme reaches the card. How a scheme names any monument, a regional one's region
+  * alone included, is [[services.regions.RegionSchemeSpec]]'s.
   */
 class MonumentCardRegionSpec extends AppDbSpec {
 
@@ -80,9 +81,6 @@ class MonumentCardRegionSpec extends AppDbSpec {
         val (review, _, _) = setUp()
         regionLine(get("admin@example.com", s"/admin/rounds/${review.getId}/files/file/1")) ===
           s"Болгарська спадщина, $oblast"
-        // a regional monument as before: its region alone
-        regionLine(get("admin@example.com", s"/admin/rounds/${review.getId}/files/file/2")) ===
-          oblast
       }
     }
 
@@ -91,8 +89,6 @@ class MonumentCardRegionSpec extends AppDbSpec {
         val (_, open, juror) = setUp()
         regionLine(get("juror@example.com", s"/large/round/${open.getId}/user/${juror.getId}/pageid/1")) ===
           s"Болгарська спадщина, $oblast"
-        regionLine(get("juror@example.com", s"/large/round/${open.getId}/user/${juror.getId}/pageid/2")) ===
-          oblast
       }
     }
   }

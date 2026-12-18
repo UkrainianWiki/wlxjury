@@ -299,25 +299,6 @@ class ContestFilesPageSpec extends AppDbSpec {
       }
     }
 
-    "show a Wiki Loves Earth contest's regions, named as Ukraine's" in {
-      testDbApp { implicit app =>
-        val f = fixture()
-        DB.autoCommit { implicit s =>
-          sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'Ukraine', year = 2025,
-                monument_id_template = 'UkrainianNaturalHeritageSite' WHERE id = ${f.contest.getId}""".update()
-        }
-        addFiles(f.contest,
-          Seq(
-            image(3L, "Lake").copy(monumentId = Some("26-103-0021")),
-            image(4L, "Forest").copy(monumentId = Some("61-101-0001"))))
-        val (_, page) = get(s"/contest/${f.contest.getId}/files", f.admin)
-
-        val names = menuPlaces(page, "regionmenu", f.admin).collect { case (name, Some(1), _) => name }
-        names must contain("Ivano-Frankivsk O.")
-        names must contain("Ternopil O.")
-      }
-    }
-
     "show the regions of a Wiki Loves Earth contest without a template of its own" in {
       testDbApp { implicit app =>
         val f = fixture()
@@ -335,6 +316,7 @@ class ContestFilesPageSpec extends AppDbSpec {
       }
     }
 
+    // a WLE contest's regions named as Ukraine's: RegionSchemeSpec's, as values; here the contest's scheme reaches the menu
     "name a special nomination's region after it, after the regions" in {
       testDbApp { implicit app =>
         val f = fixture()
