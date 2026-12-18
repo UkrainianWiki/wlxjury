@@ -114,14 +114,6 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
   /** Where page `from` of `r` is, with the filter where it takes one. */
   private def page(from: String, r: Round): String = RoundOrigin.url(RoundOrigin.parse(Some(from)).get, r, filter)
 
-  /** Another contest's admin, and a member of `c` whose membership is inactive. */
-  private def outsiders(c: PhaseContest): (User, User) = {
-    val other = phaseContest("WLE", "Nepal")
-    TestData.addMembership(other.adminJuror.getId, other.id, User.ADMIN_ROLE)
-    TestData.addMembership(other.adminJuror.getId, c.id, User.NO_ROLE)
-    (other.admin, other.adminJuror)
-  }
-
   private val Origins = Seq("stat", "review", "rules", "jurors")
 
   "Start and Stop with an origin" should {
@@ -184,7 +176,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
     "be refused as before to another contest's admin, an organizer, a juror, an inactive membership and the signed out, nothing changed" in {
       testDbApp { app =>
         val c = phaseContest()
-        val (other, inactive) = outsiders(c)
+        val Outsiders(other, inactive, _) = outsiders(c)
         val r = stored(roundIn(c, Phase.Open))
         val body = startStop(r, active = false, Some("stat"))
         val codes =
@@ -241,7 +233,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
     "be refused as before to an admin, another contest's admin, an organizer, a juror, an inactive membership and the signed out, nothing released" in {
       testDbApp { app =>
         val c = phaseContest()
-        val (other, inactive) = outsiders(c)
+        val Outsiders(other, inactive, _) = outsiders(c)
         val r = stored(roundIn(c, Phase.LeftFrozen))
         val path = s"/admin/rounds/${r.getId}/release-freeze"
         val body = Seq("from" -> "stat")
@@ -290,7 +282,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
     "be refused as before to an admin, another contest's admin, an organizer, a juror, an inactive membership and the signed out, nothing abandoned" in {
       testDbApp { app =>
         val c = phaseContest()
-        val (other, inactive) = outsiders(c)
+        val Outsiders(other, inactive, _) = outsiders(c)
         val r = stored(roundIn(c, Phase.Open))
         val job = failedChange(c, r)
         val path = s"/admin/jobs/$job/abandon"

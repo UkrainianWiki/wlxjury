@@ -339,7 +339,10 @@ its examples rely on; a fresh bcrypt hash per fixture account was about 30 s of 
 fork (14,922 accounts; plan [§12](../plans/2026-11-30-test-framework-evaluation.md)).
 
 The round specs' contest and its accounts are `RoundPhaseFixtures.phaseContest`, and the viewers of
-its rounds `viewers(c)` (each a `RoundPhaseFixtures.Who`, as a request has them). A round form spec
+its rounds `viewers(c)` (each a `RoundPhaseFixtures.Who`, as a request has them); a spec that needs
+only those its pages refuse takes `outsiders(c)` (another contest's admin, and an admin there whose
+membership of `c` has the role "no"), and one that needs only a series admin `seriesAdmin(c)` (the
+first of `seriesAccounts(c)`). A round form spec
 whose contest, files and accounts are all the plainer contest takes them from `phaseContest`'s plain
 options (files from 1, fewer accounts, another contest's admin), as `RoundFormRefusalSpec` and
 `CutPickerFormSpec` do; one that builds its own contest and files, and whose accounts are the

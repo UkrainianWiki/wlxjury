@@ -103,13 +103,6 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** An element's words as shown, without a help link's hidden text (the headings have one). */
   private def text(d: Document, id: String): String = views.HelpLinksCheck.visibleText(d.getElementById(id))
 
-  /** Another contest's admin, and a member of the round's contest whose membership is inactive. */
-  private def outsiders(): (User, User) = {
-    val other = phaseContest("WLE", "Nepal")
-    TestData.addMembership(other.adminJuror.getId, other.id, User.ADMIN_ROLE)
-    (other.admin, other.adminJuror)
-  }
-
   "Jurors and voting" should {
 
     "answer its admin and root with each phase's content: no section before the round is given out, the step's form while it is ready, the six sections after" in {
@@ -163,8 +156,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse an organizer, a juror, another contest's admin and an inactive membership; send the signed out to sign in" in {
       testDbApp { app =>
         val c = phaseContest()
-        val (otherAdmin, inactive) = outsiders()
-        TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
+        val Outsiders(otherAdmin, inactive, _) = outsiders(c)
         val round = roundIn(c, Phase.Open)
         val codes =
           Seq(c.organizer, c.jurors.head, otherAdmin, inactive).map(u => status(get(app, Some(u), jurorsPath(round))))
@@ -343,8 +335,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse the texts' save, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out" in {
       testDbApp { app =>
         val c = phaseContest()
-        val (otherAdmin, inactive) = outsiders()
-        TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
+        val Outsiders(otherAdmin, inactive, _) = outsiders(c)
         val round = roundIn(c, Phase.Open)
         val body = texts("Changed", "Changed", "2026-12-24")
         val codes = Seq(otherAdmin, c.organizer, c.jurors.head, inactive).map(u => status(post(app, Some(u), round, body)))
@@ -1202,8 +1193,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse the old addresses as before: another contest's admin, a juror, signed out; an organizer's jurors per file at the page (403)" in {
       testDbApp { app =>
         val c = phaseContest()
-        val (otherAdmin, inactive) = outsiders()
-        TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
+        val Outsiders(otherAdmin, inactive, _) = outsiders(c)
         val round = roundIn(c, Phase.Open)
         val r = round.getId
         val paths = Seq("add-juror", s"reassign-juror?juror=${c.jurors.head.getId}", "quorum?to=1").map(p =>
@@ -1572,8 +1562,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse the save, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out; 404 for an unknown round" in {
       testDbApp { app =>
         val c = phaseContest()
-        val (otherAdmin, inactive) = outsiders()
-        TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
+        val Outsiders(otherAdmin, inactive, _) = outsiders(c)
         val round = roundIn(c, Phase.Open)
         val body = Seq("voteType" -> "rated", "maxRate" -> "5")
         val codes =

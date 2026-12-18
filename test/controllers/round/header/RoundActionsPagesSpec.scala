@@ -219,21 +219,6 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
     }
   }
 
-  /** A member of `c`'s series without a row of `c`, whose grant reaches `c` as its admin (as `RoundMenuParitySpec`
-    * makes one).
-    */
-  private def seriesAdmin(c: PhaseContest): User = {
-    import services.series.{ContestSeries, SeriesAdmins}
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
-    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    val u = TestData.createAccount(
-      User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
-        Some("hash"), c.contest.id))
-    require(SeriesAdmins.grant(c.root, series, u.getId, Some(c.contest.year), None).isRight, "the grant")
-    TestData.removeMembership(u.getId, c.id)
-    u
-  }
-
   "the round form, File rules [design D, step 3]" should {
 
     "show root a retired contest's round with Stop where it is open, and Start's reason, no form, where it is not: on the statistics, the form, Matching files and Jurors and voting" in {
