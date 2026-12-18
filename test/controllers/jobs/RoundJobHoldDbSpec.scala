@@ -8,8 +8,7 @@ import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, NewJob}
-import testkit.DbSpec
-import testkit.TestData
+import testkit.{AuthzCast, DbSpec}
 
 /** A round held by a job of its own on the database, without the Play app: the start or stop saved during the job, as
   * read from the contest's change log. The examples that render the Rounds page or post a start or stop stay in
@@ -60,16 +59,10 @@ private[jobs] object RoundJobHoldFixture extends TestDb {
   def fixture(): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
     val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
-    def user(name: String, role: String, c: ContestJury) =
-      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
-    val admin = user("Admin", "admin", contest)
-    val organizer = user("Org", "organizer", contest)
-    val juror = user("Juror", "jury", contest)
-    val adminB = user("AdminB", "admin", other)
-    // an admin of the other contest whose membership in this one is inactive (no role)
-    val inactive = user("Inactive", "admin", other)
-    TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
-    Fixture(contest, admin, organizer, juror, adminB, inactive)
+    // the inactive member: an admin of the other contest whose membership in this one has no role
+    val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
+      root = false).create()
+    Fixture(contest, cast.admin.get, cast.organizer, cast.juror, cast.otherAdmin, cast.inactive.get)
   }
 
   /** A distributed round, open or stopped, with the fixture's juror. */

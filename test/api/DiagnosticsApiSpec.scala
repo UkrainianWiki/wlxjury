@@ -11,9 +11,9 @@ import services.ApiTokenService
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
-import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
+import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
 
@@ -85,14 +85,12 @@ class DiagnosticsApiSpec extends AppDbSpec {
         val id = n.contest.getId
         status(get(app, s"/api/contests/$id/health")) === UNAUTHORIZED
 
-        def member(
-            role: String) =
-          TestData.createAccount(User(role, s"$role@example.org", None, Set(role), contestId = n.contest.id))
         val otherContest = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(800L))
-        val otherAdmin =
-          TestData.createAccount(
-            User("Other", "other.admin@example.org", None, Set("admin"), contestId = otherContest.id))
-        val refused = Seq("organizer", "jury", "no").map(member).map(_ -> n.contest.id) ++
+        // the admin is the fixture's; the inactive member has the role "no" here
+        val cast = AuthzCast(id, otherContest.getId, inactive = AuthzCast.Inactive.NoRole(), root = false,
+          admin = false).create()
+        val otherAdmin = cast.otherAdmin
+        val refused = Seq(cast.organizer, cast.juror, cast.inactive.get).map(_ -> n.contest.id) ++
           Seq(otherAdmin -> otherContest.id, otherAdmin -> n.contest.id)
         val (_, logs) = LogCapture("security.authz") {
           forall(refused) { case (user, current) =>
