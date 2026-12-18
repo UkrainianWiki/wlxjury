@@ -366,7 +366,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
         // no juror; the inactive member: an admin of the other contest, with no role here
         val cast = AuthzCast(contest.getId, other.getId, jurors = Nil,
           inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE), root = false).create()
-        val (admin, organizer, outsider, inactive) = (cast.admin.get, cast.organizer, cast.otherAdmin, cast.inactive.get)
+        val (admin, organizer) = (cast.admin.get, cast.organizer)
+        val (outsider, inactive) = (cast.otherAdmin, cast.inactive.get)
         val foreign = roundDao.create(Round(None, 1, Some("Other"), other.getId))
         val fields = listFields(contest.getId, "File:One.jpg")
         val denied = Seq(organizer -> contest, outsider -> other, inactive -> other).map { case (u, current) =>

@@ -3,16 +3,17 @@ package testkit
 import db.scalikejdbc.{User, UserContestJdbc}
 import scalikejdbc.{AutoSession, DBSession}
 
-/** The accounts an authorization spec refuses and lets in: a contest's jurors, organizer and admin (unless the spec's
-  * own admin comes with its contest), an inactive member if the spec has one, the other contest's members (another contest's admin, and its juror or organizer if
-  * the spec has them), and root. Each is named by its email, `<name>@example.com`, a member written by
-  * [[TestData.member]] (named by the email, the password "secret"); root has no contest.
+/** The accounts an authorization spec refuses and lets in: a contest's jurors, organizer and admin (unless the
+  * spec's own admin comes with its contest), an inactive member if the spec has one, the other contest's members
+  * (another contest's admin, and its juror or organizer if the spec has them), and root. Each is named by its email,
+  * `<name>@example.com`, a member written by [[TestData.member]] (named by the email, the password "secret"); root
+  * has no contest.
   *
   * The description is a value of the spec; [[create]] writes the accounts, once per example (the tables are
   * truncated before each). The contests are the spec's own: it creates them and passes their ids. What differs
   * from spec to spec is a parameter: the jurors' names, whether the admin is the cast's, the kind of inactive
-  * membership ([[AuthzCast.Inactive]]), the other contest's roles and whether root is in the cast. Anyone else (a board member, an admin who judges, a
-  * series admin) is the spec's own.
+  * membership ([[AuthzCast.Inactive]]), the other contest's roles and whether root is in the cast. Anyone else (a
+  * board member, an admin who judges, a series admin) is the spec's own.
   *
   * {{{
   * private val cast = AuthzCast(contest = 10, other = 20, inactive = AuthzCast.Inactive.NoRole())
