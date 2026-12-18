@@ -126,6 +126,23 @@ class RoundEditStateSpec extends Specification {
       (s.criteria must_== Editable) and (s.lockedCriteria must beNone) and (s.unratedRound must beFalse)
     }
 
+    // they change with the rating (the maintainer, 2026-12-18): each of the rule's reasons in the criteria's words
+    "be locked, their stored ones listed, where the rating's rule refuses a new rating, saying why in the criteria's words" in {
+      val reasons = Seq(
+        RoundEditState.RatesLockedVotedKey -> "criteria.locked",
+        RoundEditState.RatesLockedTakenKey -> "criteria.locked.taken",
+        RoundEditState.RatesLockedJobKey -> "criteria.locked.job",
+        RoundEditState.RatesLockedHalfAppliedKey -> "criteria.locked.half.applied",
+        RoundEditState.RatesLockedFrozenKey -> "criteria.locked.frozen",
+        RoundEditState.RatesLockedSetupKey -> "criteria.locked.setup"
+      )
+      forall(reasons) { case (rule, criteria) =>
+        val s = saved(rated).copy(ratingRefusal = OnDemand.now(Some(JobError(rule, Seq("3")))),
+          criterionIds = OnDemand.now(Seq(3L, 4L)))
+        (s.criteria must_== Locked(criteria, Seq("3"))) and (s.lockedCriteria must beSome(Seq(3L, 4L)))
+      }
+    }
+
     "be left out of a yes/no round's form" in {
       saved(binary).unratedRound must beTrue
     }

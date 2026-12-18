@@ -1106,8 +1106,9 @@ class RoundController @Inject() (
           // save that changes neither the rating nor the criteria, as every value the form doesn't show (R3); a save
           // that changes them (an older or hand-made page's) keeps it only where the round could have it and can
           // after the save, else clears it (RatingEdit.storedWorstMarkKept, Distribute's and the Rating section's
-          // rule; the maintainer, 2026-12-18). The stored mark and rating as the row has them under the lock, so that
-          // a save committed in between is kept (review of #480)
+          // rule; the maintainer, 2026-12-18). Whether the post changes the rating is the post's own (its rating
+          // against the one its page read); the stored mark, and the rating where the post doesn't change it, as the
+          // row has them under the lock, so that a save committed in between is kept (review of #480)
           final case class RatingWrites(criteria: Option[Seq[Long]], criteriaChanged: Boolean, worstMark: Boolean)
           def ratingWrites(stored: Round, edited: Round)(implicit s: scalikejdbc.DBSession): RatingWrites = {
             val now = Round.findById(stored.getId).getOrElse(stored)
@@ -1115,10 +1116,12 @@ class RoundController @Inject() (
             val criteria = criteriaToWrite(stored, edited)
             val after = criteria.getOrElse(storedIds)
             val criteriaChanged = after != storedIds
+            val ratingPosted = edited.rates != stored.rates
             RatingWrites(criteria, criteriaChanged,
               if (editForm.worstMarkShown) edited.worstMark
-              else if (edited.rates == now.rates && !criteriaChanged) now.worstMark
-              else services.RatingEdit.storedWorstMarkKept(now, storedIds, edited.isRated, after))
+              else if (!ratingPosted && !criteriaChanged) now.worstMark
+              else services.RatingEdit.storedWorstMarkKept(now, storedIds,
+                if (ratingPosted) edited.isRated else now.isRated, after))
           }
 
           // the rating of `edited` written, if changed (#184), under the round's lock (held by the caller, `s`),
@@ -1182,12 +1185,12 @@ class RoundController @Inject() (
                     // a started round's criteria are not changed (running or voted): a re-apply's round
                     // is neither, but a refusal rolls everything back
                     val writes = ratingWrites(stored, edited)(s)
+                    // #184: its rating type, and the criteria with it, checked again under the lock by the rule
+                    // (writeRating), before the criteria's own lock, as Distribute and the Rating section check them
+                    writeRating(stored, edited, writes.criteriaChanged)(s)
                     writes.criteria.foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids)(s).left.foreach(r =>
                         throw RoundController.CriteriaRefused(r.messageKey)))
-                    // #184: its rating type, and the criteria with it, checked again under the lock by the rule
-                    // (writeRating)
-                    writeRating(stored, edited, writes.criteriaChanged)(s)
                     // its score rule, read by a round taking its files (decision Q2): refused while a change to that
                     // round is half applied. A plain read: those rounds aren't locked here (the re-apply's lock order
                     // is RoundService's); a round being set up is seldom one another round takes files from
@@ -1302,12 +1305,13 @@ class RoundController @Inject() (
                       s"round $roundId: its score rule, while a round taking its files is half applied")
                   }
                   RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit) {
+                    // #184: its rating type, only for a round not given out, and the criteria with it, checked under
+                    // the lock by the rule the form and the check before this transaction read (writeRating), before
+                    // the criteria's own lock, as Distribute and the Rating section check them
+                    writeRating(stored, edited, writes.criteriaChanged)
                     writes.criteria.foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
                         throw RoundController.CriteriaRefused(r.messageKey)))
-                    // #184: its rating type, only for a round not given out, and the criteria with it, checked under
-                    // the lock by the rule the form and the check before this transaction read (writeRating)
-                    writeRating(stored, edited, writes.criteriaChanged)
                     Round.updateRound(roundId, toWrite)
                     // the track label (round lineage decision 4), by its own setter; a client without
                     // the field keeps it

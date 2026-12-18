@@ -75,11 +75,15 @@ class RatingEditSpec extends Specification {
     }
 
     "turn the worst mark of a rated round without criteria on and off, and keep it when not posted" in {
+      val toRated10 = Plan(Rated10, ratingChanged = true, rated = true, criteria = Nil, criteriaChanged = false,
+        worstMark = true, ruleApplies = true, criteriaRatedOnly = false, worstMarkRefused = false)
       (both(Rated5, posted = Posted(worstMark = Some(true))) ===
         (kept(Rated5, worstMark = true) -> kept(Rated5, worstMark = true))) and
         (both(Rated5, worstMark = true, posted = Posted(worstMark = Some(false))) ===
           (kept(Rated5) -> kept(Rated5))) and
-        (both(Rated5, worstMark = true) === (kept(Rated5, worstMark = true) -> kept(Rated5, worstMark = true)))
+        (both(Rated5, worstMark = true) === (kept(Rated5, worstMark = true) -> kept(Rated5, worstMark = true))) and
+        // a new highest rate: the round can have it before the save and after, so it is kept
+        (both(Rated5, worstMark = true, posted = Posted(Some(Rated10))) === (toRated10 -> toRated10))
     }
 
     "refuse a worst mark posted on for a round with criteria or one that is not rated" in {
