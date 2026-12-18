@@ -16,7 +16,7 @@ import scala.jdk.CollectionConverters._
   * and root: never for jurors, nor for another contest's organizers. The authors list's order,
   * columns and numbers are tested on its page model ([[AuthorsPageSpec]]) and its table
   * ([[views.gallery.AuthorsViewSpec]]); what its rows count on the database
-  * ([[db.scalikejdbc.AuthorStatsSpec]]).
+  * ([[db.scalikejdbc.authors.AuthorStatsSpec]]).
   */
 class AuthorsSpec extends AppDbSpec {
 

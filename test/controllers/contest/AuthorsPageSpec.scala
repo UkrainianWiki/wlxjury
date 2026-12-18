@@ -13,7 +13,7 @@ import java.util.Locale
   * column both ways, ties by name and the authors without a rate or an average last either way;
   * the sort parameter; the columns a round shows; the average in stars; the counts of the
   * summary; shares in the language's number format; the URLs keeping the order and the round
-  * tabs' choices. No database and no Play app: what the rows hold is [[db.scalikejdbc.AuthorStatsSpec]]'s,
+  * tabs' choices. No database and no Play app: what the rows hold is [[db.scalikejdbc.authors.AuthorStatsSpec]]'s,
   * the page served [[AuthorsSpec]]'s.
   */
 class AuthorsPageSpec extends Specification {

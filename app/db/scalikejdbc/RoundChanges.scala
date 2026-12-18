@@ -186,7 +186,7 @@ object RoundChanges {
     else text.substring(0, text.offsetByCodePoints(0, max - 1)) + "…"
 
   /** The text's CRC-32 as 8 hex digits: tells two cut values apart (a checksum, not a secret, so
-    * no MessageDigest: `security.RawSqlSpec` keeps those to passwords and tokens).
+    * no MessageDigest: `security.data.RawSqlSpec` keeps those to passwords and tokens).
     */
   def hash(text: String): String = {
     val crc = new java.util.zip.CRC32()

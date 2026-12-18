@@ -10,7 +10,7 @@ import testkit.DbSpec
 import scala.util.Try
 
 /** The round's settings log (RoundChanges, V114) on each write path besides the round form's edit
-  * (controllers.round.edit.RoundChangesSpec): a new round, "Re-apply filters", the jurors form's jurors per
+  * (controllers.round.edit.settings.RoundChangesSpec): a new round, "Re-apply filters", the jurors form's jurors per
   * file, a start or stop by an account that doesn't judge the round. Each writes its entry in the
   * transaction of its save, with the old and new values of only what changed, none when nothing
   * changed or no account did it, and none when the save rolls back. Jobs run inline; truncation.

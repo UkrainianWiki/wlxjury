@@ -347,7 +347,7 @@ secure-coding §18. A new pool, worker count or limit is checked against those b
 
 | Rule | Enforced by | State |
 |---|---|---|
-| 1.1, 1.4 key-value denial line by `accountId` | `SecuredSpec` (denial line), `security.LogHygieneSpec` | enforced |
+| 1.1, 1.4 key-value denial line by `accountId` | `SecuredSpec` (denial line), `security.output.LogHygieneSpec` | enforced |
 | 1.5 SQL logged as templates | `SqlLoggingSpec` | enforced |
 | 1.5 driver text redacted (R227-1) | a spec logging a duplicate-key error (db §10, proposed 2) | planned |
 | 1.6 the release ships the production logback | `sbt dist` (the `Universal / mappings` check), `ProductionConfigSpec`, `test_database_restore` (starts the ZIP with it) | enforced; production uses it once the infra unit points at it |

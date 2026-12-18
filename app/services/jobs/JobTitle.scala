@@ -16,7 +16,7 @@ object JobTitle {
 
   /** A title about the round with id `round` (the job's subject): the key's `{0}` is the round's label, as its heading
     * names it ("round 3", "round “Final”", `views.RoundLabel`), put in where the title is shown; `args` are `{1}` on.
-    * No other argument sits after the word "round", and never the round's id (`security.RoundArgIdsSpec`).
+    * No other argument sits after the word "round", and never the round's id (`security.output.RoundArgIdsSpec`).
     */
   final case class OfRound(key: String, round: Option[Long], args: Seq[Any] = Nil) extends JobTitle
 

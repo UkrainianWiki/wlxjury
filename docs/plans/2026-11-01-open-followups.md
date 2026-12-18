@@ -79,7 +79,7 @@ the same titles. Fix: give each handler a title key with arguments, and add one 
 `JobStatus`, in all four files. This is a follow-up, not part of B1.
 
 **Test-suite runtime, open recommendations** (measured on the suite of 2026-11-02; 1–4 done,
-6 and 7 moot with tmpfs):
+6 and 7 moot with tmpfs, 5 moot with the oracle retired in #467):
 
 | # | Change | Spec(s) | Saving | Risk | Effort |
 |---|---|---|---|---|---|

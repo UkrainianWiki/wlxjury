@@ -170,13 +170,13 @@ object ImageService {
   }
 
   /** The title of the contest's own category: the files of all its imports, its only category
-    * (security.CategoryOwnershipGuardSpec). A `#` can't be in a page title, so no Commons source
+    * (security.data.CategoryOwnershipGuardSpec). A `#` can't be in a page title, so no Commons source
     * (whose category is by its title) has it.
     */
   def ownCategory(contestId: Long): String = s"#contest $contestId"
 
   /** The id of the contest's own category, added if it has none yet (the one call that adds a contest's
-    * category: security.CategoryOwnershipGuardSpec).
+    * category: security.data.CategoryOwnershipGuardSpec).
     */
   private def ownCategoryId(contestId: Long, attempts: Int = 2)(implicit session: DBSession): Long =
     try CategoryJdbc.findOrInsert(ImageService.ownCategory(contestId))

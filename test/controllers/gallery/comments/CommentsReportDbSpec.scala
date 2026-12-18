@@ -10,8 +10,8 @@ import testkit.TestData._
 
 /** The organisers' comments report ([[GalleryView.Comments]]) as a list on the database: its files in a scope
   * ([[CommentScope]]) with their comments, combined with the list's juror, tab and region, ordered by the latest
-  * comment, paged, its large view's moves, its URLs and its default order. The report's pages, CSV and access,
-  * through the app, are [[CommentsReportSpec]]'s.
+  * comment, paged, its large view's moves, what a request reads and its default order. Its URLs are
+  * [[controllers.round.files.list.RoundListUrlsUnitSpec]]'s; the report's pages, CSV and access, through the app, [[CommentsReportSpec]]'s.
   */
 class CommentsReportDbSpec extends DbSpec {
 
@@ -111,29 +111,10 @@ class CommentsReportDbSpec extends DbSpec {
     }
   }
 
-  "the comments report's URLs" should {
+  "the comments report's request" should {
 
-    "keep its scope, order and view, and read them from a request" in {
+    "give its scope and order, a juror their own report with all the contest's comments, another's list their gallery" in {
       val f = fixture()
-      val l = report(f, scope = CommentScope.AllRounds, order = ListOrder.LatestComment, filter = VoteFilter.Rate(1))
-      l.pageUrl(2) must startWith(s"/comments/round/${f.round.getId}/user/0/page/2?")
-      forall(Seq(l.pageUrl(2), l.largeUrl(1), l.atUrl(1), l.regionsUrl, l.commentUrl(1),
-        l.withView(GalleryView.CommentsCsv).pageUrl(1))) { url =>
-        url must contain("scope=contest")
-        url must contain("sort=latest-comment")
-        url must contain("filter=selected")
-      }
-      l.largeUrl(1) must contain("module=comments")
-      l.atUrl(1) must startWith(s"/comments/round/${f.round.getId}/user/0/region/all/pageid/1?")
-      l.withView(GalleryView.CommentsCsv).pageUrl(1) must startWith(
-        s"/comments/round/${f.round.getId}/user/0/region/all/csv?")
-      // this round's scope is the default, not in the URL; nor the comments toggle, which the report doesn't need
-      report(f).pageUrl(1) must not(contain("scope="))
-      report(f).pageUrl(1) must not(contain("comments="))
-      // out of the report: no scope, and by rate instead of by the latest comment
-      val gallery = l.withView(GalleryView.ByRate)
-      (gallery.pageUrl(1) must not(contain("scope="))) and (gallery.order === ListOrder.ByRate)
-      gallery.query.commentsIn must beNone
 
       def of(query: String, viewer: User = f.organizer, view: GalleryView = GalleryView.Comments) =
         RoundList.of(f.round, viewer, 0, "all", view)(FakeRequest(GET, "/x" + query))

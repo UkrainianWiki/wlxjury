@@ -247,8 +247,8 @@ clean before the request's first statement and unchanged after each
 of its own before the read is not enough (a bulk write can commit in between). When it fails,
 that statement and the rest of the request read the votes. Exact consumers (the
 CSV, a top-N, a "min average rate", a finalize) read the votes. A new count on `round_image`
-follows the same rule, with a parity spec over both sources and a dirty case
-(`GroupedListParitySpec`).
+follows the same rule, with a spec that reads it from both sources and a dirty case
+(`GroupedListSpec`).
 
 **3.7b One vocabulary for an order on two sources.** A list's ORDER BY and rank keys are named
 once over the vote rows (`ListOrder`, `BinaryOrder`, `RankKey`) and translated for the counts
@@ -299,7 +299,7 @@ would hide a pool misconfiguration from `/ready`.
 each call on its own autocommit connection. Inside a transaction pass the session; writers
 take `(implicit session: DBSession)` without a default. An implicit provider of an auto session
 (`implicit def session: DBSession = autoSession`, or an `implicit val`) is worse: it supplies one
-to every call in its scope. New code adds neither: the guard `security.SessionDefaultsSpec`
+to every call in its scope. New code adds neither: the guard `security.data.SessionDefaultsSpec`
 counts, per file in `app/`, the `DBSession` parameters defaulting to an auto session
 (`AutoSession`, `autoSession`, `ReadOnlyAutoSession`, the named ones) and the implicit providers
 of one, each against its own allowance, and fails when a file has more than its allowance, or
@@ -611,7 +611,7 @@ the files' rounds (`lockForFiles`, `:89`), then the files (`lockFiles`, page ord
 `lockMissing` takes a round the lookup missed (out of order: a deadlock it causes is retried).
 The DAO's structural writers `require` the recorded locks at run time (`requireRounds`,
 `requireFiles`; `RoundWritesGuardSpec`); a raw write elsewhere fails
-`security.StructuralWritesSpec` until listed with the lock it takes. Juror votes are row-level
+`security.data.StructuralWritesSpec` until listed with the lock it takes. Juror votes are row-level
 and never lock the round for update; they share-lock it (the airtight pause, §7.1), so a
 structural writer's `FOR UPDATE` waits for the votes in progress and blocks new ones until its
 commit: keep structural transactions on an open round short (one window a step). A vote's gate
@@ -904,11 +904,14 @@ READ COMMITTED URL) for every spec; databases of their own on it for migration s
 `-Dwlxjury.test.mariadb-image`.
 
 **9.3 Parity specs for rewritten reads.** A rewritten query passes the same spec as the old
-one, checked against the old code once: `GroupedListParitySpec` (an in-memory model of the
-all-jurors lists, run on B12's base), `RoundImageReadParitySpec` (P1's reads from
+one, checked against the old code once: `RoundImageReadParitySpec` (P1's reads from
 `round_image` against `vote`). The spec covers the read's cases on the same data: juror and
-organizer, binary and rated, with and without a region and a filter. *Source:* gallery-latency
-plan (`98a8a79e:docs/plans/2026-10-28-gallery-latency.md`), "Rules".
+organizer, binary and rated, with and without a region and a filter. Once production has run the
+rewritten read, the old query or model goes and fixed expectations for each rule stay (testing
+§4.3): `GroupedListParitySpec` (an in-memory model of the all-jurors lists, run on B12's base)
+and `ListPositionSpec` (the old rank queries) are now `GroupedListSpec` and
+`JurorListPlacesSpec`. *Source:* gallery-latency plan
+(`98a8a79e:docs/plans/2026-10-28-gallery-latency.md`), "Rules".
 
 **9.4 Invariants after writes.** Specs that write votes assert
 `RoundImageInvariants.violations(roundId)` (or `all()`) empty after each scenario; the harness
@@ -925,15 +928,15 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
 
 | Rule | Enforced by |
 |---|---|
-| 1.1, 1.2 no unbound SQL text outside listed files | `security.RawSqlSpec` |
-| 1.6 no exception text shown (not log redaction) | `security.ErrorTextSpec`, `SqlLoggingSpec` (templates, `?` for values) |
+| 1.1, 1.2 no unbound SQL text outside listed files | `security.data.RawSqlSpec` |
+| 1.6 no exception text shown (not log redaction) | `security.output.ErrorTextSpec`, `SqlLoggingSpec` (templates, `?` for values) |
 | 2.1 index/constraint names: table prefix, kind suffix, no unnamed keys (not `<cols>` or singular tables); 2.7 InnoDB, utf8mb4 (from V83) | `db.migrations.MigrationSchemaSpec` (new; `(file, name)` allowlist) |
 | 2.6 explicit TIMESTAMP (from V85); 8.1 names, no B files | `db.migrations.MigrationNamingSpec` |
 | 3.3 no filesort on the juror gallery (10.8+) | `db.migrations.VoteGalleryIndexSpec` |
 | 3.5 batches fit 1M packets | `DistributeImagesBatchSpec` |
-| 5.2 no new `AutoSession` defaults or implicit auto sessions; each file's allowances only shrink | `security.SessionDefaultsSpec` |
+| 5.2 no new `AutoSession` defaults or implicit auto sessions; each file's allowances only shrink | `security.data.SessionDefaultsSpec` |
 | 6.1 READ COMMITTED | `ReadinessControllerSpec`, `ReadinessDatabaseSpec`, `ProductionConfigSpec`, `CriteriaRateSpec` |
-| 7.2 round first | `RoundWritesGuardSpec`, `RoundImageEventSpec` and `RoundCountsSpec` (run time), `security.StructuralWritesSpec` (raw writes, `round_image_event` too since V88, `round_image_dirty` since V89) |
+| 7.2 round first | `RoundWritesGuardSpec`, `RoundImageEventSpec` and `RoundCountsSpec` (run time), `security.data.StructuralWritesSpec` (raw writes, `round_image_event` too since V88, `round_image_dirty` since V89) |
 | 7.3 vote rows locked by primary key | `db.VoteRowLockSpec` (new): a tripwire for literal SQL of the pre-h4 shape (locking, writing or upserting a vote by `page_id` and `jury_id` without the id), not full enforcement |
 | 8.4 production-like chains | `FlywayUpgradeSpec` |
 | 9.4 invariants | `RoundImageInvariants` in the write specs; invariant 5 (the counts) once a round's counts are clean (`RoundCounts.isClean`), so after `RoundCountsRecompute.untilClean` |
