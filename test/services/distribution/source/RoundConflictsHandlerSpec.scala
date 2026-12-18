@@ -20,8 +20,9 @@ import scala.collection.mutable
   * conflicts of interest disqualified, or its disqualified files requalified, in windows of the job's files, one short
   * transaction each, the round held by the job meanwhile; its verify, its change log entries and log lines; a crash in
   * a window and its Retry, a Cancel part-way, a Start saved while it holds a stopped round, its refusals, and a file
-  * that stopped being a conflict before its window. The round's invariants after each scenario (testing §3.2). Jobs
-  * run inline; truncation.
+  * that stopped being a conflict before its window. The round's invariants after each scenario (testing §3.2). The
+  * hold's rules (a Stop saved for the job's end among them) are [[services.distribution.RoundHoldSpec]]'s. Jobs run
+  * inline; truncation.
   */
 class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
 
@@ -719,18 +720,6 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         (after === before) and (votes(sqls"vote_aside", r) must beEmpty) and (criteriaRates(r) === rates) and
         (withStatus(r, "dq") must beEmpty) and (task._4 === 0) and (vote must beRight(1)) and
         (RoundImageInvariants.violations(r) must beEmpty)
-    }
-
-    "end stopped when a Stop is saved while it holds an open round [part 3, Review Focus 1]" in {
-      val f = new Fixture(conflicts = 6, window = 2)
-      val r = f.r
-      require(Round.setActiveGuarded(r, active = true))
-      val stopped = new java.util.concurrent.atomic.AtomicReference[Round.StartStop]()
-      f.handler.afterWindows(1) = () => stopped.set(Round.setActiveOutcome(r, active = false, by = Some(f.admin.getId)))
-      val job = f.run(Action.Disqualify, f.conflictIds)
-      (job.status === JobStatus.Done) and (stopped.get === Round.StartStop.SavedForJob) and
-        (f.handler.during.toSeq === Seq.fill(3)((false, 1))) and (roundState(r) === Stopped) and
-        (withStatus(r, "dq") === f.conflictIds.toSet) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "keep a file deleted on Commons since its disqualify deleted, its votes aside, when requalified on an open round, whatever its status before [part 3, question 7]" in {

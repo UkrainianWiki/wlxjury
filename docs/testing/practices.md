@@ -239,7 +239,7 @@ level further, as §1.8's are:
 | `services.round` | a round through `RoundService`: its creation and number, its settings log, the rating change, the lineage and track, the settings fingerprint, the criteria switch, the cut picker |
 | `services.images` | the local image cache (`LocalImageCacheService`, its benchmarks, its live and Docker specs), changed images |
 | `services.site` | the safeguards every part uses: `PasswordHasher`, `LogSafe`, the links and User-Agent towards Commons |
-| `services.distribution` | the distribution job itself: its passes, end check and image check, the previous rounds merged, the review and its Distribute |
+| `services.distribution` | the distribution job itself: its passes, end check and image check, the previous rounds merged, the review and its Distribute; the hold of a round by a job of the pausing kinds (`RoundHoldSpec`, with a handler of its own; each handler's spec keeps one example that it holds its round) |
 | `services.distribution.source` | which files a round takes and keeps: filters, categories, rounds left out, lists and CSV, the source preview and its apply (`RoundMembershipHandler`), conflicts of interest (`RoundConflictsHandler`) |
 | `services.distribution.jurors` | a distributed round's jurors (`RoundRebalanceHandler`): a juror added, the jurors per file, a reassign, the jury's changes in the log, the handlers' locks, a juror's role re-checked |
 | `services.imports` | the import jobs: a contest's files, winners pages, monument lists, authors, first uploads, the file check and deleted files, contests from a category; the fake sources |
