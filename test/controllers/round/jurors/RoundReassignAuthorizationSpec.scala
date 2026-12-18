@@ -41,7 +41,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
     */
   private def setUp(): (Round, Round, Map[String, User]) = {
     createContests(contestId, 20)
-    imageDao.batchInsert((1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
+    TestData.insertImages((1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = cast.create().byName
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, distribution = 1, active = true))
     TestData.addRoundUsers(round,

@@ -39,7 +39,7 @@ class ContestFilesMonumentSpec extends AppDbSpec {
     val files = Seq(image(1, "07-101-0001", Some(Author)), image(2, "07-101-0001", Some(Author)),
       image(3, "07-101-0002", Some("HiddenOther")), image(4, "07-101-000A"), image(5, "07-101-0001"),
       image(6, "14-101-0001"))
-    imageDao.batchInsert(files)
+    TestData.insertImages(files)
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     Seq(1L, 3L).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = round.getId))

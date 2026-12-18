@@ -18,7 +18,7 @@ class RoundWritesGuardSpec extends DbSpec {
     implicit val contest: ContestJury = createContests(10).head
     val Seq(juror) = createUsers("jury", 1)
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
-    imageDao.batchInsert(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
+    TestData.insertImages(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
     TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = round)
     (round, juror.getId)
   }
@@ -99,7 +99,7 @@ class RoundWritesGuardSpec extends DbSpec {
   "an auto-commit session (DB.autoCommit)" should {
     "be refused by the round lock, and give a vote's insert a transaction of its own" in {
       val (round, juror) = setUp()
-      imageDao.batchInsert(Seq(Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("07-101-0002"))))
+      TestData.insertImages(Seq(Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("07-101-0002"))))
       (DB.autoCommit(implicit s => RoundWrites.lock(Seq(round))) must throwA[IllegalStateException](
         "auto-commit")) and {
         DB.autoCommit(implicit s => TestData.insertVote(2L, rate = 0, juryId = juror, roundId = round))
@@ -109,7 +109,7 @@ class RoundWritesGuardSpec extends DbSpec {
     }
     "not give a read-only session's vote insert a transaction elsewhere: it fails, writing nothing" in {
       val (round, juror) = setUp()
-      imageDao.batchInsert(Seq(Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("07-101-0002"))))
+      TestData.insertImages(Seq(Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("07-101-0002"))))
       (DB.readOnly(implicit s => TestData.insertVote(2L, rate = 0, juryId = juror, roundId = round)) must
         throwA[Exception]) and (votes(round) === 1) and (RoundImageJdbc.find(round, 2L) must beNone)
     }

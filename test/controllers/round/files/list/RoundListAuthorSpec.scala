@@ -36,7 +36,7 @@ class RoundListAuthorSpec extends DbSpec {
     val monuments = Map(1L -> M1, 2L -> M1, 4L -> M1, 5L -> M1, 7L -> M1, 3L -> "07-101-0002")
     val images = (1L to 9L).map(id =>
       id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id), author = authors.get(id))).toMap
-    imageDao.batchInsert(images.values.toSeq.sortBy(_.pageId))
+    TestData.insertImages(images.values.toSeq.sortBy(_.pageId))
     def votes(user: User, rates: (Long, Int)*) =
       TestData.insertVotes(rates.map { case (pageId, rate) => Vote(images(pageId), user, round, rate) })
     votes(j1, 1L -> 1, 2L -> 0, 3L -> -1, 4L -> 0, 5L -> 1, 6L -> 0, 8L -> 0, 9L -> 0)

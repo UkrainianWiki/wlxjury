@@ -27,7 +27,7 @@ class GalleryOrderSpec extends AppDbSpec {
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     val images = (1 to 20).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.insertVotes(images.map(image => Vote(image, juror, round, 0)))
     Fixture(contest, juror, round, images.map(_.pageId))
   }

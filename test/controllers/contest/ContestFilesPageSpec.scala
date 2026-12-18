@@ -35,7 +35,7 @@ class ContestFilesPageSpec extends AppDbSpec {
     val open = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
     val finished = TestData.insertRound(Round(None, 2, None, contest.getId, createdAt = now, active = false)).getId
     val files = Seq(image(1L, "Kept"), image(2L, "Gone"))
-    imageDao.batchInsert(files)
+    TestData.insertImages(files)
     for (pageId <- Seq(1L, 2L); round <- Seq(open, finished))
       TestData.insertVote(pageId, rate = 1, juryId = juror.getId, roundId = round)
     TestData.addToContestCategory(contest.getId, files)

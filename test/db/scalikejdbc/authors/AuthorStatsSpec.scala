@@ -24,7 +24,7 @@ class AuthorStatsSpec extends RollbackDbSpec {
 
   /** Files by `authors` (page id -> stored author). */
   private def files(authors: (Long, Option[String])*)(implicit session: DBSession): Unit =
-    imageDao.batchInsert(authors.map { case (id, author) =>
+    TestData.insertImages(authors.map { case (id, author) =>
       Image(id, s"File:F$id.jpg", None, None, 640, 480,
         author = author)
     })

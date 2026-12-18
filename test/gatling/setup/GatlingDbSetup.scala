@@ -200,7 +200,7 @@ object GatlingDbSetup {
       val files = testkit.CsvRows.eachWithHeaders(new File(ImagesCsv)) { rows =>
         val ids = Vector.newBuilder[(Long, Option[String])]
         rows.flatMap(image).grouped(1000).foreach { batch =>
-          ImageJdbc.batchInsert(batch)
+          TestData.insertImages(batch)
           ids ++= batch.map(img => img.pageId -> img.monumentId)
         }
         ids.result()

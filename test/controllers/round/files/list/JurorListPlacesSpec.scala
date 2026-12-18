@@ -37,7 +37,7 @@ class JurorListPlacesSpec extends DbSpec {
     val images = (files.map { case (id, m, _) => id -> m } :+ (60L -> Some("07-101-0003"))).map { case (id, m) =>
       Image(id, s"File:Image$id.jpg", None, None, 640, 480, m)
     }
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     val byId = images.map(i => i.pageId -> i).toMap
     TestData.insertVotes(files.map { case (id, _, rate) => Vote(byId(id), juror, round, rate) } ++
       Seq(12L -> 5, 10L -> 4, 60L -> 4).map { case (id, rate) => Vote(byId(id), other, round, rate) })
@@ -128,7 +128,7 @@ class JurorListPlacesSpec extends DbSpec {
       val (round, jurors) = roundOf(Round.ratesById(5), 1)
       val juror = jurors.head
       val images = (1 to 5).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i")))
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       TestData.insertVotes(images.zip(Seq(3, 3, 3, 2, 0)).map { case (image, rate) =>
         Vote(image, juror, round, rate)
       })
@@ -163,7 +163,7 @@ class JurorListPlacesSpec extends DbSpec {
       val (round, jurors) = roundOf(Round.binaryRound, 1)
       val juror = jurors.head
       val images = (1 to 4).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i")))
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       TestData.insertVotes(images.zip(Seq(1, -1, 0, 1)).map { case (image, rate) =>
         Vote(image, juror, round, rate)
       })

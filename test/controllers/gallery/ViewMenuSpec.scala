@@ -36,7 +36,7 @@ class ViewMenuSpec extends AppDbSpec {
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
     val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
     val images = (1 to 3).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     Seq(binary, rated).foreach { r =>
       TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       TestData.insertVotes(for ((j, ji) <- jurors.zipWithIndex; image <- images) yield {

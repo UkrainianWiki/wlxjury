@@ -3,6 +3,7 @@ package image
 
 import org.intracer.wmua.Image
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 class ImageJdbcSpec extends RollbackDbSpec {
 
@@ -11,7 +12,7 @@ class ImageJdbcSpec extends RollbackDbSpec {
       val img = Image(pageId = 1L, title = "File:Corallus.jpg",
         url = Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Corallus.jpg"),
         width = 800, height = 600)
-      imageDao.batchInsert(Seq(img))
+      TestData.insertImages(Seq(img))
 
       val found = ImageJdbc.findByFilename("Corallus.jpg")
       found must beSome
@@ -28,7 +29,7 @@ class ImageJdbcSpec extends RollbackDbSpec {
       url = Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/$name"), width = 800, height = 600)
 
     "find the file stored under the name first, then the one renamed from it" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(image(1L, "Current.jpg"), image(2L, "Renamed.jpg")))
+      TestData.insertImages(Seq(image(1L, "Current.jpg"), image(2L, "Renamed.jpg")))
       ImageJdbc.recordRename("File:Current.jpg", 2L) // a later upload took the name over
       ImageJdbc.recordRename("File:Former.jpg", 2L)
 
@@ -38,7 +39,7 @@ class ImageJdbcSpec extends RollbackDbSpec {
     }
 
     "find a file deleted on Commons last, for the finished rounds' cached thumbnails" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(image(1L, "Gone.jpg"), image(2L, "Reused.jpg"), image(3L, "Reused.jpg")))
+      TestData.insertImages(Seq(image(1L, "Gone.jpg"), image(2L, "Reused.jpg"), image(3L, "Reused.jpg")))
       ImageJdbc.setDeleted(Seq(1L, 2L)) // 3 is a later upload under 2's name
 
       ImageJdbc.findByFilename("Gone.jpg") must beNone
@@ -47,7 +48,7 @@ class ImageJdbcSpec extends RollbackDbSpec {
     }
 
     "tell former names apart by case, as Commons does" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(image(1L, "A.jpg"), image(2L, "B.jpg")))
+      TestData.insertImages(Seq(image(1L, "A.jpg"), image(2L, "B.jpg")))
       ImageJdbc.recordRename("File:Foo bar.jpg", 1L)
       ImageJdbc.recordRename("File:Foo Bar.jpg", 2L)
 

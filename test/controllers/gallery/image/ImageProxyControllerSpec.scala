@@ -121,7 +121,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
       try {
         testDbApp { implicit app =>
           implicit val materializer: org.apache.pekko.stream.Materializer = app.materializer
-          imageDao.batchInsert(Seq(image))
+          TestData.insertImages(Seq(image))
 
           // the registry's startup scan, a background Future over a single-file dir, has found the file
           val cache = app.injector.instanceOf[services.LocalImageCacheService]

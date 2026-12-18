@@ -61,7 +61,7 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
       Image(i.toLong, s"File:B$i.jpg",
         Some(s"https://upload.wikimedia.org/wikipedia/commons/b/bc/B$i.jpg"), None, 800, 600,
         Some(f"80-361-${i % 7}%04d")))
-    imageDao.batchInsert(files)
+    TestData.insertImages(files)
     TestData.insertVotes(files.map(image => Vote(image, a, big, (image.pageId % 6).toInt)))
     WithPaging(rounds, paging, big)
   }

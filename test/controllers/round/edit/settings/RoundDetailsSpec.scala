@@ -53,7 +53,7 @@ class RoundDetailsSpec extends AppDbSpec {
     val rated =
       TestData.insertRound(Round(None, 2, Some("Rating"), contest.getId, active = true, rates = Round.ratesById(5)))
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     Seq(binary, rated).foreach { r =>
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       TestData.insertVotes(images.map(i => Vote(i, juror, r, if (i.pageId == 1L && r.isBinary) 1 else 0)))

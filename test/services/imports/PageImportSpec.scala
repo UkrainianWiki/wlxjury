@@ -100,7 +100,7 @@ class PageImportSpec extends DbSpec {
       val c = contest()
       val other = TestData.insertContest(Some(2), "Wiki Loves Earth", 2025, "Nepal")
       // file 1 stored as Commons has it (an import changes nothing of it), in a round of the other contest
-      imageDao.batchInsert(Seq(files.head.image))
+      TestData.insertImages(Seq(files.head.image))
       val round = TestData.insertRound(db.scalikejdbc.Round(None, 1, Some("R"), other.getId, active = true))
       DB.autoCommit(implicit s =>
         sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${round.getId}, 1, 'in')".update())
@@ -313,7 +313,7 @@ class PageImportSpec extends DbSpec {
       val c = contest()
       // stored by the Ukrainian contest, with its monument id and description
       val lake = files.find(_.image.pageId == 11L).get
-      imageDao.batchInsert(Seq(lake.image.copy(monumentId = Some("05-101-0001"), description = Some("Озеро"))))
+      TestData.insertImages(Seq(lake.image.copy(monumentId = Some("05-101-0001"), description = Some("Озеро"))))
       val commons = new FakeCommonsSource(files)
       new TestImportServices(commons).imageService.importFiles(c, winners, "File:Lake.jpg")
       new TestImportServices(commons).imageService.importFiles(c, winners, "File:Lake.jpg") // now the contest's
@@ -334,7 +334,7 @@ class PageImportSpec extends DbSpec {
 
     "give a file Commons sends without its image info its country only if it is stored" in {
       val c = contest()
-      imageDao.batchInsert(Seq(files.find(_.image.pageId == 12L).get.image)) // another contest's
+      TestData.insertImages(Seq(files.find(_.image.pageId == 12L).get.image)) // another contest's
       val commons = new FakeCommonsSource(files)
       commons.noInfo = Set(11L, 12L)
       val job = new TestImportServices(commons).imageService

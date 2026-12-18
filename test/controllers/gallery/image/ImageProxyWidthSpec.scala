@@ -30,7 +30,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
     val juror =
       TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
-    imageDao.batchInsert(imgs)
+    TestData.insertImages(imgs)
     imgs.foreach(img =>
       TestData.insertVote(img.pageId, rate = 1, juryId = juror, roundId = round, monumentId = img.monumentId))
   }

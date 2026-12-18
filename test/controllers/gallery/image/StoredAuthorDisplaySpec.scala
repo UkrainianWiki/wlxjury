@@ -35,7 +35,7 @@ class StoredAuthorDisplaySpec extends AppDbSpec {
       Image(1L, "File:F1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]")),
       Image(2L, "File:F2.jpg", None, None, 640, 480, author = Some("{{SergiyBobokPhotos}}"))
     )
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.insertVotes(images.map(i => Vote(i, juror, round, 0)))
     Fixture(round, organizer, juror)
   }

@@ -27,7 +27,7 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
 
   private def setUp(): Unit = {
     createContests(contestId)
-    imageDao.batchInsert(
+    TestData.insertImages(
       Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]"))))
     member("juror@example.com", "jury", contestId)
     member("organizer@example.com", "organizer", contestId)

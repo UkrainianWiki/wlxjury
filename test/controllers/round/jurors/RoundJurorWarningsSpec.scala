@@ -37,7 +37,7 @@ class RoundJurorWarningsSpec extends AppDbSpec {
     */
   private def setUp(): (Round, Round, Map[String, User]) = {
     createContests(contestId)
-    imageDao.batchInsert(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
+    TestData.insertImages(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = Map(
       "juror" -> member("juror@example.com", "jury", contestId),
       "juror2" -> member("juror2@example.com", "jury", contestId),

@@ -97,7 +97,7 @@ class CommentsReportDbSpec extends DbSpec {
       val f = fixture()
       // 22 more files of juror 2 with a comment each in this round: 26 in all
       val more = (101L to 122L).map(id => Image(id, s"File:More$id.jpg", None, None, 640, 480, Some(s"12-999-$id")))
-      imageDao.batchInsert(more)
+      TestData.insertImages(more)
       TestData.insertVotes(more.map(i => Vote(i, f.juror2, f.round, 0)))
       more.foreach(i =>
         CommentJdbc.create(1, "Juror 2", f.round.getId, Some(f.contest.getId), i.pageId, s"on ${i.pageId}"))

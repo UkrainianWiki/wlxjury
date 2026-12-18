@@ -82,7 +82,7 @@ object ImageJdbc extends CRUDMapper[Image]
 
   def apply(c: ResultName[Image])(rs: WrappedResultSet): Image = extract(rs, c)
 
-  def batchInsert(images: Seq[Image])(implicit session: DBSession = AutoSession): Unit = {
+  def batchInsert(images: Seq[Image])(implicit session: DBSession): Unit = {
     val column = ImageJdbc.column
     val batchParams: Seq[Seq[Any]] = images.map(i =>
       Seq(
@@ -207,13 +207,6 @@ object ImageJdbc extends CRUDMapper[Image]
     )
 
   private def fileAttributes(image: Image): Seq[(String, Any)] = fileInfo(image) :+ ("pageUrl" -> image.pageUrl)
-
-  /** @param pageId
-    * @param width
-    * @param height
-    */
-  def updateResolution(pageId: Long, width: Int, height: Int): Unit =
-    updateById(pageId).withAttributes("width" -> width, "height" -> height)
 
   /** Sets the image's monument id, and its vote rows' copy of it. */
   def updateMonumentId(pageId: Long, monumentId: String): Unit = {

@@ -92,7 +92,7 @@ private[votes] object VoteTimeOrderFixture extends TestDb {
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     val images = (1 to 8).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     val times = Map(1 -> time(5), 3 -> time(1), 5 -> time(5), 8 -> time(3))
     TestData.insertVotes(images.map(image =>
       Vote(image, juror, round, rate(image.pageId.toInt)).copy(votedAt = times.get(image.pageId.toInt).flatten)))

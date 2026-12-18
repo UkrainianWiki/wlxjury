@@ -31,7 +31,7 @@ class ContestFilesDbSpec extends RollbackDbSpec {
       if (id == 11) Some("123-456-0001")
       else if (id == 12) None
       else Some(f"${if (id % 2 == 1) "07" else "14"}-101-$id%04d")
-    imageDao.batchInsert((1L to 12L).map(id => image(id, region(id))) :+ image(13L, Some("07-101-0013")))
+    TestData.insertImages((1L to 12L).map(id => image(id, region(id))) :+ image(13L, Some("07-101-0013")))
     val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Files')".updateAndReturnGeneratedKey()
     val other = sql"INSERT INTO category (title) VALUES ('Category:Other')".updateAndReturnGeneratedKey()
     (1L to 12L).foreach(id => sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, $id)".update())
