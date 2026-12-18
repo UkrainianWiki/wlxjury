@@ -18,6 +18,8 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] A page's logic is in a page model tested by a pure spec; its rows' SQL by a DAO spec with a
   few rows per example; the page's app spec keeps authorization, wiring and a smoke render (§1.6).
 - [ ] A rule with a pure spec isn't repeated through the app: each call site keeps one example, proved by a mutation, plus every authorization, CSRF and negative case (§1.6a).
+- [ ] A rule two saves apply is one value; where its copies differed, the differences are recorded
+  for the maintainer's decision (§1.6).
 - [ ] AutoRollback only with the session threaded; anything through a service, `autoSession` or an
   app truncates (§2.1).
 - [ ] `running(app)` is followed by `SharedTestDb.reregisterDefault()` in a `finally` (§2.4).

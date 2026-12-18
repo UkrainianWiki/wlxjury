@@ -125,6 +125,13 @@ a page reuses is §1.5's. *Why:* each ordering case behind a Play app and a
 54-line fixture cost a truncation and requests, and the shared fixture hid which row showed which
 rule; on the model a case costs microseconds.
 
+A rule a service applies in more than one save (what a save writes and refuses, from what was
+posted and what is stored) is likewise one value, called by each save in its transaction after its
+locks (db practices §5.4); its call sites keep their wiring examples as §1.6a says. Where two
+copies of such a rule differ, the value names the differences and they are recorded for the
+maintainer's decision, not kept as a pattern. Example: `services.RatingEdit` (the jurors form's
+Distribute and the Rating section's save), `services.round.RatingEditSpec`.
+
 **1.6a A rule with a pure spec isn't run again through the app.** Once a rule's cases are checked
 as values, a spec through the app or the database keeps one example per place that applies the
 rule (its call site), chosen so that breaking that place's wiring fails it, as a mutation shows

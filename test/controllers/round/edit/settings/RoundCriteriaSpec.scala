@@ -20,9 +20,10 @@ import scala.jdk.CollectionConverters._
   * written with a new round, prefilled from the contest's latest criteria round; once the round is
   * given out, in the Rating section of "Jurors and voting" (part 3 of
   * docs/plans/2026-12-04-jurors-and-voting.md: the round form of a round given out has no rating),
-  * changed freely while the round is stopped and without votes, read only once it is started. The
-  * catalogue: listed and added to by root and the admins of the session's contest. Refusals:
-  * a juror, an organizer, another contest's admin (403, nothing written), no CSRF token.
+  * changed freely while the round is stopped and without votes, read only once it is started. Which criteria a save
+  * takes for which vote type is `services.round.RatingEditSpec`'s; here a yes/no round's are refused once, those of a
+  * legacy criteria round of V83. The catalogue: listed and added to by root and the admins of the session's contest.
+  * Refusals: a juror, an organizer, another contest's admin (403, nothing written), no CSRF token.
   */
 class RoundCriteriaSpec extends AppDbSpec {
 
@@ -265,19 +266,6 @@ class RoundCriteriaSpec extends AppDbSpec {
           roundForm(a.getId, jurors, Nil, id = round.id, name = "Renamed", shown = false))) === SEE_OTHER
         criteriaOf(round.getId) === Seq(6L, 7L)
         roundDao.findById(round.getId).flatMap(_.name) must beSome("Renamed")
-      }
-    }
-
-    "refuse criteria for an existing binary round, whatever rating the form posts" in {
-      testDbApp { app =>
-        val (a, _, jurors) = fixture()
-        val round = created(app, a, jurors, Nil)
-        sql"UPDATE round SET rates = 1 WHERE id = ${round.getId}".update()(AutoSession)
-        val binary = roundDao.findById(round.getId).get
-        val result = saveRating(app, "admin@example.com", a.getId, binary, ratingForm(binary, Seq(6L, 7L)))
-        status(result) === CONFLICT
-        contentAsString(result) must contain("Criteria are for rated rounds only.")
-        criteriaOf(round.getId) must beEmpty
       }
     }
 

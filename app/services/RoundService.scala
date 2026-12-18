@@ -487,7 +487,9 @@ class RoundService @Inject() (
     * distribution: Retry it instead), a change of jurors when the round's jurors are no longer those
     * the page showed (`shownJury`, [[RoundService.jurySignature]]: a juror added since would be
     * dropped), a re-apply of its filters not finished (failed or cancelled: its files half chosen),
-    * or, unless `confirmPrevChanged`, previous rounds' votes changed since the fill (D18).
+    * or, unless `confirmPrevChanged`, previous rounds' votes changed since the fill (D18). The rating
+    * posted with it (`rates`, `criteria`, `worstMark`) as [[RatingEdit]] decides it for this form
+    * ([[RatingEdit.Form.Distribute]]).
     *
     * `details`: the texts for the jurors (directions, coordinator note, deadline) of the jurors form, written in the
     * same transaction after the checks; with the jurors per file and the rating, in the round's settings log
@@ -542,46 +544,36 @@ class RoundService @Inject() (
                     val oldCriteria = db.scalikejdbc.RoundCriterion.idsOf(roundId)(s)
                     if (shownRating.exists(_ != RoundService.ratingSignature(current, oldCriteria)))
                       throw ReviewRefused(RoundService.RatingChangedKey, Nil)
-                    val selected = rates.getOrElse(current.rates)
-                    val rated = current.copy(rates = selected).isRated
-                    val selectedCriteria = if (!rated) {
-                      if (selected != current.rates) Nil else oldCriteria
-                    } else criteria.getOrElse(oldCriteria)
-                    val changedRating = selected != current.rates
-                    val changedCriteria = selectedCriteria != oldCriteria
+                    // the vote type and highest rate, the criteria and the worst mark: RatingEdit's rule, as the
+                    // jurors form's Distribute reads it
+                    val edit = RatingEdit.plan(RatingEdit.Form.Distribute, current, oldCriteria,
+                      RatingEdit.Posted(rates, criteria, worstMark))
                     // the rating, and the criteria the jurors form changes with it, refused by the rating's rule read
                     // under the round's lock (RoundService.ratingChangeRefusal: a cast vote, a later round taking its
                     // files; the rows of rate 0 of a distribution that didn't finish are no votes), with its reason:
                     // its key and arguments, which the page translates into round.rates.locked
                     // (RoundEditState.refusalText). The criteria's own lock (RoundCriterion.updateIn) follows
-                    lazy val ratingRefused = RoundService.ratingChangeRefusal(current)(s)
-                    def ratesRefused(): Unit = ratingRefused.foreach(e =>
+                    if (edit.ruleApplies) RoundService.ratingChangeRefusal(current)(s).foreach(e =>
                       throw ReviewRefused(controllers.RoundController.RatesLockedKey, e.key +: e.args))
-                    if (changedRating) ratesRefused()
-                    if (changedCriteria) {
-                      ratesRefused()
-                      org.intracer.wmua.Criterion.validationError(selectedCriteria, rated,
+                    if (edit.criteriaChanged) {
+                      org.intracer.wmua.Criterion.validationError(edit.criteria, edit.rated,
                         ids => db.scalikejdbc.CriterionJdbc.existing(ids)(s)).foreach(key =>
                         throw ReviewRefused(key, Seq("1", org.intracer.wmua.Criterion.MaxPerRound.toString)))
-                      db.scalikejdbc.RoundCriterion.updateIn(roundId, selectedCriteria)(s).left.foreach(r =>
+                      db.scalikejdbc.RoundCriterion.updateIn(roundId, edit.criteria)(s).left.foreach(r =>
                         throw ReviewRefused(r.messageKey, Nil))
                     }
-                    val selectedWorst = if (changedRating && !rated) false
-                    else worstMark.getOrElse(
-                      if (changedCriteria && selectedCriteria.nonEmpty) false else current.worstMark)
-                    if (worstMark.contains(true) && selectedWorst && (!rated || selectedCriteria.nonEmpty))
-                      throw ReviewRefused(controllers.EditRound.WorstMarkRatedOnly, Nil)
-                    if (changedRating) Round.updateRates(roundId, selected)(s)
+                    if (edit.worstMarkRefused) throw ReviewRefused(controllers.EditRound.WorstMarkRatedOnly, Nil)
+                    if (edit.ratingChanged) Round.updateRates(roundId, edit.rates)(s)
                     // its score rule, read by a round taking its files (decision Q2): refused while a change to that
                     // round is half applied (a plain read: those rounds aren't in this distribution's locks)
                     if (averageRule.exists(_ != current.averageRule))
                       services.distribution.RoundJobGate.scoreRuleRefusal(current,
                         Round.findByContestIn(current.contestId)(s))(s)
                         .foreach(e => throw ReviewRefused(e.key, e.args))
-                    if (averageRule.isDefined || selectedWorst != current.worstMark)
+                    if (averageRule.isDefined || edit.worstMark != current.worstMark)
                       Round.updateRound(roundId,
                         current.copy(averageRule = averageRule.getOrElse(current.averageRule),
-                          worstMark = selectedWorst))(
+                          worstMark = edit.worstMark))(
                         s)
                     // the texts for the jurors (the setup steps plan D2): saved with the distribution, in its
                     // transaction under the round's lock, after the checks that refuse it (a refusal saves none)
@@ -1267,7 +1259,9 @@ object RoundService {
     * written, and stays true until the commit. The round is not frozen and its Start or Stop is not touched: a failure
     * rolls everything back and leaves the round as it was.
     *
-    * Each field under the rule the round form's save applied to it ([[controllers.RoundController]]'s `saveEdit`):
+    * Each field under the rule the round form's save applied to it ([[controllers.RoundController]]'s `saveEdit`), the
+    * vote type, the criteria and the worst mark as [[RatingEdit]] decides them for this section
+    * ([[RatingEdit.Form.Section]]):
     *  - the vote type and the highest rate: [[ratingChangeRefusal]] (refused as `round.rates.locked` with its reason),
     *    for an admin or root who judges the open round as for one who does not (the maintainer, 2026-12-10);
     *  - changed to yes/no or comments only: the worst mark dropped, the criteria cleared ([[RoundCriterion.updateIn]],
@@ -1309,35 +1303,33 @@ object RoundService {
     val storedCriteria = RoundCriterion.idsOf(roundId)
     // the page showed another rating than the round's now (read under the lock): a stale page would revert it
     if (change.shown.exists(_ != ratingSectionSignature(fresh, storedCriteria))) refuse(RatingStaleKey)
-    val rates = change.rates.getOrElse(fresh.rates)
-    val ratingChanged = rates != fresh.rates
-    val rated = fresh.copy(rates = rates).isRated
+    // the vote type and highest rate, the criteria and the worst mark: RatingEdit's rule, as the Rating section
+    // reads it
+    val edit = RatingEdit.plan(RatingEdit.Form.Section, fresh, storedCriteria,
+      RatingEdit.Posted(change.rates, change.criteria, change.worstMark))
     // the rule, read again under the lock: a vote cast since the page was shown refuses it here
-    if (ratingChanged) ratingChangeRefusal(fresh).foreach(e =>
+    if (edit.ruleApplies) ratingChangeRefusal(fresh).foreach(e =>
       refuse(controllers.RoundController.RatesLockedKey, e.key +: e.args: _*))
-    // changed to yes/no or comments only: cleared; else as posted
-    val criteria = if (ratingChanged && !rated) Nil else change.criteria.getOrElse(storedCriteria)
-    if (criteria != storedCriteria) {
+    if (edit.criteriaChanged) {
       // other criteria posted for a yes/no or comments-only round (the round form's error.criteria.rated.only)
-      if (!rated && !ratingChanged) refuse(org.intracer.wmua.Criterion.RatedOnly)
-      org.intracer.wmua.Criterion.validationError(criteria, rated, ids => db.scalikejdbc.CriterionJdbc.existing(ids))
-        .foreach(key =>
-          refuse(key, org.intracer.wmua.Criterion.MinPerRound.toString, org.intracer.wmua.Criterion.MaxPerRound.toString))
+      if (edit.criteriaRatedOnly) refuse(org.intracer.wmua.Criterion.RatedOnly)
+      org.intracer.wmua.Criterion.validationError(edit.criteria, edit.rated,
+        ids => db.scalikejdbc.CriterionJdbc.existing(ids)).foreach(key =>
+        refuse(key, org.intracer.wmua.Criterion.MinPerRound.toString, org.intracer.wmua.Criterion.MaxPerRound.toString))
     }
-    // changed to an unrated rating: dropped; else as posted, only for a rated round without criteria
-    val worstMark = if (ratingChanged && !rated) false else change.worstMark.getOrElse(fresh.worstMark)
-    if (worstMark && (!rated || criteria.nonEmpty)) refuse(controllers.EditRound.WorstMarkRatedOnly)
+    if (edit.worstMarkRefused) refuse(controllers.EditRound.WorstMarkRatedOnly)
     val averageRule = change.averageRule.getOrElse(fresh.averageRule)
     if (averageRule != fresh.averageRule)
       distribution.RoundJobGate.scoreRuleRefusal(fresh, Round.findByContestIn(fresh.contestId)).foreach(e =>
         refuse(e.key, e.args: _*))
     RoundChanges.logged(roundId, by, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Rating) {
-      if (criteria != storedCriteria) RoundCriterion.updateIn(roundId, criteria).left.foreach(r => refuse(r.messageKey))
-      if (ratingChanged) Round.updateRates(roundId, rates)
-      if (averageRule != fresh.averageRule || worstMark != fresh.worstMark)
-        Round.updateRound(roundId, fresh.copy(averageRule = averageRule, worstMark = worstMark))
+      if (edit.criteriaChanged)
+        RoundCriterion.updateIn(roundId, edit.criteria).left.foreach(r => refuse(r.messageKey))
+      if (edit.ratingChanged) Round.updateRates(roundId, edit.rates)
+      if (averageRule != fresh.averageRule || edit.worstMark != fresh.worstMark)
+        Round.updateRound(roundId, fresh.copy(averageRule = averageRule, worstMark = edit.worstMark))
     }
-    ratingChanged
+    edit.ratingChanged
   }
 
   /** A list round whose creation's fill failed: still being created (`draft`), its latest distribution
