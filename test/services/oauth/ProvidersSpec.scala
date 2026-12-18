@@ -3,6 +3,7 @@ package services.oauth
 import com.nimbusds.jose.crypto.RSASSASigner
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import com.nimbusds.jose.jwk.{JWKSet, RSAKey}
+import com.nimbusds.jose.proc.BadJOSEException
 import com.nimbusds.jose.{JWSAlgorithm, JWSHeader}
 import com.nimbusds.jwt.{JWTClaimsSet, SignedJWT}
 import com.nimbusds.oauth2.sdk.pkce.{CodeChallenge, CodeChallengeMethod}
@@ -38,11 +39,14 @@ class ProvidersSpec extends Specification with BeforeAfterAll with BeforeEach {
   private val tokenForm = new AtomicReference[Map[String, Seq[String]]](Map.empty)
   private val tokenAuth = new AtomicReference[Option[String]](None)
 
+  /** The client the next ID token is for. */
+  private val audience = new AtomicReference[String](client.clientId)
+
   /** What the ID token says, given the issuer and the nonce the example expects. */
   private def validClaims(issuer: String, nonce: String): JWTClaimsSet =
     new JWTClaimsSet.Builder()
       .issuer(issuer)
-      .audience(client.clientId)
+      .audience(audience.get())
       .subject("google-sub-1")
       .issueTime(new Date())
       .expirationTime(new Date(System.currentTimeMillis + 600000))
@@ -55,11 +59,18 @@ class ProvidersSpec extends Specification with BeforeAfterAll with BeforeEach {
 
   private val nonce = new AtomicReference[String]("")
 
+  /** The key the next ID token is signed with: the published one, unless an example forges it. */
+  private val signingKey = new AtomicReference[RSAKey](key)
+
   private def signed(claims: JWTClaimsSet): String = {
-    val jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID).build(), claims)
-    jwt.sign(new RSASSASigner(key))
+    val rsa = signingKey.get()
+    val jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(rsa.getKeyID).build(), claims)
+    jwt.sign(new RSASSASigner(rsa))
     jwt.serialize()
   }
+
+  /** Refused by the ID token's check: not a failed token request, discovery or key fetch. */
+  private def refusedToken = throwA[OAuthException].like { case e => e.getCause must beAnInstanceOf[BadJOSEException] }
 
   private def form(request: Request[AnyContent]): Map[String, Seq[String]] =
     request.body.asFormUrlEncoded.getOrElse(Map.empty)
@@ -161,6 +172,8 @@ class ProvidersSpec extends Specification with BeforeAfterAll with BeforeEach {
     tokenForm.set(Map.empty)
     tokenAuth.set(None)
     nonce.set("")
+    audience.set(client.clientId)
+    signingKey.set(key)
   }
 
   private def withProvider[T](block: (String, OAuthSettings) => T): T =
@@ -211,7 +224,33 @@ class ProvidersSpec extends Specification with BeforeAfterAll with BeforeEach {
     "refuse an ID token for another sign-in: the exchange checks the token" in withProvider { (_, settings) =>
       val flow = OAuthFlow.random()
       nonce.set("another-nonce")
-      new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
+      new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow) must refusedToken
+    }
+
+    "refuse an ID token signed with another key or an unknown key id, against the fetched keys" in withProvider {
+      (_, settings) =>
+        val flow = OAuthFlow.random()
+        nonce.set(flow.nonce.getValue)
+        val provider = new GoogleProvider(settings)
+        forall(Seq("test-key", "unknown-kid")) { kid =>
+          signingKey.set(new RSAKeyGenerator(2048).keyID(kid).generate())
+          provider.exchange(client, redirectUri, "good-code", flow) must refusedToken
+        }
+    }
+
+    "check each client's ID tokens for that client, on one provider" in withProvider { (_, settings) =>
+      val flow = OAuthFlow.random()
+      nonce.set(flow.nonce.getValue)
+      val provider = new GoogleProvider(settings)
+      val other = OAuthClient("client-2", "secret-2")
+      def exchange(as: OAuthClient, tokenFor: OAuthClient) = {
+        audience.set(tokenFor.clientId)
+        provider.exchange(as, redirectUri, "good-code", flow)
+      }
+      exchange(client, client).subject === "google-sub-1"
+      exchange(other, other).subject === "google-sub-1"
+      exchange(other, client) must refusedToken
+      exchange(client, other) must refusedToken
     }
 
     "fail on the provider's error" in withProvider { (_, settings) =>

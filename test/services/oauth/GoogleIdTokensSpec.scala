@@ -9,10 +9,12 @@ import com.nimbusds.jose.{JWSAlgorithm, JWSHeader}
 import com.nimbusds.jwt.{JWTClaimsSet, JWTParser, PlainJWT, SignedJWT}
 import com.nimbusds.oauth2.sdk.id.{ClientID, Issuer}
 import com.nimbusds.openid.connect.sdk.Nonce
+import com.nimbusds.openid.connect.sdk.validators.IDTokenValidator
 import org.specs2.mutable.Specification
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Date
+import scala.util.Try
 
 /** [[GoogleIdTokens]] as a value: ID tokens signed with a test key, checked against that key's
   * public half, with no server. Each refused token differs from the accepted one in one thing.
@@ -101,10 +103,20 @@ class GoogleIdTokensSpec extends Specification {
         throwA[OAuthException]
     }
 
-    "keep the first issuer's error as the refusal's cause" in {
-      profile(claims(), forNonce = new Nonce("another-nonce")) must throwA[OAuthException].like { case e =>
-        e.getCause must not(beNull)
-      }
+    "keep the first issuer's error as the refusal's cause, not the legacy issuer's" in {
+      val google = "https://accounts.google.com"
+      val wrong = new Nonce("another-nonce")
+      val token = JWTParser.parse(signedWith(key)(claims(google).build()))
+      // what Google's two validators say of the token on their own
+      def error(iss: String) =
+        Try(new IDTokenValidator(new Issuer(iss), new ClientID(clientId), JWSAlgorithm.RS256,
+          new JWKSet(key.toPublicJWK)).validate(token, wrong))
+          .failed.get.getMessage
+      val (first, legacy) = (error(google), error("accounts.google.com"))
+      (first must not(beEqualTo(legacy))) and
+        (check(google).profile(token, wrong) must throwA[OAuthException].like { case e =>
+          e.getCause.getMessage === first
+        })
     }
 
     "give an email as unverified when email_verified is false, \"false\" or missing" in {
