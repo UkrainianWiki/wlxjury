@@ -968,10 +968,9 @@ test.describe('the guides\' screenshots', () => {
           await page.getByRole('button', { name: 'Repair the round\'s file list' }).click();
           await page.waitForLoadState('networkidle');
         }
-        await expect(async () => {
-          await page.reload();
-          await expect(page.locator('#round-files-repair .image-check-summary')).toBeVisible({ timeout: 1_000 });
-        }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] });
+        // a check still running: the page reloads itself as it ends (job-status.js); no reload of the test's meanwhile
+        // (testing practices §10.4)
+        await expect(page.locator('#round-files-repair .image-check-summary')).toBeVisible({ timeout: 60_000 });
       },
     });
     // F4: a preview of a change that removes files (a minimum resolution), F5: its apply form, not applied
@@ -989,10 +988,8 @@ test.describe('the guides\' screenshots', () => {
     await page.locator('#round-rules-files').getByRole('button', { name: 'Preview the change' }).click();
     await expect(page).toHaveURL(/\/source\/preview\/\d+/);
     const previewUrl = new URL(page.url()).pathname;
-    await expect(async () => {
-      await page.goto(previewUrl);
-      await expect(page.locator('#round-source-preview-counts')).toBeVisible({ timeout: 1_000 });
-    }).toPass({ timeout: 120_000, intervals: [500, 1_000, 2_000] });
+    // its job ended: the preview reloads itself (job-status.js); no page is opened meanwhile (testing practices §10.4)
+    await expect(page.locator('#round-source-preview-counts')).toBeVisible({ timeout: 120_000 });
     await admin.close();
     // the counts before and after and the settings before and after (the apply form follows them, then the tabs)
     await shot(contextAs, 'admin', previewUrl, 'admin-source-preview', { crop: ['#round-source-preview-counts', '#round-source-preview-settings'] });
