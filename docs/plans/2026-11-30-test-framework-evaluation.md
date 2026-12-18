@@ -2905,6 +2905,33 @@ as before; a pull never replaces them with an entry of other sources. Pulling th
 (e.g. the one of the merge-base with `origin/master`) and letting Zinc compile the difference would
 also be safe, by the check above, but sbt 1 looks entries up by key only; not built.
 
+**What the 38 s needs.** It holds only on a hit: the same JDK and a tree whose every source,
+resource, library and option match an entry. How often a fresh worktree hits (how many start on a
+commit someone already pushed) was not measured; a miss costs the ordinary cold compile plus the
+3 s push.
+
+**After review (2026-12-18).** The review of #502 found that a Java 21 run matched the entries
+pushed under JDK 17 and then recompiled everything (123 s), and that sbt's push (Ivy's publish)
+rewrote an entry in place, under a concurrent pull. The key now holds the JDK (its folder and
+version), and the build's own push writes an entry only when its key has none, staged and renamed
+into place (workflow §4.8; so a push takes an ordinary slot, §4.2's exception). Checked on commit
+`da4f5af7`, each run in a fresh worktree, alone on the lock, `pullRemoteCache`, `Test/compile`,
+`pushRemoteCache` and `ContestFilesPageSpec`:
+
+| Run | sbt | Pulled | Compiled | Pushed |
+|---|---:|---|---|---|
+| JDK 17, empty cache | 158 s | none ("not found") | everything (`Test/compile` 123 s) | 4 entries |
+| JDK 17 again | 38 s | 4 entries | the build definition only | none ("already there") |
+| Java 21, JDK 17 entries in the cache | 159 s | none | everything (124 s) | 4 entries of its own |
+| Java 21 again | 37 s | 4 entries | the build definition only | none |
+
+The Java 21 runs left every file of the JDK 17 entries as it was (size and time), and the JDK 17
+runs left the Java 21 entries as they were. A first try at the JDK 17 miss hit instead: Ivy's
+per-user record (`~/.cache/sbt/v1/cache/org.intracer/`) still pointed at entries of the same keys
+pushed to a test folder, and the pull read them from there although `-Dwlxjury.remote-cache` named
+the shared folder (workflow §4.8 says so); the record and the test entries were deleted before the
+runs above. `fmtCheck` and `flow/test` (217) passed in that first try's run.
+
 The scripts, logs and results are in the builder's ignored scratch folder of the worktree.
 
 ## Sources (accessed 2026-11-30)
