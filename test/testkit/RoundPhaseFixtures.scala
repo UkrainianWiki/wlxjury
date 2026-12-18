@@ -127,7 +127,8 @@ trait RoundPhaseFixtures { self: TestDb =>
   }
 
   /** The first of [[seriesAccounts]] alone, without the series organizer: `c` in a series made for it, and a member
-    * of it without a row of `c` whose grant reaches `c` as its admin (from `c`'s year on).
+    * of it without a row of `c` whose grant reaches `c` as its admin (from `c`'s year on). Each call makes its own series and account, so a spec calls it, or
+    * [[seriesAccounts]], once per contest.
     */
   def seriesAdmin(c: PhaseContest): User = granted(c, inSeries(c), "series-admin", c.contest.year)
 
@@ -151,7 +152,7 @@ trait RoundPhaseFixtures { self: TestDb =>
   }
 
   /** Two outsiders of `c`'s rounds, made with another contest ("WLE", Nepal, a [[phaseContest]]): that contest's
-    * admin, whose session is there; and its admin who judges, an admin there whose membership of `c` has the role "no"
+    * admin, a member of that contest only; and its admin who judges, an admin there whose membership of `c` has the role "no"
     * (`AuthzCast.Inactive.NoRoleHere(admin)`): refused in `c` for the inactive membership, not for having none.
     */
   final case class Outsiders(otherAdmin: User, inactiveHere: User, other: PhaseContest)
