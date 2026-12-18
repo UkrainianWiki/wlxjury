@@ -97,15 +97,16 @@ and `npm ci`; the browser tests' `@playwright/test` 1.64.1 (released 2026-10-14)
 version names (Chromium 156, Firefox 157, WebKit 27.2; CI caches them by the lockfile's hash);
 the browser tests' report tools `allure` 3.21.0 (Allure Report 3, released 2026-10-16) and
 `allure-playwright` 3.14.0 (2026-10-19) and `allure-js-commons` 3.14.0 (the fixture's import, a
-direct dependency) at exact versions in the same files, their ~160 transitive packages locked
+direct dependency) at exact versions in the same files, their ~170 transitive packages locked
 with `npm install --before` 14 days back (the newest `allure`, 3.22.x, was too new on 2026-11-04;
-one update PR per bump, given its release rate). Test tools only, never served or packaged. The
+one update PR per bump, given its release rate), two of them through `overrides` (§5.4:
+`dompurify` 3.5.1, `glob` 14.0.7). Test tools only, never served or packaged. The
 report uses Allure 3's **allure2 plugin, not its default Awesome one** (the user, 2026-11-04):
 Awesome hard-codes Google Analytics with no opt-out (upstream allure3#476 and PR #784 open),
 allure2 honours `ALLURE_NO_ANALYTICS`; `browser-test/allure-offline.mjs` then fails the report on
 any analytics loader or other host and adds a CSP (no CDN: checked with the network blocked,
 testing §10.10). **Recheck on every Allure update;**
-the compatibility lint's `eslint` 10.13.0, `eslint-plugin-compat` 7.0.2, `globals` 17.13.0,
+the compatibility lint's `eslint` 10.15.0 (2026-11-13; §5.4), `eslint-plugin-compat` 7.0.2, `globals` 17.13.0,
 `stylelint` 17.16.0, `stylelint-no-unsupported-browser-features` 8.1.2, `browserslist` 4.29.4 and
 `caniuse-lite` 1.0.30001817 at exact versions in `javascript-test/package.json` (all released 14
 days or more before 2026-11-04; `caniuse-lite` is the data that `.browserslistrc`'s "last 2" is
@@ -280,6 +281,22 @@ an update bot on again is a later decision; until then G11 is the report.
 **5.3 A report at the release gate.** Before a release, a dependency update and vulnerability
 report (sbt and npm) is read and its findings triaged (secure-coding §19, G11: a report, not a
 failure; no plugin yet).
+
+**5.4 A vulnerable transitive npm package.** A Dependabot alert or `npm audit` finding in a
+test tool's lockfile is fixed in that folder with `npm audit fix --package-lock-only --before
+<14 days back>` (or `npm update <package> --before ...`), never `--force`; then `npm ci`,
+`npm audit` and the folder's tests. Where a direct dependency's range keeps the vulnerable
+version, the direct dependency moves within its major if a release two weeks old takes the fix
+(`eslint` 10.13.0 → 10.15.0 for `minimatch` 11, 2026-12-18); else an `overrides` entry in that
+`package.json` pins the fixed version exactly, when the folder's tests, and for the browser tests
+`npm run report`, pass with it: `browser-test` overrides `dompurify` (3.5.1; `allure` 3.21.0 pins
+3.4.16, and only plugins this report doesn't enable import it) and `glob` (14.0.7; `allure`'s
+`^13.0.6`). An override goes when its direct dependency's own range takes the fix (recheck on
+every Allure update). A finding with no fixed version in reach (`glob` 7, which Jest 29's
+`test-exclude` calls as a callback API that glob 9 and later dropped) stays open, named in the
+PR with the reason. *Why:* a test tool runs on developers' machines and runners with their
+files and tokens; an override is the narrowest change that takes a fix the upstream range
+doesn't, and the tests show it still works.
 
 ## 6. Licenses
 
