@@ -12,8 +12,9 @@
 //
 // It writes to the shared fixture: two rounds per engine, named after it, distributed to two of the contest's
 // jurors that no other test signs in as (as review.spec.js), its files then changed; no other test's rounds,
-// menus or votes change. The fill, the preview and the apply are background jobs: a page is reloaded until its
-// state says they are done.
+// menus or votes change. The fill, the distribute, the preview and the apply are background jobs: the page that shows
+// one running polls it and, when it ends, reloads itself (the distribute's goes on to the round's statistics); the
+// test waits for that page and opens none itself meanwhile.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
 import { readServer } from '../lib/server.js';
@@ -28,12 +29,12 @@ async function serious(page) {
   return results.violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id);
 }
 
-/** Reloads `path` until `locator` is visible (a background job ended and the page shows its result). */
-async function reloadUntil(page, path, locator, timeout = 120_000) {
-  await expect(async () => {
-    await page.goto(path);
-    await expect(locator).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout, intervals: [500, 1_000, 2_000] });
+/** Waits until `locator` is visible on the page as it is: a page that shows a background job running polls it and
+  * reloads itself when the job ends (job-status.js), and then shows the result. The test opens no page meanwhile: a
+  * page.goto while the page's own reload is in flight cancels that reload, which Firefox may report as a failed
+  * request (`<unknown error>`, not NS_BINDING_ABORTED, when the response had begun). */
+async function afterJob(page, locator, timeout = 120_000) {
+  await expect(locator).toBeVisible({ timeout });
 }
 
 /** Clicks a form's submit button and waits until its POST (path matching `postPath`) has answered 303 and the page
@@ -69,7 +70,7 @@ async function givenOut(page, fixture, name) {
   const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
   const reviewPath = `/admin/rounds/${roundId}/files`;
   const matchHeading = page.locator('#round-review-match');
-  await reloadUntil(page, reviewPath, matchHeading, 90_000);
+  await afterJob(page, matchHeading, 90_000);
   const before = Number(await matchHeading.getAttribute('data-in'));
   expect(before).toBeGreaterThan(1);
 
@@ -85,12 +86,14 @@ async function givenOut(page, fixture, name) {
     chosen.forEach((id) => ts.addItem(id));
   }, ids);
   await page.locator('#distribution').selectOption('1');
-  await postAndLand(page, page.getByRole('button', { name: 'Distribute to jurors' }), /\/distribute$/);
-  const state = page.locator('#round-review-state');
-  await expect(async () => {
-    await page.goto(reviewPath);
-    await expect(state).toContainText('have been given out', { timeout: 1_000 });
-  }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+  // Distribute lands on the round's statistics once its job has ended: straight away, or from the review page (its
+  // job status, or the page itself if the job ended first), as in review.spec.js; only then is the review page
+  // opened again (a page.goto while the job status goes on to the statistics cancels that navigation)
+  await page.getByRole('button', { name: 'Distribute to jurors' }).click();
+  await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` &&
+    /^\d+$/.test(url.searchParams.get('distributed') || ''), { timeout: 90_000 });
+  await page.goto(reviewPath);
+  await expect(page.locator('#round-review-state')).toContainText('have been given out');
   return { roundId, reviewPath, before };
 }
 
@@ -123,7 +126,7 @@ test.describe('an admin', () => {
 
       // the preview's job ends: the apply form, with its counts; nothing voted, so no choice for voted files
       const applyForm = page.locator('#round-source-apply-form');
-      await reloadUntil(page, previewUrl, applyForm);
+      await afterJob(page, applyForm);
       const leaving = Number(await page.locator('#round-source-apply-unvoted').textContent());
       expect(leaving).toBeGreaterThan(0);
       expect(leaving).toBeLessThan(before);
@@ -144,7 +147,7 @@ test.describe('an admin', () => {
 
       // the apply's job runs; the page shows what it did once it ends
       const done = page.locator('#round-source-apply-done');
-      await reloadUntil(page, previewUrl, done);
+      await afterJob(page, done);
       await expect(done).toHaveAttribute('data-unvoted', String(leaving));
       await expect(applyForm).toHaveCount(0);
       if (browserName === 'chromium') expect(await serious(page)).toEqual([]);
@@ -194,7 +197,7 @@ test.describe('an admin', () => {
 
     // the preview's job ends: the files outside the dates on their tab, counted in the summary and the apply form
     const applyForm = page.locator('#round-source-apply-form');
-    await reloadUntil(page, previewUrl, applyForm);
+    await afterJob(page, applyForm);
     const outside = Number(await page.locator('#round-source-preview-outside').textContent());
     expect(outside).toBeGreaterThan(0);
     expect(outside).toBeLessThan(before);
@@ -208,7 +211,7 @@ test.describe('an admin', () => {
     await page.getByLabel('Reason for the change').fill(`September only (${browserName})`);
     await postAndLand(page, page.getByRole('button', { name: 'Apply the change' }), /\/source\/apply\//);
     const done = page.locator('#round-source-apply-done');
-    await reloadUntil(page, previewUrl, done);
+    await afterJob(page, done);
     await expect(done).toHaveAttribute('data-unvoted', String(outside));
 
     // the round's files: those outside the dates left; File rules shows the new dates
