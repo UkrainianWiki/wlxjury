@@ -15,9 +15,11 @@ import testkit.AppDbSpec
 import scala.concurrent.Future
 
 /** Votes through the app's routes keep round_image's counts right (P2a, V89): the gallery's
-  * vote (`selectWS`), the large view's (`rateByPageId`) in a binary, a rated, a half-star and
-  * a criteria round mark their files, and after a recompute the counts equal the votes'
-  * (invariant 5, [[RoundImageInvariants]]).
+  * vote (`selectWS`) and the large view's (`rateByPageId`), a file's and a criterion's, mark their
+  * files, and after a recompute the counts equal the votes' (invariant 5, [[RoundImageInvariants]]);
+  * the worst mark's way through both, and the vote gate. The counts' arithmetic (a rated round's
+  * stars, half stars in stored units, a vote changed or repeated) is
+  * [[db.scalikejdbc.round.files.RoundCountsSpec]]'s, on the votes' writes themselves.
   */
 class RoundCountsVoteSpec extends AppDbSpec {
 
@@ -93,40 +95,6 @@ class RoundCountsVoteSpec extends AppDbSpec {
           // shadow until P2b: the counts wait for the recompute
           (counts(f) === Seq.fill(3)(Counts(2, 0, 0, 0, 0))) and recounted(f) and
           (counts(f) === Seq(Counts(2, 2, 2, 0, 2), Counts(2, 1, 0, 1, -1), Counts(2, 1, 0, 1, -1)))
-      }
-    }
-
-    "recount a juror changing their mind, and leave a file unmarked when a vote changes nothing" in {
-      testDbApp { app =>
-        val f = fixture(Round.binaryRound)
-        val Seq(j1, _) = f.jurors
-        status(gallery(app, f, j1, 1L, 1))
-        recounted(f)
-        status(gallery(app, f, j1, 1L, 1)) // the same again
-        val unchanged = entries(f.round.getId)
-        status(gallery(app, f, j1, 1L, -1))
-        (unchanged must beEmpty) and (entries(f.round.getId) === Seq(1L)) and recounted(f) and
-          (counts(f).head === Counts(2, 1, 0, 1, -1))
-      }
-    }
-  }
-
-  "a rated round's votes" should {
-    "be counted in stars" in {
-      testDbApp { app =>
-        val f = fixture(Round.ratesById(5))
-        val Seq(j1, j2) = f.jurors
-        Seq(large(app, f, j1, 1L, 5), large(app, f, j2, 1L, 3), gallery(app, f, j1, 2L, 1)).map(status(_))
-        recounted(f) and (counts(f) === Seq(Counts(2, 2, 2, 0, 8), Counts(2, 1, 1, 0, 1), Counts(2, 0, 0, 0, 0)))
-      }
-    }
-
-    "in half stars, be counted in stored units" in {
-      testDbApp { app =>
-        val f = fixture(Round.ratesById(10), halfStar = true)
-        val Seq(j1, j2) = f.jurors
-        Seq(large(app, f, j1, 1L, 7), large(app, f, j2, 1L, 10), large(app, f, j2, 2L, 1)).map(status(_))
-        recounted(f) and (counts(f).take(2) === Seq(Counts(2, 2, 2, 0, 17), Counts(2, 1, 1, 0, 1)))
       }
     }
   }

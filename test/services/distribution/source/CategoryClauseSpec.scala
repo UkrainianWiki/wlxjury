@@ -8,34 +8,26 @@ import org.intracer.wmua.{ContestJury, Image}
 import services.TestRoundServices
 import testkit.DbSpec
 
-/** Persisted category operations across creation, count, and subsequent distribution. */
+/** The category rule's wiring: that the rule of a round's stored settings reaches each place that
+  * filters by it (the reference [[DistributeImages.imagesByRound]], round creation's fill, "Count new
+  * files" and a top-up), each operand's files read from its own category. The rule itself, its truth
+  * tables, empty and identical operands and the clauses inferred from older rows, is
+  * [[org.intracer.wmua.CategoryRuleSpec]]'s, as values. Here: a union and a minus through every place
+  * (the union keeps its clause, which a reload without it would read as "minus", and its second
+  * category's files outside the contest stay out; the minus tells the operands apart); an older,
+  * never canonicalized row whose operand is not its column (an exclusion stored as the second
+  * category, without a clause), so that a place reading the round's columns instead of the rule's
+  * operands fails; and the scenarios after them.
+  */
 class CategoryClauseSpec extends DbSpec {
 
   private val categoryA = Some("Category:A")
   private val categoryB = Some("Category:B")
-  private val empty = Some("Category:Empty")
-  private val all = (1L to 8L).toSet
   private val a = Set[Long](2, 4, 6, 8)
   private val b = Set[Long](3, 4, 7, 8)
   private val cases = Seq[(String, Option[String], Option[String], Option[String], Set[Long])](
-    ("include A", categoryA, None, Some("include"), a),
-    ("legacy exclude A", categoryA, None, Some("-1"), all -- a),
-    ("legacy zero exclusion", categoryA, None, Some("0"), all -- a),
-    ("intersection", categoryA, categoryB, Some("and"), Set[Long](4, 8)),
     ("union", categoryA, categoryB, Some("or"), Set[Long](2, 3, 4, 6, 7, 8)),
-    ("minus", categoryA, categoryB, Some("minus"), Set[Long](2, 6)),
-    ("implicit inclusion", categoryA, None, None, a),
-    ("implicit exclusion", None, categoryB, None, all -- b),
-    ("implicit minus", categoryA, categoryB, None, Set[Long](2, 6)),
-    ("no category filter", None, None, None, all),
-    ("empty inclusion", empty, None, Some("include"), Set.empty),
-    ("empty exclusion", empty, None, Some("exclude"), all),
-    ("empty intersection", categoryA, empty, Some("and"), Set.empty),
-    ("union with an empty category", empty, categoryB, Some("or"), b),
-    ("minus an empty category", categoryA, empty, Some("minus"), a),
-    ("identical-category intersection", categoryA, categoryA, Some("and"), a),
-    ("identical-category union", categoryA, categoryA, Some("or"), a),
-    ("identical-category minus", categoryA, categoryA, Some("minus"), Set.empty)
+    ("minus", categoryA, categoryB, Some("minus"), Set[Long](2, 6))
   )
 
   private def add(contest: ContestJury, ids: Range.Inclusive): Unit = {
@@ -113,6 +105,26 @@ class CategoryClauseSpec extends DbSpec {
       service.newFilesCount(round.getId) === 2L
       service.distributeNewImages(round.getId) === 2
       VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set[Long](1, 3, 5, 7)
+    }
+
+    // an older row, never canonicalized: its one category in the second box, no clause. Each place reads the rule's
+    // operand (its first, B), not the round's columns (no first category), which would leave nothing out
+    "read an older exclusion stored as the second category, without a clause, in every place that filters" in {
+      implicit val contest: ContestJury = createContests(1).head
+      val jurors = createUsers("jury", 1, 2)
+      add(contest, 1 to 4)
+      val round = roundDao.create(Round(None, 1, Some("Older"), contest.getId,
+        excludeCategory = categoryB, active = true))
+      round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+      for (pageId <- Seq(1L, 2L); juror <- jurors) VoteJdbc.create(pageId, 1, juror.getId, round.getId)
+      add(contest, 5 to 8)
+      val di = distributor
+      val service = TestRoundServices.roundService(new RoundDistributionHandler(
+        di, TestRoundServices.config(3), TestRoundServices.emptyCommons))
+      di.imagesByRound(roundDao.findById(round.getId).get).map(_.pageId).toSet === Set[Long](5, 6)
+      service.newFilesCount(round.getId) === 2L
+      service.distributeNewImages(round.getId) === 2
+      VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set[Long](1, 2, 5, 6)
     }
 
     "apply a category union before top-N ranking" in {

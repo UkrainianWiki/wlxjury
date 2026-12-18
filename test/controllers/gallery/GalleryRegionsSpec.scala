@@ -81,14 +81,8 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
 
   "a round's gallery [J-14]" should {
 
-    "name a Wiki Loves Earth contest's regions as Ukraine's" in {
-      testDbApp { implicit app =>
-        val f = fixture("Wiki Loves Earth", "Ukraine", 2025, Some("UkrainianNaturalHeritageSite"),
-          Seq("26-103-0021", "26-103-0022", "61-101-0001"))
-        regionNames(gallery(f), f.admin) === List("Ivano-Frankivsk O. (2)", "Ternopil O. (1)")
-      }
-    }
-
+    // the naming by the contest's kind (a WLE contest's regions as Ukraine's) is RegionSchemeSpec's, as values; here the
+    // contest's scheme reaches the menu, a Ukrainian contest's and another country's
     "name a special nomination's prefix after it, after the regions" in {
       testDbApp { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
