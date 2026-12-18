@@ -2,6 +2,7 @@ package services
 package distribution
 package source
 
+import ch.qos.logback.classic.Level
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.specs2.specification.AfterEach
@@ -12,6 +13,7 @@ import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.LogCapture
 import testkit.TestData
 
 import java.util.concurrent.atomic.AtomicInteger
@@ -157,21 +159,6 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
   private val Stopped = (false, 0, None)
   private val Open = (true, 0, None)
 
-  /** `f`'s result and the lines logged on the `coi` logger meanwhile, at INFO and above. */
-  private def coiLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("coi").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      import scala.jdk.CollectionConverters._
-      (result,
-        appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(ch.qos.logback.classic.Level.INFO))
-          .map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
-  }
-
   /** A log line of ids, codes and counts only: an event name, then `key=value` fields of digits or codes. */
   private val IdsAndCounts = """[a-z_]+( [a-zA-Z]+=[0-9a-z_.\-]+)+""".r
 
@@ -190,7 +177,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val r = f.r
       val before = votes(sqls"vote", r)
       val rates = criteriaRates(r)
-      val (job, log) = coiLog(f.run(Action.Disqualify, f.conflictIds))
+      val (job, log) = LogCapture.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
       val st = RoundConflictsHandler.stateOf(job)
       val d = details(f, job)
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
@@ -233,7 +220,8 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       f.run(Action.Disqualify, f.conflictIds).status === JobStatus.Done
       f.handler.windows.set(0)
       f.handler.during.clear()
-      val (job, log) = coiLog(f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.ConflictEnded)))
+      val (job, log) = LogCapture.lines("coi", Level.INFO)(
+        f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.ConflictEnded)))
       val st = RoundConflictsHandler.stateOf(job)
       (job.status === JobStatus.Done) and (f.handler.windows.get === 3) and
         (f.handler.during.toSeq === Seq.fill(3)((false, 1))) and (roundState(r) === Stopped) and
@@ -255,7 +243,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val votesBefore = votes(sqls"vote", r)
       val ratesBefore = criteriaRates(r)
       f.handler.crashAtWindow = Some(2)
-      val (failed, failLog) = coiLog(f.run(Action.Disqualify, f.conflictIds))
+      val (failed, failLog) = LogCapture.lines("coi", Level.INFO)(f.run(Action.Disqualify, f.conflictIds))
       // after the crash: the first window's files aside, the others' votes as they were
       val firstFiles = f.conflictIds.take(500).toSet
       val atCrash = (votes(sqls"vote", r) === votesBefore.filterNot(v => firstFiles(v._2))) and
@@ -313,7 +301,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
           f.conflictIds, None, RoundConflictsHandler.Source.Tab, f.admin.getId)))
         .toOption.get
       jobId.set(queued.id)
-      val (_, log) = coiLog(f.scheduler.started(queued.id))
+      val (_, log) = LogCapture.lines("coi", Level.INFO)(f.scheduler.started(queued.id))
       val job = JobJdbc.findById(queued.id).get
       val firstWindow = f.conflictIds.take(500)
       (job.status === JobStatus.Cancelled) and (f.handler.windows.get === 1) and (roundState(r) === Stopped) and

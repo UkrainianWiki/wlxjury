@@ -1,16 +1,13 @@
 package db.scalikejdbc
 package platform
 
+import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.classic.{Level, Logger => LogbackLogger}
-import ch.qos.logback.core.read.ListAppender
 import com.typesafe.config.ConfigFactory
-import org.slf4j.LoggerFactory
 import scalikejdbc._
-import testkit.RollbackDbSpec
+import testkit.{LogCapture, RollbackDbSpec}
 
 import java.io.File
-import scala.jdk.CollectionConverters._
 
 /** N11: a slow or failed statement is logged at WARN/ERROR without its bound values; the
   * value-printing ScalikeJDBC warnings are off in the shipped config.
@@ -23,10 +20,6 @@ class SqlLoggingSpec extends RollbackDbSpec {
 
   /** Every event at WARN or above while `f` runs, from any logger, and `db.sql`'s. */
   private def logged[T](f: => T): Seq[ILoggingEvent] = {
-    val root = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[LogbackLogger]
-    val appender = new ListAppender[ILoggingEvent]
-    appender.start()
-    root.addAppender(appender)
     val saved = (GlobalSettings.loggingSQLAndTime, GlobalSettings.loggingSQLErrors,
       GlobalSettings.taggedQueryCompletionListener, GlobalSettings.taggedQueryFailureListener)
     val savedSlowMillis = SqlLogging.slowStatementMillis
@@ -36,10 +29,8 @@ class SqlLoggingSpec extends RollbackDbSpec {
         warningEnabled = true, warningThresholdMillis = 0, warningLogLevel = "warn")
       GlobalSettings.loggingSQLErrors = true
       SqlLogging.install(slowStatementMillis = 0)
-      scala.util.Try(f)
-      appender.list.asScala.toList.filter(_.getLevel.isGreaterOrEqual(Level.WARN))
+      LogCapture.all()(scala.util.Try(f))._2.filter(_.getLevel.isGreaterOrEqual(Level.WARN))
     } finally {
-      root.detachAppender(appender)
       SqlLogging.install(savedSlowMillis) // the threshold as it was; then the settings and listeners
       GlobalSettings.loggingSQLAndTime = saved._1
       GlobalSettings.loggingSQLErrors = saved._2
@@ -48,9 +39,6 @@ class SqlLoggingSpec extends RollbackDbSpec {
     }
   }
 
-  private def text(e: ILoggingEvent): String =
-    e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(t => " " + t.getMessage)
-
   "a slow statement" should {
     "be logged at WARN as its template, without the bound value" in {
       val events = logged(DB.readOnly { implicit s =>
@@ -58,7 +46,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
       })
       val slow = events.filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.WARN)
       (slow.map(_.getFormattedMessage) must contain(contain("SELECT id FROM users WHERE email = ?"))) and
-        (events.map(text) must not(contain(contain(Secret))))
+        (events.map(LogCapture.withException) must not(contain(contain(Secret))))
     }
   }
 
@@ -71,7 +59,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
       (failed.map(_.getFormattedMessage) must contain(
         contain("(java.sql.") and contain("SQLState 42S22") and contain(
           "SELECT no_such_column FROM users WHERE email = ?"))) and
-        (events.map(text) must not(contain(contain(Secret))))
+        (events.map(LogCapture.withException) must not(contain(contain(Secret))))
     }
   }
 

@@ -11,7 +11,7 @@ import scalikejdbc._
 import services.distribution.RoundImageCheckHandler
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
-import testkit.{AppDbSpec, AuthzCast}
+import testkit.{AppDbSpec, AuthzCast, LogCapture}
 
 import scala.concurrent.Future
 
@@ -59,19 +59,6 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
   private def checkRound(round: Long) = s"/admin/rounds/$round/check-images"
   private val checkAll = "/admin/round-images/check"
 
-  /** `f`'s result and the denials logged on security.authz meanwhile. */
-  private def withAuthzLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      import scala.jdk.CollectionConverters._
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
-  }
-
   "repairing a round's file list [A-11]" should {
 
     "be queued for root only, in the round's contest, and run; back to the page it was pressed on (Matching files by default) with the filter" in {
@@ -107,8 +94,9 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
         val r = round.getId
         val refused = Seq("admin@example.com", "other-admin@example.com", "organizer@example.com", "juror@example.com",
           "inactive@example.com")
-        val (statuses, log) = withAuthzLog(refused.map(e => e -> status(post(app, Some(e), checkRound(r)))) ++
-          Seq("other-admin@example.com" -> status(post(app, Some("other-admin@example.com"), checkRound(other.getId)))))
+        val (statuses, log) =
+          LogCapture.lines("security.authz")(refused.map(e => e -> status(post(app, Some(e), checkRound(r)))) ++
+            Seq("other-admin@example.com" -> status(post(app, Some("other-admin@example.com"), checkRound(other.getId)))))
         forall(statuses) { case (e, s) => s aka e must_== FORBIDDEN } and
           (log.count(_.contains(s"/admin/rounds/$r/check-images")) === refused.size) and
           (jobs() must beEmpty)

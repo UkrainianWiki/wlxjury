@@ -1,10 +1,6 @@
 package db.scalikejdbc
 package user
 
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.classic.{Logger => LogbackLogger}
-import ch.qos.logback.core.read.ListAppender
-import org.slf4j.LoggerFactory
 import play.api.inject.guice.GuiceApplicationBuilder
 import scalikejdbc._
 import services.PasswordHasher
@@ -13,7 +9,6 @@ import testkit.{DbSpec, LogCapture}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
-import scala.jdk.CollectionConverters._
 import scala.util.Try
 
 /** How [[User]] stores password hashes: only in place of the hash it read, never logged, and
@@ -26,21 +21,10 @@ class UserPasswordSpec extends DbSpec {
 
   private def stored(id: Long): Option[String] = User.findById(id).flatMap(_.password)
 
-  /** The log events (WARN and up, as the root logger passes them) while `body` runs. */
+  /** The log events (WARN and up, as the root logger passes them) while `body` runs, each with its exception. */
   private def logged[A](body: => A): (A, Seq[String]) = {
-    val root = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[LogbackLogger]
-    val appender = new ListAppender[ILoggingEvent]
-    appender.start()
-    root.addAppender(appender)
-    try {
-      val result = body
-      (result,
-        appender.list.asScala.toSeq.map(e =>
-          e.getFormattedMessage + Option(e.getThrowableProxy).fold("")(" " + _.getMessage)))
-    } finally {
-      root.detachAppender(appender)
-      appender.stop()
-    }
+    val (result, events) = LogCapture.all()(body)
+    (result, events.map(LogCapture.withException))
   }
 
   "the rehash on sign-in" should {

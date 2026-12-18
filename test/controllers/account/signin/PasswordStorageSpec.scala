@@ -1,6 +1,7 @@
 package controllers
 package account.signin
 
+import ch.qos.logback.classic.Level
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import org.apache.pekko.stream.Materializer
@@ -132,24 +133,6 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     finally set("3 MONTH")
   }
 
-  /** `f`'s result and the lines logged on security.password meanwhile. */
-  private def withPasswordLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.password").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    val level = logger.getLevel
-    logger.setLevel(ch.qos.logback.classic.Level.INFO)
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      import scala.jdk.CollectionConverters._
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally {
-      logger.detachAppender(appender)
-      logger.setLevel(level)
-    }
-  }
-
   private def retireNow(): Int = new modules.LegacyPasswordRetirement().runOnce()
 
   "a legacy SHA-1 hash, during its grace period (P8)" should {
@@ -204,7 +187,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "say once that the grace period's table or row is gone, and retire nothing" in {
       var calls = 0
       val task = new modules.LegacyPasswordRetirement(() => { calls += 1; 5 }, () => None)
-      val (results, log) = withPasswordLog(Seq(task.runOnce(), task.runOnce()))
+      val (results, log) = LogCapture.lines("security.password", Level.INFO)(Seq(task.runOnce(), task.runOnce()))
       results === Seq(0, 0)
       calls === 0
       log === Seq("legacy_password_grace_missing")
@@ -215,7 +198,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         () =>
           throw new db.scalikejdbc.LegacyPasswordRetirementJdbc.RetireFailed(500, new java.sql.SQLTransientException("x")),
         () => Some(-1L))
-      val (replaced, log) = withPasswordLog(task.runOnce())
+      val (replaced, log) = LogCapture.lines("security.password", Level.INFO)(task.runOnce())
       replaced === 500
       log === Seq("legacy_passwords_retire_failed replaced=500 error=SQLTransientException")
     }
@@ -243,7 +226,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         val currentHash = stored(current.getId)
         val invited = TestData.createAccount(User("", "invited@example.com", password = None, roles = Set(User.ROOT_ROLE)))
         withGraceEnd(-1) {
-          val (replaced, log) = withPasswordLog(retireNow())
+          val (replaced, log) = LogCapture.lines("security.password", Level.INFO)(retireNow())
           replaced === 2
           log === Seq("legacy_passwords_retired count=2")
           stored(user.getId) === Some(PasswordHasher.RetiredLegacy)

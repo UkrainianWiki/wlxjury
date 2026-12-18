@@ -1,6 +1,7 @@
 package controllers
 package account.members.passwords
 
+import ch.qos.logback.classic.Level
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.{ControllerComponents, Result}
@@ -14,7 +15,7 @@ import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
 
 import scala.concurrent.Future
 
@@ -53,21 +54,6 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
   }
 
   private def reloaded(user: User): User = User.findById(user.getId).get
-
-  /** `f`'s result and the denials ([[Secured.logDenial]]) logged on security.authz meanwhile. */
-  private def authzLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      import scala.jdk.CollectionConverters._
-      (result,
-        appender.list.asScala.toSeq.filter(_.getLevel == ch.qos.logback.classic.Level.WARN)
-          .map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
-  }
 
   private def roles(userId: Long): Seq[UserContest] = UserContestJdbc.findByUser(userId)
 
@@ -344,10 +330,11 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val coAdmin = account("coadmin@example.com", Some(10), "admin", password = Some("pw-coadmin"), verified = true)
         val inactive = account("inactive@example.com", Some(10), "no", password = Some("pw-inactive"), verified = true)
 
-        val (statuses, lines) = authzLog {
+        val (statuses, logged) = LogCapture.events("security.authz") {
           Seq(status(save(admin, Some(10), form(coAdmin, Some(10), "admin", "password" -> "taken-over"): _*)),
             status(save(admin, Some(10), form(inactive, Some(10), "no", "password" -> "taken-over"): _*)))
         }
+        val lines = logged.filter(_.getLevel == Level.WARN).map(_.getFormattedMessage) // the denials' level
         statuses === Seq(FORBIDDEN, FORBIDDEN)
         lines must contain(beMatching(s"authorization_denied ref=\\w{8} accountId=${admin.getId} method=POST " +
           s"path=\"/users/save\" .*targetContestId=10 resource=\"account:${coAdmin.getId}\" .*" +

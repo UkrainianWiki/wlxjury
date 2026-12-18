@@ -1,8 +1,6 @@
 package controllers
 package jobs
 
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.read.ListAppender
 import db.scalikejdbc.User
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
@@ -13,9 +11,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.jobs._
 import testkit.AppDbSpec
+import testkit.LogCapture
 import testkit.TestData
-
-import scala.jdk.CollectionConverters._
 
 /** A failed job's status (N9): its JSON and the status line show a message key's text and a
   * logged reference, never the exception's text, which goes only to the log.
@@ -45,21 +42,12 @@ class JobControllerSpec extends AppDbSpec {
       .withHeaders("X-Requested-With" -> "XMLHttpRequest")
       .withCSRFToken
 
-  private def schedulerLog[T](f: => T): (T, Seq[ILoggingEvent]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger(classOf[JobScheduler]).asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ListAppender[ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try (f, appender.list.asScala.toList)
-    finally logger.detachAppender(appender)
-  }
-
   "a failed job's status [A-06]" should {
     "show a message key and a logged reference, never the exception's text" in {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (contest, admin, scheduler, controller) = setup(app)
-        val (failed, logged) = schedulerLog {
+        val (failed, logged) = LogCapture.events(classOf[JobScheduler].getName) {
           val job = scalikejdbc.DB.localTx { implicit s =>
             scheduler.enqueue(NewJob(Crashing.kind, contestId = contest.id)).toOption.get
           }
