@@ -29,13 +29,14 @@ runs:
         SBT_COMMANDS: ${{ inputs.commands }}
         ATTEMPTS: ${{ inputs.attempts }}
       run: |
+        # GitHub runs bash with -e: a failed sbt must not end the step before the retry
         set -uo pipefail
         read -ra commands <<< "$SBT_COMMANDS"
         log="$RUNNER_TEMP/sbt-resolve.log"
         start=$(date +%s)
         for (( attempt = 1; attempt <= ATTEMPTS; attempt++ )); do
-          sbt -J-Xmx2g -J-Dfile.encoding=UTF-8 "${commands[@]}" 2>&1 | tee "$log"
-          status=${PIPESTATUS[0]}
+          status=0
+          sbt -J-Xmx2g -J-Dfile.encoding=UTF-8 "${commands[@]}" 2>&1 | tee "$log" || status=$?
           if [ "$status" -eq 0 ]; then
             echo "sbt dependencies: resolved on attempt $attempt in $(( $(date +%s) - start )) s"
             exit 0
