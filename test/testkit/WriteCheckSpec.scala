@@ -10,6 +10,7 @@ import scalikejdbc._
 import security.ProductionFilters
 import testkit.TestData._
 
+import scala.annotation.tailrec
 import scala.util.Try
 
 /** The write check of [[ReadOnlyFixtureSpec]] ([[WriteCheck]], testing practices §2.1b): what a
@@ -48,15 +49,31 @@ class WriteCheckSpec extends AppDbSpec {
     override protected def buildFixture(app: Application): Unit = { val _ = createContest() }
   }
 
+  /** How often the check's own reads are measured, at most, while only the redo log moves in them. */
+  private val ReadsMeasured = 5
+
   "the write check" should {
 
     "read the state and the open transactions without moving the counters" in testDbApp { _ =>
       createContest()
-      val before = DbWrites.counters()
-      DbWrites.openWrites(fresh = false)
-      DbWrites.state()
-      DbWrites.state().changedSince(DbWrites.state())
-      (DbWrites.counters() - before).isZero must beTrue
+      def readsMoved(): DbWrites.Counters = {
+        val before = DbWrites.counters()
+        DbWrites.openWrites(fresh = false)
+        DbWrites.state()
+        DbWrites.state().changedSince(DbWrites.state())
+        DbWrites.counters() - before
+      }
+      // InnoDB's background work (purge, statistics) moves the redo log on its own after a commit (the
+      // cleanup's, createContest's), on its one-second timer, a second or two long: a measurement that
+      // only the redo log moved in is taken again, up to ReadsMeasured; any other counter moved fails it
+      @tailrec def measure(left: Int, earlier: List[DbWrites.Counters]): List[DbWrites.Counters] = {
+        val moved = readsMoved()
+        if (moved.copy(lsn = 0) != DbWrites.Counters.Zero || moved.isZero || left <= 1) moved :: earlier
+        else measure(left - 1, moved :: earlier)
+      }
+      val moved = measure(ReadsMeasured, Nil)
+      moved.head aka s"what the check's own reads moved (measurement ${moved.size} of $ReadsMeasured; " +
+        s"earlier: ${moved.tail.reverse.mkString("; ")})" must beEqualTo(DbWrites.Counters.Zero)
     }
 
     "fail an insert, naming the table and Handler_write, and have the fixture built again" in testDbApp { _ =>
