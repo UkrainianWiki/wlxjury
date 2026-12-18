@@ -323,8 +323,9 @@ capture gets every thread's lines, so its spec is `sequential`; an app built ins
 drops it); a spec attaches no appender of its own. A helper that a second spec needs moves there
 rather than being copied; one that differs in substance stays the spec's own. The authorization
 cast is `AuthzCast`; accounts that are the example's point (a performer matrix, accounts that
-collide) stay in the example. A spec that sends an older or partial session on purpose
-(`SessionsSpec`) builds it itself. A fixture reads as its scenario (who, which files and authors,
+collide, an account made before the admin on purpose) stay in the example, and the contest and
+admin made before them come from `adminContest`. A spec that sends an older or partial session on
+purpose (`SessionsSpec`) builds it itself. A fixture reads as its scenario (who, which files and authors,
 which votes and comments), built from the builders; one over about 25 lines is split or uses
 them, and keeps in its own words only the state that is its subject (a raw row no DAO writes, a
 file set aside). A fixture account's password hash comes from `testkit.TestPasswords`

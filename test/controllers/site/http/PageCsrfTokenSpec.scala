@@ -1,12 +1,12 @@
 package controllers
 package site.http
 
-import db.scalikejdbc.User
 import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.FakeRequest
 import security.{ProductionFilters, SourceScan}
+import testkit.Fixtures.verifiedRoot
 import testkit.{AccountTestSupport, AppDbSpec}
 
 import scala.concurrent.Future
@@ -144,7 +144,7 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
     "render with the token, never a 500" in {
       ProductionFilters.withSharedApp { implicit app =>
         createContests(10)
-        val root = account("root@example.com", None, User.ROOT_ROLE, root = true, verified = true)
+        val root = verifiedRoot()
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
         val asRoot = Seq(Secured.UserName -> root.email, Secured.CurrentContestId -> "10")
         val pages = Seq(
