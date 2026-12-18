@@ -9,6 +9,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 
 /** Why a listed file is not eligible (fix/file-list-reasons, V124): the list step records, beside the disposition
   * `ineligible`, the first rule the file fails in `FilterReason.Order` (a conflict of interest, a round left out, then
@@ -58,7 +59,7 @@ class ListReasonsSpec extends DbSpec {
     val stored = ids.map(i => image(i).copy(author = Some(if (byBoard(i)) "Board_member" else s"Author$i")))
     imageDao.batchInsert(stored)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, stored)
-    User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+    TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
       wikiAccount = Some("Board_member")))
     val jurors = createUsers("jury", 1, 2, 3).sortBy(_.getId)
     val x = roundDao.create(Round(None, 99, Some("X"), contest.getId, active = false)).getId

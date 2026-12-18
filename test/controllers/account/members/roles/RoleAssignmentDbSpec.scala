@@ -5,6 +5,7 @@ import RoleAssignmentFixture.{member, root, setRootRaw, state}
 import db.scalikejdbc.{User, UserContestJdbc}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** Root written under the rows' locks ([[User.setRootLocked]]) on the database alone, without the Play app: two
   * roots taking each other's root, an actor no longer root, L2 as it holds when written, and a deleted account. The
@@ -37,7 +38,7 @@ class RoleAssignmentDbSpec extends DbSpec {
     "grant root only where L2 holds when written: not after a password set unverified the email" in {
       val boss = root("boss@example.com")
       val verified = member("verified@example.com")
-      val invitee = User.create(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
+      val invitee = TestData.createAccount(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
       val unverified = member("set@example.com")
       // as an admin's set password does, after the form's check
       DB.autoCommit(implicit s =>
@@ -65,13 +66,13 @@ private[members] object RoleAssignmentFixture {
 
   def member(email: String, memberships: (Long, String)*): User = {
     // verified: a role is saved directly (an unverified account's goes through an invitation, S2)
-    val created = User.create(User(email, email, None, Set.empty, Some("hash"),
+    val created = TestData.createAccount(User(email, email, None, Set.empty, Some("hash"),
       emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
     memberships.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
     created
   }
 
-  def root(email: String): User = User.create(User(email, email, None, Set(User.ROOT_ROLE), Some("hash")))
+  def root(email: String): User = TestData.createAccount(User(email, email, None, Set(User.ROOT_ROLE), Some("hash")))
 
   /** Another root's change of the account, as committed meanwhile (root is written only through
     * User.setRootLocked in the app).

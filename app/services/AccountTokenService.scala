@@ -170,7 +170,7 @@ object AccountTokenService {
     if (!Format.matches(token)) Left(Malformed)
     else {
       // quiet: the statements bind the password hash, which must not reach the SQL log
-      val result = User.quietTx { implicit session =>
+      val result = PoolTxRunner.quiet.localTx { implicit session =>
         // the account's row first, then the link's (the order of every transaction that locks
         // both: ShareLinkService.create, UserService.sendChooseLink, acceptByProvider,
         // confirmEmailChange; UserService.addToContest's the account's row alone), before
@@ -357,7 +357,7 @@ object AccountTokenService {
   def setPasswordByAdmin(actor: User, accountId: Long, contestId: Option[Long], passwordHash: String,
       wikimediaSignIn: Boolean, comment: Option[String] = None,
       logContest: Option[Long] = None): Either[ShareLinkService.Refusal, User] = {
-    val result = User.quietTx { implicit session =>
+    val result = PoolTxRunner.quiet.localTx { implicit session =>
       User.lockRow(accountId).toRight(ShareLinkService.NotInContest).flatMap { account =>
         // an account an account join holds (J-2): its pending invitations would give roles meanwhile
         (if (db.scalikejdbc.AccountJoinJdbc.joining(Seq(accountId)).nonEmpty) Some(ShareLinkService.InJoin)

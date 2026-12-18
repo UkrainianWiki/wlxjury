@@ -5,6 +5,7 @@ import db.scalikejdbc.{Round, RoundUser, User}
 import play.api.Application
 import play.api.mvc.{Result, Session}
 import play.api.test.FakeRequest
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp, LogCapture}
 
 import scala.concurrent.Future
@@ -117,7 +118,7 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
     "change nothing and lead to a page naming the signed-in account, whose actions work" in {
       CsrfTestApp.withCsrfApp { implicit app =>
         createContests(10, 20)
-        val first = User.create(User("Juror One", email, None, Set("jury"), Some(hash("secret")), Some(10L),
+        val first = TestData.createAccount(User("Juror One", email, None, Set("jury"), Some(hash("secret")), Some(10L),
           emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
         val second = account("other@example.com", Some(20), "jury", password = Some("other-secret"), verified = true)
         val signedIn = signIn(app)

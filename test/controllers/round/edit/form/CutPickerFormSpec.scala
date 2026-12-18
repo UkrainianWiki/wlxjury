@@ -6,6 +6,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.test.FakeRequest
+import scalikejdbc.DB
 import services.TestRoundServices
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
@@ -430,7 +431,8 @@ class CutPickerFormSpec extends AppDbSpec {
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL("UPDATE images SET author = 'Coiauthor' WHERE page_id = 1").update()
         }
-        User.setWikiAccount(User.findByEmail("juror1@example.com").head.getId, Some("Coiauthor"))
+        DB.autoCommit(implicit s =>
+          User.setWikiAccount(User.findByEmail("juror1@example.com").head.getId, Some("Coiauthor")))
         val conflicted = doc(preview(app, "admin@example.com", body: _*))
         (link(clean).size === 1) and (link(conflicted) === Nil) and (cuts(conflicted).nonEmpty must beTrue)
       }

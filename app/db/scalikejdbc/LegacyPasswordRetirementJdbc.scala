@@ -43,15 +43,15 @@ object LegacyPasswordRetirementJdbc {
     * accounts are read without locks, then each chunk is replaced in a transaction of its own,
     * only where the hash is still a legacy one (a sign-in that rehashed it meanwhile wins), and
     * exactly those rows are recorded. Sessions are kept (see the plan's S6 review fixes). Quiet
-    * ([[User.quietTx]]): the statements read password hashes.
+    * (quiet transactions, [[TxRunner.quiet]]): the statements read password hashes.
     */
   def retire(): Int =
     if (!over()) 0
     else {
-      val ids = User.quietTx(implicit s =>
+      val ids = PoolTxRunner.quiet.localTx(implicit s =>
         sql"SELECT id FROM users WHERE password REGEXP $LegacyPattern".map(_.long(1)).list.apply())
       ids.grouped(500).foldLeft(0) { (done, chunk) =>
-        done + (try User.quietTx { implicit session =>
+        done + (try PoolTxRunner.quiet.localTx { implicit session =>
             val replaced = sql"""UPDATE users SET password = ${PasswordHasher.RetiredLegacy}
                                 WHERE id IN ($chunk) AND password REGEXP $LegacyPattern""".update.apply()
             if (replaced > 0)

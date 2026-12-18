@@ -5,6 +5,7 @@ import org.intracer.wmua.{CategoryLink, Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc._
 import services.PasswordHasher
+import testkit.TestData
 
 import java.io.File
 import scala.collection.mutable.ArrayBuffer
@@ -101,7 +102,8 @@ object GatlingDbSetup {
       val email = s"organizer$i@gatling.test"
       val pass = s"orgpass$i"
       val user = User.findByEmail(email).headOption.getOrElse(
-        User.create(fullname = s"Organizer $i", email = email, passwordHash = PasswordHasher.default.hash(pass),
+        TestData.createAccount(fullname = s"Organizer $i", email = email,
+          passwordHash = PasswordHasher.default.hash(pass),
           roles = Set("admin"),
           contestId = Some(contestId))
       )
@@ -148,7 +150,7 @@ object GatlingDbSetup {
     val jurors = (1 to numUsers).map { i =>
       val email = s"juror$i@gatling.test"
       val password = s"pass$i"
-      val user = User.create(fullname = s"Juror $i", email = email,
+      val user = TestData.createAccount(fullname = s"Juror $i", email = email,
         passwordHash = PasswordHasher.default.hash(password), roles = Set("jury"),
         contestId = Some(contestId))
       (user.id.get, email, password)
@@ -156,7 +158,7 @@ object GatlingDbSetup {
 
     val orgEmail = "organizer@gatling.test"
     val orgPassword = "orgpass"
-    val orgUser = User.create(fullname = "Organizer", email = orgEmail,
+    val orgUser = TestData.createAccount(fullname = "Organizer", email = orgEmail,
       passwordHash = PasswordHasher.default.hash(orgPassword), roles = Set("admin"),
       contestId = Some(contestId))
     val organizer = (orgUser.id.get, orgEmail, orgPassword)

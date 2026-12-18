@@ -3,6 +3,7 @@ package org.intracer.wmua
 import db.scalikejdbc._
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** A criteria round's per-criterion results (C3): [[CriteriaRate.averages]] (galleries, file
   * list, CSV, the large view for all the jurors) and [[CriteriaRate.ratesOfFile]] (the large
@@ -20,7 +21,7 @@ class CriteriaResultsSpec extends DbSpec {
       criterionIds = criteria))
 
   private def juror(contest: ContestJury, i: Int): User =
-    userDao.create(User(s"Juror$i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id))
+    TestData.createAccount(User(s"Juror$i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id))
 
   /** The juror's vote of the file in the round, rated `rates` (criterion id -> rate) by the
     * app's writer: its rate their sum once all the round's criteria are rated (U5).

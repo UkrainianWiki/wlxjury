@@ -4,6 +4,7 @@ package user
 import org.intracer.wmua.Image
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** The people whose files are conflicts of interest in a contest ([[CoiMembers]]): its
   * members in [[User.COI_ROLES]] and the root users, by their normalized wiki accounts.
@@ -12,7 +13,7 @@ class CoiMembersSpec extends DbSpec {
 
   private def user(name: String, account: Option[String], contestRole: Option[(Long, String)] = None,
       root: Boolean = false): User = {
-    val u = User.create(User(name, s"$name@example.com", None,
+    val u = TestData.createAccount(User(name, s"$name@example.com", None,
       contestRole.map(_._2).toSet ++ (if (root) Set(User.ROOT_ROLE) else Set.empty),
       Some("hash"), contestRole.map(_._1), wikiAccount = account))
     u
@@ -88,7 +89,7 @@ class CoiMembersSpec extends DbSpec {
   "users without an email" should {
     "be stored, two of them, with a NULL email" in {
       createContests(10)
-      val a = User.create(User("", "", None, Set("board"), Some("hash"), Some(10L), wikiAccount = Some("A")))
+      val a = TestData.createAccount(User("", "", None, Set("board"), Some("hash"), Some(10L), wikiAccount = Some("A")))
       val b = User.create(User("", "", None, Set("staff"), Some("hash"), Some(10L), wikiAccount = Some("B")))
       User.findById(a.getId).map(_.email) === Some("")
       User.findById(b.getId).map(_.email) === Some("")

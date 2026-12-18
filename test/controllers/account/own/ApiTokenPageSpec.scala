@@ -9,6 +9,7 @@ import scalikejdbc.DB
 import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -27,7 +28,7 @@ class ApiTokenPageSpec extends AppDbSpec {
   private def setUp(tinaRoot: Boolean = true): Unit = {
     createContests(10)
     for (e <- Seq(email, otherEmail)) {
-      val user = User.create(User(e, e, password = Some(testkit.TestPasswords.secretHash),
+      val user = TestData.createAccount(User(e, e, password = Some(testkit.TestPasswords.secretHash),
         isRoot = tinaRoot && e == email))
       UserContestJdbc.createMembership(user.getId, 10, User.JURY_ROLE)
     }
@@ -316,7 +317,7 @@ class ApiTokenPageSpec extends AppDbSpec {
         contentAsString(profile(app)) must not(contain("omar-cli"))
 
         // root editing Omar's account sees no tokens card, Omar's or theirs
-        User.create(
+        TestData.createAccount(
           User("root@example.com", "root@example.com", password = Some(testkit.TestPasswords.secretHash), isRoot = true))
         val asRoot = route(app,
           FakeRequest(GET, s"/users/edit/${userId(otherEmail)}")
@@ -333,7 +334,7 @@ class ApiTokenPageSpec extends AppDbSpec {
         setUp()
         // a juror (Omar), a contest admin and an organizer of contest 10
         for ((e, role) <- Seq("adam@example.com" -> User.ADMIN_ROLE, "olga@example.com" -> "organizer")) {
-          val user = User.create(User(e, e, password = Some(testkit.TestPasswords.secretHash)))
+          val user = TestData.createAccount(User(e, e, password = Some(testkit.TestPasswords.secretHash)))
           UserContestJdbc.createMembership(user.getId, 10, role)
         }
         val tokensNote = "API tokens are not affected" // sessions.help.tokens
@@ -359,7 +360,7 @@ class ApiTokenPageSpec extends AppDbSpec {
 
     def setUpWithRoot(): Unit = {
       setUp(tinaRoot = false)
-      User.create(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
+      TestData.createAccount(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
       val admin = User.create(User(adminEmail, adminEmail, password = Some(testkit.TestPasswords.secretHash)))
       UserContestJdbc.createMembership(admin.getId, 10, User.ADMIN_ROLE)
     }

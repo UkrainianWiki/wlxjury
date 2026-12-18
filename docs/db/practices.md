@@ -276,7 +276,10 @@ Gatling fixture and `FixtureVersion` are §1.2 there.
 another): `write` (a transaction run again when it is a deadlock's victim, §7.5), `localTx` (a
 plain transaction, no retry), `read` (a read-only session) and `autoCommit` (no transaction: each
 statement committed at once, for one statement or statements that need no atomicity, as a former
-auto-session write outside any transaction ran). Services and controllers take
+auto-session write outside any transaction ran). Its `quiet` runner has the same four, on sessions
+that log neither their statements nor their failures: a statement that binds a password hash runs
+in one (`User.setPasswordHash`, `create` with a password, `createFirstRoot`; secure-coding §13).
+Services and controllers take
 it injected and pass its session on (the explicit-sessions plan,
 `docs/plans/2026-12-16-explicit-db-sessions.md` §3; `TxRunnerSpec`). The old names are what it
 wraps for now, for the callers not moved yet: `WriteTx.write` is `PoolTxRunner.write`,
@@ -992,14 +995,15 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   a longer title is truncated with a warning, and the following `SELECT … WHERE title = ?`
   then finds another row or none (`.get` throws).
 - **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables, not yet the runner's
-  `localTx`: `Round.addUsers` (writes `round_user`), `CriterionJdbc.add`, `User.endSessions`,
-  `User.setVerifiedWikiAccount`, `User.quietTx` (its quiet settings), `DuplicateAccounts.keepSeparate`,
+  `localTx`: `Round.addUsers` (writes `round_user`), `CriterionJdbc.add`, `DuplicateAccounts.keepSeparate`,
   `CommentJdbc.createLive`, `ImageService.updateMonuments` and `start`, `ContestService.createContest`,
   `ContestSeries.createSeriesTx`, `rename`, `retireSeries`, `unretireSeries`, `inTx` and `confirm`,
   `SeriesAdmins.grant`, `revoke`, `setFromYear` and `confirm`. `RoundWrites.inRounds` is
   unused. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
   plan): `UserService`, `UserController` and `OAuthController` take the injected runner,
-  `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`.
+  `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`. `User`'s
+  own transactions (`endSessions`, `setVerifiedWikiAccount`, `quietTx`) are its callers' now: they
+  take the caller's session, the callers run `localTx` or the quiet runner's.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool
   (marked `blocking`, not on a database pool).
 - **V10 (6.2), Low:** `CriteriaRate.rateCriterionIn` checks `round_user` in an unlocked

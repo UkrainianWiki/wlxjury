@@ -11,6 +11,7 @@ import play.api.mvc.ControllerComponents
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import services.{GalleryService, RoundService}
+import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, RoundFormSource, TestBlocking}
 
 class MutationAuthorizationSpec extends AppDbSpec {
@@ -98,7 +99,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val foreignRound = roundDao.create(
           Round(None, 1, contestId = foreignContest.getId, rates = Round.binaryRound, active = true)
         )
-        val juror = userDao.create(
+        val juror = TestData.createAccount(
           User("Juror", "juror@example.com", None, Set("jury"), contestId = homeContest.id)
         )
         imageDao.batchInsert(Seq(image(1001L, "PL-1001")))
@@ -119,7 +120,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
-        val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
         imageDao.batchInsert(Seq(image(1004L, "UA-1004")))
 
         def vote(round: Round) = {
@@ -152,7 +153,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
     def setUp(): User = {
       val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
       imageDao.batchInsert(Seq(image(pageId, "UA-1010")))
-      userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+      TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
     }
 
     /** A round of the juror's contest, of `rates` (half stars if `half`), the juror's selection
@@ -308,7 +309,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val juror = setUp()
         val round = criteriaRoundOf(juror)
-        val other = userDao.create(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
+        val other =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         round.addUsers(Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
         imageDao.batchInsert(Seq(image(1011L, "UA-1011")))
         val othersVote = VoteJdbc.create(1011L, 5, other.getId, round.getId)
@@ -352,7 +354,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val binary = roundOf(juror, Round.binaryRound, rate = 1)
         val criteria = criteriaRoundOf(juror)
         // the rated round's other juror, still one
-        val other = userDao.create(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
+        val other =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         rated.addUsers(Seq(RoundUser(rated.getId, other.getId, "jury", active = true)))
         VoteJdbc.create(pageId, 0, other.getId, rated.getId)
 
@@ -409,7 +412,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val round = roundOf(juror, Round.ratesById(5), rate = 3)
         // not addable by the round form (RoundService takes the contest's jurors only): as if
         // written before, or by hand
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = juror.contestId))
+        val admin =
+          TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = juror.contestId))
         val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
         Seq(admin, root).foreach { user =>
           round.addUsers(Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
@@ -465,7 +469,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
         // an organizer of A, a juror of B with the session there: refused in A's round
         val organizer = assigned(
-          userDao.create(
+          TestData.createAccount(
             User("Organizer", "organizer@example.com", None, Set("organizer"), contestId = Some(a))),
           rate = 2)
         UserContestJdbc.createMembership(organizer.getId, b, User.JURY_ROLE)
@@ -512,7 +516,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val juror = setUp()
         val round = roundOf(juror, Round.ratesById(5), rate = 2)
-        val other = userDao.create(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
+        val other =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         round.addUsers(Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
         VoteJdbc.create(pageId, 3, other.getId, round.getId)
         RoundUser.setActive(round.getId, juror.getId, active = false)
@@ -592,7 +597,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val juror = setUp()
         val round = roundOf(juror, Round.ratesById(5), rate = 2)
-        val other = userDao.create(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
+        val other =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         round.addUsers(Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
         imageDao.batchInsert(Seq(image(1011L, "UA-1011")))
         VoteJdbc.create(1011L, 3, other.getId, round.getId)
@@ -622,7 +628,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val juror = setUp()
         val round = roundOf(juror, Round.ratesById(5), rate = 2)
         val foreign = contestDao.create(None, "WLM", 2024, "Poland")
-        val outsider = userDao.create(User("Outsider", "outsider@example.com", None, Set("jury"), contestId = foreign.id))
+        val outsider =
+          TestData.createAccount(User("Outsider", "outsider@example.com", None, Set("jury"), contestId = foreign.id))
         status(gallery(app, round, outsider, 4)) === FORBIDDEN
         status(large(app, round, outsider, 4)) === FORBIDDEN
         stored(round, juror) === Some(2)
@@ -637,7 +644,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val home = contestDao.create(None, "WLE", 2024, "Ukraine")
         val foreign = contestDao.create(None, "WLM", 2024, "Poland")
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = home.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = home.id))
         val scheduler = services.TestRoundServices.inlineScheduler(services.TestRoundServices.handler())
         val job = scalikejdbc.DB.localTx { implicit s =>
           scheduler.enqueue(services.jobs.NewJob(
@@ -674,7 +681,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val home = contestDao.create(None, "WLE", 2024, "Ukraine")
         val foreign = contestDao.create(None, "WLM", 2024, "Poland")
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = home.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = home.id))
         val scheduler = services.TestRoundServices.inlineScheduler(services.TestRoundServices.handler())
         val job = scalikejdbc.DB.localTx { implicit s =>
           scheduler.enqueue(services.jobs.NewJob(
@@ -714,7 +721,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
         val scheduler = services.TestRoundServices.inlineScheduler(services.TestRoundServices.handler())
         val job = scalikejdbc.DB.localTx { implicit s =>
           scheduler.enqueue(services.jobs.NewJob(
@@ -747,7 +754,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
     def setup(app: Application) = {
       val a = contestDao.create(None, "WLE", 2024, "Ukraine")
       val b = contestDao.create(None, "WLM", 2024, "Poland")
-      val both = userDao.create(User("Both", "both@example.com", None, Set("admin"), contestId = a.id))
+      val both = TestData.createAccount(User("Both", "both@example.com", None, Set("admin"), contestId = a.id))
       UserContestJdbc.createMembership(both.getId, b.getId, "admin")
       val bOnly = userDao.create(User("B only", "bonly@example.com", None, Set("admin"), contestId = b.id))
       val former = userDao.create(User("Former", "former@example.com", None, Set(User.NO_ROLE), contestId = a.id))
@@ -830,7 +837,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
     def setup() = {
       val a = contestDao.create(None, "WLE", 2024, "Ukraine")
       val c = contestDao.create(None, "WLM", 2024, "Poland")
-      val user = userDao.create(User("Juror and admin", "mixed@example.com", None, Set("jury"), contestId = c.id))
+      val user = TestData.createAccount(User("Juror and admin", "mixed@example.com", None, Set("jury"), contestId = c.id))
       UserContestJdbc.createMembership(user.getId, a.getId, "admin")
       val round = roundDao.create(Round(None, 1, Some("A's round"), contestId = a.getId, active = true))
       (a, c, user, round)
@@ -893,7 +900,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val a = contestDao.create(None, "WLE", 2024, "Ukraine")
         val round = roundDao.create(Round(None, 1, Some("A's round"), contestId = a.getId, active = true))
-        val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = a.id))
+        val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = a.id))
         val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
         val images = app.injector.instanceOf[ImageController]
         val contestUrl = s"/contest/${a.getId}/images/cache/status"
@@ -932,7 +939,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val b = contestDao.create(None, "WLM", 2024, "Poland")
         val round = roundDao.create(Round(None, 1, Some("A's round"), contestId = a.getId, active = true))
         val bRound = roundDao.create(Round(None, 1, Some("B's round"), contestId = b.getId, active = true))
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
         val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = a.id))
         val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = a.id))
         val images = app.injector.instanceOf[ImageController]
@@ -994,7 +1001,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
       CsrfTestApp.withCsrfApp { app =>
         implicit val materializer: Materializer = app.materializer
         val a = contestDao.create(None, "WLE", 2024, "Ukraine")
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
         val sessionToken = CsrfTestApp.token(app)
         def start(header: Option[String]) = route(app,
           FakeRequest(POST, s"/contest/${a.getId}/images/cache/start")
@@ -1019,7 +1026,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val b = contestDao.create(None, "WLM", 2024, "Poland")
         val aRound = roundDao.create(Round(None, 1, Some("A's round"), contestId = a.getId, active = true))
         val bRound = roundDao.create(Round(None, 1, Some("B's round"), contestId = b.getId, active = true))
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
         val images = app.injector.instanceOf[ImageController]
         def statusOf(round: Round) = images.roundImageCacheStatus(a.getId, round.getId)
           .apply(sessionRequest(GET, s"/contest/${a.getId}/round/${round.getId}/images/cache/status", admin.email))
@@ -1060,7 +1067,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (a, b, open, _) = setup()
-        val outsider = userDao.create(User("Outsider", "outsider@example.com", None, Set("jury"), contestId = a.id))
+        val outsider =
+          TestData.createAccount(User("Outsider", "outsider@example.com", None, Set("jury"), contestId = a.id))
         val former = userDao.create(User("Former", "former@example.com", None, Set("jury"), contestId = a.id))
         UserContestJdbc.createMembership(former.getId, b.getId, User.NO_ROLE)
 
@@ -1080,7 +1088,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
     "be refused to a juror of the round, with the legacy flag set or not, and open to its organizers and root" in {
       testDbApp { app =>
         val (_, b, open, closed) = setup()
-        val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = b.id))
+        val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = b.id))
         Seq(open, closed).foreach(r => r.addUsers(Seq(RoundUser(r.getId, juror.getId, "jury", active = true))))
         val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = b.id))
         val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
@@ -1100,7 +1108,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
     "show the jurors' pause buttons to the contest's admins and root, not to its organizers" in {
       testDbApp { app =>
         val (a, b, open, _) = setup()
-        val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = b.id))
+        val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = b.id))
         open.addUsers(Seq(RoundUser(open.getId, juror.getId, "jury", active = true)))
         // the table lists the jurors with votes in the round
         imageDao.batchInsert(Seq(image(1020L, "PL-1020")))
@@ -1139,7 +1147,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val b = contestDao.create(None, "WLM", 2024, "Poland")
         val aRound = roundDao.create(Round(None, 1, Some("A's round"), contestId = a.getId, active = true))
         val bRound = roundDao.create(Round(None, 1, Some("B's round"), contestId = b.getId, active = true))
-        val both = userDao.create(User("Both", "both@example.com", None, Set("admin"), contestId = a.id))
+        val both = TestData.createAccount(User("Both", "both@example.com", None, Set("admin"), contestId = a.id))
         UserContestJdbc.createMembership(both.getId, b.getId, "admin")
         val images = app.injector.instanceOf[ImageController]
         def inA(method: String, url: String) =
@@ -1167,7 +1175,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
       val bRound = roundDao.create(
         Round(None, 1, Some("B open round"), contestId = b.getId, active = true))
       LegacyJuryOrgView.set(bRound.getId)
-      val both = userDao.create(User("Both", "both@example.com", None, Set("jury"), contestId = a.id))
+      val both = TestData.createAccount(User("Both", "both@example.com", None, Set("jury"), contestId = a.id))
       UserContestJdbc.createMembership(both.getId, b.getId, "jury")
       bRound.addUsers(Seq(RoundUser(bRound.getId, both.getId, "jury", active = true)))
       val aOnly = userDao.create(User("A only", "aonly@example.com", None, Set("jury"), contestId = a.id))
@@ -1283,7 +1291,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val foreignRound = roundDao.create(
           Round(None, 1, contestId = foreignContest.getId, rates = Round.ratesById(5), active = true)
         )
-        val juror = userDao.create(
+        val juror = TestData.createAccount(
           User("Juror", "juror@example.com", None, Set("jury"), contestId = homeContest.id)
         )
         imageDao.batchInsert(Seq(image(1002L, "PL-1002")))
@@ -1304,7 +1312,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val homeContest = contestDao.create(None, "WLE", 2024, "Ukraine")
         val homeRound = roundDao.create(Round(None, 1, Some("Home"), contestId = homeContest.getId, active = true))
-        val admin = userDao.create(
+        val admin = TestData.createAccount(
           User("Admin", "admin@example.com", None, Set(User.ADMIN_ROLE), contestId = homeContest.id)
         )
 
@@ -1324,7 +1332,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val homeContest = contestDao.create(None, "WLE", 2024, "Ukraine")
         val foreignContest = contestDao.create(None, "WLM", 2024, "Poland")
-        val admin = userDao.create(
+        val admin = TestData.createAccount(
           User("Admin", "admin@example.com", None, Set(User.ADMIN_ROLE), contestId = homeContest.id)
         )
 
@@ -1345,7 +1353,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val foreignContest = contestDao.create(None, "WLM", 2024, "Poland")
         val foreignRound =
           roundDao.create(Round(None, 1, Some("Foreign"), contestId = foreignContest.getId, active = true))
-        val admin = userDao.create(
+        val admin = TestData.createAccount(
           User("Admin", "admin@example.com", None, Set(User.ADMIN_ROLE), contestId = homeContest.id)
         )
 
@@ -1377,10 +1385,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
     val homeRound = roundDao.create(Round(None, 1, Some("Home"), contestId = homeContest.getId, active = true))
     val foreignRound =
       roundDao.create(Round(None, 1, Some("Foreign"), contestId = foreignContest.getId, active = true))
-    val admin = userDao.create(
+    val admin = TestData.createAccount(
       User("Admin", "admin@example.com", None, Set(User.ADMIN_ROLE), contestId = homeContest.id)
     )
-    val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = homeContest.id))
+    val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = homeContest.id))
     Seq(homeRound, foreignRound).foreach(r => r.addUsers(Seq(RoundUser(r.getId, juror.getId, "jury", active = true))))
     (admin, juror, homeRound, foreignRound)
   }
@@ -1464,7 +1472,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val foreignRound = roundDao.create(
           Round(None, 1, contestId = foreignContest.getId, rates = Round.commentsOnlyRound, active = true)
         )
-        val juror = userDao.create(
+        val juror = TestData.createAccount(
           User("Juror", "juror@example.com", None, Set("jury"), contestId = homeContest.id)
         )
         imageDao.batchInsert(Seq(image(1003L, "PL-1003")))

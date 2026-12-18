@@ -1,6 +1,7 @@
 package controllers
 package site
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{SharedTestDb, User}
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
@@ -89,7 +90,10 @@ class SetupSpec extends AppDbSpec with AccountTestSupport {
         val pool = Executors.newFixedThreadPool(2)
         try {
           val results = Seq("first@example.com", "second@example.com")
-            .map(email => pool.submit(new Callable[Option[User]] { def call() = User.createFirstRoot(email, hash) }))
+            .map(email =>
+              pool.submit(new Callable[Option[User]] {
+                def call() = PoolTxRunner.quiet.autoCommit(implicit s => User.createFirstRoot(email, hash))
+              }))
             .map(_.get())
           results.count(_.isDefined) === 1
           User.findAll().count(_.isRoot) === 1

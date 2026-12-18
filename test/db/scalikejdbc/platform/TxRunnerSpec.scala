@@ -1,13 +1,20 @@
 package db.scalikejdbc
 package platform
 
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.{Logger => LogbackLogger}
+import ch.qos.logback.core.read.ListAppender
+import org.slf4j.LoggerFactory
 import scalikejdbc._
 import testkit.DbSpec
 
 import java.sql.SQLException
+import scala.jdk.CollectionConverters._
+import scala.util.Try
 
 /** The production transaction runner ([[PoolTxRunner]], db practices §5.1): what it commits, what it
-  * rolls back, the retry of a deadlock's victim, the auto-commit and the read-only sessions. Its transactions
+  * rolls back, the retry of a deadlock's victim, the auto-commit and the read-only sessions, and its quiet
+  * sessions that log neither statements nor failures (secure-coding §13). Its transactions
   * commit on the shared pool, so the tables are truncated before each example ([[DbSpec]]).
   */
 class TxRunnerSpec extends DbSpec {
@@ -94,6 +101,51 @@ class TxRunnerSpec extends DbSpec {
     "open no transaction: a failing second statement leaves the first committed" in {
       tx.autoCommit[Int] { implicit s => add("first"); add("first") } must throwA[SQLException]
       titles() === Set("first")
+    }
+  }
+
+  /** The messages logged while `body` runs, with ScalikeJDBC's statement logging at WARN and its error logging
+    * on, so that an ordinary session would log both.
+    */
+  private def loggedLoudly[A](body: => A): (A, Seq[String]) = {
+    val root = LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[LogbackLogger]
+    val appender = new ListAppender[ILoggingEvent]
+    val (statements, errors) = (GlobalSettings.loggingSQLAndTime, GlobalSettings.loggingSQLErrors)
+    GlobalSettings.loggingSQLAndTime = LoggingSQLAndTimeSettings(enabled = true, logLevel = "warn")
+    GlobalSettings.loggingSQLErrors = true
+    appender.start()
+    root.addAppender(appender)
+    try {
+      val result = body
+      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
+    } finally {
+      root.detachAppender(appender)
+      appender.stop()
+      GlobalSettings.loggingSQLAndTime = statements
+      GlobalSettings.loggingSQLErrors = errors
+    }
+  }
+
+  "quiet" should {
+
+    "commit as the runner does, in a transaction and in auto-commit" in {
+      tx.quiet.localTx(implicit s => add("in a transaction"))
+      tx.quiet.autoCommit { implicit s => add("at once"); titles() } === Set("in a transaction", "at once")
+    }
+
+    "log neither its statements nor their failures, where an ordinary session logs both" in {
+      tx.localTx(implicit s => add("MARKER-taken"))
+      val (_, loud) = loggedLoudly {
+        tx.autoCommit(implicit s => add("MARKER-loud"))
+        Try(tx.autoCommit(implicit s => add("MARKER-taken")))
+      }
+      val (failed, quiet) = loggedLoudly {
+        tx.quiet.autoCommit(implicit s => add("MARKER-quiet"))
+        Try(tx.quiet.localTx(implicit s => add("MARKER-taken")))
+      }
+      (loud.count(_.contains("MARKER-")) must be_>=(2)) and (failed.isFailure must beTrue) and
+        (quiet.filter(_.contains("MARKER-")) must beEmpty) and
+        (titles() === Set("MARKER-taken", "MARKER-loud", "MARKER-quiet"))
     }
   }
 

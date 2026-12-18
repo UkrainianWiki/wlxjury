@@ -6,6 +6,7 @@ import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.specs2.mock.Mockito
 import services.RoundService
 import testkit.DbSpec
+import testkit.TestData
 
 class ImageDistributorSpec extends DbSpec with Mockito {
 
@@ -33,7 +34,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
 
     if (start == 1) {
       val orgCom = contestUser(200, "organizer")
-      userDao.create(orgCom)
+      TestData.createAccount(orgCom)
 
       val otherContestJurors =
         (1 to jurorsNum).map(i => contestUser(i + 300, "jury")(contest.copy(id = otherContestId)))

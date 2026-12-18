@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -39,9 +40,10 @@ class CoiDisqualifyLockSpec extends DbSpec {
     imageDao.batchInsert((1L to 4L).map(i =>
       Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"),
         author = Option.when(i != 3)("Board member"))))
-    val juror = User.create(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id))
-    val admin = User.create(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
-    User.create(User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id, wikiAccount = Some("Board member")))
+    val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id))
+    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
+    TestData.createAccount(
+      User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id, wikiAccount = Some("Board member")))
     val round = roundDao.create(Round(None, 1, Some("R"), contest.getId, active = false)).getId
     (1L to 3L).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = round))
     (round, juror, admin)

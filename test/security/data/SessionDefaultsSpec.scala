@@ -60,7 +60,7 @@ class SessionDefaultsSpec extends Specification {
     "app/db/scalikejdbc/SeriesAdminJdbc.scala" -> 17,
     "app/db/scalikejdbc/SeriesJdbc.scala" -> 4,
     "app/db/scalikejdbc/SessionUpgradeWindowJdbc.scala" -> 1,
-    "app/db/scalikejdbc/User.scala" -> 30,
+    "app/db/scalikejdbc/User.scala" -> 23,
     "app/db/scalikejdbc/UserContestJdbc.scala" -> 9,
     "app/db/scalikejdbc/UserIdentityJdbc.scala" -> 5,
     "app/db/scalikejdbc/VoteJdbc.scala" -> 5,

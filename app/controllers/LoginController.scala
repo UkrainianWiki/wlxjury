@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{AccountTokenJdbc, User}
+import db.scalikejdbc.{AccountTokenJdbc, PoolTxRunner, TxRunner, User}
 import modules.SignInExecutionContext
 import org.intracer.wmua.LoginText
 import play.api.Logger
@@ -31,7 +31,8 @@ class LoginController @Inject() (
     cc: ControllerComponents,
     signIn: SignInExecutionContext,
     val themeCookies: ThemeCookies = ThemeCookies.default,
-    oauthSettings: OAuthSettings = OAuthSettings.disabled
+    oauthSettings: OAuthSettings = OAuthSettings.disabled,
+    tx: TxRunner = PoolTxRunner
 ) extends Secured(cc)
     with I18nSupport
     with LoginResults {
@@ -267,7 +268,8 @@ class LoginController @Inject() (
               noStore(BadRequest(views.html.setup(bound.withGlobalError("setup.token.invalid"))))
             } else
               try {
-                User.createFirstRoot(email, PasswordHasher.default.hash(password, deadline)) match {
+                val hash = PasswordHasher.default.hash(password, deadline)
+                tx.quiet.autoCommit(implicit s => User.createFirstRoot(email, hash)) match {
                   case None       => notFound
                   case Some(root) =>
                     accountLogger.info(s"setup_created_root accountId=${root.getId}")
@@ -315,12 +317,12 @@ class LoginController @Inject() (
   }
 
   /** Signs out everywhere (a POST with the CSRF token, from the own profile): the account's
-    * session version goes up ([[User.endSessions]]), so every session of it ends, this one
+    * session version goes up ([[User.endSessionsIn]]), so every session of it ends, this one
     * included, which then goes to the login page. API tokens are not sessions: they stay
     * (the profile revokes them).
     */
   def logoutEverywhere(): EssentialAction = withAuth(_ => true) { user => implicit request =>
-    User.endSessions(user.getId)
+    tx.localTx(implicit s => User.endSessionsIn(user.getId))
     accountLogger.info(s"sessions_ended accountId=${user.getId} by=self")
     Redirect(routes.LoginController.login(None)).withNewSession
   }

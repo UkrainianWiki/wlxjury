@@ -4,6 +4,7 @@ import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdm
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** Series admins (contest series plan §3.3, §6; CY-2): who may be granted and by whom (CA19, CA22),
   * root-only re-grant and revoke, the chained revoke along `granted_by` on a three-level chain,
@@ -19,8 +20,9 @@ class SeriesAdminsSpec extends DbSpec {
 
   private def member(name: String, contest: ContestJury, role: String = "organizer", wiki: Option[String] = None)
       : User =
-    User.create(User(name, s"$name${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id,
-      wikiAccount = wiki))
+    TestData.createAccount(
+      User(name, s"$name${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id,
+        wikiAccount = wiki))
 
   private def join(user: User, contest: ContestJury, role: String): Unit =
     UserContestJdbc.createMembership(user.getId, contest.getId, role)

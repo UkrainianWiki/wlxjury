@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.collection.mutable
 import scala.concurrent.Future
@@ -55,9 +56,10 @@ class UsersFilterSpec extends AppDbSpec {
     val wleAm2025 = contestDao.create(None, WLE, 2025, "Armenia")
     val wleIntl2025 = contestDao.create(None, WLE, 2025, "International")
     val wleAnimals2025 = contestDao.create(None, WLE, 2025, "Ukraine, Animals")
-    val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    val root =
+      TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     def account(name: String, memberships: (ContestJury, String)*): User = {
-      val u = User.create(User(name, s"${name.toLowerCase}@example.com", password = Some("hash")))
+      val u = TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", password = Some("hash")))
       memberships.foreach { case (c, role) => UserContestJdbc.createMembership(u.getId, c.getId, role) }
       u
     }
@@ -183,7 +185,7 @@ class UsersFilterSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val wleSe2025 = contestDao.create(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
-        val sven = User.create(User("Sven", "sven@example.com", password = Some("hash")))
+        val sven = TestData.createAccount(User("Sven", "sven@example.com", password = Some("hash")))
         UserContestJdbc.createMembership(sven.getId, wleSe2025.getId, "jury")
         def ukPage(path: String) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, path)
@@ -201,7 +203,8 @@ class UsersFilterSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         def account(name: String, roles: Set[String], memberships: (ContestJury, String)*): User = {
-          val u = User.create(User(name, s"${name.toLowerCase}@example.com", roles = roles, password = Some("hash")))
+          val u =
+            TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", roles = roles, password = Some("hash")))
           memberships.foreach { case (c, role) => UserContestJdbc.createMembership(u.getId, c.getId, role) }
           u
         }
@@ -325,7 +328,7 @@ class UsersFilterSpec extends AppDbSpec {
     "show no menus" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val admin = User.create(User("Admin", "admin@example.com", password = Some("hash")))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", password = Some("hash")))
         UserContestJdbc.createMembership(admin.getId, f.wlmUa2025.getId, "admin")
         for (viewer <- Seq(f.root, admin)) {
           val plain = page(app, viewer, s"/admin/users?contestId=${f.wlmUa2025.getId}")
@@ -346,7 +349,8 @@ class UsersFilterSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         def member(name: String, role: String) =
-          userDao.create(User(name, s"${name.toLowerCase}@example.org", None, Set(role), contestId = f.wlmUa2025.id))
+          TestData.createAccount(
+            User(name, s"${name.toLowerCase}@example.org", None, Set(role), contestId = f.wlmUa2025.id))
         val people = Seq(member("Admin", "admin"), member("Org", "organizer"), member("Juror", "jury"))
         for (u <- people;
           path <- Seq(Page, s"$Page?contestType=Wiki+Loves+Earth&country=international&year=2025&role=admin")) {

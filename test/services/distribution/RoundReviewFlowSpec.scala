@@ -8,6 +8,7 @@ import services.imports.DeletedFiles
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 
 /** The two-step round (P3 of docs/plans/2026-11-02-round-images-two-step.md, §6; P3-3 of
   * docs/plans/2026-11-16-round-editing.md): a fill that ends in review (the round `paused`,
@@ -401,7 +402,7 @@ class RoundReviewFlowSpec extends DbSpec {
 
     "give the same vote rows as one pass, over several windows, from previous rounds, by top-N and without conflicts of interest" in {
       val (contest, jurors) = setUp(12)
-      User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), contest.id,
+      TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), contest.id,
         wikiAccount = Some("Board member")))
       DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Board member' WHERE page_id = 5".update())
       val (h, scheduler, service) = failing(chunkRows = 4) // two files per window

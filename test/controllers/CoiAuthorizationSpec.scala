@@ -10,6 +10,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.{SMTPOrWikiMail, UserService}
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
@@ -280,7 +281,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
 
         val other = roundDao.create(Round(None, 2, Some("R2"), contestId, active = false))
         VoteJdbc.create(1L, 0, User.findByEmail("juror@example.com").head.getId, other.getId)
-        User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+        TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
         status(save(app, "root@example.com", saveRound(other, excludeCoi = true))) === SEE_OTHER
         VoteJdbc.byRound(other.getId) must beEmpty
         RoundImageJdbc.disqualified(other.getId).map(_.pageId) === Seq(1L)

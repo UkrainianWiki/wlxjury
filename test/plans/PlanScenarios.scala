@@ -6,6 +6,7 @@ import org.intracer.wmua.{CommentJdbc, Image}
 import plans.PlanSeed.{Corner, CornerFiles, Images}
 import plans.StatementCapture.within
 import services.{GalleryService, TestRoundServices}
+import testkit.TestData
 
 /** What QueryPlanSpec runs, as the corner's juror, each in its own capture context. The SQL is
   * the code's; the list of calls follows the juror's pages (GalleryController.galleryOf, the
@@ -279,7 +280,7 @@ object PlanScenarios {
       Image(id.toLong, s"File:Query plan $id.jpg", None, None, 4000, 3000, None))
     CategoryLinkJdbc.addToCategory(contest.categoryId.get, files)
     val others = (1 to 2).map(i =>
-      User.create(
+      TestData.createAccount(
         User(s"Distribution juror $i", s"distribution-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))
     val roundService = TestRoundServices.roundService()
     val round = roundService.createNewRound(

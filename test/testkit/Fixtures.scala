@@ -68,7 +68,7 @@ object Fixtures {
     val adminAccount = Option.when(admin) {
       val name = adminName.getOrElse(if (named) "Admin" else adminEmail)
       val stored = if (unusablePassword) Some("hash") else password.map(Accounts.hash)
-      val user = User.create(User(name, adminEmail, None, Set(User.ADMIN_ROLE), stored, Some(contests.head),
+      val user = TestData.createAccount(User(name, adminEmail, None, Set(User.ADMIN_ROLE), stored, Some(contests.head),
         emailVerifiedAt = Option.when(verified)(ZonedDateTime.now)))
       alsoAdminOf.foreach(UserContestJdbc.createMembership(user.getId, _, User.ADMIN_ROLE))
       user

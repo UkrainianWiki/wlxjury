@@ -13,6 +13,7 @@ import play.api.test._
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.Fixtures.adminContest
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -33,7 +34,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
   private def member(email: String, memberships: (Long, String)*): User = {
     val (firstContest, firstRole) = memberships.head
-    val created = User.create(
+    val created = TestData.createAccount(
       // verified: an organizer's add joins it directly (an unverified one is invited, AccountInvitationSpec)
       User(email, email, None, Set(firstRole), Some("hash"), Some(firstContest),
         emailVerifiedAt = Some(java.time.ZonedDateTime.now))
@@ -324,7 +325,8 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
-        val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+        val root =
+          TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
         val leo = member("leo@example.com", 10L -> "jury", 20L -> "organizer")
 
         val page = call(
@@ -343,7 +345,8 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
     "not let a contest admin change a root user's role in the contest" in {
       testDbApp { implicit app =>
         val admin = adminContest(unusablePassword = true).admin
-        val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+        val root =
+          TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
         UserContestJdbc.createMembership(root.getId, 10, "jury")
 
         // an admin's role list has no root, so the browser sends its first option
@@ -375,7 +378,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
     "let a contest admin change the role of a member added by wiki account only, and set it to no" in {
       testDbApp { implicit app =>
         val admin = adminContest(unusablePassword = true).admin
-        val board = User.create(User("Board", "", None, Set("board"), Some("hash"), Some(10L),
+        val board = TestData.createAccount(User("Board", "", None, Set("board"), Some("hash"), Some(10L),
           wikiAccount = Some("BoardMember")))
         val fields = form(board, 10, "staff") :+ ("wikiAccount" -> "BoardMember")
 

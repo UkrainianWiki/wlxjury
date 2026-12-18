@@ -31,12 +31,25 @@ trait TxRunner {
     * the ones before it committed).
     */
   def autoCommit[A](f: DBSession => A): A
+
+  /** This runner, its sessions quiet: ScalikeJDBC logs neither their statements
+    * (`loggingSQLAndTime`, the slow-statement warning included) nor their failures
+    * (`loggingSQLErrors`), both of which print the bound values. For statements that bind a
+    * password hash ([[User.setPasswordHash]], an account created with one; secure-coding §13).
+    */
+  def quiet: TxRunner
 }
 
 object TxRunner {
 
   /** Attempts in all of [[TxRunner.write]] while it fails as a deadlock's victim. */
   val Attempts = 3
+
+  /** ScalikeJDBC's settings of a [[TxRunner.quiet]] session: no statement log, no failure log. */
+  val QuietSettings: SettingsProvider = SettingsProvider.default.copy(
+    loggingSQLAndTime = _.copy(enabled = false, warningEnabled = false),
+    loggingSQLErrors = _ => false
+  )
 
   /** `tx` again, up to [[Attempts]] times in all, while it fails as a deadlock's victim
     * ([[DbErrors.isDeadlock]]); a lock wait timeout (1205) is not retried here.
@@ -55,8 +68,14 @@ object TxRunner {
   }
 }
 
-/** The production runner: connections of the default pool. */
-class PoolTxRunner extends TxRunner {
+/** The production runner: connections of the default pool, their sessions with `settings`
+  * (ScalikeJDBC's defaults, or [[TxRunner.QuietSettings]] for [[quiet]]).
+  */
+class PoolTxRunner(settings: SettingsProvider) extends TxRunner {
+
+  def this() = this(SettingsProvider.default)
+
+  private implicit val sessionSettings: SettingsProvider = settings
 
   override def write[A](f: DBSession => A): A = TxRunner.retry(DB.localTx(f))
 
@@ -65,6 +84,8 @@ class PoolTxRunner extends TxRunner {
   override def read[A](f: DBSession => A): A = DB.readOnly(f)
 
   override def autoCommit[A](f: DBSession => A): A = DB.autoCommit(f)
+
+  override lazy val quiet: TxRunner = new PoolTxRunner(TxRunner.QuietSettings)
 }
 
 /** The one production runner, for the code that isn't injected yet ([[WriteTx]]) and for

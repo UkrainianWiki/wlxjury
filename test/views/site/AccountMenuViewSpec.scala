@@ -7,6 +7,7 @@ import org.jsoup.Jsoup
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
 import testkit.AccountTestSupport
 import testkit.AppDbSpec
 
@@ -30,7 +31,7 @@ class AccountMenuViewSpec extends AppDbSpec with AccountTestSupport {
   private def named(email: String, contestId: Option[Long], role: String, name: String, wiki: Option[String],
       root: Boolean = false): User = {
     val created = account(email, contestId, role, wikiAccount = wiki, root = root)
-    User.updateUser(created.getId, name, None)
+    DB.autoCommit(implicit s => User.updateUser(created.getId, name, None))
     created.copy(fullname = name)
   }
 

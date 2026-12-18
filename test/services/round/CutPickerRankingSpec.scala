@@ -412,7 +412,7 @@ class CutPickerRankingSpec extends DbSpec {
       val none = service.cutPicker(round, None).get
       // a juror of the contest who is file 1's author: a conflict of interest, left out by the picker
       DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Coiauthor' WHERE page_id = 1".update())
-      User.setWikiAccount(jurors.head.getId, Some("Coiauthor"))
+      DB.autoCommit(implicit s => User.setWikiAccount(jurors.head.getId, Some("Coiauthor")))
       val some = service.cutPicker(round, None).get
       (none.m === 8) and (service.cutViewable(round, none, None) must beTrue) and (some.ranking.listed === 8) and
         (some.m === 7) and (service.cutViewable(round, some, None) must beFalse)

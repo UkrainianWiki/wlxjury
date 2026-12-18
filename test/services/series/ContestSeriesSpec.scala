@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import testkit.DbSpec
+import testkit.TestData
 
 /** Root's work on contest series (contest series plan §3.1, §3.5; CY-1): the key of one live
   * contest per series and year, the derived previous year, assigning, moving and unassigning with
@@ -160,7 +161,7 @@ class ContestSeriesSpec extends DbSpec {
       implicit val actor: User = root
       val live = contest("Wiki Loves Monuments", 2026, "Nepal")
       val old = contest("Wiki Loves Monuments", 2020, "Nepal")
-      val admin = User.create(User("A", "a@example.org", None, Set("admin"), contestId = old.id))
+      val admin = TestData.createAccount(User("A", "a@example.org", None, Set("admin"), contestId = old.id))
       UserContestJdbc.createMembership(admin.getId, live.getId, "jury")
       ContestSeries.retireContest(old.getId, actor.getId, None) === Right(())
       val inOld = controllers.Secured.inCurrentContest(admin, Some(old.getId.toString))
@@ -179,7 +180,7 @@ class ContestSeriesSpec extends DbSpec {
       val live = contest("Wiki Loves Monuments", 2026, "Nepal")
       val old = contest("Wiki Loves Monuments", 2020, "Nepal")
       val other = contest("Wiki Loves Earth", 2026, "Nepal")
-      val admin = User.create(User("A", "a2@example.org", None, Set("admin"), contestId = live.id))
+      val admin = TestData.createAccount(User("A", "a2@example.org", None, Set("admin"), contestId = live.id))
       UserContestJdbc.createMembership(admin.getId, old.getId, "admin")
       ContestSeries.retireContest(old.getId, actor.getId, None) === Right(())
       val session = controllers.Secured.inCurrentContest(admin.copy(contestId = None), Some(live.getId.toString))

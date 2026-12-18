@@ -1039,7 +1039,7 @@ class UserController @Inject() (cc: ControllerComponents,
 
     if (mayEdit) {
       // a new password ends the account's other sessions; this one stays, with the new version
-      newVersion = newHash.flatMap(User.setPasswordHash(userId, _))
+      newVersion = newHash.flatMap(h => tx.quiet.localTx(implicit s => User.setPasswordHash(userId, h)))
       for (_ <- newVersion)
         play.api.Logger("security.account").info(s"password_changed accountId=$userId by=self sessionsEnded=true")
       if (own && formUser.email != editedUser.emailLo) {
@@ -1127,10 +1127,11 @@ class UserController @Inject() (cc: ControllerComponents,
     // the own profile's theme only (another user's form has none); a value that is not
     // one of the three changes nothing
     val theme = formUser.theme.flatMap(Theme.find).filter(_ => own)
-    for (t <- theme) User.updateTheme(userId, t)
+    for (t <- theme) tx.autoCommit(implicit s => User.updateTheme(userId, t))
     // the own profile's colour set, the same way: `contest` clears it; no cookie, the next page writes it
     // (modules.StyleCookieFilter)
-    for (choice <- formUser.style.flatMap(Style.choice).filter(_ => own)) User.updateStyle(userId, choice)
+    for (choice <- formUser.style.flatMap(Style.choice).filter(_ => own))
+      tx.autoCommit(implicit s => User.updateStyle(userId, choice))
 
     // the own new password: this session goes on with the account's new version
     val withVersion = newVersion.filter(_ => own).fold(withNotice)(v =>
@@ -1162,7 +1163,7 @@ class UserController @Inject() (cc: ControllerComponents,
     def field(name: String) = form.get(name).flatMap(_.headOption)
     val back = Redirect(Secured.safeLocalPath(field("returnTo")).getOrElse(routes.LoginController.index.url))
     field("theme").flatMap(Theme.find).fold(back) { theme =>
-      User.updateTheme(user.getId, theme)
+      tx.autoCommit(implicit s => User.updateTheme(user.getId, theme))
       themeCookies.set(back, theme)
     }
   }
@@ -1178,7 +1179,7 @@ class UserController @Inject() (cc: ControllerComponents,
   def setStyle(): EssentialAction = withAuth(_ => true) { user => implicit request =>
     // a form that doesn't bind is as no fields: the choice stays, the start page
     val (choice, returnTo) = UserController.styleForm.bindFromRequest().fold(_ => (None, None), identity)
-    choice.foreach(User.updateStyle(user.getId, _))
+    choice.foreach(c => tx.autoCommit(implicit s => User.updateStyle(user.getId, c)))
     Redirect(Secured.safeLocalPath(returnTo).getOrElse(routes.LoginController.index.url))
   }
 
@@ -1504,13 +1505,14 @@ class UserController @Inject() (cc: ControllerComponents,
     */
   def endSessions(id: Long): EssentialAction =
     withAuth(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
-      User.findById(id).filter(_.deletedAt.isEmpty).flatMap(_ => User.endSessions(id)).fold[Result](
-        NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
-      ) { _ =>
-        play.api.Logger("security.account").info(s"sessions_ended accountId=$id byAccountId=${user.getId}")
-        tx.autoCommit(implicit s => AccountChangeLog.record(user, id, None, AccountChangeJdbc.SessionsEnded))
-        Redirect(routes.UserController.editUser(id)).flashing("sessions-ended" -> Messages("sessions.ended"))
-      }
+      User.findById(id).filter(_.deletedAt.isEmpty).flatMap(_ => tx.localTx(implicit s => User.endSessionsIn(id)))
+        .fold[Result](
+          NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
+        ) { _ =>
+          play.api.Logger("security.account").info(s"sessions_ended accountId=$id byAccountId=${user.getId}")
+          tx.autoCommit(implicit s => AccountChangeLog.record(user, id, None, AccountChangeJdbc.SessionsEnded))
+          Redirect(routes.UserController.editUser(id)).flashing("sessions-ended" -> Messages("sessions.ended"))
+        }
     }
 
   /** Cancels the account's unused invitations into the contest (L4): an admin of that contest

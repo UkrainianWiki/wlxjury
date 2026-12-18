@@ -67,11 +67,12 @@ trait RoundPhaseFixtures { self: TestDb =>
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
     def member(account: String, role: String, in: ContestJury = contest) = {
       val email = if (plain) s"$account@example.com" else s"$account.$tag@example.com"
-      User.create(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), in.id))
+      TestData.createAccount(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), in.id))
     }
     val jurorAccounts = (1 to jurors).map(i => member(s"juror$i", "jury"))
     val rootAccount = Option.when(root)(User.findByEmail("root@example.com").headOption.getOrElse(
-      User.create(User("root@example.com", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))))
+      TestData.createAccount(
+        User("root@example.com", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))))
     val (admin, adminJurorAccount, organizerAccount) =
       if (plain) {
         val organizerAccount = Option.when(organizer)(member("organizer", "organizer"))
@@ -105,8 +106,9 @@ trait RoundPhaseFixtures { self: TestDb =>
   def viewers(c: PhaseContest, series: Boolean = true): Viewers = {
     val other = phaseContest("WLE", "Nepal")
     val grantees = Option.when(series)(seriesAccounts(c))
-    val former = User.create(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE),
-      Some("hash"), c.contest.id))
+    val former =
+      TestData.createAccount(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE),
+        Some("hash"), c.contest.id))
     UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
     def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
     Viewers(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
@@ -124,8 +126,9 @@ trait RoundPhaseFixtures { self: TestDb =>
     require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
     // a member of a contest of the series when granted (the grant's rule), then no longer
     def granted(account: String, fromYear: Int) = {
-      val u = User.create(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head),
-        Some("hash"), c.contest.id))
+      val u =
+        TestData.createAccount(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head),
+          Some("hash"), c.contest.id))
       require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
       UserContestJdbc.delete(u.getId, c.id)
       u

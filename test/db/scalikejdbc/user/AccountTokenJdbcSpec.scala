@@ -3,6 +3,7 @@ package user
 
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 import scala.util.Try
 
@@ -24,7 +25,7 @@ class AccountTokenJdbcSpec extends DbSpec {
   "the account_token table" should {
 
     "refuse unknown purposes and roles that are not contest roles" in {
-      val user = User.create(User("User", "user@example.com"))
+      val user = TestData.createAccount(User("User", "user@example.com"))
       val refused = Seq(("root_reset", None), ("invitation", Some("root")), ("invitation", Some("Jury")),
         ("Invitation", None), ("invitation", Some("jury,root")))
         .zipWithIndex
@@ -35,7 +36,7 @@ class AccountTokenJdbcSpec extends DbSpec {
     }
 
     "delete a deleted account's links with it" in {
-      val user = User.create(User("User", "user@example.com"))
+      val user = TestData.createAccount(User("User", "user@example.com"))
       insertToken(user.getId, "invitation", None, "c" * 64)
       DB.autoCommit(implicit s => sql"DELETE FROM users WHERE id = ${user.getId}".update.apply())
       count() === Some(0)

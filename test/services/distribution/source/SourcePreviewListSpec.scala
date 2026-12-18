@@ -10,6 +10,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 
 /** A changed file list previewed on a distributed round (R2b PR 2, docs/plans/2026-11-30-round-source-preview.md
   * §3 "List version, V120" and §8's list part): the preview writes a proposed version that is never the round's
@@ -65,7 +66,7 @@ class SourcePreviewListSpec extends DbSpec {
     val imgs = (1L to 12L).map(image)
     imageDao.batchInsert(imgs)
     CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
-    User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+    TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
       wikiAccount = Some("Board_member")))
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId))
   }

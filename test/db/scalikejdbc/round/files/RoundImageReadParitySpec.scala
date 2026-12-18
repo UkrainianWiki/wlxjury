@@ -10,6 +10,7 @@ import services.distribution.DistributionSource
 import services.distribution.RoundDistributionHandler.PrevVotes
 import services.imports.DeletedFiles
 import testkit.DbSpec
+import testkit.TestData
 
 import scala.util.Random
 
@@ -89,7 +90,7 @@ class RoundImageReadParitySpec extends DbSpec {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
     val rounds = (1 to 4).map(n => roundDao.create(Round(None, n, contestId = contest.getId, active = n != 4)).getId)
     val jurors = (1 to 5).map(n =>
-      userDao.create(User(s"Juror $n", s"juror$n@example.com", None, Set("jury"), contestId = contest.id)))
+      TestData.createAccount(User(s"Juror $n", s"juror$n@example.com", None, Set("jury"), contestId = contest.id)))
     val images = (1 to 60).map { n =>
       val monument = n match {
         case _ if n % 9 == 0 => None

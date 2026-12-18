@@ -150,7 +150,8 @@ object IdentityLinker {
     if (User.isProtectedTarget(user) || !sameWikiAccount(user, profile)) Left(LinkError.NoAccount)
     else
       link(user.getId, profile).map { _ =>
-        if (!user.wikiAccountVerified) user.wikiAccount.foreach(User.verifyWikiAccount(user.getId, _))
+        if (!user.wikiAccountVerified)
+          user.wikiAccount.foreach(w => PoolTxRunner.autoCommit(implicit s => User.verifyWikiAccount(user.getId, w)))
         User.findById(user.getId).getOrElse(user)
       }
 
@@ -171,7 +172,7 @@ object IdentityLinker {
       def norm(n: Option[String]) = n.flatMap(User.normalizeWikiAccount(_).toOption.flatten)
       val account = norm(user.wikiAccount)
       if (account.nonEmpty && norm(identity.username) == account && wikiName(profile) != account) {
-        User.unverifyWikiAccount(user.getId)
+        PoolTxRunner.autoCommit(implicit s => User.unverifyWikiAccount(user.getId))
         log.warn(s"wiki_account_unverified reason=wikimedia_renamed accountId=${user.getId}")
       }
     }
@@ -219,7 +220,7 @@ object IdentityLinker {
   /** A Wikimedia sign-in by the account's own wiki account proves it. */
   def verifyWikiAccount(user: User, profile: ExternalProfile): Unit =
     if (!user.wikiAccountVerified && sameWikiAccount(user, profile))
-      user.wikiAccount.foreach(User.verifyWikiAccount(user.getId, _))
+      user.wikiAccount.foreach(w => PoolTxRunner.autoCommit(implicit s => User.verifyWikiAccount(user.getId, w)))
 
   /** Accounts with the provider-verified email, not deleted. */
   private def emailUsers(profile: ExternalProfile): Seq[User] =

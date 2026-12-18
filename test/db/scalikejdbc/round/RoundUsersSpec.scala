@@ -3,6 +3,7 @@ package round
 
 import org.intracer.wmua.ContestJury
 import testkit.DbSpec
+import testkit.TestData
 
 /** `Round.addUsers` commits through `autoSession`, so the example's data is committed: a [[DbSpec]]. */
 class RoundUsersSpec extends DbSpec {
@@ -16,7 +17,7 @@ class RoundUsersSpec extends DbSpec {
       val round1 = roundDao.create(Round(None, 1, Some("Round 1"), 10))
       val round2 = roundDao.create(Round(None, 2, Some("Round 2"), 10))
 
-      val jurorActive = userDao.create(User("activeJuror", "email1", None, Set("jury"), contestId = contest.id))
+      val jurorActive = TestData.createAccount(User("activeJuror", "email1", None, Set("jury"), contestId = contest.id))
       val jurorNonActive = userDao.create(User("nonActiveJuror", "email2", None, Set("jury"), contestId = contest.id))
       val organiser = userDao.create(User("organiser", "email3", None, Set("jury"), contestId = contest.id))
 

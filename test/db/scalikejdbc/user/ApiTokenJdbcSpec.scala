@@ -4,6 +4,7 @@ package user
 import scalikejdbc._
 import services.ApiTokenService
 import testkit.DbSpec
+import testkit.TestData
 
 import java.time.temporal.ChronoUnit
 
@@ -15,7 +16,7 @@ import java.time.temporal.ChronoUnit
 class ApiTokenJdbcSpec extends DbSpec {
 
   private def newUser(email: String): User =
-    User.create(User(email, email, password = Some(testkit.TestPasswords.secretHash)))
+    TestData.createAccount(User(email, email, password = Some(testkit.TestPasswords.secretHash)))
 
   private def setColumn(id: Long, column: String, value: SQLSyntax): Unit =
     DB.autoCommit { implicit session =>

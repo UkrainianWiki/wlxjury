@@ -9,6 +9,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import services.oauth._
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import java.net.URI
@@ -75,7 +76,7 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
     */
   private def twins(): (User, User) = {
     createContests(10L)
-    val placeholder = User.create(User("Placeholder", "", password = None, wikiAccount = Some("Twin Name")))
+    val placeholder = TestData.createAccount(User("Placeholder", "", password = None, wikiAccount = Some("Twin Name")))
     UserContestJdbc.createMembership(placeholder.getId, 10L, "board")
     val juror = account("juror@example.com", Some(10L), "jury", verified = true, wikiAccount = Some("Twin Name"))
     (placeholder, juror)

@@ -9,6 +9,7 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData
 import testkit.TestData.memberOf
 
 import scala.concurrent.Future
@@ -194,7 +195,7 @@ class DenialContestReasonSpec extends AppDbSpec {
     "open a round of any contest" in {
       testDbApp { implicit app =>
         val round = fixture()
-        val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+        val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
         status(get(gallery(round), root, None)) === OK
       }
     }
@@ -203,7 +204,7 @@ class DenialContestReasonSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val round = fixture()
         val root = Secured.inCurrentContest(
-          User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"))), None)
+          TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"))), None)
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(root, FakeRequest(GET, gallery(round)),
           Secured.Denial.round(round, User.VoterRoles))

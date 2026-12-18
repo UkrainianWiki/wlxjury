@@ -7,9 +7,11 @@ import play.api.Application
 import play.api.mvc.{ControllerComponents, Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -30,11 +32,13 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
     */
   private def setUp(): Unit = {
     createContests(10, 20)
-    val tina = User.create(User(email, email, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
+    val tina =
+      TestData.createAccount(User(email, email, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
     UserContestJdbc.createMembership(tina.getId, 20, "organizer")
-    User.create(User(otherEmail, otherEmail, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
-    User.create(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
-    User.create(User(loneEmail, loneEmail, password = Some(testkit.TestPasswords.secretHash)))
+    TestData.createAccount(
+      User(otherEmail, otherEmail, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
+    TestData.createAccount(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
+    TestData.createAccount(User(loneEmail, loneEmail, password = Some(testkit.TestPasswords.secretHash)))
   }
 
   private def themeOf(userEmail: String): Option[String] = User.findByEmail(userEmail).head.theme
@@ -137,7 +141,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
       withCsrfApp { app =>
         setUp()
         val sessionToken = token(app)
-        User.updateTheme(User.findByEmail(email).head.getId, Theme.Dark)
+        DB.autoCommit(implicit s => User.updateTheme(User.findByEmail(email).head.getId, Theme.Dark))
         forall(Seq(Some("purple"), Some("\"><script>alert(1)</script>"), Some("DARK"), Some(""), None)) { value =>
           val result = post(app, "/theme", sessionToken,
             body = Seq("csrfToken" -> sessionToken, "returnTo" -> "/contest/10/files") ++ value.map("theme" -> _))
@@ -225,7 +229,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
     "set the theme cookie from the user's row" in {
       testDbApp { implicit app =>
         setUp()
-        User.updateTheme(User.findByEmail(email).head.getId, Theme.Dark)
+        DB.autoCommit(implicit s => User.updateTheme(User.findByEmail(email).head.getId, Theme.Dark))
         val result = route(app,
           FakeRequest(POST, "/auth")
             .withFormUrlEncodedBody("login" -> email, "password" -> "secret"))
@@ -277,7 +281,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         setUp()
         val tina = User.findByEmail(email).head
-        User.updateTheme(tina.getId, Theme.Dark)
+        DB.autoCommit(implicit s => User.updateTheme(tina.getId, Theme.Dark))
         forall(Seq(Some("purple"), None)) { value =>
           val result = save(app, email, tina, value)
           status(result) === SEE_OTHER
@@ -291,7 +295,8 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         setUp()
         val admin =
-          User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+          TestData.createAccount(
+            User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         val omar = User.findByEmail(otherEmail).head
         val result = save(app, admin.email, omar, Some("dark"))
         status(result) === SEE_OTHER
@@ -305,7 +310,8 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         setUp()
         val admin =
-          User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+          TestData.createAccount(
+            User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
@@ -354,7 +360,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
             .withCookies(cookies: _*).withCSRFToken)
           .get)
         ownPage() must contain("""id="theme-dark" value="dark" autocomplete="off" checked>""")
-        User.updateTheme(tina.getId, Theme.Auto)
+        DB.autoCommit(implicit s => User.updateTheme(tina.getId, Theme.Auto))
         ownPage(Cookie(Theme.CookieName, "light")) must contain(
           """id="theme-auto" value="auto" autocomplete="off" checked>""")
 

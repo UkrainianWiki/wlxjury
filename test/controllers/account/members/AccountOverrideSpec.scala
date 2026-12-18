@@ -105,7 +105,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         createContests(10)
         val admin = account("admin@example.com", Some(10), "admin", verified = true).copy(fullname = "Anna Admin")
-        User.updateUser(admin.getId, "Anna Admin", None)
+        DB.autoCommit(implicit s => User.updateUser(admin.getId, "Anna Admin", None))
         val juror = account("placeholder@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
         DB.autoCommit(implicit s =>
           UserIdentityJdbc.create(UserIdentity("google", "g-1", juror.getId, Some("placeholder@example.com"), None)))

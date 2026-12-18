@@ -4,6 +4,7 @@ package site
 import controllers.site.JurorContestsFixture.{member, openRound}
 import db.scalikejdbc.{Round, RoundUser, TestDb, User, UserContestJdbc}
 import testkit.DbSpec
+import testkit.TestData
 
 /** A juror who keeps a past year's membership ([[JurorContests]]) on the database, without the Play app: the contests
   * with a round open to a juror, and an organizer's closed rounds. The examples that send a request stay in
@@ -41,7 +42,7 @@ private[site] object JurorContestsFixture extends TestDb {
 
   def member(email: String, memberships: (Long, String)*): User = {
     val (firstContest, firstRole) = memberships.head
-    val created = User.create(User(email, email, None, Set(firstRole), Some("hash"), Some(firstContest)))
+    val created = TestData.createAccount(User(email, email, None, Set(firstRole), Some("hash"), Some(firstContest)))
     memberships.tail.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
     created
   }

@@ -9,6 +9,7 @@ import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.DbSpec
+import testkit.TestData
 
 /** A round held by a job of its own on the database, without the Play app: the start or stop saved during the job, as
   * read from the contest's change log. The examples that render the Rounds page or post a start or stop stay in
@@ -60,7 +61,7 @@ private[jobs] object RoundJobHoldFixture extends TestDb {
     val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
     val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
     def user(name: String, role: String, c: ContestJury) =
-      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
+      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
     val admin = user("Admin", "admin", contest)
     val organizer = user("Org", "organizer", contest)
     val juror = user("Juror", "jury", contest)

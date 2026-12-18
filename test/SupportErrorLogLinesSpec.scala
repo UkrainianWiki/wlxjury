@@ -3,6 +3,7 @@ import db.scalikejdbc.User
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
 import testkit.LogCapture
+import testkit.TestData
 
 /** `server_error` and `csrf_failure` (support diagnostics plan, D-0b): with the session's account
   * and contest ids, never the email. ErrorHandler and CsrfErrorHandler are in the root package.
@@ -13,7 +14,7 @@ class SupportErrorLogLinesSpec extends AppDbSpec {
     "carry the session's account and contest ids, never the email" in {
       testDbApp { implicit app =>
         val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
         def signedIn(method: String, path: String) =
           FakeRequest(method, path).withSession(Secured.UserName -> admin.email,
             Secured.AccountId -> admin.getId.toString, Secured.CurrentContestId -> contest.getId.toString)

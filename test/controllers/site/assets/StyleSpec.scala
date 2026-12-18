@@ -10,6 +10,7 @@ import scalikejdbc._
 import services.AccountTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -106,11 +107,11 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       testDbApp { implicit app =>
         setUp()
         forall(Seq(Style.Spring, Style.Codex, Style.Autumn)) { set =>
-          User.updateStyle(idOf(email), Some(set))
+          DB.autoCommit(implicit s => User.updateStyle(idOf(email), Some(set)))
           val result = page(app, email, Some("20"))
           (shown(result) === set.value) and (styleCookie(result).map(_.value) === Some(set.value))
         }
-        User.updateStyle(idOf(email), None)
+        DB.autoCommit(implicit s => User.updateStyle(idOf(email), None))
         shown(page(app, email, Some("20"))) === "spring"
       }
     }
@@ -292,7 +293,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       withCsrfApp { app =>
         setUp()
         val sessionToken = token(app)
-        User.updateStyle(idOf(email), Some(Style.Spring))
+        DB.autoCommit(implicit s => User.updateStyle(idOf(email), Some(Style.Spring)))
         forall(Seq(Some("purple"), Some("\"><script>alert(1)</script>"), Some("SPRING"), Some("wle"), Some(" autumn"),
           Some(""), Some("dark"), None)) { value =>
           val result = post(app, sessionToken,
@@ -373,7 +374,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         setUp()
         forall(Seq(Style.Codex -> "Wikimedia Codex", Style.Spring -> "Spring", Style.Autumn -> "Autumn")) {
           case (set, name) =>
-            User.updateStyle(idOf(email), Some(set))
+            DB.autoCommit(implicit s => User.updateStyle(idOf(email), Some(set)))
             val d = doc(page(app, email, Some("20"), Seq(Cookie(Theme.CookieName, "light"))))
             (d.select("#theme-menu").attr("title") === s"Appearance: Light, $name") and
               (menuItems(d).map(_._2).head === "As the contest (Spring)") and
@@ -386,7 +387,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     "name Wikimedia Codex for As the contest of root without a contest, and of a user in no contest" in {
       testDbApp { implicit app =>
         setUp()
-        User.updateStyle(idOf(rootEmail), Some(Style.Autumn))
+        DB.autoCommit(implicit s => User.updateStyle(idOf(rootEmail), Some(Style.Autumn)))
         val root = doc(page(app, rootEmail, None))
         val lone = doc(page(app, loneEmail, None))
         (menuItems(root).head === (("contest", "As the contest (Wikimedia Codex)", false))) and
@@ -452,7 +453,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
             ("codex", "Wikimedia Codex", false),
             ("spring", "Spring", false),
             ("autumn", "Autumn", false)))
-        User.updateStyle(idOf(email), Some(Style.Spring))
+        DB.autoCommit(implicit s => User.updateStyle(idOf(email), Some(Style.Spring)))
         val chosen = radios(doc(page(app, email, Some("10")))).filter(_._3).map(_._1) === Seq("spring")
 
         // another user's edit page has none
@@ -482,7 +483,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       testDbApp { implicit app =>
         setUp()
         val tina = User.findByEmail(email).head
-        User.updateStyle(tina.getId, Some(Style.Spring))
+        DB.autoCommit(implicit s => User.updateStyle(tina.getId, Some(Style.Spring)))
         forall(Seq(Some("purple"), Some("SPRING"), Some(""), Some("wle"), None)) { value =>
           val result = save(app, email, tina, value.map("style" -> _).toSeq: _*)
           (status(result) === SEE_OTHER) and (styleOf(email) === Some("spring"))
@@ -494,9 +495,10 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       testDbApp { implicit app =>
         setUp()
         val admin =
-          User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+          TestData.createAccount(
+            User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         val omar = User.findByEmail(otherEmail).head
-        User.updateStyle(omar.getId, Some(Style.Spring))
+        DB.autoCommit(implicit s => User.updateStyle(omar.getId, Some(Style.Spring)))
         forall(Seq("autumn", "contest")) { value =>
           // a new name too: the save went through (a refusal is a redirect as well)
           val result = save(app, admin.email, omar.copy(fullname = s"Omar $value"), "style" -> value)
@@ -510,7 +512,8 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       testDbApp { implicit app =>
         setUp()
         val admin =
-          User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+          TestData.createAccount(
+            User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
@@ -569,7 +572,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     "show an invitation's contest's set, whatever the cookie, and a link without a contest the cookie's" in {
       testDbApp { implicit app =>
         setUp()
-        val invitee = User.create(User("Ivy", "ivy@example.com", None, Set.empty, None))
+        val invitee = TestData.createAccount(User("Ivy", "ivy@example.com", None, Set.empty, None))
         def invitation(contest: Long) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation,
           invitee.email, Some(contest), Some("jury"))._2
         def open(token: String) = route(app,
@@ -590,7 +593,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     "show a refused link in the cookie's set, the same page whatever the reason" in {
       testDbApp { implicit app =>
         setUp()
-        val invitee = User.create(User("Ivy", "ivy@example.com", None, Set.empty, None))
+        val invitee = TestData.createAccount(User("Ivy", "ivy@example.com", None, Set.empty, None))
         val used = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(20L),
           Some("jury"))
         sql"UPDATE account_token SET revoked_at = NOW(3) WHERE id = ${used._1}".update.apply()(AutoSession)

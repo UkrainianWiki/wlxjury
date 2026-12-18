@@ -20,6 +20,7 @@ import services.{AccountNotices, AddFromContest, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -596,7 +597,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         // created by an add, and nothing since / a link accepted / Google sign-in
         case _ => (email, None, false)
       }
-      val u = User.create(User(s"$role $state", mail, None, Set(role), password, Some(contestId),
+      val u = TestData.createAccount(User(s"$role $state", mail, None, Set(role), password, Some(contestId),
         wikiAccount = Option.when(mail.isEmpty)(s"Wiki $role $state"),
         emailVerifiedAt = Option.when(verified)(java.time.ZonedDateTime.now)))
       def invitation(shared: Boolean) = services.AccountTokenService.create(u.getId, AccountTokenJdbc.Invitation,

@@ -9,6 +9,7 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import scalikejdbc._
 import services.PasswordHasher
 import testkit.DbSpec
+import testkit.TestData
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -44,9 +45,9 @@ class UserPasswordSpec extends DbSpec {
 
   "the rehash on sign-in" should {
     "replace only the hash it read: a password changed meanwhile is kept" in {
-      val user = User.create(User("A", "a@example.com", password = Some(legacy("old"))))
+      val user = TestData.createAccount(User("A", "a@example.com", password = Some(legacy("old"))))
       val read = stored(user.getId).get
-      User.setPassword(user.getId, "new")
+      PoolTxRunner.quiet.localTx(implicit s => User.setPassword(user.getId, "new"))
       val changed = stored(user.getId)
 
       User.replaceHash(user.getId, read, PasswordHasher.default.hash("old")) must beFalse
@@ -59,7 +60,8 @@ class UserPasswordSpec extends DbSpec {
 
     "not fail the sign-in when the hash can't be stored, logging the account id only" in {
       val user =
-        User.create(User("A", "a@example.com", password = Some(legacy("old")))).copy(password = Some(legacy("old")))
+        TestData.createAccount(User("A", "a@example.com", password = Some(legacy("old")))).copy(
+          password = Some(legacy("old")))
       val newHash = PasswordHasher.default.hash("old")
       val (signedIn, lines) = logged {
         User.upgradeHash(user, legacy("old"), newHash)((_, _, _) =>
@@ -79,7 +81,7 @@ class UserPasswordSpec extends DbSpec {
     val marker = "MARKER-" + "x" * 300
 
     "log neither the statement nor its failure, with the hash in it" in {
-      val user = User.create(User("A", "a@example.com", password = Some("hash")))
+      val user = TestData.createAccount(User("A", "a@example.com", password = Some("hash")))
 
       // the check itself: with ScalikeJDBC's error logging on (S5 turns it off in the app's
       // config), an ordinary statement that fails logs the value
@@ -92,7 +94,7 @@ class UserPasswordSpec extends DbSpec {
       control.isFailure must beTrue
       controlLines.exists(_.contains("MARKER-")) must beTrue
 
-      val (failed, lines) = logged(Try(User.setPasswordHash(user.getId, marker)))
+      val (failed, lines) = logged(Try(PoolTxRunner.quiet.localTx(implicit s => User.setPasswordHash(user.getId, marker))))
       failed.isFailure must beTrue
       failed.failed.get.getMessage must not(contain("MARKER-"))
       lines.filter(_.contains("MARKER-")) must beEmpty
@@ -114,7 +116,9 @@ class UserPasswordSpec extends DbSpec {
       val bcrypt = PasswordHasher.default.hash("pw")
       val values = Seq(legacy("a"), legacy("b").toUpperCase, bcrypt, bcrypt.replace("$2b$", "$2B$"),
         "$2y$04$" + bcrypt.drop(7), "hash", "")
-      values.zipWithIndex.foreach { case (p, i) => User.create(User(s"U$i", s"u$i@example.com", password = Some(p))) }
+      values.zipWithIndex.foreach { case (p, i) =>
+        TestData.createAccount(User(s"U$i", s"u$i@example.com", password = Some(p)))
+      }
       User.create(User("None", "none@example.com"))
 
       // the queries in the B4 results (98a8a79e:docs/plans/2026-11-01-open-followups.md)
