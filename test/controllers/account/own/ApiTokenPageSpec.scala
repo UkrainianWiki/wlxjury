@@ -405,7 +405,9 @@ class ApiTokenPageSpec extends AppDbSpec {
         val line = lines.find(_.startsWith("api_token_revoked")).getOrElse("")
         line must contain(s"userId=$omar")
         line must contain(s"tokenIds=$id")
-        Seq(rootEmail, otherEmail, "omar-cli", plain.take(11)).filter(line.contains) must beEmpty
+        // no line the service logs meanwhile, not only the revoke's, names an account or a token
+        Seq(rootEmail, otherEmail, "omar-cli", "omar-ci", plain.take(11), kept.take(11))
+          .filter(v => lines.exists(_.contains(v))) must beEmpty
       }
     }
 

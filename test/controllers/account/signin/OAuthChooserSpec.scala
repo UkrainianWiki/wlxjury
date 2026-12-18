@@ -165,6 +165,8 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
         "proof" -> "password", "password" -> "not-it")))
       flash(Future.successful(wrong)).get(OAuthController.FlashError) === Some("oauth.choose.password.wrong")
       lines.exists(_.startsWith(s"oauth_choose_proof_failed accountId=${juror.getId} proof=password ip=")) must beTrue
+      // the whole line, and any other, names the account by its id only: no email, wiki name or password
+      Seq("juror@example.com", "Twin Name", "not-it").filter(v => lines.exists(_.contains(v))) must beEmpty
       UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
       session(Future.successful(wrong)).get(Secured.AccountId) must beNone
 
