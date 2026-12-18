@@ -1,4 +1,5 @@
 package db.scalikejdbc
+package platform
 
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._

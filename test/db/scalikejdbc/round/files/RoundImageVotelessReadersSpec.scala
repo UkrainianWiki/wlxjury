@@ -1,5 +1,6 @@
 package db.scalikejdbc
 package round
+package files
 
 import controllers.{GalleryView, RoundList}
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery

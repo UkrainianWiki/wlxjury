@@ -1,4 +1,5 @@
 package db.scalikejdbc
+package platform
 
 import com.dimafeng.testcontainers.MariaDBContainer
 import org.specs2.mutable.Specification

@@ -1,5 +1,6 @@
 package db.scalikejdbc
 package round
+package files
 
 import db.scalikejdbc.RoundImageEventJdbc.{Action, Change}
 import db.scalikejdbc.RoundImageJdbc.DqCode

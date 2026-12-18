@@ -1,5 +1,6 @@
 package db.scalikejdbc
 package round
+package files
 
 import db.scalikejdbc.RoundImageJdbc.{Origin, Status, SyncResult}
 import org.intracer.wmua.{ContestJury, Image, Vote}
