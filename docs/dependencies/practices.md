@@ -65,6 +65,12 @@ matched (searched read-only on 2026-11-04: varargs, `Long`, widening, `unboxToLo
 2.13.18 regressions); reporting it upstream is open. Move to a 2.13.x that fixes it once that
 release is two weeks old. Play 3.0.12 declares scala-library 2.13.18; its class list differs
 from 2.13.17's by one compile-time annotation (`scala.annotation.unchecked.uncheckedOverride`).
+sbt before 1.10 put the compiler's library on the classpath whatever the dependencies declared;
+since 1.10 the newest declared one wins, and sbt refuses to compile with an older compiler
+(SIP-51). `build.sbt` therefore keeps `scala-library` and `scala-reflect` at `scalaVersion` with
+`dependencyOverrides`, so the classpaths and the release's jars stay on 2.13.17 (checked on the
+move to sbt 1.13.2: the Runtime, Test and `flow` classpaths and the ZIP's jars equal sbt 1.9.6's).
+The override goes with the move to a fixed 2.13.x.
 2.13.18 fixed two known regressions of 2.13.17, and neither affects this build:
 - annotations invisible to macros when the annotation class extends a class with arguments
   (scala/bug#13140, scala/scala#11173). This matters to Tapir's derived schemas, but `app/` puts
@@ -114,10 +120,12 @@ read from, so updating it moves the range); Python tools at exact versions where
 (`playwright==1.48.0`). *Why:* the same commit must build the same thing next month.
 
 **2.1a The formatter is pinned in two places.** `project/plugins.sbt` pins the `sbt-scalafmt`
-plugin (2.5.6, released 2025-10-30), and `version` in `.scalafmt.conf` pins scalafmt itself
+plugin (2.6.2, released 2026-07-17), and `version` in `.scalafmt.conf` pins scalafmt itself
 (3.11.5, released 2026-07-27), which the plugin fetches from Maven Central through coursier;
 IntelliJ and Metals read the same `version`. sbt-scalafmt 2.6.x refuses to run on sbt below
-1.12.9 (the build is on 1.9.6), so the plugin moves with an sbt update. A new scalafmt version
+1.12.9 (the build is on 1.13.2), so the plugin was held at 2.5.6 until the sbt update; a plugin
+update leaves `.scalafmt.conf` and the code as they are (2.6.2's `fmtCheck` passed with no
+reformat). A new scalafmt version
 reformats code: its PR runs `sbt fmt` and carries the reformat (workflow §5.5). *Why:* the
 formatter's output is part of what CI checks; an unpinned formatter would fail unchanged code.
 
@@ -181,8 +189,10 @@ finish won: the Format job's cache held the build's plugins and scalafmt only, e
 was an exact hit that saved nothing and fetched the application's jars from Maven Central, and
 Maven Central answered HTTP 429 to `sbt dist`, `Docker/publishLocal`, the browser fixture and
 `sbt test` several times a day. Its key also changed with every `project/*.scala` edit, with no
-fallback. sbt 1.9.6's Coursier (lm-coursier 2.1.1) does not retry a failed download and reads no
-retry setting. *Example:* adding a library to `build.sbt` gives a new key; the PR's first run
+fallback. sbt 1.9.6's Coursier (lm-coursier 2.1.1) did not retry a failed download and read no
+retry setting. sbt 1.13.2's (lm-coursier 2.1.16, Coursier 2.1.27) retries HTTP 429, 408 and
+the 5xx answers curl retries itself, with backoff and `Retry-After` (Coursier 2.1.25 and 2.1.26); whether that makes
+`sbt-resolve`'s retries unneeded on CI is not measured yet, so they stay. *Example:* adding a library to `build.sbt` gives a new key; the PR's first run
 restores master's cache and fetches only the new jars, its saver job saves the PR's own cache, and
 after the merge master's saver does the same for everyone.
 

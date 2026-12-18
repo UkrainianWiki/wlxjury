@@ -3,7 +3,7 @@
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
 base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
-`parallel-forks`, built and measured in §12 (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions decided by the maintainer on 2026-12-17 as recommended (5 forks for a run alone on the lock, the container's own address on Linux: each its own PR; the container's address done in #449). **Decided
+`parallel-forks`, built and measured in §12; sbt 1.13.2 measured in §13 (2026-12-18: no change in compile time, heap or the suite) (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions decided by the maintainer on 2026-12-17 as recommended (5 forks for a run alone on the lock, the container's own address on Linux: each its own PR; the container's address done in #449). **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -177,8 +177,8 @@ Effort: 5–8 agent days.
 
 ### 5.3 sbt caching
 
-**On sbt 1.x.** The build is on 1.9.6; the latest is 1.13.1 (2026-10-28). The upgrade costs about
-0.5 day and brings a newer Zinc. sbt 1's experimental remote cache (`pushRemoteCache`/
+**On sbt 1.x.** The build was on 1.9.6; the latest was 1.13.1 (2026-10-28). The upgrade costs about
+0.5 day and brings a newer Zinc. *Done 2026-12-18 in #PRNUM:* sbt 1.13.2 (2026-12-07), measured in §13. sbt 1's experimental remote cache (`pushRemoteCache`/
 `pullRemoteCache`) can keep `Compile`/`Test` outputs in a local folder shared by the worktrees, set by
 a system property and never a path in the repository. A fresh worktree might then skip most of its
 ~3 min, ~2.5 GB cold compile. CI's `disk-cache: false` stays: setup-sbt's sbt 2 cache did nothing on
@@ -534,7 +534,8 @@ time** in idle batches, not half a day.
 1. §0's docs fix now.
 2. Stage-2 baseline (A–C) on master, so later gains are attributed; C includes §5.5's split of the
    run time, which picks its run-time lever (Q10).
-3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured.
+3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured. *sbt 1.13.2 done
+   2026-12-18 in #PRNUM (§13): no change in compile time or heap; the remote cache (F) is next.*
 4. The test-only split (§5.4, G). It needs no app refactoring and may reach §7's target alone.
 5. The pilot (D), only if the target is still missed; then the decision by §7.
 6. The app module split only if still needed, or for its architecture. The untangling can start
@@ -2739,6 +2740,95 @@ base (`d`–`f`; no `docker-proxy` CPU, 10 more tests). Every run passed: 5,618 
 
 The scripts, sampler files, GC logs, the trial patch and the archive are in the builder's ignored
 scratch folder of the worktree, not in the repository.
+
+## 13. sbt 1.13.2: results (2026-12-18)
+
+§8 step 3's sbt update, measured as §6 E says: A and B on the new sbt against master, plus one
+full suite each. Branch `cleanup/sbt-update`, #PRNUM.
+
+**What changed.** sbt 1.9.6 → **1.13.2** (released 2026-12-07 on GitHub and Maven Central; the
+two-week rule, dependencies §1.1, lets it merge from 2026-12-21; 1.13.1, 2026-10-28, has the
+`IO.unzip` zip-slip fix, 1.13.2 brings Coursier 2.1.27 and Zinc 1.13.1). sbt-scalafmt 2.5.6 →
+**2.6.2** (2026-07-17), which needs sbt 1.12.9+; same scalafmt 3.11.5 and `.scalafmt.conf`,
+`fmtCheck` passes and `fmt` changes nothing. No other plugin needed a bump: Play's `sbt-plugin`
+3.0.12 (the latest 3.0.x), native-packager 1.13.0, sbt-digest 2.1.0, scoverage 2.4.4 (2.4.5 is
+from 2026-12-08, too new), jmh 0.4.8 and gatling-sbt 4.2.4 all load and run on 1.13.2. Two build
+changes were needed:
+- **scala-library at `scalaVersion`.** Since sbt 1.10 the newest scala-library a dependency
+  declares wins (Play's 2.13.18), and sbt refuses a 2.13 compiler older than it (SIP-51): the
+  first `Test/compile` failed with "Expected `root / scalaVersion` to be 2.13.18 or later". The
+  build stays on 2.13.17 (dependencies §1.2b), so `dependencyOverrides` keeps `scala-library` and
+  `scala-reflect` at `scalaVersion`, as sbt 1.9.6 did implicitly. The `Runtime`, `Test` and
+  `flow` classpaths (`export …/fullClasspath`) are identical to master's, and so are the
+  entries of `dist`'s ZIP, by name and size (only the build id differs, and with it the app jar's size by 6 bytes).
+- **`extractDepSources`.** sbt 1.13.1's `IO.unzip` refuses an entry outside the target folder;
+  jquery 3.7.1's sources jar has absolute entries (`/home/…`), so the task failed. It now skips
+  such entries, and a jar that still fails is reported and its folder removed (338 jars extracted).
+
+**The build's own tasks on 1.13.2:** `Test / trimSbtHeap` (its log line in every test run), the
+fork grouping (5 groups alone, 4 recycled in a shared slot, by `project/test-durations.tsv`),
+`testDurations`, `extractDepSources`, `dist` (the manifest, `logback-production.xml` and the
+diagnostics CLI in the ZIP), `Gatling/compile` and the simulations' discovery (`Gatling/testOnly`
+finds all 7 of `gatlingAll`'s), `fmt`/`fmtCheck`, `flow/test` (217), and `BuildIdentity` and
+`TestForks` compiled into the tests. `gatlingAll` itself was not run: it is a benchmark with its
+fixture, and its tasks are the ones checked.
+
+**How it was measured.** As §10: the same host (Linux 6.8, 12 cores, 62 GB, 48 GB available
+before each run), OpenJDK 17.0.21.1 through `-java-home`, launcher 1.12.11, the same command
+shapes (`-J-Xmx<heap>`, `-J-Xlog:gc*` to a file outside `target/`, `set Test / javaOptions ++=
+Seq("-Xmx768m", …)`). Master `845e46f5` (#493) in a detached worktree against the branch on the
+same commit; every run alone (`--lock --exclusive`), master and branch alternating. A cold run
+deleted `target/scala-2.13`, `project/target` and `flow/target/scala-2.13`. Times are sbt's
+`Total time`, medians of 3 with min–max. Other agents' runs took the lock between these runs.
+
+### A: clean compile (the app's 500 Scala sources and 1 Java, `flow`'s 30, the tests' 625)
+
+| `-Xmx` | sbt | `Compile/compile` | `Test/compile` | whole run | full GCs; heap after it |
+|---|---|---:|---:|---:|---|
+| 3g | 1.9.6 | 43 s (42–44) | 82 s (81–82) | 140 s (140–140) | none |
+| 3g | 1.13.2 | 43 s (43–44) | 80 s (80–81) | 139 s (139–140) | none |
+| 2560m | 1.9.6 | 43 s (43–47) | 82 s (81–88) | 140 s (139–150) | none |
+| 2560m | 1.13.2 | 44 s (43–45) | 81 s (80–83) | 141 s (139–144) | none |
+| 2048m | 1.9.6 | 43 s (43–44) | 84 s (82–84) | 142 s (139–144) | one each: 1,686, 1,578 MB, and 271 MB (between the two compiles) |
+| 2048m | 1.13.2 | 43 s (43–44) | 81 s (80–85) | 140 s (137–144) | one each: 1,644, 1,756, 1,675 MB |
+
+- **No change in time:** within 1–3 s everywhere, inside the spread.
+- **No change in heap that this can show:** 2048m passes on both, with one full GC per run; the
+  heap after it is the live set at whatever moment the GC fell (1.6–1.8 GB in the test compile on
+  both). The same order as §11's 1,567 MB sampled after the base classes; §7's 1.5 GB target is
+  still missed. 2560m and 3g had no full GC.
+
+### B: incremental compile (3g, each in a fresh sbt; 3 cycles of edit and revert, 6 compiles a case)
+
+| Change | Recompiled (both) | Task, 1.9.6 | Task, 1.13.2 | Invocation, 1.9.6 | Invocation, 1.13.2 |
+|---|---|---:|---:|---:|---:|
+| nothing | 0 | 3 s (3–3) | 2 s (2–3) | 10.0 s | 8.9 s |
+| one example of `views.texts.HelpLinksSpec` | 1 test file | 7.5 s (7–8) | 7 s (7–7) | 13.2 s | 12.4 s |
+| one example of `controllers.MutationAuthorizationSpec` | 1 test file | 10 s (10–10) | 9.5 s (9–10) | 15.7 s | 15.2 s |
+| a non-API line in `controllers.Secured` (a JSON string) | 1 app file | 7 s (7–8) | 7 s (7–7) | 13.2 s | 12.4 s |
+| an API change in `db.scalikejdbc.Round`: `setActiveGuarded` gets a parameter with a default | 3 app + 18 test files | 26 s (25–26) | 25 s (24–26) | 31.5 s | 30.9 s |
+
+- Zinc 1.13 recompiles exactly the same files. The task times are equal within a second; the
+  invocation is about 0.5–1 s shorter, sbt's start. §7's incremental clause (≥ 30 %) is not met:
+  sbt 1.13.2 is no lever for compile time or heap, only an update.
+- The API case differs from §10's: `Round.setActive` now has few callers (2 test files), so the
+  case moved to `setActiveGuarded`, the method its callers use now.
+
+### The full suite (alone, `--lock --exclusive --run-gb 10`: 5 forks)
+
+| sbt | Tests | `sbt test` |
+|---|---|---:|
+| 1.9.6 | 5,881 (5,871 passed, 10 skipped, 1 pending), `flow` 217 | 199 s |
+| 1.13.2 | 5,881 (5,871 passed, 10 skipped, 1 pending), `flow` 217 | 204 s |
+
+One run each; the 5 s is within §12's run-to-run spread (247–277 s at 5–6 forks).
+
+**For the maintainer.** `sbt dist` runs Scaladoc (`Main Scala API documentation`) on master and
+on 1.13.2 alike, although `includeDocumentationInBinary := false` keeps it out of the ZIP. Not
+changed here. CI's `sbt-resolve` retries stay: 1.13.2's Coursier
+retries HTTP 429 and 5xx itself (dependencies §2.2a), which CI may show makes them redundant.
+The scripts, result files and GC logs are in the builder's ignored scratch folder of the
+worktree, not in the repository.
 
 ## Sources (accessed 2026-11-30)
 

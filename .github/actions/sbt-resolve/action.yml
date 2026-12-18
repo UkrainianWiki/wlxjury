@@ -1,7 +1,8 @@
 # Fetch a job's sbt dependencies in a step of their own, before its real work, and try again when
 # a download fails (dependencies practices §2.2a). Maven Central answers HTTP 429 to bursts from
-# the runners' shared addresses; sbt 1.9.6's Coursier (lm-coursier 2.1.1) does not retry a failed
-# download and has no setting or variable that would. A failure that is not a download error (an
+# the runners' shared addresses; sbt 1.9.6's Coursier (lm-coursier 2.1.1) did not retry a failed
+# download. sbt 1.13.2's (Coursier 2.1.27) retries 429 and 5xx answers itself; until CI shows that
+# is enough, this step stays. A failure that is not a download error (an
 # unknown dependency, a build that doesn't load) fails at once, without retries.
 #
 # sbt keeps what it resolved and compiled for the build (target/, project/target/), so the job's
