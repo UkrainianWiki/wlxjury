@@ -16,6 +16,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 /** "Re-apply filters" of a round in review posted without the source choice (no `sourceControlsShown`, no
   * `sourceMode`: an older page or a hand-made request; the round form always posts the choice when the filters are
@@ -248,8 +249,7 @@ class RoundReapplySourceSpec extends AppDbSpec {
   private def contestWithFiles() = {
     val contest = contestDao.create(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
-    imageDao.batchInsert(images)
-    db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
   }
 

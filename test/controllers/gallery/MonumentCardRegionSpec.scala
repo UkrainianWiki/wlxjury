@@ -12,6 +12,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 /** The region a file's monument card names ([[services.regions.RegionScheme.monumentRegion]]):
   * for a special nomination's own monument (production's `92-232-4801`, the Bulgarian heritage
@@ -35,8 +36,7 @@ class MonumentCardRegionSpec extends AppDbSpec {
     TestDb.setSource(contestId, Some("Images from Wiki Loves Monuments 2026 in Ukraine"))
     val imgs = Seq(Image(1L, "File:Radolivka.jpg", None, None, 640, 480, Some(Nominated)),
       Image(2L, "File:Church.jpg", None, None, 640, 480, Some(Regional)))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
+    addContestFiles(contestId, imgs)
     MonumentJdbc.batchInsert(Seq(
       Monument(page = "Вікіпедія:Вікі любить пам'ятки/Болгарська спадщина/Запорізька область", id = Nominated,
         name = "Стара церква", city = Some("[[Радолівка]]")),

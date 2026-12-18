@@ -46,14 +46,8 @@ private[contest] object AuthorsFixture {
     val authors = Seq(1L -> Some("Ivan"), 2L -> Some("ivan"), 3L -> Some("Iván"), 4L -> Some(Petro), 5L -> Some("Ivan"),
       6L -> None, 7L -> Some("O'Brien"))
     val images = authors.map { case (id, author) => Image(id, s"File:F$id.jpg", None, None, 640, 480, author = author) }
-    ImageJdbc.batchInsert(images)
-    DB.localTx { implicit s =>
-      val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Authors')".updateAndReturnGeneratedKey()
-      sql"UPDATE contest_jury SET category_id = $categoryId WHERE id = ${a.getId}".update()
-      images.foreach(i =>
-        sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, ${i.pageId})".update())
-      DeletedFiles.markDeleted(Seq(5L))
-    }
+    TestData.addContestFiles(a.getId, images)
+    DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(5L)))
     val binary = Round.create(Round(None, 1, Some("Yes-no"), contestId = a.getId, active = true))
     val otherRound = Round.create(Round(None, 1, Some("B"), contestId = b.getId, active = true))
     binary.addUsers(Seq(RoundUser(binary.getId, juror.getId, "jury", active = true)))

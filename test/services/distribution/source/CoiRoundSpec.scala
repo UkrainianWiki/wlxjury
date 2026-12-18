@@ -12,6 +12,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.LogCapture
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 /** A round that leaves out conflicts of interest ([[Round.excludeCoi]]): its distribution
   * leaves out the files of the contest's members in [[User.COI_ROLES]] and of root users,
@@ -48,8 +49,7 @@ class CoiRoundSpec extends DbSpec {
   private def setUp(): (ContestJury, Seq[User], User) = {
     implicit val contest: ContestJury = createContests(10).head
     val images = (1L to 10L).map(image)
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     val jurors = Seq(
       TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id,
         wikiAccount = Some("Juror one"))),

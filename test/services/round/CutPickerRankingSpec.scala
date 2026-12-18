@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobError, JobJdbc, JobStatus}
 import testkit.DbSpec
+import testkit.TestData.addContestFiles
 
 /** The cut picker's ranking (regional winners plan §10.4, §10.9 "the preview's count equals the
   * fill's"): the files ranked by the distribution's own rank key, rows and per-image filters, so that a
@@ -24,8 +25,7 @@ class CutPickerRankingSpec extends DbSpec {
       Image(i.toLong, s"File:Image$i.jpg", None, None, width = w, height = h, monumentId = Some(s"12-345-$i"),
         size = Some(500 * 1024), mediaType = Some("BITMAP"))
     }
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     (contest, createUsers("jury", (1 to jurors): _*).sortBy(_.getId))
   }
 

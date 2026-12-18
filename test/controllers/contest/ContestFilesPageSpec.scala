@@ -34,16 +34,12 @@ class ContestFilesPageSpec extends AppDbSpec {
     val Seq(admin, organizer, juror) = Seq("admin", "organizer", "jury").map(user)
     val open = roundDao.create(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
     val finished = roundDao.create(Round(None, 2, None, contest.getId, createdAt = now, active = false)).getId
-    imageDao.batchInsert(Seq(image(1L, "Kept"), image(2L, "Gone")))
+    val files = Seq(image(1L, "Kept"), image(2L, "Gone"))
+    imageDao.batchInsert(files)
     for (pageId <- Seq(1L, 2L); round <- Seq(open, finished))
       selectionDao.create(pageId, rate = 1, juryId = juror.getId, roundId = round)
-    DB.localTx { implicit s =>
-      val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Test')".updateAndReturnGeneratedKey()
-      sql"UPDATE contest_jury SET category_id = $categoryId WHERE id = ${contest.getId}".update()
-      Seq(1L, 2L).foreach(id =>
-        sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, $id)".update())
-      DeletedFiles.markDeleted(Seq(2L))
-    }
+    TestData.addToContestCategory(contest.getId, files)
+    DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
     Fixture(contest, admin, organizer, juror, open, finished)
   }
 
@@ -55,13 +51,8 @@ class ContestFilesPageSpec extends AppDbSpec {
 
   /** Adds files to the contest's category. */
   private def addFiles(contest: ContestJury, files: Seq[Image]): Unit = {
-    imageDao.batchInsert(files)
-    DB.localTx { implicit s =>
-      val categoryId = sql"SELECT category_id FROM contest_jury WHERE id = ${contest.getId}".map(_.long(1)).single().get
-      files.foreach(f =>
-        sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, ${f.pageId})".update())
-    }
-    RegionCountCache.clear() // written by raw SQL, past the cache's invalidation
+    TestData.addContestFiles(contest.getId, files)
+    RegionCountCache.clear() // written past the cache's invalidation (an import's)
   }
 
   private def get(path: String, user: User)(implicit app: Application): (Int, String) = {

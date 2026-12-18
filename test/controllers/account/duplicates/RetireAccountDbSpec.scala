@@ -10,6 +10,7 @@ import services.AccountRetirement._
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.{AccountRetirement, TestRoundServices}
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.TestData.{addToContestCategory, createFiles}
 import testkit.{AccountTestSupport, DbSpec}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -177,10 +178,8 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       */
     def setUp(): (ContestJury, Round, Seq[User], User, User) = {
       implicit val contest: ContestJury = createContests(10).head
-      val imgs =
-        (1 to 4).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
-      imageDao.batchInsert(imgs)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+      val imgs = createFiles(1L to 4L)(i => s"12-345-$i")
+      addToContestCategory(contest.getId, imgs)
       val js = createUsers("jury", 1 to 2).sortBy(_.getId)
       val extra = createUsers("jury", 100).head
       val root = verifiedRoot(named = true)

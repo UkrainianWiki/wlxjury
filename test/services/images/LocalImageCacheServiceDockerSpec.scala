@@ -2,7 +2,7 @@ package services
 package images
 
 import com.dimafeng.testcontainers.{DockerComposeContainer, ExposedService}
-import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, SharedTestDb, User}
+import db.scalikejdbc.{ContestJuryJdbc, SharedTestDb, User}
 import org.specs2.mutable.Specification
 import org.testcontainers.containers.wait.strategy.Wait
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -116,10 +116,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
           ContestJuryJdbc.create(Some(contestId), "WLE E2E", 2025, "Bolivia")
           db.scalikejdbc.TestDb.setSource(contestId,
             Some("Category:Images from Wiki Loves Earth 2025 in Bolivia"))
-          val updatedContest = ContestJuryJdbc.findById(contestId).get
-          val categoryId = updatedContest.categoryId.get
-          ImageJdbc.batchInsert(images)
-          CategoryLinkJdbc.addToCategory(categoryId, images)
+          TestData.addContestFiles(contestId, images)
 
           // POST to start endpoint
           val startResult = route(app,

@@ -3,7 +3,7 @@ package distribution
 package jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
+import org.intracer.wmua.{ContestJury, CriteriaRate}
 import org.specs2.specification.AfterEach
 import play.api.Configuration
 import play.api.libs.json.Json
@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData.{addToContestCategory, createFiles}
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -73,19 +74,14 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
 
   // ── fixture ────────────────────────────────────────────────────────────────
 
-  private def images(n: Int): Seq[Image] = (1 to n).map { i =>
-    Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i"))
-  }
-
   /** A contest of `n` files in its category, `jurors` jurors in a round created and distributed
     * with every file to every juror (open), one more contest juror (`y`) outside it, and its admin.
     */
   private def setUp(n: Int, jurors: Int = 3, rates: Rates = Round.binaryRound, criteria: Seq[Long] = Nil)
       : (ContestJury, Round, Seq[User], User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val imgs = images(n)
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    val imgs = createFiles(1L to n)(i => s"12-345-$i")
+    addToContestCategory(contest.getId, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     val y = createUsers("jury", 100).head
     val admin = createUsers("admin", 200).head
@@ -488,10 +484,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val late = js.head
       RoundRebalanceService.setJurorActive(r, late.getId, active = false) must beTrue
-      val more =
-        (5 to 6).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
-      imageDao.batchInsert(more)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, more)
+      val more = createFiles(5L to 6L)(i => s"12-345-$i")
+      addToContestCategory(contest.getId, more)
       roundService.distributeNewImages(r)
       RoundRebalanceService.setJurorActive(r, late.getId, active = true) must beTrue
       VoteJdbc.rate(1, late.getId, r, 1)
@@ -656,9 +650,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
   private def setUpN(n: Int, perFile: Int, jurors: Int, rates: Rates = Round.binaryRound, criteria: Seq[Long] = Nil)
       : (Round, Seq[User], User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val imgs = images(n)
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    val imgs = createFiles(1L to n)(i => s"12-345-$i")
+    addToContestCategory(contest.getId, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     val y = createUsers("jury", 100).head
     val admin = createUsers("admin", 200).head

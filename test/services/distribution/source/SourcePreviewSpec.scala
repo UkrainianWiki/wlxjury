@@ -11,6 +11,7 @@ import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 /** The source preview of a round (R2b, docs/plans/2026-11-30-round-source-preview.md §8): parity with a
   * re-apply as the oracle (its three stated differences each asserted), legacy rows judged by today's
@@ -38,8 +39,7 @@ class SourcePreviewSpec extends DbSpec {
 
   private def addImages(contest: ContestJury, ids: Seq[Long]): Unit = {
     val imgs = images(ids)
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    addContestFiles(contest.getId, imgs)
   }
 
   private def newRound(contest: ContestJury, name: String) =

@@ -16,6 +16,7 @@ import services.jobs.{JobJdbc, NewJob, Progress}
 import testkit.AppDbSpec
 import testkit.SignIn._
 import testkit.TestData
+import testkit.TestData.addToContestCategory
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -356,8 +357,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
       sql"UPDATE images SET width = 3000, height = 2000 WHERE page_id IN (1, 2, 3, 8)".update()
       sql"UPDATE images SET author = 'Board member' WHERE page_id = 4".update()
     }
-    CategoryLinkJdbc.addToCategory(ContestJuryJdbc.findById(contestId).get.categoryId.get,
-      ImageJdbc.findByPageIds(1L to 8L).values.toSeq)
+    addToContestCategory(contestId, ImageJdbc.findByPageIds(1L to 8L).values.toSeq)
     TestData.createAccount(User("board", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), Some(contestId),
       wikiAccount = Some("Board member")))
     val fresh = roundDao.create(
