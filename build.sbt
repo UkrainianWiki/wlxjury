@@ -84,6 +84,51 @@ coverageFailOnMinimum := false
 // dependency, and only what Scala 2.13 and 3 share, so that it moves to Scala 3 by a recompile.
 // Its tests and its tool (flow.FlowTool) read app/views, conf/messages.en and docs/plans/flow-model
 // by paths from the repository's root: both are forked there.
+// The shared sbt 1 remote cache (workflow practices §4.8; docs/plans/2026-11-30-test-framework-evaluation.md §14):
+// off unless -Dwlxjury.remote-cache=<folder> or WLXJURY_REMOTE_CACHE=<folder> names a folder outside the
+// repository, which the worktrees share. `pushRemoteCache` stores the Compile and Test classes of both
+// projects there with their Zinc analysis, `pullRemoteCache` fetches them before a compile. An entry is
+// found by a key of everything its classes are compiled from (remoteCacheKey below); Zinc then checks each
+// source and library against the analysis as in any incremental compile, so an entry that doesn't match
+// recompiles what differs.
+lazy val remoteCacheDir: Option[File] =
+  sys.props.get("wlxjury.remote-cache").orElse(sys.env.get("WLXJURY_REMOTE_CACHE")).map(_.trim).filter(_.nonEmpty)
+    .map(path => new File(path).getAbsoluteFile)
+ThisBuild / pushRemoteCacheTo := remoteCacheDir.map(dir => MavenCache("wlxjury-remote-cache", dir))
+
+// sbt's own key hashes the unmanaged sources and the library jars' stamps only: a change to a Twirl
+// template, the routes, a resource, the compiler options or the upstream project's sources would find an
+// entry of other classes. This one hashes, with their paths from the repository's root: the unmanaged and
+// the generated sources (Twirl, routes), the resources, the libraries (by their place in Coursier's cache,
+// or by content for a SNAPSHOT or a jar outside it), the Scala and sbt versions, the compiler options and
+// the keys of the configurations compiled before it.
+def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[String]]]): Setting[Task[String]] =
+  config / remoteCacheId := {
+    val root = (LocalRootProject / baseDirectory).value.toPath.toAbsolutePath
+    val coursier = csrCacheDirectory.value.toPath.toAbsolutePath
+    def relative(base: java.nio.file.Path, f: File) =
+      base.relativize(f.toPath.toAbsolutePath).toString.replace('\\', '/')
+    def files(kind: String, fs: Seq[File]): Seq[String] =
+      fs.filter(_.isFile).map(f => s"$kind ${relative(root, f)} ${Hash.toHex(Hash(f))}").sorted
+    val jars = (config / externalDependencyClasspath).value.map(_.data).filter(_.isFile).map { jar =>
+      val path = jar.toPath.toAbsolutePath
+      if (path.startsWith(coursier) && !jar.getName.contains("SNAPSHOT"))
+        s"jar ${relative(coursier, jar)} ${jar.length}"
+      else s"jar ${jar.getName} ${Hash.toHex(Hash(jar))}"
+    }.sorted
+    val parts = Seq(
+      s"sbt ${sbtVersion.value}",
+      s"scala ${scalaVersion.value}",
+      s"scalac ${(config / scalacOptions).value.mkString(" ")}",
+      s"javac ${(config / javacOptions).value.mkString(" ")}"
+    ) ++ upstream.value.map("after " + _) ++ files("source", (config / unmanagedSources).value) ++
+      files("generated", (config / managedSources).value) ++ files("resource",
+        (config / unmanagedResources).value) ++ jars
+    Hash.toHex(Hash(parts.mkString("\n")))
+  }
+remoteCacheKey(Compile, Def.task(Seq((flow / Compile / remoteCacheId).value)))
+remoteCacheKey(Test, Def.task(Seq((Compile / remoteCacheId).value)))
+
 lazy val flow =
   (project in file("flow"))
     .settings(
@@ -99,7 +144,10 @@ lazy val flow =
       Test / fork := true,
       Test / baseDirectory := (LocalRootProject / baseDirectory).value,
       run / fork := true,
-      run / baseDirectory := (LocalRootProject / baseDirectory).value
+      run / baseDirectory := (LocalRootProject / baseDirectory).value,
+      remoteCacheKey(Compile, Def.task(Seq.empty[String])),
+      remoteCacheKey(Test,
+        Def.task(Seq((Compile / remoteCacheId).value)))
     )
 
 lazy val root =
