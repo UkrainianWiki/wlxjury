@@ -13,8 +13,18 @@ extractDepSources := {
   IO.createDirectory(outDir)
   // sbt's IO.unzip refuses an entry that would land outside its folder (since sbt 1.13.1). Some source
   // jars carry such entries: jquery 3.7.1's has the absolute paths of the machine that built it. They are
-  // skipped; a jar that still fails is reported and its folder removed, so the next run tries it again.
-  val inside = new SimpleFilter(name => !name.startsWith("/") && !name.split('/').contains(".."))
+  // skipped, with one line a jar naming how many; a jar that still fails is reported and its folder
+  // removed, so the next run tries it again.
+  def inside(name: String) = !name.startsWith("/") && !name.split('/').contains("..")
+  def outsideCount(jar: File): Int = {
+    val zip = new java.util.zip.ZipFile(jar)
+    try {
+      val entries = zip.entries
+      var n = 0
+      while (entries.hasMoreElements) if (!inside(entries.nextElement.getName)) n += 1
+      n
+    } finally zip.close()
+  }
   for {
     config <- report.configurations
     module <- config.modules
@@ -26,8 +36,10 @@ extractDepSources := {
     if (!dest.exists()) {
       IO.createDirectory(dest)
       try {
-        IO.unzip(file, dest, inside)
-        log.info(s"Extracted ${m.name} ${m.revision}")
+        IO.unzip(file, dest, new SimpleFilter(inside))
+        val skipped = outsideCount(file)
+        if (skipped > 0) log.warn(s"Extracted ${m.name} ${m.revision}, skipping $skipped entries outside its folder")
+        else log.info(s"Extracted ${m.name} ${m.revision}")
       } catch {
         case e: RuntimeException =>
           IO.delete(dest)

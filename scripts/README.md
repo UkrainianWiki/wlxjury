@@ -114,6 +114,16 @@ python scripts/docs-links.py --legacy-rev 96312a39  # also: the old guides' anch
 python scripts/docs-links.py --self-test            # each failure on a small fixture
 ```
 
+## varargs-widening.py
+
+Scala 2.13.18's varargs miscompile check ([dependencies practices](../docs/dependencies/practices.md)
+§1.2b), run on every Scala update: reads the log of a compile with `-Vprint:typer` and reports a
+lifted varargs built with a narrower numeric element type than it is declared with. The compile
+includes the positive control `testdata/varargs-widening/VarargsWideningControl.scala`; the script
+fails when the control is missing (exit 2) or anything else is reported (exit 1). The sbt command
+is in §1.2b. Python standard library only; tests in `test_varargs_widening.py`, a step of
+`ci.yml`.
+
 ## coverage-summary.py, coverage_comment.py, coveralls-paths.py
 
 Coverage reporting ([testing practices](../docs/testing/practices.md) §9.5), standard library

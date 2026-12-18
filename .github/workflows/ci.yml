@@ -97,6 +97,12 @@ jobs:
         working-directory: scripts
         run: python3 -B -m unittest -v test_check_private_strings
 
+      # The varargs widening scan's parsing of scalac's typer output (dependencies practices §1.2b;
+      # lines as 2.13.18 prints them). Standard library only.
+      - name: varargs-widening tests
+        working-directory: scripts
+        run: python3 -B -m unittest -v test_varargs_widening
+
       # The Codex tokens (docs/vendor/codex.md): codex-tokens.css as generated from the vendored
       # files, and the rgb() companions of codex-theme.css and of theme.css's colour sets equal to
       # their tokens; then the script's tests (fixtures in memory). Standard library only.
