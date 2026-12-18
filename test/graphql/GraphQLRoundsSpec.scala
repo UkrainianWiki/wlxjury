@@ -242,16 +242,27 @@ class GraphQLRoundsSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val round = pagingRound()
-        messages(images(app, jurorAEmail, round.getId, after = Some("garbage"))) === Seq("bad_cursor")
-        codes(images(app, jurorAEmail, round.getId, after = Some("garbage"))) === Seq("BAD_INPUT")
+        // each refusal of a cursor of another list here proves one field roundImages passes to ImageCursor.decode
+        // (ImageCursorUnitSpec has the rule's cases)
+        val garbage = images(app, jurorAEmail, round.getId, after = Some("garbage"))
+        messages(garbage) === Seq("bad_cursor")
+        codes(garbage) === Seq("BAD_INPUT")
         val fileCursor = pageInfo(images(app, jurorAEmail, round.getId, first = Some(2), query = idsQuery))._1.get
+        // another order: by rate has more columns than file order; by vote time the other way the same ones, so only
+        // the order the cursor names refuses it
         messages(images(app, jurorAEmail, round.getId, order = Some("RATE"), after = Some(fileCursor))) === Seq(
           "bad_cursor")
+        val latestCursor =
+          pageInfo(images(app, jurorAEmail, round.getId, order = Some("LATEST_VOTE"), first = Some(2), query = idsQuery))
+            ._1.get
+        messages(images(app, jurorAEmail, round.getId, order = Some("OLDEST_VOTE"), after = Some(latestCursor))) ===
+          Seq("bad_cursor")
         messages(images(app, jurorAEmail, round.getId, filter = Some("UNRATED"), after = Some(fileCursor))) === Seq(
           "bad_cursor")
         // another round's list of the same juror, order and tab
-        messages(images(app, jurorAEmail, f.rated, after = Some(fileCursor))) === Seq("bad_cursor")
-        codes(images(app, jurorAEmail, f.rated, after = Some(fileCursor))) === Seq("BAD_INPUT")
+        val otherRound = images(app, jurorAEmail, f.rated, after = Some(fileCursor))
+        messages(otherRound) === Seq("bad_cursor")
+        codes(otherRound) === Seq("BAD_INPUT")
         // another juror's list
         round.addUsers(Seq(RoundUser(round.getId, userId(jurorBEmail), "jury", active = true)))
         messages(

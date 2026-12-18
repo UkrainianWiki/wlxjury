@@ -10,8 +10,8 @@ import testkit.TestData._
 
 /** The comments report's filter by author ([[RoundList.commenter]], `commenter=<user id>`) as a list on the
   * database: its files in the scope, counted and ordered by the author's latest comment, combined with the list's
-  * juror, tab and region, its large view's moves, its URLs and the authors' counts. The report's pages, menus,
-  * CSV and access, through the app, are [[CommentsByPersonSpec]]'s.
+  * juror, tab and region, its large view's moves, what a request reads and the authors' counts. Its URLs are
+  * [[RoundListUrlsUnitSpec]]'s; the report's pages, menus, CSV and access, through the app, [[CommentsByPersonSpec]]'s.
   */
 class CommentsByPersonDbSpec extends DbSpec {
 
@@ -73,23 +73,10 @@ class CommentsByPersonDbSpec extends DbSpec {
     }
   }
 
-  "the filter's URLs" should {
+  "the filter's request" should {
 
-    "be kept by every link of the list, in the report only, and read from a request" in {
+    "be read in the report only, the organisers' only: a juror's own report ignores it" in {
       val f = fixture()
-      val l = report(f, Some(f.juror1.getId), scope = CommentScope.AllRounds, filter = VoteFilter.Rate(1))
-      forall(Seq(l.pageUrl(2), l.largeUrl(1), l.atUrl(1), l.regionsUrl, l.commentUrl(1), l.voteQuery(),
-        l.withView(GalleryView.CommentsCsv).pageUrl(1), l.withOrder(ListOrder.FileOrder).pageUrl(1),
-        l.withScope(CommentScope.ThisRound).pageUrl(1), l.withRegion("80").pageUrl(1),
-        l.withViewer(f.juror2.getId).pageUrl(1))) { url =>
-        url must contain(s"commenter=${f.juror1.getId}")
-      }
-      val removed = l.withCommenter(None).pageUrl(1)
-      removed must not(contain("commenter="))
-      forall(Seq("scope=contest", "filter=selected", "sort=latest-comment"))(removed must contain(_))
-      // out of the report: no filter by author
-      l.withView(GalleryView.ByRate).pageUrl(1) must not(contain("commenter="))
-      l.withView(GalleryView.ByRate).query.commentsBy must beNone
 
       def of(query: String, viewer: User = f.organizer, view: GalleryView = GalleryView.Comments, asUserId: Long = 0) =
         RoundList.of(f.round, viewer, asUserId, "all", view)(FakeRequest(GET, "/x" + query))
