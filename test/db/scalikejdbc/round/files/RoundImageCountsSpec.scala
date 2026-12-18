@@ -1,5 +1,6 @@
 package db.scalikejdbc
 package round
+package files
 
 import org.specs2.mutable.Specification
 

@@ -1,4 +1,5 @@
 package db.scalikejdbc
+package platform
 
 import scalikejdbc._
 import testkit.DbSpec

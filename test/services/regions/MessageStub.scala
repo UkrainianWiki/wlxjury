@@ -1,4 +1,4 @@
-package db.scalikejdbc
+package services.regions
 
 import play.api.i18n.{Lang, Messages}
 import play.i18n

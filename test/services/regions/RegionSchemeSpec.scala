@@ -1,6 +1,5 @@
 package services.regions
 
-import db.scalikejdbc.MessageStub
 import org.intracer.wmua.{ContestJury, Region}
 import org.scalawiki.wlx.dto.Country
 import org.specs2.mutable.Specification

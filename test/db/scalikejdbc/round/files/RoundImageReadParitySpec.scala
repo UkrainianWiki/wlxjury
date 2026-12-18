@@ -1,5 +1,6 @@
 package db.scalikejdbc
 package round
+package files
 
 import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{Image, Vote}

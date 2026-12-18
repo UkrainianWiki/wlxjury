@@ -1,4 +1,5 @@
 package db.scalikejdbc
+package platform
 
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.classic.{Level, Logger => LogbackLogger}
