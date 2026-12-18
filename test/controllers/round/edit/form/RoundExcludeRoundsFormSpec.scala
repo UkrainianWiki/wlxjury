@@ -221,8 +221,13 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
               "mediaType" -> "all", "sourcePreview" -> "true", "excludeRounds[]" -> second.getId.toString)
             .withCSRFToken)
           .get
+        val page = Jsoup.parse(contentAsString(result))
         (status(result) must_== BAD_REQUEST) and
-          (Jsoup.parse(contentAsString(result)).text must contain("A round can't leave out its own files.")) and
+          (page.text must contain("A round can't leave out its own files.")) and
+          // a form-level error, in Which files' summary linked to the rounds to leave out (RoundFormErrors), on the page
+          (page.select("#round-rules-files #round-form-errors li a").eachAttr("href") ===
+            java.util.List.of("#excludeRounds_field")) and
+          (page.select("#round-rules-files #excludeRounds_field").size === 1) and
           (roundDao.findById(second.getId).map(_.excludeRounds) must beSome(Seq.empty[Long]))
       }
     }
