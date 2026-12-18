@@ -14,7 +14,8 @@ import services.RoundLineage
   * the bar of rounds with its top-bar menus ([[RoundFrame.tabUrl]], [[RoundFrame.bar]] through [[RoundFrame.of]]). Every
   * tab of `flow.MenuTab`, for every viewer and phase of `flow.RoundMenuRule`, with every shape of the filter: each link
   * is its tab's page with the whole filter and nothing else, and the filter a page reads back from it
-  * ([[RoundOrigin.filterOf]], as the controllers do) is the one carried.
+  * ([[RoundOrigin.filterOf]]; Statistics and Matching files read it with `RoundsFilter.fromRequest`, the same for a
+  * GET) is the one carried.
   *
   * That the templates render these values is each call site's own check: the header's tabs `RoundHeaderViewSpec`,
   * `RoundRulesPageSpec` (every tab's page) and `RoundRulesPageReadSpec` (File rules itself), the Rounds row's menu
