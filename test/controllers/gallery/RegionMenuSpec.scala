@@ -49,7 +49,7 @@ class RegionMenuSpec extends AppDbSpec {
       val rate = if (r.isBinary) Seq(-1, 0, 1)((i + shift) % 3) else (i + shift) % 6
       Vote(image.pageId, u.getId, r.getId, rate, monumentId = image.monumentId)
     }
-    selectionDao.batchInsert(Seq(binary, rated).flatMap(r => votes(r, juror, 0) ++ votes(r, other, 1).take(5)))
+    TestData.insertVotes(Seq(binary, rated).flatMap(r => votes(r, juror, 0) ++ votes(r, other, 1).take(5)))
     Fixture(contest, admin, juror, other, binary, rated)
   }
 

@@ -250,7 +250,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       importFiles(images, contest)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
       val juror = createUsers("jury", 1).head.getId
-      selectionDao.create(11L, rate = 1, juryId = juror, roundId = round)
+      TestData.insertVote(11L, rate = 1, juryId = juror, roundId = round)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(11L)))
       stored(contest).map(_.pageId) === Seq(12L, 13L)
 

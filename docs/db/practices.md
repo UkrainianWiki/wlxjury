@@ -1023,6 +1023,9 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   already in their transactions. So do `ContestJuryJdbc`'s: a single write outside a transaction (the upload period,
   the source of files, the greeting) runs in the runner's `autoCommit`. `JobJdbc`'s `claim`, `heartbeat` and
   `requeueOwned` take the caller's session; `JobScheduler` runs each in `PoolTxRunner.autoCommit`.
+  `VoteJdbc`'s `create`, `batchInsert` and `rate` take the caller's session: the app's callers are in their job
+  steps' transactions; `create` and `batchInsert` still open a retried transaction for an `AutoSession`
+  (`RoundImageJdbc.inTransaction`), and `rate` runs in the caller's (the specs' `TestData.rateVote` opens one).
   `Round.addUsers`, a test-only `DB.localTx`, is gone: the specs' `TestData.addRoundUsers` runs `addUsersIn` in
   the runner's `localTx`.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool

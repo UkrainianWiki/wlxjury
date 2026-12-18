@@ -111,7 +111,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         imageDao.batchInsert(Seq(image(1004L, "UA-1004")))
 
         def vote(round: Round) = {
-          VoteJdbc.create(1004L, 0, juror.getId, round.getId)
+          TestData.insertVote(1004L, 0, juror.getId, round.getId)
           val result = galleryController(app)
             .selectWS(round.getId, 1004L, select = 1, rates = Some(round.rates.id))
             .apply(sessionRequest(POST, s"/rate/round/${round.getId}/pageid/1004/select/1?rate=0", juror.email))
@@ -152,7 +152,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
       val round = TestData.insertRound(
         Round(None, 1, contestId = juror.contestId.get, rates = rates, halfStar = half, active = active))
       TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-      VoteJdbc.create(pageId, rate, juror.getId, round.getId)
+      TestData.insertVote(pageId, rate, juror.getId, round.getId)
       round
     }
 
@@ -176,10 +176,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
       * the file unrated before each.
       */
     def both(app: Application, round: Round, juror: User, rate: Int) = {
-      VoteJdbc.rate(pageId, juror.getId, round.getId, 0)
+      TestData.rateVote(pageId, juror.getId, round.getId, 0)
       val inGallery = status(gallery(app, round, juror, rate))
       val afterGallery = stored(round, juror)
-      VoteJdbc.rate(pageId, juror.getId, round.getId, 0)
+      TestData.rateVote(pageId, juror.getId, round.getId, 0)
       val inLarge = status(large(app, round, juror, rate))
       (inGallery, afterGallery, inLarge, stored(round, juror))
     }
@@ -301,7 +301,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
         imageDao.batchInsert(Seq(image(1011L, "UA-1011")))
-        val othersVote = VoteJdbc.create(1011L, 5, other.getId, round.getId)
+        val othersVote = TestData.insertVote(1011L, 5, other.getId, round.getId)
         scalikejdbc.DB.autoCommit { implicit s =>
           import scalikejdbc._
           sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${othersVote.getId}, 1, 5)".update()
@@ -347,7 +347,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val other =
           TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         TestData.addRoundUsers(rated, Seq(RoundUser(rated.getId, other.getId, "jury", active = true)))
-        VoteJdbc.create(pageId, 0, other.getId, rated.getId)
+        TestData.insertVote(pageId, 0, other.getId, rated.getId)
 
         TestData.setRole(juror.getId, juror.contestId.get, "organizer")
 
@@ -408,7 +408,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
         Seq(admin, root).foreach { user =>
           TestData.addRoundUsers(round, Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
-          VoteJdbc.create(pageId, 1, user.getId, round.getId)
+          TestData.insertVote(pageId, 1, user.getId, round.getId)
         }
 
         Seq(admin, root).foreach { user =>
@@ -449,7 +449,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         /** A user with a vote row of the file in A's round, as its round juror. */
         def assigned(user: User, rate: Int): User = {
           TestData.addRoundUsers(round, Seq(RoundUser(round.getId, user.getId, "jury", active = true)))
-          VoteJdbc.create(pageId, rate, user.getId, round.getId)
+          TestData.insertVote(pageId, rate, user.getId, round.getId)
           user
         }
 
@@ -510,7 +510,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val other =
           TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
-        VoteJdbc.create(pageId, 3, other.getId, round.getId)
+        TestData.insertVote(pageId, 3, other.getId, round.getId)
         TestData.setRoundUserActive(round.getId, juror.getId, active = false)
 
         val inGallery = gallery(app, round, juror, 4)
@@ -537,7 +537,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val juror = setUp()
         val round = roundOf(juror, Round.ratesById(5), rate = 2)
         TestData.setRoundUserActive(round.getId, juror.getId, active = false)
-        VoteJdbc.rate(pageId, juror.getId, round.getId, 4) === 0
+        TestData.rateVote(pageId, juror.getId, round.getId, 4) === 0
         stored(round, juror) === Some(2)
 
       }
@@ -592,7 +592,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = juror.contestId))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
         imageDao.batchInsert(Seq(image(1011L, "UA-1011")))
-        VoteJdbc.create(1011L, 3, other.getId, round.getId)
+        TestData.insertVote(1011L, 3, other.getId, round.getId)
 
         // the juror has no selection of the file: not found, and none created
         val inGallery = gallery(app, round, juror, 5, file = 1011L)
@@ -1105,7 +1105,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         TestData.addRoundUsers(open, Seq(RoundUser(open.getId, juror.getId, "jury", active = true)))
         // the table lists the jurors with votes in the round
         imageDao.batchInsert(Seq(image(1020L, "PL-1020")))
-        VoteJdbc.create(1020L, 0, juror.getId, open.getId)
+        TestData.insertVote(1020L, 0, juror.getId, open.getId)
         val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = b.id))
         val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = b.id))
         // an organizer of B who administers A

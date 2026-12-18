@@ -43,7 +43,7 @@ class HelpLinksPageSpec extends AppDbSpec {
       MonumentJdbc.batchInsert(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
     }
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    selectionDao.batchInsert(images.map(i => Vote(i, juror, round, 0)))
+    TestData.insertVotes(images.map(i => Vote(i, juror, round, 0)))
     Fixture(contest, previous, round, admin, organizer, juror)
   }
 

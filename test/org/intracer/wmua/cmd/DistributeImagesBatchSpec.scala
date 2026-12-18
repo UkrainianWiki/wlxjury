@@ -41,7 +41,7 @@ class DistributeImagesBatchSpec extends DbSpec {
       val images = (1 to 6000).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None))
       imageDao.batchInsert(images)
       // a row already there makes the last chunk violate the unique index
-      selectionDao.create(images.last.pageId, rate = 0, juryId = jurors.sorted.last.getId, roundId = round.getId)
+      TestData.insertVote(images.last.pageId, rate = 0, juryId = jurors.sorted.last.getId, roundId = round.getId)
 
       distributor.distributeImages(round, images, jurors) must throwA[Exception]
       DB.readOnly(implicit s =>

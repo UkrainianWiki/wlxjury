@@ -61,7 +61,7 @@ class ExcludeRoundsSpec extends DbSpec {
   /** Q-00's votes, the same by each of its jurors: n % 3 == 0 selected, 1 rejected, 2 unvoted. */
   private def vote(q00: Round): Unit = VoteJdbc.byRound(q00.getId).foreach { row =>
     val rate = (row.pageId % 3).toInt match { case 0 => 1; case 1 => -1; case _ => 0 }
-    VoteJdbc.rate(row.pageId, row.juryId, q00.getId, rate)
+    TestData.rateVote(row.pageId, row.juryId, q00.getId, rate)
   }
 
   /** Q-00-1's files of `ids`: not selected in Q-00 (so not in Q-01), 4 Mpx and up, in a real region. */
@@ -336,7 +336,7 @@ class ExcludeRoundsSpec extends DbSpec {
       val s = setUp()
       // a round holding two of Q-00's rejected files (1, 4, 7, 10), whatever their votes there
       val held = TestData.insertRound(Round(None, 9, Some("Held"), s.contest.getId))
-      Seq(1L, 4L).foreach(p => VoteJdbc.create(p, 0, s.jurors.head.getId, held.getId))
+      Seq(1L, 4L).foreach(p => TestData.insertVote(p, 0, s.jurors.head.getId, held.getId))
       val only = Round(None, 0, Some("Rejected"), s.contest.getId, distribution = 1, active = true,
         previous = Some(s.q00.getId.toString), prevRejectedBy = Some(1), prevRejectedMode = RejectedMode.Only,
         excludeRounds = Seq(held.getId))
@@ -355,10 +355,11 @@ class ExcludeRoundsSpec extends DbSpec {
         Round(None, 0, Some("Rated"), s.contest.getId, active = true,
           rates = Round.ratesById(5)),
         s.jurors.take(2).map(_.getId))
-      VoteJdbc.byRound(rated.getId).foreach(v => VoteJdbc.rate(v.pageId, v.juryId, rated.getId, (v.pageId % 5 + 1).toInt))
+      VoteJdbc.byRound(rated.getId).foreach(v =>
+        TestData.rateVote(v.pageId, v.juryId, rated.getId, (v.pageId % 5 + 1).toInt))
       // 4 and 9 score 5, 3 and 8 score 4
       val held = TestData.insertRound(Round(None, 9, Some("Held"), s.contest.getId))
-      Seq(4L, 9L).foreach(p => VoteJdbc.create(p, 0, s.jurors.head.getId, held.getId))
+      Seq(4L, 9L).foreach(p => TestData.insertVote(p, 0, s.jurors.head.getId, held.getId))
       val top = Round(None, 0, Some("Top"), s.contest.getId, distribution = 1, active = true,
         rates = Round.ratesById(5), previous = Some(rated.getId.toString), topImages = Some(2),
         excludeRounds = Seq(held.getId))

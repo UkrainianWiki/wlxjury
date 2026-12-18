@@ -55,7 +55,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val (contest, jurors) = setUp(6)
       val service = TestRoundServices.roundService()
       val prev = service.createNewRound(newRound(contest, "Prev", distribution = 0), jurors.map(_.getId))
-      VoteJdbc.byRound(prev.getId).foreach(v => VoteJdbc.rate(v.pageId, v.juryId, prev.getId, 1))
+      VoteJdbc.byRound(prev.getId).foreach(v => TestData.rateVote(v.pageId, v.juryId, prev.getId, 1))
       val submitted = service.submit(
         newRound(contest, "Next").copy(previous = Some(prev.getId.toString),
           prevSelectedBy = Some(1)),
@@ -205,7 +205,7 @@ class RoundReviewFlowSpec extends DbSpec {
   /** A previous round with every image to every juror, all rated yes. */
   private def prevRound(contest: ContestJury, jurors: Seq[User], service: RoundService): Round = {
     val prev = service.createNewRound(newRound(contest, "Prev", distribution = 0), jurors.map(_.getId))
-    VoteJdbc.byRound(prev.getId).foreach(v => VoteJdbc.rate(v.pageId, v.juryId, prev.getId, 1))
+    VoteJdbc.byRound(prev.getId).foreach(v => TestData.rateVote(v.pageId, v.juryId, prev.getId, 1))
     prev
   }
 
@@ -407,7 +407,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val prev = prevRound(contest, jurors, service)
       Seq(3, 7).foreach(p =>
         VoteJdbc.byRound(prev.getId).filter(_.pageId == p).foreach(v =>
-          VoteJdbc.rate(v.pageId, v.juryId, prev.getId, -1)))
+          TestData.rateVote(v.pageId, v.juryId, prev.getId, -1)))
       val settings = Seq(
         newRound(contest, "Windows"),
         newRound(contest, "Previous").copy(previous = Some(prev.getId.toString), prevSelectedBy = Some(1)),

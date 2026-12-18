@@ -147,8 +147,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
     "give them every file of the round, unrated, keep every vote and origin, and reopen the round" in {
       val (_, round, js, y, admin) = setUp(7)
       val r = round.getId
-      VoteJdbc.rate(1, js.head.getId, r, 1)
-      VoteJdbc.rate(2, js(1).getId, r, -1)
+      TestData.rateVote(1, js.head.getId, r, 1)
+      TestData.rateVote(2, js(1).getId, r, -1)
       val before = allVotes(r)
       val originsBefore = origins(r)
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 3))
@@ -170,8 +170,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         val (_, round, js, y, admin) = setUp(4, rates = Round.ratesById(5))
         val r = round.getId
         sql"UPDATE round SET worst_mark = TRUE WHERE id = $r".update()
-        VoteJdbc.rate(1, js.head.getId, r, 4)
-        VoteJdbc.rate(2, js.head.getId, r, -1)
+        TestData.rateVote(1, js.head.getId, r, 4)
+        TestData.rateVote(2, js.head.getId, r, -1)
         val before = allVotes(r)
         implicit val (service, _) = inline(new TestRebalance(chunkRows = 2))
         queued(service.add(Round.findById(r).get, y.getId, admin, signature(round)))
@@ -385,7 +385,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       DB.localTx { s => Round.release(Seq(r), close = false)(s) }
       // a legacy round: votes, no round_user rows
       val legacy = TestData.insertRound(Round(None, 2, Some("Legacy"), contest.getId, active = true))
-      VoteJdbc.create(1, 0, js.head.getId, legacy.getId)
+      TestData.insertVote(1, 0, js.head.getId, legacy.getId)
       val legacyKey = refusedKey(service.add(legacy, y.getId, admin, "|"))
       // another job holds the round's key: a queued distribution
       JobJdbc.insert(
@@ -489,7 +489,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       addToContestCategory(contest.getId, more)
       roundService.distributeNewImages(r)
       RoundRebalanceService.setJurorActive(r, late.getId, active = true) must beTrue
-      VoteJdbc.rate(1, late.getId, r, 1)
+      TestData.rateVote(1, late.getId, r, 1)
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 10))
       val fresh = Round.findById(r).get
       val activePreview = service.preview(fresh, late.getId)
@@ -609,7 +609,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
           while (first || !finished.get) {
             val page = 1L + rnd.nextInt(40)
             val rate = rnd.nextInt(3) - 1
-            if (VoteJdbc.rate(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
+            if (TestData.rateVote(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
             if (first) { first = false; h.gate.countDown() }
           }
         })
@@ -681,7 +681,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         val r = round.getId
         // some rated votes, which never move
         val rated =
-          js.flatMap(j => rows(r, j.getId).take(2).map { case (p, _) => VoteJdbc.rate(p, j.getId, r, 1); (p, j.getId) })
+          js.flatMap(j => rows(r, j.getId).take(2).map { case (p, _) => TestData.rateVote(p, j.getId, r, 1); (p, j.getId) })
         val pagesBefore = perPage(r)
         val originsBefore = origins(r)
         val unratedBefore = unrated(r, js.map(_.getId))
@@ -720,7 +720,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         val (round, js, y, admin) = setUpN(8, 1, jurors = 2, rates = Round.ratesById(5))
         val r = round.getId
         sql"UPDATE round SET worst_mark = TRUE WHERE id = $r".update()
-        val xs = js.map(j => { val p = rows(r, j.getId).last._1; VoteJdbc.rate(p, j.getId, r, -1); (p, j.getId) })
+        val xs = js.map(j => { val p = rows(r, j.getId).last._1; TestData.rateVote(p, j.getId, r, -1); (p, j.getId) })
         implicit val (service, _) = inline(new TestRebalance(chunkRows = 100))
         queued(service.add(Round.findById(r).get, y.getId, admin, signature(round), js.map(_.getId)))
         (xs.forall { case (p, j) => VoteJdbc.findBy(p, j, r).exists(_.rate == -1) } must beTrue) and
@@ -773,7 +773,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val stopped = js.head
       // the stopped juror rated 6 of their 10 files before being stopped
-      rows(r, stopped.getId).take(6).foreach { case (p, _) => VoteJdbc.rate(p, stopped.getId, r, 1) }
+      rows(r, stopped.getId).take(6).foreach { case (p, _) => TestData.rateVote(p, stopped.getId, r, 1) }
       TestData.setRoundUserActive(r, stopped.getId, active = false)
       val others = js.tail.map(_.getId)
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 100))
@@ -817,7 +817,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
           while (first || !finished.get) {
             val page = 1L + rnd.nextInt(60)
             val rate = rnd.nextInt(3) - 1
-            if (VoteJdbc.rate(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
+            if (TestData.rateVote(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
             if (first) { first = false; h.gate.countDown() }
           }
         })
@@ -918,7 +918,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val Seq(a, b, c) = js
       // a has rated 6 of their 10: 4 unrated against 10 and 10
-      rows(r, a.getId).take(6).foreach { case (p, _) => VoteJdbc.rate(p, a.getId, r, 1) }
+      rows(r, a.getId).take(6).foreach { case (p, _) => TestData.rateVote(p, a.getId, r, 1) }
       implicit val (service, _) = inline(new TestRebalance(chunkRows = 100))
       val activePreview = service.preview(round, a.getId)
       val activeAdd = refusedKey(service.add(round, a.getId, admin, signature(round), Seq(b.getId, c.getId)))
@@ -967,7 +967,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val job = queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
       // a rated row of a donor's gone meanwhile (by hand: a move aside keeps the count)
       val (page, _) = rows(r, js.head.getId).head
-      VoteJdbc.rate(page, js.head.getId, r, 1)
+      TestData.rateVote(page, js.head.getId, r, 1)
       sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${js.head.getId} AND page_id = $page".update()
       val retried = scheduler.retry(job.id).toOption.get
       (retried.status === JobStatus.Done) and (flags(r) === (true -> 0))
@@ -983,7 +983,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       h.preLock = Some(ids => {
         val id = ids.head
         val (page, juror, _) = voteRow(id).get
-        require(VoteJdbc.rate(page, juror, r, 1) == 1)
+        require(TestData.rateVote(page, juror, r, 1) == 1)
         ratedId = id
       })
       // with the rows locked: b votes on one of them from another thread, waiting for the lock
@@ -992,7 +992,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       h.locked = Some(ids => {
         val id = ids.reverse.find(i => voteRow(i).exists(_._2 == b.getId)).get
         val (page, _, _) = voteRow(id).get
-        val vote = Future(VoteJdbc.rate(page, b.getId, r, 1))(ExecutionContext.global)
+        val vote = Future(TestData.rateVote(page, b.getId, r, 1))(ExecutionContext.global)
         waiting = Some(page -> vote)
         waited = LockWaits.lockWait(vote) // it is blocked on the row's lock
       })
@@ -1080,7 +1080,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       }
       // the new juror holds a row of `aside` set aside (a deletion or disqualification restored since)
       DB.localTx { implicit autoSession =>
-        VoteJdbc.create(aside, 0, y.getId, r)
+        TestData.insertVote(aside, 0, y.getId, r)
         sql"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r AND page_id = $aside AND jury_id = ${y.getId}".update()
         sql"DELETE FROM vote WHERE round_id = $r AND page_id = $aside AND jury_id = ${y.getId}".update()
       }
@@ -1150,7 +1150,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         val (round, js, y, admin) = setUpN(40, 1, jurors = 4)
         val r = round.getId
         // every juror has rated all their files: no donor has more unrated files than the new juror
-        js.foreach(j => rows(r, j.getId).foreach { case (p, _) => VoteJdbc.rate(p, j.getId, r, 1) })
+        js.foreach(j => rows(r, j.getId).foreach { case (p, _) => TestData.rateVote(p, j.getId, r, 1) })
         if (waiting > 0) makeWaiting(r, rows(r, js.head.getId).take(waiting).map(_._1))
         val before = waitingNow(r)
         implicit val (service, _) = inline(new TestRebalance(chunkRows = 2))
@@ -1307,7 +1307,8 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val r = round0.getId
       // some rated votes, which never move
       val rated =
-        js.flatMap(j => rows(r, j.getId).take(2).map { case (p, _) => VoteJdbc.rate(p, j.getId, r, 1); (p, j.getId) })
+        js.flatMap(j =>
+          rows(r, j.getId).take(2).map { case (p, _) => TestData.rateVote(p, j.getId, r, 1); (p, j.getId) })
       val round = stop(r)
       val pagesBefore = perPage(r)
       val juror = User.findInContest(js.head.getId, round.contestId).get
@@ -1382,7 +1383,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val r = round0.getId
       val back = js.head
       // they rated 6 of their 10 files before being stopped
-      rows(r, back.getId).take(6).foreach { case (p, _) => VoteJdbc.rate(p, back.getId, r, 1) }
+      rows(r, back.getId).take(6).foreach { case (p, _) => TestData.rateVote(p, back.getId, r, 1) }
       TestData.setRoundUserActive(r, back.getId, active = false)
       val round = stop(r)
       val others = js.tail.map(_.getId)

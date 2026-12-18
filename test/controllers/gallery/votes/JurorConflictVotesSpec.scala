@@ -59,9 +59,9 @@ class JurorConflictVotesSpec extends AppDbSpec {
     imageDao.batchInsert(images)
     val jurorsOfR = Seq(juror2, adminJ, orgJ, seriesJ, rootJ)
     TestData.addRoundUsers(round, jurorsOfR.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    selectionDao.batchInsert(for (j <- jurorsOfR; image <- images) yield Vote(image, j, round, rate = 1))
+    TestData.insertVotes(for (j <- jurorsOfR; image <- images) yield Vote(image, j, round, rate = 1))
     TestData.addRoundUsers(other, Seq(RoundUser(other.getId, juror2.getId, "jury", active = true)))
-    selectionDao.batchInsert(for (image <- images) yield Vote(image, juror2, other, rate = 1))
+    TestData.insertVotes(for (image <- images) yield Vote(image, juror2, other, rate = 1))
     Fixture(round, other, juror2, adminJ, orgJ, seriesJ, rootJ, root, images)
   }
 

@@ -444,7 +444,7 @@ object UiShotsServer {
             Round(None, 1, name = Some("One juror"), contestId = contest, distribution = 1, active = true))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images WHERE deleted_at IS NULL ORDER BY page_id LIMIT 3".map(_.long(1)).list()
-          .foreach(p => VoteJdbc.create(p, 0, juror, r.getId))
+          .foreach(p => TestData.insertVote(p, 0, juror, r.getId))
         r
       }
       round.getId -> juror
@@ -471,7 +471,7 @@ object UiShotsServer {
             Round(None, 1, name = Some("Add juror"), contestId = contest, distribution = 1, active = true))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, inRound, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images WHERE deleted_at IS NULL ORDER BY page_id LIMIT 3 OFFSET 9".map(_.long(1)).list()
-          .foreach(p => VoteJdbc.create(p, 0, inRound, r.getId))
+          .foreach(p => TestData.insertVote(p, 0, inRound, r.getId))
         r
       }
       round.getId
@@ -502,7 +502,7 @@ object UiShotsServer {
         files.foreach { case (p, author) =>
           sql"""INSERT IGNORE INTO images (page_id, title, width, height, author)
                 VALUES ($p, ${s"File:Conflicts tour $p.jpg"}, 640, 480, $author)""".update()
-          VoteJdbc.create(p, 0, juror, r.getId)
+          TestData.insertVote(p, 0, juror, r.getId)
         }
         r
       }
@@ -525,7 +525,7 @@ object UiShotsServer {
           Round(None, 1, name = Some("Comments anchor"), contestId = contest, distribution = 1, active = true))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images WHERE deleted_at IS NULL ORDER BY page_id LIMIT 6 OFFSET 3".map(_.long(1)).list()
-          .foreach(p => VoteJdbc.create(p, 0, juror, r.getId))
+          .foreach(p => TestData.insertVote(p, 0, juror, r.getId))
         r
       }
       val files = sql"SELECT page_id FROM vote WHERE round_id = ${round.getId} ORDER BY page_id".map(_.long(1)).list()
@@ -558,7 +558,7 @@ object UiShotsServer {
           jurors.map { case (id, _, _) => RoundUser(r.getId, id, User.JURY_ROLE, active = true) })
         val files = sql"SELECT page_id FROM images WHERE deleted_at IS NULL ORDER BY page_id LIMIT 3 OFFSET 12"
           .map(_.long(1)).list()
-        for ((id, _, _) <- jurors; p <- files) VoteJdbc.create(p, 0, id, r.getId)
+        for ((id, _, _) <- jurors; p <- files) TestData.insertVote(p, 0, id, r.getId)
         r
       }
       val shown = jurors.map { case (id, email, password) =>
@@ -685,7 +685,7 @@ object UiShotsServer {
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
         val files = sql"""SELECT page_id FROM vote WHERE jury_id = $jurorId AND round_id = ${f.roundRatingId}
                           ORDER BY page_id LIMIT 6""".map(_.long(1)).list()
-        files.foreach(p => VoteJdbc.create(p, 0, jurorId, r.getId))
+        files.foreach(p => TestData.insertVote(p, 0, jurorId, r.getId))
         for {
           first <- files.headOption.toSeq
           voteId <- VoteJdbc.findBy(first, jurorId, r.getId).flatMap(_.id).toSeq
@@ -894,7 +894,7 @@ object UiShotsServer {
         val added = f.jurorsIn(Some(f.roundBinaryId)).map(_._1).find(_ != jurorId).getOrElse(jurorId)
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images ORDER BY page_id LIMIT 6 OFFSET 60".map(_.long(1)).list()
-          .foreach(p => VoteJdbc.create(p, 0, jurorId, r.getId))
+          .foreach(p => TestData.insertVote(p, 0, jurorId, r.getId))
         DB.localTx { tx =>
           Round.freeze(Seq(r.getId))(tx)
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state, owner,
@@ -914,7 +914,7 @@ object UiShotsServer {
         val r = TestData.insertRound(Round(None, nextNumber, Some("Rating changed"), contestId, active = true))
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images ORDER BY page_id LIMIT 6 OFFSET 70".map(_.long(1)).list()
-          .foreach(p => VoteJdbc.create(p, 0, jurorId, r.getId))
+          .foreach(p => TestData.insertVote(p, 0, jurorId, r.getId))
         services.RoundService.saveRating(r.getId, Some(organizerId),
           services.RoundService.RatingChange(rates = Some(Round.rateRounds(2)))) match {
           case services.RoundService.RatingSaved.Saved(true) => r

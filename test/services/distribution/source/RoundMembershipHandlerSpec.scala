@@ -177,8 +177,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val s = new Setup()
       val (contest, jurors, admin) = contestOf()
       val r = openRound(s, contest, jurors)
-      VoteJdbc.rate(2, jurors.head.getId, r, 1)
-      VoteJdbc.rate(6, jurors(1).getId, r, -1)
+      TestData.rateVote(2, jurors.head.getId, r, 1)
+      TestData.rateVote(6, jurors(1).getId, r, -1)
       addImages(contest, Seq(13L, 14L))
       val pv = previewOf(s, r, minSize, by = admin)
       val pst = SourcePreview.stateOf(pv)
@@ -207,7 +207,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val s = new Setup()
       val (contest, jurors, admin) = contestOf()
       val r = openRound(s, contest, jurors)
-      VoteJdbc.rate(2, jurors.head.getId, r, 1)
+      TestData.rateVote(2, jurors.head.getId, r, 1)
       val pv = previewOf(s, r, minSize, by = admin)
       val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Wrong size"))
       (job.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L, 4L)) and
@@ -220,7 +220,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val (contest, jurors, admin) = contestOf()
       val r = openRound(s, contest, jurors)
       val other = openRound(s, contest, jurors, "Other")
-      VoteJdbc.rate(2, jurors.head.getId, r, 1)
+      TestData.rateVote(2, jurors.head.getId, r, 1)
       val pv = previewOf(s, r, minSize, by = admin)
       val before = rows(r)
       def key(o: RoundMembershipService.Outcome) = o match {
@@ -368,7 +368,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
             Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
             ready.countDown()
             go.await(30, java.util.concurrent.TimeUnit.SECONDS)
-            VoteJdbc.rate(7, jurors.head.getId, r, 1)(tx)
+            TestData.rateVote(7, jurors.head.getId, r, 1)(tx)
           })
           ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
           val applying = scala.concurrent.Future(started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")))
@@ -395,7 +395,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
           val (contest, jurors, admin) = contestOf()
           val r = openRound(s, contest, jurors)
           // file 2 voted: a voted removal
-          VoteJdbc.rate(2, jurors.head.getId, r, 1)
+          TestData.rateVote(2, jurors.head.getId, r, 1)
           if (stopped) stop(r)
           val pv = previewOf(s, r, minSize, by = admin)
           DB.autoCommit(implicit autoSession =>
@@ -458,7 +458,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
         val (contest, jurors, admin) = contestOf()
         val r = openRound(s, contest, jurors)
         // a voted removal (file 2), so that the voted choice applies
-        VoteJdbc.rate(2, jurors.head.getId, r, 1)
+        TestData.rateVote(2, jurors.head.getId, r, 1)
         val pv = previewOf(s, r, minSize, by = admin)
         s.membership.atLock = Some(ids => if (ids.contains(3L)) { s.membership.atLock = None; cast(r, 3, jurors(2)) })
         val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some(voted), "Why"))
@@ -512,7 +512,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val (contest, jurors, admin) = contestOf()
       val p = openRound(s, contest, jurors, "P")
       // file 12 three yes, 11 two, 10 one: the top 3; the rest none
-      for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes)) VoteJdbc.rate(page, j.getId, p, 1)
+      for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes))
+        TestData.rateVote(page, j.getId, p, 1)
       val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(3)))
       val before = ins(r)
       // file 12 disqualified by hand: a re-apply's ranking (and the preview's) gives its place to the next file
@@ -633,7 +634,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val (contest, jurors, admin) = contestOf()
       val r = openRound(s, contest, jurors)
       // file 9 has a yes now; files 3 and 10 get theirs after the later round is made
-      VoteJdbc.rate(9, jurors.head.getId, r, 1)
+      TestData.rateVote(9, jurors.head.getId, r, 1)
       val later = openRound(s, contest, jurors, "S", _.copy(previous = Some(r.toString), prevSelectedBy = Some(1)))
       // the later round's creation closed the round: votes written as a juror's would have been before
       cast(r, 3, jurors.head)
@@ -673,7 +674,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
         val s = new Setup(chunkRows = 3)
         val (contest, jurors, admin) = contestOf()
         val r = openRound(s, contest, jurors)
-        VoteJdbc.rate(2, jurors.head.getId, r, 1)
+        TestData.rateVote(2, jurors.head.getId, r, 1)
         val pv = previewOf(s, r, minSize, by = admin)
         val inBefore = ins(r).size
         s.membership.failAtRemove = Some(2)
@@ -751,7 +752,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val (contest, jurors, admin) = contestOf()
       val r = openRound(s, contest, jurors)
       // file 2 voted at the check: disqualified as chosen; 1, 3 and 4 without votes
-      VoteJdbc.rate(2, jurors.head.getId, r, 1)
+      TestData.rateVote(2, jurors.head.getId, r, 1)
       val pv = previewOf(s, r, minSize, by = admin)
       s.membership.failAtRemove = Some(2)
       val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
@@ -774,8 +775,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val (contest, jurors, admin) = contestOf()
       val p = openRound(s, contest, jurors, "P")
       // files 7-12 one yes each; 9 and 10 a second
-      for (page <- 7L to 12L) VoteJdbc.rate(page, jurors.head.getId, p, 1)
-      for (page <- Seq(9L, 10L)) VoteJdbc.rate(page, jurors(1).getId, p, 1)
+      for (page <- 7L to 12L) TestData.rateVote(page, jurors.head.getId, p, 1)
+      for (page <- Seq(9L, 10L)) TestData.rateVote(page, jurors(1).getId, p, 1)
       val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), prevSelectedBy = Some(1)))
       // at least two yes now: 7, 8, 11 and 12 leave
       val pv = previewOf(s, r, _.copy(prevSelectedBy = Some(2)), mode = "previous", by = admin)
@@ -1011,7 +1012,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       TestData.createAccountIn(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
         wikiAccount = Some("Board_member")))
       val p = openRound(s, contest, jurors, "P")
-      for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes)) VoteJdbc.rate(page, j.getId, p, 1)
+      for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes))
+        TestData.rateVote(page, j.getId, p, 1)
       // a top 2: without 12 (left out as a conflict), 11 and 10 differ from the files tied at 0 below them, so the
       // preview's check of the cut after its lookup keeps it
       val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(2)))
@@ -1181,7 +1183,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       firstUpload(Seq(6L), Some(late))
       firstUpload(Seq(7L), None)
       firstUpload(Seq(8L, 9L), None, checked = false)
-      VoteJdbc.rate(6, jurors.head.getId, r, 1)
+      TestData.rateVote(6, jurors.head.getId, r, 1)
       (s, r, admin, jurors)
     }
 
@@ -1331,7 +1333,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val s = new Setup()
       val (contest, jurors, admin) = contestOf()
       val p = openRound(s, contest, jurors, "P")
-      for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes)) VoteJdbc.rate(page, j.getId, p, 1)
+      for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes))
+        TestData.rateVote(page, j.getId, p, 1)
       firstUpload(1L to 12L, Some(inside))
       firstUpload(Seq(12L), Some(late))
       at.foreach { case (id, t) => firstUpload(Seq(id), Some(t)) }
@@ -1436,7 +1439,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val p = openRound(silent, contest, jurors, "P")
       // 12 approved by three jurors, 11 by two, 10 and 9 by one: 10 ties with 9
       for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1, 9L -> 1); j <- jurors.take(yes))
-        VoteJdbc.rate(page, j.getId, p, 1)
+        TestData.rateVote(page, j.getId, p, 1)
       firstUpload(1L to 12L, Some(inside))
       firstUpload(Seq(10L), None, checked = false)
       // a top 3 under May: 12, 11 and 9 (10 not checked)

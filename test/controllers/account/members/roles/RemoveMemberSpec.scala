@@ -236,7 +236,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val elsewhere = TestData.insertRound(Round(None, 1, Some("R"), 20, rates = Round.binaryRound, active = true))
         val (voted, aside, assigned, commented, workedElsewhere) = (member("v@example.org"), member("s@example.org"),
           member("r@example.org"), member("c@example.org"), member("e@example.org"))
-        selectionDao.batchInsert(Seq(Vote(image().pageId, voted.getId, round.getId, 1),
+        TestData.insertVotes(Seq(Vote(image().pageId, voted.getId, round.getId, 1),
           Vote(image().pageId, voted.getId, round.getId, 0)))
         sql"""INSERT INTO vote_aside (page_id, jury_id, round_id, rate)
               VALUES (${image().pageId}, ${aside.getId}, ${round.getId}, 1)""".update()
@@ -438,7 +438,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val a = admin("a@example.com")
         val p = placeholder("Voted Wiki")
         val elsewhere = TestData.insertRound(Round(None, 1, Some("R"), 20, rates = Round.binaryRound, active = true))
-        selectionDao.batchInsert(Seq(Vote(image().pageId, p.getId, elsewhere.getId, 1)))
+        TestData.insertVotes(Seq(Vote(image().pageId, p.getId, elsewhere.getId, 1)))
         val shown = contentAsString(page(a, p.getId))
         (shown must not(contain("closed too"))) and (status(post(a, p.getId)) === SEE_OTHER) and
           (role(p) must beNone) and

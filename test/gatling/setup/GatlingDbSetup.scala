@@ -264,7 +264,7 @@ object GatlingDbSetup {
       session: DBSession): Seq[(Long, Long, Long, Int)] = {
     val batch = ArrayBuffer.empty[Vote]
     def flush(): Unit = if (batch.nonEmpty) {
-      VoteJdbc.batchInsert(batch.toList)
+      TestData.insertVotes(batch.toList)
       batch.clear()
     }
     val firstVotes = rates.map { case (roundId, rate) =>

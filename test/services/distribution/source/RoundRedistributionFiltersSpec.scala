@@ -64,7 +64,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
         val round = service.createNewRound(settings, jurors.map(_.getId))
         pageIds(round.getId) === expected.filter(_ <= 10)
         val vote = VoteJdbc.byRound(round.getId).head
-        VoteJdbc.rate(vote.pageId, vote.juryId, round.getId, 1)
+        TestData.rateVote(vote.pageId, vote.juryId, round.getId, 1)
         (round, expected, VoteJdbc.byRound(round.getId))
       }
       addImages(contest, 11 to 20)
@@ -92,7 +92,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       def vote(round: Round): Unit = VoteJdbc.byRound(round.getId).foreach { row =>
         val rate = if (round.isBinary) { if (row.pageId % 3 == 0) 1 else 0 }
         else (row.pageId % 5 + 1).toInt
-        VoteJdbc.rate(row.pageId, row.juryId, round.getId, rate)
+        TestData.rateVote(row.pageId, row.juryId, round.getId, rate)
       }
       vote(binary)
       vote(rated)
@@ -130,7 +130,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       // A (1): 3 approvals, 2 rejections; B (2): 2 approvals, 3 unrated; C (3): 1 approval
       val votes = Map(1L -> Seq(1, 1, 1, -1, -1), 2L -> Seq(1, 1, 0, 0, 0), 3L -> Seq(1, 0, 0, 0, 0))
       for ((pageId, rates) <- votes; (juror, rate) <- jurors.zip(rates))
-        VoteJdbc.rate(pageId, juror.getId, binary.getId, rate)
+        TestData.rateVote(pageId, juror.getId, binary.getId, rate)
 
       val top1 = source.copy(previous = Some(binary.getId.toString), topImages = Some(1))
       def order(o: BinaryOrder) = Some(o)
@@ -173,7 +173,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       val source = Round(None, 0, Some("Source"), contest.getId, active = true, rates = Round.ratesById(5))
       val rated = service.createNewRound(source, jurors.map(_.getId))
       for ((pageId, rate) <- Seq(1L -> 2, 2L -> 5, 3L -> 3); juror <- jurors)
-        VoteJdbc.rate(pageId, juror.getId, rated.getId, rate)
+        TestData.rateVote(pageId, juror.getId, rated.getId, rate)
       TestData.setRoundActive(rated.getId, active = true)
       val top = source.copy(previous = Some(rated.getId.toString), topImages = Some(1),
         topBinaryOrder = Some(BinaryOrder.Difference))
@@ -194,7 +194,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       // A (1): 3 approvals, 2 rejections (sum 1); B (2): 2 approvals (sum 2); C (3): 1 approval (sum 1)
       val votes = Map(1L -> Seq(1, 1, 1, -1, -1), 2L -> Seq(1, 1, 0, 0, 0), 3L -> Seq(1, 0, 0, 0, 0))
       for ((pageId, rates) <- votes; (juror, rate) <- jurors.zip(rates))
-        VoteJdbc.rate(pageId, juror.getId, binary.getId, rate)
+        TestData.rateVote(pageId, juror.getId, binary.getId, rate)
 
       // as rounds stored before V72 are: a top-N and no order, filled by "Distribute new files"
       val old = source.copy(previous = Some(binary.getId.toString), topImages = Some(1), number = 2)
@@ -228,7 +228,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       // approved (3, 6, 9), rejected (1, 4, 7, 10) and unrated (2, 5, 8) files
       def vote(): Unit = VoteJdbc.byRound(binary.getId).foreach { row =>
         val rate = (row.pageId % 3).toInt match { case 0 => 1; case 1 => -1; case _ => 0 }
-        VoteJdbc.rate(row.pageId, row.juryId, binary.getId, rate)
+        TestData.rateVote(row.pageId, row.juryId, binary.getId, rate)
       }
       vote()
       val next = source.copy(previous = Some(binary.getId.toString), distribution = 1)
@@ -264,7 +264,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       def vote(): Unit =
         for (row <- VoteJdbc.byRound(binary.getId); (juror, rate) <- jurors.zip(votes((row.pageId % 10).toInt))
           if juror.getId == row.juryId)
-          VoteJdbc.rate(row.pageId, row.juryId, binary.getId, rate)
+          TestData.rateVote(row.pageId, row.juryId, binary.getId, rate)
       vote()
 
       val next = source.copy(previous = Some(binary.getId.toString), distribution = 1, number = 2)
@@ -314,7 +314,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       // rows with a negative rate: a ✗ (the round's option off now, Round.rejects), which
       // rejected-by counts as a yes/no round's "no"
       def vote(): Unit = VoteJdbc.byRound(rated.getId).foreach { row =>
-        VoteJdbc.rate(row.pageId, row.juryId, rated.getId, if (row.pageId % 2 == 0) -1 else 3)
+        TestData.rateVote(row.pageId, row.juryId, rated.getId, if (row.pageId % 2 == 0) -1 else 3)
       }
       vote()
       val fromRated = source.copy(previous = Some(rated.getId.toString), distribution = 1)
@@ -359,7 +359,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       def vote(): Unit = Seq(first -> 2, second -> 3).foreach { case (round, divisor) =>
         VoteJdbc.byRound(round.getId).foreach { row =>
           val rate = if (row.juryId == jurors.head.getId && row.pageId % divisor == 0) -1 else 1
-          VoteJdbc.rate(row.pageId, row.juryId, round.getId, rate)
+          TestData.rateVote(row.pageId, row.juryId, round.getId, rate)
         }
       }
       vote()

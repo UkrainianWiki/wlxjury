@@ -39,7 +39,7 @@ class ViewMenuSpec extends AppDbSpec {
     imageDao.batchInsert(images)
     Seq(binary, rated).foreach { r =>
       TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-      selectionDao.batchInsert(for ((j, ji) <- jurors.zipWithIndex; image <- images) yield {
+      TestData.insertVotes(for ((j, ji) <- jurors.zipWithIndex; image <- images) yield {
         val i = image.pageId.toInt
         Vote(image, j, r, if (r.isBinary) (if ((i + ji) % 2 == 0) 1 else -1) else i + ji)
       })

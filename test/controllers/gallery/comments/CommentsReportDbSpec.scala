@@ -6,6 +6,7 @@ import org.intracer.wmua._
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData._
 
 /** The organisers' comments report ([[GalleryView.Comments]]) as a list on the database: its files in a scope
@@ -97,7 +98,7 @@ class CommentsReportDbSpec extends DbSpec {
       // 22 more files of juror 2 with a comment each in this round: 26 in all
       val more = (101L to 122L).map(id => Image(id, s"File:More$id.jpg", None, None, 640, 480, Some(s"12-999-$id")))
       imageDao.batchInsert(more)
-      selectionDao.batchInsert(more.map(i => Vote(i, f.juror2, f.round, 0)))
+      TestData.insertVotes(more.map(i => Vote(i, f.juror2, f.round, 0)))
       more.foreach(i =>
         CommentJdbc.create(1, "Juror 2", f.round.getId, Some(f.contest.getId), i.pageId, s"on ${i.pageId}"))
       val l = report(f)
