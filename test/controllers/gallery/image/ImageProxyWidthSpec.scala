@@ -32,7 +32,7 @@ class ImageProxyWidthSpec extends DbSpec with FakeWikimedia with AfterAll {
       TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
     imageDao.batchInsert(imgs)
     imgs.foreach(img =>
-      selectionDao.create(img.pageId, rate = 1, juryId = juror, roundId = round, monumentId = img.monumentId))
+      TestData.insertVote(img.pageId, rate = 1, juryId = juror, roundId = round, monumentId = img.monumentId))
   }
 
   private def proxy() = {

@@ -33,7 +33,7 @@ class CommonsFileCheckSpec extends DbSpec {
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     imageDao.batchInsert(images)
     for (img <- images; r <- rounds; j <- jurors)
-      selectionDao.create(img.pageId, rate = 1, juryId = j, roundId = r, monumentId = img.monumentId)
+      TestData.insertVote(img.pageId, rate = 1, juryId = j, roundId = r, monumentId = img.monumentId)
     rounds
   }
 

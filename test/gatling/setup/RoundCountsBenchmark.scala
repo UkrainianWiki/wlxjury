@@ -3,6 +3,7 @@ package gatling.setup
 import db.scalikejdbc.{RoundCounts, RoundWrites, VoteJdbc, WriteTx}
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
+import testkit.TestData
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
@@ -128,7 +129,7 @@ object RoundCountsBenchmark {
       // a rate that differs from the vote's current one (1..5 stars), so B always marks
       def changed(rate: Int) = if (rate >= 5) 1 else rate + 1
       def a(): Double = { val (p, j, r) = pick(); ms(baseVote(p, j, rated, changed(r)))._2 }
-      def b(): Double = { val (p, j, r) = pick(); ms(VoteJdbc.rate(p, j, rated, changed(r)))._2 }
+      def b(): Double = { val (p, j, r) = pick(); ms(TestData.rateVote(p, j, rated, changed(r)))._2 }
 
       // ── 1. the vote, A (base) against B (marked) ────────────────────────
       (1 to warmup).foreach { _ => a(); b() }

@@ -94,7 +94,7 @@ class CoiRoundSpec extends DbSpec {
       val (contest, jurors, board) = setUp()
       val svc = service
       val first = svc.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
-      VoteJdbc.byRound(first.getId).foreach(s => VoteJdbc.rate(s.pageId, s.juryId, first.getId, 1))
+      VoteJdbc.byRound(first.getId).foreach(s => TestData.rateVote(s.pageId, s.juryId, first.getId, 1))
       // file 8's author joins the contest's staff after round 1
       TestData.createAccount(User("Somebody", "somebody@example.com", None, Set("staff"), Some("h"), contest.id,
         wikiAccount = Some("Somebody")))
@@ -792,7 +792,7 @@ class CoiRoundSpec extends DbSpec {
       stop(r)
       disqualify(r, jurors.head)
       // a vote insert for one is refused, with nothing written
-      VoteJdbc.create(2L, 0, jurors.head.getId, r) must throwA[IllegalStateException]("disqualified")
+      TestData.insertVote(2L, 0, jurors.head.getId, r) must throwA[IllegalStateException]("disqualified")
       pageIds(r) must not(contain(2L))
       // a vote written around the DAO (an older release, a hand edit): the sync keeps it dq
       DB.autoCommit(implicit s =>

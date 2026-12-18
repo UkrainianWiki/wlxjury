@@ -37,7 +37,7 @@ class ContestFilesPageSpec extends AppDbSpec {
     val files = Seq(image(1L, "Kept"), image(2L, "Gone"))
     imageDao.batchInsert(files)
     for (pageId <- Seq(1L, 2L); round <- Seq(open, finished))
-      selectionDao.create(pageId, rate = 1, juryId = juror.getId, roundId = round)
+      TestData.insertVote(pageId, rate = 1, juryId = juror.getId, roundId = round)
     TestData.addToContestCategory(contest.getId, files)
     DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
     Fixture(contest, admin, organizer, juror, open, finished)
@@ -415,7 +415,7 @@ class ContestFilesPageSpec extends AppDbSpec {
         // 5 and 6 were deleted after votes in the finished round, which keeps them
         DB.localTx { implicit s =>
           sql"UPDATE images SET deleted_at = NULL WHERE page_id IN (5, 6)".update()
-          Seq(5L, 6L).foreach(id => selectionDao.create(id, rate = 1, juryId = f.juror.getId, roundId = f.finished))
+          Seq(5L, 6L).foreach(id => TestData.insertVote(id, rate = 1, juryId = f.juror.getId, roundId = f.finished))
           sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (5, 6)".update()
         }
         val base = s"/contest/${f.contest.getId}/files?round=${f.finished}"

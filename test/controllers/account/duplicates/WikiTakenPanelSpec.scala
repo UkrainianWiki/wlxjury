@@ -65,7 +65,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.binaryRound, active = true))
     val images = rates.map { _ => nextPage += 1; Image(nextPage, s"File:Image$nextPage.jpg", None, None, 640, 480, None) }
     imageDao.batchInsert(images)
-    selectionDao.batchInsert(images.zip(rates).map { case (image, rate) =>
+    TestData.insertVotes(images.zip(rates).map { case (image, rate) =>
       Vote(image.pageId, voter.getId, round.getId, rate)
     })
     if (assigned) TestData.addRoundUsers(round, Seq(RoundUser(round.getId, voter.getId, "jury", active = true)))

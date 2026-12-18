@@ -321,7 +321,7 @@ class CommentsReportSpec extends AppDbSpec {
         TestData.addRoundUsers(r, Seq(juror1, juror2).map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         images.foreach(i => CommentJdbc.create(1, "Org", r.getId, Some(a.getId), i.pageId, s"on ${i.pageId}"))
       }
-      selectionDao.batchInsert(Seq(Vote(images(0), juror1, rated, 4), Vote(images(0), juror2, rated, 2),
+      TestData.insertVotes(Seq(Vote(images(0), juror1, rated, 4), Vote(images(0), juror2, rated, 2),
         Vote(images(1), juror1, rated, 5), Vote(images(1), juror2, rated, 0)) ++
         (for (j <- Seq(juror1, juror2); i <- images) yield Vote(i, j, criteria, 0)))
       def rate(image: Image, juror: User, rates: (Long, Int)*): Unit = {

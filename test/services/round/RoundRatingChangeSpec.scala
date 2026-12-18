@@ -153,7 +153,7 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
     "save the file score rule of a round with cast votes, whose rating is locked" in {
       val c = phaseContest()
       val round = rated(roundIn(c, Phase.Open))
-      VoteJdbc.rate(votes(round).head.pageId, votes(round).head.juryId, round.getId, 3)
+      TestData.rateVote(votes(round).head.pageId, votes(round).head.juryId, round.getId, 3)
       val other = AverageRule.all.find(_ != AverageRule.Default).get
       (save(c, round, RatingChange(rates = Some(Rated5), averageRule = Some(other))) === RatingSaved.Saved(
         ratingChanged = false)) and
@@ -166,9 +166,9 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
       def rows(r: Round) = votes(r)
       // a cast vote; a "no" of a yes/no round; a criterion's mark only; a vote aside only
       val cast = roundIn(c, Phase.Open)
-      VoteJdbc.rate(rows(cast).head.pageId, rows(cast).head.juryId, cast.getId, 1)
+      TestData.rateVote(rows(cast).head.pageId, rows(cast).head.juryId, cast.getId, 1)
       val no = roundIn(c, Phase.Open)
-      VoteJdbc.rate(rows(no).head.pageId, rows(no).head.juryId, no.getId, -1)
+      TestData.rateVote(rows(no).head.pageId, rows(no).head.juryId, no.getId, -1)
       val marked = rated(roundIn(c, Phase.Stopped), Rated5, criteria(2))
       DB.localTx { implicit s =>
         sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${rows(marked).head.getId}, ${criteria(1).head}, 3)".update(): Unit
@@ -236,7 +236,7 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
           val gate = Round.voteGate(round.getId, shown(Round.binaryRound))
           ready.countDown()
           go.await(30, TimeUnit.SECONDS)
-          VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
+          TestData.rateVote(row.pageId, row.juryId, round.getId, 1)
           gate
         })
         ready.await(30, TimeUnit.SECONDS) must beTrue
@@ -323,7 +323,7 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
       val c = phaseContest()
       val round = roundIn(c, Phase.Open)
       val row = votes(round).head
-      VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
+      TestData.rateVote(row.pageId, row.juryId, round.getId, 1)
       def as(u: User) = RoundService.saveRating(round.getId, u.id, RatingChange(rates = Some(Rated5)))
       (as(c.adminJuror) === refusedFor(RoundService.RatingVotedKey)) and
         (as(c.admin) === refusedFor(RoundService.RatingVotedKey)) and (stored(round).rates.id === Round.binaryRound.id)

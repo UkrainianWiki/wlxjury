@@ -80,8 +80,8 @@ class CommentsFilterDbSpec extends DbSpec {
 
     "keep a juror's order by vote time, among the commented files" in {
       val f = fixture()
-      VoteJdbc.rate(pageId = 5, juryId = f.juror1.getId, roundId = f.round.getId, rate = 1)
-      VoteJdbc.rate(pageId = 1, juryId = f.juror1.getId, roundId = f.round.getId, rate = -1)
+      TestData.rateVote(pageId = 5, juryId = f.juror1.getId, roundId = f.round.getId, rate = 1)
+      TestData.rateVote(pageId = 1, juryId = f.juror1.getId, roundId = f.round.getId, rate = -1)
       // 5's vote a minute earlier than 1's, rather than waiting for the clock
       DB.autoCommit { implicit s =>
         sql"""UPDATE vote SET voted_at = voted_at - INTERVAL 1 MINUTE
@@ -117,12 +117,12 @@ class CommentsFilterDbSpec extends DbSpec {
       val byRate = list(f, f.juror1.getId, order = ListOrder.ByRate)
       val before = byRate.around(5).get.position
       before === 2
-      VoteJdbc.rate(pageId = 5, juryId = f.juror1.getId, roundId = f.round.getId, rate = 1)
+      TestData.rateVote(pageId = 5, juryId = f.juror1.getId, roundId = f.round.getId, rate = 1)
       byRate.voteMoved(5, before, 1) === Some(MovedVote(5, out = false, 1))
       // the selected with comments: 1 and now 5; 1 rejected leaves the tab
       val selected = list(f, f.juror1.getId, VoteFilter.Rate(1))
       val at = selected.around(1).get.position
-      VoteJdbc.rate(pageId = 1, juryId = f.juror1.getId, roundId = f.round.getId, rate = -1)
+      TestData.rateVote(pageId = 1, juryId = f.juror1.getId, roundId = f.round.getId, rate = -1)
       selected.voteMoved(1, at, -1) === Some(MovedVote(1, out = true, -1))
     }
   }
@@ -176,7 +176,7 @@ private[comments] object CommentsFilterFixture extends TestDb {
     TestData.addRoundUsers(round, Seq(juror1, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val rates1 = Seq(1, 1, 0, 0, -1, -1)
     val rates2 = Seq(1, 0, 1, 0)
-    selectionDao.batchInsert(
+    TestData.insertVotes(
       images.take(6).zip(rates1).map { case (i, r) => Vote(i, juror1, round, r) } ++
         images.drop(4).zip(rates2).map { case (i, r) => Vote(i, juror2, round, r) })
     def comment(by: User, r: Round, pageId: Long, text: String, at: String = "2026-11-12T14:05:00+02:00") =

@@ -53,11 +53,11 @@ class MonumentControllerSpec extends AppDbSpec {
     val round = TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, createdAt = now, active = true))
     addJurors(round, juror, juror2)
     Seq(1L -> juror, 3L -> juror, 5L -> juror2).foreach { case (p, j) =>
-      selectionDao.create(p, rate = 0, juryId = j.getId, roundId = round.getId)
+      TestData.insertVote(p, rate = 0, juryId = j.getId, roundId = round.getId)
     }
     val otherRound = TestData.insertRound(Round(None, 2, Some("Other"), contest.getId, createdAt = now, active = true))
     addJurors(otherRound, juror2)
-    selectionDao.create(5L, rate = 0, juryId = juror2.getId, roundId = otherRound.getId)
+    TestData.insertVote(5L, rate = 0, juryId = juror2.getId, roundId = otherRound.getId)
     val foreign = createContests(20).head
     val foreignRound = TestData.insertRound(Round(None, 1, None, foreign.getId, createdAt = now, active = true))
     addToContestCategory(contest.getId, images)
@@ -259,7 +259,7 @@ class MonumentControllerSpec extends AppDbSpec {
             User("both", "both@example.com", None, Set("jury"), contestId = createContests(30).head.id))
         TestData.addMembership(both.getId, f.contest.getId, "jury")
         TestData.addRoundUsers(Round.findById(f.round).get, Seq(RoundUser(f.round, both.getId, "jury", active = true)))
-        selectionDao.create(1L, rate = 0, juryId = both.getId, roundId = f.round)
+        TestData.insertVote(1L, rate = 0, juryId = both.getId, roundId = f.round)
         val result = route(app,
           FakeRequest(GET, s"/monuments/id/$Id${contestQuery(f, Some(f.round))}")
             .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> "30"))

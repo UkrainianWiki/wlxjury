@@ -50,7 +50,7 @@ class LargeImageSpec extends AppDbSpec {
     val selections = images.zipWithIndex.map { case (image, i) =>
       Vote(image, user, round, rate)
     }
-    selectionDao.batchInsert(selections)
+    TestData.insertVotes(selections)
     selections
   }
 
@@ -1155,7 +1155,7 @@ class LargeImageSpec extends AppDbSpec {
         setUp()
         createSelection(createImages(40))
         val order = RoundList(round, user.getId).query.list().map(_.pageId)
-        VoteJdbc.rate(order(20), user.getId, round.getId, 1)
+        TestData.rateVote(order(20), user.getId, round.getId, 1)
 
         // 20 unrated files before it: page 2, where the juror was, not page 1
         redirectLocation(back(app, order(20), "?rate=0")) ===
@@ -1185,7 +1185,7 @@ class LargeImageSpec extends AppDbSpec {
         val images = createImages(5)
         createSelection(images)
         val order = RoundList(round, user.getId).query.list().map(_.pageId)
-        VoteJdbc.rate(order(3), user.getId, round.getId, -1)
+        TestData.rateVote(order(3), user.getId, round.getId, -1)
 
         val result = controller.large(user.getId, order(3), "all", round.getId)
           .apply(request(s"/large/round/${round.getId}/user/${user.getId}/pageid/${order(3)}?rate=0"))

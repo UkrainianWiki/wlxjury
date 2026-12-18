@@ -40,8 +40,8 @@ class RoundImageCheckSpec extends DbSpec {
     val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
     val images = (1L to 12L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-$i")))
     imageDao.batchInsert(images)
-    for (p <- 1L to 12L; j <- Seq(1L, 2L)) selectionDao.create(p, rate = 1, juryId = j, roundId = r1)
-    for (p <- 1L to 4L) selectionDao.create(p, rate = 1, juryId = 1L, roundId = r2)
+    for (p <- 1L to 12L; j <- Seq(1L, 2L)) TestData.insertVote(p, rate = 1, juryId = j, roundId = r1)
+    for (p <- 1L to 4L) TestData.insertVote(p, rate = 1, juryId = 1L, roundId = r2)
     (r1, r2)
   }
 

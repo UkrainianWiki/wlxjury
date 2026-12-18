@@ -55,7 +55,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
     TestData.addRoundUsers(round, users.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
 
   private def vote(round: Round, user: User, pageId: Long, rate: Int): Long = {
-    selectionDao.batchInsert(Seq(Vote(pageId, user.getId, round.getId, rate)))
+    TestData.insertVotes(Seq(Vote(pageId, user.getId, round.getId, rate)))
     VoteJdbc.findBy(pageId, user.getId, round.getId).get.getId
   }
 
@@ -592,7 +592,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r2, j, p2, 0)
         val h = new TestJoin(new RecordingMail)
         // during round 1's step, J's vote in round 2 commits (another connection): round 2's step moves it
-        h.atRound = Some(roundId => if (roundId == r1.getId) VoteJdbc.rate(p2, j.getId, r2.getId, 1)(AutoSession))
+        h.atRound = Some(roundId => if (roundId == r1.getId) TestData.rateVote(p2, j.getId, r2.getId, 1)(AutoSession))
         // during the last step, a row of J lands in round 1 (moved already): the sweep moves it too
         h.atFinish = Some(() =>
           DB.autoCommit { implicit autoSession =>
@@ -704,7 +704,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r2, k, p2, 0); vote(r2, j, p2, 1)
         val h = new TestJoin(new RecordingMail)
         // during round 1's step the kept account rates its assignment in round 2: two votes now
-        h.atRound = Some(roundId => if (roundId == r1.getId) VoteJdbc.rate(p2, k.getId, r2.getId, -1)(AutoSession))
+        h.atRound = Some(roundId => if (roundId == r1.getId) TestData.rateVote(p2, k.getId, r2.getId, -1)(AutoSession))
         val failed = startedJob(serviceStart(h, root, Some(10), k, j)._1)
         failed.status === JobStatus.Failed
         failed.failure.map(_.key) === Some(AccountJoinHandler.CollisionKey)

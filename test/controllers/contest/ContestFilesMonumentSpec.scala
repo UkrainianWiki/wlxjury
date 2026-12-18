@@ -42,7 +42,7 @@ class ContestFilesMonumentSpec extends AppDbSpec {
     imageDao.batchInsert(files)
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    Seq(1L, 3L).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = round.getId))
+    Seq(1L, 3L).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = round.getId))
     TestData.addToContestCategory(contest.getId, files)
     DB.localTx { implicit s =>
       sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()

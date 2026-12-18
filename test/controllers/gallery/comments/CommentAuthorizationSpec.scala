@@ -55,7 +55,7 @@ class CommentAuthorizationSpec extends AppDbSpec {
     val image = Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))
     imageDao.batchInsert(Seq(image))
     TestData.addRoundUsers(round, Seq(juror, both).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    selectionDao.batchInsert(Seq(juror, both).map(j => Vote(image, j, round)))
+    TestData.insertVotes(Seq(juror, both).map(j => Vote(image, j, round)))
     Fixture(a, b, round, image, juror, member, both, jurorB, organizer, admin, root)
   }
 

@@ -35,7 +35,7 @@ class CutPickerRankingSpec extends DbSpec {
     val round = TestData.insertRound(Round(None, 1, Some("Prev"), contest.getId, rates = rates, active = false,
       averageRule = rule))
     TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
-    votes.foreach { case (page, juror, rate) => VoteJdbc.create(page, rate, jurors(juror).getId, round.getId) }
+    votes.foreach { case (page, juror, rate) => TestData.insertVote(page, rate, jurors(juror).getId, round.getId) }
     roundDao.findById(round.getId).get
   }
 

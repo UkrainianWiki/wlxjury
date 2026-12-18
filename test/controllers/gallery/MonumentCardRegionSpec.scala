@@ -53,7 +53,7 @@ class MonumentCardRegionSpec extends AppDbSpec {
       .round
     val open = TestData.insertRound(Round(None, 1, Some("Open"), contestId, active = true))
     TestData.addRoundUsers(open, Seq(RoundUser(open.getId, juror.getId, "jury", active = true)))
-    Seq(1L, 2L).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = open.getId))
+    Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = open.getId))
     (roundDao.findById(review.getId).get, open, juror)
   }
 
