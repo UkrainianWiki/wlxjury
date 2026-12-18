@@ -203,8 +203,10 @@ Maven Central answered HTTP 429 to `sbt dist`, `Docker/publishLocal`, the browse
 `sbt test` several times a day. Its key also changed with every `project/*.scala` edit, with no
 fallback. sbt 1.9.6's Coursier (lm-coursier 2.1.1) did not retry a failed download and read no
 retry setting. sbt 1.13.2's (lm-coursier 2.1.16, Coursier 2.1.27) retries HTTP 429, 408 and
-the 5xx answers curl retries itself, with backoff and `Retry-After` (Coursier 2.1.25 and 2.1.26); whether that makes
-`sbt-resolve`'s retries unneeded on CI is not measured yet, so they stay. *Example:* adding a library to `build.sbt` gives a new key; the PR's first run
+the 5xx answers curl retries itself, with backoff and `Retry-After` (Coursier 2.1.25 and 2.1.26); it is not enough on
+CI: on #498 a 429 for `scala-library` 2.13.18's POM outlasted Coursier's own retries (the step
+failed after 490 s). So `sbt-resolve`'s retries stay, and the step also counts Coursier 2.1.27's
+`retryable HTTP error: <url> (HTTP 429)` as a download error (so does `agent-check.py`'s summary). *Example:* adding a library to `build.sbt` gives a new key; the PR's first run
 restores master's cache and fetches only the new jars, its saver job saves the PR's own cache, and
 after the merge master's saver does the same for everyone.
 
