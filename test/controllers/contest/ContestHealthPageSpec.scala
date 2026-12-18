@@ -96,7 +96,7 @@ class ContestHealthPageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val n = HealthFixtures.nepal()
         val second = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(700L))
-        db.scalikejdbc.UserContestJdbc.createMembership(n.admin.getId, second.getId, "admin")
+        TestData.addMembership(n.admin.getId, second.getId, "admin")
         val r = page(Some(n.admin), second.getId, n.contest.id)
         status(r) === OK
         session(r).get(Secured.CurrentContestId) must beSome(second.getId.toString)

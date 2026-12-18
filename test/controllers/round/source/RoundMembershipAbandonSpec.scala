@@ -57,7 +57,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
     val juror = cast.create().juror
     val sa = member("series@example.com", "organizer", c)
     services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
-    UserContestJdbc.delete(sa.getId, c)
+    TestData.removeMembership(sa.getId, c)
     val round = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), c, active = true),
       Seq(juror.getId))
     Fixture(c, other, round, root, sa, cast)

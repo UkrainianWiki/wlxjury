@@ -45,7 +45,7 @@ class CommentAuthorizationSpec extends AppDbSpec {
     val juror = user("Juror", "jury", a)
     val member = user("Member", "jury", a)
     val both = user("Both", "jury", b)
-    UserContestJdbc.createMembership(both.getId, a.getId, "jury")
+    TestData.addMembership(both.getId, a.getId, "jury")
     val jurorB = user("Juror B", "jury", b)
     val organizer = user("Org", "organizer", a)
     val admin = user("Admin", "admin", a)

@@ -60,7 +60,7 @@ class UsersFilterSpec extends AppDbSpec {
       TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     def account(name: String, memberships: (ContestJury, String)*): User = {
       val u = TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", password = Some("hash")))
-      memberships.foreach { case (c, role) => UserContestJdbc.createMembership(u.getId, c.getId, role) }
+      memberships.foreach { case (c, role) => TestData.addMembership(u.getId, c.getId, role) }
       u
     }
     account("Ann", wlmUa2024 -> "admin", wleAm2025 -> "jury")
@@ -186,7 +186,7 @@ class UsersFilterSpec extends AppDbSpec {
         val f = fixture()
         val wleSe2025 = contestDao.create(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
         val sven = TestData.createAccount(User("Sven", "sven@example.com", password = Some("hash")))
-        UserContestJdbc.createMembership(sven.getId, wleSe2025.getId, "jury")
+        TestData.addMembership(sven.getId, wleSe2025.getId, "jury")
         def ukPage(path: String) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, path)
             .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
@@ -205,7 +205,7 @@ class UsersFilterSpec extends AppDbSpec {
         def account(name: String, roles: Set[String], memberships: (ContestJury, String)*): User = {
           val u =
             TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", roles = roles, password = Some("hash")))
-          memberships.foreach { case (c, role) => UserContestJdbc.createMembership(u.getId, c.getId, role) }
+          memberships.foreach { case (c, role) => TestData.addMembership(u.getId, c.getId, role) }
           u
         }
         account("Jo", Set(User.ROOT_ROLE), f.wleAm2025 -> "jury") // a root who is also a juror
@@ -329,7 +329,7 @@ class UsersFilterSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val admin = TestData.createAccount(User("Admin", "admin@example.com", password = Some("hash")))
-        UserContestJdbc.createMembership(admin.getId, f.wlmUa2025.getId, "admin")
+        TestData.addMembership(admin.getId, f.wlmUa2025.getId, "admin")
         for (viewer <- Seq(f.root, admin)) {
           val plain = page(app, viewer, s"/admin/users?contestId=${f.wlmUa2025.getId}")
           val doc = page(app, viewer, s"/admin/users?contestId=${f.wlmUa2025.getId}&role=jury&year=2024&country=am")

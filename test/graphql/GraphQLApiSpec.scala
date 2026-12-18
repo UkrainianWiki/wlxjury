@@ -115,7 +115,7 @@ class GraphQLApiSpec extends AppDbSpec {
         (admin \ 1 \ "viewerRoles").as[Seq[String]] === Seq("ADMIN")
 
         // root who is also a juror of 10 (their current contest): that role in 10 only
-        UserContestJdbc.createMembership(userId(rootEmail), 10, User.JURY_ROLE)
+        TestData.addMembership(userId(rootEmail), 10, User.JURY_ROLE)
         val rootItems = json(gql(app, query, as = Some(rootEmail))) \ "data" \ "contests" \ "items"
         (rootItems \ 1 \ "viewerRoles").as[Seq[String]] === Nil
         (rootItems \ 2 \ "viewerRoles").as[Seq[String]] === Seq("JURY")
@@ -327,14 +327,14 @@ class GraphQLApiSpec extends AppDbSpec {
       def account(name: String) = TestData.createAccount(User(name, s"$name@example.com", None, password = Some("hash")))
       // a grant needs a member of the series' contests; the membership goes after it
       def grant(user: User, seriesId: Long, contestId: Long) = {
-        UserContestJdbc.createMembership(user.getId, contestId, "organizer")
+        TestData.addMembership(user.getId, contestId, "organizer")
         val granted = services.series.SeriesAdmins.grant(root, seriesId, user.getId, None, None)
-        UserContestJdbc.delete(user.getId, contestId)
+        TestData.removeMembership(user.getId, contestId)
         granted.toOption.get.grantId
       }
       val seriesAdmin = account("seriesadmin")
       val grantId = grant(seriesAdmin, a, now)
-      UserContestJdbc.createMembership(seriesAdmin.getId, prev, User.JURY_ROLE)
+      TestData.addMembership(seriesAdmin.getId, prev, User.JURY_ROLE)
       val otherAdmin = account("otheradmin")
       grant(otherAdmin, bSeries, b)
       val nobody = account("nobody")

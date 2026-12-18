@@ -122,7 +122,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
   private def verified(email: String, role: Option[String] = Some("organizer"), wikiAccount: Option[String] = None)
       : User = {
     val u = account(email, None, "jury", verified = true, wikiAccount = wikiAccount)
-    role.foreach(UserContestJdbc.createMembership(u.getId, 10L, _))
+    role.foreach(TestData.addMembership(u.getId, 10L, _))
     u
   }
 
@@ -220,7 +220,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "sign in a wiki-only placeholder by its wiki account, verifying it" in testDbApp { implicit app =>
       createContests(10L)
       val jane = TestData.createAccount(User("Jane", "", password = None, wikiAccount = Some("Jane_Doe")))
-      UserContestJdbc.createMembership(jane.getId, 10L, "jury")
+      TestData.addMembership(jane.getId, 10L, "jury")
       wikimedia.profile = ExternalProfile("wikimedia", "777", username = Some("Jane Doe"))
 
       sessionOf(signIn("wikimedia", good)).get(Secured.AccountId) === Some(jane.getId.toString)
@@ -752,7 +752,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       createContests(10L)
       val admin = verified("admin@example.com", role = Some("admin"))
       val invitee = TestData.createAccount(User("Ivy", "typo@example.com", password = None))
-      UserContestJdbc.createMembership(invitee.getId, 10L, "jury")
+      TestData.addMembership(invitee.getId, 10L, "jury")
       DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-typo", invitee.getId)))
 
       val result = call(profileController.saveUser(),

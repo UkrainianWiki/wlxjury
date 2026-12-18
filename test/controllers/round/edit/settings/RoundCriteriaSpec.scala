@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.CsrfTestApp.{token, withCsrfApp}
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
@@ -38,7 +39,7 @@ class RoundCriteriaSpec extends AppDbSpec {
     TestDb.setSource(a.getId, Some("Category:WLE images"))
     val jurors = AuthzCast(a.getId, b.getId, jurors = Seq("juror1", "juror2")).create().jurors
     val both = member("both@example.com", "jury", a.getId)
-    UserContestJdbc.createMembership(both.getId, b.getId, "admin")
+    TestData.addMembership(both.getId, b.getId, "admin")
     val images = (1L to 4L).map(image)
     imageDao.batchInsert(images)
     CategoryLinkJdbc.addToCategory(contestDao.findById(a.getId).get.categoryId.get, images)

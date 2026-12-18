@@ -1163,7 +1163,7 @@ class RoundSourceApplySpec extends AppDbSpec {
         }
         val sa = member("series@example.com", "organizer", contestId = now)
         services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
-        UserContestJdbc.delete(sa.getId, now)
+        TestData.removeMembership(sa.getId, now)
         val juror = member("j@example.com", "jury", contestId = old)
         val rOld = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), old, active = true),
           Seq(juror.getId)).getId

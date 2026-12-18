@@ -109,7 +109,7 @@ trait RoundPhaseFixtures { self: TestDb =>
     val former =
       TestData.createAccount(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE),
         Some("hash"), c.contest.id))
-    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
+    TestData.setRole(former.getId, c.id, User.NO_ROLE)
     def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
     Viewers(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
       in("admin-juror", c.adminJuror),
@@ -130,7 +130,7 @@ trait RoundPhaseFixtures { self: TestDb =>
         TestData.createAccount(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head),
           Some("hash"), c.contest.id))
       require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
-      UserContestJdbc.delete(u.getId, c.id)
+      TestData.removeMembership(u.getId, c.id)
       u
     }
     (granted("series-admin", c.contest.year), granted("series-organizer", c.contest.year + 1))

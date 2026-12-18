@@ -83,8 +83,8 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
       User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
         Some("hash"), c.contest.id))
     require(SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight, "the grant")
-    UserContestJdbc.delete(sa.getId, c.id)
-    UserContestJdbc.createMembership(c.adminJuror.getId, other.id, User.ADMIN_ROLE)
+    TestData.removeMembership(sa.getId, c.id)
+    TestData.addMembership(c.adminJuror.getId, other.id, User.ADMIN_ROLE)
     (
       Seq(Who("root", c.root, c.id), Who("admin", c.admin, c.id), Who("admin who judges", c.adminJuror, c.id),
         Who("root who judges", c.root, c.id), Who("admin who judges, session in another contest", c.adminJuror, other.id),
@@ -94,7 +94,7 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** Root a juror of every round the admin who judges is a juror of, with a juror's membership of the contest. */
   private def rootJudges(c: PhaseContest): Unit = {
-    UserContestJdbc.createMembership(c.root.getId, c.id, User.JURY_ROLE)
+    TestData.addMembership(c.root.getId, c.id, User.JURY_ROLE)
     DB.autoCommit(implicit s => sql"""INSERT INTO round_user (user_id, round_id, role, active)
         SELECT ${c.root.getId}, round_id, role, active FROM round_user WHERE user_id = ${c.adminJuror.getId}""".update())
   }

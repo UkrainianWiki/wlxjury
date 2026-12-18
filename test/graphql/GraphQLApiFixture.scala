@@ -41,15 +41,15 @@ private[graphql] object GraphQLApiFixture extends TestDb {
       TestData.createAccount(User(email, email, password = Some(testkit.TestPasswords.secretHash), isRoot = root))
     account(rootEmail, root = true)
     val admin = account(adminEmail)
-    UserContestJdbc.createMembership(admin.getId, 10, User.ADMIN_ROLE)
-    UserContestJdbc.createMembership(admin.getId, 20, User.JURY_ROLE)
-    UserContestJdbc.createMembership(account(organizerEmail).getId, 10, "organizer")
+    TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
+    TestData.addMembership(admin.getId, 20, User.JURY_ROLE)
+    TestData.addMembership(account(organizerEmail).getId, 10, "organizer")
     val juror = account(jurorEmail)
-    UserContestJdbc.createMembership(juror.getId, 10, User.JURY_ROLE)
+    TestData.addMembership(juror.getId, 10, User.JURY_ROLE)
     val outsider = account(outsiderEmail)
-    UserContestJdbc.createMembership(outsider.getId, 20, User.JURY_ROLE)
-    UserContestJdbc.createMembership(account(inactiveEmail).getId, 10, User.NO_ROLE)
-    UserContestJdbc.createMembership(account(retiredEmail).getId, 30, User.ADMIN_ROLE)
+    TestData.addMembership(outsider.getId, 20, User.JURY_ROLE)
+    TestData.addMembership(account(inactiveEmail).getId, 10, User.NO_ROLE)
+    TestData.addMembership(account(retiredEmail).getId, 30, User.ADMIN_ROLE)
 
     def round(contest: Long, number: Long, jurors: Seq[User], distributing: Boolean = false) = {
       val r = Round.create(Round(None, number, Some(s"round $number of $contest"), contest, active = !distributing,

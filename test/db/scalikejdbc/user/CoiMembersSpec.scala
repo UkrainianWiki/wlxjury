@@ -62,7 +62,7 @@ class CoiMembersSpec extends DbSpec {
       createContests(10)
       val board = user("board", Some("Board member"), Some(10L -> "board"))
       CoiMembers.forContest(10).keySet === Set("Board member")
-      UserContestJdbc.updateRole(board.getId, 10, User.NO_ROLE)
+      TestData.setRole(board.getId, 10, User.NO_ROLE)
       CoiMembers.forContest(10) must beEmpty
     }
   }

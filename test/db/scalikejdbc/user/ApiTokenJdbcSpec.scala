@@ -74,8 +74,8 @@ class ApiTokenJdbcSpec extends DbSpec {
     "let its user in, in their latest contest, and record the use" in {
       createContests(10, 20)
       val user = newUser("alice@example.com")
-      UserContestJdbc.createMembership(user.getId, 10, "jury")
-      UserContestJdbc.createMembership(user.getId, 20, "admin")
+      TestData.addMembership(user.getId, 10, "jury")
+      TestData.addMembership(user.getId, 20, "admin")
       val token = ApiTokenService.create(user.getId, "cli", Some(90))
       ApiTokenJdbc.find(tokenId(token)).get.lastUsedAt must beNone
 

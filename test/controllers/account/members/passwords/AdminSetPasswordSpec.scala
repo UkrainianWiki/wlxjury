@@ -151,9 +151,9 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val coAdmin = account("coadmin@example.com", Some(10), "admin", password = Some("pw-coadmin"), verified = true)
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val root = account("root@example.com", None, "no", password = Some("pw-root"), root = true, verified = true)
-        UserContestJdbc.createMembership(root.getId, 10, "jury")
+        TestData.addMembership(root.getId, 10, "jury")
         val both = account("both@example.com", Some(10), "jury", password = Some("pw-both"), verified = true)
-        UserContestJdbc.createMembership(both.getId, 20, "jury")
+        TestData.addMembership(both.getId, 20, "jury")
         val outsider = account("outsider@example.com", Some(20), "jury", password = Some("pw-outsider"), verified = true)
         val juror10 = account("juror10@example.com", Some(10), "jury", password = Some("pw-juror10"), verified = true)
         val pending = account("pending@example.com", None, "no", password = Some("pw-pending"))
@@ -325,7 +325,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val actor = User.findInContest(admin.getId, 10).get
         // the controller's check passed on the page; the account joins contest 20 before the save
-        UserContestJdbc.createMembership(juror.getId, 20, "jury")
+        TestData.addMembership(juror.getId, 20, "jury")
         val (result, lines) = accountLog {
           AccountTokenService.setPasswordByAdmin(actor, juror.getId, Some(10), hash("late-password"),
             wikimediaSignIn = false)

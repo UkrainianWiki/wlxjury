@@ -138,7 +138,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
           TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val inactive =
           TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
-        UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+        TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
         // the inactive member in the round's contest, where its membership is 'no'
         val denied = Seq(organizer -> contest.getId, juror -> contest.getId, outsider -> other.getId,
           inactive -> contest.getId).map { case (u, current) =>

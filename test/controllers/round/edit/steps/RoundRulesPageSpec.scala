@@ -104,7 +104,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val a = viewers(c, series = false)
         val r = roundIn(c, Phase.Open)
-        UserContestJdbc.createMembership(a.other.admin.getId, c.id, User.ADMIN_ROLE)
+        TestData.addMembership(a.other.admin.getId, c.id, User.ADMIN_ROLE)
         val result = get(app, a.otherAdmin, rules(r))
         (status(result) === OK) and (session(result).get(Secured.CurrentContestId) must beSome(c.id.toString))
       }
@@ -437,7 +437,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val two =
           TestData.createAccount(User("two-contests@example.com", "two-contests@example.com", None, Set(User.ADMIN_ROLE),
             Some("hash"), other.contest.id))
-        UserContestJdbc.createMembership(two.getId, c.id, User.ORG_COM_ROLES.head)
+        TestData.addMembership(two.getId, c.id, User.ORG_COM_ROLES.head)
         val who = Who("two-contests", Some(two), Some(other.id))
         val r = roundIn(c, Phase.Open)
         val result = get(app, who, rules(r))

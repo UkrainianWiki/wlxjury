@@ -68,7 +68,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     val saT = member("SeriesAdminT", tNow, "organizer")
     SeriesAdmins.grant(root, s, sa.getId, None, None) must beRight
     SeriesAdmins.grant(root, t, saT.getId, None, None) must beRight
-    UserContestJdbc.delete(sa.getId, cNow.getId)
+    TestData.removeMembership(sa.getId, cNow.getId)
     Fixture(root, s, cOld, cLast, cNow, t, tNow, sa, saT, member("Juror", cNow, "jury"),
       member("Organizer", cNow, "organizer"),
       member("Admin", cNow, "admin"), member("Candidate", cLast, "jury"))
@@ -165,7 +165,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
           // another series' contest
           (get(s"/admin/rounds?contestId=${f.tNow.getId}", f.tNow) === FORBIDDEN) and
           (get(s"/contest/${f.tNow.getId}/files", f.tNow) === FORBIDDEN) and {
-            UserContestJdbc.createMembership(f.sa.getId, f.cLast.getId, User.JURY_ROLE)
+            TestData.addMembership(f.sa.getId, f.cLast.getId, User.JURY_ROLE)
             (get(s"/admin/rounds?contestId=${f.cLast.getId}", f.cLast) === FORBIDDEN) and
               (get(s"/admin/users?contestId=${f.cLast.getId}", f.cLast) === FORBIDDEN)
           }
@@ -255,11 +255,11 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         val f = fixture()
         val session = Secured.inContest(Secured.withSeries(f.sa, Some(f.cNow.getId.toString)), f.cNow.getId)
         val elsewhere = member("Elsewhere", f.cNow, "jury")
-        UserContestJdbc.createMembership(elsewhere.getId, f.tNow.getId, "jury")
+        TestData.addMembership(elsewhere.getId, f.tNow.getId, "jury")
         val old = member("Old", f.cOld, "jury")
         val otherRoot = createRoot()
-        UserContestJdbc.createMembership(otherRoot.getId, f.cNow.getId, "admin")
-        UserContestJdbc.createMembership(f.saT.getId, f.cNow.getId, "jury")
+        TestData.addMembership(otherRoot.getId, f.cNow.getId, "admin")
+        TestData.addMembership(f.saT.getId, f.cNow.getId, "jury")
         val c = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
           app.injector.instanceOf[services.UserService], app.injector.instanceOf[modules.BlockingExecutionContext])
         (c.canEditAccount(session, f.juror) must beTrue) and
@@ -352,8 +352,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     "refuse a non-root actor making a series admin a Juror or lowering their Admin row in the series' contests, not elsewhere (plan §3.3)" in {
       testDbApp { implicit app =>
         val f = fixture()
-        UserContestJdbc.createMembership(f.sa.getId, f.cLast.getId, "admin")
-        UserContestJdbc.createMembership(f.sa.getId, f.tNow.getId, "organizer")
+        TestData.addMembership(f.sa.getId, f.cLast.getId, "admin")
+        TestData.addMembership(f.sa.getId, f.tNow.getId, "organizer")
         val inLast = User.findInContest(f.sa.getId, f.cLast.getId).get
         val inT = User.findInContest(f.sa.getId, f.tNow.getId).get
         val writes = (UserController.seriesRoleWriteAllowed(f.admin, inLast, User.JURY_ROLE) must beFalse) and

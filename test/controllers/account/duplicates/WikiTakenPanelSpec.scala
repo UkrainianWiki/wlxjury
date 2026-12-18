@@ -13,6 +13,7 @@ import play.api.test._
 import services.UserService
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.SignIn.sessionFor
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -251,7 +252,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         createContests(10, 20)
         val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
         val edited = person("Edited Person", "edited@example.org", Some(10))
-        UserContestJdbc.createMembership(edited.getId, 20, "jury")
+        TestData.addMembership(edited.getId, 20, "jury")
         person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
         val mail = new RecordingMail
 

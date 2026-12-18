@@ -188,14 +188,14 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
         // a series admin with no real row in either contest: a derived Admin role in both
         val seriesAdmin = account("series.admin@example.com", now.id, "organizer", verified = true)
         services.series.SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
-        UserContestJdbc.delete(seriesAdmin.getId, now.getId)
+        TestData.removeMembership(seriesAdmin.getId, now.getId)
         // made in this contest: listed; made in last year's contest of the series, for a member of
         // both: not listed in this year's table (it is that contest's), though it is in the series
         val juror = account("juror@example.com", now.id, "jury", verified = true)
         AccountTokenService.create(juror.getId, AccountTokenJdbc.PasswordReset, juror.email, now.id,
           createdBy = root.id, shared = true)
         val both = account("both@example.com", now.id, "jury", verified = true)
-        UserContestJdbc.createMembership(both.getId, last.getId, "jury")
+        TestData.addMembership(both.getId, last.getId, "jury")
         AccountTokenService.create(both.getId, AccountTokenJdbc.PasswordReset, both.email, last.id,
           createdBy = root.id, shared = true)
 
@@ -245,7 +245,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         // a member of both contests, whose password link was created in 20
         val both = account("both@example.com", Some(10), "jury", verified = true)
-        UserContestJdbc.createMembership(both.getId, 20, "jury")
+        TestData.addMembership(both.getId, 20, "jury")
         AccountTokenService.create(both.getId, AccountTokenJdbc.PasswordReset, both.email, Some(20L),
           createdBy = admin20.id, shared = true)
         // invited into 10, a member of no contest: nobody but root opens its edit page in 10
@@ -406,7 +406,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
         val organizer = account("organizer@example.com", Some(10), "organizer", verified = true)
         // in both contests: root's shared link in 10
         val both = account("both@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
-        UserContestJdbc.createMembership(both.getId, 20, "jury")
+        TestData.addMembership(both.getId, 20, "jury")
         status(accept(linkIn(shareReset(root, both.getId, Some(10))), "shared-password")) === SEE_OTHER
         // root's mailed reset: of no contest, root's alone
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)

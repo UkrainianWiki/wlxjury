@@ -43,7 +43,7 @@ private[site] object JurorContestsFixture extends TestDb {
   def member(email: String, memberships: (Long, String)*): User = {
     val (firstContest, firstRole) = memberships.head
     val created = TestData.createAccount(User(email, email, None, Set(firstRole), Some("hash"), Some(firstContest)))
-    memberships.tail.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
+    memberships.tail.foreach { case (contest, role) => TestData.addMembership(created.getId, contest, role) }
     created
   }
 

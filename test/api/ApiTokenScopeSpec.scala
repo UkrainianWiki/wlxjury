@@ -31,7 +31,7 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
     createContests(10, 20)
     TestData.createAccount(User(rootEmail, rootEmail, isRoot = true))
     val admin = TestData.createAccount(User(adminEmail, adminEmail))
-    UserContestJdbc.createMembership(admin.getId, 10, User.ADMIN_ROLE)
+    TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
   }
 
   private def userId(email: String): Long = User.findByEmail(email).head.getId

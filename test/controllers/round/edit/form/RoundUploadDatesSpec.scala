@@ -539,7 +539,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val organizer = user("Org", "organizer", contest)
         val juror = user("Juror", "jury", contest)
         val inactive = user("Inactive", "admin", other)
-        UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+        TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
         val body = baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31")
         val refused =
           Seq(adminB, organizer, juror, inactive).map(u => status(postAs(app, Some(u), "/admin/rounds/save", body)))

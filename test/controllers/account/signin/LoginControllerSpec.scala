@@ -166,7 +166,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         createContests(10, 20)
         val juror = TestData.createAccount(User("Juror", "juror@dot.com", None, Set("jury"),
           Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
-        UserContestJdbc.createMembership(juror.getId, 20L, User.NO_ROLE)
+        TestData.addMembership(juror.getId, 20L, User.NO_ROLE)
 
         val result = appLogin.auth().apply(
           FakeRequest().withFormUrlEncodedBody("login" -> "juror@dot.com", "password" -> "strong").withCSRFToken
@@ -186,7 +186,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         createContests(10, 20)
         val former = TestData.createAccount(User("Former", "former@dot.com", None, Set(User.NO_ROLE),
           Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
-        UserContestJdbc.createMembership(former.getId, 20L, User.NO_ROLE)
+        TestData.addMembership(former.getId, 20L, User.NO_ROLE)
 
         val result = appLogin.auth().apply(
           FakeRequest().withFormUrlEncodedBody("login" -> "former@dot.com", "password" -> "strong").withCSRFToken

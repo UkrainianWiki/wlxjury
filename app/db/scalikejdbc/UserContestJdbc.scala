@@ -77,8 +77,7 @@ object UserContestJdbc extends JoinTable[UserContest] {
   /** Adds the user to the contest with the role; false, changing nothing, if already a
     * member of it (their role there stays: [[updateRole]] changes it).
     */
-  def createMembership(userId: Long, contestId: Long, role: String)(implicit session: DBSession =
-        AutoSession): Boolean = {
+  def createMembership(userId: Long, contestId: Long, role: String)(implicit session: DBSession): Boolean = {
     require(User.isContestRole(role), "not a contest role")
     sql"""INSERT IGNORE INTO user_contest (user_id, contest_id, role)
           VALUES ($userId, $contestId, $role)""".update.apply() > 0
@@ -87,14 +86,17 @@ object UserContestJdbc extends JoinTable[UserContest] {
   /** Adds the user to the contest with the role, or sets their role there if a member: an
     * accepted invitation's role ([[services.AccountTokenService.acceptPasswordLink]]).
     */
-  def setMembership(userId: Long, contestId: Long, role: String)(implicit session: DBSession = AutoSession): Unit = {
+  def setMembership(userId: Long, contestId: Long, role: String)(implicit session: DBSession): Unit = {
     require(User.isContestRole(role), "not a contest role")
     sql"""INSERT INTO user_contest (user_id, contest_id, role) VALUES ($userId, $contestId, $role)
           ON DUPLICATE KEY UPDATE role = VALUES(role)""".update.apply()
   }
 
-  /** Sets the member's role: one of [[User.ContestRoles]] only. */
-  def updateRole(userId: Long, contestId: Long, role: String)(implicit session: DBSession = AutoSession): Unit = {
+  /** Sets the member's role: one of [[User.ContestRoles]] only. In the caller's session: the inherited
+    * `updateBy` runs in it (the explicit-sessions plan's `writers-no-default`: the `JoinTable`'s writers are
+    * wrapped, never called directly, `security.data.SessionDefaultsSpec`).
+    */
+  def updateRole(userId: Long, contestId: Long, role: String)(implicit session: DBSession): Unit = {
     require(User.isContestRole(role), "not a contest role")
     updateBy(sqls.eq(column.userId, userId).and.eq(column.contestId, contestId))
       .withAttributes("role" -> role)
@@ -119,6 +121,7 @@ object UserContestJdbc extends JoinTable[UserContest] {
     sql"""SELECT user_id FROM user_contest WHERE contest_id = $contestId AND role = ${User.ADMIN_ROLE}
           ORDER BY user_id""".map(_.long(1)).list.apply()
 
-  def delete(userId: Long, contestId: Long)(implicit session: DBSession = AutoSession): Unit =
+  /** Ends the membership, in the caller's session (the inherited `deleteBy` runs in it). */
+  def delete(userId: Long, contestId: Long)(implicit session: DBSession): Unit =
     deleteBy(sqls.eq(column.userId, userId).and.eq(column.contestId, contestId))
 }

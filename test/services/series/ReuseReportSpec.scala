@@ -45,8 +45,8 @@ class ReuseReportSpec extends DbSpec {
     val juror = account("Nepal Juror")
     val deleted = account("Gone Juror")
     val admin = account("Nepal Admin")
-    db.scalikejdbc.UserContestJdbc.createMembership(juror.getId, c.getId, User.JURY_ROLE)
-    db.scalikejdbc.UserContestJdbc.createMembership(admin.getId, c.getId, User.ADMIN_ROLE)
+    TestData.addMembership(juror.getId, c.getId, User.JURY_ROLE)
+    TestData.addMembership(admin.getId, c.getId, User.ADMIN_ROLE)
     DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deleted.getId}".update.apply())
     val p = Round.Status.Paused
     val o1 = round(c, 1, "Round 1 WLE 2020", status = p, files = 1L to 20L, jurors = Seq(juror))
@@ -151,7 +151,7 @@ class ReuseReportSpec extends DbSpec {
         ContestSeries.createSeriesTx("WLE Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
       val y2021 = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Earth", 2021, "Nepal")
       ContestSeries.setSeries(y2021.getId, Some(seriesId), root.getId, None) must beRight
-      db.scalikejdbc.UserContestJdbc.createMembership(n.juror.getId, y2021.getId, "organizer")
+      TestData.addMembership(n.juror.getId, y2021.getId, "organizer")
       val cluster = report(n.contest).clusters.find(_.roundIds.contains(n.r2021.head.getId)).get
       cluster.target.map(t => (t.seriesId, t.seriesName, t.contests)) must beSome(
         (Some(seriesId), "WLE Nepal", Seq(y2021.getId)))

@@ -35,7 +35,7 @@ import scala.concurrent.Future
 class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
 
   private def join(user: User, contestId: Long, role: String): User = {
-    UserContestJdbc.createMembership(user.getId, contestId, role)
+    TestData.addMembership(user.getId, contestId, role)
     user
   }
 
@@ -534,7 +534,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         html must contain(
           """<div class="form-text" id="add-from-all-help" >Leaves out people whose role here is No role""")
         // without anyone with No role there: the hint is there for the script, hidden, describing nothing
-        UserContestJdbc.updateRole(noRole.getId, 20, "jury")
+        TestData.setRole(noRole.getId, 20, "jury")
         val without = contentAsString(page(admin, 10, "&from=20"))
         without must contain("""<div class="form-text" id="add-from-all-help" hidden>""")
         without must not(contain("""aria-describedby="add-from-all-help""""))
@@ -769,7 +769,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         }
         // the admin's Admin row of the source changed after the page checked it (an inactive role)
         DB.autoCommit(implicit s => sql"DELETE FROM account_token WHERE user_id = ${target.getId}".update.apply())
-        val raced = serviceWith(new RecordingMail, before = _ => UserContestJdbc.setMembership(admin.getId, 20, "no"))
+        val raced = serviceWith(new RecordingMail, before = _ => TestData.setMembership(admin.getId, 20, "no"))
         implicit val messages: play.api.i18n.Messages = messagesOf
         val outcome =
           AddFromContest.add(raced, admin, source, contest, Seq(target.getId -> "admin"), sendInvitation = false)

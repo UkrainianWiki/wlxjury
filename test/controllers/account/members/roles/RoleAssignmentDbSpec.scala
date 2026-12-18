@@ -68,7 +68,7 @@ private[members] object RoleAssignmentFixture {
     // verified: a role is saved directly (an unverified account's goes through an invitation, S2)
     val created = TestData.createAccount(User(email, email, None, Set.empty, Some("hash"),
       emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
-    memberships.foreach { case (contest, role) => UserContestJdbc.createMembership(created.getId, contest, role) }
+    memberships.foreach { case (contest, role) => TestData.addMembership(created.getId, contest, role) }
     created
   }
 

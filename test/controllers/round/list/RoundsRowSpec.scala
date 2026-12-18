@@ -143,7 +143,7 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
               Some("hash"), c.contest.id))
         require(services.series.SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight,
           "the grant")
-        UserContestJdbc.delete(sa.getId, c.id)
+        TestData.removeMembership(sa.getId, c.id)
         def failedEdit(r: Round): Unit = scalikejdbc.DB.localTx { implicit s =>
           scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
               VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(services.distribution.RoundMembershipHandler.Kind, c.id,

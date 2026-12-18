@@ -688,7 +688,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
       testDbApp { app =>
         val fx = setUp()
         import fx._
-        UserContestJdbc.createMembership(root.getId, contestId, User.JURY_ROLE)
+        TestData.addMembership(root.getId, contestId, User.JURY_ROLE)
         shares.addUsers(Seq(RoundUser(shares.getId, root.getId, "jury", active = true)))
         val judges = !services.GalleryService.othersVotesVisible(sessionOf(root), shares)
         val preview =

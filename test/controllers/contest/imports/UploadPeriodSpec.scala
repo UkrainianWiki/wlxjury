@@ -32,7 +32,7 @@ class UploadPeriodSpec extends AppDbSpec {
     def user(name: String, role: String, c: ContestJury) =
       TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
     val inactive = user("Inactive", "admin", other)
-    UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+    TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
     Fixture(contest, user("Admin", "admin", contest), user("Org", "organizer", contest), user("Juror", "jury", contest),
       user("AdminB", "admin", other), inactive)
   }

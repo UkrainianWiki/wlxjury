@@ -9,6 +9,7 @@ import play.api.mvc.Result
 import scalikejdbc._
 import services.ApiTokenService
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -135,11 +136,11 @@ class GraphQLRoundsSpec extends AppDbSpec {
       val now = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
       services.series.ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
       val seriesAdmin = account("seriesadmin@example.com")
-      UserContestJdbc.createMembership(seriesAdmin.getId, now, "organizer")
+      TestData.addMembership(seriesAdmin.getId, now, "organizer")
       services.series.SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None).toOption.get
-      UserContestJdbc.delete(seriesAdmin.getId, now)
+      TestData.removeMembership(seriesAdmin.getId, now)
       val juror = account(jurorAEmail)
-      UserContestJdbc.createMembership(juror.getId, now, User.JURY_ROLE)
+      TestData.addMembership(juror.getId, now, User.JURY_ROLE)
       def round(number: Long, jurors: Seq[User]) = {
         val r = Round.create(Round(None, number, Some(s"round $number"), now, active = true))
         r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
@@ -432,11 +433,11 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val now = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
         services.series.ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
         val seriesAdmin = account("seriesadmin@example.com")
-        UserContestJdbc.createMembership(seriesAdmin.getId, now, "organizer")
+        TestData.addMembership(seriesAdmin.getId, now, "organizer")
         services.series.SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None).toOption.get
-        UserContestJdbc.delete(seriesAdmin.getId, now)
+        TestData.removeMembership(seriesAdmin.getId, now)
         val juror = account(jurorAEmail)
-        UserContestJdbc.createMembership(juror.getId, now, User.JURY_ROLE)
+        TestData.addMembership(juror.getId, now, User.JURY_ROLE)
         def round(number: Long, jurors: Seq[User]) = {
           val r = Round.create(Round(None, number, Some(s"round $number"), now, active = true))
           r.addUsers(jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))

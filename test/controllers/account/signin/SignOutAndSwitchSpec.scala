@@ -23,7 +23,7 @@ class SignOutAndSwitchSpec extends AppDbSpec {
   private def setUp(): Unit = {
     createContests(10, 20)
     val gina = TestData.createAccount(User(email, email, None, Set("jury"), Some("hash"), Some(10L)))
-    UserContestJdbc.createMembership(gina.getId, 20, "organizer")
+    TestData.addMembership(gina.getId, 20, "organizer")
   }
 
   /** A signed-in browser's request: a session cookie (which makes the filter check it), the

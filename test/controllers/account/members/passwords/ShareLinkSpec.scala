@@ -268,12 +268,12 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val organizer = account("organizer@example.com", Some(10), "organizer", verified = true)
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
         val both = account("both@example.com", Some(10), "jury", verified = true)
-        UserContestJdbc.createMembership(both.getId, 20, "jury")
+        TestData.addMembership(both.getId, 20, "jury")
         val invited20 = account("invited20@example.com", Some(10), "jury")
         AccountTokenService.create(invited20.getId, AccountTokenJdbc.Invitation, invited20.email, Some(20), Some("jury"),
           admin20.id)
         val outsider = account("outsider@example.com", Some(20), "jury")
-        UserContestJdbc.createMembership(otherRoot.getId, 10, "jury")
+        TestData.addMembership(otherRoot.getId, 10, "jury")
         val mail = new RecordingMail
         def links = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM account_token WHERE shared".map(_.long(1)).single())
 
@@ -307,7 +307,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         status(shareReset(mail, admin10, organizer.getId, Some(10))) === OK
         // an admin of both contests may, for the account in 10 and invited into 20: from a session
         // in 20 it acts in 10, the session's contest unchanged
-        UserContestJdbc.createMembership(admin20.getId, 10, "admin")
+        TestData.addMembership(admin20.getId, 10, "admin")
         val inOther = shareInvitation(mail, admin20, invited20.getId, 10, current = Some(20))
         status(inOther) === OK
         session(inOther).get(Secured.CurrentContestId) must beNone
@@ -401,9 +401,9 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest(contests = Seq(10, 20)).admin
         val pending = account("pending@example.com", None, "no", password = Some("old-password"))
         val board = account("board@example.com", Some(10), "jury", verified = true)
-        UserContestJdbc.createMembership(board.getId, 20, "board")
+        TestData.addMembership(board.getId, 20, "board")
         val removed = account("removed@example.com", Some(10), "jury", verified = true)
-        UserContestJdbc.createMembership(removed.getId, 20, "no")
+        TestData.addMembership(removed.getId, 20, "no")
         val past = account("past@example.com", Some(10), "jury", verified = true)
         DB.autoCommit { implicit s =>
           sql"INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (900, 1, 20, 1, NOW())".update.apply()
@@ -431,12 +431,12 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val Seq(toPromoted) = linksIn(shareReset(mail, admin, promoted.getId, Some(10)))
         val Seq(toOther) = linksIn(shareReset(mail, admin, other.getId, Some(10)))
 
-        UserContestJdbc.updateRole(promoted.getId, 10, "admin")
+        TestData.setRole(promoted.getId, 10, "admin")
         status(invitationPage(toPromoted)) === NOT_FOUND
         status(accept(toPromoted, "new-password")) === NOT_FOUND
         User.login("promoted@example.com", "old-password") must beSome
 
-        UserContestJdbc.updateRole(admin.getId, 10, "jury")
+        TestData.setRole(admin.getId, 10, "jury")
         status(accept(toOther, "new-password")) === NOT_FOUND
         User.login("other@example.com", "old-password") must beSome
       }

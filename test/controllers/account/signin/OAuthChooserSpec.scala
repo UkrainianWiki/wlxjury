@@ -77,7 +77,7 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
   private def twins(): (User, User) = {
     createContests(10L)
     val placeholder = TestData.createAccount(User("Placeholder", "", password = None, wikiAccount = Some("Twin Name")))
-    UserContestJdbc.createMembership(placeholder.getId, 10L, "board")
+    TestData.addMembership(placeholder.getId, 10L, "board")
     val juror = account("juror@example.com", Some(10L), "jury", verified = true, wikiAccount = Some("Twin Name"))
     (placeholder, juror)
   }

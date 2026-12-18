@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
@@ -396,7 +397,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val (round, jurors) = setUp()
         // an admin whose membership of the contest is deactivated (the edit form's "no role")
         val former = member("former-admin@example.com", "admin", contestId)
-        UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
+        TestData.setRole(former.getId, contestId, User.NO_ROLE)
         val body = Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated",
           "maxRate" -> "21")
         val signedOut = route(app,

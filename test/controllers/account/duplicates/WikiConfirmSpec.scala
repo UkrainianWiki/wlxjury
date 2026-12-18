@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.{AccountNotices, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.SignIn.sessionFor
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -222,7 +223,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         createContests(10, 20)
         val admin = person("Admin", "admin@example.com", Some(10), "admin")
-        UserContestJdbc.createMembership(admin.getId, 20, "admin")
+        TestData.addMembership(admin.getId, 20, "admin")
         val target = person("Target", "target@example.org", None, wiki = Some("Target Wiki"))
         val other = person("Other", "other@example.org", None, wiki = Some("Other Wiki"))
 

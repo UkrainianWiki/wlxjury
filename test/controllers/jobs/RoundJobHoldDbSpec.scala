@@ -68,7 +68,7 @@ private[jobs] object RoundJobHoldFixture extends TestDb {
     val adminB = user("AdminB", "admin", other)
     // an admin of the other contest whose membership in this one is inactive (no role)
     val inactive = user("Inactive", "admin", other)
-    UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+    TestData.addMembership(inactive.getId, contest.getId, User.NO_ROLE)
     Fixture(contest, admin, organizer, juror, adminB, inactive)
   }
 

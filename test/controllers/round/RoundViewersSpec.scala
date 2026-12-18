@@ -18,7 +18,7 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
   private def viewer(c: PhaseContest, user: User, round: Round) = RoundViewers.of(sessionOf(user, c.id), round)
   private def facts(c: PhaseContest, user: User, round: Round) = RoundActionFacts.read(sessionOf(user, c.id), round)
   private def member(user: User, c: PhaseContest, role: String): Unit =
-    UserContestJdbc.createMembership(user.getId, c.id, role)
+    TestData.addMembership(user.getId, c.id, role)
 
   "a user's viewer" should {
     "be their role in the round's contest: root, an admin (one who judges it too), an organizer, a juror of the round" in {
@@ -94,7 +94,7 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
       def seriesAdmin(email: String, of: PhaseContest, seriesId: Long) = {
         val u = TestData.createAccount(User(email, email, None, Set("organizer"), Some("hash"), of.contest.id))
         SeriesAdmins.grant(c.root, seriesId, u.getId, None, None) must beRight
-        UserContestJdbc.delete(u.getId, of.id)
+        TestData.removeMembership(u.getId, of.id)
         u
       }
       val here = seriesAdmin("series.here@example.com", c, series("WLM", "Ukraine", c))
