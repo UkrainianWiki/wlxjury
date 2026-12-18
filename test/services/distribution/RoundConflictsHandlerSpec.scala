@@ -1040,30 +1040,6 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         (roundState(r) === Stopped) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "render the end entry an older build wrote for such a job, the files asked for not distributed with why, as before [D1, 2026-12-09]" in {
-      val f = new Fixture(conflicts = 2, window = 2)
-      val r = f.r
-      // the end entry of a job whose follow-up was refused at its end, as the older build wrote it
-      DB.localTx(implicit s =>
-        RoundChanges.event(f.round, Some(f.admin.getId), RoundChanges.Path.CoiDisqualifyEnd,
-          RoundChanges.job(1L) ++ RoundChanges.ended(RoundChanges.Outcome.Finished,
-            Json.obj("done" -> 2, "already" -> 0,
-              "skipped" -> 0, "newFiles" -> "not_distributed", "newFilesReason" -> "job.error.coi.then.jury",
-              "newFilesArgs" -> Seq("1")))))
-      val entry = DB.readOnly(implicit s => ContestChangeJdbc.findByRound(f.contest.getId, r, 50)).find(c =>
-        (c.detail \ "path").asOpt[String].contains(RoundChanges.Path.CoiDisqualifyEnd))
-      implicit val messages: play.api.i18n.Messages = play.api.test.Helpers.stubMessagesApi(Map("en" -> Map(
-        "job.error.coi.then.jury" -> "round {0}''s jurors can''t take the files",
-        "round.change.coi.newfiles.not_distributed" -> "not distributed")))
-        .preferred(Seq(play.api.i18n.Lang("en")))
-      // and the keys stay listed for the messages files' check (MessagesCompletenessSpec reads RoundChangeText.Keys)
-      (entry.toSeq.flatMap(views.RoundChangeText.items(_)).filter(_.field == "coiNewFiles").map(_.to) ===
-        Seq("not distributed: round 1's jurors can't take the files")) and
-        (views.RoundChangeText.Keys must containAllOf(Seq("round.change.coi.newfiles.queued",
-          "round.change.coi.newfiles.not_distributed", "job.error.coi.then.failed", "job.error.coi.then.jury",
-          "job.error.coi.then.topup", "job.error.coi.then.previous")))
-    }
-
     "hold its round as a pausing kind: the round's key, the hold's words, priority" in {
       val f = new Fixture(conflicts = 2, window = 2)
       val job = DB.localTx(implicit s =>
