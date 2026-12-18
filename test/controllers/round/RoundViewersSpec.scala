@@ -6,6 +6,7 @@ import flow.{Phase, RoundFacts, Viewer}
 import scalikejdbc._
 import services.distribution.{RoundMembershipHandler, RoundReassign, RoundRebalanceHandler}
 import services.series.{ContestSeries, SeriesAdmins}
+import testkit.TestData
 import testkit.{DbSpec, RoundPhaseFixtures}
 
 /** Who a session's user is to a round (`flow.Viewer`), decided in the round's own contest whatever contest the
@@ -34,7 +35,8 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
       val c = phaseContest()
       val r = roundIn(c, Phase.Open)
       val third =
-        User.create(User("third@example.com", "third@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+        TestData.createAccount(
+          User("third@example.com", "third@example.com", None, Set("jury"), Some("hash"), c.contest.id))
       viewer(c, third, r) must beNone
     }
     "be none for an admin, an organizer and a juror of another contest" in {
@@ -90,7 +92,7 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
         id
       }
       def seriesAdmin(email: String, of: PhaseContest, seriesId: Long) = {
-        val u = User.create(User(email, email, None, Set("organizer"), Some("hash"), of.contest.id))
+        val u = TestData.createAccount(User(email, email, None, Set("organizer"), Some("hash"), of.contest.id))
         SeriesAdmins.grant(c.root, seriesId, u.getId, None, None) must beRight
         UserContestJdbc.delete(u.getId, of.id)
         u

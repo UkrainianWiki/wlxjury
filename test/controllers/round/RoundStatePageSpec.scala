@@ -7,6 +7,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData
 import testkit.{AppDbSpec, LogCapture}
 
 import scala.concurrent.Future
@@ -27,7 +28,7 @@ class RoundStatePageSpec extends AppDbSpec {
     */
   private def fixture(round: Long => Round): Fixture = {
     val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
-    val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+    val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
     imageDao.batchInsert(Seq(Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some("UA-1"))))
     val open = roundDao.create(Round(None, 1, Some("Open one"), contestId = contest.getId, active = true))
     val tested = roundDao.create(round(contest.getId))
@@ -219,7 +220,8 @@ class RoundStatePageSpec extends AppDbSpec {
     "leave the juror's open round and a stopped round's staff view as they are" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = Some(f.contestId)))
+        val admin =
+          TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = Some(f.contestId)))
         val (pages, logs) = LogCapture("round.access") {
           Seq(get(app, galleryUrl(f.open, f.juror), f.juror), get(app, galleryUrl(f.round, admin), admin),
             get(app, galleryUrl(f.round, f.juror), admin)).map(r => (status(r), contentAsString(r)))
@@ -235,9 +237,11 @@ class RoundStatePageSpec extends AppDbSpec {
     "still refuse with a 403 a juror who is not one of the round, and a juror of another contest" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
-        val stranger = userDao.create(User("Other", "other@example.com", None, Set("jury"), contestId = Some(f.contestId)))
+        val stranger =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = Some(f.contestId)))
         val elsewhere = contestDao.create(None, "WLM", 2024, "Poland")
-        val foreign = userDao.create(User("Foreign", "foreign@example.com", None, Set("jury"), contestId = elsewhere.id))
+        val foreign =
+          TestData.createAccount(User("Foreign", "foreign@example.com", None, Set("jury"), contestId = elsewhere.id))
         val (codes, logs) = LogCapture("round.access", "security.authz") {
           Seq(stranger, foreign).flatMap(u =>
             Seq(get(app, galleryUrl(f.round, u), u), get(app, largeUrl(f.round, u), u),

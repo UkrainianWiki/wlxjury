@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import testkit.TestData
 import testkit.{AppDbSpec, CsvRows, NavMenus}
 
 import java.io.StringReader
@@ -287,7 +288,7 @@ class CommentsReportSpec extends AppDbSpec {
     "be open to the contest's admins and root too" in {
       testDbApp { app =>
         val f = fixture()
-        val root = User.create(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+        val root = TestData.createAccount(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
         rows(page(app, f.admin, path(f, 0, "?sort=file"))) === Seq(1L, 5L, 4L, 7L)
         rows(page(app, root, path(f, 0, "?sort=file"))) === Seq(1L, 5L, 4L, 7L)
         csvOf(app, f.admin, s"/comments/round/${f.round.getId}/user/0/region/all/csv").size === 6
@@ -309,7 +310,8 @@ class CommentsReportSpec extends AppDbSpec {
       val criteria = roundDao.create(Round(None, 2, Some("Criteria"), contestId = a.getId, rates = Round.ratesById(10),
         active = true, criterionIds = Seq(1L, 2L)))
       def user(name: String, role: String) =
-        userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))
+        TestData.createAccount(
+          User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))
       val Seq(juror1, juror2) = Seq("Juror 1", "Juror 2").map(user(_, "jury"))
       val organizer = user("Org", "organizer")
       val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))

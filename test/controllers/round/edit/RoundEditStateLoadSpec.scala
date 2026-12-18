@@ -13,6 +13,7 @@ import services.RoundService
 import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 
 /** [[RoundEditState.load]] on the database: the facts it reads and the locks they give, and the rating type's rules
   * (RoundEditState.rates: the form's, also under the save's lock since I2, and the jurors form's), so that a change of
@@ -26,7 +27,8 @@ class RoundEditStateLoadSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
         val c = contest.getId
-        def admin(email: String) = User.create(User(email, email, None, Set(User.ADMIN_ROLE), Some("hash"), Some(c)))
+        def admin(
+            email: String) = TestData.createAccount(User(email, email, None, Set(User.ADMIN_ROLE), Some("hash"), Some(c)))
         val judge = admin("judge@example.com")
         val other = admin("admin@example.com")
         val round = roundDao.create(Round(None, 1, Some("R"), c, active = true, status = Some(Round.Status.Active)))
@@ -62,7 +64,7 @@ class RoundEditStateLoadSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
         TestDb.setSource(contest.getId, Some("Category:Contest"))
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
         commons.down = true
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
         commons.down = false

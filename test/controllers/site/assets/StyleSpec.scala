@@ -44,15 +44,15 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     ContestJuryJdbc.create(Some(30), "Photo contest", 2025, "Ukraine")
     ContestJuryJdbc.create(Some(40), "Photo contest", 2026, "Ukraine")
     val hash = Some(testkit.TestPasswords.secretHash)
-    val root = User.create(User(rootEmail, rootEmail, password = hash, isRoot = true))
+    val root = TestData.createAccountIn(User(rootEmail, rootEmail, password = hash, isRoot = true))
     val series = SeriesJdbc.create("Nature photos", Some("wle"), Some("Ukraine"), None, root.getId)
     sql"UPDATE contest_jury SET series_id = $series WHERE id = 40".update.apply()
-    val tina = User.create(User(email, email, None, Set("jury"), hash, Some(10L)))
+    val tina = TestData.createAccountIn(User(email, email, None, Set("jury"), hash, Some(10L)))
     UserContestJdbc.createMembership(tina.getId, 20, "organizer")
-    User.create(User(otherEmail, otherEmail, None, Set("jury"), hash, Some(10L)))
-    User.create(User(photoEmail, photoEmail, None, Set("jury"), hash, Some(30L)))
-    User.create(User(seriesEmail, seriesEmail, None, Set("jury"), hash, Some(40L)))
-    User.create(User(loneEmail, loneEmail, password = hash))
+    TestData.createAccountIn(User(otherEmail, otherEmail, None, Set("jury"), hash, Some(10L)))
+    TestData.createAccountIn(User(photoEmail, photoEmail, None, Set("jury"), hash, Some(30L)))
+    TestData.createAccountIn(User(seriesEmail, seriesEmail, None, Set("jury"), hash, Some(40L)))
+    TestData.createAccountIn(User(loneEmail, loneEmail, password = hash))
     ()
   }
 
@@ -458,7 +458,8 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
 
         // another user's edit page has none
         val admin =
-          User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+          TestData.createAccount(
+            User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         val other = route(app,
           FakeRequest(GET, "/users/edit/" + idOf(email))
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10"))

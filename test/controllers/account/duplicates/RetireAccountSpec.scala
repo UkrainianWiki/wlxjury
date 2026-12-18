@@ -16,6 +16,7 @@ import services.{AccountRetirement, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -211,7 +212,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         val (root, admin) = (ac.root, ac.admin)
         val edited = person("Edited Person", "edited@example.org", Some(10))
         // an account with a password and no address: an add by id gives it nothing (no invitation can reach it)
-        val noEmail = User.create(User("No Email", "", None, Set("jury"), Some(hash("secret")), Some(20),
+        val noEmail = TestData.createAccountIn(User("No Email", "", None, Set("jury"), Some(hash("secret")), Some(20),
           wikiAccount = Some("Shared Wiki")))
         val r = addExisting(admin, 10,
           Seq("accountId" -> noEmail.getId.toString, "role" -> "jury",

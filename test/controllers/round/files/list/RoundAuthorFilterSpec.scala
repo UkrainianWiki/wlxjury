@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
+import testkit.TestData
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -48,7 +49,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     implicit val contest: ContestJury = createContests(10).head
     val other = createContests(20).head
     def user(name: String, role: String, c: Option[ContestJury] = Some(contest)) =
-      userDao.create(User(name, s"$name@example.com", None, Set(role), contestId = c.flatMap(_.id)))
+      TestData.createAccount(User(name, s"$name@example.com", None, Set(role), contestId = c.flatMap(_.id)))
     val (juror, juror2) = (user("juror", "jury"), user("juror2", "jury"))
     val (organizer, admin) = (user("organizer", "organizer"), user("admin", "admin"))
     val otherOrganizer = user("orgb", "organizer", Some(other))

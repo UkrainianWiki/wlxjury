@@ -9,6 +9,7 @@ import org.specs2.matcher.MatchResult
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import testkit.DbSpec
+import testkit.TestData
 
 /** All the jurors' lists of a round (the by-rate gallery, the file list, the large view's files
   * around one; [[RoundList]] with no viewer), read from the votes and from `round_image`'s counts
@@ -77,7 +78,7 @@ class GroupedListSpec extends DbSpec {
       worstMark = rates != Round.binaryRound, specialNomination = specialNomination,
       criterionIds = if (criteria) Seq(1L, 2L) else Nil))
     val users = (1 to jurors).map(n =>
-      userDao.create(User(s"Juror $n", s"juror$n@example.org", None, Set("jury"), contestId = contest.id)))
+      TestData.createAccount(User(s"Juror $n", s"juror$n@example.org", None, Set("jury"), contestId = contest.id)))
     val images = votes.map { case (id, monument, _) => Image(id, s"File:Image$id.jpg", None, None, 640, 480, monument) }
     imageDao.batchInsert(images)
     monumentDao.batchInsert(
@@ -272,7 +273,7 @@ class GroupedListSpec extends DbSpec {
     "read the votes when a bulk write commits between the generation check and the counts statement" in {
       val (round, _) = ratedRound()
       val newcomer =
-        userDao.create(User("Juror 4", "juror4@example.org", None, Set("jury"), contestId = Some(round.contestId)))
+        TestData.createAccount(User("Juror 4", "juror4@example.org", None, Set("jury"), contestId = Some(round.contestId)))
       // a fourth juror's 5 on 7, inserted as a distribution chunk does: it bumps the round's
       // generation and marks no file. 7 then averages 2.5 with the sum 5, as 5 does: after it
       val withNewVote = Seq(1L, 2L, 4L, 6L, 5L, 7L, 9L)

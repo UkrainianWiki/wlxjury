@@ -12,6 +12,7 @@ import scalikejdbc._
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp}
 
 import scala.jdk.CollectionConverters._
@@ -130,10 +131,13 @@ class CommonsCategorySourceSpec extends AppDbSpec {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
-        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-        val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-        val inactive = userDao.create(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
+        val organizer =
+          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+        val outsider =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val inactive =
+          TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
         UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
         // the inactive member in the round's contest, where its membership is 'no'
         val denied = Seq(organizer -> contest.getId, juror -> contest.getId, outsider -> other.getId,
@@ -214,7 +218,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     "show a failed reading on the Rounds page with its reason, Retry beside the job's status for an admin only" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
-        val organizer = userDao.create(User("Org", s"org${contest.getId}@example.com", None, Set("organizer"),
+        val organizer = TestData.createAccount(User("Org", s"org${contest.getId}@example.com", None, Set("organizer"),
           contestId = contest.id))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val saved = postAs(app, Some(admin.email), fields(contest.getId, Empty))
@@ -329,7 +333,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     imageDao.batchInsert(images)
     db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
     (contest,
-      userDao.create(User("Admin", s"admin${contest.getId}@example.com", None, Set("admin"), contestId = contest.id)))
+      TestData.createAccount(
+        User("Admin", s"admin${contest.getId}@example.com", None, Set("admin"), contestId = contest.id)))
   }
 
   private def fields(contestId: Long, category: String = Intake): Seq[(String, String)] =

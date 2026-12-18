@@ -15,6 +15,7 @@ import security.ProductionFilters
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundListCsv, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, LogCapture}
 
 import java.nio.charset.StandardCharsets
@@ -365,9 +366,11 @@ class RoundListCsvSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
-        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-        val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val organizer =
+          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+        val outsider =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val inactive = inactiveMember(contest.getId, other.getId)
         status(postMultipart(app, admin, listFields(contest.getId, ""),
           Some("filename,file_id\n=SUM(A1).jpg,101\nMissing.jpg,\nBad.jpg,1.2E+5\n".getBytes(
@@ -406,10 +409,12 @@ class RoundListCsvSpec extends AppDbSpec {
           Image(3L, "File:Three.jpg", None, None, 1000, 800))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
-        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+        val organizer =
+          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
-        val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val outsider =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         status(postAs(app, admin,
           listFields(contest.getId, "File:-minus.jpg\nFile:Two.jpg\nFile:Three.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -760,9 +765,11 @@ class RoundListCsvSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, _) = contestWithFiles(Nil)
         val other = contestDao.create(None, "WLM", 2026, "Nepal")
-        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-        val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val organizer =
+          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+        val outsider =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val csv = Some("filename\nA.jpg\n".getBytes(StandardCharsets.UTF_8))
         val fields = listFields(contest.getId, "") :+ ("listToContest" -> "true")
         val answers = Seq(organizer, juror, outsider).map(u => status(postMultipart(app, u, fields, csv)))
@@ -773,7 +780,8 @@ class RoundListCsvSpec extends AppDbSpec {
 
   /** An admin of `elsewhere` whose membership of `contestId` gives no role. */
   private def inactiveMember(contestId: Long, elsewhere: Long): User = {
-    val user = userDao.create(User("Former", "former@example.com", None, Set("admin"), contestId = Some(elsewhere)))
+    val user =
+      TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = Some(elsewhere)))
     UserContestJdbc.createMembership(user.getId, contestId, User.NO_ROLE)
     user
   }
@@ -807,7 +815,7 @@ class RoundListCsvSpec extends AppDbSpec {
       imageDao.batchInsert(images)
       CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
     }
-    (contest, userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
+    (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
   }
 
   private def inRound(roundId: Long): Set[Long] = RoundImageJdbc.byRound(roundId).map(_.pageId).toSet

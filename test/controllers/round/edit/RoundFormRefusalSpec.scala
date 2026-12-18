@@ -10,6 +10,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
+import testkit.TestData
 import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -751,11 +752,12 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
     "be shown, its job's JSON answering the series admin as the round form does" in {
       testDbApp { implicit app =>
         val contest = setUp()
-        val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         val series = services.series.ContestSeries.createSeriesTx("Ukraine WLM", Some("wlm"), Some("Ukraine WLM"), None,
           root.getId).toOption.get
         services.series.ContestSeries.setSeries(contest.getId, Some(series), root.getId, None) must beRight
-        val sa = User.create(User("Series", "series@example.com", None, Set("organizer"), Some("hash"), contest.id))
+        val sa =
+          TestData.createAccount(User("Series", "series@example.com", None, Set("organizer"), Some("hash"), contest.id))
         services.series.SeriesAdmins.grant(root, series, sa.getId, None, None) must beRight
         UserContestJdbc.delete(sa.getId, contest.getId)
         val busy = roundDao.create(Round(None, 1, Some("Busy"), contest.getId, distributing = true))

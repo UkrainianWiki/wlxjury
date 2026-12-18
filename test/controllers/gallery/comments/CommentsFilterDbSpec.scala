@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** The list of only the files with comments ([[RoundList.comments]], `comments=1`) on the database:
   * its files, counts, places and orders, and the page's comment badges' counts. Its URLs, and the toggle a request
@@ -163,7 +164,8 @@ private[comments] object CommentsFilterFixture extends TestDb {
       active = true))
     val roundB = roundDao.create(Round(None, 1, Some("B"), contestId = b.getId, rates = Round.binaryRound, active = true))
     def user(name: String, role: String) =
-      userDao.create(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))
+      TestData.createAccount(
+        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))
     val juror1 = user("Juror 1", "jury")
     val juror2 = user("Juror 2", "jury")
     val organizer = user("Org", "organizer")

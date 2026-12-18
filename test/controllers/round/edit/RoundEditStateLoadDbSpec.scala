@@ -9,6 +9,7 @@ import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.DbSpec
+import testkit.TestData
 
 /** [[RoundEditState.load]] on the database, without the Play app: the facts it reads and the locks they give, and the
   * rating type's lock per state. The examples that render a page or send a request stay in [[RoundEditStateLoadSpec]].
@@ -30,7 +31,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
     "read a half-applied change, the job holding the round and a later round's half-applied change" in {
       val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
       val c = contest.getId
-      val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+      val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
       val first = roundDao.create(Round(None, 1, Some("First"), c, active = true, status = Some(Round.Status.Active),
         excludeCoi = true))
       val later = roundDao.create(Round(None, 2, Some("Later"), c, active = true, status = Some(Round.Status.Active),
@@ -68,8 +69,8 @@ class RoundEditStateLoadDbSpec extends DbSpec {
     "be the rule's reason per state, rows of rate 0 no votes, and on Jurors and voting for a round given out with none cast" in {
       val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
       val c = contest.getId
-      val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
-      val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = Some(c)))
+      val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+      val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = Some(c)))
       imageDao.batchInsert(Seq(Image(501L, "File:Given.jpg", None, None, 1000, 800)))
       var number = 0L
       def round(distributing: Boolean, status: String): Round = {
@@ -158,7 +159,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
     "tell an admin who judges the open round the rule's reason, as once it is stopped (the maintainer, 2026-12-10; was the own-votes reason)" in {
       val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
       val c = contest.getId
-      val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = Some(c)))
+      val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = Some(c)))
       imageDao.batchInsert(Seq(Image(501L, "File:Given.jpg", None, None, 1000, 800)))
       val r = roundDao.create(
         Round(None, 1, Some("R1"), c, distributing = false, status = Some(Round.Status.Active), active = true))

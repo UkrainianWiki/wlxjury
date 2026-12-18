@@ -7,6 +7,7 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
+import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import scala.jdk.CollectionConverters._
@@ -137,8 +138,9 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
         require(services.series.ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight,
           "the contest in the series")
         val sa =
-          User.create(User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
-            Some("hash"), c.contest.id))
+          TestData.createAccount(
+            User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
+              Some("hash"), c.contest.id))
         require(services.series.SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight,
           "the grant")
         UserContestJdbc.delete(sa.getId, c.id)

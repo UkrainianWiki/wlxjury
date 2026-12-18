@@ -3,6 +3,7 @@ package round
 
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** A round's `created_at` is its creation time: production's column has ON UPDATE CURRENT_TIMESTAMP (V86), so every
   * writer of the round row sets it to itself. The test schema has the same definition (V86 gives a 10.10+ database
@@ -33,8 +34,9 @@ class RoundCreatedAtSpec extends DbSpec {
 
   /** An admin of the round's contest (the disqualify's `by`). */
   private def admin(id: Long): User =
-    User.findByEmail("admin@example.com").headOption.getOrElse(User.create(User("Admin", "admin@example.com", None,
-      Set("admin"), Some("hash"), Round.findById(id).map(_.contestId))))
+    User.findByEmail("admin@example.com").headOption.getOrElse(
+      TestData.createAccountIn(User("Admin", "admin@example.com", None,
+        Set("admin"), Some("hash"), Round.findById(id).map(_.contestId))))
 
   private def createdAt(id: Long): String =
     sql"SELECT DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') FROM round WHERE id = $id".map(_.string(1)).single().get
@@ -80,9 +82,10 @@ class RoundCreatedAtSpec extends DbSpec {
       val contestId = Round.findById(id).get.contestId
       imageDao.batchInsert(Seq(org.intracer.wmua.Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"),
         author = Some("Board member"))))
-      User.create(
+      TestData.createAccountIn(
         User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), Some(contestId), wikiAccount = Some("Board member")))
-      val juror = User.create(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), Some(contestId)))
+      val juror =
+        TestData.createAccountIn(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), Some(contestId)))
       selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = id)
       Round.setActive(id, active = false)
       reset(id)

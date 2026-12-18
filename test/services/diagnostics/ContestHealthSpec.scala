@@ -339,7 +339,7 @@ class ContestHealthSpec extends DbSpec {
       // a contest whose only open round is frozen while open, with a juror who can vote: it passes,
       // not "no round is open"
       val frozenOnly = contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(4L))
-      val frozenJuror = User.create(User("F", "f@example.org", None, Set("jury"), contestId = frozenOnly.id))
+      val frozenJuror = TestData.createAccount(User("F", "f@example.org", None, Set("jury"), contestId = frozenOnly.id))
       val frozenOpen = round(frozenOnly, 1, "Frozen open", status = Round.Status.Paused, files = Seq(4L),
         jurors = Seq(frozenJuror), freezeCount = 1)
       DB.autoCommit { implicit s =>
@@ -361,7 +361,7 @@ class ContestHealthSpec extends DbSpec {
       val named =
         TestData.createAccount(
           User("Ann ann@example.org", "ann@example.org", None, Set("organizer"), contestId = n.contest.id))
-      val outsider = User.create(User("Outside Person", "out@example.org", None, Set.empty))
+      val outsider = TestData.createAccount(User("Outside Person", "out@example.org", None, Set.empty))
       importJob(n.contest, NepalCategory, ImportState(), createdBy = named.id)
       importJob(n.contest, NepalCategory, ImportState(), createdBy = outsider.id)
       val asAdmin = ContestHealth.report(n.contest, n.admin).imports.flatMap(_.creator)

@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.jsoup.nodes.Document
 import play.api.Application
 import testkit.NavMenus
+import testkit.TestData
 
 import scala.jdk.CollectionConverters._
 
@@ -24,8 +25,9 @@ class NavbarMenusReadSpec extends testkit.ReadOnlyFixtureSpec[NavbarMenusPages.W
     // a contest without rounds, its admin and its organizer ("not list Statistics in a contest without rounds")
     val empty = contestDao.create(None, "WLE", 2026, "Ukraine")
     val admin =
-      userDao.create(User("Empty Admin", "emptyadmin@example.com", None, Set("admin"), contestId = empty.id))
-    val org = userDao.create(User("Empty Org", "emptyorg@example.com", None, Set("organizer"), contestId = empty.id))
+      TestData.createAccount(User("Empty Admin", "emptyadmin@example.com", None, Set("admin"), contestId = empty.id))
+    val org =
+      TestData.createAccount(User("Empty Org", "emptyorg@example.com", None, Set("organizer"), contestId = empty.id))
     WithEmptyContest(base, empty, admin, org)
   }
 

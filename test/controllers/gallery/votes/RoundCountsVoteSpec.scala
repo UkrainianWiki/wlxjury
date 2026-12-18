@@ -11,6 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 
@@ -37,7 +38,8 @@ class RoundCountsVoteSpec extends AppDbSpec {
       halfStar = halfStar, criterionIds = criteria, worstMark = worstMark))
     val jurors = (1 to 2).map { _ =>
       lastUser += 1
-      userDao.create(User(s"Juror $lastUser", s"juror$lastUser@example.com", None, Set("jury"), contestId = contest.id))
+      TestData.createAccount(
+        User(s"Juror $lastUser", s"juror$lastUser@example.com", None, Set("jury"), contestId = contest.id))
     }
     round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val images = (1L to 3L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))

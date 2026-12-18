@@ -13,6 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
+import testkit.TestData
 import testkit.{AppDbSpec, RoundFormSource}
 
 import java.time.LocalDate
@@ -45,7 +46,7 @@ class RoundDetailsSpec extends AppDbSpec {
     val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
     val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
     def user(name: String, role: String, c: ContestJury) =
-      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
+      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
     val admin = user("Admin", "admin", contest)
     val organizer = user("Org", "organizer", contest)
     val juror = user("Juror", "jury", contest)

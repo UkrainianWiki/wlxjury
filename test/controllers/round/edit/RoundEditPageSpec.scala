@@ -9,6 +9,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 /** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
@@ -24,9 +25,9 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
   private def fixture(): (ContestJury, User, Round) = {
     val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
     db.scalikejdbc.TestDb.setSource(contest.getId, Some("Category:WLE images"))
-    val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
-      userDao.create(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
+      TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
     val images = (1L to 4L).map(image)
     imageDao.batchInsert(images)
     db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
@@ -497,7 +498,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (_, _, round) = fixture()
         val other = contestDao.create(None, "WLM", 2024, "Poland")
         val otherAdmin =
-          userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val page = route(app, get(s"/admin/rounds/${round.getId}/rules", otherAdmin)).get
         status(page) must_== FORBIDDEN
         val html = contentAsString(page)
@@ -838,7 +839,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (_, _, round) = fixture()
         val other = contestDao.create(None, "WLM", 2024, "Poland")
         val otherAdmin =
-          userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val count = route(app, get(s"/admin/rounds/newfiles?id=${round.getId}", otherAdmin)).get
         status(count) must_== FORBIDDEN
       }

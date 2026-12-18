@@ -16,6 +16,7 @@ import services.{AccountJoin, AccountJoinHandler, AccountJoinMail, TestRoundServ
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -784,7 +785,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
           services.ApiTokenService.CreateOutcome.SessionEnded
         // a Google or Wikimedia sign-in accepting a live link (an account without a password): refused,
         // with its own reason
-        val placeholder = User.create(User("P", "p@example.org", None, Set("jury"), None, Some(10L)))
+        val placeholder = TestData.createAccountIn(User("P", "p@example.org", None, Set("jury"), None, Some(10L)))
         services.AccountTokenService.create(placeholder.getId, AccountTokenJdbc.Invitation, placeholder.email, Some(20L),
           Some("jury"), admin.id)
         val (_, providerLog) = accountLog {

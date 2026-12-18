@@ -10,6 +10,7 @@ import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
+import testkit.TestData
 
 import java.io.File
 import scala.annotation.tailrec
@@ -107,7 +108,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
           val adminEmail = "e2e-admin@test.com"
 
           // Create admin user
-          User.create(User("E2E Admin", adminEmail,
+          TestData.createAccountIn(User("E2E Admin", adminEmail,
             password = Some(services.PasswordHasher.default.hash("pass")), roles = Set(User.ROOT_ROLE)))(
             User.session)
 

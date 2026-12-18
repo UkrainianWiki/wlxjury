@@ -365,7 +365,8 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
           """id="theme-auto" value="auto" autocomplete="off" checked>""")
 
         val admin =
-          User.create(User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+          TestData.createAccount(
+            User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         val other = route(app,
           FakeRequest(GET, "/users/edit/" + tina.getId)
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10").withCSRFToken)

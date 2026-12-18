@@ -110,11 +110,18 @@ class UserPasswordSpec extends DbSpec {
       replaced.isFailure must beTrue
       replaceLines.filter(_.contains("MARKER-")) must beEmpty
 
-      val (created, createLines) = LogCapture.sql(Try(User.create(User("B", "b@example.com", password = Some(marker)))))
+      val (created, createLines) =
+        LogCapture.sql(Try(TestData.createAccount(User("B", "b@example.com", password = Some(marker)))))
       created.isFailure must beTrue
       createLines.filter(_.contains("MARKER-")) must beEmpty
 
       stored(user.getId) === Some(stored2)
+    }
+
+    "be refused by User.create, which takes no hash: createWithHash, in a quiet session, does" in {
+      DB.autoCommit(implicit s => User.create(User("C", "c@example.com", password = Some("hash")))) must
+        throwAn[IllegalArgumentException]
+      User.findByEmail("c@example.com") must beEmpty
     }
   }
 
@@ -126,7 +133,7 @@ class UserPasswordSpec extends DbSpec {
       values.zipWithIndex.foreach { case (p, i) =>
         TestData.createAccount(User(s"U$i", s"u$i@example.com", password = Some(p)))
       }
-      User.create(User("None", "none@example.com"))
+      TestData.createAccount(User("None", "none@example.com"))
 
       // the queries in the B4 results (98a8a79e:docs/plans/2026-11-01-open-followups.md)
       val neverMatch = DB.readOnly { implicit s =>

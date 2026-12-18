@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.RoundPhaseFixtures.Who
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -433,8 +434,9 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val other = phaseContest("WLE", "Nepal")
-        val two = User.create(User("two-contests@example.com", "two-contests@example.com", None, Set(User.ADMIN_ROLE),
-          Some("hash"), other.contest.id))
+        val two =
+          TestData.createAccount(User("two-contests@example.com", "two-contests@example.com", None, Set(User.ADMIN_ROLE),
+            Some("hash"), other.contest.id))
         UserContestJdbc.createMembership(two.getId, c.id, User.ORG_COM_ROLES.head)
         val who = Who("two-contests", Some(two), Some(other.id))
         val r = roundIn(c, Phase.Open)
@@ -1079,8 +1081,9 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val raced = body.filterNot(_._1 == "name") :+ ("name" -> "Raced name")
         r.addUsers(c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         // a conflict of interest in the round: a board member's file
-        User.create(User("board.rules@example.com", "board.rules@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
-          c.contest.id, wikiAccount = Some("Board member")))
+        TestData.createAccount(
+          User("board.rules@example.com", "board.rules@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
+            c.contest.id, wikiAccount = Some("Board member")))
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${1000L * c.id + 1}").update.apply()
         }

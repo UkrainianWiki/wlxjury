@@ -8,6 +8,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -49,7 +50,7 @@ class OwnVotesSpec extends AppDbSpec {
     val roundB =
       roundDao.create(Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
     def user(name: String, role: String, contest: ContestJury) =
-      userDao.create(
+      TestData.createAccount(
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
     val juror1 = user("Juror 1", "jury", a)
     val juror2 = user("Juror 2", "jury", a)
@@ -57,7 +58,8 @@ class OwnVotesSpec extends AppDbSpec {
     val jurorB = user("Juror B", "jury", b)
     val organizer = user("Org", "organizer", a)
     val admin = user("Admin", "admin", a)
-    val root = User.create(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    val root =
+      TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     Seq(roundA -> Seq(juror1, juror2), orgViewRound -> Seq(juror1, juror2), roundB -> Seq(jurorB)).foreach {
@@ -202,7 +204,7 @@ class OwnVotesSpec extends AppDbSpec {
     "view the round as a juror assigned to it who has not voted yet, listed in the juror menu" in {
       testDbApp { app =>
         val f = fixture()
-        val newcomer = userDao.create(User("Newcomer", "newcomer@example.com", None, Set("jury"),
+        val newcomer = TestData.createAccount(User("Newcomer", "newcomer@example.com", None, Set("jury"),
           contestId = Some(f.roundA.contestId)))
         f.roundA.addUsers(Seq(RoundUser(f.roundA.getId, newcomer.getId, "jury", active = true)))
 

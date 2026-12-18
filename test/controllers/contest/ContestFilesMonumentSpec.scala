@@ -9,6 +9,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.AppDbSpec
+import testkit.TestData
 
 /** The contest files page's monument filter (`monument=`, decision D8 of 2026-11-13), and the
   * page refused to the contest's jurors (the maintainer's decision of 2026-11-14, reversing D9):
@@ -29,7 +30,8 @@ class ContestFilesMonumentSpec extends AppDbSpec {
     */
   private def fixture(): Fixture = {
     implicit val contest: ContestJury = createContests(10).head
-    def user(role: String) = userDao.create(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
+    def user(
+        role: String) = TestData.createAccount(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
     val Seq(admin, organizer, juror) = Seq("admin", "organizer", "jury").map(user)
     def image(id: Long, monument: String, author: Option[String] = None) =
       Image(id, s"File:F$id.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/F$id.jpg"), None, 800, 600,
@@ -53,7 +55,8 @@ class ContestFilesMonumentSpec extends AppDbSpec {
 
   /** A juror of another contest. */
   private def stranger(): User =
-    userDao.create(User("stranger", "stranger@example.com", None, Set("jury"), contestId = createContests(30).head.id))
+    TestData.createAccount(
+      User("stranger", "stranger@example.com", None, Set("jury"), contestId = createContests(30).head.id))
 
   private def request(path: String, user: User) = FakeRequest(GET, path).withSession(Secured.UserName -> user.email)
 
@@ -185,7 +188,7 @@ class ContestFilesMonumentSpec extends AppDbSpec {
         // a former juror ("no": the edit form's no role), and a board member (a role without access)
         val former = stranger()
         UserContestJdbc.createMembership(former.getId, f.contest.getId, User.NO_ROLE)
-        val board = userDao.create(User("board", "board@example.com", None, Set("jury"),
+        val board = TestData.createAccount(User("board", "board@example.com", None, Set("jury"),
           contestId = createContests(40).head.id))
         UserContestJdbc.createMembership(board.getId, f.contest.getId, User.BOARD_ROLE)
         Seq(former, board).flatMap { u =>

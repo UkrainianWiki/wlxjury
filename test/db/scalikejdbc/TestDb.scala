@@ -2,6 +2,7 @@ package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc.{AutoSession, DBSession, scalikejdbcSQLInterpolationImplicitDef}
+import testkit.TestData
 
 import java.time.ZonedDateTime
 
@@ -81,7 +82,7 @@ trait TestDb {
       contest: ContestJury,
       session: DBSession = AutoSession
   ): Seq[User] =
-    userIndexes.map(i => contestUser(i, role)).map(userDao.create(_))
+    userIndexes.map(i => contestUser(i, role)).map(TestData.createAccountIn(_))
 }
 
 object TestDb {

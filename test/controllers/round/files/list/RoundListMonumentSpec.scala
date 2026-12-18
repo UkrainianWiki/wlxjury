@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import play.api.test.FakeRequest
 import testkit.DbSpec
+import testkit.TestData
 
 /** A round list's monument filter ([[RoundList.monument]], `monument=`; the round filters
   * proposal v4, PR-2): only the files of one monument id exactly, in the viewer's list, carried by
@@ -27,7 +28,8 @@ class RoundListMonumentSpec extends DbSpec {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
     val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = Round.binaryRound, active = true,
       specialNomination = specialNomination))
-    def juror(name: String) = userDao.create(User(name, s"$name@example.com", None, Set("jury"), contestId = contest.id))
+    def juror(name: String) =
+      TestData.createAccount(User(name, s"$name@example.com", None, Set("jury"), contestId = contest.id))
     val (j1, j2) = (juror("juror1"), juror("juror2"))
     val monuments = Map(1L -> M, 2L -> M, 3L -> M, 6L -> M, 7L -> M, 4L -> "07-101-0002", 5L -> "14-101-0001",
       8L -> "07-101-0003", 9L -> "07-101-0003")

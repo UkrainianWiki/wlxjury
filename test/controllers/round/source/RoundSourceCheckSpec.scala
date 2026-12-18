@@ -18,6 +18,7 @@ import services.distribution.{DistributionSource, RoundDistributionHandler, Roun
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp}
 
 import scala.jdk.CollectionConverters._
@@ -195,10 +196,12 @@ class RoundSourceCheckSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, other) = twoContests()
         TestDb.setSource(contest.getId, Some("Category:Contest"))
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
-        val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val organizer =
+          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+        val outsider =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val inactive = inactiveMember(contest.getId, other.getId)
         val fields = listFields(contest.getId, "File:One.jpg\nFile:Small.jpg\nFile:Missing.jpg").map {
           case ("minMpx", _) => "minMpx" -> "1"; case p => p
@@ -267,7 +270,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "stay in review with no file when no line names a file, and not be distributed" in {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
-        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
         status(postAs(app, Some(admin.email), "/admin/rounds/save",
           listFields(contest.getId, "File:Missing.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -362,10 +365,12 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "not be saved by an organizer, another contest's admin or an inactive member, nor on another contest's round [S7]" in {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, other) = twoContests()
-        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val organizer =
+          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+        val outsider =
+          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val inactive = inactiveMember(contest.getId, other.getId)
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
         val foreign = roundDao.create(Round(None, 1, Some("Other"), other.getId))
         val fields = listFields(contest.getId, "File:One.jpg")
         val denied = Seq(organizer -> contest, outsider -> other, inactive -> other).map { case (u, current) =>
@@ -488,7 +493,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
-        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
         status(postAs(app, Some(admin.email), "/admin/rounds/save",
           listFields(contest.getId, images.map(_.title).mkString("\n")))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -626,7 +631,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
   /** An admin of `elsewhere` whose membership of `contestId` gives no role. */
   private def inactiveMember(contestId: Long, elsewhere: Long): User = {
-    val user = userDao.create(User("Former", "former@example.com", None, Set("admin"), contestId = Some(elsewhere)))
+    val user =
+      TestData.createAccount(User("Former", "former@example.com", None, Set("admin"), contestId = Some(elsewhere)))
     UserContestJdbc.createMembership(user.getId, contestId, User.NO_ROLE)
     user
   }
@@ -639,7 +645,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
       imageDao.batchInsert(images)
       db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
     }
-    (contest, userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
+    (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
   }
 
   /** The round's list lines: their outcomes and the files they name. */

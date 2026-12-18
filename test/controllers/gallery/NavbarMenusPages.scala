@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
+import testkit.TestData
 import testkit.TestData._
 
 import scala.concurrent.Future
@@ -66,7 +67,7 @@ private[gallery] object NavbarMenusPages extends TestDb with MustThrownMatchers 
     addComment(juror, r, 1, "a comment", "2026-11-12T14:05:00+02:00")
     addComment(organizer, r, 6, "a comment", "2026-11-12T14:05:00+02:00")
     val admin = user("Admin", "admin")
-    val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE)))
+    val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE)))
     Fixture(a, r, commentsOnly, viaRegia, juror, quiet, organizer, orgJuror, admin, root)
   }
 

@@ -12,6 +12,7 @@ import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.jobs.JobStatus
 import services.series.{ReuseReport, ReuseScanHandler}
+import testkit.TestData
 import testkit.TestData.createRoot
 import testkit.{AppDbSpec, LogCapture}
 
@@ -35,7 +36,8 @@ class ReuseReportControllerSpec extends AppDbSpec {
   }
 
   private def member(role: String, contest: ContestJury) =
-    User.create(User(role, s"$role${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
+    TestData.createAccount(
+      User(role, s"$role${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
 
   private def scans: Long = DB.readOnly(implicit s =>
     sql"SELECT COUNT(*) FROM job WHERE kind = ${ReuseScanHandler.Kind}".map(_.long(1)).single.apply().getOrElse(0L))

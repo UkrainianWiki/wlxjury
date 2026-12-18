@@ -13,6 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
+import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
 import java.time.LocalDate
@@ -43,7 +44,7 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     val c = phaseContest(files = 4, smallFiles = 4, plain = true, adminJuror = false, root = false,
       other = Some("WLM" -> "Nepal"))
     otherContest = c.other.id
-    val inactive = User.create(User("inactive@example.com", "inactive@example.com", None, Set("admin"),
+    val inactive = TestData.createAccount(User("inactive@example.com", "inactive@example.com", None, Set("admin"),
       Some(testkit.TestPasswords.secretHash), c.other.id))
     UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
     c.contest

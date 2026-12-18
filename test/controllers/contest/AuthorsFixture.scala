@@ -11,6 +11,7 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.DeletedFiles
+import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -33,8 +34,9 @@ private[contest] object AuthorsFixture {
     val a = ContestJuryJdbc.create(None, "WLM", 2026, "Ukraine")
     val b = ContestJuryJdbc.create(None, "WLE", 2026, "Ukraine")
     def user(name: String, role: String, contest: Option[ContestJury], account: Option[String] = None) =
-      User.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.flatMap(_.id),
-        wikiAccount = account))
+      TestData.createAccount(
+        User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.flatMap(_.id),
+          wikiAccount = account))
     val admin = user("Admin", "admin", Some(a))
     // the wiki account as an admin may enter it: lowercase first letter, `_` for the space
     val organizer = user("Org", "organizer", Some(a), Some("петро_Грушко"))

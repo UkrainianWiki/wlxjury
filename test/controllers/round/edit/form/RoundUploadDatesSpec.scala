@@ -12,6 +12,7 @@ import services.distribution.{DistributionSource, RoundDistributionHandler}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 import testkit.{AppDbSpec, RulesSection}
 
 import java.time.{Instant, LocalDate}
@@ -70,7 +71,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         sql"UPDATE images SET first_upload_ms = ${at.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = $id".update()
       }
     }
-    (contest, userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
+    (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
   }
 
   private def baseFields(contestId: Long, mode: String = "all"): Seq[(String, String)] =
@@ -136,7 +137,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val commons = new Commons(images.map(FakeFile(_)))
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images, images.map(_.pageId -> inside).toMap)
-        val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+        val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
         // given out, open
         val round = TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("Dated"), contest.getId,
@@ -458,7 +459,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
         // 1 and 3 in the range, 2 not checked yet, 4 late
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 3L -> inside, 4L -> periodEnd))
         val jurors =
-          Seq("j1", "j2").map(j => userDao.create(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
+          Seq("j1", "j2").map(j =>
+            TestData.createAccount(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
         val prev =
           roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         prev.addUsers(jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
@@ -502,7 +504,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
         // 1 and 3 in the range, 2 not checked yet: ranked without it, N = 2 is no tie; with it, 2 and 3 tie at 8
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 3L -> inside))
         val jurors =
-          Seq("j1", "j2").map(j => userDao.create(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
+          Seq("j1", "j2").map(j =>
+            TestData.createAccount(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
         val prev =
           roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         prev.addUsers(jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
@@ -531,7 +534,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val (contest, _) = contestWithFiles(images, Map(1L -> inside))
         val other = contestDao.create(None, "WLE", 2026, "Nepal")
         def user(name: String, role: String, c: ContestJury) =
-          userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
+          TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
         val adminB = user("AdminB", "admin", other)
         val organizer = user("Org", "organizer", contest)
         val juror = user("Juror", "jury", contest)

@@ -9,6 +9,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.TestData
 import testkit.{AppDbSpec, CsvRows, NavMenus}
 
 import java.io.StringReader
@@ -340,7 +341,7 @@ class CommentsByPersonSpec extends AppDbSpec {
         menuButton(unknown) === s"Comments list · account #${f.organizer.getId + 1000}"
         unknown.selectFirst("#comments-report-empty").text must contain("in this contest")
         // a real account of contest B, whose comments are all B's: not named from the users table
-        val other = userDao.create(User("Other Person", "other@example.com", None, Set("jury"),
+        val other = TestData.createAccount(User("Other Person", "other@example.com", None, Set("jury"),
           contestId = Some(f.roundB.contestId)))
         CommentJdbc.create(other.getId, "Other Person", f.roundB.getId, Some(f.roundB.contestId), 2, "only in B")
         val html = contentAsString(get(app, f.organizer, path(f, 0, s"?scope=contest&commenter=${other.getId}")))

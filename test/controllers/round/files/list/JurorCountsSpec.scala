@@ -4,6 +4,7 @@ package round.files.list
 import db.scalikejdbc._
 import org.intracer.wmua._
 import testkit.DbSpec
+import testkit.TestData
 
 /** [[RoundList.jurorCounts]]: the one query over a juror's files gives what the three queries
   * it replaces gave on the same data — the list's total ([[RoundList.count]]), the region nav's
@@ -23,7 +24,7 @@ class JurorCountsSpec extends DbSpec {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
     val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = rates, active = true))
     val jurors = (1 to 3).map(n =>
-      userDao.create(User(s"juror$n", s"juror$n@example.org", None, Set("jury"),
+      TestData.createAccount(User(s"juror$n", s"juror$n@example.org", None, Set("jury"),
         contestId = contest.id)))
     val monuments = Map(1 -> Some("07-101-0001"), 2 -> Some("07-101-0002"), 3 -> Some("07-102-0003"),
       4 -> Some("14-101-0004"), 5 -> Some("14-101-0005"), 6 -> Some("991-101-0006"), 7 -> Some("99-101-0007"),

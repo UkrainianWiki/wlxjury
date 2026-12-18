@@ -15,6 +15,7 @@ import services.jobs.{JobJdbc, JobStatus}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
+import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, AuthzCast}
 
@@ -722,7 +723,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       "the form, the POST and the cut list; with reach, the job's poll and page, also once a juror of the open round (2026-12-10)" in {
         testDbApp { app =>
           val thisYear = java.time.Year.now().getValue
-          val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+          val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
           val seriesId =
             services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
               .toOption.get

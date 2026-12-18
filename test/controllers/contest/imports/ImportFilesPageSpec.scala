@@ -15,6 +15,7 @@ import services.imports.{FakeCommonsSource, ImageImportHandler, ImportParams, Im
 import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
+import testkit.TestData
 
 /** The contest files page: its imports start background jobs and show their status. Over a
   * fake Commons with no files (nothing to import), never the live one (testing §5.3).
@@ -29,7 +30,7 @@ class ImportFilesPageSpec extends AppDbSpec {
 
   private def fixture(): (ContestJury, User) = {
     val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
-    val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }
 
