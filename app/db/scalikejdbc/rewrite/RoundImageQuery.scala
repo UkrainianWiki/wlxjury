@@ -10,7 +10,7 @@ import scalikejdbc._
   * of the round's votes. It gives what [[SelectionQuery]]'s grouped and file-list queries give
   * for `asUserId` 0 (`controllers.RoundList`): the same files, order, aggregates
   * (`ImageWithRating` with the rate sum, `countFromDb` = assigned, approvals, rejections),
-  * counts, rank counts, positions and region counts (`controllers.round.files.list.GroupedListParitySpec`,
+  * counts, rank counts, positions and region counts (`controllers.round.files.list.GroupedListSpec`,
   * `RoundImageReadSpec`).
   *
   * '''Exact at a clean, unchanged generation.''' The counts are kept by dirty marks and a
