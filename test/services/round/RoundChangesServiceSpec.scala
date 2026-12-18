@@ -2,11 +2,12 @@ package services
 package round
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
+import org.intracer.wmua.ContestJury
 import play.api.libs.json.{JsBoolean, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.{addToContestCategory, createFiles}
 
 import scala.util.Try
 
@@ -21,11 +22,9 @@ class RoundChangesServiceSpec extends DbSpec {
   /** Files 1-4 small (0.8 Mpx), 5-8 large (6 Mpx), in the contest's category; three jurors, an admin. */
   private def setUp(): (ContestJury, Seq[User], User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val imgs = (1L to 8L).map(i =>
-      if (i <= 4) Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"14-101-$i"))
-      else Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    val imgs =
+      createFiles(1L to 4L, 1000, 800)(i => s"14-101-$i") ++ createFiles(5L to 8L, 3000, 2000)(i => s"14-101-$i")
+    addToContestCategory(contest.getId, imgs)
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId), createUsers("admin", 9).head)
   }
 

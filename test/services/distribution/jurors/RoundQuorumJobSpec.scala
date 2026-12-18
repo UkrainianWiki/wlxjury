@@ -3,7 +3,7 @@ package distribution
 package jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{AverageRule, ContestJury, CriteriaRate, Image}
+import org.intracer.wmua.{AverageRule, ContestJury, CriteriaRate}
 import org.specs2.specification.AfterEach
 import play.api.Configuration
 import scalikejdbc._
@@ -12,6 +12,7 @@ import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.{addToContestCategory, createFiles}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -73,19 +74,14 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
 
   private val roundService: RoundService = TestRoundServices.roundService()
 
-  private def images(n: Int): Seq[Image] = (1 to n).map { i =>
-    Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i"))
-  }
-
   /** A contest of `n` files, `jurors` jurors (wiki accounts "Juror i") in a round created and distributed with each
     * file to `perFile` jurors (0: every juror), open; its admin.
     */
   private def setUp(n: Int, perFile: Int, jurors: Int, rates: Rates = Round.binaryRound, criteria: Seq[Long] = Nil,
       averageRule: AverageRule = AverageRule.Default): (Round, Seq[User], User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val imgs = images(n)
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    val imgs = createFiles(1L to n)(i => s"12-345-$i")
+    addToContestCategory(contest.getId, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     js.zipWithIndex.foreach { case (j, i) =>
       sql"UPDATE users SET wiki_account = ${s"Juror ${i + 1}"} WHERE id = ${j.getId}".update()

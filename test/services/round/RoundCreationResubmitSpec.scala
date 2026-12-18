@@ -9,6 +9,7 @@ import services.distribution.RoundDistributionHandler
 import services.jobs.JobStatus
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 import java.util.UUID
 import scala.collection.mutable
@@ -49,8 +50,7 @@ class RoundCreationResubmitSpec extends DbSpec {
   private def setUp(): (ContestJury, Seq[Long]) = {
     implicit val contest: ContestJury = createContests(10).head
     val images = (1 to 20).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None))
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     (contest, createUsers("jury", 1, 2, 3).map(_.getId))
   }
 

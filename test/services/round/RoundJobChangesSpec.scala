@@ -8,6 +8,7 @@ import play.api.libs.json.{JsObject, Json}
 import services.distribution.RoundDistributionHandler
 import services.jobs._
 import testkit.DbSpec
+import testkit.TestData.addContestFiles
 
 /** The end of a distribution to the round's jurors in the round's settings log (RoundChanges): a distribution whose
   * start the log has (the jurors form's Distribute, "Distribute new files") gets exactly one line when its job ends
@@ -24,8 +25,7 @@ class RoundJobChangesSpec extends DbSpec {
   private def setUp(): (ContestJury, Seq[User], User, User) = {
     implicit val contest: ContestJury = createContests(10).head
     val imgs = (1L to 8L).map(image)
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    addContestFiles(contest.getId, imgs)
     val admins = createUsers("admin", 9, 10).sortBy(_.getId)
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId), admins.head, admins(1))
   }
@@ -33,8 +33,7 @@ class RoundJobChangesSpec extends DbSpec {
   /** Files 9-10 added to the contest's category since. */
   private def moreFiles(contest: ContestJury): Unit = {
     val imgs = Seq(image(9), image(10))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    addContestFiles(contest.getId, imgs)
   }
 
   private def newRound(contest: ContestJury) = Round(None, 0, Some("R"), contest.getId, distribution = 0, active = true)

@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
 import testkit.DbSpec
+import testkit.TestData.{addToContestCategory, createFiles}
 
 /** `round.status` (V105) written in step with `active` and `distributing` (round lineage §2.6, the
   * round-editing plan's P3-2): Round.create from its flags; a start or a stop (who too) only where
@@ -79,9 +80,8 @@ class RoundStatusSpec extends DbSpec {
     "be draft while a creation's job runs and active when it completes" in {
       implicit val contest: ContestJury = createContests(10).head
       val jurors = createUsers("jury", 1, 2)
-      val images = (1L to 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i")))
-      imageDao.batchInsert(images)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+      val images = createFiles(1L to 3L)(i => s"07-101-000$i")
+      addToContestCategory(contest.getId, images)
       val seen = scala.collection.mutable.Buffer.empty[Option[String]]
       val handler = new services.distribution.RoundDistributionHandler(
         new org.intracer.wmua.cmd.DistributeImages(ImageJdbc),

@@ -11,6 +11,7 @@ import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, NewJob, P
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 import java.io.FileReader
 import java.util.{Properties, UUID}
@@ -54,8 +55,7 @@ class ExcludeRoundsSpec extends DbSpec {
 
   private def addImages(contest: ContestJury, ids: Range.Inclusive): Unit = {
     val added = images(ids)
-    imageDao.batchInsert(added)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, added)
+    addContestFiles(contest.getId, added)
   }
 
   /** Q-00's votes, the same by each of its jurors: n % 3 == 0 selected, 1 rejected, 2 unvoted. */

@@ -6,6 +6,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import services.TestRoundServices
 import testkit.TestData
+import testkit.TestData.addContestFiles
 import testkit.{DbSpec, LogCapture}
 
 /** A round closed by creating the next round, or stopped through `setCurrentRound`, by an account that judges it,
@@ -69,8 +70,7 @@ private[jurors] object RoundJurorChangesFixture extends TestDb {
     SharedTestDb.truncateAll()
     val c = createContests(10).head
     val images = (1 to 20).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None))
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(c.getId).get.categoryId.get, images)
+    addContestFiles(c.getId, images)
     def user(name: String, role: String) =
       TestData.createAccount(
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = c.id))

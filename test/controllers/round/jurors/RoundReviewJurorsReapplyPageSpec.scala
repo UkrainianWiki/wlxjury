@@ -2,7 +2,6 @@ package controllers
 package round.jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -12,7 +11,7 @@ import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.TestData.member
+import testkit.TestData.{addToContestCategory, createFiles, member}
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
@@ -36,12 +35,9 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     */
   private def setUp(): (Round, Seq[User]) = {
     createContests(contestId, 20)
-    val contest: ContestJury = contestDao.findById(contestId).get
-    val imgs = (1L to 8L).map(i =>
-      if (i <= 4) Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"12-345-$i"))
-      else Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contest.categoryId.get, imgs)
+    val imgs =
+      createFiles(1L to 4L, 1000, 800)(i => s"12-345-$i") ++ createFiles(5L to 8L, 3000, 2000)(i => s"12-345-$i")
+    addToContestCategory(contestId, imgs)
     val jurors = cast.create().jurors
     val round = TestRoundServices.roundService()
       .submit(Round(None, 0, Some("R"), contestId, active = true), Nil, None, review = true).round

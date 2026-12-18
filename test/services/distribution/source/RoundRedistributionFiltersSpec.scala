@@ -9,6 +9,7 @@ import org.intracer.wmua.{BinaryOrder, ContestJury, Image}
 import services.TestRoundServices
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 /** Saved filters must choose the same files on creation, count and redistribution. */
 class RoundRedistributionFiltersSpec extends DbSpec {
@@ -24,8 +25,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
 
   private def addImages(contest: ContestJury, ids: Range.Inclusive): Unit = {
     val added = images(ids)
-    imageDao.batchInsert(added)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, added)
+    addContestFiles(contest.getId, added)
   }
 
   private def pageIds(roundId: Long): Set[Long] = VoteJdbc.byRound(roundId).map(_.pageId).toSet

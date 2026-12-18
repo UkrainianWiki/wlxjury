@@ -3,12 +3,13 @@ package distribution
 package jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
+import org.intracer.wmua.ContestJury
 import org.specs2.specification.AfterEach
 import play.api.libs.json.{JsObject, Json}
 import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData.{addToContestCategory, createFiles}
 
 import scala.collection.mutable
 import scala.concurrent.duration._
@@ -36,10 +37,8 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
     */
   private def setUp(n: Int = 6, perFile: Int = 0, jurors: Int = 3): (ContestJury, Round, Seq[User], User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val imgs = (1 to n).map(i =>
-      Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    val imgs = createFiles(1L to n)(i => s"12-345-$i")
+    addToContestCategory(contest.getId, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     val y = createUsers("jury", 100).head
     val admin = createUsers("admin", 200).head

@@ -9,6 +9,7 @@ import scalikejdbc._
 import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData.{addToContestCategory, createFiles}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -45,10 +46,8 @@ class HandlerLocksSpec extends DbSpec {
     */
   private def own(n: Int, perFile: Int, jurors: Int): (Round, Seq[User], User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val images = (1 to n).map(i =>
-      Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    val images = createFiles(1L to n)(i => s"12-345-$i")
+    addToContestCategory(contest.getId, images)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     val outside = createUsers("jury", 100).head
     val admin = createUsers("admin", 200).head
@@ -67,7 +66,7 @@ class HandlerLocksSpec extends DbSpec {
     val images = (9001L to 9003L).map(i =>
       Image(i, s"File:Other$i.jpg", None, None, 640, 480, monumentId = Some(s"46-101-$i")))
     imageDao.batchInsert(images :+ Image(9004L, "File:Other9004.jpg", None, None, 640, 480, None))
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addToContestCategory(contest.getId, images)
     val juror = createUsers("jury", 50).head
     val round = roundService.createNewRound(
       Round(None, 0, Some("Other"), contest.getId, distribution = 0, rates = Round.ratesById(10), active = true,

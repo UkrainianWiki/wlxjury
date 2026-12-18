@@ -2,7 +2,6 @@ package controllers
 package jobs
 
 import db.scalikejdbc._
-import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -16,6 +15,7 @@ import services.imports.ImageImportHandler
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.TestData.{addToContestCategory, createFiles}
 
 import scala.concurrent.Future
 
@@ -31,9 +31,8 @@ class JobControlsReturnSpec extends AppDbSpec {
   /** Contest 10: its files, a juror, its admin; a distributed round of the juror. */
   private def setUp(): Round = {
     createContests(contestId)
-    val imgs = (1L to 4L).map(i => Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
+    val imgs = createFiles(1L to 4L, 3000, 2000)(i => s"14-101-$i")
+    addToContestCategory(contestId, imgs)
     def member(email: String, role: String) =
       TestData.createAccount(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), Some(contestId)))
     val juror = member("juror@example.com", "jury")

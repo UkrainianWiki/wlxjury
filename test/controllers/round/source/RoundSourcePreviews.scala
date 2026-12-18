@@ -15,7 +15,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.AuthzCast
 import testkit.SignIn._
 import testkit.TestData
-import testkit.TestData.member
+import testkit.TestData.{addToContestCategory, createFiles, member}
 
 import scala.concurrent.Future
 
@@ -32,11 +32,9 @@ private[source] object RoundSourcePreviews extends TestDb {
     */
   def setUp(): (Round, Round, Round) = {
     val contests = createContests(contestId, 20, 30)
-    val imgs = (1L to 6L).map(i =>
-      Image(i, s"File:Image$i.jpg", None, None, if (i <= 2) 1000 else 3000,
-        if (i <= 2) 800 else 2000, Some(s"14-101-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
+    val imgs =
+      createFiles(1L to 2L, 1000, 800)(i => s"14-101-$i") ++ createFiles(3L to 6L, 3000, 2000)(i => s"14-101-$i")
+    addToContestCategory(contestId, imgs)
     val juror = cast.create().juror
     val service = TestRoundServices.roundService()
     val open = service.createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))

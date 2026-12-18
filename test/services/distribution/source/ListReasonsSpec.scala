@@ -10,6 +10,7 @@ import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 /** Why a listed file is not eligible (fix/file-list-reasons, V124): the list step records, beside the disposition
   * `ineligible`, the first rule the file fails in `FilterReason.Order` (a conflict of interest, a round left out, then
@@ -57,8 +58,7 @@ class ListReasonsSpec extends DbSpec {
     DB.autoCommit(implicit s =>
       sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update())
     val stored = ids.map(i => image(i).copy(author = Some(if (byBoard(i)) "Board_member" else s"Author$i")))
-    imageDao.batchInsert(stored)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, stored)
+    addContestFiles(contest.getId, stored)
     TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
       wikiAccount = Some("Board_member")))
     val jurors = createUsers("jury", 1, 2, 3).sortBy(_.getId)

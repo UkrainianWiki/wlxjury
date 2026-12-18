@@ -14,7 +14,7 @@ import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalance
 import testkit.AuthzCast
 import testkit.SignIn._
 import testkit.TestData
-import testkit.TestData.member
+import testkit.TestData.{addContestFiles, member}
 
 import scala.concurrent.Future
 
@@ -42,11 +42,10 @@ private[jurors] object RoundQuorumFixture extends TestDb {
     val Seq(old, now) = Seq(2019, thisYear).map { y =>
       val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
       services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
-      val category = TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
+      TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
       val imgs = (1L to 4L).map(i =>
         Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
-      imageDao.batchInsert(imgs)
-      CategoryLinkJdbc.addToCategory(category, imgs)
+      addContestFiles(c.getId, imgs)
       c.getId
     }
     val other = createContests(20).head.getId

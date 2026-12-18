@@ -10,6 +10,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FileTitlePa
 import services.jobs.{Job, JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData.addContestFiles
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -98,8 +99,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     filterReads.clear()
     implicit val contest: ContestJury = createContests(10).head
     val images = (1L to 6L).map(image)
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update())
     (contest, createUsers("jury", 1, 2).sortBy(_.getId))
   }

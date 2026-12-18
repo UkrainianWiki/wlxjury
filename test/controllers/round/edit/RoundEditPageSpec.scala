@@ -10,6 +10,7 @@ import play.api.test.FakeRequest
 import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 /** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
@@ -29,8 +30,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     val jurors = (1 to 2).map(i =>
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
     val images = (1L to 4L).map(image)
-    imageDao.batchInsert(images)
-    db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     val round = roundDao.create(
       Round(None, 1, Some("Round 1"), contest.getId, distribution = 0, active = true))
     for (img <- images.take(2); juror <- jurors)
@@ -415,15 +415,12 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (contest, admin, previous) = fixture()
         val jurors = User.findRoundJurors(previous.getId).map(_.getId)
         val service = app.injector.instanceOf[services.RoundService]
-        val categoryId = contestDao.findById(contest.getId).get.categoryId.get
         val initial = image(5).copy(width = 2000, height = 1000)
-        imageDao.batchInsert(Seq(initial))
-        db.scalikejdbc.CategoryLinkJdbc.addToCategory(categoryId, Seq(initial))
+        addContestFiles(contest.getId, Seq(initial))
         val round = service.createNewRound(
           Round(None, 0, Some("Filtered"), contest.getId, minMpx = Some(1), active = true), jurors)
         val added = Seq(image(6).copy(width = 2000, height = 1000), image(7))
-        imageDao.batchInsert(added)
-        db.scalikejdbc.CategoryLinkJdbc.addToCategory(categoryId, added)
+        addContestFiles(contest.getId, added)
         val original = VoteJdbc.byRound(round.getId).head
         VoteJdbc.rate(original.pageId, original.juryId, round.getId, 1)
 

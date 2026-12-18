@@ -307,7 +307,8 @@ look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor
 `AuthzCast` signs its member in to), `AccountTestSupport.person` (an account with a role,
 a password, a verified email or not, a wiki account), `TestData`'s builders of a spec's data:
 `createContest`, `createUser`, `member`, `memberOf`, `createRoot`, `createRound`, `addJurors`,
-`createFiles`, `addToContestCategory`, `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
+`createFiles` (640×480 unless a size is given), `addToContestCategory`, `addContestFiles` (a spec's own files,
+inserted and put into the contest's own category, made its files' one), `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
 authorization spec's cast (a contest's jurors, organizer and admin, an inactive member, another
 contest's admin, root), whose differences (which kind of inactive membership, which contest is the
 other, its juror or organizer, root or not, the admin the cast's or the one the spec's contest helper

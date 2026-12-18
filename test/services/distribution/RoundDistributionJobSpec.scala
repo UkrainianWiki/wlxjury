@@ -12,6 +12,7 @@ import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepConte
 import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import scala.collection.mutable
@@ -118,8 +119,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
   private def setUp(n: Int, jurors: Int): (ContestJury, Seq[Image], Seq[User]) = {
     implicit val contest: ContestJury = createContests(10).head
     val imgs = images(n)
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    addContestFiles(contest.getId, imgs)
     (contest, imgs, createUsers("jury", (1 to jurors): _*).sortBy(_.getId))
   }
 
@@ -189,8 +189,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     val roundId = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId)).getId
     jobOf(roundId).status === JobStatus.Done
     val more = (101 to 106).map(i => Image(i.toLong, s"File:More$i.jpg", None, None, 800, 600, Some(s"12-345-$i")))
-    imageDao.batchInsert(more)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, more)
+    addContestFiles(contest.getId, more)
     (contest, imgs, jurors, h, service, roundId)
   }
 
@@ -470,8 +469,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       Round.setActiveGuarded(roundId, active = false)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
       val extra = images(22).drop(20)
-      imageDao.batchInsert(extra)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, extra)
+      addContestFiles(contest.getId, extra)
 
       service.distributeNewImages(roundId) === 2
       pageIds(roundId) === (imgs ++ extra).map(_.pageId).toSet
@@ -488,8 +486,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       VoteJdbc.rate(20L, voted.juryId, roundId, 1)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(20L)))
       val extra = images(26).drop(20)
-      imageDao.batchInsert(extra)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, extra)
+      addContestFiles(contest.getId, extra)
 
       val h = new TestHandler(chunkRows = 3) // image 20 is in chunk 7
       val restore = Promise[Seq[Long]]()
@@ -566,8 +563,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val roundId = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId)).getId
       jobOf(roundId).status === JobStatus.Done
       val more = (101 to 106).map(i => Image(i.toLong, s"File:More$i.jpg", None, None, 800, 600, Some(s"12-345-$i")))
-      imageDao.batchInsert(more)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, more)
+      addContestFiles(contest.getId, more)
 
       // "Distribute new files" crashes at the chunk of file 104, after adding some of the new ones
       h.failBeforePage = Some(104L)
@@ -1301,8 +1297,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val service = inlineService(TestRoundServices.handler())
       val created = service.createNewRound(newRound(contest, "R"), jurors.map(_.getId))
       val more = (101 to 105).map(i => Image(i.toLong, s"File:More$i.jpg", None, None, 800, 600, None))
-      imageDao.batchInsert(more)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, more)
+      addContestFiles(contest.getId, more)
       service.newFilesCount(created.getId) === 5L
       service.distributeNewImages(created.getId) === 5
       service.newFilesCount(created.getId) === 0L
@@ -1320,8 +1315,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val created = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId))
       val job = jobsOf(created.getId).head // its fill (the distribute after it adds no row)
       val more = (101 to 103).map(i => Image(i.toLong, s"File:More$i.jpg", None, None, 800, 600, Some(s"12-345-$i")))
-      imageDao.batchInsert(more)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, more)
+      addContestFiles(contest.getId, more)
       service.distributeNewImages(created.getId) === 3
       val second = jobsOf(created.getId).filter(j => RoundDistributionHandler.fillOnly(j)).last
       val all = rows(created.getId)

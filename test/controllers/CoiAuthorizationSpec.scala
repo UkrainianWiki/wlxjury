@@ -11,7 +11,7 @@ import scalikejdbc._
 import services.{SMTPOrWikiMail, UserService}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
-import testkit.TestData.member
+import testkit.TestData.{addContestFiles, member}
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
@@ -36,8 +36,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
   private def setUp(): Round = {
     createContests(contestId, 20)
     val images = Seq(image(1, Some("Board member")), image(2, Some("Board member")), image(3))
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, images)
+    addContestFiles(contestId, images)
     val juror = cast.create().juror
     User.NON_ACCESS_ROLES.foreach(r =>
       member(s"$r@example.com", r, contestId,

@@ -19,6 +19,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp}
 
 import scala.jdk.CollectionConverters._
@@ -631,8 +632,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     val contest = contestDao.create(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     if (images.nonEmpty) {
-      imageDao.batchInsert(images)
-      db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+      addContestFiles(contest.getId, images)
     }
     (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
   }

@@ -5,6 +5,7 @@ import org.intracer.wmua.Image
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestData.addContestFiles
 
 /** The people whose files are conflicts of interest in a contest ([[CoiMembers]]): its
   * members in [[User.COI_ROLES]] and the root users, by their normalized wiki accounts.
@@ -77,9 +78,8 @@ class CoiMembersSpec extends DbSpec {
         Image(3, "File:3.jpg", author = Some("[[User:Staff member|Staff]]")), // not imported again
         Image(4, "File:4.jpg")
       )
-      imageDao.batchInsert(images)
+      addContestFiles(10, images)
       val categoryId = contestDao.findById(10).get.categoryId.get
-      CategoryLinkJdbc.addToCategory(categoryId, images)
 
       CoiMembers.files(categoryId, CoiMembers.forContest(10)).keySet === Set(1L)
       CoiMembers.filesWithoutAuthor(categoryId) === 1L
