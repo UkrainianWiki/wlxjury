@@ -10,9 +10,9 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.imports.{FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler, NameProbe}
 import services.jobs.JobJdbc
-import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.{AppDbSpec, AuthzCast}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -88,15 +88,11 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           .get === JsNull
         (contentAsJson(check(app, contest, admin, "")) \ "warning").get === JsNull
 
-        val organizer =
-          TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
         val other = contestDao.create(None, "Wiki Loves Earth", 2026, "")
-        val otherAdmin =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
-        val inactive =
-          TestData.createAccount(User("Inactive", "inactive@example.com", None, Set("no"), contestId = contest.id))
-        for (user <- Seq(organizer, juror, inactive, otherAdmin)) {
+        // the admin is the fixture's; the inactive member has the role "no" here
+        val cast =
+          AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRole(), admin = false).create()
+        for (user <- Seq(cast.organizer, cast.juror, cast.inactive.get, cast.otherAdmin)) {
           val denied = check(app, contest, user, nepalCategory)
           status(denied) === FORBIDDEN
           contentAsString(denied) must not(contain("Wiki Loves Monuments"))
@@ -107,8 +103,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           .get) === UNAUTHORIZED
 
         // root: no member, allowed
-        val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
-        val asRoot = check(app, contest, root, nepalCategory)
+        val asRoot = check(app, contest, cast.root.get, nepalCategory)
         status(asRoot) === OK
         (contentAsJson(asRoot) \ "warning").as[String] must startWith(warning)
       }

@@ -11,7 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
-import testkit.{AppDbSpec, RoundFormSource, RulesSection}
+import testkit.{AppDbSpec, AuthzCast, RoundFormSource, RulesSection}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -46,17 +46,13 @@ class RoundTrackSpec extends AppDbSpec {
     val qn00 = round(2, "Qn-00", category = Some(Prefix + "Quantity"))
     val q01 = round(3, "Q-01", Seq(q00))
     val merge = round(4, "Q-02", Seq(q01, qn00), active = true)
-    def user(name: String, role: String, c: ContestJury) =
-      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
-    val admin = user("Admin", "admin", contest)
-    val organizer = user("Org", "organizer", contest)
-    val juror = user("Juror", "jury", contest)
-    val adminB = user("AdminB", "admin", other)
+    val cast = AuthzCast(contest.getId, other.getId, root = false).create()
+    val juror = cast.juror
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     merge.addUsers(Seq(RoundUser(merge.getId, juror.getId, "jury", active = true)))
     selectionDao.batchInsert(images.map(i => Vote(i, juror, merge, 0)))
-    Fixture(contest, q00, qn00, q01, merge, admin, organizer, juror, adminB)
+    Fixture(contest, q00, qn00, q01, merge, cast.admin.get, cast.organizer, juror, cast.otherAdmin)
   }
 
   private def get(app: Application, viewer: User, path: String, lang: String = "en"): Future[Result] =

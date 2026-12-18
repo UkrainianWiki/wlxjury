@@ -9,7 +9,7 @@ import services.diagnostics.HealthFixtures
 import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
 import testkit.TestData
-import testkit.{AppDbSpec, LogCapture}
+import testkit.{AppDbSpec, AuthzCast, LogCapture}
 
 import scala.concurrent.Future
 
@@ -123,11 +123,14 @@ class ContestHealthPageSpec extends AppDbSpec {
         status(signedOut) === SEE_OTHER
         redirectLocation(signedOut) must beSome(startWith("/auth"))
 
-        def member(
-            role: String) =
-          TestData.createAccount(User(role, s"$role@example.org", None, Set(role), contestId = n.contest.id))
+        val otherContest = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(800L))
+        // the admin is the fixture's; the inactive member has the role "no" here; the board member the spec's own
+        val cast = AuthzCast(id, otherContest.getId, inactive = AuthzCast.Inactive.NoRole(), root = false,
+          admin = false).create()
+        val board =
+          TestData.createAccount(User("board", "board@example.org", None, Set("board"), contestId = n.contest.id))
         val (_, logs) = LogCapture("security.authz") {
-          for (user <- Seq("organizer", "jury", "no", "board").map(member)) {
+          for (user <- Seq(cast.organizer, cast.juror, cast.inactive.get, board)) {
             val r = page(Some(user), id, n.contest.id)
             status(r) === FORBIDDEN
             contentAsString(r) must not(contain("Round 2 has no files")).and(not(contain(HealthFixtures.NepalCategory)))
@@ -136,11 +139,8 @@ class ContestHealthPageSpec extends AppDbSpec {
         logs("security.authz").count(_.contains(s"/admin/contests/$id/health")) === 4
 
         // an admin of another contest, from its session's contest or this one's
-        val otherContest = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(800L))
-        val otherAdmin = TestData.createAccount(User("Other", "other.admin@example.org", None, Set("admin"),
-          contestId = otherContest.id))
         for (current <- Seq(otherContest.getId, id)) {
-          val r = page(Some(otherAdmin), id, Some(current))
+          val r = page(Some(cast.otherAdmin), id, Some(current))
           status(r) === FORBIDDEN
           contentAsString(r) must not(contain(HealthFixtures.NepalCategory))
         }
