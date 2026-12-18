@@ -316,9 +316,9 @@ counts, per file in `app/`, the `DBSession` parameters defaulting to an auto ses
 of one, each against its own allowance, and fails when a file has more than its allowance, or
 fewer (its entry is then lowered in the same change: the allowances only shrink, as the
 explicit-sessions plan moves the rest). It also refuses a call of the writers a wrapped mapper
-inherits, which default to an auto session that an override can't take away (`User`'s from
-`CRUDMapper`: `updateById`, `deleteById`, `createWith…`, …; `UserContestJdbc`'s from `JoinTable`:
-`updateBy`, `deleteBy`, `deleteAll`, `createWith…`), on the mapper or a name for it in `app/` and
+inherits, which default to an auto session that an override can't take away (`User`'s, `Round`'s and
+`ContestJuryJdbc`'s from `CRUDMapper`: `updateById`, `deleteById`, `createWith…`, …; `UserContestJdbc`'s and
+`RoundUser`'s from `JoinTable`: `updateBy`, `deleteBy`, `deleteAll`, `createWith…`), on the mapper or a name for it in `app/` and
 `test/`, directly or through a chain, and a bare one in its file outside a method taking the
 caller's session. The round-first
 guard (`RoundWrites.requireRounds`) refuses a structural write outside a transaction.
@@ -1010,8 +1010,8 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   `ContestSeries.createSeriesTx`, `rename`, `retireSeries`, `unretireSeries`, `inTx` and `confirm`,
   `SeriesAdmins.grant`, `revoke`, `setFromYear` and `confirm`. `RoundWrites.inRounds` is
   unused. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
-  plan): `UserService`, `UserController` and `OAuthController` take the injected runner,
-  `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`. `User`'s
+  plan): `UserService`, `UserController` and `OAuthController` take the injected runner (so do `ImageController`
+  and `RoundController`, since `ContestJuryJdbc`'s writers moved), `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`. `User`'s
   own transactions (`endSessions`, `setVerifiedWikiAccount`, `quietTx`) are its callers' now: they
   take the caller's session (a `QuietSession` for a hash), the callers run `localTx` or the quiet
   runner's. `UserContestJdbc`'s writers (`createMembership`, `setMembership`, `updateRole`, `delete`)
