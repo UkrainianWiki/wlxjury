@@ -681,7 +681,8 @@ and `flow.RoundMenuRuleSpec`, and the mapping of an account to its viewer by `Ro
 The navbar is one too: it renders values, its database facts read once by `views.NavbarFacts.load` (main, mainAdmin).
 `views.site.NavbarMenusViewSpec` renders its Votes, Comments and Pages menus with no app and no database for each kind
 of viewer and the facts they read, its expectations the rules written out in the spec (a juror's menus open only their
-own list; the organisers' bar only with others' votes visible). The page specs (`NavbarMenusReadSpec`,
+own list; the organisers' bar only with others' votes visible), and `views.site.NavbarFactsLoadSpec` what the load
+reads for which bar. The page specs (`NavbarMenusReadSpec`,
 `NavbarMenusSpec`, the comments specs, `GalleryOrderSpec`) keep the counts the controllers pass, each fact's wiring and
 every refusal, not the menus' rendering again.
 
