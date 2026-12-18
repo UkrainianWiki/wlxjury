@@ -415,7 +415,11 @@ error, with the build's own exception. A spec that mixes reads and writes splits
   changed: api_token; Handler_update +1, …)". So does a transaction of another
   connection left open with rows written (`INNODB_TRX`, which needs root; it is a cache, filled
   again at most every 100 ms, so the baseline waits for a fresh read and an example's check may
-  miss one opened in the last 100 ms; its commit is then seen at the next check). The fixture is
+  miss one opened in the last 100 ms; its commit is then seen at the next check). InnoDB's own
+  transactions (connection 0) don't count: the one that writes is the statistics thread's save of
+  a table's persistent statistics, in the `mysql` schema, never the database's tables, after a
+  table's rows changed by a tenth (each build); a CI runner short of CPU held one open for a
+  second, which failed two read-only specs (`DbWrites.InnoDbOwnConnection`). The fixture is
   then built again, so the next example starts from it; a change between two examples (a thread
   left running) fails the next one, before it runs. A write rolled back changes nothing and passes.
   A rebuild restores rows, not a schema: after an example changed a definition or created or

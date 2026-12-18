@@ -101,9 +101,29 @@ object DbWrites {
   /** `INNODB_TRX`'s cache is filled again only when read at least 100 ms after its last fill. */
   private val TrxCacheNanos = 101L * 1000 * 1000
 
-  /** The transactions of other connections open now that have written rows: each one's
-    * connection, its rows written and since when. A write counts in [[Counters]] when it is made,
-    * and its rows show in the [[State]] only when it commits (or leave it when it rolls back).
+  /** The connection `INNODB_TRX` gives InnoDB's own transactions, those of its background threads,
+    * which no client opened. The one that writes rows is the statistics thread's save of a table's
+    * persistent statistics (MariaDB's `dict_stats_save`: a delete and an insert a statistic in
+    * `mysql.innodb_table_stats` and `mysql.innodb_index_stats`, in one transaction a table), run
+    * after a table's rows changed by a tenth, so after each fixture's build, while the examples run.
+    * It is open for milliseconds, but for a second and more when the server's threads wait for a
+    * CPU (two CI failures of 2026-12-18: "connection 0: 4 rows", "connection 0: 52 rows", each
+    * opened a second or so before its check). Its rows are in the `mysql` schema, never in the
+    * database's tables ([[State]]): no write of the app's or a spec's. (A prepared XA transaction
+    * whose connection ended has it too; neither the app nor a spec runs XA.)
+    */
+  val InnoDbOwnConnection = 0L
+
+  /** A transaction of `INNODB_TRX` as [[openWrites]] reports it ("connection 7: 2 rows since
+    * 2026-12-18 18:54:18"); none for InnoDB's own ([[InnoDbOwnConnection]]) or one that wrote no row.
+    */
+  def openWrite(connection: Long, rowsWritten: Long, since: String): Option[String] =
+    Option.when(connection != InnoDbOwnConnection && rowsWritten > 0)(
+      s"connection $connection: $rowsWritten rows since $since")
+
+  /** The transactions of other connections open now that have written rows ([[openWrite]]): each
+    * one's connection, its rows written and since when. A write counts in [[Counters]] when it is
+    * made, and its rows show in the [[State]] only when it commits (or leave it when it rolls back).
     * `INNODB_TRX` is a cache, filled again only when read 100 ms after its last fill: `fresh` waits
     * for that, else a transaction opened within the last 100 ms may not show.
     */
@@ -114,10 +134,10 @@ object DbWrites {
     }
     trxRead = System.nanoTime()
     query(
-      """SELECT CONCAT('connection ', trx_mysql_thread_id, ': ', trx_rows_modified, ' rows since ', trx_started)
+      """SELECT trx_mysql_thread_id, trx_rows_modified, CAST(trx_started AS CHAR)
         |FROM information_schema.INNODB_TRX
-        |WHERE trx_rows_modified > 0 AND trx_mysql_thread_id <> CONNECTION_ID()""".stripMargin
-    )(_.getString(1))
+        |WHERE trx_mysql_thread_id <> CONNECTION_ID()""".stripMargin
+    )(r => openWrite(r.getLong(1), r.getLong(2), r.getString(3))).flatten
   }
 
   /** The server's counters now. */
