@@ -163,7 +163,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
       testDbApp { app =>
         setUp()
         val revoked = tokenOf(rootEmail)
-        ApiTokenJdbc.revoke(tokenId(revoked), userId(rootEmail))
+        DB.autoCommit(implicit s => ApiTokenJdbc.revoke(tokenId(revoked), userId(rootEmail)))
         val expired = tokenOf(rootEmail, Some(30))
         DB.autoCommit { implicit session =>
           sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE id = ${tokenId(expired)}".update.apply()

@@ -878,7 +878,7 @@ password hashes, votes, comments and, in the one sign-in failure line that has o
 needs; never put personal data in a log line (§13), a URL, a shared cache or a test fixture taken
 from production. **Emails** are shown to the account itself and on the contest's users page,
 which is for admins and root only (`UserController.users`, `User.ADMIN_ROLES`). **Names** of a
-round's jurors (the galleries' juror menu, `User.findRoundJurorsToView` in `navbar.scala.html`;
+round's jurors (the galleries' juror menu, `User.findRoundJurorsToView` read by `views.NavbarFacts.load`;
 exports, §16) go to those who may see the round's organizer views, `User.canViewOrgInfo`: root
 and the contest's admins and organizers, never a juror.
 

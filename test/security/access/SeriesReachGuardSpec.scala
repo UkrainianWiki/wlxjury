@@ -277,7 +277,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/MonumentController.scala" -> (1, "a monument's files in a round: own votes only"),
     "app/controllers/AuthorsController.scala" -> (2,
       "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
-    "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
+    "app/views/NavbarFacts.scala" -> (1,
+      "the organisers' bar (navbar.scala.html): the juror menu and all the jurors' views"),
     "app/controllers/RoundReviewController.scala" -> (1,
       "Jurors and voting's reading (JurorsReading.others), asked once: " +
         "its jurors' table's other jurors' selections, rejections, lists and totals (RoundJurorsPage.others, which " +

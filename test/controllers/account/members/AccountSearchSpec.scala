@@ -390,7 +390,8 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest(named = true).admin
         val noPassword = person("No Password", "nopass@example.org", None, verified = false, password = None)
         val google = person("Google", "google@example.org", None, password = None)
-        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org")))
+        DB.autoCommit(implicit s =>
+          UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org"))))
         val mail = new RecordingMail
         implicit val messages: play.api.i18n.Messages = messagesOf
         // Google offered on the configured host (wlxjury.host's: no request here)
@@ -435,8 +436,10 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         // no password, an identity it was unlinked from (it could sign in once), an address an admin
         // set, and a member of a contest this admin doesn't administer: no link from this admin
         val refused = person("Refused", "refused@example.org", Some(20), password = None)
-        UserIdentityJdbc.create(UserIdentity("google", "g-refused", refused.getId, Some("refused@example.org")))
-        UserIdentityJdbc.deleteByUser(refused.getId)
+        DB.autoCommit { implicit s =>
+          UserIdentityJdbc.create(UserIdentity("google", "g-refused", refused.getId, Some("refused@example.org")))
+          UserIdentityJdbc.deleteByUser(refused.getId)
+        }
         DB.autoCommit(implicit s =>
           sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${refused.getId}".update.apply())
         val mail = new RecordingMail
@@ -454,8 +457,10 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
         // the page: joined, and the line that says to ask root, not "without a password yet"
         val other = person("Other Refused", "other.refused@example.org", Some(20), password = None)
-        UserIdentityJdbc.create(UserIdentity("google", "g-other", other.getId, Some("other.refused@example.org")))
-        UserIdentityJdbc.deleteByUser(other.getId)
+        DB.autoCommit { implicit s =>
+          UserIdentityJdbc.create(UserIdentity("google", "g-other", other.getId, Some("other.refused@example.org")))
+          UserIdentityJdbc.deleteByUser(other.getId)
+        }
         DB.autoCommit(implicit s =>
           sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${other.getId}".update.apply())
         val text = flash(add(admin, 10, other.getId.toString)).get("users-added").get
