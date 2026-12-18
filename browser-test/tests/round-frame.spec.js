@@ -6,7 +6,7 @@
 // tracks, one named with 200 characters, at 390 px; Matching files' place menu open in its sticky tools row, inside
 // the window; a focused element of the content below the bar and the tools row.
 import { test, expect } from '../lib/fixtures.js';
-import { signIn } from '../lib/actions.js';
+import { signIn, statCountsIn } from '../lib/actions.js';
 
 const WIDTHS = [1920, 1366, 390];
 
@@ -67,7 +67,8 @@ async function sameOnEveryTab(contextAs, role, tabs, id, width, lang) {
     seen = {};
     for (const [tab, url] of Object.entries(tabs)) {
       await page.goto(url);
-      await page.waitForLoadState('load');
+      // the statistics' counts in before the next tab is opened (lib/actions.js), and the page loaded
+      await statCountsIn(page);
       seen[tab] = await read(page);
     }
     const lists = Object.values(seen).map((s) => JSON.stringify(s.rounds));
@@ -116,7 +117,8 @@ test.describe('the frame under stress [Review Focus 4]', () => {
       const page = await context.newPage();
       for (const [tab, url] of Object.entries(adminTabs(contestId, longRoundId))) {
         await page.goto(url);
-        await page.waitForLoadState('load');
+        // the statistics' counts in before the next tab is opened (lib/actions.js), and the page loaded
+        await statCountsIn(page);
         await expect(page.locator('#round-stat-rounds .page-item[data-round]'), `${tab}: the bar of 30 rounds`).toHaveCount(30);
         // grouped by track: four labels
         await expect(page.locator('#round-stat-rounds .wlx-round-tabs-label'), `${tab}: four tracks`).toHaveCount(4);
