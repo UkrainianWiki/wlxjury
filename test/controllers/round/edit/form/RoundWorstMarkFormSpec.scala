@@ -29,7 +29,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = AuthzCast(contestId, other = 20, root = false).create().juror
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = rates, active = true))
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
     round
@@ -120,7 +120,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
         member("admin@example.com", "admin", contestId)
         val juror = member("juror@example.com", "jury", contestId)
         val criteria = CriterionJdbc.all().take(2).map(_.id)
-        val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(10), active = true,
+        val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(10), active = true,
           criterionIds = criteria))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
         val withSelects = saveRating(app, "admin@example.com", round,
@@ -138,7 +138,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
     "refuse a new round's rejected-by without a previous round that may reject, \"only\" included, by its message" in {
       testDbApp { app =>
         val rated = setUp()
-        val criteriaRound = roundDao.create(Round(None, 2, Some("C"), contestId, rates = Round.ratesById(10),
+        val criteriaRound = TestData.insertRound(Round(None, 2, Some("C"), contestId, rates = Round.ratesById(10),
           criterionIds = CriterionJdbc.all().take(2).map(_.id)))
         val juror = User.findRoundJurors(rated.getId).head
         VoteJdbc.rate(1, juror.getId, rated.getId, -1) // the file's ✗, which "only" keeps

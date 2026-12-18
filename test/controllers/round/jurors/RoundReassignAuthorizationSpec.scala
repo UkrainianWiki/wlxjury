@@ -43,12 +43,12 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
     createContests(contestId, 20)
     imageDao.batchInsert((1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = cast.create().byName
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId, distribution = 1, active = true))
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, distribution = 1, active = true))
     TestData.addRoundUsers(round,
       Seq("juror", "juror2", "inactive").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
     Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, 0, users("juror").getId, round.getId))
     Seq(4L, 5L, 6L).foreach(p => VoteJdbc.create(p, 0, users("juror2").getId, round.getId))
-    val other = roundDao.create(Round(None, 1, Some("O"), 20, distribution = 1, active = true))
+    val other = TestData.insertRound(Round(None, 1, Some("O"), 20, distribution = 1, active = true))
     TestData.addRoundUsers(other, Seq(RoundUser(other.getId, users("other-juror").getId, "jury", active = true)))
     VoteJdbc.create(1, 0, users("other-juror").getId, other.getId)
     (round, other, users)
@@ -90,7 +90,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
     */
   private def lone(users: Map[String, User], number: Int, distribution: Int, others: (String, Boolean)*): Long = {
     val rd =
-      roundDao.create(Round(None, number, Some(s"R$number"), contestId, distribution = distribution, active = true))
+      TestData.insertRound(Round(None, number, Some(s"R$number"), contestId, distribution = distribution, active = true))
     TestData.addRoundUsers(rd,
       RoundUser(rd.getId, users("juror").getId, "jury", active = true) +:
         others.map { case (k, on) => RoundUser(rd.getId, users(k).getId, "jury", active = on) })
@@ -394,7 +394,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
     "say what was removed in a round where every file goes to every juror" in {
       testDbApp { app =>
         val (_, _, users) = setUp()
-        val all = roundDao.create(Round(None, 2, Some("All"), contestId, distribution = 0, active = true))
+        val all = TestData.insertRound(Round(None, 2, Some("All"), contestId, distribution = 0, active = true))
         TestData.addRoundUsers(all,
           Seq("juror", "juror2").map(k => RoundUser(all.getId, users(k).getId, "jury", active = true)))
         Seq("juror", "juror2").foreach(k => Seq(1L, 2L).foreach(p => VoteJdbc.create(p, 0, users(k).getId, all.getId)))

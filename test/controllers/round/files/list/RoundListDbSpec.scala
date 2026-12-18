@@ -14,7 +14,7 @@ class RoundListDbSpec extends DbSpec {
 
   private def setUp(rates: Rates): (ContestJury, Round, User) = {
     val contest = contestDao.create(None, "WLE", 2015, "Ukraine")
-    val round = roundDao.create(
+    val round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
     val user = TestData.createAccount(
@@ -386,8 +386,9 @@ class RoundListDbSpec extends DbSpec {
 
     "have as many files as count() has in a Віа Регіа sub-region, a juror's without juror counts" in {
       val (contest, _, user) = setUp(Round.ratesById(5))
-      val round = roundDao.create(Round(None, 2, contestId = contest.getId, rates = Round.ratesById(5), active = true,
-        specialNomination = Some("Віа Регіа")))
+      val round =
+        TestData.insertRound(Round(None, 2, contestId = contest.getId, rates = Round.ratesById(5), active = true,
+          specialNomination = Some("Віа Регіа")))
       val images = Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004").zipWithIndex.map { case (id, n) =>
         Image(n.toLong, s"File:Image$n.jpg", None, None, 640, 480, Some(id))
       }

@@ -119,7 +119,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
         // 101 stored with the contest's files, and in a round of another contest
         val (contest, admin) = contestWithFiles(Seq(image))
         val other = contestDao.create(None, "WLM", 2025, "Armenia")
-        val otherRound = roundDao.create(Round(None, 1, Some("O"), other.getId, active = true))
+        val otherRound = TestData.insertRound(Round(None, 1, Some("O"), other.getId, active = true))
         DB.autoCommit(implicit s =>
           sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 101, 'in')".update())
         // another transaction holds that round for update while the list's fill runs
@@ -369,7 +369,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
           inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE), root = false).create()
         val (admin, organizer) = (cast.admin.get, cast.organizer)
         val (outsider, inactive) = (cast.otherAdmin, cast.inactive.get)
-        val foreign = roundDao.create(Round(None, 1, Some("Other"), other.getId))
+        val foreign = TestData.insertRound(Round(None, 1, Some("Other"), other.getId))
         val fields = listFields(contest.getId, "File:One.jpg")
         val denied = Seq(organizer -> contest, outsider -> other, inactive -> other).map { case (u, current) =>
           status(
@@ -450,7 +450,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
-        val earlier = roundDao.create(Round(None, 1, Some("Earlier"), contest.getId, active = true))
+        val earlier = TestData.insertRound(Round(None, 1, Some("Earlier"), contest.getId, active = true))
         val message = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.previous.unused")
         // posted as a page without its script posts them: the previous rounds left in their hidden panel
         def save(mode: String, list: String) = postAs(app, Some(admin.email), "/admin/rounds/save",

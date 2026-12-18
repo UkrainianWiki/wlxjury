@@ -48,8 +48,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         author = Option.when(i < 3)("Board member"))))
     val juror = cast.create().juror
     member("board@example.com", User.BOARD_ROLE, contestId, wikiAccount = Some("Board member"))
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = false))
-    val other = roundDao.create(Round(None, 1, Some("O"), 20, active = false))
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, active = false))
+    val other = TestData.insertRound(Round(None, 1, Some("O"), 20, active = false))
     Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, p.toInt, juror.getId, round.getId))
     (round, other)
   }

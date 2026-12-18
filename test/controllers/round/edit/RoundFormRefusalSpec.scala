@@ -637,7 +637,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
     "show the distribution of a round to leave out, its progress and link, outside the form kept as entered" in {
       testDbApp { implicit app =>
         val contest = setUp()
-        val busy = roundDao.create(Round(None, 1, Some("Busy"), contest.getId, distributing = true))
+        val busy = TestData.insertRound(Round(None, 1, Some("Busy"), contest.getId, distributing = true))
         val jobId = runningJob(contest, busy, services.distribution.RoundDistributionHandler.Kind)
         val (refused, lines) = supportLines {
           val r = save(app, "admin@example.com",
@@ -689,7 +689,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
     "poll the job for its contest's admin only, say done when it ends, and then save" in {
       testDbApp { implicit app =>
         val contest = setUp()
-        val busy = roundDao.create(Round(None, 1, Some("Busy"), contest.getId, distributing = true))
+        val busy = TestData.insertRound(Round(None, 1, Some("Busy"), contest.getId, distributing = true))
         val jobId = runningJob(contest, busy, services.distribution.RoundDistributionHandler.Kind)
         val running = jobStatus(app, Some("admin@example.com"), jobId)
         val denied = Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com")
@@ -720,7 +720,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         val open = roundDao.findById(TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("Open"), contest.getId, active = true), jurors).getId)
           .get
-        val busy = roundDao.create(Round(None, 2, Some("Busy"), contest.getId, distributing = true))
+        val busy = TestData.insertRound(Round(None, 2, Some("Busy"), contest.getId, distributing = true))
         val jobId = runningJob(contest, busy, services.distribution.RoundDistributionHandler.Kind)
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL("UPDATE round SET exclude_rounds = ? WHERE id = ?").bind(busy.getId.toString,
@@ -760,7 +760,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           TestData.createAccount(User("Series", "series@example.com", None, Set("organizer"), Some("hash"), contest.id))
         services.series.SeriesAdmins.grant(root, series, sa.getId, None, None) must beRight
         TestData.removeMembership(sa.getId, contest.getId)
-        val busy = roundDao.create(Round(None, 1, Some("Busy"), contest.getId, distributing = true))
+        val busy = TestData.insertRound(Round(None, 1, Some("Busy"), contest.getId, distributing = true))
         val jobId = runningJob(contest, busy, services.distribution.RoundDistributionHandler.Kind)
         val session = Seq(Secured.UserName -> sa.email, Secured.CurrentContestId -> contest.getId.toString)
         val refused = route(app,
@@ -986,7 +986,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest)
-        roundDao.create(Round(None, 2, Some("Later"), contest.getId, previous = Some(round.getId.toString)))
+        TestData.insertRound(Round(None, 2, Some("Later"), contest.getId, previous = Some(round.getId.toString)))
         // shown on its jurors form, where it is set (the setup steps plan D1)
         val locked = doc(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")).select(
           "select#voteType[disabled]").size
@@ -1009,7 +1009,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         val round =
           inReview(contest, Round(None, 0, Some("Taken"), contest.getId, active = true, rates = Round.ratesById(5)))
         scalikejdbc.DB.localTx { implicit s => RoundCriterion.updateIn(round.getId, Seq(a)) must beRight }
-        roundDao.create(Round(None, 2, Some("Later"), contest.getId, previous = Some(round.getId.toString)))
+        TestData.insertRound(Round(None, 2, Some("Later"), contest.getId, previous = Some(round.getId.toString)))
         val posted = Seq("name" -> "Renamed", "criteriaShown" -> "true", "criteria[0]" -> b.toString)
         // one after the other, the first done before the second
         val saved = save(app, "admin@example.com", edit(round, posted: _*): _*)
@@ -1122,7 +1122,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         val contest = setUp()
         val round =
           inReview(contest, Round(None, 0, Some("Rated"), contest.getId, active = true, rates = Round.ratesById(7)))
-        roundDao.create(Round(None, 2, Some("Later"), contest.getId, previous = Some(round.getId.toString)))
+        TestData.insertRound(Round(None, 2, Some("Later"), contest.getId, previous = Some(round.getId.toString)))
         val page = doc(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors"))
         val max = page.select("input#maxRate")
         val other = save(app, "admin@example.com", edit(round, "voteType" -> "rated", "maxRate" -> "12"): _*)
@@ -1173,9 +1173,9 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
     "prefill the jurors form's box with 5, or the largest highest rate of the rated previous rounds (2026-12-01)" in {
       testDbApp { implicit app =>
         val contest = setUp()
-        val ten = roundDao.create(Round(None, 1, Some("Ten"), contest.getId, rates = Round.ratesById(10)))
-        val three = roundDao.create(Round(None, 2, Some("Three"), contest.getId, rates = Round.ratesById(3)))
-        val yesNo = roundDao.create(Round(None, 3, Some("Yes/no"), contest.getId, rates = Round.binaryRound))
+        val ten = TestData.insertRound(Round(None, 1, Some("Ten"), contest.getId, rates = Round.ratesById(10)))
+        val three = TestData.insertRound(Round(None, 2, Some("Three"), contest.getId, rates = Round.ratesById(3)))
+        val yesNo = TestData.insertRound(Round(None, 3, Some("Yes/no"), contest.getId, rates = Round.binaryRound))
         val round = inReview(contest)
         def page(previous: Seq[Round]) = {
           scalikejdbc.DB.localTx { implicit s =>

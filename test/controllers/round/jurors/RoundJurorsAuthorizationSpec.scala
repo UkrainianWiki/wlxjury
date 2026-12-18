@@ -43,11 +43,11 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     createContests(contestId, 20)
     imageDao.batchInsert(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val users = cast.create().byName
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId, distribution = 0, active = true))
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, distribution = 0, active = true))
     TestData.addRoundUsers(round,
       Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
     for (p <- Seq(1L, 2L, 3L); k <- Seq("juror", "juror2")) VoteJdbc.create(p, 0, users(k).getId, round.getId)
-    val other = roundDao.create(Round(None, 1, Some("O"), 20, distribution = 0, active = true))
+    val other = TestData.insertRound(Round(None, 1, Some("O"), 20, distribution = 0, active = true))
     TestData.addRoundUsers(other, Seq(RoundUser(other.getId, users("other-juror").getId, "jury", active = true)))
     (round, other, users)
   }
@@ -392,7 +392,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
     */
   private def roundOfOne(users: Map[String, User]): Round = {
     imageDao.batchInsert(Seq(4L, 5L, 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
-    val round = roundDao.create(Round(None, 2, Some("N1"), contestId, distribution = 1, active = true))
+    val round = TestData.insertRound(Round(None, 2, Some("N1"), contestId, distribution = 1, active = true))
     TestData.addRoundUsers(round,
       Seq("juror", "juror2").map(k => RoundUser(round.getId, users(k).getId, "jury", active = true)))
     Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, 0, users("juror").getId, round.getId))
@@ -520,7 +520,8 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
           val round =
             if (!c.legacy) fixture
             else {
-              val legacy = roundDao.create(Round(None, 2, Some("Legacy"), contestId, distribution = 0, active = true))
+              val legacy =
+                TestData.insertRound(Round(None, 2, Some("Legacy"), contestId, distribution = 0, active = true))
               VoteJdbc.create(1, 0, users("juror").getId, legacy.getId)
               legacy
             }
@@ -576,11 +577,11 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
         def pages() = Seq(page(r) + s"?add=${users("newjuror").getId}", page(r) + s"?add=${users("juror2").getId}")
           .map(p => contentAsString(get(app, Some("admin@example.com"), p)))
         // a cancelled creation from it doesn't count
-        val cancelled = roundDao.create(Round(None, 2, Some("Gone"), contestId, previous = Some(r.toString)))
+        val cancelled = TestData.insertRound(Round(None, 2, Some("Gone"), contestId, previous = Some(r.toString)))
         sql"UPDATE round SET status = ${Round.Status.Cancelled}, distributing = 1 WHERE id = ${cancelled.getId}".update()
         val none = pages()
-        val semi = roundDao.create(Round(None, 3, Some("Semi-final"), contestId, previous = Some(r.toString)))
-        val other = roundDao.create(Round(None, 4, None, contestId, previous = Some(s"${r},${semi.getId}")))
+        val semi = TestData.insertRound(Round(None, 3, Some("Semi-final"), contestId, previous = Some(r.toString)))
+        val other = TestData.insertRound(Round(None, 4, None, contestId, previous = Some(s"${r},${semi.getId}")))
         val two = pages()
         // a juror's row in round 3, so that its add is offered (no rows: a legacy round, refused)
         TestData.addRoundUsers(semi, Seq(RoundUser(semi.getId, users("juror").getId, "jury", active = true)))

@@ -46,7 +46,7 @@ class JurorListPlacesSpec extends DbSpec {
 
   private def roundOf(rates: Rates, jurors: Int): (Round, Seq[User]) = {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = rates, active = true))
+    val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true))
     (round,
       (1 to jurors).map(n =>
         TestData.createAccount(User(s"Juror $n", s"juror$n@example.org", None, Set("jury"), contestId = contest.id))))

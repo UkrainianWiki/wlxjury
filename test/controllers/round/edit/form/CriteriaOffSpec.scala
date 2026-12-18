@@ -67,7 +67,7 @@ class CriteriaOffSpec extends AppDbSpec with AfterAll {
     */
   private def distributed(a: ContestJury, criteria: Seq[Long]): Round = {
     val number = Round.findByContest(a.getId).map(_.number).maxOption.getOrElse(0L) + 1
-    val round = roundDao.create(Round(None, number, Some("R"), a.getId, active = false, rates = Round.ratesById(5)))
+    val round = TestData.insertRound(Round(None, number, Some("R"), a.getId, active = false, rates = Round.ratesById(5)))
     if (criteria.nonEmpty) DB.localTx(implicit s => RoundCriterion.updateIn(round.getId, criteria) must beRight)
     roundDao.findById(round.getId).get
   }
@@ -222,7 +222,7 @@ class CriteriaOffSpec extends AppDbSpec with AfterAll {
       offApp { app =>
         val (a, _) = fixture()
         val round = inReview(a, Seq(1L, 4L))
-        roundDao.create(Round(None, round.number + 1, Some("Later"), a.getId, previous = Some(round.getId.toString)))
+        TestData.insertRound(Round(None, round.number + 1, Some("Later"), a.getId, previous = Some(round.getId.toString)))
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/jurors")
         val (section, selects, hidden, links, listed) = criteriaOf(doc)
         (doc.select("select#voteType[disabled]").size === 1) and (section === 1) and (selects === 0) and
@@ -379,8 +379,9 @@ class CriteriaOffSpec extends AppDbSpec with AfterAll {
 
     /** A running criteria round of Scientific value and Aesthetics, 1-10, its jurors with a vote per file. */
     def running(a: ContestJury, jurors: Seq[User]): Round = {
-      val round = roundDao.create(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
-        active = true, criterionIds = Seq(1L, 4L)))
+      val round =
+        TestData.insertRound(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
+          active = true, criterionIds = Seq(1L, 4L)))
       TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
       selectionDao.batchInsert(for (j <- jurors; image <- images) yield org.intracer.wmua.Vote(image, j, round, rate = 0))
       roundDao.findById(round.getId).get

@@ -17,7 +17,7 @@ class RoundWritesGuardSpec extends DbSpec {
   private def setUp(): (Long, Long) = {
     implicit val contest: ContestJury = createContests(10).head
     val Seq(juror) = createUsers("jury", 1)
-    val round = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
+    val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
     imageDao.batchInsert(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
     selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = round)
     (round, juror.getId)
@@ -157,7 +157,7 @@ class RoundWritesGuardSpec extends DbSpec {
     "lock a round whose votes aside its caller's lookup missed, and restore them" in {
       val (r1, juror) = setUp()
       val contestId = roundDao.findById(r1).get.contestId
-      val r2 = roundDao.create(Round(None, 2, None, contestId, active = true)).getId
+      val r2 = TestData.insertRound(Round(None, 2, None, contestId, active = true)).getId
       selectionDao.create(1L, rate = 0, juryId = juror, roundId = r2)
       // both rounds' votes aside, as a deletion on Commons leaves them
       DB.localTx { implicit s => RoundWrites.lock(Seq(r1, r2)); ImageJdbc.archiveVotes(Seq(1L), Set(r1, r2)) }

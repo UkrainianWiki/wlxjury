@@ -39,7 +39,8 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
   private def setUp(): (ContestJury, Round, Seq[User]) = {
     val c = phaseContest(smallFiles = 0, plain = true, jurors = 3, organizer = false, adminJuror = false, root = false)
     val (contest, jurors) = (c.contest, c.jurors)
-    val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
+    val prev =
+      TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
     TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
     for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8, 4L -> 8, 5L -> 7, 6L -> 6, 7L -> 6, 8L -> 5); j <- jurors)
       VoteJdbc.create(page, rate, j.getId, prev.getId)

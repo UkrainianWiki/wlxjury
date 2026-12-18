@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -38,7 +39,7 @@ class RoundHoldLockSpec extends DbSpec {
       Seq(true, false).map { open =>
         SharedTestDb.truncateAll()
         implicit val contest: ContestJury = createContests(10).head
-        val r = roundDao.create(Round(None, 1, Some("R"), contest.getId, active = open,
+        val r = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = open,
           status = Some(if (open) Round.Status.Active else Round.Status.Paused)))
           .getId
         val ready = new CountDownLatch(1)

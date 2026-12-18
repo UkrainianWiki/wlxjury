@@ -37,7 +37,7 @@ class CutPickerFormSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val (contest, rated) = setUp()
         val binary =
-          roundDao.create(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
+          TestData.insertRound(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
         val jurors = User.findRoundJurors(rated.getId).take(2)
         TestData.addRoundUsers(binary, jurors.map(u => RoundUser(binary.getId, u.getId, "jury", active = true)))
         for ((page, rates) <- Seq(1L -> Seq(1, 1), 2L -> Seq(1, -1), 3L -> Seq(-1, -1), 4L -> Seq(0, 0));
@@ -65,7 +65,7 @@ class CutPickerFormSpec extends AppDbSpec {
         val (contest, rated) = setUp()
         val jurors = User.findRoundJurors(rated.getId).take(2)
         def withMarks(number: Int, marks: Seq[(Long, Seq[Int])]): Round = {
-          val source = roundDao.create(Round(None, number, Some(s"Rated $number"), contest.getId,
+          val source = TestData.insertRound(Round(None, number, Some(s"Rated $number"), contest.getId,
             rates = Round.ratesById(10), active = false, worstMark = true))
           TestData.addRoundUsers(source, jurors.map(u => RoundUser(source.getId, u.getId, "jury", active = true)))
           for ((page, rates) <- marks; (rate, juror) <- rates.zip(jurors))
@@ -272,7 +272,7 @@ class CutPickerFormSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val binary =
-          roundDao.create(Round(None, 3, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
+          TestData.insertRound(Round(None, 3, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
         val fromBinary = status(save(app, "admin@example.com",
           newRound(contest, prev, "name" -> "From yes/no", "previousRound[0]" -> binary.getId.toString,
             "minAvgRate" -> "7.25"): _*))
@@ -293,7 +293,7 @@ class CutPickerFormSpec extends AppDbSpec {
     "ignore a crafted N posted on a plain edit of a started round" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
-        val stored = roundDao.create(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
+        val stored = TestData.insertRound(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
           active = true, previous = Some(prev.getId.toString), topImages = Some(3)))
         val edit = Seq("id" -> stored.getId.toString, "number" -> "2", "name" -> "Old renamed",
           "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "10",
@@ -405,7 +405,8 @@ class CutPickerFormSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val second =
-          roundDao.create(Round(None, 3, Some("Rated 2"), contest.getId, rates = Round.ratesById(10), active = false))
+          TestData.insertRound(
+            Round(None, 3, Some("Rated 2"), contest.getId, rates = Round.ratesById(10), active = false))
         val other = TestRoundServices.roundService().submit(
           Round(None, 0, Some("Best"), contest.getId, active = true,
             rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(1)),

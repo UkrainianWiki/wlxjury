@@ -27,7 +27,7 @@ class RoundListAuthorSpec extends DbSpec {
     */
   private def fixture(specialNomination: Option[String] = None): Fixture = {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = Round.binaryRound, active = true,
+    val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = Round.binaryRound, active = true,
       specialNomination = specialNomination))
     def juror(name: String) =
       TestData.createAccount(User(name, s"$name@example.com", None, Set("jury"), contestId = contest.id))

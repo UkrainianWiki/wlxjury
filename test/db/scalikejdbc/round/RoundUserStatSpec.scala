@@ -4,6 +4,7 @@ package round
 import org.intracer.wmua.ContestJury
 import scalikejdbc.{DB, DBSession}
 import testkit.DbSpec
+import testkit.TestData
 
 /** Tests for Round.roundUserStat and Round.selectedImageCount.
   *
@@ -41,7 +42,7 @@ class RoundUserStatSpec extends DbSpec {
     "return empty for a round with no selections" in {
       withCleanDb { implicit session =>
         val contest = mkContest(10)
-        val round = roundDao.create(mkRound(contest.getId))
+        val round = TestData.insertRound(mkRound(contest.getId))
         Round.roundUserStat(round.getId) must_== Seq.empty
       }
     }
@@ -49,7 +50,7 @@ class RoundUserStatSpec extends DbSpec {
     "return one row per (juror, rate)" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = mkContest(20)
-        val round = roundDao.create(mkRound(contest.getId))
+        val round = TestData.insertRound(mkRound(contest.getId))
         val juror = createUsers("jury", 1).head
 
         // juror votes select(1) twice and reject(-1) once
@@ -68,7 +69,7 @@ class RoundUserStatSpec extends DbSpec {
     "return rows for all jurors in the round" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = mkContest(30)
-        val round = roundDao.create(mkRound(contest.getId))
+        val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
         val juror1 = jurors(0)
         val juror2 = jurors(1)
@@ -88,8 +89,8 @@ class RoundUserStatSpec extends DbSpec {
     "not include selections from other rounds" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = mkContest(40)
-        val round1 = roundDao.create(mkRound(contest.getId))
-        val round2 = roundDao.create(mkRound(contest.getId).copy(number = 2))
+        val round1 = TestData.insertRound(mkRound(contest.getId))
+        val round2 = TestData.insertRound(mkRound(contest.getId).copy(number = 2))
         val juror = createUsers("jury", 1).head
 
         selectionDao.create(pageId = 30L, rate = 1, juryId = juror.getId, roundId = round1.getId)
@@ -109,7 +110,7 @@ class RoundUserStatSpec extends DbSpec {
     "be 0 for a round with no selections" in {
       withCleanDb { implicit session =>
         val contest = mkContest(80)
-        val round = roundDao.create(mkRound(contest.getId))
+        val round = TestData.insertRound(mkRound(contest.getId))
         Round.selectedImageCount(round.getId) must_== 0
       }
     }
@@ -117,8 +118,8 @@ class RoundUserStatSpec extends DbSpec {
     "count distinct images selected by at least one juror, in this round only" in {
       withCleanDb { implicit session =>
         implicit val contest: ContestJury = mkContest(90)
-        val round = roundDao.create(mkRound(contest.getId))
-        val other = roundDao.create(mkRound(contest.getId).copy(number = 2))
+        val round = TestData.insertRound(mkRound(contest.getId))
+        val other = TestData.insertRound(mkRound(contest.getId).copy(number = 2))
         val jurors = createUsers("jury", 1, 2)
 
         selectionDao.create(pageId = 60L, rate = 1, juryId = jurors(0).getId, roundId = round.getId)

@@ -25,7 +25,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
   private def fixture(rates: Rates = Round.ratesById(5), criteria: Seq[Long] = Nil): Fixture = {
     val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
     val juror = TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id))
-    val round = roundDao.create(Round(None, 1, contestId = contest.getId, rates = rates, active = true,
+    val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true,
       criterionIds = criteria))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     imageDao.batchInsert(

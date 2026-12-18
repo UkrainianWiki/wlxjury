@@ -145,6 +145,10 @@ object TestData {
     Round.create(Round(None, number, Some(name), contest.getId, rates = rates, active = active,
       specialNomination = specialNomination))
 
+  /** The round inserted as given ([[Round.create]]: its criteria too), in the caller's session, else the auto session. */
+  def insertRound(round: Round)(implicit session: DBSession = AutoSession): Round =
+    Round.create(round)
+
   /** The users as the round's active jurors. */
   def addJurors(round: Round, users: User*)(implicit session: DBSession = AutoSession): Unit = {
     val rows = users.map(u => RoundUser(round.getId, u.getId, "jury", active = true))

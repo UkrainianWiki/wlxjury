@@ -7,6 +7,7 @@ import db.scalikejdbc.RoundImageJdbc.DqCode
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 import java.sql.SQLException
 
@@ -21,7 +22,7 @@ class RoundImageEventSpec extends DbSpec {
   private def setUp(): (Long, Long) = {
     implicit val contest: ContestJury = createContests(10).head
     val Seq(juror) = createUsers("jury", 1)
-    val round = roundDao.create(Round(None, 1, None, contest.getId, active = false)).getId
+    val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = false)).getId
     imageDao.batchInsert(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"))))
     Seq(1L, 2L).foreach(p => selectionDao.create(p, rate = 1, juryId = juror.getId, roundId = round))
     (round, juror.getId)

@@ -32,9 +32,9 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
       val c = contest.getId
       val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
-      val first = roundDao.create(Round(None, 1, Some("First"), c, active = true, status = Some(Round.Status.Active),
+      val first = TestData.insertRound(Round(None, 1, Some("First"), c, active = true, status = Some(Round.Status.Active),
         excludeCoi = true))
-      val later = roundDao.create(Round(None, 2, Some("Later"), c, active = true, status = Some(Round.Status.Active),
+      val later = TestData.insertRound(Round(None, 2, Some("Later"), c, active = true, status = Some(Round.Status.Active),
         previous = Some(first.getId.toString)))
       val ownChange = halfAppliedJob(c, first.getId)
       halfAppliedJob(c, later.getId)
@@ -75,7 +75,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       var number = 0L
       def round(distributing: Boolean, status: String): Round = {
         number += 1
-        roundDao.create(Round(None, number, Some(s"R$number"), c, distributing = distributing, status = Some(status),
+        TestData.insertRound(Round(None, number, Some(s"R$number"), c, distributing = distributing, status = Some(status),
           active = status == Round.Status.Active))
       }
       def inReview() = round(distributing = true, Round.Status.Paused)
@@ -95,7 +95,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       }
       def takenBy(r: Round): Long = {
         number += 1
-        roundDao.create(Round(None, number, Some(s"R$number"), c, previous = Some(r.getId.toString)))
+        TestData.insertRound(Round(None, number, Some(s"R$number"), c, previous = Some(r.getId.toString)))
         number
       }
       // set aside, as a file deleted on Commons moves its votes
@@ -161,7 +161,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       val c = contest.getId
       val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = Some(c)))
       imageDao.batchInsert(Seq(Image(501L, "File:Given.jpg", None, None, 1000, 800)))
-      val r = roundDao.create(
+      val r = TestData.insertRound(
         Round(None, 1, Some("R1"), c, distributing = false, status = Some(Round.Status.Active), active = true))
       TestData.addRoundUsers(r, Seq(db.scalikejdbc.RoundUser(r.getId, admin.getId, "jury", active = true)))
       db.scalikejdbc.VoteJdbc.create(501L, 1, admin.getId, r.getId)

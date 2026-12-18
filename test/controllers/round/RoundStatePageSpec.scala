@@ -30,8 +30,8 @@ class RoundStatePageSpec extends AppDbSpec {
     val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
     val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
     imageDao.batchInsert(Seq(Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some("UA-1"))))
-    val open = roundDao.create(Round(None, 1, Some("Open one"), contestId = contest.getId, active = true))
-    val tested = roundDao.create(round(contest.getId))
+    val open = TestData.insertRound(Round(None, 1, Some("Open one"), contestId = contest.getId, active = true))
+    val tested = TestData.insertRound(round(contest.getId))
     Seq(open, tested).foreach { r =>
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       VoteJdbc.create(pageId, 0, juror.getId, r.getId)

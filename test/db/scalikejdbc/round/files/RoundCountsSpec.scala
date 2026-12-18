@@ -8,6 +8,7 @@ import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import services.distribution.RoundDistributionHandler
 import testkit.DbSpec
+import testkit.TestData
 
 import java.time.ZonedDateTime
 
@@ -48,7 +49,7 @@ class RoundCountsSpec extends DbSpec {
       halfStar: Boolean = false)(implicit contest: ContestJury): (Long, Seq[User]) = {
     val jurorCount = rates.values.map(_.size).max
     val jurors = newJurors(jurorCount)
-    val r = roundDao.create(Round(None, 1, None, contest.getId, rates = ratesOf, active = true,
+    val r = TestData.insertRound(Round(None, 1, None, contest.getId, rates = ratesOf, active = true,
       criterionIds = criteria, halfStar = halfStar))
       .getId
     images(rates.keys.toSeq.sorted: _*)
@@ -61,7 +62,7 @@ class RoundCountsSpec extends DbSpec {
   "a new round" should {
     "be dirty until its first recount (V89's defaults)" in {
       implicit val contest: ContestJury = createContests(10).head
-      val r = roundDao.create(Round(None, 1, None, contest.getId)).getId
+      val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
       (gen(r) === (1L -> 0L)) and (RoundCounts.roundsToRecount() === Seq(r)) and (RoundCounts.isClean(r) must beFalse)
     }
   }
@@ -114,8 +115,8 @@ class RoundCountsSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val created = ZonedDateTime.now.minusDays(3).withNano(0)
       val jurors = newJurors(2)
-      val r1 = roundDao.create(Round(None, 1, None, contest.getId, createdAt = created)).getId
-      val r2 = roundDao.create(Round(None, 2, None, contest.getId, createdAt = created)).getId
+      val r1 = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = created)).getId
+      val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, createdAt = created)).getId
       images(1L, 2L)
       def createdAt(r: Long) = DB.readOnly(implicit s =>
         sql"SELECT created_at FROM round WHERE id = $r"
@@ -132,7 +133,7 @@ class RoundCountsSpec extends DbSpec {
 
     "be refused the bump without its round lock" in {
       implicit val contest: ContestJury = createContests(10).head
-      val r = roundDao.create(Round(None, 1, None, contest.getId)).getId
+      val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
       DB.localTx(implicit s => RoundCounts.markRounds(Seq(r))) must throwA[IllegalStateException]
     }
   }
@@ -236,7 +237,7 @@ class RoundCountsSpec extends DbSpec {
 
     "drop the entries of a round that no longer exists, and recount an empty round" in {
       implicit val contest: ContestJury = createContests(10).head
-      val empty = roundDao.create(Round(None, 1, None, contest.getId)).getId
+      val empty = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
       DB.autoCommit(implicit s =>
         sql"INSERT INTO round_image_dirty (round_id, page_id) VALUES (999, 1), (999, 2)".update())
       recompute.untilClean()

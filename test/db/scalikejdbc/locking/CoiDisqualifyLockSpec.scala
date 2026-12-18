@@ -44,7 +44,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
     TestData.createAccount(
       User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id, wikiAccount = Some("Board member")))
-    val round = roundDao.create(Round(None, 1, Some("R"), contest.getId, active = false)).getId
+    val round = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = false)).getId
     (1L to 3L).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = round))
     (round, juror, admin)
   }

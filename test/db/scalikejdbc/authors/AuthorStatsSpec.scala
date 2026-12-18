@@ -5,6 +5,7 @@ import org.intracer.wmua.{AverageRule, CriteriaRate, Image, Vote}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 /** What only the SQL of the authors list does ([[AuthorStats]]): the authors grouped byte for
   * byte, as stored; a contest's files deleted on Commons counted, a round's left out once moved
@@ -36,7 +37,7 @@ class AuthorStatsSpec extends RollbackDbSpec {
     id
   }
 
-  private def round(round: Round)(implicit session: DBSession): Round = roundDao.create(round)
+  private def round(round: Round)(implicit session: DBSession): Round = TestData.insertRound(round)
 
   private def votes(round: Round, rates: (Long, Long, Int)*)(implicit session: DBSession): Unit =
     selectionDao.batchInsert(rates.map { case (page, juror, rate) => Vote(page, juror, round.getId, rate) })

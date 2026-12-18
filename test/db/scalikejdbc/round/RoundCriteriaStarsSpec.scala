@@ -2,6 +2,7 @@ package db.scalikejdbc
 package round
 
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 /** A file's stars (Round.numberOfStars): the round's, also in a criteria round, whose rate (the
   * sum of its criteria's) is drawn per criterion (Round.perCriterion, C3) on them; its count
@@ -51,9 +52,9 @@ class RoundCriteriaStarsSpec extends RollbackDbSpec {
 
   "a round's criteria count" should {
     "be the round's criteria, none without them, whatever its votes' rates" in new AutoRollbackDb {
-      val plain = roundDao.create(rated)
-      val round = roundDao.create(rated.copy(criterionIds = Seq(6L, 7L)))
-      val other = roundDao.create(rated.copy(criterionIds = Seq(6L, 7L, 8L, 9L)))
+      val plain = TestData.insertRound(rated)
+      val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L)))
+      val other = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L, 9L)))
       RoundCriterion.countOf(plain.getId) === 0
       RoundCriterion.countOf(round.getId) === 2
       RoundCriterion.countOf(other.getId) === 4

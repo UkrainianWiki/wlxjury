@@ -45,7 +45,7 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
     */
   private def settingUp(number: Int, status: String, jobStatus: Option[String], distributeAfter: Boolean = false,
       contest: Long = contestId): Round = {
-    val round = roundDao.create(Round(None, number, Some(s"R$number"), contest, distribution = 0, active = false,
+    val round = TestData.insertRound(Round(None, number, Some(s"R$number"), contest, distribution = 0, active = false,
       distributing = true, status = Some(status)))
     for (st <- jobStatus) {
       val id = JobJdbc.insert(

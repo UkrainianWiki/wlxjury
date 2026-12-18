@@ -11,6 +11,7 @@ import services.counts.RoundCountsRecompute
 import services.distribution.DistributionSource
 import services.distribution.RoundDistributionHandler.PrevVotes
 import testkit.DbSpec
+import testkit.TestData
 
 /** The readers of `round_image` as a round's file list, with a file `in` the round and no votes
   * (P3-1, invariant 8 ended: a file filled and not distributed yet), each as the round-editing
@@ -28,7 +29,7 @@ class RoundImageVotelessReadersSpec extends DbSpec {
     */
   private def setUp(): Round = {
     implicit val contest: ContestJury = createContests(10).head
-    val round = roundDao.create(Round(None, 1, None, contest.getId, active = true))
+    val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true))
     val r = round.getId
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     imageDao.batchInsert((1L to 3L).map(i =>

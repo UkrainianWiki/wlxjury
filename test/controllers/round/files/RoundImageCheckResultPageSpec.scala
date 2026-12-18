@@ -25,7 +25,7 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
     createContests(contestId)
     member("admin@example.com", "admin", contestId)
     TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
-    roundDao.create(Round(None, 1, Some("R"), contestId, active = true))
+    TestData.insertRound(Round(None, 1, Some("R"), contestId, active = true))
   }
 
   private def jobWith(newJob: NewJob, status: String, state: ImageCheckState): Long = DB.localTx { implicit s =>

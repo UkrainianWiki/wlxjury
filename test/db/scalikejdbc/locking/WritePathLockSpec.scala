@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.addToContestCategory
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
@@ -48,7 +49,7 @@ class WritePathLockSpec extends DbSpec {
     "wait for a writer holding its row by primary key, and see the vote gone" in withPool { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val Seq(juror) = createUsers("jury", 1)
-      val round = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
+      val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       imageDao.batchInsert(Seq(image(1)))
       val vote = selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = round)
       val ready = new CountDownLatch(1)
@@ -71,7 +72,7 @@ class WritePathLockSpec extends DbSpec {
     "rate the row that replaced its vote while it waited (a restore's moved-back vote)" in withPool { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val Seq(juror) = createUsers("jury", 1)
-      val round = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
+      val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       imageDao.batchInsert(Seq(image(1)))
       val vote = selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = round)
       val ready = new CountDownLatch(1)
@@ -99,7 +100,7 @@ class WritePathLockSpec extends DbSpec {
     "wait for the juror's stop on the round, and be refused" in withPool { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val Seq(juror) = createUsers("jury", 1)
-      val round = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
+      val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       imageDao.batchInsert(Seq(image(1)))
       selectionDao.create(1L, rate = 0, juryId = juror.getId, roundId = round)
       sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($round, ${juror.getId}, 'jury', TRUE)"
@@ -123,7 +124,7 @@ class WritePathLockSpec extends DbSpec {
     "wait for a restore of a deleted file, and leave its votes in the round" in withPool { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val jurors = createUsers("jury", 1, 2)
-      val round = roundDao.create(Round(None, 1, None, contest.getId, active = false)).getId
+      val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = false)).getId
       imageDao.batchInsert(Seq(image(1)))
       jurors.foreach(j => selectionDao.create(1L, rate = 0, juryId = j.getId, roundId = round))
       // deleted on Commons while the round was closed: its votes stay until the round opens

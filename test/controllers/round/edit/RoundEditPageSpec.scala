@@ -31,7 +31,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
     val images = (1L to 4L).map(image)
     addContestFiles(contest.getId, images)
-    val round = roundDao.create(
+    val round = TestData.insertRound(
       Round(None, 1, Some("Round 1"), contest.getId, distribution = 0, active = true))
     for (img <- images.take(2); juror <- jurors)
       VoteJdbc.create(img.pageId, rate = 0, juryId = juror.getId, roundId = round.getId)
@@ -119,7 +119,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         // being created (neither set up nor given out): the rating read on the statistics' rating line (Jurors and voting
         // has no Rating section then); held in review: its jurors form (step 3) chooses it
         def creating(n: Long, rates: Rates) =
-          roundDao.create(Round(None, n, Some(s"Round $n"), contest.getId, rates = rates,
+          TestData.insertRound(Round(None, n, Some(s"Round $n"), contest.getId, rates = rates,
             distributing = true, status = Some(Round.Status.Draft)))
         creating(2, Round.commentsOnlyRound)
         creating(3, Round.ratesById(5))
@@ -284,7 +284,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "show the legacy rule of a top-N from before V72 (no order stored), selected, where the form shows its filters (a creation that did not finish; a round given out reads them, task B3)" in {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
-        val round = roundDao.create(Round(None, 2, Some("Old top"), contest.getId,
+        val round = TestData.insertRound(Round(None, 2, Some("Old top"), contest.getId,
           previous = Some(previous.getId.toString), topImages = Some(1), distributing = true,
           status = Some(Round.Status.Draft)))
         val html = contentAsString(route(app,
@@ -297,7 +297,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       import scala.jdk.CollectionConverters._
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
-        val round = roundDao.create(Round(None, 2, Some("Zero top"), contest.getId,
+        val round = TestData.insertRound(Round(None, 2, Some("Zero top"), contest.getId,
           previous = Some(previous.getId.toString), topImages = Some(0), active = true))
         def page(query: String = "") = org.jsoup.Jsoup.parse(contentAsString(route(app,
           get(s"/admin/rounds/${round.getId}/rules$query", admin)).get))
@@ -316,7 +316,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         // a started round of N = 3 (File rules takes no top N in its address since design D, step 5)
         val three = org.jsoup.Jsoup.parse(contentAsString(route(app,
           get(
-            s"/admin/rounds/${roundDao.create(Round(None, 3,
+            s"/admin/rounds/${TestData.insertRound(Round(None, 3,
                 Some("Three top"), contest.getId, previous = Some(previous.getId.toString), topImages = Some(3), active = true))
                 .getId}/rules",
             admin))
@@ -341,7 +341,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
         val jurors = User.findRoundJurors(previous.getId).map(_.getId)
-        val round = roundDao.create(Round(None, 2, Some("Filtered"), contest.getId,
+        val round = TestData.insertRound(Round(None, 2, Some("Filtered"), contest.getId,
           minMpx = Some(4), previous = Some(previous.getId.toString), prevSelectedBy = Some(2),
           prevMinAvgRate = Some(BigDecimal("3.5")), category = Some("Category:Included"),
           excludeCategory = Some("Category:Excluded"), categoryClause = Some("or"),
@@ -372,7 +372,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
         val jurors = User.findRoundJurors(previous.getId).map(_.getId)
-        val round = roundDao.create(Round(None, 2, Some("Locked"), contest.getId,
+        val round = TestData.insertRound(Round(None, 2, Some("Locked"), contest.getId,
           category = Some("Category:Included"), excludeCategory = Some("Category:Excluded"),
           categoryClause = Some("minus"), active = true))
         val before = roundDao.findById(round.getId).get
@@ -397,7 +397,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, admin, started) = fixture()
         val jurors = User.findRoundJurors(started.getId).map(_.getId)
-        val stopped = roundDao.create(Round(None, 2, Some("Stopped"), contest.getId, active = false))
+        val stopped = TestData.insertRound(Round(None, 2, Some("Stopped"), contest.getId, active = false))
         def save(round: Round, name: String) = {
           val request = FakeRequest(POST, "/admin/rounds/save")
             .withSession(Secured.UserName -> admin.email)
@@ -550,7 +550,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "give a started round's Which files its own form, the source edit page's, posting to the preview; no rating, no jurors per file (question B3); New and extra files read with why, the round having no jurors [task B5]" in {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
-        val round = roundDao.create(Round(None, 2, Some("Started"), contest.getId,
+        val round = TestData.insertRound(Round(None, 2, Some("Started"), contest.getId,
           previous = Some(previous.getId.toString), regions = Some("12,14"), category = Some("Category:Included"),
           minMpx = Some(2), active = true))
         val doc = editPage(app, contest, admin, round)
@@ -580,7 +580,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "grey out the filters of a round whose creation did not finish, with their reason, in its open files section" in {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
-        val round = roundDao.create(Round(None, 2, Some("Created"), contest.getId,
+        val round = TestData.insertRound(Round(None, 2, Some("Created"), contest.getId,
           previous = Some(previous.getId.toString), regions = Some("12,14"), category = Some("Category:Included"),
           minMpx = Some(2), distributing = true, status = Some(Round.Status.Draft)))
         val doc = editPage(app, contest, admin, round)
@@ -707,7 +707,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
         // a legacy yes/no round with criteria (V83): the form neither shows nor changes them
-        val legacy = roundDao.create(Round(None, 2, Some("Legacy"), contest.getId, rates = Round.binaryRound,
+        val legacy = TestData.insertRound(Round(None, 2, Some("Legacy"), contest.getId, rates = Round.binaryRound,
           criterionIds = Seq(6L, 7L), active = true))
         val votedPage = editPage(contest, admin, voted)
         val legacyPage = editPage(contest, admin, legacy)
@@ -730,7 +730,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "leave both out of a comments-only round's page, its own form saved" in {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
-        val round = roundDao.create(Round(None, 2, Some("Comments"), contest.getId, rates = Round.commentsOnlyRound,
+        val round = TestData.insertRound(Round(None, 2, Some("Comments"), contest.getId, rates = Round.commentsOnlyRound,
           active = true))
         val page = editPage(contest, admin, round)
         val saved = saveSent(page, admin, "Comments, renamed", voted)
@@ -760,7 +760,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "keep a running criteria round's criteria when its page, which has none (Jurors and voting has them), is saved as the browser sends it" in {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
-        val round = roundDao.create(Round(None, 2, Some("Running"), contest.getId, rates = Round.ratesById(5),
+        val round = TestData.insertRound(Round(None, 2, Some("Running"), contest.getId, rates = Round.ratesById(5),
           active = true, criterionIds = Seq(6L, 7L)))
         val page = editPage(contest, admin, round)
         val saved = saveSent(page, admin, "Running, renamed", voted)
@@ -777,9 +777,9 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (contest, admin, voted) = fixture()
         // being created, without votes: its criteria editable (a running one's are read only, RoundCriteriaSpec); a
         // given-out round has its rating on Jurors and voting (part 3), none of it on this form
-        val round = roundDao.create(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5),
+        val round = TestData.insertRound(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5),
           distributing = true, status = Some(Round.Status.Draft)))
-        val stopped = roundDao.create(Round(None, 3, Some("Stopped"), contest.getId, rates = Round.ratesById(5)))
+        val stopped = TestData.insertRound(Round(None, 3, Some("Stopped"), contest.getId, rates = Round.ratesById(5)))
         val page = editPage(contest, admin, round)
         val saved = saveSent(page, admin, "Rated, renamed", voted)
         (sections(page) === none) and

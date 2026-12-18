@@ -1416,7 +1416,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           roundDao.findById(r.getId).get
         }
         val taken = withCriterion(Phase.Stopped)
-        roundDao.create(Round(None, 0, Some("Later"), c.id, previous = Some(taken.getId.toString)))
+        TestData.insertRound(Round(None, 0, Some("Later"), c.id, previous = Some(taken.getId.toString)))
         // a change of its jurors per file or of its files that failed after saving
         val half = withCriterion(Phase.Stopped)
         DB.localTx { implicit s =>

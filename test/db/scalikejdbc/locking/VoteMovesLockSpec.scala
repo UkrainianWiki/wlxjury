@@ -4,6 +4,7 @@ package locking
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -51,7 +52,7 @@ class VoteMovesLockSpec extends DbSpec {
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     imageDao.batchInsert((1L to 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"))))
     def round(number: Int, active: Boolean): Long = {
-      val id = roundDao.create(Round(None, number, Some(s"R$number"), contest.getId, active = active)).getId
+      val id = TestData.insertRound(Round(None, number, Some(s"R$number"), contest.getId, active = active)).getId
       for (p <- 1L to 2L; j <- jurors) selectionDao.create(p, rate = 0, juryId = j, roundId = id)
       jurors.foreach(j =>
         sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($id, $j, 'jury', TRUE)"
@@ -142,7 +143,7 @@ class VoteMovesLockSpec extends DbSpec {
     val juror = createUsers("jury", 1).head.getId
     imageDao.batchInsert((1L to n.toLong).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, None)))
     def round(number: Int, active: Boolean): Long = {
-      val id = roundDao.create(Round(None, number, Some(s"R$number"), contest.getId, active = active)).getId
+      val id = TestData.insertRound(Round(None, number, Some(s"R$number"), contest.getId, active = active)).getId
       selectionDao.batchInsert((1L to n.toLong).map(p => Vote(p, juror, id, 0)))
       id
     }

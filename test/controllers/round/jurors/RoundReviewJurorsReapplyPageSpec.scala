@@ -264,7 +264,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _) = setUp()
         DB.localTx { implicit session => Round.updateRates(round.getId, Round.ratesById(7)) }
-        roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
+        TestData.insertRound(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
         val page =
           org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val box = page.select("#round-jurors-form input#maxRate")
@@ -286,7 +286,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           SharedTestDb.truncateAll()
           val (round, _) = setUp()
           for (rates <- previous) {
-            val prev = roundDao.create(Round(None, 7, Some("Previous"), contestId, rates = rates))
+            val prev = TestData.insertRound(Round(None, 7, Some("Previous"), contestId, rates = rates))
             DB.localTx { implicit session =>
               Round.updateFilters(round.getId, Round.findById(round.getId).get.copy(previous = Some(prev.getId.toString)))
             }
@@ -335,7 +335,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
             "rating, set up a new round."
         // a later round takes its files
         val (round, jurors) = setUp()
-        roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
+        TestData.insertRound(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
         val takenPage = page(round)
         val takenRefusal = refused(round, jurors.head)
         val takenFlash = flash(takenRefusal).get("error")
@@ -378,7 +378,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "refuse a bad rating with a flash, not the form again, once the rating is locked (2026-12-01)" in {
       testDbApp { app =>
         val (round, jurors) = setUp()
-        roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
+        TestData.insertRound(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated", "maxRate" -> "21")
         (status(result) === SEE_OTHER) and
