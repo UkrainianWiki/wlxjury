@@ -35,6 +35,13 @@ class AgentCheckTest(unittest.TestCase):
         self.assertIn("HTTP response code: 429", helper.summarize(text, 1))
         self.assertNotIn("HTTP response code", helper.summarize(text, 0))
 
+    def test_failure_keeps_coursiers_retryable_http_error(self):
+        # sbt 1.13's Coursier, after its own retries
+        text = "[error]   retryable HTTP error: https://repo1.maven.org/maven2/x/x.pom (HTTP 429)\n"
+        text += "[error]   not found: /home/runner/.ivy2/local/x/ivy.xml\n" + "[info] noise\n" * 100
+        text += "[error] Total time: 2 s\n"
+        self.assertIn("retryable HTTP error", helper.summarize(text, 1))
+
     def test_success_ignores_expected_application_errors(self):
         text = "[error] s.j.JobScheduler - simulated failure\n" * 1000
         text += "[info] Passed: Total 20, Failed 0, Errors 0, Passed 20\n"
