@@ -233,11 +233,19 @@ class SessionDefaultsSpec extends Specification {
     */
   private val InheritedWriter = """(updateById|updateBy|deleteById|deleteBy|deleteAll|createWith\w*|softDelete\w*)\b"""
 
-  private val UserInheritedWriter = ("""\bUser\s*\.\s*""" + InheritedWriter).r
+  /** A name standing for the `User` object (`val userDao: User.type = User`, testkit's `TestDb`): group 1. */
+  private val UserAlias = """\b(?:val|def|lazy\s+val)\s+(\w+)\s*:\s*(?:[\w.]+\.)?User\.type\b""".r
+
+  /** The inherited writers called on `User` or on one of `aliases`. */
+  private def userInheritedWriter(aliases: Set[String]) =
+    ("""\b(?:""" + (aliases + "User").toSeq.sorted.mkString("|") + """)\s*\.\s*""" + InheritedWriter).r
+
+  private def aliasesIn(sources: Seq[SourceScan.Source]): Set[String] =
+    sources.flatMap(s => UserAlias.findAllMatchIn(s.text).map(_.group(1))).toSet
 
   /** Inside `User.scala`, the inherited writers called bare, and the declarations they may be in. */
   private val BareInheritedWriter = ("""(?<![\w.])""" + InheritedWriter).r
-  private val Def = """(?m)^\s*(?:(?:private|protected|override|final)(?:\[\w+\])?\s+)*def\s""".r
+  private val Def = """(?m)^\s*(?:(?:private|protected|override|final|implicit)(?:\[\w+\])?\s+)*def\s""".r
   private val SessionParameter = """implicit\s+session\s*:\s*DBSession\s*\)""".r
 
   /** The bare inherited writers in `text` not in a method that takes the caller's session, by line. */
@@ -254,6 +262,9 @@ class SessionDefaultsSpec extends Specification {
         """User.deleteById(1)
           |db.scalikejdbc.User .updateById(id).withAttributes("theme" -> "dark")
           |User.createWithAttributes("email" -> "a")
+          |val dao: db.scalikejdbc.User.type = User
+          |dao.deleteById(2)
+          |UserContestJdbc.deleteById(3)
           |""".stripMargin)
       val user = SourceScan.Source("User.scala",
         """def setTheme(id: Long)(implicit session: DBSession): Unit =
@@ -261,15 +272,21 @@ class SessionDefaultsSpec extends Specification {
           |def drop(id: Long): Unit =
           |  deleteById(id)
           |def ok(id: Long)(implicit session: DBSession): Unit = UserContestJdbc.deleteByUser(id)
+          |def set(id: Long)(implicit session: DBSession): Unit = ()
+          |implicit def session: DBSession = autoSession
+          |  deleteAll()
           |""".stripMargin)
-      (SourceScan.hits(Seq(called), UserInheritedWriter) === Map("Sample.scala" -> Seq(1, 2, 3))) and
-        (bareWithoutSession(user) === Seq(4))
+      (aliasesIn(Seq(called)) === Set("dao")) and
+        (SourceScan.hits(Seq(called), userInheritedWriter(aliasesIn(Seq(called)))) ===
+          Map("Sample.scala" -> Seq(1, 2, 3, 5))) and
+        (bareWithoutSession(user) === Seq(4, 8))
     }
 
-    "not be called on User in app/ or test/ (they default to an auto session): User's own writers take one" in {
+    "not be called on User, or a name for it, in app/ or test/ (they default to an auto session): User's own writers take one" in {
       val sources = (SourceScan.files("app", ".scala") ++ SourceScan.files("test", ".scala"))
         .filterNot(_.path.endsWith("security/data/SessionDefaultsSpec.scala"))
-      val calls = SourceScan.hits(sources, UserInheritedWriter)
+      val aliases = aliasesIn(sources)
+      val calls = SourceScan.hits(sources, userInheritedWriter(aliases))
       (calls must beEmpty).updateMessage(_ =>
         "User's inherited CRUDMapper writers called (they default to an auto session; db practices §5.2): " +
           calls.toSeq.sortBy(_._1).map { case (f, lines) => s"$f:${lines.mkString(",")}" }.mkString("; "))

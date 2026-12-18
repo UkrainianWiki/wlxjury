@@ -185,7 +185,7 @@ object AccountTokenService {
           case Some(t) if !AccountTokenJdbc.SetsPassword.contains(t.purpose) => refused(WrongPurpose, Some(t))
           case Some(t)                                                       =>
             checked(t, wikimediaSignIn).flatMap { case (link, user) =>
-              proveEmail(link, user, Some(NewHash(passwordHash, quiet)), emailProven = !link.shared)
+              proveEmail(link, user, NewPassword(passwordHash, quiet), emailProven = !link.shared)
                 .map { case (proven, line) => (link, proven, line) }
             }
         }
@@ -219,7 +219,8 @@ object AccountTokenService {
         (links.headOption, user) match {
           case (Some(t), Some(u)) if u.password.isEmpty && u.emailLo == email && t.email == email =>
             // the provider verified the address: proven, whether the link was mailed or shared
-            val (proven, line) = proveEmail(t, u, None, emailProven = true).fold(_ => throw new Abort(None), identity)
+            val (proven, line) =
+              proveEmail(t, u, NoPassword(session), emailProven = true).fold(_ => throw new Abort(None), identity)
             // the identity in the same transaction: a refusal undoes the proof too
             link(proven, session).fold(e => throw new Abort(Some(e)), _ => (proven, line))
           case _ => throw new Abort(None)
@@ -253,17 +254,17 @@ object AccountTokenService {
     * password again and verifies the email. A pending invitation gives its role only if the
     * link's creator may give it in that contest too (the others are revoked with the rest).
     */
-  private def proveEmail(link: AccountToken, user: User, passwordHash: Option[NewHash], emailProven: Boolean)(implicit
-      session: DBSession
-  ): Either[Refusal, (User, String)] = {
+  private def proveEmail(link: AccountToken, user: User, tx: ProofTx, emailProven: Boolean)
+      : Either[Refusal, (User, String)] = {
+    implicit val session: DBSession = tx.session
     val pending = AccountTokenJdbc.pendingInvitationsOf(user.getId, link.email)
     if (!AccountTokenJdbc.markUsed(link.id)) refused(NotLive, Some(link))
     else {
-      val proof = applyProof(user, Some(link.id), link.createdBy, pending, passwordHash, emailProven)
+      val proof = applyProof(user, Some(link.id), link.createdBy, pending, tx, emailProven)
       // the account change log, in the same transaction: the password a link set (a provider's
       // sign-in sets none), by the account itself
-      if (passwordHash.nonEmpty) AccountChangeLog.linkUsed(link, user.getId)
-      val by = if (passwordHash.isEmpty) "provider" else if (link.shared) "shared_link" else "link"
+      if (tx.setsPassword) AccountChangeLog.linkUsed(link, user.getId)
+      val by = if (!tx.setsPassword) "provider" else if (link.shared) "shared_link" else "link"
       val line =
         s"account_link_accepted purpose=${link.purpose} tokenId=${link.id} accountId=${user.getId} by=$by " +
           s"emailProven=$emailProven ${proof.counts}"
@@ -271,10 +272,25 @@ object AccountTokenService {
     }
   }
 
-  /** A password's new hash and the quiet session of the transaction that stores it
-    * ([[db.scalikejdbc.TxRunner.quiet]]): the statement that binds it runs in that one only.
+  /** The transaction a proof ([[proveEmail]], [[applyProof]]) runs in, and the password it sets if any. With one,
+    * the session is the quiet one that stores the hash: every write of the proof, the hash's included, is on
+    * the one connection that holds the account's row lock ([[db.scalikejdbc.TxRunner.quiet]]).
     */
-  private final case class NewHash(hash: String, quiet: QuietSession)
+  private sealed trait ProofTx {
+    def session: DBSession
+    def setsPassword: Boolean
+  }
+
+  /** A proof that sets no password (a provider's sign-in), in `session`'s transaction. */
+  private final case class NoPassword(session: DBSession) extends ProofTx {
+    def setsPassword: Boolean = false
+  }
+
+  /** A proof that sets the password to `hash`, in `quiet`'s transaction. */
+  private final case class NewPassword(hash: String, quiet: QuietSession) extends ProofTx {
+    def session: DBSession = quiet.session
+    def setsPassword: Boolean = true
+  }
 
   /** What [[applyProof]] changed: the account as stored now, and the counts for the log line. */
   private final case class Proof(user: User, apiTokensRevoked: Int, identitiesUnlinked: Int, linksRevoked: Int,
@@ -292,10 +308,11 @@ object AccountTokenService {
     * invitations, read before the link was marked used.
     */
   private def applyProof(user: User, usedLinkId: Option[Long], createdBy: Option[Long], pending: Seq[AccountToken],
-      passwordHash: Option[NewHash], emailProven: Boolean)(implicit session: DBSession): Proof = {
-    passwordHash match {
-      case Some(NewHash(h, quiet)) => storeProvenHash(user.getId, h, emailProven)(quiet)
-      case None                    =>
+      tx: ProofTx, emailProven: Boolean): Proof = {
+    implicit val session: DBSession = tx.session
+    tx match {
+      case NewPassword(h, quiet) => storeProvenHash(user.getId, h, emailProven)(quiet)
+      case NoPassword(_)         =>
         sql"""UPDATE users SET email_verified_at = NOW(3), email_set_by_admin_at = NULL,
                 auth_version = ${User.BumpAuthVersion}
               WHERE id = ${user.getId}""".update.apply()
@@ -385,7 +402,7 @@ object AccountTokenService {
             // the invitations a shared link sent to the account's address would find
             val pending = AccountTokenJdbc.pendingInvitationsOf(accountId, account.emailLo)
             val proof =
-              applyProof(account, None, actor.id, pending, Some(NewHash(passwordHash, quiet)), emailProven = false)
+              applyProof(account, None, actor.id, pending, NewPassword(passwordHash, quiet), emailProven = false)
             // the account change log, in the same transaction (never the hash), in the account's
             // contest (`logContest`), not the request's
             AccountChangeLog.record(actor, accountId, logContest, db.scalikejdbc.AccountChangeJdbc.Password,

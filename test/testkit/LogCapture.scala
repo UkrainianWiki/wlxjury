@@ -54,8 +54,10 @@ object LogCapture {
   /** What ScalikeJDBC logs while `f` runs, with both its logs on: the statement log (the test config's
     * level) and the failure log (which the test config, as the app's, turns off), both of which print
     * the bound values. For a check that a statement binding a password hash is never logged: only a
-    * quiet session ([[db.scalikejdbc.TxRunner.quiet]]) logs nothing here. One block at a time in the
-    * JVM, as the settings are global; restored after.
+    * quiet session ([[db.scalikejdbc.TxRunner.quiet]]) logs nothing here. The settings are global,
+    * restored after. The lock makes these blocks run one at a time, and nothing else: a caller is a
+    * `sequential` spec ([[DbSpec]], [[AppSpec]]), so no example of its own runs beside the block, and
+    * sbt runs one spec at a time in a test fork, so no other spec's does.
     */
   def sql[T](f: => T): (T, Seq[String]) = SqlSettings.synchronized {
     val (statements, errors) = (GlobalSettings.loggingSQLAndTime, GlobalSettings.loggingSQLErrors)

@@ -66,7 +66,7 @@ class UserIdentityJdbcSpec extends RollbackDbSpec {
       val userId = insertUser("alice@example.com")
       UserIdentityJdbc.create(UserIdentity("google", "g-1", userId))
 
-      userDao.deleteById(userId)
+      sql"DELETE FROM users WHERE id = $userId".update.apply()
 
       UserIdentityJdbc.find("google", "g-1") must beNone
     }
