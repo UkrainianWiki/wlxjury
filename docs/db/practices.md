@@ -1020,7 +1020,8 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   `IdentityLinker.link`): a caller outside a transaction runs them in the runner's `autoCommit`.
   `Round`'s writers take the caller's session too (`updateRound`, `setTrack`, `setDetails`,
   `deleteUser`, `setActive`, `RoundUser.setActive`, and `create` with `RoundRepo.create`); their app callers were
-  already in their transactions.
+  already in their transactions. So do `ContestJuryJdbc`'s: a single write outside a transaction (the upload period,
+  the source of files, the greeting) runs in the runner's `autoCommit`.
   `Round.addUsers`, a test-only `DB.localTx`, is gone: the specs' `TestData.addRoundUsers` runs `addUsersIn` in
   the runner's `localTx`.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool

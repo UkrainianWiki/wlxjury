@@ -39,10 +39,10 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     */
   private def setUp(): Unit = {
     implicit val session: DBSession = AutoSession
-    ContestJuryJdbc.create(Some(10), "Wiki Loves Monuments", 2025, "Ukraine")
-    ContestJuryJdbc.create(Some(20), "Wiki Loves Earth", 2025, "Ukraine")
-    ContestJuryJdbc.create(Some(30), "Photo contest", 2025, "Ukraine")
-    ContestJuryJdbc.create(Some(40), "Photo contest", 2026, "Ukraine")
+    TestData.insertContest(Some(10), "Wiki Loves Monuments", 2025, "Ukraine")
+    TestData.insertContest(Some(20), "Wiki Loves Earth", 2025, "Ukraine")
+    TestData.insertContest(Some(30), "Photo contest", 2025, "Ukraine")
+    TestData.insertContest(Some(40), "Photo contest", 2026, "Ukraine")
     val hash = Some(testkit.TestPasswords.secretHash)
     val root = TestData.createAccountIn(User(rootEmail, rootEmail, password = hash, isRoot = true))
     val series = SeriesJdbc.create("Nature photos", Some("wle"), Some("Ukraine"), None, root.getId)

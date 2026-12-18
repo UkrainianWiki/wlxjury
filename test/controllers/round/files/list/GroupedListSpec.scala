@@ -73,7 +73,7 @@ class GroupedListSpec extends DbSpec {
   /** The files with their monuments and the jurors' votes, in the jurors' order. */
   private def seeded(rates: Rates, jurors: Int, votes: Seq[(Long, Option[String], Seq[Int])],
       specialNomination: Option[String] = None, criteria: Boolean = false): (Round, Seq[User]) = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true,
       worstMark = rates != Round.binaryRound, specialNomination = specialNomination,
       criterionIds = if (criteria) Seq(1L, 2L) else Nil))

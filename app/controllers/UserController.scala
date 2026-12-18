@@ -1387,7 +1387,7 @@ class UserController @Inject() (cc: ControllerComponents,
                   views.html.importUsers(user, importUsersForm, contestId)),
               formGreeting => {
 
-                ContestJuryJdbc.updateGreeting(contestId, formGreeting)
+                tx.autoCommit(implicit s => ContestJuryJdbc.updateGreeting(contestId, formGreeting))
                 Redirect(routes.UserController.users(Some(contestId)))
               }
             )

@@ -7,6 +7,7 @@ import org.specs2.mutable.Specification
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -18,7 +19,7 @@ class MonumentListImportSpec extends DbSpec {
 
   private def contest(name: String, year: Int = 2025, country: String = "Ukraine",
       template: Option[String] = Some("Monument Ukraine")): ContestJury =
-    contestDao.create(None, name, year, country, monumentIdTemplate = template)
+    TestData.insertContest(None, name, year, country, monumentIdTemplate = template)
 
   private def m(id: String, name: String, page: String) = Monument(page = page, id = id, name = name)
 

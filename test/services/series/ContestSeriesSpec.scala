@@ -18,7 +18,7 @@ class ContestSeriesSpec extends DbSpec {
   private def root: User = testkit.TestData.createRoot()
 
   private def contest(name: String, year: Int, country: String): ContestJury =
-    ContestJuryJdbc.create(None, name, year, country)
+    TestData.insertContest(None, name, year, country)
 
   private def reload(c: ContestJury): ContestJury = ContestJuryJdbc.findById(c.getId).get
 

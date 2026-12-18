@@ -113,7 +113,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
             User.session)
 
           // Create contest + link images so startDownload finds them
-          ContestJuryJdbc.create(Some(contestId), "WLE E2E", 2025, "Bolivia")
+          TestData.insertContest(Some(contestId), "WLE E2E", 2025, "Bolivia")
           db.scalikejdbc.TestDb.setSource(contestId,
             Some("Category:Images from Wiki Loves Earth 2025 in Bolivia"))
           TestData.addContestFiles(contestId, images)

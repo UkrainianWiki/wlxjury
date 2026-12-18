@@ -23,7 +23,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
     * of the first two; and another contest's round.
     */
   private def fixture(): (ContestJury, User, Seq[Long], Round, Round, Round) = {
-    val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     db.scalikejdbc.TestDb.setSource(contest.getId, Some("Category:WLE images"))
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
@@ -36,7 +36,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
     for (img <- images.take(2); juror <- jurors)
       VoteJdbc.create(img.pageId, rate = 0, juryId = juror, roundId = second.getId)
     val other =
-      TestData.insertRound(Round(None, 1, Some("Elsewhere"), contestDao.create(None, "WLM", 2024, "Ukraine").getId))
+      TestData.insertRound(Round(None, 1, Some("Elsewhere"), TestData.insertContest(None, "WLM", 2024, "Ukraine").getId))
     (contest, admin, jurors, first, second, other)
   }
 

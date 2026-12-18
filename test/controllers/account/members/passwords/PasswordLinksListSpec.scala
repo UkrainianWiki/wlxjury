@@ -181,7 +181,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
           services.series.ContestSeries.createSeriesTx("Series", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
         val Seq(last, now) = Seq(thisYear - 1, thisYear).map { y =>
-          val c = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
+          val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
           services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
           c
         }

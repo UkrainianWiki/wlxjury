@@ -6,6 +6,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc.DB
 import services.TestImportServices
 import testkit.DbSpec
+import testkit.TestData
 
 /** The writes that change a category's region counts invalidate their cache
   * ([[RegionCountCache]]): an import adding files, "Update monuments" changing ids; and those
@@ -16,7 +17,7 @@ class RegionCountInvalidationSpec extends DbSpec {
   private val template = "MonumentId"
 
   private def contest(id: Long): ContestJury =
-    contestDao.create(Some(id), "WLE", 2015, "Ukraine", images = Some(s"Category:Files $id"),
+    TestData.insertContest(Some(id), "WLE", 2015, "Ukraine", images = Some(s"Category:Files $id"),
       monumentIdTemplate = Some(template))
 
   /** A file whose text has its monument id. */

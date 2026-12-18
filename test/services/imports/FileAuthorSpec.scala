@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestImportServices
 import testkit.DbSpec
+import testkit.TestData
 
 /** The author an import stores (`images.author`), as scalawiki determines it: the user the
   * page's author links to, else its text without markup, else the original uploader (not a
@@ -23,7 +24,7 @@ class FileAuthorSpec extends DbSpec {
     FakeFile(image(id), text = Some(text), uploaders = uploaders)
 
   /** A contest without a monument id template (Wiki Loves Earth). */
-  private def contest(): ContestJury = contestDao.create(Some(1), "Wiki Loves Earth", 2026, "Nowhere",
+  private def contest(): ContestJury = TestData.insertContest(Some(1), "Wiki Loves Earth", 2026, "Nowhere",
     images = Some(category))
 
   private def importFiles(c: ContestJury, commons: FakeCommonsSource): Unit =
@@ -110,7 +111,7 @@ class FileAuthorSpec extends DbSpec {
     }
 
     "resolve the stale author of a file another contest stored, on this contest's first import" in {
-      val other = contestDao.create(Some(2), "Wiki Loves Earth", 2026, "Elsewhere", images = Some(category))
+      val other = TestData.insertContest(Some(2), "Wiki Loves Earth", 2026, "Elsewhere", images = Some(category))
       // stored by the other contest's import before authors were resolved
       val shared = Seq(image(1).copy(author = Some("[[User:Example|Example]]")), image(2).copy(author = Some("Kept")))
       imageDao.batchInsert(shared)

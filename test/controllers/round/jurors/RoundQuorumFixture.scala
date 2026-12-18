@@ -40,7 +40,7 @@ private[jurors] object RoundQuorumFixture extends TestDb {
     val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
       .toOption.get
     val Seq(old, now) = Seq(2019, thisYear).map { y =>
-      val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
+      val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
       services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
       TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
       val imgs = (1L to 4L).map(i =>

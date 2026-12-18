@@ -7,6 +7,7 @@ import play.api.Configuration
 import services.ImageService
 import services.jobs.{JobScheduler, JobStatus}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.io.File
 import java.lang.management.ManagementFactory
@@ -84,7 +85,7 @@ class ImportScaleSpec extends DbSpec {
           super.files(pageIds, info, text)
         }
       }
-      val contest = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine",
+      val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine",
         monumentIdTemplate = Some("Monument Ukraine"))
       val handler = new ImageImportHandler(commons, Configuration("jobs.commonsImport.pageSize" -> pageSize))
       val scheduler = new JobScheduler(Seq(handler),

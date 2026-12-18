@@ -149,7 +149,7 @@ class ReuseReportSpec extends DbSpec {
           User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
       val seriesId =
         ContestSeries.createSeriesTx("WLE Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
-      val y2021 = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Earth", 2021, "Nepal")
+      val y2021 = TestData.insertContest(None, "Wiki Loves Earth", 2021, "Nepal")
       ContestSeries.setSeries(y2021.getId, Some(seriesId), root.getId, None) must beRight
       TestData.addMembership(n.juror.getId, y2021.getId, "organizer")
       val cluster = report(n.contest).clusters.find(_.roundIds.contains(n.r2021.head.getId)).get

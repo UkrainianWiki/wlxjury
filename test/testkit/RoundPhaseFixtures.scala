@@ -52,9 +52,9 @@ trait RoundPhaseFixtures { self: TestDb =>
   def phaseContest(name: String = "WLM", country: String = "Ukraine", files: Int = 8, smallFiles: Int = 4,
       plain: Boolean = false, jurors: Int = 2, organizer: Boolean = true, adminJuror: Boolean = true,
       root: Boolean = true, other: Option[(String, String)] = None): PhaseContest = {
-    val contest = contestDao.create(None, name, 2026, country)
+    val contest = TestData.insertContest(None, name, 2026, country)
     val otherContest = other.map { case (otherName, otherCountry) =>
-      contestDao.create(None, otherName, 2026, otherCountry)
+      TestData.insertContest(None, otherName, 2026, otherCountry)
     }
     val tag = s"${name.toLowerCase}-${country.toLowerCase}"
     TestDb.setSource(contest.getId, Some(s"Category:$name images"))

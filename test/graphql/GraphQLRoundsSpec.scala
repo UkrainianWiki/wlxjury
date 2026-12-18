@@ -134,7 +134,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
       val root = account(rootEmail, root = true)
       val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
         .toOption.get
-      val now = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
+      val now = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
       services.series.ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
       val seriesAdmin = account("seriesadmin@example.com")
       TestData.addMembership(seriesAdmin.getId, now, "organizer")
@@ -433,7 +433,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val seriesId =
           services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
-        val now = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
+        val now = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
         services.series.ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
         val seriesAdmin = account("seriesadmin@example.com")
         TestData.addMembership(seriesAdmin.getId, now, "organizer")

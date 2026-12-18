@@ -78,7 +78,7 @@ class RoundSpec extends RollbackDbSpec {
     }
 
     "set new current round" in new AutoRollbackDb {
-      val contest = contestDao.create(None, "WLE", 2015, "Ukraine", None, None, None)
+      val contest = TestData.insertContest(None, "WLE", 2015, "Ukraine", None, None, None)
       val contestId = contest.getId
       val createdAt = now
       val created = TestData.insertRound(round.copy(createdAt = createdAt, contestId = contestId))

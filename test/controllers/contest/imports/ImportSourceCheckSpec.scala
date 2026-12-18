@@ -57,7 +57,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
     testDbAppFaking(Fakes.commons(commons).withMonumentLists(new FakeMonumentListSource()))(body)
 
   private def fixture(name: String = "Wiki Loves Earth", country: String = "Nepal"): (ContestJury, User) = {
-    val contest = contestDao.create(None, name, 2026, country)
+    val contest = TestData.insertContest(None, name, 2026, country)
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     (contest, admin)
   }
@@ -208,7 +208,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
       val commons = new FakeCommonsSource(Seq(file), names = names)
       withCommons(commons) { implicit app =>
         val (contest, _) = fixture()
-        val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Armenia")
+        val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Armenia")
         // the admin is the fixture's
         val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false).create()
         forall(Seq(cast.juror, cast.organizer, cast.otherAdmin)) { user =>
@@ -278,7 +278,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
       withCommons(new FakeCommonsSource(Seq(file), names = names)) { implicit app =>
         val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
         // another year's contest: the same list template, so the same lists
-        val otherYear = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine")
+        val otherYear = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
         val lists = app.injector.instanceOf[MonumentListImportHandler]
 
         val idle = filesPage(app, contest, admin)
@@ -336,7 +336,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
     "start neither job when the monument lists are being updated already, and say what is running" in {
       withCommons(new FakeCommonsSource(Seq(file), names = names)) { implicit app =>
         val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
-        val otherYear = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine")
+        val otherYear = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
         val lists = app.injector.instanceOf[MonumentListImportHandler]
         val listJob = scalikejdbc.DB.localTx(implicit s => JobJdbc.insert(lists.newJob(otherYear, None).get, None))
 

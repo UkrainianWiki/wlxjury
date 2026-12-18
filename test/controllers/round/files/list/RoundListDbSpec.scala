@@ -13,7 +13,7 @@ class RoundListDbSpec extends DbSpec {
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
   private def setUp(rates: Rates): (ContestJury, Round, User) = {
-    val contest = contestDao.create(None, "WLE", 2015, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2015, "Ukraine")
     val round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )

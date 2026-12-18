@@ -93,7 +93,7 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
     val (contest, prev) = setUp()
     val binary =
       TestData.insertRound(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
-    val third = contestDao.create(None, "WLM", 2027, "Ukraine")
+    val third = TestData.insertContest(None, "WLM", 2027, "Ukraine")
     val elsewhere = TestData.insertRound(Round(None, 1, Some("Elsewhere"), third.getId, rates = Round.ratesById(10),
       previous = Some(prev.getId.toString)))
     val stored = TestData.insertRound(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),

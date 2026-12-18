@@ -393,7 +393,7 @@ object WritePathStress {
   private def seedFixture(): Fixture = {
     implicit val session: DBSession = AutoSession
     val rnd = new Random(seed)
-    val contest = ContestJuryJdbc.create(Some(1L), "Stress", 2026, "Ukraine")
+    val contest = TestData.insertContest(Some(1L), "Stress", 2026, "Ukraine")
     TestDb.setSource(1L, Some("Images from Stress"))
     val categoryId = ContestJuryJdbc.findById(1L).flatMap(_.categoryId).get
     val jurors = (1 to jurorCount).map { i =>

@@ -31,8 +31,8 @@ private[contest] object AuthorsFixture {
     * tables.
     */
   def build(): Fixture = {
-    val a = ContestJuryJdbc.create(None, "WLM", 2026, "Ukraine")
-    val b = ContestJuryJdbc.create(None, "WLE", 2026, "Ukraine")
+    val a = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val b = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     def user(name: String, role: String, contest: Option[ContestJury], account: Option[String] = None) =
       TestData.createAccount(
         User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.flatMap(_.id),

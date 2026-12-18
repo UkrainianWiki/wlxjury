@@ -38,7 +38,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
   /** Thumbnails are for signed-in users only: a juror of a contest. */
   private def thumbRequest(path: String) = {
     if (User.byUserName(JurorEmail).isEmpty) {
-      val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+      val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
       TestData.createAccount(User("Juror", JurorEmail, None, Set("jury"), contestId = contest.id))
     }
     FakeRequest("GET", path).withSession(Secured.UserName -> JurorEmail)

@@ -24,7 +24,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     * binary round holding the first two of them.
     */
   private def fixture(): (ContestJury, User, Round) = {
-    val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     db.scalikejdbc.TestDb.setSource(contest.getId, Some("Category:WLE images"))
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
@@ -494,7 +494,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "not show a round of another contest: refused, as Round info refused it (File rules' check since design D, step 5)" in {
       testDbApp { implicit app =>
         val (_, _, round) = fixture()
-        val other = contestDao.create(None, "WLM", 2024, "Poland")
+        val other = TestData.insertContest(None, "WLM", 2024, "Poland")
         val otherAdmin =
           TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val page = route(app, get(s"/admin/rounds/${round.getId}/rules", otherAdmin)).get
@@ -835,7 +835,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse an admin of another contest" in {
       testDbApp { implicit app =>
         val (_, _, round) = fixture()
-        val other = contestDao.create(None, "WLM", 2024, "Poland")
+        val other = TestData.insertContest(None, "WLM", 2024, "Poland")
         val otherAdmin =
           TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val count = route(app, get(s"/admin/rounds/newfiles?id=${round.getId}", otherAdmin)).get

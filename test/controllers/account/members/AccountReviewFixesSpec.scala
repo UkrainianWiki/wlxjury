@@ -133,7 +133,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
     "keep the link out of the admin's text, in the app's own paragraph after it" in {
       testDbApp { implicit app =>
         val Seq(contest) = createContests(10)
-        ContestJuryJdbc.updateGreeting(10,
+        TestData.setGreeting(10,
           Greeting(Some("Hi {{RecipientName}}! Password: {{Password}} <a href=\"{{Password}}\">x</a>"), use = true))
         val admin = account("admin@example.com", Some(10), "admin", verified = true)
         val mail = new RecordingMail

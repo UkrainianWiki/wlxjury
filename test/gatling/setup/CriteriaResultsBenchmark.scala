@@ -73,7 +73,7 @@ object CriteriaResultsBenchmark {
 
   private def seed(): Round = {
     val rnd = new Random(42)
-    db.scalikejdbc.ContestJuryJdbc.create(Some(1), "Bench", 2026, "Ukraine")
+    TestData.insertContest(Some(1), "Bench", 2026, "Ukraine")
     val users = (1 to jurors).map { i =>
       TestData.createAccountIn(db.scalikejdbc.User(s"Juror $i", s"juror$i@example.com", None, Set("jury"),
         contestId = Some(1)))

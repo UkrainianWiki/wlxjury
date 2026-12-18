@@ -375,7 +375,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         createContests(contestId)
-        ContestJuryJdbc.updateGreeting(contestId, Greeting(Some("Hello {{RecipientName}}"), use = true))
+        TestData.setGreeting(contestId, Greeting(Some("Hello {{RecipientName}}"), use = true))
         val admin = member("admin@example.com", "admin", contestId)
         val mail = mock[SMTPOrWikiMail]
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],

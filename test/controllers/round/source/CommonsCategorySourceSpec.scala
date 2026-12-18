@@ -131,7 +131,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     "not be saved by an organizer, a juror, another contest's admin, an inactive member or a signed-out user" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
-        val other = contestDao.create(None, "WLM", 2026, "Nepal")
+        val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
         // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
         val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
           root = false, admin = false).create()
@@ -323,7 +323,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
 
   /** A contest with files 1-3 in its category, and its admin. */
   private def contestWithFiles()(implicit app: Application) = {
-    val contest = contestDao.create(None, "WLE", 2026, "Nepal")
+    val contest = TestData.insertContest(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     val images = Seq(1L, 2L, 3L).map(image)
     addContestFiles(contest.getId, images)

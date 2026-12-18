@@ -33,7 +33,7 @@ class RoundCountsVoteSpec extends AppDbSpec {
   /** A round of `rates` with two jurors and three files, each juror assigned every file. */
   private def fixture(rates: Rates, halfStar: Boolean = false, criteria: Seq[Long] = Nil,
       worstMark: Boolean = false): Fixture = {
-    val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     val round =
       TestData.insertRound(Round(None, 1, Some("Round"), contestId = contest.getId, rates = rates, active = true,
         halfStar = halfStar, criterionIds = criteria, worstMark = worstMark))
