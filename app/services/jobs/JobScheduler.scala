@@ -1,6 +1,6 @@
 package services.jobs
 
-import db.scalikejdbc.SqlLogging
+import db.scalikejdbc.{PoolTxRunner, SqlLogging}
 import play.api.{Configuration, Logging}
 import scalikejdbc.DB
 import services.jobs.FetchingJobHandler.Step
@@ -145,7 +145,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       if (!workers.awaitTermination(settings.lease.toSeconds / 2 max 1, TimeUnit.SECONDS))
         logger.warn(s"Job scheduler $instanceId: steps still running at shutdown")
       try {
-        val n = JobJdbc.requeueOwned(instanceId, heldJobs.toSeq)
+        val n = PoolTxRunner.autoCommit(implicit s => JobJdbc.requeueOwned(instanceId, heldJobs.toSeq))
         if (n > 0) logger.info(s"Job scheduler $instanceId: $n running jobs handed back to the queue")
       } catch { case NonFatal(e) => logger.warn(s"Job scheduler $instanceId: could not requeue its jobs", e) }
       timer = null
@@ -160,7 +160,8 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
         val ids = JobJdbc.claimable(handlers.keys.toSeq, settings.lease.toSeconds, limit = 200)
         val known = lock.synchronized(held.keySet.toSet)
         ids.filterNot(known.contains).foreach { id =>
-          if (JobJdbc.claim(id, instanceId, settings.lease.toSeconds, settings.maxAttempts))
+          if (PoolTxRunner.autoCommit(implicit s =>
+              JobJdbc.claim(id, instanceId, settings.lease.toSeconds, settings.maxAttempts)))
             JobJdbc.findById(id).foreach { j =>
               lock.synchronized(hold(id, j.kind, j.contestId))
             }
@@ -195,8 +196,10 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     }
 
   private def heartbeat(): Unit =
-    try { if (!stopping && tableReady()) JobJdbc.heartbeat(instanceId, heldJobs.toSeq) }
-    catch { case NonFatal(e) => logger.warn(s"Job scheduler $instanceId: heartbeat failed", e) }
+    try {
+      if (!stopping && tableReady())
+        PoolTxRunner.autoCommit(implicit s => JobJdbc.heartbeat(instanceId, heldJobs.toSeq))
+    } catch { case NonFatal(e) => logger.warn(s"Job scheduler $instanceId: heartbeat failed", e) }
 
   private def limit(kind: String): Int = settings.kindLimits.getOrElse(kind, settings.defaultKindLimit)
 

@@ -330,9 +330,7 @@ object JobJdbc {
     * claims (since its last Retry): one whose runs keep ending without an outcome (a step
     * that ends the JVM, or a crash it can't record) is given up instead, see [[lockExhausted]].
     */
-  def claim(id: Long, owner: String, leaseSeconds: Long, maxAttempts: Int)(implicit
-      session: DBSession = AutoSession
-  ): Boolean =
+  def claim(id: Long, owner: String, leaseSeconds: Long, maxAttempts: Int)(implicit session: DBSession): Boolean =
     sql"""UPDATE job SET status = ${JobStatus.Running}, owner = $owner, heartbeat_at = NOW(3),
                          started_at = COALESCE(started_at, NOW(3)), attempts = attempts + 1, updated_at = NOW(3)
           WHERE id = $id AND (status = ${JobStatus.Queued}
@@ -353,7 +351,7 @@ object JobJdbc {
   /** Renews the lease of the jobs `owner` runs and still holds: one it dropped (after a
     * crash it couldn't record) is taken over when its lease expires.
     */
-  def heartbeat(owner: String, ids: Seq[Long])(implicit session: DBSession = AutoSession): Int =
+  def heartbeat(owner: String, ids: Seq[Long])(implicit session: DBSession): Int =
     if (ids.isEmpty) 0
     else
       sql"""UPDATE job SET heartbeat_at = NOW(3)
@@ -367,7 +365,7 @@ object JobJdbc {
     * job it owns but dropped (a crash it couldn't record) is left to its lease: that claim
     * counts.
     */
-  def requeueOwned(owner: String, heldIds: Seq[Long])(implicit session: DBSession = AutoSession): Int =
+  def requeueOwned(owner: String, heldIds: Seq[Long])(implicit session: DBSession): Int =
     if (heldIds.isEmpty) 0
     else
       sql"""UPDATE job SET status = ${JobStatus.Queued}, owner = NULL, updated_at = NOW(3),
