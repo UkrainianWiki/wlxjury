@@ -1427,30 +1427,7 @@ class RoundDistributionHandler @Inject() (
       session: DBSession): UploadTally = {
     // the round first (round, then images)
     RoundWrites.lock(Seq(roundId))
-    val listed = DistributionSource.listedFiles(sourceId)
-    def attributed(title: String): Option[Image] =
-      chunk.byTitle.get(title).orElse(chunk.targets.get(title).flatMap(chunk.byTitle.get))
-    val seen = scala.collection.mutable.Set.empty[Long]
-    val outcomes = chunk.lines.map { case (number, raw) =>
-      val title = RoundSourceSnapshot.titleOf(raw)
-      val answered = title.flatMap(attributed)
-      // a page id the line gives (an uploaded CSV's file_id, R6a) that isn't the page id Commons gives for its
-      // name: reported, never taken; stored as `unresolved` with Commons' page id (RoundSourceSnapshot.Mismatch)
-      val mismatch = answered.exists(f => RoundSourceSnapshot.givenId(raw).flatten.exists(_ != f.pageId))
-      val file = answered.filterNot(_ => mismatch)
-      // another line of the list named this file already (its old and its new name)
-      val duplicate = file.exists(f => listed.contains(f.pageId) || seen.contains(f.pageId))
-      file.foreach(f => seen.add(f.pageId))
-      val outcome = if (title.isEmpty) "unreadable"
-      else if (mismatch) "unresolved"
-      else if (duplicate) "duplicate"
-      else if (title.exists(chunk.byTitle.contains)) "found"
-      else if (file.isDefined) "renamed"
-      else if (title.exists(t => chunk.missing.contains(t) || chunk.targets.get(t).exists(chunk.missing.contains)))
-        "missing"
-      else "unresolved"
-      (number, outcome, if (mismatch) answered else file)
-    }
+    val outcomes = chunk.outcomes(DistributionSource.listedFiles(sourceId))
     val named = outcomes.collect { case (_, "found" | "renamed", Some(file)) => file }
     val stored = ImageJdbc.findByPageIds(named.map(_.pageId))
     val passing = c.filter(named.map(i => ImageWithRating(i, Nil))).map(_.pageId).toSet
@@ -2280,7 +2257,40 @@ object RoundDistributionHandler {
       missing: Set[String],
       targets: Map[String, String],
       firstUploads: CommonsSource.FirstUploads = CommonsSource.FirstUploads.empty
-  )
+  ) {
+
+    /** Each line's outcome ([[RoundSourceSnapshot.Outcomes]]) and the file it names, in the lines' order:
+      * `unreadable` (no file title), `unresolved` (a page id the line gives that isn't Commons' for its name,
+      * with Commons' file; or a title Commons answers with no file, without it), `duplicate` (a file `listed`
+      * by an earlier chunk of the version or named by an earlier line), `found` (by its title), `renamed` (by
+      * a redirect, [[targets]]), `missing` (Commons has no page of the title, or of the one it redirects to).
+      */
+    def outcomes(listed: Set[Long]): Seq[(Int, String, Option[Image])] = {
+      def attributed(title: String): Option[Image] =
+        byTitle.get(title).orElse(targets.get(title).flatMap(byTitle.get))
+      val seen = scala.collection.mutable.Set.empty[Long]
+      lines.map { case (number, raw) =>
+        val title = RoundSourceSnapshot.titleOf(raw)
+        val answered = title.flatMap(attributed)
+        // a page id the line gives (an uploaded CSV's file_id, R6a) that isn't the page id Commons gives for its
+        // name: reported, never taken; stored as `unresolved` with Commons' page id (RoundSourceSnapshot.Mismatch)
+        val mismatch = answered.exists(f => RoundSourceSnapshot.givenId(raw).flatten.exists(_ != f.pageId))
+        val file = answered.filterNot(_ => mismatch)
+        // another line of the list named this file already (its old and its new name)
+        val duplicate = file.exists(f => listed.contains(f.pageId) || seen.contains(f.pageId))
+        file.foreach(f => seen.add(f.pageId))
+        val outcome = if (title.isEmpty) "unreadable"
+        else if (mismatch) "unresolved"
+        else if (duplicate) "duplicate"
+        else if (title.exists(byTitle.contains)) "found"
+        else if (file.isDefined) "renamed"
+        else if (title.exists(t => missing.contains(t) || targets.get(t).exists(missing.contains)))
+          "missing"
+        else "unresolved"
+        (number, outcome, if (mismatch) answered else file)
+      }
+    }
+  }
 
   /** A Commons category version's files as [[RoundDistributionHandler.nextIntakeChunk]] listed them (R6b): the
     * categories, the files' titles in Commons' order (each file once), and whether they have more than
