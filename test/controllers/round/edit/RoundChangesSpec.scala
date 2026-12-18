@@ -68,10 +68,12 @@ class RoundChangesSpec extends AppDbSpec {
         .withCSRFToken)
       .get
 
-  private def page(app: Application, email: String, path: String): Future[Result] =
+  /** A page as `email` sees it; in `lang` when given (the browser's Accept-Language), else as the other examples ask. */
+  private def page(app: Application, email: String, path: String, lang: Option[String] = None): Future[Result] =
     route(app,
-      FakeRequest(GET, path)
-        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+      lang.foldLeft(FakeRequest(GET, path)
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString))(
+        (r, l) => r.withHeaders(ACCEPT_LANGUAGE -> l))
         .withCSRFToken)
       .get
 
@@ -234,34 +236,49 @@ class RoundChangesSpec extends AppDbSpec {
 
     "name the accounts a jury's change holds as the viewers may see them, an admin and an organizer as the account " +
       "who acted is: by name, an account with none by its wiki account, an unknown one by its id; in root's change " +
-      "log too" in {
+      "log too; in the page's language, the round's and the actor's names as text" in {
         testDbApp { app =>
           val round = setUp()
-          val admin = User.findByEmail("admin@example.com").head
+          // the round's and the actor's names with markup: the statistics' head and the change log's actor column
+          // show them as text
+          Round.updateRound(round.getId, round.copy(name = Some("<b>x</b>")))
+          val actor = User.create(User("<b>Ann</b>", "actor@example.com", None, Set("admin"), None, Some(contestId)))
           val jane = User.create(User("Jane Juror", "jane@example.com", None, Set("jury"), None, Some(contestId)))
           val wiki = User.create(
             User("", "wiki@example.com", None, Set("jury"), None, Some(contestId), wikiAccount = Some("WikiJuror")))
           def entry(jury: play.api.libs.json.JsObject) = scalikejdbc.DB.localTx { implicit s =>
-            ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+            ContestChangeJdbc.create(Some(contestId), None, actor.getId, ContestChangeJdbc.RoundChanged,
               detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1,
                 "path" -> RoundChanges.Path.JurorAdd, "changed" -> play.api.libs.json.Json.obj(), "jury" -> jury))
           }
           import play.api.libs.json.Json.obj
           entry(obj("juror" -> wiki.getId, "donors" -> Seq(jane.getId)))
           entry(obj("juror" -> 999999))
-          def lines(email: String) = Jsoup.parse(contentAsString(page(app, email, s"/roundstat/${round.getId}")))
-            .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(
-              _.replaceFirst("^.* UTC — ", ""))
-            .toSeq.reverse
-          val expected = Seq("Round “R”: juror added by admin@example.com: WikiJuror; Files taken from: Jane Juror",
-            "Round “R”: juror added by admin@example.com: #999999")
+          def stat(email: String, lang: Option[String] = None) =
+            Jsoup.parse(contentAsString(page(app, email, s"/roundstat/${round.getId}", lang))).select(
+              "#round-setting-changes")
+          def lines(changes: org.jsoup.select.Elements) = changes.select("li.round-setting-change").eachText().asScala
+            .map(_.replaceFirst("^.* UTC — ", "")).toSeq.reverse
+          val expected = Seq("Round “<b>x</b>”: juror added by <b>Ann</b>: WikiJuror; Files taken from: Jane Juror",
+            "Round “<b>x</b>”: juror added by <b>Ann</b>: #999999")
           User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
-          val log = Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series")))
-            .select("tr.contest-change[data-kind=round_changed]").asScala.map(row =>
-              row.select("td").get(1).text -> row.select("td").last.text).toSeq.reverse
-          (lines("admin@example.com") === expected) and (lines("organizer@example.com") === expected) and
-            (log === Seq("Round juror added" -> "Round 1: WikiJuror; Files taken from: Jane Juror",
-              "Round juror added" -> "Round 1: #999999"))
+          def changeLog(lang: Option[String] = None) =
+            Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series", lang)))
+              .select("tr.contest-change[data-kind=round_changed]")
+          def log(rows: org.jsoup.select.Elements) = rows.asScala.map(row =>
+            (row.select("td").get(1).text, row.select("td").get(3).text, row.select("td").last.text)).toSeq.reverse
+          val (admin, ukStat, rows, ukRows) = (stat("admin@example.com"), stat("admin@example.com", Some("uk")),
+            changeLog(), changeLog(Some("uk")))
+          (lines(admin) === expected) and (lines(stat("organizer@example.com")) === expected) and
+            (log(rows) === Seq(("Round juror added", "<b>Ann</b>", "Round 1: WikiJuror; Files taken from: Jane Juror"),
+              ("Round juror added", "<b>Ann</b>", "Round 1: #999999"))) and
+            // in Ukrainian: the line and the log's row, the items too
+            (lines(ukStat).headOption must beSome(
+              "Раунд «<b>x</b>»: члена журі додано (<b>Ann</b>): WikiJuror; Файли взято в: Jane Juror")) and
+            (log(ukRows).headOption must beSome(
+              ("Додано члена журі раунду", "<b>Ann</b>", "Раунд 1: WikiJuror; Файли взято в: Jane Juror"))) and
+            // the names as text: no element of them
+            (admin.select("b").size === 0) and (ukStat.select("b").size === 0) and (rows.select("b").size === 0)
         }
       }
 

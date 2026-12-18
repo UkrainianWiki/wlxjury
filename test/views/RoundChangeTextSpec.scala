@@ -461,26 +461,27 @@ class RoundChangeTextSpec extends Specification {
 
   "the templates" should {
 
-    "escape what an account typed: a round's name, an account's name, a cut value's title, a basis' text" in {
-      val c = entry(RoundChanges.Path.JurorAdd,
-        Json.obj("jury" -> Json.obj("juror" -> jane),
-          "changed" -> Json.obj(
-            "name" -> Json.obj("from" -> "<b>Old</b>", "to" -> "R & \"D\" <script>x</script>"),
-            "monuments" -> Json.obj("from" -> JsNull, "to" -> ("\" onmouseover=\"alert(1)" * 4)),
-            "topImages" -> Json.obj("from" -> 1, "to" -> 2)),
-          RoundChanges.TopImagesBasis -> Json.obj("how" -> "candidate",
-            "reasons" -> Seq(Json.obj("key" -> "top.n.reason.drop", "args" -> Seq("<i>7</i>", "6"))))))
-      val body = html.roundChangeItems(c, Map(jane -> "<img src=x onerror=alert(1)>")).body
-      val spans = Jsoup.parseBodyFragment(body).select("span.round-change-item").asScala
-      val monuments = spans.find(_.attr("data-field") == "monuments")
-      (body must not(contain("<b>"))) and (body must not(contain("<script"))) and (body must not(contain("<img"))) and
-        (body must not(contain("<i>"))) and (body must contain("&lt;script&gt;")) and
-        (spans.map(_.text) === Seq("<img src=x onerror=alert(1)>", "Name: <b>Old</b> → R & \"D\" <script>x</script>",
-          s"Top files: 1 → 2 (chosen from the candidate cuts: scores drop <i>7</i> → 6)",
-          s"Monument ids: — → ${("\" onmouseover=\"alert(1)" * 4).take(59)}…")) and
-        (monuments.map(_.attr("title")) must beSome(s"— → ${"\" onmouseover=\"alert(1)" * 4}")) and
-        (spans.exists(_.hasAttr("onmouseover")) must beFalse)
-    }
+    "escape what an account typed in the items: the name setting's values, an account's name, a cut value's " +
+      "title, a basis' text (the statistics' head and the change log's actor column: RoundChangesSpec)" in {
+        val c = entry(RoundChanges.Path.JurorAdd,
+          Json.obj("jury" -> Json.obj("juror" -> jane),
+            "changed" -> Json.obj(
+              "name" -> Json.obj("from" -> "<b>Old</b>", "to" -> "R & \"D\" <script>x</script>"),
+              "monuments" -> Json.obj("from" -> JsNull, "to" -> ("\" onmouseover=\"alert(1)" * 4)),
+              "topImages" -> Json.obj("from" -> 1, "to" -> 2)),
+            RoundChanges.TopImagesBasis -> Json.obj("how" -> "candidate",
+              "reasons" -> Seq(Json.obj("key" -> "top.n.reason.drop", "args" -> Seq("<i>7</i>", "6"))))))
+        val body = html.roundChangeItems(c, Map(jane -> "<img src=x onerror=alert(1)>")).body
+        val spans = Jsoup.parseBodyFragment(body).select("span.round-change-item").asScala
+        val monuments = spans.find(_.attr("data-field") == "monuments")
+        (body must not(contain("<b>"))) and (body must not(contain("<script"))) and (body must not(contain("<img"))) and
+          (body must not(contain("<i>"))) and (body must contain("&lt;script&gt;")) and
+          (spans.map(_.text) === Seq("<img src=x onerror=alert(1)>", "Name: <b>Old</b> → R & \"D\" <script>x</script>",
+            s"Top files: 1 → 2 (chosen from the candidate cuts: scores drop <i>7</i> → 6)",
+            s"Monument ids: — → ${("\" onmouseover=\"alert(1)" * 4).take(59)}…")) and
+          (monuments.map(_.attr("title")) must beSome(s"— → ${"\" onmouseover=\"alert(1)" * 4}")) and
+          (spans.exists(_.hasAttr("onmouseover")) must beFalse)
+      }
 
     "show a round's entries in the change log: its kind by path, its round's number, the accounts it names and its " +
       "reason as plain text" in {
