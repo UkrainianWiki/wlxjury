@@ -122,18 +122,45 @@ trait RoundPhaseFixtures { self: TestDb =>
     * `c`'s year on), one whose grant starts the year after, reaching it as its organizer.
     */
   def seriesAccounts(c: PhaseContest): (User, User) = {
+    val series = inSeries(c)
+    (granted(c, series, "series-admin", c.contest.year), granted(c, series, "series-organizer", c.contest.year + 1))
+  }
+
+  /** The first of [[seriesAccounts]] alone, without the series organizer: `c` in a series made for it, and a member
+    * of it without a row of `c` whose grant reaches `c` as its admin (from `c`'s year on).
+    */
+  def seriesAdmin(c: PhaseContest): User = granted(c, inSeries(c), "series-admin", c.contest.year)
+
+  /** A series made for `c` (by its root), with `c` in it. */
+  private def inSeries(c: PhaseContest): Long = {
     val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
     require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    // a member of a contest of the series when granted (the grant's rule), then no longer
-    def granted(account: String, fromYear: Int) = {
-      val u =
-        TestData.createAccount(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head),
-          Some("hash"), c.contest.id))
-      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
-      TestData.removeMembership(u.getId, c.id)
-      u
-    }
-    (granted("series-admin", c.contest.year), granted("series-organizer", c.contest.year + 1))
+    series
+  }
+
+  /** `<account>@example.com`, granted the series from `fromYear`: a member of a contest of the series when granted
+    * (the grant's rule), then no longer.
+    */
+  private def granted(c: PhaseContest, series: Long, account: String, fromYear: Int): User = {
+    val u =
+      TestData.createAccount(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head),
+        Some("hash"), c.contest.id))
+    require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
+    TestData.removeMembership(u.getId, c.id)
+    u
+  }
+
+  /** Two outsiders of `c`'s rounds, made with another contest ("WLE", Nepal, a [[phaseContest]]): that contest's
+    * admin, whose session is there; and its admin who judges, an admin there whose membership of `c` has the role "no"
+    * (`AuthzCast.Inactive.NoRoleHere(admin)`): refused in `c` for the inactive membership, not for having none.
+    */
+  final case class Outsiders(otherAdmin: User, inactiveHere: User, other: PhaseContest)
+
+  /** [[Outsiders]] of `c`, made in this order: the other contest with its accounts, then the inactive membership. */
+  def outsiders(c: PhaseContest): Outsiders = {
+    val other = phaseContest("WLE", "Nepal")
+    TestData.addMembership(other.adminJuror.getId, c.id, User.NO_ROLE)
+    Outsiders(other.admin, other.adminJuror, other)
   }
 
   private var rounds = 0

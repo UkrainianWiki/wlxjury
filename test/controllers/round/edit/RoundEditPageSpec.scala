@@ -38,6 +38,12 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     (contest, admin, round)
   }
 
+  /** Another contest ("WLM" 2024, Poland) and its admin, "Other" (`other@example.com`, no password). */
+  private def otherContestAdmin(): User = {
+    val other = contestDao.create(None, "WLM", 2024, "Poland")
+    TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+  }
+
   private def get(url: String, user: User) =
     FakeRequest(GET, url).withSession(Secured.UserName -> user.email).withCSRFToken
 
@@ -494,9 +500,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "not show a round of another contest: refused, as Round info refused it (File rules' check since design D, step 5)" in {
       testDbApp { implicit app =>
         val (_, _, round) = fixture()
-        val other = contestDao.create(None, "WLM", 2024, "Poland")
-        val otherAdmin =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val otherAdmin = otherContestAdmin()
         val page = route(app, get(s"/admin/rounds/${round.getId}/rules", otherAdmin)).get
         status(page) must_== FORBIDDEN
         val html = contentAsString(page)
@@ -835,9 +839,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "refuse an admin of another contest" in {
       testDbApp { implicit app =>
         val (_, _, round) = fixture()
-        val other = contestDao.create(None, "WLM", 2024, "Poland")
-        val otherAdmin =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val otherAdmin = otherContestAdmin()
         val count = route(app, get(s"/admin/rounds/newfiles?id=${round.getId}", otherAdmin)).get
         status(count) must_== FORBIDDEN
       }

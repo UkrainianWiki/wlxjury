@@ -18,7 +18,6 @@ import services.distribution.{
   RoundRebalanceHandler
 }
 import services.jobs.{JobJdbc, JobStatus}
-import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
@@ -77,13 +76,7 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
     */
   private def accounts(c: PhaseContest): (Seq[Who], Seq[Who]) = {
     val other = phaseContest("WLE", "Nepal")
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
-    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
-    val sa = TestData.createAccount(
-      User("series-admin@example.com", "series-admin@example.com", None, Set(User.ORG_COM_ROLES.head),
-        Some("hash"), c.contest.id))
-    require(SeriesAdmins.grant(c.root, series, sa.getId, Some(c.contest.year), None).isRight, "the grant")
-    TestData.removeMembership(sa.getId, c.id)
+    val sa = seriesAdmin(c)
     TestData.addMembership(c.adminJuror.getId, other.id, User.ADMIN_ROLE)
     (
       Seq(Who("root", c.root, c.id), Who("admin", c.admin, c.id), Who("admin who judges", c.adminJuror, c.id),
