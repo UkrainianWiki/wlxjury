@@ -80,7 +80,7 @@ class ApiTokenPageSpec extends AppDbSpec {
     "need a session: signed out or with a token, nothing is created" in {
       testDbApp { app =>
         setUp()
-        val existing = ApiTokenService.create(userId(email), "cli", Some(90))
+        val existing = TestData.createApiToken(userId(email), "cli", Some(90))
         def signedOut(headers: (String, String)*) =
           route(app,
             FakeRequest(POST, "/users/tokens").withHeaders(Seq(ACCEPT -> "text/html") ++ headers: _*)
@@ -205,7 +205,7 @@ class ApiTokenPageSpec extends AppDbSpec {
       withCsrfApp { app =>
         setUp()
         val id = userId(email)
-        val tokens = (1 to ApiTokenService.MaxActive).map(i => ApiTokenService.create(id, s"cli$i", Some(90)))
+        val tokens = (1 to ApiTokenService.MaxActive).map(i => TestData.createApiToken(id, s"cli$i", Some(90)))
         val sessionToken = token(app)
         val refused = post(app, "/users/tokens", sessionToken, create)
         status(refused) === CONFLICT
@@ -293,7 +293,7 @@ class ApiTokenPageSpec extends AppDbSpec {
     "keep the tokens card when saving the own profile fails" in {
       withCsrfApp { app =>
         setUp()
-        ApiTokenService.create(userId(email), "tina-cli", Some(90))
+        TestData.createApiToken(userId(email), "tina-cli", Some(90))
         val sessionToken = token(app)
         val base = Seq("id" -> userId(email).toString, "email" -> email, "contest" -> "10", "lang" -> "en")
         forall(Seq(base :+ ("fullname" -> ""),
@@ -313,7 +313,7 @@ class ApiTokenPageSpec extends AppDbSpec {
     "show the tokens card on the user's own profile only" in {
       withCsrfApp { app =>
         setUp()
-        ApiTokenService.create(userId(otherEmail), "omar-cli", Some(90))
+        TestData.createApiToken(userId(otherEmail), "omar-cli", Some(90))
         contentAsString(profile(app)) must contain("api-tokens")
         contentAsString(profile(app)) must not(contain("omar-cli"))
 
@@ -376,8 +376,8 @@ class ApiTokenPageSpec extends AppDbSpec {
       withCsrfApp { app =>
         setUpWithRoot()
         val omar = userId(otherEmail)
-        val plain = ApiTokenService.create(omar, "omar-cli", Some(90))
-        val kept = ApiTokenService.create(omar, "omar-ci", Some(90))
+        val plain = TestData.createApiToken(omar, "omar-cli", Some(90))
+        val kept = TestData.createApiToken(omar, "omar-ci", Some(90))
         val id = ApiTokenJdbc.findByHash(ApiTokenService.hash(plain)).get.id
 
         val edit = route(app, FakeRequest(GET, s"/users/edit/$omar").withSession(Secured.UserName -> rootEmail)).get
@@ -415,8 +415,8 @@ class ApiTokenPageSpec extends AppDbSpec {
       withCsrfApp { app =>
         setUpWithRoot()
         val omar = userId(otherEmail)
-        val plains = Seq("a", "b", "c").map(n => ApiTokenService.create(omar, n, Some(90)))
-        val tina = ApiTokenService.create(userId(email), "tina-cli", Some(90))
+        val plains = Seq("a", "b", "c").map(n => TestData.createApiToken(omar, n, Some(90)))
+        val tina = TestData.createApiToken(userId(email), "tina-cli", Some(90))
         val result = post(app, s"/admin/users/$omar/tokens/revoke", token(app), as = rootEmail)
         status(result) === SEE_OTHER
         flash(result).get("api-tokens-revoked") === Some("3")
@@ -429,7 +429,7 @@ class ApiTokenPageSpec extends AppDbSpec {
       withCsrfApp { app =>
         setUpWithRoot()
         val omar = userId(otherEmail)
-        val plain = ApiTokenService.create(omar, "omar-cli", Some(90))
+        val plain = TestData.createApiToken(omar, "omar-cli", Some(90))
         val id = ApiTokenJdbc.findByHash(ApiTokenService.hash(plain)).get.id
         forall(Seq(adminEmail, email, otherEmail)) { as =>
           status(page(app, omar, as)) === FORBIDDEN
@@ -456,7 +456,7 @@ class ApiTokenPageSpec extends AppDbSpec {
     "revoke the user's own token, which then lets nobody in" in {
       withCsrfApp { app =>
         setUp()
-        val plain = ApiTokenService.create(userId(email), "cli", Some(90))
+        val plain = TestData.createApiToken(userId(email), "cli", Some(90))
         val id = ApiTokenJdbc.findByHash(ApiTokenService.hash(plain)).get.id
         val result = post(app, s"/users/tokens/$id/revoke", token(app))
         status(result) === SEE_OTHER
@@ -469,7 +469,7 @@ class ApiTokenPageSpec extends AppDbSpec {
     "not revoke another user's token: not found, unchanged" in {
       withCsrfApp { app =>
         setUp()
-        val plain = ApiTokenService.create(userId(otherEmail), "omar-cli", Some(90))
+        val plain = TestData.createApiToken(userId(otherEmail), "omar-cli", Some(90))
         val id = ApiTokenJdbc.findByHash(ApiTokenService.hash(plain)).get.id
         val result = post(app, s"/users/tokens/$id/revoke", token(app))
         status(result) === NOT_FOUND
@@ -481,7 +481,7 @@ class ApiTokenPageSpec extends AppDbSpec {
     "need the CSRF token and a session, not a token" in {
       withCsrfApp { app =>
         setUp()
-        val plain = ApiTokenService.create(userId(email), "cli", Some(90))
+        val plain = TestData.createApiToken(userId(email), "cli", Some(90))
         val id = ApiTokenJdbc.findByHash(ApiTokenService.hash(plain)).get.id
         status(post(app, s"/users/tokens/$id/revoke", token(app), withToken = false)) === FORBIDDEN
         val withBearer = route(app,

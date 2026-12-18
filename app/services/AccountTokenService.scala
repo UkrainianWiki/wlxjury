@@ -77,7 +77,7 @@ object AccountTokenService {
       shared: Boolean = false,
       unsent: Boolean = false,
       logCreated: Boolean = true
-  )(implicit session: DBSession = AutoSession): (Long, String) = {
+  )(implicit session: DBSession): (Long, String) = {
     val token = generate()
     val id = AccountTokenJdbc.create(userId, purpose, hash(token), LoginText.email(email), contestId, role, createdBy,
       validSeconds(purpose), shared, unsent)

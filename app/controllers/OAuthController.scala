@@ -256,7 +256,7 @@ class OAuthController @Inject() (
           case Some((key, reason)) => fail(key, reason)
           case None                =>
             // from the own profile: an identity unlinked before may be linked again here (F2)
-            IdentityLinker.link(user.getId, profile, relink = true) match {
+            tx.autoCommit(implicit s => IdentityLinker.link(user.getId, profile, relink = true)) match {
               case Left(error) => fail(error.messageKey, error.reason)
               case Right(_)    =>
                 if (user.isRoot) log.warn(s"oauth_linked provider=${profile.provider} accountId=${user.getId} root=true")

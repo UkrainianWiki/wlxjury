@@ -117,7 +117,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         val claimed = account("victim@example.com", None, "no", password = Some("claimer"))
         val (_, emailLink) =
-          AccountTokenService.create(claimed.getId, AccountTokenJdbc.EmailChange, "claimer@example.com")
+          TestData.createLink(claimed.getId, AccountTokenJdbc.EmailChange, "claimer@example.com")
         val mail = new RecordingMail
 
         status(add(mail, admin, 10, "victim@example.com")) === SEE_OTHER
@@ -194,7 +194,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         val admin10 = adminContest(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val invitee = account("invitee@example.com", None, "no", password = Some("pw"))
-        val (_, token) = AccountTokenService.create(invitee.getId, AccountTokenJdbc.Invitation, invitee.email,
+        val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email,
           Some(10L), Some("jury"), admin10.id)
         val sessionToken = csrfToken(app)
         def cancel(as: User, contestId: Long, withToken: Boolean) =
@@ -248,7 +248,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
     "be told to the former address, without a link or the full new address" in {
       testDbApp { implicit app =>
         val user = account("user@example.com", None, "no", verified = true)
-        val (_, token) = AccountTokenService.create(user.getId, AccountTokenJdbc.EmailChange, "newaddress@example.org")
+        val (_, token) = TestData.createLink(user.getId, AccountTokenJdbc.EmailChange, "newaddress@example.org")
         val mail = new RecordingMail
         implicit val mat: Materializer = app.materializer
         status(call(loginController(mail).emailConfirm(),

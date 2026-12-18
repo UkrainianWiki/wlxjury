@@ -10,6 +10,7 @@ import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
@@ -153,7 +154,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
     "not be taken by a confirmation once another account has the address" in {
       testDbApp { implicit app =>
         val juror = account("juror@example.com", None, "no", verified = true)
-        val (_, token) = AccountTokenService.create(juror.getId, AccountTokenJdbc.EmailChange, "later@example.com")
+        val (_, token) = TestData.createLink(juror.getId, AccountTokenJdbc.EmailChange, "later@example.com")
         account("later@example.com", None, "no")
 
         status(confirm(token)) === NOT_FOUND

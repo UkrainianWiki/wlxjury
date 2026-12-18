@@ -57,7 +57,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
   }
 
   private def asToken(app: Application, user: User, query: String, variables: JsObject = Json.obj()): Future[Result] =
-    post(app, query, headers = Seq(AUTHORIZATION -> s"Bearer ${ApiTokenService.create(user.getId, "cli", Some(90))}"),
+    post(app, query, headers = Seq(AUTHORIZATION -> s"Bearer ${TestData.createApiToken(user.getId, "cli", Some(90))}"),
       variables = variables)
 
   private val imageQuery =
@@ -454,7 +454,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         ratesOf(images(app, "", free.getId, user = Some(juror.getId), session = session)).map(_._2) === Seq(1, 1, 1)
         ratesOf(images(app, "", coi.getId, session = session)).map(_._2) === Seq(0, 0, 0)
         deniedAs("roundImages", "FORBIDDEN")(images(app, "", coi.getId, user = Some(juror.getId), session = session))
-        val token = Seq(AUTHORIZATION -> s"Bearer ${ApiTokenService.create(seriesAdmin.getId, "cli", Some(90))}")
+        val token = Seq(AUTHORIZATION -> s"Bearer ${TestData.createApiToken(seriesAdmin.getId, "cli", Some(90))}")
         deniedAs("roundImages", "NOT_FOUND")(post(app, imagesQuery, headers = token,
           variables = Json.obj("round" -> free.getId.toString, "user" -> juror.getId.toString)))
       }

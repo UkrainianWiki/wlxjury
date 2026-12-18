@@ -232,7 +232,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         createContests(10L)
         val root = verifiedRoot()
         val bob = TestData.createAccount(User("Bob", "bob@example.com", password = None))
-        services.AccountTokenService.create(bob.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, "bob@example.com",
+        TestData.createLink(bob.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, "bob@example.com",
           Some(10L), Some("organizer"), root.id)
         google.profile = googleProfile("g-5", "bob@example.com")
 
@@ -772,7 +772,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val claimed = account("victim@example.com", Some(10L), "jury", verified = false)
       // a pre-S2 pre-claimer's Google account
       DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-attacker", claimed.getId)))
-      val (_, token) = services.AccountTokenService.create(claimed.getId, db.scalikejdbc.AccountTokenJdbc.Invitation,
+      val (_, token) = TestData.createLink(claimed.getId, db.scalikejdbc.AccountTokenJdbc.Invitation,
         "victim@example.com", Some(10L), Some("jury"), root.id)
 
       services.AccountTokenService.acceptPasswordLink(token, hash("victims-password")).isRight must beTrue

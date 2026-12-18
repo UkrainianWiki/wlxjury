@@ -53,7 +53,7 @@ object ApiTokenService extends Logging {
 
   /** A new token of the user, of `scope`; its value, to be shown once. */
   def create(userId: Long, name: String, expiresInDays: Option[Int], createNonce: Option[String] = None,
-      scope: ApiTokenScope = ApiTokenScope.Full)(implicit session: DBSession = AutoSession): String = {
+      scope: ApiTokenScope = ApiTokenScope.Full)(implicit session: DBSession): String = {
     val token = generate()
     ApiTokenJdbc.create(userId, name.trim.take(NameMaxLength), hash(token), displayPrefix(token), expiresInDays,
       createNonce.map(hash), scope)

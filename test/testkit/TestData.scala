@@ -1,6 +1,7 @@
 package testkit
 
 import db.scalikejdbc.{
+  ApiTokenScope,
   CategoryJdbc,
   CategoryLinkJdbc,
   ContestJuryJdbc,
@@ -16,7 +17,7 @@ import db.scalikejdbc.{
 }
 import org.intracer.wmua.{Comment, CommentJdbc, ContestJury, Image, Vote}
 import scalikejdbc.{AutoSession, DBSession}
-import services.ImageService
+import services.{AccountTokenService, ApiTokenService, ImageService}
 
 /** One-line builders of a spec's data, written through the DAOs, so that a fixture reads as its scenario (who, which
   * files, which votes and comments) rather than as the rows it writes:
@@ -118,6 +119,19 @@ object TestData {
   /** The membership ended ([[UserContestJdbc.delete]]), as [[addMembership]]. */
   def removeMembership(userId: Long, contestId: Long)(implicit session: DBSession = AutoSession): Unit =
     UserContestJdbc.delete(userId, contestId)
+
+  /** A link of the account for a spec's setup ([[AccountTokenService.create]]): its id and token. In the caller's
+    * session (a spec's own transaction), else at once in the auto session, as the service's former default did.
+    */
+  def createLink(userId: Long, purpose: String, email: String, contestId: Option[Long] = None,
+      role: Option[String] = None, createdBy: Option[Long] = None, shared: Boolean = false, unsent: Boolean = false,
+      logCreated: Boolean = true)(implicit session: DBSession = AutoSession): (Long, String) =
+    AccountTokenService.create(userId, purpose, email, contestId, role, createdBy, shared, unsent, logCreated)
+
+  /** An API token of the user for a spec's setup ([[ApiTokenService.create]]): its value. As [[createLink]]. */
+  def createApiToken(userId: Long, name: String, expiresInDays: Option[Int], createNonce: Option[String] = None,
+      scope: ApiTokenScope = ApiTokenScope.Full)(implicit session: DBSession = AutoSession): String =
+    ApiTokenService.create(userId, name, expiresInDays, createNonce, scope)
 
   /** A root account of its own (a new email each time). */
   def createRoot()(implicit session: DBSession = AutoSession): User =
