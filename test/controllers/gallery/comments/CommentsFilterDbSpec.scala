@@ -180,7 +180,7 @@ private[comments] object CommentsFilterFixture extends TestDb {
       images.take(6).zip(rates1).map { case (i, r) => Vote(i, juror1, round, r) } ++
         images.drop(4).zip(rates2).map { case (i, r) => Vote(i, juror2, round, r) })
     def comment(by: User, r: Round, pageId: Long, text: String, at: String = "2026-11-12T14:05:00+02:00") =
-      CommentJdbc.create(by.getId, by.fullname, r.getId, Some(r.contestId), pageId, text, at)
+      TestData.insertComment(by.getId, by.fullname, r.getId, Some(r.contestId), pageId, text, at)
     comment(juror1, round, 1, "first")
     comment(organizer, round, 1, "second")
     comment(organizer, earlier, 3, "from the earlier round", "2016-10-05T12:34:56+03:00[Europe/Kiev]")

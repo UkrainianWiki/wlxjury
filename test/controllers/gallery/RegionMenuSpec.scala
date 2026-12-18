@@ -219,7 +219,7 @@ class RegionMenuSpec extends AppDbSpec {
     "list a Віа Регіа round's sub-regions, without counts" in {
       testDbApp { implicit app =>
         val f = fixture(specialNomination = Some("Віа Регіа"))
-        monumentDao.batchInsert(
+        TestData.insertMonuments(
           Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306")
             .map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
         DB.autoCommit { implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update() }

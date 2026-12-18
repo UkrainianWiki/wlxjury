@@ -1026,6 +1026,8 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   `VoteJdbc`'s `create`, `batchInsert` and `rate` take the caller's session: the app's callers are in their job
   steps' transactions; `create` and `batchInsert` still open a retried transaction for an `AutoSession`
   (`RoundImageJdbc.inTransaction`), and `rate` runs in the caller's (the specs' `TestData.rateVote` opens one).
+  So do `CategoryJdbc.findOrInsert`, `CategoryLinkJdbc`'s `addToCategory` and `batchInsert`, `MonumentJdbc`'s
+  `batchInsert` and `batchInsertFresh` and `CommentJdbc.create`; their app callers were in their transactions.
   `Round.addUsers`, a test-only `DB.localTx`, is gone: the specs' `TestData.addRoundUsers` runs `addUsersIn` in
   the runner's `localTx`.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool

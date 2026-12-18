@@ -42,7 +42,7 @@ class RoundMonumentFilterSpec extends AppDbSpec {
     val (juror, juror2, organizer) = (user("juror", "jury"), user("juror2", "jury"), user("organizer", "organizer"))
     DB.autoCommit { implicit s =>
       sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
-      MonumentJdbc.batchInsert(Seq(Monument(page = "Lists", id = M, name = "Castle")))
+      TestData.insertMonuments(Seq(Monument(page = "Lists", id = M, name = "Castle")))
     }
     val monuments =
       Map(1L -> M, 2L -> M, 3L -> M, 7L -> M, 4L -> "07-101-0002", 5L -> "07-101-9999", 6L -> "07-101-9999")

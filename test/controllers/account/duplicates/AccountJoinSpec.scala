@@ -272,7 +272,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r1, kept, p2, 0)
         vote(r1, joined, p2, 0) // one assignment: merges
         vote(r1, joined, p3, 1)
-        CommentJdbc.create(joined.getId, joined.fullname, r1.getId, Some(10), p3, "a comment")
+        TestData.insertComment(joined.getId, joined.fullname, r1.getId, Some(10), p3, "a comment")
 
         val html = contentAsString(preview(root, Some(10), Seq(kept, joined), Some(kept)))
         val doc = Jsoup.parse(html)
@@ -455,7 +455,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val rated = vote(r2, j, e, 7)
         DB.autoCommit(implicit autoSession =>
           sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($rated, 1, 3), ($rated, 2, 4)".update())
-        CommentJdbc.create(j.getId, j.fullname, r2.getId, Some(20), e, "a comment")
+        TestData.insertComment(j.getId, j.fullname, r2.getId, Some(20), e, "a comment")
         sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (987655, ${j.getId}, 999999, 1)".update()
 
         val mail = new RecordingMail

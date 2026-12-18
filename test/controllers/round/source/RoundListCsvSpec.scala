@@ -689,7 +689,7 @@ class RoundListCsvSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         contestWithFiles(images)
         val counted = DB.localTx { implicit s =>
-          val category = db.scalikejdbc.CategoryJdbc.findOrInsert("Category:Counted")
+          val category = TestData.findOrInsertCategory("Category:Counted")
           (CategoryLinkJdbc.linkCounted(category, Seq(2L, 1L, 2L)), CategoryLinkJdbc.linkCounted(category, Seq(3L, 2L)),
             CategoryLinkJdbc.linkCounted(category, Nil))
         }

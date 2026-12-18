@@ -209,7 +209,7 @@ class MonumentListImportSpec extends DbSpec {
 
     "store them from their own nomination's list, also when stored from another one before" in {
       // as a 2025 import stored them: from the German heritage list
-      MonumentJdbc.batchInsert(Seq(m("92-232-4801", "Стара церква (old row)", germanPage),
+      TestData.insertMonuments(Seq(m("92-232-4801", "Стара церква (old row)", germanPage),
         m("94-232-0001", "Кірха", germanPage), m("23-248-0004", "Церква", "Lists A")))
 
       run(Map(german -> Seq(germanPage), bulgarian -> Seq(bulgarianPage)),

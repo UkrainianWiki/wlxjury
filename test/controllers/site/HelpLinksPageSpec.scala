@@ -40,7 +40,7 @@ class HelpLinksPageSpec extends AppDbSpec {
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     imageDao.batchInsert(images)
     DB.autoCommit { implicit session =>
-      MonumentJdbc.batchInsert(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
+      TestData.insertMonuments(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
     }
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     TestData.insertVotes(images.map(i => Vote(i, juror, round, 0)))

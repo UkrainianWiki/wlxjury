@@ -70,7 +70,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     })
     if (assigned) TestData.addRoundUsers(round, Seq(RoundUser(round.getId, voter.getId, "jury", active = true)))
     if (comment)
-      CommentJdbc.create(voter.getId, voter.fullname, round.getId, Some(contestId), images.head.pageId, "a comment")
+      TestData.insertComment(voter.getId, voter.fullname, round.getId, Some(contestId), images.head.pageId, "a comment")
     round
   }
 

@@ -406,7 +406,7 @@ object WritePathStress {
       Image(i.toLong, s"File:Stress $i.jpg", Some(s"https://upload.example/$i.jpg"), None, 640, 480,
         Some(monument(rnd, i.toLong)), author = if (i % 40 == 0) Some("Juror 1") else Some(s"Author ${i % 97}"))
     }
-    images.grouped(1000).foreach { g => ImageJdbc.batchInsert(g); CategoryLinkJdbc.addToCategory(categoryId, g) }
+    images.grouped(1000).foreach { g => ImageJdbc.batchInsert(g); TestData.addToCategory(categoryId, g) }
 
     // the list phase reads Commons: every file, 1 px wider than stored (a changed stored file)
     val commonsFiles = images.map(i => FakeFile(i.copy(width = 641)))

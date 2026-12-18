@@ -6,6 +6,7 @@ import org.intracer.wmua._
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData._
 
 /** The comments report's filter by author ([[RoundList.commenter]], `commenter=<user id>`) as a list on the
@@ -162,7 +163,7 @@ private[comments] object CommentsByPersonFixture extends TestDb {
     addComment(juror1, roundB, 2, "another contest")
     addComment(prescreener, earlier, 5, "pre on five")
     addComment(juror2, round, 4, "j2 on four", name = Some(EvilName))
-    CommentJdbc.create(0, "Legacy", round.getId, Some(a.getId), 6, "legacy on six") // by no account
+    TestData.insertComment(0, "Legacy", round.getId, Some(a.getId), 6, "legacy on six") // by no account
     addComment(juror1, round, 7, "j1 on seven")
     addComment(organizer, round, 5, "org on five")
     Fixture(a, earlier, round, roundB, juror1, juror2, prescreener, organizer)

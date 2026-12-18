@@ -1724,7 +1724,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           _ = DB.autoCommit { implicit s =>
             sql"SELECT page_id FROM vote WHERE round_id = ${r.getId} ORDER BY page_id LIMIT 1".map(_.long(1)).single()
           }.foreach(page =>
-            org.intracer.wmua.CommentJdbc.create(c.jurors.head.getId, "juror", r.getId, Some(c.id), page, "x"))
+            TestData.insertComment(c.jurors.head.getId, "juror", r.getId, Some(c.id), page, "x"))
           (who, account) <- Seq("admin" -> c.admin, "root" -> c.root, "admin-juror" -> c.adminJuror,
             "organizer" -> c.organizer, "juror" -> c.jurors.head)
         } yield {

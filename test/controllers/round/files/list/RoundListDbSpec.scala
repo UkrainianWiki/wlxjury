@@ -320,7 +320,7 @@ class RoundListDbSpec extends DbSpec {
       val images = (0 until 6).map(id =>
         Image(id.toLong, s"File:Image$id.jpg", None, None, 640, 480, Some(s"${if (id < 2) 12 else 14}-345-$id")))
       imageDao.batchInsert(images)
-      monumentDao.batchInsert(images.flatMap(_.monumentId).map(id =>
+      TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new org.scalawiki.wlx.dto.Monument(id = id, name = s"Monument $id", page = "Test")))
       val jurors = user +: (1 to 2).map(i =>
         TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id)))
@@ -393,7 +393,7 @@ class RoundListDbSpec extends DbSpec {
         Image(n.toLong, s"File:Image$n.jpg", None, None, 640, 480, Some(id))
       }
       imageDao.batchInsert(images)
-      monumentDao.batchInsert(images.flatMap(_.monumentId).map(id =>
+      TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new org.scalawiki.wlx.dto.Monument(id = id, name = s"Monument $id", page = "Test")))
       scalikejdbc.DB.autoCommit { implicit s =>
         scalikejdbc.SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update()

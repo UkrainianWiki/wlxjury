@@ -37,7 +37,7 @@ class MonumentCardRegionSpec extends AppDbSpec {
     val imgs = Seq(Image(1L, "File:Radolivka.jpg", None, None, 640, 480, Some(Nominated)),
       Image(2L, "File:Church.jpg", None, None, 640, 480, Some(Regional)))
     addContestFiles(contestId, imgs)
-    MonumentJdbc.batchInsert(Seq(
+    TestData.insertMonuments(Seq(
       Monument(page = "Вікіпедія:Вікі любить пам'ятки/Болгарська спадщина/Запорізька область", id = Nominated,
         name = "Стара церква", city = Some("[[Радолівка]]")),
       Monument(page = "Вікіпедія:Вікі любить пам'ятки/Запорізька область/Приморський район", id = Regional,

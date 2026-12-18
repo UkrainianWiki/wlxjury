@@ -77,7 +77,7 @@ class RoundStatCountsSpec extends AppDbSpec {
                    (${history.getId}, 1, 'requalify', 'mistaken_match', 'dq', 'in', ${admin.getId})""".update()
     }
     def comment(r: Round, contest: ContestJury, room: Long) =
-      CommentJdbc.create(admin.getId, "Admin", r.getId, contest.id, room, s"on $room")
+      TestData.insertComment(admin.getId, "Admin", r.getId, contest.id, room, s"on $room")
     Seq(1L, 1L, 2L, 8L).foreach(comment(round, a, _))
     Seq(1L, 3L, 20L).foreach(comment(pre, a, _))
     comment(roundB, b, 1L)

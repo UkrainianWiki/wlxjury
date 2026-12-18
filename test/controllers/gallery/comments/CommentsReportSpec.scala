@@ -319,7 +319,7 @@ class CommentsReportSpec extends AppDbSpec {
       imageDao.batchInsert(images)
       for (r <- Seq(rated, criteria)) {
         TestData.addRoundUsers(r, Seq(juror1, juror2).map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-        images.foreach(i => CommentJdbc.create(1, "Org", r.getId, Some(a.getId), i.pageId, s"on ${i.pageId}"))
+        images.foreach(i => TestData.insertComment(1, "Org", r.getId, Some(a.getId), i.pageId, s"on ${i.pageId}"))
       }
       TestData.insertVotes(Seq(Vote(images(0), juror1, rated, 4), Vote(images(0), juror2, rated, 2),
         Vote(images(1), juror1, rated, 5), Vote(images(1), juror2, rated, 0)) ++
@@ -404,7 +404,7 @@ class CommentsReportSpec extends AppDbSpec {
     "be refused for another contest's round, to its organizers and admins" in {
       testDbApp { app =>
         val f = fixture()
-        CommentJdbc.create(1, "B", f.roundB.getId, Some(f.roundB.contestId), 2, "secret of B")
+        TestData.insertComment(1, "B", f.roundB.getId, Some(f.roundB.contestId), 2, "secret of B")
         forall(Seq(f.organizer, f.admin)) { viewer =>
           forall(Seq(s"/comments/round/${f.roundB.getId}/user/0/page/1",
             s"/comments/round/${f.roundB.getId}/user/0/region/all/csv")) { p =>

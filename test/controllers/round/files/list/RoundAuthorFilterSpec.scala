@@ -56,7 +56,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     val root = user("root", "root", None)
     DB.autoCommit { implicit s =>
       sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
-      MonumentJdbc.batchInsert(Seq(Monument(page = "Lists", id = M, name = "Castle")))
+      TestData.insertMonuments(Seq(Monument(page = "Lists", id = M, name = "Castle")))
     }
     val authors = Map(1L -> A, 2L -> A, 3L -> A, 7L -> A, 4L -> "o'brien", 5L -> "Ivan")
     val monuments = Map(1L -> M, 2L -> M, 4L -> M, 5L -> M, 7L -> M, 3L -> "07-101-0002")
@@ -70,7 +70,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     TestData.insertVotes(
       votes(juror, 1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0) ++ votes(juror2, 1L -> 0, 7L -> 0))
     TestData.addToContestCategory(contest.getId, images.values.toSeq.sortBy(_.pageId))
-    CommentJdbc.create(juror.getId, "juror", round.getId, contest.id, 3L, "a comment")
+    TestData.insertComment(juror.getId, "juror", round.getId, contest.id, 3L, "a comment")
     Fixture(contest, round, juror, juror2, organizer, admin, otherOrganizer, root)
   }
 

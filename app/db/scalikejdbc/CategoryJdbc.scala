@@ -35,7 +35,7 @@ object CategoryJdbc extends CRUDMapper[Category] {
     * (services.ImageService.ownCategory; security.data.CategoryOwnershipGuardSpec). A blank title is
     * refused ([[isBlank]]): it would find, or add, one row for unrelated contests.
     */
-  def findOrInsert(title: String)(implicit session: DBSession = AutoSession): Long = {
+  def findOrInsert(title: String)(implicit session: DBSession): Long = {
     require(!isBlank(title), "a category needs a title")
     // a title saved with underscores is the same category as its normalised form
     val exact = where("title" -> title).apply().headOption
@@ -51,7 +51,7 @@ object CategoryLinkJdbc extends SQLSyntaxSupport[CategoryLink] {
   val cl = CategoryLinkJdbc.syntax("cl")
   override val tableName = "category_members"
 
-  def addToCategory(categoryId: Long, images: Seq[Image])(implicit session: DBSession = AutoSession): Unit = {
+  def addToCategory(categoryId: Long, images: Seq[Image])(implicit session: DBSession): Unit = {
     val categoryLinks = images.map { image => CategoryLink(categoryId, image.pageId) }
 
     batchInsert(categoryLinks)
@@ -137,7 +137,7 @@ object CategoryLinkJdbc extends SQLSyntaxSupport[CategoryLink] {
       ids.values.toSeq
     }
 
-  def batchInsert(links: Seq[CategoryLink])(implicit session: DBSession = AutoSession): Unit = {
+  def batchInsert(links: Seq[CategoryLink])(implicit session: DBSession): Unit = {
     val column = CategoryLinkJdbc.column
 
     val batchParams: Seq[Seq[Any]] = links.map(link =>

@@ -4,6 +4,7 @@ package image
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc.DBSession
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 class MonumentSpec extends RollbackDbSpec {
 
@@ -18,7 +19,7 @@ class MonumentSpec extends RollbackDbSpec {
     typ = typ, subType = subType, page = "Test")
 
   private def insert(ms: Monument*)(implicit session: DBSession): Unit =
-    monumentDao.batchInsert(ms.toSeq)
+    TestData.insertMonuments(ms.toSeq)
 
   private def find(id: String)(implicit session: DBSession): Option[Monument] =
     monumentDao.find(id)
