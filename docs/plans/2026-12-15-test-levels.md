@@ -182,7 +182,7 @@ examples are mostly authorization cases needing one round and one account.
 Not at the wrong level: `ListPositionSpec` (20 s) and `GroupedListParitySpec` (15.5 s) are parity specs
 (testing §4.3) whose cost is their many filter × order × region combinations, with the old rank
 queries kept as a permanent oracle (retired by decision, §5 `parity-oracles`: workstream
-`retire-parity-oracles`, done in #NNN, §4); `RoundMembershipHandlerSpec` and the other heavy job-handler specs
+`retire-parity-oracles`, done in #467, §4); `RoundMembershipHandlerSpec` and the other heavy job-handler specs
 test handlers, locking and SQL on the database.
 
 **Together** the estimates come to roughly 3–4 minutes of the 16 minutes of suite time in one JVM,
@@ -199,7 +199,7 @@ which is §5.6's `swappable-commons-source`.
 4. `provider-server-once`, `trim-repeats`, `round-hold-once`, `retire-parity-oracles` (the old rank
    queries out of `ListPositionSpec` and `GroupedListParitySpec`, a small spec of fixed expectations
    instead, as with the historical migration specs). **`retire-parity-oracles` done 2026-12-18 in
-   #NNN:** the old rank queries were test-only (`RoundList.rankPosition`/`aroundAtOffset` stay,
+   #467:** the old rank queries were test-only (`RoundList.rankPosition`/`aroundAtOffset` stay,
    as all the jurors' lists' reads, now `private`), `GroupedListParitySpec`'s oracle an in-memory
    model; `JurorListPlacesSpec` (9 examples) and `GroupedListSpec` (18, each list read from the
    votes and the counts) state fixed places for each rule the combinations covered; 15 examples
