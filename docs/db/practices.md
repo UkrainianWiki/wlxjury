@@ -988,13 +988,13 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   into `category.title` (`VARCHAR(190)`, `_ci`, unique): case variants collapse into one row,
   a longer title is truncated with a warning, and the following `SELECT … WHERE title = ?`
   then finds another row or none (`.get` throws).
-- **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables: `Round.addUsers`
-  (writes `round_user`), `CriterionJdbc.add`, `User.endSessions`, `User.setVerifiedWikiAccount`,
-  `User.quietTx`, `ApiTokenService.revokeLocked`, `AccountTokenService.useChooseLink` and
-  `confirmEmailChange`, `UserService.addExisting`, `createAccount`, `invite` and `sendChooseLink`,
-  `ShareLinkService.create`, `DuplicateAccounts.keepSeparate`, `CommentJdbc.createLive`,
-  `OAuthController.unlink`, `UserController.unlinkIdentities`, `updateAccount` and
-  `cancelInvitation`, `ImageService.updateMonuments` and `start`. `RoundWrites.inRounds` is unused.
+- **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables, not yet the runner's
+  `localTx`: `Round.addUsers` (writes `round_user`), `CriterionJdbc.add`, `User.endSessions`,
+  `User.setVerifiedWikiAccount`, `User.quietTx` (its quiet settings), `DuplicateAccounts.keepSeparate`,
+  `CommentJdbc.createLive`, `ImageService.updateMonuments` and `start`. `RoundWrites.inRounds` is
+  unused. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
+  plan): `UserService`, `UserController` and `OAuthController` take the injected runner,
+  `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool
   (marked `blocking`, not on a database pool).
 - **V10 (6.2), Low:** `CriteriaRate.rateCriterionIn` checks `round_user` in an unlocked

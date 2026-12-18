@@ -108,7 +108,7 @@ object AccountTokenJdbc {
       validForSeconds: Long,
       shared: Boolean = false,
       unsent: Boolean = false
-  )(implicit session: DBSession = AutoSession): Long = {
+  )(implicit session: DBSession): Long = {
     require(role.forall(User.isContestRole), "not a contest role")
     sql"""INSERT INTO account_token
             (user_id, purpose, token_hash, email, contest_id, role, created_by, created_at, expires_at, shared, unsent)
@@ -211,7 +211,7 @@ object AccountTokenJdbc {
             AND created_at > NOW(3) - INTERVAL $seconds SECOND""".map(_.long(1)).single.apply().getOrElse(0L)
 
   /** Revokes the account's unused invitations into the contest (an admin's cancel); how many. */
-  def revokeInvitations(userId: Long, contestId: Long)(implicit session: DBSession = AutoSession): Int =
+  def revokeInvitations(userId: Long, contestId: Long)(implicit session: DBSession): Int =
     sql"""UPDATE account_token SET revoked_at = NOW(3)
           WHERE user_id = $userId AND purpose = $Invitation AND contest_id = $contestId
             AND used_at IS NULL AND revoked_at IS NULL""".update.apply()
@@ -230,21 +230,21 @@ object AccountTokenJdbc {
           ORDER BY id""".map(extract).list.apply()
 
   /** Marks the link used, if it is live; false, changing nothing, otherwise. */
-  def markUsed(id: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def markUsed(id: Long)(implicit session: DBSession): Boolean =
     sql"""UPDATE account_token SET used_at = NOW(3)
           WHERE id = $id AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW(3)""".update.apply() > 0
 
   /** Revokes the account's unused invitations into the contest that wait to give a role: the
     * member's role was set directly since.
     */
-  def revokePendingRoles(userId: Long, contestId: Long)(implicit session: DBSession = AutoSession): Int =
+  def revokePendingRoles(userId: Long, contestId: Long)(implicit session: DBSession): Int =
     sql"""UPDATE account_token SET revoked_at = NOW(3)
           WHERE user_id = $userId AND purpose = $Invitation AND contest_id = $contestId AND role IS NOT NULL
             AND used_at IS NULL AND revoked_at IS NULL""".update.apply()
 
   /** Revokes the account's unused links of the purposes (into `contestId` only, if given); how many. */
   def revokeUnused(userId: Long, purposes: Seq[String], contestId: Option[Long] = None)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Int =
     if (purposes.isEmpty) 0
     else

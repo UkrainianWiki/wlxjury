@@ -1,7 +1,16 @@
 package services
 
 import controllers.Greeting
-import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, User, UserContestJdbc, UserIdentityJdbc}
+import db.scalikejdbc.{
+  AccountChangeJdbc,
+  AccountTokenJdbc,
+  ContestJuryJdbc,
+  PoolTxRunner,
+  TxRunner,
+  User,
+  UserContestJdbc,
+  UserIdentityJdbc
+}
 import org.intracer.wmua.{ContestJury, LoginText}
 import play.api.i18n.Messages
 import play.api.{Configuration, Logger}
@@ -12,7 +21,8 @@ import scala.collection.immutable.ListMap
 import scala.util.control.NonFatal
 
 class UserService @Inject() (val sendMail: SMTPOrWikiMail,
-    configuration: Configuration) {
+    configuration: Configuration,
+    tx: TxRunner = PoolTxRunner) {
 
   import UserService._
 
@@ -291,7 +301,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
           // contests, either committed (this reads its password and unverified email) or
           // waits for this membership and then refuses its link (ShareLinkService). The lock
           // order is the acceptance's: the account's row, then its memberships and links
-          val joinedTx = try Right(scalikejdbc.DB.localTx { implicit session =>
+          val joinedTx = try Right(tx.localTx { implicit session =>
               // an account picked by id and deleted meanwhile is none (checked here, not in
               // lockRow's SQL, which other callers share); so is any account deleted (retired,
               // A-4) meanwhile: None, nothing written
@@ -438,7 +448,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     // chose, or one in a mail, would let someone else than the email's owner in)
     // a random, non-zero auth version: a session from before S2 (version 0, no account id) that
     // names this address or wiki account never resolves to the new account (H2)
-    val createdUser = scalikejdbc.DB.localTx { implicit session =>
+    val createdUser = tx.localTx { implicit session =>
       // no colour set: only its owner chooses one (their profile, POST /style), never the form that creates it
       val created = User.create(allowed.copy(password = None, emailVerifiedAt = None,
         authVersion = User.newAuthVersion(), style = None))
@@ -509,7 +519,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     // acceptance. No caller holds that row in another open transaction while it calls this
     // (addToContest's join commits first), or this would wait on it until
     // innodb_lock_wait_timeout; keep it so.
-    val (tokenId, token, changeId) = scalikejdbc.DB.localTx { implicit session =>
+    val (tokenId, token, changeId) = tx.localTx { implicit session =>
       // a deleted (retired, A-4) account is never invited: retired after the caller read it (an
       // add's join committed first, then this), refused with nothing written
       if (!User.lockRow(account.getId).exists(_.deletedAt.isEmpty)) throw new AccountNotFound
@@ -551,7 +561,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
 
   /** Sets whether the change log entry's mail went out (a separate step: tests make it fail). */
   protected def recordMailSent(changeId: Long, sent: Boolean): Unit =
-    AccountChangeJdbc.setMailSent(changeId, sent)
+    tx.localTx(implicit s => AccountChangeJdbc.setMailSent(changeId, sent))
 
   /** Whether `creator` may not send `account` an invitation (reviews of 2026-11-12): accepting one
     * sets the password, so an account that could sign in (a password, or a Google or Wikimedia
@@ -591,14 +601,15 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
   def sendPasswordLink(root: User, account: User)(implicit messages: Messages, linkHost: LinkHost = LinkHost.None)
       : Boolean = {
     require(account.emailLo.nonEmpty, "a password link needs an email")
-    AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.PasswordReset))
+    tx.localTx(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.PasswordReset)))
     val (tokenId, token) = AccountTokenService.create(account.getId, AccountTokenJdbc.PasswordReset, account.emailLo,
       createdBy = root.id)
     val link = linkUrl(controllers.routes.LoginController.invitation(token).url)
     val days = AccountTokenService.PasswordResetValidSeconds / 86400
     val sent = mailLink(root, account, messages("password.link.subject"), messages("password.link.body", link, days),
       AccountTokenJdbc.PasswordReset, tokenId)
-    AccountChangeLog.record(root, account.getId, None, AccountChangeJdbc.PasswordLink, mailSent = Some(sent))
+    tx.localTx(implicit s =>
+      AccountChangeLog.record(root, account.getId, None, AccountChangeJdbc.PasswordLink, mailSent = Some(sent)))
     sent
   }
 
@@ -612,7 +623,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       linkHost: LinkHost = LinkHost.None): Boolean =
     if (!account.emailVerified || account.emailLo.isEmpty) false
     else {
-      val created = scalikejdbc.DB.localTx { implicit session =>
+      val created = tx.localTx { implicit session =>
         User.lockRow(account.getId)
         if (AccountTokenJdbc.createdSince(account.getId, AccountTokenJdbc.OAuthChoose, 60) ||
             AccountTokenJdbc.countSince(account.getId, AccountTokenJdbc.OAuthChoose, 86400) >= ChooseLinksPerDay) None
@@ -644,7 +655,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       // (N7: neither the answer nor its timing tells whether another account has the address).
       // A link to a taken address is created but never sent, and could not be confirmed.
       val taken = User.countByEmail(account.getId, email) > 0
-      AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.EmailChange))
+      tx.localTx(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.EmailChange)))
       val (tokenId, token) = AccountTokenService.create(account.getId, AccountTokenJdbc.EmailChange, email,
         createdBy = actor.id)
       val link = linkUrl(controllers.routes.LoginController.emailConfirmPage(token).url)

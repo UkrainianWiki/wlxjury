@@ -1,9 +1,9 @@
 package services
 
 import controllers.Secured
-import db.scalikejdbc.{ApiToken, ApiTokenJdbc, ApiTokenScope, User, WriteTx}
+import db.scalikejdbc.{ApiToken, ApiTokenJdbc, ApiTokenScope, PoolTxRunner, User, WriteTx}
 import play.api.Logging
-import scalikejdbc.{AutoSession, DB, DBSession}
+import scalikejdbc.{AutoSession, DBSession}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.{MessageDigest, SecureRandom}
@@ -91,7 +91,7 @@ object ApiTokenService extends Logging {
             case Some(user) if db.scalikejdbc.AccountJoinJdbc.retiring(user.id.toSeq).nonEmpty =>
               refused(info = false, "account_retiring", s"tokenId=${found.id}")
             case Some(user) =>
-              ApiTokenJdbc.touch(found.id)
+              PoolTxRunner.localTx(implicit s => ApiTokenJdbc.touch(found.id))
               Some(found -> Secured.inCurrentContest(user, None))
           }
       }
@@ -167,7 +167,7 @@ object ApiTokenService extends Logging {
 
   /** Revokes the user's unrevoked tokens (`tokenId`, else all), their row locked; the ids. */
   private def revokeLocked(userId: Long, tokenId: Option[Long]): Seq[Long] =
-    DB.localTx { implicit s =>
+    PoolTxRunner.localTx { implicit s =>
       ApiTokenJdbc.lockOwner(userId)
       ApiTokenJdbc.findByUser(userId)
         .filter(t => !t.revoked && tokenId.forall(_ == t.id))

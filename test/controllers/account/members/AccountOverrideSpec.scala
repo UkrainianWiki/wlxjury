@@ -107,7 +107,8 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         val admin = account("admin@example.com", Some(10), "admin", verified = true).copy(fullname = "Anna Admin")
         User.updateUser(admin.getId, "Anna Admin", None)
         val juror = account("placeholder@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
-        UserIdentityJdbc.create(UserIdentity("google", "g-1", juror.getId, Some("placeholder@example.com"), None))
+        DB.autoCommit(implicit s =>
+          UserIdentityJdbc.create(UserIdentity("google", "g-1", juror.getId, Some("placeholder@example.com"), None)))
         val version = authVersion(juror.getId)
         val mail = new RecordingMail
 
@@ -343,7 +344,8 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
           form(juror, Some(10), "jury", "email" -> "j.new@example.com",
             "comment" -> "typo fixed"): _*)) === SEE_OTHER
         // root's change outside a contest: not in the contest's log
-        AccountChangeJdbc.create(juror.getId, root.getId, None, AccountChangeJdbc.SessionsEnded)
+        DB.autoCommit(implicit s =>
+          AccountChangeJdbc.create(juror.getId, root.getId, None, AccountChangeJdbc.SessionsEnded))
 
         val forAdmin = changesPage(admin, 10, Some(10))
         status(forAdmin) === OK
@@ -524,7 +526,8 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         val adminA = account("a@example.com", Some(10), "admin", verified = true)
         // accepted with Google: no password, an identity
         val adminB = account("b@example.com", Some(10), "admin", password = None, verified = true)
-        UserIdentityJdbc.create(UserIdentity("google", "b-subject", adminB.getId, Some("b@example.com"), None))
+        DB.autoCommit(implicit s =>
+          UserIdentityJdbc.create(UserIdentity("google", "b-subject", adminB.getId, Some("b@example.com"), None)))
         val mail = new RecordingMail
 
         val changed = save(mail, adminA, Some(10),

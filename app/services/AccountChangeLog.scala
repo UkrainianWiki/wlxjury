@@ -10,7 +10,7 @@ import db.scalikejdbc.{
   UserContestJdbc
 }
 import org.intracer.wmua.ContestJury
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 
 /** The account change log (V96, the maintainer's decision of 2026-11-12): what an admin or root
   * changed in another person's account, written in the transaction of the change where there is
@@ -33,7 +33,7 @@ object AccountChangeLog {
       newValue: Option[String] = None,
       mailSent: Option[Boolean] = None,
       comment: Option[String] = None
-  )(implicit session: DBSession = AutoSession): Option[Long] =
+  )(implicit session: DBSession): Option[Long] =
     for (actorId <- actor.id if actorId != accountId)
       yield AccountChangeJdbc.create(accountId, actorId, contestId, field, oldValue, newValue, mailSent, comment)
 

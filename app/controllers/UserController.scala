@@ -5,6 +5,8 @@ import db.scalikejdbc.{
   AccountTokenJdbc,
   ApiTokenJdbc,
   ContestJuryJdbc,
+  PoolTxRunner,
+  TxRunner,
   User,
   UserContestJdbc,
   UserIdentityJdbc
@@ -42,7 +44,8 @@ class UserController @Inject() (cc: ControllerComponents,
     blocking: BlockingExecutionContext,
     themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
-    commonsLinks: services.CommonsLinks = services.CommonsLinks.default)
+    commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
+    tx: TxRunner = PoolTxRunner)
     extends Secured(cc)
     with I18nSupport {
 
@@ -551,7 +554,7 @@ class UserController @Inject() (cc: ControllerComponents,
     ApiTokenJdbc.find(id).filter(_.userId == user.getId).fold[Result](
       NotFound(views.html.errorPage(Some(user), "error.title", "error.api.token.not.found"))
     ) { token =>
-      ApiTokenJdbc.revoke(token.id, user.getId)
+      tx.localTx(implicit s => ApiTokenJdbc.revoke(token.id, user.getId))
       Redirect(routes.UserController.editUser(user.getId)).flashing("api-token-revoked" -> "1")
     }
   }
@@ -903,7 +906,7 @@ class UserController @Inject() (cc: ControllerComponents,
     * ended.
     */
   private def unlinkIdentities(userId: Long, provider: Option[String], endSessions: Boolean = false): Option[Int] = {
-    val (unlinked, version) = scalikejdbc.DB.localTx { implicit s =>
+    val (unlinked, version) = tx.localTx { implicit s =>
       val unlinked = UserIdentityJdbc.deleteByUser(userId, provider)
       (unlinked, if (endSessions && unlinked > 0) User.endSessionsIn(userId) else None)
     }
@@ -970,7 +973,7 @@ class UserController @Inject() (cc: ControllerComponents,
     } yield (role, contestId)
 
     val written: Either[String, (Option[UserService.EmailChanged], Int)] =
-      try scalikejdbc.DB.localTx { implicit session =>
+      try tx.localTx { implicit session =>
           val locked = User.lockRow(userId)
           // retired (A-4) since the page was read: nothing of the form is written
           if (locked.exists(_.deletedAt.nonEmpty)) throw new UserController.Refused("account.retired.meanwhile")
@@ -1505,7 +1508,7 @@ class UserController @Inject() (cc: ControllerComponents,
         NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
       ) { _ =>
         play.api.Logger("security.account").info(s"sessions_ended accountId=$id byAccountId=${user.getId}")
-        AccountChangeLog.record(user, id, None, AccountChangeJdbc.SessionsEnded)
+        tx.localTx(implicit s => AccountChangeLog.record(user, id, None, AccountChangeJdbc.SessionsEnded))
         Redirect(routes.UserController.editUser(id)).flashing("sessions-ended" -> Messages("sessions.ended"))
       }
     }
@@ -1515,7 +1518,7 @@ class UserController @Inject() (cc: ControllerComponents,
     */
   def cancelInvitation(id: Long, contestId: Long): EssentialAction =
     withAuth(accountAdminPermission(Some(contestId))) { user => implicit request =>
-      val cancelled = scalikejdbc.DB.localTx { implicit session =>
+      val cancelled = tx.localTx { implicit session =>
         // the account's row first, then its links: the order of a link's acceptance and of
         // UserService.invite (the log entry's foreign key would take the row after the links)
         val _ = User.lockRow(id)

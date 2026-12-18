@@ -1,6 +1,14 @@
 package services
 
-import db.scalikejdbc.{AccountToken, AccountTokenJdbc, ApiTokenJdbc, User, UserContestJdbc, UserIdentityJdbc}
+import db.scalikejdbc.{
+  AccountToken,
+  AccountTokenJdbc,
+  ApiTokenJdbc,
+  PoolTxRunner,
+  User,
+  UserContestJdbc,
+  UserIdentityJdbc
+}
 import org.intracer.wmua.LoginText
 import play.api.Logger
 import scalikejdbc._
@@ -386,7 +394,7 @@ object AccountTokenService {
   def useChooseLink(token: String): Either[Refusal, User] =
     if (!Format.matches(token)) Left(Malformed)
     else
-      DB.localTx { implicit session =>
+      PoolTxRunner.localTx { implicit session =>
         AccountTokenJdbc.lockByHash(hash(token)) match {
           case None                                                 => refused(Unknown, None)
           case Some(t) if t.purpose != AccountTokenJdbc.OAuthChoose => refused(WrongPurpose, Some(t))
@@ -435,7 +443,7 @@ object AccountTokenService {
     else
       try {
         var confirmed = Option.empty[String] // logged after the commit
-        val result = DB.localTx { implicit session =>
+        val result = PoolTxRunner.localTx { implicit session =>
           // the account's row first, then the link's: every transaction's order (acceptPasswordLink),
           // so that a share or an acceptance on the same account never deadlocks with this one
           AccountTokenJdbc.findByHash(hash(token)).foreach(t => User.lockRow(t.userId))
