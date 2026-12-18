@@ -35,7 +35,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       id: Option[Long] = Some(contestId),
       images: Option[String] = Some(category)
   ): ContestJury =
-    contestDao.create(
+    TestData.insertContest(
       id = id,
       name = "WLE",
       year = 2015,
@@ -157,7 +157,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       val contest = createContest()
       // as before own categories: the contest's category is its source's, by title
       val shared = CategoryJdbc.findOrInsert(category)
-      contestDao.setCategory(contest.getId, shared)
+      TestData.setContestCategory(contest.getId, shared)
       imageDao.batchInsert(images)
       db.scalikejdbc.CategoryLinkJdbc.addToCategory(shared, images)
       stored(contest) === images
@@ -179,9 +179,9 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       val shared = CategoryJdbc.findOrInsert(category)
       Seq(blank, shared).foreach(db.scalikejdbc.CategoryLinkJdbc.addToCategory(_, images))
       val (a, b, c) = (createContest(), createContest(id = Some(contestId + 1)), createContest(id = Some(contestId + 2)))
-      contestDao.setCategory(a.getId, blank)
-      contestDao.setCategory(b.getId, shared)
-      contestDao.setCategory(c.getId, shared)
+      TestData.setContestCategory(a.getId, blank)
+      TestData.setContestCategory(b.getId, shared)
+      TestData.setContestCategory(c.getId, shared)
 
       forall(Seq(a, b)) { contest =>
         importListed(Seq(listed), contest) === ImageService.ListCopy.NotCopied
@@ -390,9 +390,9 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
           id
         }
         val contests = identities.zipWithIndex.map { case ((n, y, c), i) =>
-          contestDao.create(Some(contestId + i), n, y, c, images = Some(source))
+          TestData.insertContest(Some(contestId + i), n, y, c, images = Some(source))
         }
-        shared.foreach(id => contests.foreach(c => contestDao.setCategory(c.getId, id)))
+        shared.foreach(id => contests.foreach(c => TestData.setContestCategory(c.getId, id)))
 
         val imported = contests.zipWithIndex.map { case (contest, i) =>
           val added = image(21 + i).copy(monumentId = None)

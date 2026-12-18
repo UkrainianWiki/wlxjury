@@ -46,7 +46,7 @@ class DbTimeZoneSpec extends DbSpec {
   private case class Fixture(contest: ContestJury, user: User, round: Round)
 
   private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val user = TestData.createAccount(User("Admin", "admin@example.org", None, Set("admin"), contestId = contest.id))
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, active = true))
     imageDao.batchInsert(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))

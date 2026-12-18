@@ -87,7 +87,7 @@ class RoundImageReadParitySpec extends DbSpec {
     * files to 1-3 jurors with random rates; then the app's bulk writers.
     */
   private def setUp(seed: Int): Seq[Long] = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val rounds = (1 to 4).map(n =>
       TestData.insertRound(Round(None, n, contestId = contest.getId, active = n != 4)).getId)
     val jurors = (1 to 5).map(n =>

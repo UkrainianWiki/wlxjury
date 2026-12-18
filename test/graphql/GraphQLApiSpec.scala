@@ -317,7 +317,7 @@ class GraphQLApiSpec extends AppDbSpec {
       def series(name: String) =
         services.series.ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
       def contest(seriesId: Long, year: Int, country: String) = {
-        val c = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", year, country)
+        val c = TestData.insertContest(None, "Wiki Loves Monuments", year, country)
         services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
         c.getId
       }

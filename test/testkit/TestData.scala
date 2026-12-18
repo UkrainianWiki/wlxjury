@@ -43,7 +43,48 @@ object TestData {
   /** A contest, by default "WLM" of 2026 in Ukraine (a national contest with regions). */
   def createContest(name: String = "WLM", year: Int = 2026, country: String = "Ukraine")(implicit session: DBSession =
         AutoSession): ContestJury =
-    ContestJuryJdbc.create(None, name, year, country)
+    insertContest(None, name, year, country)
+
+  /** A contest inserted as given ([[ContestJuryJdbc.create]]), in the caller's session, else the auto session. */
+  def insertContest(id: Option[Long], name: String, year: Int, country: String, images: Option[String] = None,
+      categoryId: Option[Long] = None, monumentIdTemplate: Option[String] = None, campaign: Option[String] = None)(
+      implicit session: DBSession = AutoSession): ContestJury =
+    ContestJuryJdbc.create(id, name, year, country, images, categoryId, monumentIdTemplate, campaign)
+
+  /** Contests inserted as given, in one batch ([[ContestJuryJdbc.batchInsert]]), in the caller's session, else the auto
+    * session.
+    */
+  def insertContests(contests: Seq[ContestJury])(implicit session: DBSession = AutoSession): Seq[Int] =
+    ContestJuryJdbc.batchInsert(contests)
+
+  /** The contest's eligible upload period and timezone ([[ContestJuryJdbc.setUploadPeriod]]), in the caller's session,
+    * else the auto session.
+    */
+  def setUploadPeriod(contestId: Long, firstDay: Option[java.time.LocalDate], lastDay: Option[java.time.LocalDate],
+      timezone: String)(implicit session: DBSession = AutoSession): Boolean =
+    ContestJuryJdbc.setUploadPeriod(contestId, firstDay, lastDay, timezone)
+
+  /** The contest's source of files, the text only ([[ContestJuryJdbc.setImagesSource]]), in the caller's session, else
+    * the auto session.
+    */
+  def setContestSource(contestId: Long, images: Option[String])(implicit session: DBSession = AutoSession): Int =
+    ContestJuryJdbc.setImagesSource(contestId, images)
+
+  /** The contest's category, its list of files ([[ContestJuryJdbc.setCategory]]), in the caller's session, else the
+    * auto session.
+    */
+  def setContestCategory(contestId: Long, categoryId: Long)(implicit session: DBSession = AutoSession): Int =
+    ContestJuryJdbc.setCategory(contestId, categoryId)
+
+  /** The contest's greeting of new jurors ([[ContestJuryJdbc.updateGreeting]]), in the caller's session, else the auto
+    * session.
+    */
+  def setGreeting(contestId: Long, greeting: controllers.Greeting)(implicit session: DBSession = AutoSession): Int =
+    ContestJuryJdbc.updateGreeting(contestId, greeting)
+
+  /** The contest's row deleted ([[ContestJuryJdbc.deleteContest]]), in the caller's session, else the auto session. */
+  def deleteContest(contestId: Long)(implicit session: DBSession = AutoSession): Unit =
+    ContestJuryJdbc.deleteContest(contestId)
 
   /** An account for a spec's setup outside a transaction, with a password hash or without
     * ([[User.createWithHash]]): committed at once, in a quiet auto-commit session of its own

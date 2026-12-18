@@ -44,12 +44,12 @@ class ContestsFilterSpec extends AppDbSpec {
     * Ukraine 2025 before 2024. WLE "International": of no one country.
     */
   private def fixture(): Fixture = {
-    val wlmUa2023 = contestDao.create(None, WLM, 2023, "Ukraine")
-    val wlmUa2025 = contestDao.create(None, WLM, 2025, "Ukraine")
-    val wlmUa2024 = contestDao.create(None, WLM, 2024, "Ukraine")
-    val wleUa2025 = contestDao.create(None, WLE, 2025, "Ukraine")
-    val wleAm2025 = contestDao.create(None, WLE, 2025, "Armenia")
-    val wleIntl2025 = contestDao.create(None, WLE, 2025, "International")
+    val wlmUa2023 = TestData.insertContest(None, WLM, 2023, "Ukraine")
+    val wlmUa2025 = TestData.insertContest(None, WLM, 2025, "Ukraine")
+    val wlmUa2024 = TestData.insertContest(None, WLM, 2024, "Ukraine")
+    val wleUa2025 = TestData.insertContest(None, WLE, 2025, "Ukraine")
+    val wleAm2025 = TestData.insertContest(None, WLE, 2025, "Armenia")
+    val wleIntl2025 = TestData.insertContest(None, WLE, 2025, "International")
     val root =
       TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     Fixture(wlmUa2023, wlmUa2024, wlmUa2025, wleUa2025, wleAm2025, wleIntl2025, root)
@@ -149,7 +149,7 @@ class ContestsFilterSpec extends AppDbSpec {
         toggle(intl, "contests-country-menu") === "Country: International"
         active(intl, "contests-country-menu") === "International"
         // a text chosen in another case: the toggle and the active item as the contests spell it
-        contestDao.create(None, WLM, 2025, "Ukriane")
+        TestData.insertContest(None, WLM, 2025, "Ukriane")
         val odd = page(app, f.root, "/contests?country=ukriane")
         toggle(odd, "contests-country-menu") === "Country: Ukriane"
         active(odd, "contests-country-menu") === "Ukriane"
@@ -177,8 +177,8 @@ class ContestsFilterSpec extends AppDbSpec {
     "name the countries and order by country in the page's language" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val wleSe2025 = contestDao.create(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
-        val wleIe2025 = contestDao.create(None, WLE, 2025, "Ireland") // Ірландія: І after У by code point
+        val wleSe2025 = TestData.insertContest(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
+        val wleIe2025 = TestData.insertContest(None, WLE, 2025, "Ireland") // Ірландія: І after У by code point
         def ukPage(path: String) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, path)
             .withSession(Secured.UserName -> f.root.email).withHeaders("Accept-Language" -> "uk").withCSRFToken)
@@ -285,7 +285,7 @@ class ContestsFilterSpec extends AppDbSpec {
     "open the imported contests' year after Import" in {
       val stub = new services.ContestService(null) {
         override def importContests(formContest: String, actorId: Option[Long]): Iterable[ContestJury] =
-          Seq(contestDao.create(None, WLE, 2016, "Armenia"), contestDao.create(None, WLE, 2016, "Ukraine"))
+          Seq(TestData.insertContest(None, WLE, 2016, "Armenia"), TestData.insertContest(None, WLE, 2016, "Ukraine"))
       }
       testDbAppWith(play.api.inject.bind[services.ContestService].toInstance(stub)) { implicit app =>
         val f = fixture()
@@ -325,7 +325,7 @@ class ContestsFilterSpec extends AppDbSpec {
           name <- Seq(WLM, WLE, "Wiki Loves Folklore")
           country <- countries
         } yield ContestJury(None, name, year, country, None)
-        contestDao.batchInsert(more)
+        TestData.insertContests(more)
         statements("/contests?year=all") // warm-up of the new campaigns
         val (many, millis) = statements("/contests?year=all")
         val (manyDefault, defaultMillis) = statements("/contests")

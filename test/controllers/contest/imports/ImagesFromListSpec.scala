@@ -6,6 +6,7 @@ import org.intracer.wmua.JuryTestHelpers
 import services.TestImportServices
 import services.imports.{CommonsLogin, ImportSource, MwCommonsSource}
 import testkit.DbSpec
+import testkit.TestData
 
 /** Importing a pasted list of files, over the live Commons: only with -Dintegration=true. */
 class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
@@ -23,7 +24,7 @@ class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
       val list = resourceAsString("ArmeniaImageList.txt")
       val uniqueNormalizedNames = ImportSource.titles(list)
 
-      val contest = contestDao.create(Some(contestId), "WLE", 2020, "Armenia", Some(categoryName))
+      val contest = TestData.insertContest(Some(contestId), "WLE", 2020, "Armenia", Some(categoryName))
 
       val commons = new MwCommonsSource(Global.commons, CommonsLogin.anonymous(Global.commons))
       new TestImportServices(commons).imageService.importFiles(contest, categoryName, list)

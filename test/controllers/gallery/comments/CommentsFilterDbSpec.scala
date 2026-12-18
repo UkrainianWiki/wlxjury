@@ -156,8 +156,8 @@ private[comments] object CommentsFilterFixture extends TestDb {
     * on 7 (juror 2's only); one on 2 in another contest, which counts nowhere here.
     */
   def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val b = contestDao.create(None, "WLE", 2026, "Ukraine")
+    val a = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val b = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     val earlier =
       TestData.insertRound(Round(None, 1, Some("Pre-screening"), contestId = a.getId, rates = Round.binaryRound,
         active = false))

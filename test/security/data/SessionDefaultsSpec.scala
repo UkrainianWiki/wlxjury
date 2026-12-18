@@ -44,7 +44,6 @@ class SessionDefaultsSpec extends Specification {
     "app/db/scalikejdbc/CategoryJdbc.scala" -> 3,
     "app/db/scalikejdbc/CoiMembers.scala" -> 7,
     "app/db/scalikejdbc/ContestChangeJdbc.scala" -> 11,
-    "app/db/scalikejdbc/ContestJuryJdbc.scala" -> 5,
     "app/db/scalikejdbc/CriterionJdbc.scala" -> 8,
     "app/db/scalikejdbc/FirstUploadJdbc.scala" -> 1,
     "app/db/scalikejdbc/ImageJdbc.scala" -> 25,
@@ -225,7 +224,7 @@ class SessionDefaultsSpec extends Specification {
     }
   }
 
-  /** `CRUDMapper`'s writers that `User` and `Round` inherit, each with an auto-session default that an override
+  /** `CRUDMapper`'s writers that `User`, `Round` and `ContestJuryJdbc` inherit, each with an auto-session default that an override
     * can't take away (the explicit-sessions plan's `writers-no-default`: they keep extending it for their
     * finders). Not a writer of their own (`updateUser`, `createWithHash`, `updateColumns`, …): those take the caller's
     * session.
@@ -250,7 +249,8 @@ class SessionDefaultsSpec extends Specification {
     Mapper("User", "app/db/scalikejdbc/User.scala", InheritedWriter),
     Mapper("UserContestJdbc", "app/db/scalikejdbc/UserContestJdbc.scala", JoinTableWriter),
     Mapper("Round", "app/db/scalikejdbc/Round.scala", InheritedWriter),
-    Mapper("RoundUser", "app/db/scalikejdbc/Round.scala", JoinTableWriter))
+    Mapper("RoundUser", "app/db/scalikejdbc/Round.scala", JoinTableWriter),
+    Mapper("ContestJuryJdbc", "app/db/scalikejdbc/ContestJuryJdbc.scala", InheritedWriter))
 
   /** A name standing for the mapper `name` (`val userDao: User.type = User`, testkit's `TestDb`): group 1. */
   private def aliasOf(name: String) = ("""\b(?:val|def|lazy\s+val)\s+(\w+)\s*:\s*(?:[\w.]+\.)?""" + name +
@@ -289,7 +289,7 @@ class SessionDefaultsSpec extends Specification {
         .exists(d => SessionParameter.findFirstIn(source.text.substring(d.start, m.start)).nonEmpty)
     }.map(m => source.lineOf(m.start))
 
-  "the inherited writers of a wrapped mapper (User's and Round's CRUDMapper, UserContestJdbc's and RoundUser's JoinTable)" should {
+  "the inherited writers of a wrapped mapper (User's, Round's and ContestJuryJdbc's CRUDMapper, UserContestJdbc's and RoundUser's JoinTable)" should {
 
     "find the calls, qualified, chained and bare (it is not vacuous)" in {
       val called = SourceScan.Source("Sample.scala",
@@ -381,7 +381,28 @@ class SessionDefaultsSpec extends Specification {
         (bareWithoutSession(own, bareWriter(JoinTableWriter)) === Seq(6))
     }
 
-    "not be called on a wrapped mapper (User, UserContestJdbc, Round, RoundUser), or a name for it, in app/ or test/ (they default to an auto session): its own writers take one" in {
+    "find ContestJuryJdbc's CRUDMapper writers, qualified, through a name for it, and bare in its file" in {
+      val called = SourceScan.Source("Sample.scala",
+        """ContestJuryJdbc.updateById(1).withAttributes("name" -> "WLE")
+          |val contestDao: db.scalikejdbc.ContestJuryJdbc.type = ContestJuryJdbc
+          |contestDao.deleteById(2)
+          |ContestJuryJdbc.updateIdentity(1, contest)
+          |ContestJuryJdbc.deleteContest(2)
+          |""".stripMargin)
+      val own = SourceScan.Source("ContestJuryJdbc.scala",
+        """def setCategory(id: Long, categoryId: Long)(implicit session: DBSession): Int =
+          |  updateById(id).withAttributes("categoryId" -> categoryId)
+          |def updateGreeting(id: Long, greeting: Greeting): Int =
+          |  updateById(id).withAttributes("greeting" -> greeting.text)
+          |""".stripMargin)
+      val aliases = aliasesIn(Seq(called), aliasOf("ContestJuryJdbc"))
+      (aliases === Set("contestDao")) and
+        (SourceScan.hits(Seq(called), inheritedWriter("ContestJuryJdbc", aliases, InheritedWriter)) ===
+          Map("Sample.scala" -> Seq(1, 3))) and
+        (bareWithoutSession(own) === Seq(4))
+    }
+
+    "not be called on a wrapped mapper (User, UserContestJdbc, Round, RoundUser, ContestJuryJdbc), or a name for it, in app/ or test/ (they default to an auto session): its own writers take one" in {
       val sources = (SourceScan.files("app", ".scala") ++ SourceScan.files("test", ".scala"))
         .filterNot(_.path.endsWith("security/data/SessionDefaultsSpec.scala"))
       val calls = Mappers.flatMap { m =>

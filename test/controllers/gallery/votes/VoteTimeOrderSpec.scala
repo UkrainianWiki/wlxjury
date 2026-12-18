@@ -141,7 +141,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
       testDbApp { implicit app =>
         val f = fixture(Round.binaryRound, binaryRates)
         val (_, organizer) = others(f)
-        val elsewhere = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
+        val elsewhere = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Ukraine")
         val stranger =
           TestData.createAccount(
             User("Stranger", "stranger@example.com", None, Set("organizer"), contestId = elsewhere.id))

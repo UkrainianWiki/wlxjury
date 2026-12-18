@@ -87,16 +87,7 @@ class ContestService @Inject() (val commons: MwBot) {
   def updateContest(contest: ContestJury, actorId: Option[Long] = None): Either[String, Unit] =
     contest.id.fold[Either[String, Unit]](Left("error.contest.not.found")) { id =>
       services.series.ContestSeries.editIdentity(id, contest, actorId) { implicit session =>
-        ContestJuryJdbc.updateById(id)
-          .withAttributes(
-            "name" -> contest.name,
-            "year" -> contest.year,
-            "country" -> contest.country,
-            "images" -> contest.images,
-            "monumentIdTemplate" -> contest.monumentIdTemplate,
-            "campaign" -> contest.campaign
-          )
-        ()
+        ContestJuryJdbc.updateIdentity(id, contest)
       }.left.map(k => if (k == "contest.not.found") "error.contest.not.found" else k)
     }
 

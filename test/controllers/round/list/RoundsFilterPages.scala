@@ -36,8 +36,8 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
   )
 
   def build(): Fixture = {
-    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val b = contestDao.create(None, "WLE", 2026, "Ukraine")
+    val a = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val b = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     def round(c: ContestJury, n: Int, name: String, rates: Rates, active: Boolean) =
       TestData.insertRound(Round(None, n, Some(name), contestId = c.getId, rates = rates, active = active))
     val pre = round(a, 1, "Pre", Round.binaryRound, active = false)

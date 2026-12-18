@@ -23,7 +23,7 @@ class NavbarMenusReadSpec extends testkit.ReadOnlyFixtureSpec[NavbarMenusPages.W
   override protected def buildFixture(app: Application): WithEmptyContest = {
     val base = NavbarMenusPages.build()
     // a contest without rounds, its admin and its organizer ("not list Statistics in a contest without rounds")
-    val empty = contestDao.create(None, "WLE", 2026, "Ukraine")
+    val empty = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     val admin =
       TestData.createAccount(User("Empty Admin", "emptyadmin@example.com", None, Set("admin"), contestId = empty.id))
     val org =

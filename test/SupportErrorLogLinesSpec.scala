@@ -13,7 +13,7 @@ class SupportErrorLogLinesSpec extends AppDbSpec {
   "server_error and csrf_failure" should {
     "carry the session's account and contest ids, never the email" in {
       testDbApp { implicit app =>
-        val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+        val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
         val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
         def signedIn(method: String, path: String) =
           FakeRequest(method, path).withSession(Secured.UserName -> admin.email,

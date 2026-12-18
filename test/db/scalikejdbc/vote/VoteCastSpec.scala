@@ -18,7 +18,7 @@ class VoteCastSpec extends DbSpec {
   private case class Fixture(contest: ContestJury, juror: User, criteria: Seq[Long])
 
   private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val juror = TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id))
     imageDao.batchInsert((1 to 3).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None)))
     Fixture(contest, juror, CriterionJdbc.all().take(2).map(_.id))

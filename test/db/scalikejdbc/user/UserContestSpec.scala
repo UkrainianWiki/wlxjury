@@ -15,7 +15,7 @@ class UserContestSpec extends RollbackDbSpec {
   "UserContestJdbc" should {
     "create and find membership" in new AutoRollbackDb {
       implicit val contest: ContestJury =
-        contestDao.create(Some(1L), "WLE", 2024, "Ukraine")
+        TestData.insertContest(Some(1L), "WLE", 2024, "Ukraine")
       val userId = insertUser("Alice", "alice@example.com")
       UserContestJdbc.createMembership(userId, 1L, "jury")
 
@@ -26,7 +26,7 @@ class UserContestSpec extends RollbackDbSpec {
 
     "find by contest" in new AutoRollbackDb {
       implicit val contest: ContestJury =
-        contestDao.create(Some(2L), "WLM", 2024, "Ukraine")
+        TestData.insertContest(Some(2L), "WLM", 2024, "Ukraine")
       val userId1 = insertUser("Bob", "bob@example.com")
       val userId2 = insertUser("Carol", "carol@example.com")
       UserContestJdbc.createMembership(userId1, 2L, "jury")
@@ -83,7 +83,7 @@ class UserContestSpec extends RollbackDbSpec {
 
     "update role" in new AutoRollbackDb {
       implicit val contest: ContestJury =
-        contestDao.create(Some(3L), "WLE", 2023, "Poland")
+        TestData.insertContest(Some(3L), "WLE", 2023, "Poland")
       val userId = insertUser("Dave", "dave@example.com")
       UserContestJdbc.createMembership(userId, 3L, "jury")
       UserContestJdbc.updateRole(userId, 3L, "organizer")
@@ -93,7 +93,7 @@ class UserContestSpec extends RollbackDbSpec {
 
     "delete membership" in new AutoRollbackDb {
       implicit val contest: ContestJury =
-        contestDao.create(Some(4L), "WLM", 2023, "Poland")
+        TestData.insertContest(Some(4L), "WLM", 2023, "Poland")
       val userId = insertUser("Eve", "eve@example.com")
       UserContestJdbc.createMembership(userId, 4L, "jury")
       UserContestJdbc.delete(userId, 4L)

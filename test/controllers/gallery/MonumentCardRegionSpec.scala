@@ -32,7 +32,7 @@ class MonumentCardRegionSpec extends AppDbSpec {
     * round with the juror's votes on both files.
     */
   private def setUp(): (Round, Round, User) = {
-    val contest: ContestJury = ContestJuryJdbc.create(Some(contestId), "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest: ContestJury = TestData.insertContest(Some(contestId), "Wiki Loves Monuments", 2026, "Ukraine")
     TestDb.setSource(contestId, Some("Images from Wiki Loves Monuments 2026 in Ukraine"))
     val imgs = Seq(Image(1L, "File:Radolivka.jpg", None, None, 640, 480, Some(Nominated)),
       Image(2L, "File:Church.jpg", None, None, 640, 480, Some(Regional)))

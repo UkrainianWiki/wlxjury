@@ -16,7 +16,7 @@ class ContestSpec extends FunSuite with AutoRollbackMunitDb {
     val images = Some("Category:Images from Wiki Loves Earth 2015 in Ukraine")
 
     val contest =
-      contestDao.create(
+      TestData.insertContest(
         id = None,
         name = "WLE",
         year = 2015,
@@ -37,7 +37,7 @@ class ContestSpec extends FunSuite with AutoRollbackMunitDb {
 
   dbTest("a contest's JSON and writes carry no current round (the contest's open rounds are the Round queries')") {
     implicit session =>
-      val contest = contestDao.create(id = None, name = "WLE", year = 2015, country = "Ukraine")
+      val contest = TestData.insertContest(id = None, name = "WLE", year = 2015, country = "Ukraine")
       val round = TestData.insertRound(
         Round(None, 1, Some("Round 1"), contest.getId, Set("jury"), 3, Round.ratesById(10), active = true,
           createdAt = TestDb.now)
@@ -83,7 +83,7 @@ class ContestSpec extends FunSuite with AutoRollbackMunitDb {
         images = images("WLM", 2015, "Poland")
       )
     )
-    contestDao.batchInsert(contests)
+    TestData.insertContests(contests)
 
     assertEquals(contestDao.findAll().map(_.copy(id = None)), contests)
   }

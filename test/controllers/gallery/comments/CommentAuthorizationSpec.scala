@@ -37,8 +37,8 @@ class CommentAuthorizationSpec extends AppDbSpec {
     * a member of A not in the round; B's juror; A's organizer and admin; and root.
     */
   private def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLE", 2024, "Ukraine")
-    val b = contestDao.create(None, "WLM", 2024, "Poland")
+    val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val b = TestData.insertContest(None, "WLM", 2024, "Poland")
     val round = TestData.insertRound(Round(None, 1, Some("A round"), contestId = a.getId, active = true))
     def user(name: String, role: String, contest: ContestJury) =
       TestData.createAccount(

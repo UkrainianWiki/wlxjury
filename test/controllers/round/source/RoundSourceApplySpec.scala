@@ -1151,7 +1151,7 @@ class RoundSourceApplySpec extends AppDbSpec {
             .toOption.get
         val thisYear = java.time.Year.now().getValue
         val Seq(old, now) = Seq(2019, thisYear).map { y =>
-          val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
+          val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
           services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
           TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
           val imgs = Seq(Image(c.getId * 100 + 1, s"File:C${c.getId}.jpg", None, None, 3000, 2000, Some("12-345-1")))
@@ -1420,7 +1420,7 @@ class RoundSourceApplySpec extends AppDbSpec {
             sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, 1)".update()
             id
           }
-          Seq(contestId, 20L).foreach(ContestJuryJdbc.setCategory(_, shared))
+          Seq(contestId, 20L).foreach(TestData.setContestCategory(_, shared))
           val html = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/rules")))
           val pv = listPreview(app, r, TwoFiles, box(on = true))
           (html.select("input[name=listToContest]").size === 1) and

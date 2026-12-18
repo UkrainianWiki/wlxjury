@@ -31,7 +31,7 @@ class RoundStartBlockSpec extends AppDbSpec {
   private case class Fixture(contestId: Long, admin: User, organizer: User)
 
   private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "WLE", 2024, "Serbia")
+    val contest = TestData.insertContest(None, "WLE", 2024, "Serbia")
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
     Fixture(contest.getId, admin, organizer)

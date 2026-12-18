@@ -48,7 +48,8 @@ class RoundController @Inject() (
     blocking: BlockingExecutionContext,
     formFiles: FormFileParser,
     criteriaSwitch: services.CriteriaSwitch,
-    conflicts: RoundConflictsService
+    conflicts: RoundConflictsService,
+    tx: TxRunner = PoolTxRunner
 ) extends Secured(cc)
     with I18nSupport
     with Logging {
@@ -1737,7 +1738,7 @@ class RoundController @Inject() (
             imagesSource => {
               for (contest <- contestId.flatMap(ContestJuryJdbc.findById)) {
                 // the source only: the contest's files stay those of its imports (its own category)
-                ContestJuryJdbc.setImagesSource(contest.getId, imagesSource)
+                tx.autoCommit(implicit s => ContestJuryJdbc.setImagesSource(contest.getId, imagesSource))
               }
               Redirect(routes.RoundController.rounds(contestId))
             }

@@ -24,7 +24,7 @@ class StoredAuthorDisplaySpec extends AppDbSpec {
 
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId = contest.getId, active = true))
     def user(name: String, role: String) =
       TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))

@@ -24,7 +24,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     * binary round holding the first two of them.
     */
   private def fixture(): (ContestJury, User, Round) = {
-    val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     db.scalikejdbc.TestDb.setSource(contest.getId, Some("Category:WLE images"))
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
@@ -40,7 +40,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** Another contest ("WLM" 2024, Poland) and its admin, "Other" (`other@example.com`, no password). */
   private def otherContestAdmin(): User = {
-    val other = contestDao.create(None, "WLM", 2024, "Poland")
+    val other = TestData.insertContest(None, "WLM", 2024, "Poland")
     TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
   }
 

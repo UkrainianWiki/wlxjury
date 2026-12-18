@@ -27,7 +27,7 @@ class ViewMenuSpec extends AppDbSpec {
 
   /** A yes/no and a rated round, two jurors voting on three files in each. */
   private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
     val binary =
       TestData.insertRound(Round(None, 1, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = true))
     val rated =

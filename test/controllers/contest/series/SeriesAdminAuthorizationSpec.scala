@@ -57,7 +57,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     def series(name: String, years: Int*) = {
       val id = ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
       id -> years.map { y =>
-        val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, name)
+        val c = TestData.insertContest(None, "Wiki Loves Monuments", y, name)
         ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
         c
       }

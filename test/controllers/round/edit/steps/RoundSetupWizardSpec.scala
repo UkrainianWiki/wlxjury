@@ -236,7 +236,7 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
 
     val may = (LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31))
     def withDates(contest: ContestJury): Unit = {
-      ContestJuryJdbc.setUploadPeriod(contest.getId, Some(may._1), Some(may._2), "Europe/Kyiv")
+      TestData.setUploadPeriod(contest.getId, Some(may._1), Some(may._2), "Europe/Kyiv")
       // every file first uploaded in the dates: no lookup on Commons (the tests are anonymous to it)
       DB.autoCommit(implicit s =>
         sql"""UPDATE images SET first_upload_ms = ${java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},

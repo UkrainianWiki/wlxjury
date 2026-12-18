@@ -28,7 +28,7 @@ class JobControllerSpec extends AppDbSpec {
   }
 
   private def setup(app: Application) = {
-    val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val scheduler = services.TestRoundServices.inlineScheduler(Crashing)
     val controller = new JobController(
@@ -92,7 +92,7 @@ class JobControllerSpec extends AppDbSpec {
       testDbApp { app =>
         import play.api.libs.json.Json
         import scalikejdbc._
-        val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+        val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
         val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
         val round = TestData.insertRound(db.scalikejdbc.Round(None, 3, Some("Final"), contest.getId))
         def job(kind: String, subject: Option[Long], params: play.api.libs.json.JsObject): Long = DB.localTx {

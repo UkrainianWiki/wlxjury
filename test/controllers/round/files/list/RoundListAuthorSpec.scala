@@ -26,7 +26,7 @@ class RoundListAuthorSpec extends DbSpec {
     * The second juror's: 2 selected, 7 unrated. A comment on 2 in the contest.
     */
   private def fixture(specialNomination: Option[String] = None): Fixture = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = Round.binaryRound, active = true,
       specialNomination = specialNomination))
     def juror(name: String) =

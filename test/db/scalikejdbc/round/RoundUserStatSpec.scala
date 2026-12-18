@@ -30,7 +30,7 @@ class RoundUserStatSpec extends DbSpec {
       active = true, createdAt = TestDb.now)
 
   private def mkContest(id: Long)(implicit session: DBSession): ContestJury = {
-    val c = ContestJuryJdbc.create(Some(id), s"contest$id", (2000 + id).toInt, s"country$id")
+    val c = TestData.insertContest(Some(id), s"contest$id", (2000 + id).toInt, s"country$id")
     TestDb.setSource(id, Some(s"source$id"))
     c
   }

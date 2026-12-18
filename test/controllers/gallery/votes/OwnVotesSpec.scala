@@ -40,8 +40,8 @@ class OwnVotesSpec extends AppDbSpec {
     * B's juror is in B's round. And a root.
     */
   private def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLE", 2024, "Ukraine")
-    val b = contestDao.create(None, "WLM", 2024, "Poland")
+    val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val b = TestData.insertContest(None, "WLM", 2024, "Poland")
     val roundA =
       TestData.insertRound(
         Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
