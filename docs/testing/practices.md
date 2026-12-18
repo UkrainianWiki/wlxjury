@@ -1226,7 +1226,11 @@ contest's Rounds page, as root (it lost the fixture contest's page to such a rel
 contest's page calls `holdJobPolls(page or context)` (`lib/actions.js`) before opening it: the job polls get the
 server's answer with an ended job still running, so the page stays as loaded (`round-layout.spec.js`'s 320 px test
 lost its `page.evaluate` to such a reload, "Execution context was destroyed"; `rounds-filter.spec.js`,
-`organizer.spec.js`, `pages.spec.js` hold them too). Never in a test that waits for a job to end. A
+`organizer.spec.js`, `pages.spec.js` hold them too). A held answer asks for the next poll in a minute, so a held page
+polls once after its load, and a test waits for that poll before it leaves the page (`heldPollsIn`): WebKit reports a
+fetch the page drops by leaving it as "Fetch API cannot load … due to access control checks", a console error that
+Playwright's WebKit driver raises as a page error (`rounds-filter.spec.js`'s Rounds pages, CI, 2026-12-19). Never in a
+test that waits for a job to end. A
 `waitForLoadState` doesn't help: the reload comes after the load, when the first poll sees the job ended. A test that
 waits for its own job to end waits on the page as it is, for the page's own reload or for where the job leads (a
 distribute from the review: the round's statistics), and opens no page meanwhile (`source-apply.spec.js`'s

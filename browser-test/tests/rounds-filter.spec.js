@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
-import { galleryPath, holdJobPolls } from '../lib/actions.js';
+import { galleryPath, heldPollsIn, holdJobPolls } from '../lib/actions.js';
 
 const SHOTS = process.env.ROUNDS_FILTER_SHOTS;
 const ICON_SHOTS = process.env.ROUND_ICONS_SHOTS;
@@ -835,6 +835,8 @@ test('the Status and Type menus list no item of 0 but the chosen one and All', {
       expect(await emptyItems(page, MENUS), `${path}: items of 0`).toEqual([]);
       // each menu's choice listed and marked, whatever its count
       for (const id of MENUS) await expect(page.locator(`#${id} .dropdown-item.active`), `${path}: ${id}`).toHaveCount(1);
+      // the page's job polls answered before the next page is opened (WebKit, heldPollsIn)
+      await heldPollsIn(page);
     }
   }
   await context.close();
