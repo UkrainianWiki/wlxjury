@@ -2,6 +2,7 @@ package controllers
 package account.members.passwords
 
 import ch.qos.logback.classic.Level
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.{ControllerComponents, Result}
@@ -236,7 +237,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
-          app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings)
+          app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
 
         for (by <- Seq(root, admin)) {
           val refused =

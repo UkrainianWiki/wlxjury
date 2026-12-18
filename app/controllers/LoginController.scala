@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{AccountTokenJdbc, PoolTxRunner, TxRunner, User}
+import db.scalikejdbc.{AccountTokenJdbc, TxRunner, User}
 import modules.SignInExecutionContext
 import org.intracer.wmua.LoginText
 import play.api.Logger
@@ -32,7 +32,7 @@ class LoginController @Inject() (
     signIn: SignInExecutionContext,
     val themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
-    tx: TxRunner = PoolTxRunner
+    tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
     with LoginResults {

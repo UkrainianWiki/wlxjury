@@ -1,6 +1,7 @@
 package controllers
 package site.assets
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
@@ -518,8 +519,8 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
-          new services.UserService(mock[services.SMTPOrWikiMail], app.configuration),
-          app.injector.instanceOf[modules.BlockingExecutionContext])
+          new services.UserService(mock[services.SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
+          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")

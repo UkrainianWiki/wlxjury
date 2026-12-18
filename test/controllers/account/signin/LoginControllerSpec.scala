@@ -1,6 +1,7 @@
 package controllers
 package account.signin
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
@@ -16,15 +17,15 @@ import testkit.TestData
 class LoginControllerSpec extends AppDbSpec with Results with Mockito {
 
   private def userService(implicit app: Application) =
-    new UserService(mock[SMTPOrWikiMail], app.configuration)
+    new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner)
   private def signIn(implicit app: Application) = app.injector.instanceOf[modules.SignInExecutionContext]
 
   private def login(implicit app: Application) =
-    new LoginController(userService, Helpers.stubControllerComponents(), signIn)
+    new LoginController(userService, Helpers.stubControllerComponents(), signIn, tx = PoolTxRunner)
 
   /** With the app's messages, for the pages' text. */
   private def appLogin(implicit app: Application) =
-    new LoginController(userService, app.injector.instanceOf[ControllerComponents], signIn)
+    new LoginController(userService, app.injector.instanceOf[ControllerComponents], signIn, tx = PoolTxRunner)
 
   /** The start page in the session a sign-in made: a sign-in always redirects (303) to it, or to
     * its returnTo, never answering its POST with a page (a reload posted it again).

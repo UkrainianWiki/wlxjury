@@ -1,6 +1,7 @@
 package testkit
 
 import controllers.{LoginController, UserController}
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi, MessagesImpl}
@@ -51,7 +52,7 @@ trait AccountTestSupport {
     userServiceWith(mail, app.configuration)
 
   def userServiceWith(mail: RecordingMail, configuration: play.api.Configuration): UserService =
-    new UserService(mail, configuration) {
+    new UserService(mail, configuration, tx = PoolTxRunner) {
       override protected def mailInBackground(send: => Unit): Unit = send
     }
 
@@ -60,11 +61,11 @@ trait AccountTestSupport {
     */
   def userController(mail: RecordingMail)(implicit app: Application): UserController =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
-      app.injector.instanceOf[modules.BlockingExecutionContext]) with OfflineWikiAccounts
+      app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner) with OfflineWikiAccounts
 
   def loginController(mail: RecordingMail)(implicit app: Application) =
     new LoginController(userService(mail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[modules.SignInExecutionContext])
+      app.injector.instanceOf[modules.SignInExecutionContext], tx = PoolTxRunner)
 
   /** A valid hash of `password`, made once per JVM ([[TestPasswords]]): not for a spec of hashing itself. */
   def hash(password: String): String = TestPasswords.hash(password)

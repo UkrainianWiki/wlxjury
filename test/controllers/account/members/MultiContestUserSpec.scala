@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{Round, RoundUser, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
@@ -23,11 +24,11 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
   private def mailer = mock[SMTPOrWikiMail]
 
   private def userService(mail: SMTPOrWikiMail)(implicit app: Application) =
-    new UserService(mail, app.configuration)
+    new UserService(mail, app.configuration, tx = PoolTxRunner)
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mailer),
-      app.injector.instanceOf[modules.BlockingExecutionContext])
+      app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
 
   private def messages(implicit app: Application) =
     MessagesImpl(Lang("en"), Helpers.stubMessagesApi(Map("en" -> Map("password.existing" -> "EXISTING"))))

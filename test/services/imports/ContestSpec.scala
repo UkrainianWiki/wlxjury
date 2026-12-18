@@ -1,6 +1,7 @@
 package services
 package imports
 
+import db.scalikejdbc.PoolTxRunner
 import org.intracer.wmua.JuryTestHelpers
 import org.scalawiki.dto.{Namespace, Page}
 import org.scalawiki.query.SinglePageQuery
@@ -19,7 +20,7 @@ class ContestSpec extends DbSpec with Mockito with JuryTestHelpers {
       val bot = mockBot()
       bot.page("Category:Wiki Loves Earth 2013 in Ukraine") returns query
 
-      val contestService = new ContestService(bot)
+      val contestService = new ContestService(bot, tx = PoolTxRunner)
       contestService.importContests("Category:Wiki Loves Earth 2013 in Ukraine")
 
       val contests = contestDao.findAll()

@@ -3,6 +3,7 @@ package account.members.roles
 
 import RoleAssignmentFixture.{member, root, setRootRaw, state}
 import db.RoleAllowlistMigration
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -29,11 +30,11 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
   private def mailer = mock[SMTPOrWikiMail]
 
-  private def userService(implicit app: Application) = new UserService(mailer, app.configuration)
+  private def userService(implicit app: Application) = new UserService(mailer, app.configuration, tx = PoolTxRunner)
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
-      app.injector.instanceOf[modules.BlockingExecutionContext])
+      app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
 
   private def messages = MessagesImpl(Lang("en"), Helpers.stubMessagesApi())
 
@@ -436,14 +437,14 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
     "not report another IllegalArgumentException as a refused role" in {
       testDbApp { implicit app =>
         val admin = adminContest(unusablePassword = true).admin
-        val failing = new UserService(mailer, app.configuration) {
+        val failing = new UserService(mailer, app.configuration, tx = PoolTxRunner) {
           override def createNewUser(user: User, formUser: User, sendInvitation: Boolean)(
               implicit messages: play.api.i18n.Messages,
               linkHost: services.LinkHost) =
             throw new IllegalArgumentException("something else")
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,
-          app.injector.instanceOf[modules.BlockingExecutionContext])
+          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
         implicit val mat: Materializer = app.materializer
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")

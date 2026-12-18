@@ -1,6 +1,7 @@
 package controllers
 package account.own
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
@@ -48,7 +49,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     val config = app.configuration ++ play.api.Configuration("oauth.google.clientId" -> "google-client",
       "oauth.google.clientSecret" -> "google-secret", "oauth.google.hosts" -> hosts)
     val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
-      userServiceWith(mail, config), app.injector.instanceOf[modules.BlockingExecutionContext])
+      userServiceWith(mail, config), app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
     call(controller.saveUser(),
       FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody("contest" -> contestId.toString, "id" -> "0", "sendInvitation" -> "true",
@@ -739,7 +740,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         val admin = adminContest().admin
-        val failing = new services.UserService(new RecordingMail, app.configuration) {
+        val failing = new services.UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
           override protected def mailInBackground(send: => Unit): Unit = send
           override def addToContest(creator: User, formUser: User, contestOpt: Option[org.intracer.wmua.ContestJury],
               sendInvitation: Boolean)(
@@ -749,7 +750,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
             else super.addToContest(creator, formUser, contestOpt, sendInvitation)
         }
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], failing,
-          app.injector.instanceOf[modules.BlockingExecutionContext])
+          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
         val (result, entries) = accountLogWithThrowables {
           val r = call(controller.importUsers(Some(10L)),
             FakeRequest(POST, "/admin/importusers?contestId=10").signedInAs(admin, Some(10L))

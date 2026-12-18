@@ -49,7 +49,7 @@ class RoundController @Inject() (
     formFiles: FormFileParser,
     criteriaSwitch: services.CriteriaSwitch,
     conflicts: RoundConflictsService,
-    tx: TxRunner = PoolTxRunner
+    tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
     with Logging {

@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{
   AccountChangeJdbc,
   AccountTokenJdbc,
@@ -476,7 +477,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest(named = true).admin
         val gone = person("Gone", "gone@example.org", None, password = None)
         // the join committed, then the account was retired before its invitation (A-4)
-        val retiring = new UserService(new RecordingMail, app.configuration) {
+        val retiring = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
           override def addAccountToContest(creator: User, accountId: Long, contest: org.intracer.wmua.ContestJury,
               role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
               fromSource: Option[Long])(
@@ -485,7 +486,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
               UserService.SearchNotice.NotNeeded)
         }
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], retiring,
-          app.injector.instanceOf[modules.BlockingExecutionContext])
+          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
         val r = call(controller.addExistingAccount(Some(10)),
           FakeRequest(POST, "/admin/users/add-existing?contestId=10").withSession(sessionFor(admin, Some(10)): _*)
             .withFormUrlEncodedBody("accountId" -> gone.getId.toString, "role" -> "jury").withCSRFToken)
@@ -655,7 +656,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         def dismissWith(secure: Boolean) = call(
           new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], userService(new RecordingMail),
             app.injector.instanceOf[modules.BlockingExecutionContext],
-            new ThemeCookies(play.api.http.SessionConfiguration(secure = secure))).dismissNotices(),
+            new ThemeCookies(play.api.http.SessionConfiguration(secure = secure)), tx = PoolTxRunner).dismissNotices(),
           FakeRequest(POST, "/users/notices/dismiss").withSession(flagged: _*).withCSRFToken)
         for (secure <- Seq(true, false))
           cookies(dismissWith(secure)).get(services.AccountNotices.CookieName).map(_.secure) must beSome(secure)

@@ -1,6 +1,6 @@
 package services
 
-import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, TxRunner}
+import db.scalikejdbc.{ContestJuryJdbc, TxRunner}
 import org.intracer.wmua.ContestJury
 import org.scalawiki.MwBot
 import org.scalawiki.dto.Namespace
@@ -10,7 +10,7 @@ import spray.util.pimpFuture
 
 import javax.inject.Inject
 
-class ContestService @Inject() (val commons: MwBot, tx: TxRunner = PoolTxRunner) {
+class ContestService @Inject() (val commons: MwBot, tx: TxRunner) {
 
   def importContests(formContest: String, actorId: Option[Long] = None): Iterable[ContestJury] = {
     val imported =

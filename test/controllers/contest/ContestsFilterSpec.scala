@@ -1,6 +1,7 @@
 package controllers
 package contest
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
@@ -283,7 +284,7 @@ class ContestsFilterSpec extends AppDbSpec {
     }
 
     "open the imported contests' year after Import" in {
-      val stub = new services.ContestService(null) {
+      val stub = new services.ContestService(null, tx = PoolTxRunner) {
         override def importContests(formContest: String, actorId: Option[Long]): Iterable[ContestJury] =
           Seq(TestData.insertContest(None, WLE, 2016, "Armenia"), TestData.insertContest(None, WLE, 2016, "Ukraine"))
       }
