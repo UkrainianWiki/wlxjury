@@ -164,10 +164,16 @@ changed. Only ci.yml's `sbt dependency cache` job saves it: when the key is miss
 what every workflow needs (`update` of both projects, the compiler bridge, scalafmt, `coverage
 update`) and saves, on master for every branch's runs and on a PR that changes those inputs for
 that PR's later runs (a PR reads its own caches and its base branch's); otherwise it stops after
-a lookup. A job then fetches what the cache lacks in a step of its own, `.github/actions/sbt-resolve`
-(`sbt update scalaCompilerBridgeBinaryJar` by default), retried up to four times, 30, 60 and 90 s
-apart, only when the output shows a download error. `~/.ivy2/local`, where the scalawiki action
-publishes its pinned build, is not in this cache, nor Ivy's copy of scalawiki's metadata. Bump
+a lookup. The saver computes the key once, before sbt runs, and saves under it. A job then
+fetches what the cache lacks in a step of its own, `.github/actions/sbt-resolve` (`sbt update
+scalaCompilerBridgeBinaryJar` by default): sbt runs up to four times, 30, 60 and 90 s apart, again
+only when the output shows a download error. That step costs every job that has it one more sbt
+start and build load, about 20–40 s, even on an exact hit: the price of retrying downloads before
+the real work, where a retry is cheap. The Format job doesn't have it: it only restores, and
+fetches nothing but scalafmt, which the cache holds. `~/.ivy2/local`, where the scalawiki action
+publishes its pinned build, is not in this cache, nor Ivy's copy of scalawiki's metadata, nor
+sbt's lock files: the saver deletes those from its runner before saving, since `actions/cache`
+takes a listed directory whole and a `!` pattern below it excludes nothing. Bump
 `v1` in the action when the cache has grown with old versions: the saver adds to what it
 restored. *Why:* with setup-java's `cache: sbt` every job saved the same key and the first to
 finish won: the Format job's cache held the build's plugins and scalafmt only, every later job

@@ -311,16 +311,18 @@ jobs:
 
       # scalafmtSbt, not the check: it fetches the scalafmt that .scalafmt.conf names (as the
       # Format job's fmtCheck does) and fails on nothing; it may rewrite this runner's copy of the
-      # build files, which nothing here reads afterwards. `coverage update` adds scoverage's jars
-      # (coverage.yml).
+      # build files, so the save below takes the lookup's key. `coverage update` adds scoverage's
+      # jars (coverage.yml).
       - name: sbt dependencies of every workflow
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: ./.github/actions/sbt-resolve
         with:
           commands: update scalaCompilerBridgeBinaryJar scalafmtSbt coverage update
 
+      # Under the lookup's key, computed before scalafmtSbt could rewrite the build files
       - name: Save the sbt dependency cache
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: ./.github/actions/sbt-dependencies
         with:
           mode: save
+          key: ${{ steps.lookup.outputs.key }}

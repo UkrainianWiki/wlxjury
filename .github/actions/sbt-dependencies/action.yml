@@ -13,7 +13,12 @@
 # empty: the saver adds to the cache it restored and never removes old versions.
 #
 # Not cached: ~/.ivy2/local, where the scalawiki action publishes the pinned build (its own cache,
-# keyed on the commit), nor Ivy's copy of scalawiki's metadata, nor sbt's lock files.
+# keyed on the commit), nor Ivy's copy of scalawiki's metadata, nor sbt's lock files. The save
+# mode deletes those two from the runner just before saving: actions/cache matches a listed path
+# without its descendants, so a `!` pattern under ~/.sbt or ~/.ivy2/cache would exclude nothing.
+#
+# The saver computes the key once, before sbt runs (its scalafmtSbt may rewrite the build files),
+# and passes it to the save mode as `key`, so that it saves under the key the lookup asked for.
 name: sbt dependency cache
 description: Restore, look up or save the shared sbt dependency cache
 inputs:
@@ -23,22 +28,39 @@ inputs:
       there? nothing is downloaded) or save (ci.yml's `sbt dependency cache` job only)
     required: false
     default: restore
+  key:
+    description: >-
+      The key, as the `key` output of an earlier lookup gave it. Empty: computed from the
+      dependency inputs now. The save mode requires it.
+    required: false
+    default: ''
 outputs:
   cache-hit:
     description: "'true' when the exact key was found (restore and lookup)"
     value: ${{ steps.restore.outputs.cache-hit }}
+  key:
+    description: The key looked up, restored or saved
+    value: ${{ steps.key.outputs.key }}
 runs:
   using: composite
   steps:
-    - name: Check the mode
+    - name: The cache key
+      id: key
       shell: bash
       env:
         MODE: ${{ inputs.mode }}
+        GIVEN_KEY: ${{ inputs.key }}
+        INPUTS_HASH: ${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', '.scalafmt.conf', 'project/scalawiki.sha') }}
       run: |
+        set -euo pipefail
         case "$MODE" in
-          restore|lookup|save) ;;
+          restore|lookup) ;;
+          save) [ -n "$GIVEN_KEY" ] || { echo "::error::sbt-dependencies: save needs the lookup's key"; exit 1; } ;;
           *) echo "::error::sbt-dependencies: unknown mode '$MODE'"; exit 1 ;;
         esac
+        key="${GIVEN_KEY:-sbt-deps-v1-$INPUTS_HASH}"
+        [[ "$key" =~ ^sbt-deps-v1-[0-9a-f]{64}$ ]] || { echo "::error::sbt-dependencies: bad key '$key'"; exit 1; }
+        echo "key=$key" >> "$GITHUB_OUTPUT"
 
     - name: Restore the sbt dependency cache
       id: restore
@@ -51,12 +73,24 @@ runs:
           ~/.cache/coursier
           ~/.ivy2/cache
           ~/.sbt
-          !~/.ivy2/cache/org.scalawiki
-          !~/.sbt/*.lock
-          !~/.sbt/boot/sbt.boot.lock
-        key: sbt-deps-v1-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', '.scalafmt.conf', 'project/scalawiki.sha') }}
+        key: ${{ steps.key.outputs.key }}
         restore-keys: ${{ inputs.mode == 'restore' && 'sbt-deps-v1-' || '' }}
         lookup-only: ${{ inputs.mode == 'lookup' }}
+
+    # What the cache must not hold (see the top); logged, so a run shows what went
+    - name: Leave out scalawiki's Ivy metadata and sbt's lock files
+      if: inputs.mode == 'save'
+      shell: bash
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        gone=()
+        for path in ~/.ivy2/cache/org.scalawiki ~/.sbt/*.lock ~/.sbt/boot/sbt.boot.lock; do
+          if [ -e "$path" ]; then gone+=("$path"); fi
+        done
+        echo "removing: ${gone[*]:-nothing}"
+        if (( ${#gone[@]} )); then rm -rf -- "${gone[@]}"; fi
+        du -sh ~/.cache/coursier ~/.ivy2/cache ~/.sbt 2>/dev/null || true
 
     - name: Save the sbt dependency cache
       if: inputs.mode == 'save'
@@ -66,7 +100,4 @@ runs:
           ~/.cache/coursier
           ~/.ivy2/cache
           ~/.sbt
-          !~/.ivy2/cache/org.scalawiki
-          !~/.sbt/*.lock
-          !~/.sbt/boot/sbt.boot.lock
-        key: sbt-deps-v1-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', '.scalafmt.conf', 'project/scalawiki.sha') }}
+        key: ${{ steps.key.outputs.key }}
