@@ -1,6 +1,6 @@
 package services
 
-import db.scalikejdbc.{AccountToken, AccountTokenJdbc, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{AccountToken, AccountTokenJdbc, PoolTxRunner, User, UserContest, UserContestJdbc}
 import play.api.Logger
 import scalikejdbc._
 
@@ -201,7 +201,7 @@ object ShareLinkService {
   def create(actor: User, accountId: Long, purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean)
       : Either[Refusal, (AccountToken, String, User)] = {
     require(AccountTokenJdbc.SetsPassword.contains(purpose), "a link that sets the password")
-    val result = DB.localTx { implicit session =>
+    val result = PoolTxRunner.localTx { implicit session =>
       User.lockRow(accountId).toRight(NotInContest).flatMap { account =>
         mayCreate(actor, account, purpose, contestId, wikimediaSignIn).toLeft(()).flatMap { _ =>
           val invitation = purpose == AccountTokenJdbc.Invitation

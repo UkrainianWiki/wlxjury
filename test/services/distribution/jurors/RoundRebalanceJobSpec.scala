@@ -21,7 +21,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 /** Adding a juror to a running or a stopped round (`round_rebalance`, docs/plans/2026-11-16-round-editing.md
   * §5, PR 1a): a round where every file goes to every juror. The job's steps, the pause and its
   * release in every path, the refusals in both directions, Retry after a failed step, Cancel,
-  * and votes cast while it runs.
+  * and votes cast while it runs. The hold's rules (a Start or Stop saved for the job's end, a
+  * takeover, the round's key refusing a juror's Start or Stop and a round reading it) are
+  * [[services.distribution.RoundHoldSpec]]'s.
   */
 class RoundRebalanceJobSpec extends DbSpec with AfterEach {
 
@@ -479,24 +481,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       RoundUser.setActive(round.getId, js.head.getId, active = false)
       (service.add(round, y.getId, admin,
         shown) === RoundRebalanceService.JuryChanged) and (rebalanceJobs() must beEmpty)
-    }
-
-    "while a rebalance holds the round: refuse a round reading it, Start/Stop, and not retry it by Distribute new files" in {
-      val (contest, round, js, y, admin) = setUp(3)
-      val r = round.getId
-      // a scheduler that never runs its jobs: the add stays queued, holding the round's key
-      val idle = new JobScheduler(Seq(new TestRebalance(10)), JobScheduler.Settings())
-      val service = new RoundRebalanceService(idle)
-      val job = queued(service.add(round, y.getId, admin, service.preview(round, 0L).signature))
-      val next = Round(None, 0, Some("Next"), contest.getId, distribution = 0, active = true, previous = Some(r.toString))
-      val created = scala.util.Try(roundService.createNewRound(next, js.map(_.getId)))
-      val startStop = RoundRebalanceService.setJurorActive(r, js.head.getId, active = false)
-      val newFiles = roundService.distributeNewFiles(r)
-      (created.failed.toOption.collect { case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key }
-        must beSome(RoundDistributionHandler.PreviousRebalancing)) and
-        (startStop must beFalse) and (roundUser(r, js.head.getId) must beSome(true)) and
-        (newFiles must beAnInstanceOf[RoundService.AlreadyRunning]) and (newFiles.job.id === job.id) and
-        (Round.findByContest(contest.getId).size === 1)
     }
 
     "refuse an active juror who lacks files (stopped while new files were distributed); stopped, a fair share gives only those" in {
@@ -1315,13 +1299,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
     Round.findById(r).get
   }
 
-  /** A crashed instance's handler: a failed step leaves its state and the round's freeze as they were
-    * (no cleanup ran), as the instance that died mid-job leaves them.
-    */
-  private class CrashingRebalance(chunkRows: Int) extends TestRebalance(chunkRows) {
-    override def onFailed(job: Job, ctx: StepContext): play.api.libs.json.JsObject = job.state
-  }
-
   /** The round as committed, and as its juror sees it, read on other connections. */
   private def jurorsView(r: Long, juror: User) = {
     val fresh = Round.findById(r).get
@@ -1379,36 +1356,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "stay stopped after a failed step, its Retry, and a Cancel" in {
-      val (_, round0, _, y, admin) = setUp(9)
-      val r = round0.getId
-      val round = stop(r)
-      val h = new TestRebalance(chunkRows = 2)
-      h.failAtGive = Some(3)
-      implicit val (service, scheduler) = inline(h)
-      val job = queued(service.add(round, y.getId, admin, signature(round)))
-      val failed = (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Failed)) and
-        (roundState(r) === StoppedState) and (rows(r, y.getId).size === 4)
-      val retried = scheduler.retry(job.id).toOption.get
-      val afterRetry = (retried.status === JobStatus.Done) and (rows(r, y.getId) === (1L to 9L).map(_ -> 0)) and
-        (roundState(r) === StoppedState) and (RoundImageInvariants.violations(r) must beEmpty)
-      // another add, cancelled after a failed step: released, still stopped
-      SharedTestDb.truncateAll()
-      val (_, round1, _, y1, admin1) = setUp(6)
-      val r1 = round1.getId
-      val stopped1 = stop(r1)
-      val h1 = new TestRebalance(chunkRows = 2)
-      h1.failAtGive = Some(2)
-      val (service1, scheduler1) = inline(h1)
-      val job1 = queued(service1.add(stopped1, y1.getId, admin1, signature(stopped1)(service1)))
-      val atFailure = roundState(r1)
-      scheduler1.cancel(job1.id)
-      failed and afterRetry and (atFailure === StoppedState) and
-        (JobJdbc.findById(job1.id).map(_.status) must beSome(JobStatus.Cancelled)) and
-        (roundState(r1) === StoppedState) and (roundUser(r1, y1.getId) must beSome(true)) and
-        (rows(r1, y1.getId).size === 2)
-    }
-
     "release the round on a Cancel while it still holds it frozen: back stopped, or back open" in {
       Seq(true, false).map { stopped =>
         SharedTestDb.truncateAll()
@@ -1436,29 +1383,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       }.reduce(_ and _)
     }
 
-    "stay stopped when another instance takes the job over after its own died mid-job" in {
-      val (_, round0, _, y, admin) = setUp(6)
-      val r = round0.getId
-      val round = stop(r)
-      val crashing = new CrashingRebalance(chunkRows = 2)
-      crashing.failAtGive = Some(2)
-      val (service, _) = inline(crashing)
-      val job = queued(service.add(round, y.getId, admin, signature(round)(service)))
-      // as a dead instance leaves it: running, its lease expired, the round still held by its freeze
-      sql"""UPDATE job SET status = 'running', owner = 'dead-instance', heartbeat_at = NOW(3) - INTERVAL 120 SECOND
-            WHERE id = ${job.id}""".update()
-      val held = roundState(r)
-      val s = new JobScheduler(Seq(new TestRebalance(chunkRows = 2)),
-        JobScheduler.Settings(
-          pollInterval = 50.millis, heartbeatInterval = 200.millis, lease = 60.seconds))
-      schedulers += s
-      s.start()
-      val done = s.await(job.id, 30.seconds)
-      (held === FrozenStopped) and (done.status === JobStatus.Done) and
-        (rows(r, y.getId) === (1L to 6L).map(_ -> 0)) and
-        (roundState(r) === StoppedState) and (RoundImageInvariants.violations(r) must beEmpty)
-    }
-
     "start a stopped juror again with a fair share, the round staying stopped" in {
       val (round0, js, _, admin) = setUpN(30, 1, jurors = 3)
       val r = round0.getId
@@ -1477,50 +1401,6 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         (roundUser(r, back.getId) must beSome(true)) and (roundState(r) === StoppedState) and
         (after(back.getId) must be_>(before(back.getId))) and
         (after.values.max - after.values.min must be_<=(1L)) and (RoundImageInvariants.violations(r) must beEmpty)
-    }
-
-    "save a Stop pressed while it holds the round for its end, run to its end or cancelled meanwhile; logged as during the job [F11]" in {
-      Seq(false, true).map { cancelled =>
-        SharedTestDb.truncateAll()
-        val (_, round0, _, y, admin) = setUp(6)
-        val r = round0.getId
-        val outcomes = mutable.Buffer.empty[Round.StartStop]
-        val h = new TestRebalance(chunkRows = 2)
-        val (service, scheduler) = inline(h)
-        h.afterGive = Some(1 -> (() => {
-          outcomes += Round.setActiveOutcome(r, active = false, admin.id)
-          if (cancelled) scheduler.cancel(
-            sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().get)
-        }))
-        val job = queued(service.add(round0, y.getId, admin, signature(round0)(service)))
-        val paths = sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) FROM contest_change
-                          WHERE JSON_EXTRACT(detail, '$$.round') = $r ORDER BY id""".map(_.stringOpt(1)).list()
-        (JobJdbc.findById(job.id).map(_.status) aka s"cancelled=$cancelled" must
-          beSome(if (cancelled) JobStatus.Cancelled else JobStatus.Done)) and
-          (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (roundState(
-            r) aka s"cancelled=$cancelled" must_== StoppedState) and
-          (paths must contain(Some(RoundChanges.Path.StopDuringJob))) and
-          ((cancelled || rows(r, y.getId).size == 6) must beTrue) and (RoundImageInvariants.violations(r) must beEmpty)
-      }.reduce(_ and _)
-    }
-
-    "follow a Start or a Stop made while it runs: the round ends as last set, paused for its jurors only if started" in {
-      Seq(true, false).map { startedMeanwhile =>
-        SharedTestDb.truncateAll()
-        val (_, round0, js, y, admin) = setUp(6)
-        val r = round0.getId
-        val round = if (startedMeanwhile) stop(r) else round0
-        val juror = User.findInContest(js.head.getId, round.contestId).get
-        val pausedSeen = mutable.Buffer.empty[Boolean]
-        val h = new TestRebalance(chunkRows = 2)
-        h.afterGive = Some(1 -> (() => require(Round.setActiveGuarded(r, active = startedMeanwhile))))
-        h.atGive = Some(2 -> (() => pausedSeen += new GalleryService().pausedFor(juror, Round.findById(r).get)))
-        val (service, _) = inline(h)
-        val job = queued(service.add(round, y.getId, admin, signature(round)(service)))
-        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
-          (rows(r, y.getId).size === 6) and (pausedSeen.toSeq === Seq(startedMeanwhile)) and
-          (roundState(r) === (if (startedMeanwhile) (true, 0, None, Round.Status.Active) else StoppedState))
-      }.reduce(_ and _)
     }
   }
 }

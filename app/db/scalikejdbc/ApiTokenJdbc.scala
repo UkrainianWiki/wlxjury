@@ -81,7 +81,7 @@ object ApiTokenJdbc {
     */
   def create(userId: Long, name: String, tokenHash: String, prefix: String, expiresInDays: Option[Int],
       createNonce: Option[String] = None, scope: ApiTokenScope = ApiTokenScope.Full)(implicit
-      session: DBSession = AutoSession): Long =
+      session: DBSession): Long =
     sql"""INSERT INTO api_token (user_id, name, token_hash, prefix, scope, create_nonce, created_at, expires_at)
           VALUES ($userId, $name, $tokenHash, $prefix, ${scope.value}, $createNonce, NOW(3),
                   IF(${expiresInDays.isDefined}, NOW(3) + INTERVAL ${expiresInDays.getOrElse(0)} DAY, NULL))"""
@@ -98,18 +98,18 @@ object ApiTokenJdbc {
     sql"SELECT $columns FROM api_token WHERE user_id = $userId ORDER BY id DESC".map(extract).list.apply()
 
   /** Revokes the user's token; false, changing nothing, if it is not theirs or revoked already. */
-  def revoke(id: Long, userId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def revoke(id: Long, userId: Long)(implicit session: DBSession): Boolean =
     sql"""UPDATE api_token SET revoked_at = NOW(3)
           WHERE id = $id AND user_id = $userId AND revoked_at IS NULL""".update.apply() > 0
 
   /** Revokes every unrevoked token of the user (an account taken over by an accepted link); how many. */
-  def revokeAll(userId: Long)(implicit session: DBSession = AutoSession): Int =
+  def revokeAll(userId: Long)(implicit session: DBSession): Int =
     sql"""UPDATE api_token SET revoked_at = NOW(3) WHERE user_id = $userId AND revoked_at IS NULL""".update.apply()
 
   /** Records a use: sets `last_used_at` unless it was set less than a minute ago, so that a
     * busy tool writes the row at most once a minute.
     */
-  def touch(id: Long)(implicit session: DBSession = AutoSession): Unit =
+  def touch(id: Long)(implicit session: DBSession): Unit =
     sql"""UPDATE api_token SET last_used_at = NOW(3)
           WHERE id = $id AND (last_used_at IS NULL OR last_used_at < NOW(3) - INTERVAL 1 MINUTE)""".update.apply()
 

@@ -345,8 +345,9 @@ private[duplicates] object RetireAccountFixture extends TestDb {
 
   /** An unused invitation link of the account into the contest. */
   def invitation(u: User, contestId: Long, role: String = "jury"): Long =
-    AccountTokenJdbc.create(u.getId, AccountTokenJdbc.Invitation, s"hash-${u.getId}-$contestId-$role", u.email,
-      Some(contestId), Some(role), None, 3600)
+    DB.autoCommit(implicit s =>
+      AccountTokenJdbc.create(u.getId, AccountTokenJdbc.Invitation, s"hash-${u.getId}-$contestId-$role", u.email,
+        Some(contestId), Some(role), None, 3600))
 
   private var nextPage = 5000L
 

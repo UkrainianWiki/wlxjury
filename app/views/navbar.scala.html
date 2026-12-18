@@ -2,7 +2,7 @@
 @import db.scalikejdbc.Round
 @import org.intracer.wmua.BinaryOrder
 @(
-        title: String,
+        title: views.PageTitle,
         user: User = null,
         asUserId: Long = 0,
         selectedRound: Option[Round],
@@ -12,7 +12,7 @@
         contestId: Option[Long] = None,
         rates: RateDistribution = new RateDistribution(Map.empty),
         filters: Html = Html(""),
-        backHere: Boolean = true,
+        account: Html,
         commented: Option[Int] = None,
         commentsBy: Html = Html(""),
         commentsByName: Option[String] = None,
@@ -20,16 +20,20 @@
         roundFilter: Option[RoundsFilterBar] = None,
         orders: Html = Html(""),
         directions: Html = Html(""),
-        pageRound: Option[Round] = None,
-        pageFilter: RoundsFilter = RoundsFilter.Default)(implicit messages: Messages, request: RequestHeader)
-@* `pageRound`: the round a page of one round shows without its list (a round's tabs, a preview; main's title's round):
+        facts: views.NavbarFacts)(implicit messages: Messages, request: RequestHeader)
+@* `title`: the page's (main's and mainAdmin's): its name key, which the Pages button shows where no item of it is the
+   page; its round (`pageRound`), the round a page of one round shows without its list (a round's tabs, a preview):
    only the Pages menu's Statistics uses it (pageItems); `selectedRound`, the round of the page's list, also brings the
-   round's menus. `pageFilter`: the round header's Rounds page filter (the title's), which Statistics carries on a page
-   without the bar of rounds (a preview), as the header's Statistics tab does *@
+   round's menus. Its filter (`pageFilter`): the round header's Rounds page filter, which Statistics carries on a page
+   without the bar of rounds (a preview), as the header's Statistics tab does. `account`: the account menus on the
+   bar's right (logged). `facts`: what the menus read from the database (views.NavbarFacts.load, by main and
+   mainAdmin), so that the bar renders values *@
 
 @* The organisers' bar of a round's results (another's votes, or all together): with its round,
    juror, filter, order, view and region menus and the pager it is the most crowded, so its links
    and menus compact on narrower screens (wlx-nav-results, main.css) to stay on one line *@
+@pageRound = @{ title.round }
+@pageFilter = @{ title.filter }
 @resultsBar = @{ user != null && selectedRound.exists(r => staffBar(r)) }
 
 @* The viewer's own list that their Votes and order menus act on: the page's list if it is their
@@ -65,11 +69,11 @@
        dropdown header before its rounds, no Track chip in the items; by default where the contest
        shows tracks and one has two rounds or more, `group=track|none` honoured
        (RoundsFilter.grouped). Jurors' menus don't change (no lineage for them) *@
-    @defining(views.TrackChip.menuLineage(user, selectedRound, rounds)) { lineage =>
+    @defining(facts.lineage) { lineage =>
     @defining(if (l.asUserId == 0 || l.asUserId == user.getId) Set.empty[Long]
-              else User.roundsJuredIn(l.asUserId, rounds.flatMap(_.id))) { jurorRounds =>
+              else facts.jurorRounds) { jurorRounds =>
     @* the open rounds the viewer judges open on their own votes (the conflict-of-interest rule) *@
-    @defining(if (l.asUserId == user.getId) Set.empty[Long] else services.GalleryService.ownVotesOnlyRounds(user, rounds)) { ownOnly =>
+    @defining(if (l.asUserId == user.getId) Set.empty[Long] else facts.ownVotesOnlyRounds) { ownOnly =>
     @* a round not yet distributed, in a view of votes it doesn't have yet: its files, Matching files
        (RoundReviewController.filesPageFor, the maintainer, 2026-12-02) *@
     @(new UiSelectionDto[Long](
@@ -322,7 +326,7 @@
     <li class="nav-item d-flex align-items-center mx-1" id="monument-filter">
         <span class="badge rounded-pill text-bg-secondary fw-normal wlx-filter-chip monument-chip">
             <span class="wlx-chip-text">@Messages("monument.filter.label") @monumentId</span>
-            @if(db.scalikejdbc.MonumentJdbc.find(monumentId).isDefined) {
+            @if(facts.monumentListed) {
             <a id="monument-page-link" class="link-light text-decoration-none ms-1" href="@routes.MonumentController.byId(monumentId, Some(l.round.contestId), l.round.id)"
                title="@Messages("monument.page.open")" aria-label="@Messages("monument.page.open")"><span aria-hidden="true">↗</span></a>
             }
@@ -360,14 +364,13 @@
 @shownList(round: Round) = @{ list.getOrElse(if (asUserId == user.getId) RoundList.landing(round, user) else RoundList(round, asUserId)) }
 
 @* The juror's bar: the viewer's own gallery (or, for a juror of the round, all the jurors' votes) *@
-@jurorBar(round: Round) = @{ (asUserId == 0 || asUserId == user.getId) && round.roles.intersect(user.roles).nonEmpty }
+@jurorBar(round: Round) = @{ views.NavbarFacts.jurorBar(user, asUserId, round) }
 
 @* The organisers' bar: for those who may see the round's results and aren't in the juror's bar,
    on a round's list (another juror's votes, all of them, or their own files, which the juror menu
    opens: "My votes" waits for multi-role, staff don't vote); not on the round's statistics, whose
    page has no list *@
-@staffBar(round: Round) = @{ user.canViewOrgInfo(round) && !jurorBar(round) && (list.isDefined || user.getId != asUserId) &&
-    services.GalleryService.othersVotesVisible(user, round) }
+@staffBar(round: Round) = @{ views.NavbarFacts.staffBarMayShow(user, asUserId, list.isDefined, round) && facts.othersVotesVisible }
 
 @* The pages the viewer may open (the Pages menu): contests and all users (root; all users outside
    a contest), the contest's files, its users and rounds (admins), and the statistics (those who
@@ -395,7 +398,7 @@
           (withRoundFilter(routes.RoundController.rounds(contestId).url), "rounds", "bi-collection", "menu-rounds")))
       val stat = selectedRound.orElse(pageRound).filter(r => user.canViewOrgInfo(r)).map(r => routes.RoundController.roundStat(r.getId).url)
         .orElse(contestId.filter(c => user.canViewContestStats(c) &&
-          (rounds.exists(_.contestId == c) || Round.countByContest(c) > 0))
+          (rounds.exists(_.contestId == c) || facts.contestHasRound))
           .map(c => routes.RoundController.currentRoundStat(Some(c)).url))
         .map(url => (roundFilter.fold(pageFilter.addTo(url))(_.filter.addTo(url)), "statistics", "bi-bar-chart", "menu-statistics")).toSeq
       rootItems ++ files ++ admin ++ stat
@@ -443,7 +446,7 @@
         }
         }
         }
-        @defining(items.find(item => isCurrent(item._1, item._2)).fold(Messages(title))(item => Messages(item._2))) { here =>
+        @defining(items.find(item => isCurrent(item._1, item._2)).fold(Messages(title.name))(item => Messages(item._2))) { here =>
         <li class="nav-item dropdown" id="pages-menu">
             <button type="button" class="nav-link dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
                 title="@Messages("nav.pages"): @here"><i class="bi bi-list" aria-hidden="true"></i> <span class="visually-hidden">@Messages("nav.pages"): </span><span class="wlx-nav-label wlx-truncate">@pageName(here)</span></button>
@@ -547,7 +550,7 @@
             @(new UiSelectionDto[Long](
                 { userId: Long => Call("GET", l.withViewer(userId).pageUrl(1)) },
                 asUserId,
-                User.findRoundJurorsToView(round.getId).map(u => (u.getId, SelectionItem(u.fullname, localized = false))),
+                facts.roundJurors.map(u => (u.getId, SelectionItem(u.fullname, localized = false))),
                 Some(0L -> SelectionItem("jurors.all"))
             ).toDropDown(id = Some("juror-menu"), truncate = true, leadIcon = Some("bi bi-people")))
 
@@ -657,7 +660,7 @@
             }
             }
         </div>
-        @logged(user, backHere)
+        @account
     </div>
 </nav>
 }

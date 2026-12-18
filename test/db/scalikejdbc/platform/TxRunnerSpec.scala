@@ -7,7 +7,7 @@ import testkit.DbSpec
 import java.sql.SQLException
 
 /** The production transaction runner ([[PoolTxRunner]], db practices §5.1): what it commits, what it
-  * rolls back, the retry of a deadlock's victim and the read-only session. Its transactions
+  * rolls back, the retry of a deadlock's victim, the auto-commit and the read-only sessions. Its transactions
   * commit on the shared pool, so the tables are truncated before each example ([[DbSpec]]).
   */
 class TxRunnerSpec extends DbSpec {
@@ -82,6 +82,18 @@ class TxRunnerSpec extends DbSpec {
         IllegalStateException
       ]
       (calls === 1) and (titles() must beEmpty)
+    }
+  }
+
+  "autoCommit" should {
+
+    "commit each statement at once: visible to another connection before its body ends" in {
+      tx.autoCommit { implicit s => add("at once"); titles() } === Set("at once")
+    }
+
+    "open no transaction: a failing second statement leaves the first committed" in {
+      tx.autoCommit[Int] { implicit s => add("first"); add("first") } must throwA[SQLException]
+      titles() === Set("first")
     }
   }
 

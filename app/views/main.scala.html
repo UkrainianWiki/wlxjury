@@ -53,10 +53,11 @@
         }
         @head
 } {
-        @navbar(title.name, user, asUserId, selectedRound, rounds, list, pager,
-            contestId = contestId.orElse(selectedRound.map(_.contestId)), rates, filters, backHere, commented, commentsBy, commentsByName,
-            pagesInline = !gallery, roundFilter = roundFilter, directions = directions, pageRound = title.round,
-            pageFilter = title.filter)
+        @navbar(title, user, asUserId, selectedRound, rounds, list, pager,
+            contestId = contestId.orElse(selectedRound.map(_.contestId)), rates, filters, logged(user, backHere), commented,
+            commentsBy, commentsByName, pagesInline = !gallery, roundFilter = roundFilter, directions = directions,
+            facts = views.NavbarFacts.load(user, asUserId, selectedRound, rounds, list,
+                contestId.orElse(selectedRound.map(_.contestId)), title.round))
         @accountNoticeBar(user)
 
      <div class="container-fluid">

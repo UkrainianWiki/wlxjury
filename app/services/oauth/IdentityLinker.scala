@@ -1,6 +1,6 @@
 package services.oauth
 
-import db.scalikejdbc.{User, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{PoolTxRunner, User, UserIdentity, UserIdentityJdbc}
 import org.intracer.wmua.LoginText
 import play.api.Logger
 import scalikejdbc._
@@ -116,7 +116,7 @@ object IdentityLinker {
       case None       => Left(LinkError.NoAccount)
       case Some(user) =>
         renamedAway(user, identity, profile)
-        UserIdentityJdbc.touch(identityOf(profile, user.getId))
+        PoolTxRunner.autoCommit(implicit s => UserIdentityJdbc.touch(identityOf(profile, user.getId)))
         verifyWikiAccount(user, profile)
         // an invitee's own address, proven by the provider, with a live link: accepted as the
         // link would be (B3); the identity, which that unlinks, is linked again in its transaction

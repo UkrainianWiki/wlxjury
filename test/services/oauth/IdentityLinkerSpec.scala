@@ -85,7 +85,7 @@ class IdentityLinkerSpec extends DbSpec {
       IdentityLinker.resolve(google("g-2", "bob@example.com")) === Left(LinkError.Unverified)
 
       val revoked = invite(bob, "bob@example.com")
-      AccountTokenJdbc.revokeUnused(bob.getId, AccountTokenJdbc.AllPurposes)
+      DB.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(bob.getId, AccountTokenJdbc.AllPurposes))
       IdentityLinker.resolve(google("g-2", "bob@example.com")) === Left(LinkError.Unverified)
 
       val expired = invite(bob, "bob@example.com")
@@ -207,7 +207,8 @@ class IdentityLinkerSpec extends DbSpec {
     "not link by a wiki account a Wikimedia identity has or had: a rename's name taken (M1)" in {
       val verified = verifyWiki(invitee("", Some("Jane Doe")))
       val linked = invitee("", Some("John Smith"))
-      UserIdentityJdbc.create(UserIdentity("wikimedia", "old", linked.getId, username = Some("John Smith")))
+      DB.autoCommit(implicit s =>
+        UserIdentityJdbc.create(UserIdentity("wikimedia", "old", linked.getId, username = Some("John Smith"))))
 
       IdentityLinker.resolve(wikimedia("1", "Jane Doe")) === Left(LinkError.OtherWikimediaIdentity)
       IdentityLinker.resolve(wikimedia("2", "John Smith")) === Left(LinkError.OtherWikimediaIdentity)
@@ -216,7 +217,8 @@ class IdentityLinkerSpec extends DbSpec {
 
     "unverify the wiki account when its Wikimedia account is renamed away from it (M1)" in {
       val jane = verifyWiki(invitee("", Some("Jane Doe")))
-      UserIdentityJdbc.create(UserIdentity("wikimedia", "1", jane.getId, username = Some("Jane Doe")))
+      DB.autoCommit(implicit s =>
+        UserIdentityJdbc.create(UserIdentity("wikimedia", "1", jane.getId, username = Some("Jane Doe"))))
 
       IdentityLinker.resolve(wikimedia("1", "Jane Doe 2")).map(_.getId) === Right(jane.getId)
       wikiVerified(jane) must beFalse
@@ -255,7 +257,7 @@ class IdentityLinkerSpec extends DbSpec {
 
     "not sign in to a deleted account" in {
       val linked = user("linked@example.com")
-      UserIdentityJdbc.create(UserIdentity("google", "g-1", linked.getId))
+      DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-1", linked.getId)))
       softDelete(linked)
       softDelete(invitee("", Some("Gone")))
 

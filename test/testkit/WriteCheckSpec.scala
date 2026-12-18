@@ -35,7 +35,8 @@ class WriteCheckSpec extends AppDbSpec {
     (check(body), rebuilt)
   }
 
-  private def token(user: User): Long = ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None)
+  private def token(
+      user: User): Long = DB.autoCommit(implicit s => ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None))
 
   private def page(app: Application, viewer: User, path: String): Int =
     play.api.test.Helpers.status(play.api.test.Helpers.route(app,
@@ -88,7 +89,7 @@ class WriteCheckSpec extends AppDbSpec {
 
     "fail an update a row count would miss (ApiTokenJdbc.touch), naming Handler_update" in testDbApp { _ =>
       val id = token(createUser("Juror", "jury", None))
-      val (result, rebuilt) = checked { ApiTokenJdbc.touch(id); ok }
+      val (result, rebuilt) = checked { DB.autoCommit(implicit s => ApiTokenJdbc.touch(id)); ok }
       (result.isFailure must beTrue) and
         (result.message must contain("tables changed: api_token;")) and
         (result.message must contain("Handler_update +1")) and
