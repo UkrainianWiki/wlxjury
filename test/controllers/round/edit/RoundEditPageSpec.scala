@@ -40,7 +40,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** Another contest ("WLM" 2024, Poland) and its admin, "Other" (`other@example.com`, no password). */
   private def otherContestAdmin(): User = {
-    val other = contestDao.create(None, "WLM", 2024, "Poland")
+    val other = TestData.insertContest(None, "WLM", 2024, "Poland")
     TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
   }
 
