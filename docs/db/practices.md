@@ -279,7 +279,8 @@ statement committed at once, for one statement or statements that need no atomic
 auto-session write outside any transaction ran). Its `quiet` runner (`QuietTxRunner`) has `localTx`
 and `autoCommit` on sessions that log neither their statements nor their failures
 (`TxRunner.QuietSettings`, every implementation's contract), handed out as a `QuietSession`, which
-only it makes: a statement that binds a password hash takes `(implicit q: QuietSession)`, never a
+the runner makes, and for specs only `SpecSessions.asQuiet` on a spec's own session, whose fixture
+hashes may be logged (`TestData.createAccountIn`): a statement that binds a password hash takes `(implicit q: QuietSession)`, never a
 plain session (`User.setPasswordHash`, `createWithHash`, `createFirstRoot`, `replaceHash`;
 secure-coding §3, §13), and
 its body brings `q.session` in for the other calls of its transaction.

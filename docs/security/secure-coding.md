@@ -109,15 +109,17 @@ unknown accounts, `bcrypt.maxConcurrent` turns). The cost is 12 (`bcrypt.*` in
 SHA-1 hash once and replaces it. Sign-in and sign-up run on `SignInExecutionContext`. A statement
 that binds a password hash takes `(implicit q: QuietSession)`: `User.setPasswordHash`,
 `User.replaceHash`, `User.createWithHash` (`User.create` refuses a password), `User.createFirstRoot`, `AccountTokenService`'s proof of a link or an admin's
-password, `LegacyPasswordRetirementJdbc.retire`. Only a `QuietTxRunner` makes one
-(`tx.quiet.localTx` / `tx.quiet.autoCommit`, `db.scalikejdbc.TxRunner`), with ScalikeJDBC's statement
+password, `LegacyPasswordRetirementJdbc.retire`. The runner makes one (`tx.quiet.localTx` /
+`tx.quiet.autoCommit`, a `QuietTxRunner`, `db.scalikejdbc.TxRunner`), with ScalikeJDBC's statement
 and error logging off (`TxRunner.QuietSettings`), so such a statement can't run in an ordinary
-session.
+session; and, for specs only, `SpecSessions.asQuiet` on a spec's own session
+(`TestData.createAccountIn`), whose fixture hashes may be logged.
 
 **Guards.** `PasswordHasherSpec`, `PasswordStorageSpec` (never SHA-1; P8 grace period and
 retirement; no hash in the SQL log with ScalikeJDBC's logs on), `SetupSpec` (the same for the first
 root), `UserPasswordSpec` and `TxRunnerSpec` (the quiet sessions' contract),
-`security.data.SessionDefaultsSpec` (a `QuietSession` is made only in `TxRunner.scala`);
+`security.data.SessionDefaultsSpec` (a `QuietSession` is made only in `TxRunner.scala` and the
+test-only `SpecSessions.scala`, and `asQuiet` is called only by `TestData`);
 `security.data.RawSqlSpec` G4b (`MessageDigest` only in listed files, SHA-1 only in `PasswordHasher`).
 
 **Exceptions** (`RawSqlSpec.Digests`): `ApiTokenService.hash`, SHA-256 of random 256-bit

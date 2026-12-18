@@ -47,9 +47,10 @@ trait TxRunner {
 
 /** A session ScalikeJDBC logs nothing of ([[TxRunner.QuietSettings]]): what a statement that binds
   * a password hash takes in place of a [[DBSession]], so that it can't run in an ordinary one. Made
-  * only by a [[QuietTxRunner]] in this package (its constructor is package-private; the guard
-  * `security.data.SessionDefaultsSpec` keeps it to `TxRunner.scala`). A body brings `session` in as
-  * its implicit for the other DAO calls of its transaction.
+  * by a [[QuietTxRunner]] in this package, and for specs only by `SpecSessions.asQuiet` on a spec's
+  * own session, whose fixture hashes may be logged (its constructor is package-private; the guard
+  * `security.data.SessionDefaultsSpec` keeps it to `TxRunner.scala` and that test file). A body
+  * brings `session` in as its implicit for the other DAO calls of its transaction.
   */
 final class QuietSession private[scalikejdbc] (val session: DBSession)
 
