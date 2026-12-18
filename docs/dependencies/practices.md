@@ -42,15 +42,26 @@ Scala, sbt and JDK before choosing it, and read its sources in `target/dep-sourc
 (`sbt extractDepSources`) before the web. *Example:* scoverage's compiler plugin is published
 per full Scala version, so sbt-scoverage moves with `scalaVersion`: 2.3.1 while the build was on
 2.13.15 (2.4.x starts at 2.13.16; 2.1.0 couldn't resolve at all, CI plan, "Test coverage"), 2.4.4
-with 2.13.17 (dependency-updates batch, 2026-11-04).
+with 2.13.17 (dependency-updates batch, 2026-11-04) and 2.13.18 (its compiler plugin 2.5.2 has a
+`_2.13.18` build; the sbt 1.13.2 update, 2026-12-18).
 
-**1.2b A version that miscompiles is skipped, with the reason next to the pin.** Scala is
-**2.13.17, not 2.13.18** (2026-11-04): 2.13.18 miscompiles a single `Int` literal passed to a
-`Long*` parameter of a method with a further (implicit, default) parameter list. The varargs
-`List` then holds a boxed `Integer`, and unboxing it throws `ClassCastException` at run time;
-2.13.15, 2.13.16 and 2.13.17 widen it. Found by `DistributeImagesBatchSpec` through
-`TestDb.createContests(10)`; nothing in `app/` has such a signature (`rg "\w+\*\)\s*\("`). The
-repro, compiled with each version's `scala.tools.nsc.Main` and run:
+**1.2b The compiler is never older than the scala-library a dependency needs.** Scala 2.13's
+library is backward but not forward binary compatible: a jar built against 2.13.18 may call a
+library member that 2.13.17 lacks, which fails with `NoSuchMethodError` at run time, not at
+compile time. Since sbt 1.10 the newest scala-library a dependency declares is the one on the
+classpath, and sbt refuses a 2.13 compiler older than it (SIP-51); sbt 1.9.6 put the compiler's
+own library there instead, which hid the mismatch. So `scalaVersion` follows the newest 2.13.x
+the dependency graph asks for, and the build never pins `scala-library` down with
+`dependencyOverrides` (`sbt evicted` shows who asks for which). Play 3.0.12 asks for **2.13.18**
+(released 2025-11-17), which the build uses since the move to sbt 1.13.2 (2026-12-18); the build
+had been held at 2.13.17 for the miscompile below, on sbt 1.9.6.
+
+**A known miscompile in 2.13.18, avoided by the code's shape.** 2.13.18 miscompiles a single
+literal widened into numeric varargs when a later parameter list's default argument is used: an
+`Int` literal into `Long*` or `Double*`, a `Char` literal into `Int*`. The varargs `Seq`
+then holds the boxed literal (an `Integer`), and unboxing it throws `ClassCastException` at run
+time; 2.13.15–2.13.17 widen it. Found by `DistributeImagesBatchSpec` through
+`TestDb.createContests(10)` (2026-11-04). The repro, compiled with `scala.tools.nsc.Main` and run:
 
 ```scala
 trait S; object AutoS extends S
@@ -60,18 +71,19 @@ object R {
 }
 ```
 
-`create(10, 20)`, `create(10L)` and a method without the second list are fine. No scala/bug issue
-matched (searched read-only on 2026-11-04: varargs, `Long`, widening, `unboxToLong`, the
-2.13.18 regressions); reporting it upstream is open. Move to a 2.13.x that fixes it once that
-release is two weeks old. Play 3.0.12 declares scala-library 2.13.18; its class list differs
-from 2.13.17's by one compile-time annotation (`scala.annotation.unchecked.uncheckedOverride`).
-sbt before 1.10 put the compiler's library on the classpath whatever the dependencies declared;
-since 1.10 the newest declared one wins, and sbt refuses to compile with an older compiler
-(SIP-51). `build.sbt` therefore keeps `scala-library` and `scala-reflect` at `scalaVersion` with
-`dependencyOverrides`, so the classpaths and the release's jars stay on 2.13.17 (checked on the
-move to sbt 1.13.2: the Runtime, Test and `flow` classpaths and the ZIP's jars equal sbt 1.9.6's).
-The override goes with the move to a fixed 2.13.x.
-2.13.18 fixed two known regressions of 2.13.17, and neither affects this build:
+Fine on 2.13.18 (checked 2026-12-18): two literals (`create(10, 20)`), a `Long` literal
+(`create(10L)`), a variable, a method without the second list, an implicit list without a
+default, and the same method called with an implicit `S` in scope or the list given explicitly
+(the default unused). Failing: the default used with an explicit list (`c(ids: Long*)(s: S =
+AutoS)` called as `c(10)()`), a leading parameter before the varargs (`e(1, 10)`), a negative
+literal and a `Char` literal. **So no method takes a default in a list after numeric varargs.**
+The test helpers that had one, `TestDb.createContests` and `insertImagesFor`, take an implicit
+`db.scalikejdbc.SessionOrAuto` instead (the caller's `DBSession`, else `AutoSession`, by implicit
+priority, no default). Nothing in `app/` has such a signature; the check, by review (a new numeric
+varargs method), is `rg -U "(Long|Int|Double|Float|Short|Byte|Char)\*\s*\)\s*\("`. No scala/bug
+issue matched (searched read-only on 2026-11-04 and 2026-12-18); reporting it upstream is open.
+2.13.19 is a milestone only (2.13.19-M1). 2.13.18 fixed two known regressions of 2.13.17, and
+neither affected this build:
 - annotations invisible to macros when the annotation class extends a class with arguments
   (scala/bug#13140, scala/scala#11173). This matters to Tapir's derived schemas, but `app/` puts
   no such annotation on a derived type;

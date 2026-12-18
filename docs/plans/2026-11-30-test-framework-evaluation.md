@@ -535,7 +535,8 @@ time** in idle batches, not half a day.
 2. Stage-2 baseline (A–C) on master, so later gains are attributed; C includes §5.5's split of the
    run time, which picks its run-time lever (Q10).
 3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured. *sbt 1.13.2 done
-   2026-12-18 in #498 (§13): no change in compile time or heap; the remote cache (F) is next.*
+   2026-12-18 in #498 (§13), with Scala 2.13.18: no change in compile time or heap; the remote cache (F)
+   is next.*
 4. The test-only split (§5.4, G). It needs no app refactoring and may reach §7's target alone.
 5. The pilot (D), only if the target is still missed; then the decision by §7.
 6. The app module split only if still needed, or for its architecture. The untangling can start
@@ -2741,7 +2742,7 @@ base (`d`–`f`; no `docker-proxy` CPU, 10 more tests). Every run passed: 5,618 
 The scripts, sampler files, GC logs, the trial patch and the archive are in the builder's ignored
 scratch folder of the worktree, not in the repository.
 
-## 13. sbt 1.13.2: results (2026-12-18)
+## 13. sbt 1.13.2 and Scala 2.13.18: results (2026-12-18)
 
 §8 step 3's sbt update, measured as §6 E says: A and B on the new sbt against master, plus one
 full suite each. Branch `cleanup/sbt-update`, #498.
@@ -2754,13 +2755,21 @@ two-week rule, dependencies §1.1, lets it merge from 2026-12-21; 1.13.1, 2026-1
 3.0.12 (the latest 3.0.x), native-packager 1.13.0, sbt-digest 2.1.0, scoverage 2.4.4 (2.4.5 is
 from 2026-12-08, too new), jmh 0.4.8 and gatling-sbt 4.2.4 all load and run on 1.13.2. Two build
 changes were needed:
-- **scala-library at `scalaVersion`.** Since sbt 1.10 the newest scala-library a dependency
-  declares wins (Play's 2.13.18), and sbt refuses a 2.13 compiler older than it (SIP-51): the
-  first `Test/compile` failed with "Expected `root / scalaVersion` to be 2.13.18 or later". The
-  build stays on 2.13.17 (dependencies §1.2b), so `dependencyOverrides` keeps `scala-library` and
-  `scala-reflect` at `scalaVersion`, as sbt 1.9.6 did implicitly. The `Runtime`, `Test` and
-  `flow` classpaths (`export …/fullClasspath`) are identical to master's, and so are the
-  entries of `dist`'s ZIP, by name and size (only the build id differs, and with it the app jar's size by 6 bytes).
+- **Scala 2.13.17 → 2.13.18.** Since sbt 1.10 the newest scala-library a dependency declares wins
+  (Play's 2.13.18), and sbt refuses a 2.13 compiler older than it (SIP-51): the first
+  `Test/compile` failed with "Expected `root / scalaVersion` to be 2.13.18 or later". sbt 1.9.6
+  had put 2.13.17's library under Play, which 2.13's backward-only binary compatibility doesn't
+  make safe. A first version of the PR pinned the library down with `dependencyOverrides`; on
+  review the compiler moved up instead (dependencies §1.2b: the compiler is never older than the
+  library a dependency needs). 2.13.18's known miscompile (a single literal widened into numeric
+  varargs, when a later list's default is used) is avoided by the code's shape: the two test
+  helpers that had that shape, `TestDb.createContests` and `insertImagesFor`, take an implicit
+  `SessionOrAuto` instead of a default `AutoSession`. Against master the `Runtime`, `Test` and
+  `flow` classpaths (`export …/fullClasspath`) and the entries of `dist`'s ZIP differ only in
+  `scala-library` and `scala-reflect` 2.13.17 → 2.13.18 (and the build id); the compile's warnings
+  are the same 16 (app) and 55 (tests). scoverage's compiler plugin 2.5.2 has a `_2.13.18` build,
+  scalafmt doesn't depend on it, and nothing else in the build is published per full Scala
+  version.
 - **`extractDepSources`.** sbt 1.13.1's `IO.unzip` refuses an entry outside the target folder;
   jquery 3.7.1's sources jar has absolute entries (`/home/…`), so the task failed. It now skips
   such entries, and a jar that still fails is reported and its folder removed (338 jars extracted).
@@ -2782,6 +2791,9 @@ deleted `target/scala-2.13`, `project/target` and `flow/target/scala-2.13`. Time
 `Total time`, medians of 3 with min–max. Other agents' runs took the lock between these runs.
 
 ### A: clean compile (the app's 500 Scala sources and 1 Java, `flow`'s 30, the tests' 625)
+
+A and B ran with Scala 2.13.17 on both sides, before the move to 2.13.18; they compare the sbt
+versions, not the compilers, and weren't repeated on 2.13.18.
 
 | `-Xmx` | sbt | `Compile/compile` | `Test/compile` | whole run | full GCs; heap after it |
 |---|---|---:|---:|---:|---|
@@ -2820,8 +2832,11 @@ deleted `target/scala-2.13`, `project/target` and `flow/target/scala-2.13`. Time
 |---|---|---:|
 | 1.9.6 | 5,881 (5,871 passed, 10 skipped, 1 pending), `flow` 217 | 199 s |
 | 1.13.2 | 5,881 (5,871 passed, 10 skipped, 1 pending), `flow` 217 | 204 s |
+| 1.13.2, Scala 2.13.18 | 5,881 (5,871 passed, 10 skipped, 1 pending), `flow` 217 | 194 s |
 
-One run each; the 5 s is within §12's run-to-run spread (247–277 s at 5–6 forks).
+One run each; the differences are within §12's run-to-run spread (247–277 s at 5–6 forks). On
+2.13.18 no test throws `ClassCastException`. The mutation: `createContests` back on a default
+`AutoSession` fails both examples of `DistributeImagesBatchSpec` with `ClassCastException`.
 
 **For the maintainer.** `sbt dist` runs Scaladoc (`Main Scala API documentation`) on master and
 on 1.13.2 alike, although `includeDocumentationInBinary := false` keeps it out of the ZIP. Not
