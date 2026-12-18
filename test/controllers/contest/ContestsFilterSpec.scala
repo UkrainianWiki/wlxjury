@@ -136,6 +136,7 @@ class ContestsFilterSpec extends AppDbSpec {
         // each link opens what its count says
         val plain = page(app, f.root, "/contests")
         href(plain, "contests-type-menu", WLE) === "/contests?contestType=Wiki+Loves+Earth"
+        href(plain, "contests-year-menu", "All years") === "/contests?year=all"
         rows(page(app, f.root, href(plain, "contests-type-menu", WLE))).size === 3
         // the router's decoding: an old link's %20, a percent-encoded name, the first of a repeated key
         rows(page(app, f.root, "/contests?contestType=Wiki%20Loves%20Monuments&year=2024")) === Seq(row(f.wlmUa2024))
@@ -145,6 +146,11 @@ class ContestsFilterSpec extends AppDbSpec {
         val intl = page(app, f.root, "/contests?country=international")
         toggle(intl, "contests-country-menu") === "Country: International"
         active(intl, "contests-country-menu") === "International"
+        // a text chosen in another case: the toggle and the active item as the contests spell it
+        contestDao.create(None, WLM, 2025, "Ukriane")
+        val odd = page(app, f.root, "/contests?country=ukriane")
+        toggle(odd, "contests-country-menu") === "Country: Ukriane"
+        active(odd, "contests-country-menu") === "Ukriane"
       }
     }
 
