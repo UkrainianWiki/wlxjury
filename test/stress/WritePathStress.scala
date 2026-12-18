@@ -183,6 +183,7 @@ object WritePathStress {
   /** HikariCP's clock warnings during the current variant (`WallTimeCheck`). */
   private val clockWarnings = new ConcurrentLinkedQueue[String]()
 
+  // not testkit.LogCapture: the whole run's lines, filtered as they come; a list of them all would grow for hours
   private object StepRetries extends AppenderBase[ILoggingEvent] {
     override def append(e: ILoggingEvent): Unit = {
       val m = e.getFormattedMessage

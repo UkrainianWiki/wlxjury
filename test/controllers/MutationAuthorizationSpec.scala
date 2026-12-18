@@ -12,7 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import services.{GalleryService, RoundService}
 import testkit.TestData
-import testkit.{AppDbSpec, CsrfTestApp, RoundFormSource, TestBlocking}
+import testkit.{AppDbSpec, CsrfTestApp, LogCapture, RoundFormSource, TestBlocking}
 
 class MutationAuthorizationSpec extends AppDbSpec {
 
@@ -72,19 +72,6 @@ class MutationAuthorizationSpec extends AppDbSpec {
   private def voteForm[A](request: play.api.mvc.Request[A], round: Round) =
     request.withBody(
       play.api.mvc.AnyContentAsFormUrlEncoded(Map(LargeViewController.RatesField -> Seq(round.rates.id.toString))))
-
-  /** `f`'s result and the denials ([[Secured.logDenial]]) logged on security.authz meanwhile. */
-  private def withAuthzLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      import scala.jdk.CollectionConverters._
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
-  }
 
   private def expectUnauthorized(result: scala.concurrent.Future[play.api.mvc.Result]) = {
     status(result) mustEqual FORBIDDEN
@@ -362,7 +349,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         UserContestJdbc.updateRole(juror.getId, juror.contestId.get, "organizer")
 
         // the gallery's tiles and stars: a JSON 403 with the denial's reference, logged
-        val (inGallery, lines) = withAuthzLog {
+        val (inGallery, lines) = LogCapture.lines("security.authz") {
           val result = gallery(app, rated, juror, 5)
           (status(result), contentAsJson(result))
         }
@@ -694,7 +681,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val controller = new JobController(
           app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem))
 
-        val (answers, logged) = withAuthzLog {
+        val (answers, logged) = LogCapture.lines("security.authz") {
           for (id <- Seq(job.id, missing)) yield {
             val polled = controller.status(id).apply(sessionRequest(GET, s"/admin/jobs/$id", admin.email)).run()
             val cancelled =

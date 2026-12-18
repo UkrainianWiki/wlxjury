@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -191,14 +191,9 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val both = account("both@example.com", User.ADMIN_ROLE, a.id)
         UserContestJdbc.createMembership(both.getId, b.id, User.ADMIN_ROLE) must beTrue
         val crafted = reapply.filterNot(_._1 == "contest") :+ ("contest" -> b.id.toString)
-        val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-        val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-        appender.start()
-        logger.addAppender(appender)
-        val answers =
-          try Seq(a.id, b.id).map(current => answer(cutList(app, Some(both.email), Some(current), crafted)))
-          finally logger.detachAppender(appender)
-        val lines = appender.list.asScala.toSeq.map(_.getFormattedMessage)
+        val (answers, lines) = LogCapture.lines("security.authz")(
+          Seq(a.id, b.id).map(current => answer(cutList(app, Some(both.email), Some(current), crafted)))
+        )
         (answers === Seq.fill(2)("403 forbidden")) and (lines must haveSize(2)) and
           forall(lines)(l =>
             (l must contain(s"accountId=${both.getId} ")) and (l must not(contain("@"))) and

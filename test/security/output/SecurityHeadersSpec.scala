@@ -6,6 +6,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.LogCapture
 
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
@@ -239,7 +240,7 @@ class SecurityHeadersSpec extends AppDbSpec {
         val expired = Seq(controllers.Secured.UserName -> "juror@example.com", controllers.Secured.AccountId -> "1",
           controllers.Secured.AuthVersion -> "0", controllers.SessionLifetime.IssuedAt -> "1",
           controllers.SessionLifetime.LastSeen -> "1")
-        val (results, lines) = authLog {
+        val (results, lines) = LogCapture.lines("security.auth") {
           Seq(old, expired).map { session =>
             val result = route(app,
               FakeRequest(POST, "/auth")
@@ -256,7 +257,7 @@ class SecurityHeadersSpec extends AppDbSpec {
         }
         lines must beEmpty
         // the same expired session for this host is signed out: the sessions' filter runs and logs it
-        val (_, here) = authLog {
+        val (_, here) = LogCapture.lines("security.auth") {
           status(route(app, FakeRequest(GET, "/auth").withHeaders(ACCEPT -> BrowserAccept).withSession(expired: _*)).get)
         }
         here must contain(startWith("session_expired"))
@@ -289,23 +290,6 @@ class SecurityHeadersSpec extends AppDbSpec {
           securedRaw(headers)
         }
       }
-    }
-  }
-
-  /** The lines the `security.auth` logger (the sessions' filter) writes while `f` runs. */
-  private def authLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.auth").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    val level = logger.getLevel
-    logger.setLevel(ch.qos.logback.classic.Level.DEBUG)
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally {
-      logger.detachAppender(appender)
-      logger.setLevel(level)
     }
   }
 

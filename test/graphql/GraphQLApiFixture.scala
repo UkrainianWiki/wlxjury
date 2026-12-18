@@ -9,11 +9,11 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
 import services.ApiTokenService
+import testkit.LogCapture
 import testkit.TestData
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
-import scala.jdk.CollectionConverters._
 
 /** The contests, accounts and rounds that [[GraphQLApiSpec]] and [[GraphQLApiReadSpec]] query, and
   * their requests to `/api/graphql`.
@@ -104,19 +104,10 @@ private[graphql] object GraphQLApiFixture extends TestDb {
     result
   }
 
-  def logger(name: String) =
-    org.slf4j.LoggerFactory.getLogger(name).asInstanceOf[ch.qos.logback.classic.Logger]
-
-  /** `f`'s result and the `security.authz` lines logged meanwhile. */
+  /** `f`'s result and the `security.authz` lines logged meanwhile, as `LEVEL message`. */
   def withAuthzLog[T](f: => T): (T, Seq[String]) = {
-    val authz = logger("security.authz")
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    authz.addAppender(appender)
-    try {
-      val result = f
-      (result, appender.list.asScala.toSeq.map(e => s"${e.getLevel} ${e.getFormattedMessage}"))
-    } finally authz.detachAppender(appender)
+    val (result, events) = LogCapture.events("security.authz")(f)
+    (result, events.map(LogCapture.leveled))
   }
 
   def ids(values: JsValue): Seq[Long] = values.as[Seq[JsObject]].map(o => (o \ "id").as[String].toLong)

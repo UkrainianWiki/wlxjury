@@ -313,7 +313,12 @@ contest's admin, root), whose differences (which kind of inactive membership, wh
 other, its juror or organizer, root or not) are parameters; and `Fixtures`' named scenarios:
 `adminContest` (contests and their admin, with root and jurors if asked; what differs between
 specs, such as names, verification, password and the admin's other contests, is a parameter) and
-`verifiedRoot` (root alone). A helper that a second spec needs moves there rather than being
+`verifiedRoot` (root alone); and `LogCapture`, what a block logs: one logger's lines or events
+(`lines`, `events`, the logger at DEBUG meanwhile or at the level given, such as INFO), several
+loggers' lines (`apply`), every event the root logger passes (`all`, with loggers to lower to DEBUG;
+`errors`) and ScalikeJDBC's statements (`sql`), each restored after the block, also when it
+throws (a capture gets every thread's lines, so its spec is `sequential`; an app built inside the
+block drops it); a spec attaches no appender of its own. A helper that a second spec needs moves there rather than being
 copied; one that differs in substance stays the spec's own. The authorization cast is
 `AuthzCast`; accounts that are the example's point (a performer matrix, accounts that collide)
 stay in the example. A spec that sends an older or partial session on purpose (`SessionsSpec`)

@@ -9,6 +9,7 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.memberOf
 
@@ -33,18 +34,6 @@ class DenialContestReasonSpec extends AppDbSpec {
         .withCSRFToken
     ).get
 
-  private def withAuthzLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      import scala.jdk.CollectionConverters._
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
-  }
-
   private def gallery(round: Round) = s"/gallery/round/${round.getId}/user/0/page/1"
 
   "a page of a contest the account has no role in" should {
@@ -53,7 +42,7 @@ class DenialContestReasonSpec extends AppDbSpec {
         val round = fixture()
         val admin = memberOf("ann@example.com", 10L -> "admin")
 
-        val (result, log) = withAuthzLog {
+        val (result, log) = LogCapture.lines("security.authz") {
           val result = get(gallery(round), admin, Some(10L))
           status(result)
           result
@@ -142,7 +131,7 @@ class DenialContestReasonSpec extends AppDbSpec {
         fixture()
         val admin = memberOf("ann@example.com", 10L -> "admin")
 
-        val (result, log) = withAuthzLog {
+        val (result, log) = LogCapture.lines("security.authz") {
           val result = get("/contest/20/files/regions", admin, Some(10L), "X-Requested-With" -> "XMLHttpRequest")
           status(result)
           result
@@ -248,8 +237,9 @@ class DenialContestReasonSpec extends AppDbSpec {
           }
         }
 
-        val (result, log) = withAuthzLog(controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
-          Secured.Denial.round(round, Secured.ViewerRoles)))
+        val (result, log) =
+          LogCapture.lines("security.authz")(controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
+            Secured.Denial.round(round, Secured.ViewerRoles)))
         val html = contentAsString(Future.successful(result))
 
         result.header.status === FORBIDDEN
@@ -274,8 +264,9 @@ class DenialContestReasonSpec extends AppDbSpec {
             throw new IllegalStateException("database down")
         }
 
-        val (result, log) = withAuthzLog(controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
-          Secured.Denial.round(round, Secured.ViewerRoles)))
+        val (result, log) =
+          LogCapture.lines("security.authz")(controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
+            Secured.Denial.round(round, Secured.ViewerRoles)))
         val html = contentAsString(Future.successful(result))
 
         result.header.status === FORBIDDEN

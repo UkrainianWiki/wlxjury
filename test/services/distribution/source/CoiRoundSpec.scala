@@ -2,6 +2,7 @@ package services
 package distribution
 package source
 
+import ch.qos.logback.classic.Level
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
@@ -9,6 +10,7 @@ import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.LogCapture
 import testkit.TestData
 
 /** A round that leaves out conflicts of interest ([[Round.excludeCoi]]): its distribution
@@ -512,21 +514,6 @@ class CoiRoundSpec extends DbSpec {
       (result, seen.synchronized(seen.toList))
     }
 
-    /** `f`'s result and the lines logged on the `coi` logger meanwhile, at INFO and above. */
-    def coiLog[T](f: => T): (T, Seq[String]) = {
-      val logger = org.slf4j.LoggerFactory.getLogger("coi").asInstanceOf[ch.qos.logback.classic.Logger]
-      val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-      appender.start()
-      logger.addAppender(appender)
-      try {
-        val result = f
-        import scala.jdk.CollectionConverters._
-        (result,
-          appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(ch.qos.logback.classic.Level.INFO))
-            .map(_.getFormattedMessage))
-      } finally logger.detachAppender(appender)
-    }
-
     def requalifyLocked(roundId: Long, pageIds: Seq[Long], by: User, openNow: Boolean): Seq[Long] =
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(roundId))
@@ -588,7 +575,7 @@ class CoiRoundSpec extends DbSpec {
         RoundWrites.lock(Seq(r))
         RoundConflicts.disqualifyLocked(r, contest.getId, admin.getId)
       }
-      val (_, dq) = coiLog(RoundConflicts.logDisqualified(r, admin.getId, files))
+      val (_, dq) = LogCapture.lines("coi", Level.INFO)(RoundConflicts.logDisqualified(r, admin.getId, files))
       (dq.head === s"coi_disqualified roundId=$r accountId=${admin.getId} files=3") and
         // who each file matched: page id, account id, role code (review X6)
         (dq.last must startWith(s"coi_matched roundId=$r jobId=- files=2:")) and (dq.last must contain(":board,4:")) and

@@ -11,10 +11,10 @@ import scalikejdbc._
 import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.LogCapture
 import testkit.TestData
 
 import scala.concurrent.Future
-import scala.jdk.CollectionConverters._
 
 /** The REST API (`/api`, [[Api]]) through the router and the filters, as served: root's
   * session or token lets in; no credentials, a refused token, or a user who is not root
@@ -88,27 +88,10 @@ class ApiSpec extends AppDbSpec with JsonFormat {
     result
   }
 
-  private def logger(name: String) =
-    org.slf4j.LoggerFactory.getLogger(name).asInstanceOf[ch.qos.logback.classic.Logger]
-
-  /** `f`'s result and the lines logged meanwhile, at any logger, the API's and the tokens'
-    * DEBUG lines included.
-    */
+  /** `f`'s result and the lines logged meanwhile, at any logger, the API's and the tokens' DEBUG lines included. */
   private def withLog[T](f: => T): (T, Seq[String]) = {
-    val root = logger(org.slf4j.Logger.ROOT_LOGGER_NAME)
-    val verbose = Seq("api", "services.ApiTokenService").map(logger)
-    val levels = verbose.map(_.getLevel)
-    verbose.foreach(_.setLevel(ch.qos.logback.classic.Level.DEBUG))
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    root.addAppender(appender)
-    try {
-      val result = f
-      (result, appender.list.asScala.toSeq.map(e => s"${e.getLevel} ${e.getFormattedMessage}"))
-    } finally {
-      root.detachAppender(appender)
-      verbose.zip(levels).foreach { case (l, level) => l.setLevel(level) }
-    }
+    val (result, events) = LogCapture.all("api", "services.ApiTokenService")(f)
+    (result, events.map(LogCapture.leveled))
   }
 
   "the API without credentials" should {

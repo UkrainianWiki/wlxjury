@@ -1,5 +1,6 @@
 package graphql
 
+import ch.qos.logback.classic.Level
 import controllers.{ListOrder, RoundList, Secured, VoteFilter}
 import db.scalikejdbc.{Round, RoundUser, TestDb, User, UserContestJdbc}
 import org.intracer.wmua.{Image, Vote}
@@ -10,11 +11,11 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
+import testkit.LogCapture
 import testkit.TestData
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
-import scala.jdk.CollectionConverters._
 
 /** The contests, accounts, rounds, files and votes that [[GraphQLRoundsSpec]] and
   * [[GraphQLRoundsReadSpec]] query, and their requests to `/api/graphql` with what they check of the
@@ -114,25 +115,12 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
 
   def reference(result: Future[Result]): String = (errors(result).head \ "extensions" \ "reference").as[String]
 
-  def logger(name: String) =
-    org.slf4j.LoggerFactory.getLogger(name).asInstanceOf[ch.qos.logback.classic.Logger]
-
-  /** `f`'s result and the lines logged meanwhile on `name`. */
+  /** `f`'s result and the lines logged meanwhile on `name`, as `LEVEL message`: INFO lines too (round.access), whatever
+    * the test config's level.
+    */
   def withLog[T](name: String)(f: => T): (T, Seq[String]) = {
-    val log = logger(name)
-    val level = log.getLevel
-    // INFO lines too (round.access), whatever the test config's level
-    log.setLevel(ch.qos.logback.classic.Level.INFO)
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    log.addAppender(appender)
-    try {
-      val result = f
-      (result, appender.list.asScala.toSeq.map(e => s"${e.getLevel} ${e.getFormattedMessage}"))
-    } finally {
-      log.detachAppender(appender)
-      log.setLevel(level)
-    }
+    val (result, events) = LogCapture.events(name, Level.INFO)(f)
+    (result, events.map(LogCapture.leveled))
   }
 
   /** `field` is null with one error of `code`, whose reference is on exactly one `security.authz` line. */

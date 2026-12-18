@@ -7,6 +7,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
+import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.memberOf
 
@@ -38,26 +39,13 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
         .withCSRFToken
     ).get
 
-  /** `f`'s result and the denials ([[Secured.logDenial]]) logged on security.authz meanwhile. */
-  private def withAuthzLog[T](f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      import scala.jdk.CollectionConverters._
-      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
-  }
-
   /** The log lines with all of `parts`. */
   private def lines(log: Seq[String], parts: String*): Int = log.count(line => parts.forall(line.contains))
 
   /** Each page without `contestId` is denied, logged with the session's contest as the target. */
   private def deniedInCurrentContest(user: User, currentContest: Long, reason: String)(implicit app: Application) =
     pages.foreach { path =>
-      val (result, log) = withAuthzLog {
+      val (result, log) = LogCapture.lines("security.authz") {
         val result = get(path, user, Some(currentContest))
         status(result)
         result
@@ -162,7 +150,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
         fixture()
         val nobody = memberOf("nobody@example.com")
         pages.foreach { path =>
-          val (result, log) = withAuthzLog {
+          val (result, log) = LogCapture.lines("security.authz") {
             val result = get(path, nobody, None)
             status(result)
             result
@@ -203,7 +191,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val (ann, _) = fixture()
         pages.foreach { path =>
-          val (result, log) = withAuthzLog {
+          val (result, log) = LogCapture.lines("security.authz") {
             val result = get(s"$path?contestId=30", ann, Some(10))
             status(result)
             result

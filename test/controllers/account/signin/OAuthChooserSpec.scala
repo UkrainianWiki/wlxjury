@@ -10,7 +10,7 @@ import play.api.test._
 import play.api.{Application, Configuration}
 import services.oauth._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
 
 import java.net.URI
 import scala.concurrent.Future
@@ -161,7 +161,7 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       val direct = choose("flow" -> flow, "option" -> optionOf(s, juror), "proof" -> "direct")
       flash(direct).get(OAuthController.FlashError) === Some("oauth.choose.proof.needed")
 
-      val (wrong, lines) = accountLogOf("security.auth")(await(choose("flow" -> flow, "option" -> optionOf(s, juror),
+      val (wrong, lines) = LogCapture.lines("security.auth")(await(choose("flow" -> flow, "option" -> optionOf(s, juror),
         "proof" -> "password", "password" -> "not-it")))
       flash(Future.successful(wrong)).get(OAuthController.FlashError) === Some("oauth.choose.password.wrong")
       lines.exists(_.startsWith(s"oauth_choose_proof_failed accountId=${juror.getId} proof=password ip=")) must beTrue
@@ -239,15 +239,4 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
     }
   }
 
-  /** The lines a logger wrote while `f` ran. */
-  private def accountLogOf[T](name: String)(f: => T): (T, Seq[String]) = {
-    val logger = org.slf4j.LoggerFactory.getLogger(name).asInstanceOf[ch.qos.logback.classic.Logger]
-    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
-    appender.start()
-    logger.addAppender(appender)
-    try {
-      val result = f
-      (result, scala.jdk.CollectionConverters.ListHasAsScala(appender.list).asScala.toSeq.map(_.getFormattedMessage))
-    } finally logger.detachAppender(appender)
-  }
 }
