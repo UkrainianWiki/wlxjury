@@ -96,19 +96,6 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
           filter) must beNone)
     }
 
-    "lead File rules from a page no origin names to its one address with the filter, never an origin passed on: File rules has no Back [fix round 1, item 4; design D, step 5, question B7]" in {
-      val c = phaseContest()
-      val open = stored(roundIn(c, Phase.Open))
-      val id = open.getId
-      val q = "status=active&type=rated"
-      def rules(here: MenuTab, account: User = c.admin) =
-        RoundHeader.load(open, builderUser(account, c.id), here, None, filter).toSeq.flatMap(_.tabs)
-          .find(_.tab == MenuTab.Rules).flatMap(_.url)
-      (rules(MenuTab.Rules) must beSome(s"/admin/rounds/$id/rules?$q")) and
-        (rules(MenuTab.Files) must beSome(s"/admin/rounds/$id/rules?$q")) and
-        (rules(MenuTab.Files, c.organizer) must beSome(s"/admin/rounds/$id/rules?$q"))
-    }
-
     "read the round, its jobs and its hold once: no statement run twice with the same values, for an open round and a held one" in {
       val c = phaseContest()
       val open = stored(roundIn(c, Phase.Open))

@@ -188,7 +188,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       }
     }
 
-    "be the File rules tab of every tab, with the Rounds page's filter and no origin, for an admin and an organizer" in {
+    "be the File rules tab of every tab, with the Rounds page's filter and no origin, for an admin and an organizer; the tabs on File rules itself carry the filter too" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = viewers(c, series = false)
@@ -200,7 +200,13 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
             s"/admin/rounds/$id/files?tab=dq&status=active") ++
             (if (who == a.admin) Seq(s"/admin/rounds/$id/jurors?status=active") else Nil)
         } yield (who.name, path, doc(app, who, path).select("#round-header-tab-rules").attr("href"))
-        tabs.filterNot(_._3 == s"/admin/rounds/$id/rules?status=active") must beEmpty
+        // on File rules itself its own tab is text: the others carry the filter there, the form's and the read page's
+        val onRules = Seq(a.admin, a.organizer).map(who =>
+          who.name -> doc(app, who, s"/admin/rounds/$id/rules?status=active").select("#round-header-tab-stat").attr(
+            "href"
+          ))
+        (tabs.filterNot(_._3 == s"/admin/rounds/$id/rules?status=active") must beEmpty) and
+          (onRules === Seq(a.admin, a.organizer).map(_.name -> s"/roundstat/$id?status=active"))
       }
     }
   }

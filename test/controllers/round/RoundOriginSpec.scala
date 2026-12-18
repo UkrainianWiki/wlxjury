@@ -278,16 +278,13 @@ class RoundOriginSpec extends AppDbSpec {
         val doc = page(app, f.admin, s"/admin/rounds/$r/files?type=rated&order=newest")
         val tab = doc.getElementById("round-header-tab-rules").attr("href")
         val opened = page(app, f.admin, tab)
-        // the page's tab of files is `tab`; its `status` the Rounds page's Status, carried on
-        val deleted = page(app, f.admin, s"/admin/rounds/$r/files?tab=deleted&status=active&type=rated")
         (tab === form(f, "?type=rated&order=newest")) and
           (opened.select("#round-form-cancel").size === 0) and
           (doc.getElementById("round-header-tab-stat").attr("href") === s"/roundstat/$r?type=rated&order=newest") and
+          // a tab of files' `status` is the Rounds page's Status, carried on: RoundTabLinksUnitSpec as values,
+          // RoundRulesPageSpec on the Disqualified tab
           (doc.select("#round-header-menu [aria-current=page]").asScala.map(e => e.id -> e.tagName).toSeq ===
-            Seq("round-header-tab-files" -> "span")) and
-          (deleted.getElementById("round-header-tab-stat").attr(
-            "href") === s"/roundstat/$r?status=active&type=rated") and
-          (deleted.getElementById("round-header-tab-rules").attr("href") === form(f, "?status=active&type=rated"))
+            Seq("round-header-tab-files" -> "span"))
       }
     }
   }
