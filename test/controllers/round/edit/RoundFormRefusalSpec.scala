@@ -278,7 +278,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           (unreadableLines.filter(_.startsWith("form_refused ")).map(_.contains("keys=files.list.unreadable")) === Seq(
             true)) and
           (unreadableLines.mkString("\n") must not(contain(Secret))) and
-          (status(ruleRefused) === BAD_REQUEST) and
+          (status(ruleRefused) === BAD_REQUEST) and (ruleLines.mkString("\n") must not(contain(Secret))) and
           (ruleLines.filter(_.startsWith("form_refused ")).map(l =>
             l.contains("fields=source ") && l.contains("keys=error.category.first.required")) === Seq(true)) and
           (open(rulePage, "collapseImageFiltering") must beTrue) and

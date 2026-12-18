@@ -157,6 +157,7 @@ class RoundFormErrorsUnitSpec extends Specification {
       "error.wiki.title.invalid" -> "That is not a valid Commons title",
       "error.category.first.required" -> "Enter a category in the first box",
       "error.exclude.rounds.excluder.busy" -> "Round {0} is being filled",
+      "error.exclude.rounds.busy" -> "Round {0}, to leave out, is being distributed",
       "error.criteria.count" -> "Choose {0} to {1} criteria",
       "round.max.rate.range" -> "Enter {0} to {1}",
       "files.list.unreadable" -> "{0} lines name no file: {1}"
@@ -348,13 +349,15 @@ class RoundFormErrorsUnitSpec extends Specification {
         FormError("", "error.category.first.required"),
         FormError("topImages", "error.min", Seq(1)),
         FormError("criteria[1]", "error.criteria.count", Seq(3, 10)),
-        FormError("rates", "round.max.rate.range", Seq(3, 20)))
+        FormError("rates", "round.max.rate.range", Seq(3, 20)),
+        FormError("", "error.exclude.rounds.busy", Seq("4")))
       RoundFormErrors.items(f.copy(errors = errors), shown) === Seq(
         Item(Some("top.images"), Some("topImages_field"), "Must be at least 1"),
         Item(Some("category.only"), Some("source_field"), "That is not a valid Commons title"),
         Item(Some("category.only"), Some("source_field"), "Enter a category in the first box"),
         Item(Some("criteria"), Some("round-criteria"), "Choose 3 to 10 criteria"),
-        Item(Some("round.vote.type"), Some("voteType_field"), "Enter 3 to 20"))
+        Item(Some("round.vote.type"), Some("voteType_field"), "Enter 3 to 20"),
+        Item(Some("exclude.rounds"), Some("excludeRounds_field"), "Round 4, to leave out, is being distributed"))
     }
 
     "name a field the page doesn't show without a link, and a form-level or hidden field's error by its text alone" in {
