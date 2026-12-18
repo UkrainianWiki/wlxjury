@@ -15,7 +15,7 @@ import scala.jdk.CollectionConverters._
   * their refusals) are [[AuthorsReadSpec]]'s. All of it only for the contest's admins, organizers
   * and root: never for jurors, nor for another contest's organizers. The authors list's order,
   * columns and numbers are tested on its page model ([[AuthorsPageSpec]]) and its table
-  * ([[views.AuthorsViewSpec]]); what its rows count on the database
+  * ([[views.gallery.AuthorsViewSpec]]); what its rows count on the database
   * ([[db.scalikejdbc.AuthorStatsSpec]]).
   */
 class AuthorsSpec extends AppDbSpec {

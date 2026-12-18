@@ -13,7 +13,7 @@ final case class HelpTopic(page: String, anchor: String, label: Option[String] =
 /** The tool's help links into the user guide (docs/plans/2026-11-26-help-links-and-guide-split.md
   * §4): one table, a topic key to its page and id. The URLs live only here: a view names a key
   * (`@snippets.helpLink("tracks")`), the link text is the message `help.more.<key>`, and the guide is
-  * linked as of this build's version ([[Guide.url]]). `test/views/HelpLinksSpec` checks that each
+  * linked as of this build's version ([[Guide.url]]). `test/views/texts/HelpLinksSpec` checks that each
   * page and id exists, that a field's paragraph names its label, that each key has its texts in every
   * language, and that the templates name only keys of this table.
   */

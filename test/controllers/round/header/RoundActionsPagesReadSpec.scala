@@ -15,7 +15,7 @@ import scala.jdk.CollectionConverters._
 /** The examples of [[RoundActionsPagesSpec]] that only read: Pause/Resume and the jury's changes on the statistics, and
   * the round's header on each page of its menu as `RoundHeader.load` gives it to an admin and an organizer, for a round
   * of every phase (with the page's own checks); the new-round form's header; a Start or Stop's messages where it lands.
-  * What the header shows for each phase and viewer is `views.RoundHeaderViewSpec`'s, rendered from values; here each
+  * What the header shows for each phase and viewer is `views.round.RoundHeaderViewSpec`'s, rendered from values; here each
   * page renders the header it is given (the wiring).
   *
   * The contest with a round of each phase, each with a list version (Matching files' lines tab) and a source preview,
@@ -516,7 +516,7 @@ private[header] object RoundActionsPages {
 
   /** The header `RoundHeader.load` gives `account` for `round` on a page of `here` named by `from` ("": no origin), as the
     * page's builder passes the user (`RoundHeader.load`'s scaladoc), with Matching files' tab and version: what the page
-    * should render (`views.RoundHeaderViewSpec` holds the rendering of its values).
+    * should render (`views.round.RoundHeaderViewSpec` holds the rendering of its values).
     */
   def headerOf(c: RoundPhaseFixtures#PhaseContest, account: User, round: Round, here: flow.MenuTab, from: String,
       tab: Option[String], version: Option[Long]): Option[RoundHeader] =

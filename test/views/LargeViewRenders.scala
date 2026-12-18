@@ -13,7 +13,7 @@ import play.api.test.{FakeRequest, Helpers}
 /** The large views rendered without a database or a Play app, as served at
   * https://jury.example behind a TLS-terminating proxy: the request is secure and its Host
   * is not the default one, so a URL built from the request (`absoluteURL`) shows up as
-  * `http://jury.example/...`. Used by [[LargeViewUrlsSpec]] and [[LargeViewFixturesSpec]].
+  * `http://jury.example/...`. Used by [[large.LargeViewUrlsSpec]] and [[large.LargeViewFixturesSpec]].
   */
 object LargeViewRenders {
 
