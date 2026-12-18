@@ -48,8 +48,8 @@ private[contest] object AuthorsFixture {
     val images = authors.map { case (id, author) => Image(id, s"File:F$id.jpg", None, None, 640, 480, author = author) }
     TestData.addContestFiles(a.getId, images)
     DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(5L)))
-    val binary = Round.create(Round(None, 1, Some("Yes-no"), contestId = a.getId, active = true))
-    val otherRound = Round.create(Round(None, 1, Some("B"), contestId = b.getId, active = true))
+    val binary = TestData.insertRound(Round(None, 1, Some("Yes-no"), contestId = a.getId, active = true))
+    val otherRound = TestData.insertRound(Round(None, 1, Some("B"), contestId = b.getId, active = true))
     TestData.addRoundUsers(binary, Seq(RoundUser(binary.getId, juror.getId, "jury", active = true)))
     VoteJdbc.batchInsert(Seq(1L -> 1, 2L -> -1, 3L -> 0, 4L -> 1, 6L -> 0, 7L -> -1).map { case (id, rate) =>
       Vote(images.find(_.pageId == id).get, juror, binary, rate)

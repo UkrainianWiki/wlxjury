@@ -59,7 +59,7 @@ class CategoryClauseSpec extends DbSpec {
           di, TestRoundServices.config(3), TestRoundServices.emptyCommons))
         val settings = Round(None, 0, Some(name), contest.getId, category = first,
           excludeCategory = second, categoryClause = clause, active = true)
-        val reference = roundDao.create(settings.copy(number = 1))
+        val reference = TestData.insertRound(settings.copy(number = 1))
         roundDao.findById(reference.getId).flatMap(_.categoryClause) === clause
         di.imagesByRound(reference).map(_.pageId).toSet === expected.filter(_ <= 4)
         val created = service.createNewRound(settings, jurors.map(_.getId))
@@ -96,7 +96,7 @@ class CategoryClauseSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(1).head
       val jurors = createUsers("jury", 1, 2)
       add(contest, 1 to 4)
-      val round = roundDao.create(Round(None, 1, Some("Legacy"), contest.getId,
+      val round = TestData.insertRound(Round(None, 1, Some("Legacy"), contest.getId,
         category = categoryA, categoryClause = Some("-1"), active = true))
       TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
       for (pageId <- Seq(1L, 3L); juror <- jurors) VoteJdbc.create(pageId, 1, juror.getId, round.getId)
@@ -114,7 +114,7 @@ class CategoryClauseSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(1).head
       val jurors = createUsers("jury", 1, 2)
       add(contest, 1 to 4)
-      val round = roundDao.create(Round(None, 1, Some("Older"), contest.getId,
+      val round = TestData.insertRound(Round(None, 1, Some("Older"), contest.getId,
         excludeCategory = categoryB, active = true))
       TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
       for (pageId <- Seq(1L, 2L); juror <- jurors) VoteJdbc.create(pageId, 1, juror.getId, round.getId)

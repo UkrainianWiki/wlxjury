@@ -76,7 +76,7 @@ class SourcePreviewSpec extends DbSpec {
     sql1(sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 8")
     sql1(sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 9")
     DB.localTx(implicit s => Round.writeExcludeCoi(r, excludeCoi = true))
-    val x = roundDao.create(Round(None, 99, Some("X"), contest.getId, active = false)).getId
+    val x = TestData.insertRound(Round(None, 99, Some("X"), contest.getId, active = false)).getId
     DB.localTx { implicit s =>
       RoundWrites.lock(Seq(x))
       RoundImageJdbc.addFilled(x, Seq(10L), RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Manual, None))

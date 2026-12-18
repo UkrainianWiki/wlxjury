@@ -67,7 +67,7 @@ private[jobs] object RoundJobHoldFixture extends TestDb {
 
   /** A distributed round, open or stopped, with the fixture's juror. */
   def round(f: Fixture, number: Int, open: Boolean): Round = {
-    val r = roundDao.create(Round(None, number, Some(s"Round $number"), f.contest.getId, active = open,
+    val r = TestData.insertRound(Round(None, number, Some(s"Round $number"), f.contest.getId, active = open,
       status = Some(if (open) Round.Status.Active else Round.Status.Paused)))
     TestData.addRoundUsers(r, Seq(RoundUser(r.getId, f.juror.getId, "jury", active = true)))
     r

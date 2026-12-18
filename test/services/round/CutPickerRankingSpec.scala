@@ -32,7 +32,7 @@ class CutPickerRankingSpec extends DbSpec {
 
   private def prevRound(contest: ContestJury, rates: Rates, jurors: Seq[User],
       rule: AverageRule = AverageRule.Rated)(votes: (Long, Int, Int)*): Round = {
-    val round = roundDao.create(Round(None, 1, Some("Prev"), contest.getId, rates = rates, active = false,
+    val round = TestData.insertRound(Round(None, 1, Some("Prev"), contest.getId, rates = rates, active = false,
       averageRule = rule))
     TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
     votes.foreach { case (page, juror, rate) => VoteJdbc.create(page, rate, jurors(juror).getId, round.getId) }
@@ -313,7 +313,7 @@ class CutPickerRankingSpec extends DbSpec {
     "be stored with its 4 places and large sums exactly (V116)" in {
       val (contest, _) = setUp(1, 1)
       val stored = Seq(BigDecimal("9.9091"), BigDecimal("123.4567"), BigDecimal("999999.9999")).map { x =>
-        val r = roundDao.create(
+        val r = TestData.insertRound(
           Round(None, 0, Some("Cut"), contest.getId, rates = Round.ratesById(10), prevMinAvgRate = Some(x)))
         roundDao.findById(r.getId).get.prevMinAvgRate
       }

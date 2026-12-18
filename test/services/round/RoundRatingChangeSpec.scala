@@ -11,6 +11,7 @@ import services.RoundService.{RatingChange, RatingSaved}
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import testkit.DbSpec
 import testkit.RoundPhaseFixtures
+import testkit.TestData
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -184,7 +185,7 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
       job(c, busy, RoundDistributionHandler.Kind, None, "roundId" -> busy.getId,
         "mode" -> RoundDistributionHandler.Mode.Distribute)
       val taken = roundIn(c, Phase.Stopped)
-      val later = roundDao.create(Round(None, 0, Some("Later"), c.id, previous = Some(taken.getId.toString)))
+      val later = TestData.insertRound(Round(None, 0, Some("Later"), c.id, previous = Some(taken.getId.toString)))
       val half = roundIn(c, Phase.Stopped)
       halfApplied(c, half)
       val held = roundIn(c, Phase.HeldOpen)

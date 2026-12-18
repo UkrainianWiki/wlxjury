@@ -55,7 +55,8 @@ class SharedWikimediaSpec extends AppDbSpec {
   private def newFilesInCategory(app: Application): Long = {
     val contest = TestData.createContest()
     TestData.addToContestCategory(contest.getId, TestData.createFiles(Seq(501L, 502L, 503L))(_ => "01-101-0001"))
-    val round = Round.create(Round(None, 1, Some("Wired"), contest.getId, category = Some(category), active = true))
+    val round =
+      TestData.insertRound(Round(None, 1, Some("Wired"), contest.getId, category = Some(category), active = true))
     app.injector.instanceOf[RoundService].newFilesCount(round.getId)
   }
 

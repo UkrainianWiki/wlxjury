@@ -50,16 +50,16 @@ class MonumentControllerSpec extends AppDbSpec {
       Image(id, s"File:F$id.jpg", None, None, 800, 600, monumentId = Some(monument), author = Some(Author))
     val images = Seq(image(1, Id), image(2, Id), image(3, "07-101-0002"), image(5, Id))
     imageDao.batchInsert(images)
-    val round = roundDao.create(Round(None, 1, Some("Main"), contest.getId, createdAt = now, active = true))
+    val round = TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, createdAt = now, active = true))
     addJurors(round, juror, juror2)
     Seq(1L -> juror, 3L -> juror, 5L -> juror2).foreach { case (p, j) =>
       selectionDao.create(p, rate = 0, juryId = j.getId, roundId = round.getId)
     }
-    val otherRound = roundDao.create(Round(None, 2, Some("Other"), contest.getId, createdAt = now, active = true))
+    val otherRound = TestData.insertRound(Round(None, 2, Some("Other"), contest.getId, createdAt = now, active = true))
     addJurors(otherRound, juror2)
     selectionDao.create(5L, rate = 0, juryId = juror2.getId, roundId = otherRound.getId)
     val foreign = createContests(20).head
-    val foreignRound = roundDao.create(Round(None, 1, None, foreign.getId, createdAt = now, active = true))
+    val foreignRound = TestData.insertRound(Round(None, 1, None, foreign.getId, createdAt = now, active = true))
     addToContestCategory(contest.getId, images)
     DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
     Fixture(contest, admin, organizer, juror, juror2, root, round.getId, otherRound.getId, foreignRound.getId)

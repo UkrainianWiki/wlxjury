@@ -442,7 +442,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       alsoToContest = rs.booleanOpt(c.column("also_to_contest")).getOrElse(false)
     ).withFixedCategories
 
-  def create(round: Round)(implicit session: DBSession = AutoSession): Round = {
+  def create(round: Round)(implicit session: DBSession): Round = {
     val status = round.status.getOrElse(Status.ofFlags(round.distributing, round.active))
     val id = withSQL {
       insert

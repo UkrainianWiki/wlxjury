@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.dto.Page
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.atomic.AtomicLong
 import scala.concurrent.duration._
@@ -28,7 +29,7 @@ class CommonsFileCheckSpec extends DbSpec {
   private def setUp(images: Image*): Seq[Long] = {
     implicit val contest: ContestJury = createContests(10).head
     val rounds = (1 to 2).map(n =>
-      roundDao.create(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
+      TestData.insertRound(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     imageDao.batchInsert(images)
     for (img <- images; r <- rounds; j <- jurors)

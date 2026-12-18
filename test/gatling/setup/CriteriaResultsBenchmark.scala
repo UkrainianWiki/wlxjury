@@ -81,8 +81,8 @@ object CriteriaResultsBenchmark {
     }
     val criteria = (1 to criteriaCount).map(_.toLong)
     val round = Round(None, 1, Some("Criteria"), 1, rates = Round.ratesById(10), active = true, criterionIds = criteria)
-    val created = db.scalikejdbc.Round.create(round)
-    val plain = db.scalikejdbc.Round.create(Round(None, 2, Some("Plain"), 1, rates = Round.ratesById(10), active = true))
+    val created = TestData.insertRound(round)
+    val plain = TestData.insertRound(Round(None, 2, Some("Plain"), 1, rates = Round.ratesById(10), active = true))
     val pageIds = (1L to (files + noiseFiles).toLong)
     pageIds.grouped(5000).foreach(chunk =>
       db.scalikejdbc.ImageJdbc.batchInsert(chunk.map(p =>

@@ -163,9 +163,9 @@ object GatlingDbSetup {
       contestId = Some(contestId))
     val organizer = (orgUser.id.get, orgEmail, orgPassword)
 
-    val binaryRound = Round.create(Round(id = None, number = 1, name = Some(BinaryRoundName),
+    val binaryRound = TestData.insertRound(Round(id = None, number = 1, name = Some(BinaryRoundName),
       contestId = contestId, rates = Round.binaryRound, active = true))
-    val ratingRound = Round.create(Round(id = None, number = 2, name = Some(RatingRoundName),
+    val ratingRound = TestData.insertRound(Round(id = None, number = 2, name = Some(RatingRoundName),
       contestId = contestId,
       rates = Round.rateRounds.find(_.id == maxRate).getOrElse(Round.rateRounds.last),
       active = true))

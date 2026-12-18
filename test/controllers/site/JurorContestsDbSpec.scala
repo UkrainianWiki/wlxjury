@@ -50,7 +50,7 @@ private[site] object JurorContestsFixture extends TestDb {
   /** A round of the contest open to the juror (or with the juror stopped, `jurorActive` false). */
   def openRound(contestId: Long, juror: User, active: Boolean = true, jurorActive: Boolean = true,
       distributing: Boolean = false): Round = {
-    val round = Round.create(Round(None, 1, contestId = contestId, active = active))
+    val round = TestData.insertRound(Round(None, 1, contestId = contestId, active = active))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = jurorActive)))
     if (distributing)
       scalikejdbc.DB.autoCommit(implicit s =>

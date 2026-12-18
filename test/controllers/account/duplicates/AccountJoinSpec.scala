@@ -49,7 +49,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
   }
 
   private def roundOf(contestId: Long, name: String = "R", rates: Rates = Round.binaryRound): Round =
-    roundDao.create(Round(None, 1, Some(name), contestId, rates = rates, active = true))
+    TestData.insertRound(Round(None, 1, Some(name), contestId, rates = rates, active = true))
 
   private def assign(round: Round, users: User*): Unit =
     TestData.addRoundUsers(round, users.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))

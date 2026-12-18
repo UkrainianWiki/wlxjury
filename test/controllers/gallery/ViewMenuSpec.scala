@@ -28,8 +28,10 @@ class ViewMenuSpec extends AppDbSpec {
   /** A yes/no and a rated round, two jurors voting on three files in each. */
   private def fixture(): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
-    val binary = roundDao.create(Round(None, 1, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = true))
-    val rated = roundDao.create(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5), active = true))
+    val binary =
+      TestData.insertRound(Round(None, 1, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = true))
+    val rated =
+      TestData.insertRound(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5), active = true))
     val jurors = (1 to 2).map(i =>
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
     val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))

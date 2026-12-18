@@ -17,7 +17,7 @@ import testkit.TestData
 class CriteriaResultsSpec extends DbSpec {
 
   private def criteriaRound(contest: ContestJury, number: Int = 1, criteria: Seq[Long] = Seq(1L, 2L)): Round =
-    roundDao.create(Round(None, number, contestId = contest.getId, rates = Round.ratesById(10), active = true,
+    TestData.insertRound(Round(None, number, contestId = contest.getId, rates = Round.ratesById(10), active = true,
       criterionIds = criteria))
 
   private def juror(contest: ContestJury, i: Int): User =
@@ -132,7 +132,7 @@ class CriteriaResultsSpec extends DbSpec {
 
     "be none for a round without criteria" in {
       val contest = createContests(1).head
-      val plain = roundDao.create(Round(None, 1, contestId = contest.getId, rates = Round.ratesById(10)))
+      val plain = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = Round.ratesById(10)))
       CriteriaResults.of(plain, Seq(10L), 0) === CriteriaResults.empty
     }
   }

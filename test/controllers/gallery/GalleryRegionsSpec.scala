@@ -39,7 +39,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
     def user(
         role: String) = TestData.createAccount(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
     val Seq(admin, juror) = Seq("admin", "jury").map(user)
-    val round = roundDao.create(Round(None, 1, None, contest.getId, rates = Round.binaryRound, active = true))
+    val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = Round.binaryRound, active = true))
     val images = monumentIds.zipWithIndex.map { case (id, i) =>
       Image(i + 1L, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(id))
     }

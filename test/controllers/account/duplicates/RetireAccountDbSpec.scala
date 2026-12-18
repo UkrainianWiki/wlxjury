@@ -352,7 +352,7 @@ private[duplicates] object RetireAccountFixture extends TestDb {
   private var nextPage = 5000L
 
   def roundOf(contestId: Long): Round =
-    roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.binaryRound, active = true))
+    TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.binaryRound, active = true))
 
   def image(): Image = {
     nextPage += 1

@@ -35,8 +35,10 @@ class JurorConflictVotesSpec extends AppDbSpec {
     SharedTestDb.truncateAll()
     val year = java.time.Year.now().getValue
     val c = contestDao.create(None, "WLE", year, "Ukraine")
-    val round = roundDao.create(Round(None, 1, Some("R"), contestId = c.getId, rates = Round.binaryRound, active = true))
-    val other = roundDao.create(Round(None, 2, Some("R2"), contestId = c.getId, rates = Round.binaryRound, active = true))
+    val round =
+      TestData.insertRound(Round(None, 1, Some("R"), contestId = c.getId, rates = Round.binaryRound, active = true))
+    val other =
+      TestData.insertRound(Round(None, 2, Some("R2"), contestId = c.getId, rates = Round.binaryRound, active = true))
     def user(name: String, role: String) =
       TestData.createAccount(
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = c.id))

@@ -10,6 +10,7 @@ import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile, ImportSource
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.addContestFiles
 
 /** "Add files": a pasted list of files added to a round by its distribution job, whatever
@@ -60,7 +61,7 @@ class RoundFileListSpec extends DbSpec {
 
     "count only a persisted list source, not the rest of the contest" in {
       val (contest, jurors) = setUp()
-      val round = roundDao.create(newRound(contest, filtered = false))
+      val round = TestData.insertRound(newRound(contest, filtered = false))
       DB.autoCommit { implicit s =>
         val source =
           sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
@@ -74,7 +75,7 @@ class RoundFileListSpec extends DbSpec {
 
     "leave a checked file deleted on Commons out of the count, without failing it" in {
       val (contest, jurors) = setUp()
-      val round = roundDao.create(newRound(contest, filtered = false))
+      val round = TestData.insertRound(newRound(contest, filtered = false))
       DB.autoCommit { implicit s =>
         val source =
           sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
@@ -87,7 +88,7 @@ class RoundFileListSpec extends DbSpec {
 
     "hold checked candidates until they are eligible without adding them to round membership" in {
       val (contest, jurors) = setUp()
-      val round = roundDao.create(newRound(contest, filtered = false))
+      val round = TestData.insertRound(newRound(contest, filtered = false))
       DB.autoCommit { implicit s =>
         val source =
           sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
@@ -110,7 +111,7 @@ class RoundFileListSpec extends DbSpec {
       val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = commons))
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
       val other = createContests(11).head
-      val otherRound = roundDao.create(Round(None, 1, Some("O"), other.getId, active = true))
+      val otherRound = TestData.insertRound(Round(None, 1, Some("O"), other.getId, active = true))
       DB.autoCommit(implicit s =>
         sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 3, 'in')".update())
       // another transaction holds that round for update while the files are added

@@ -94,7 +94,7 @@ class JobControllerSpec extends AppDbSpec {
         import scalikejdbc._
         val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
         val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-        val round = roundDao.create(db.scalikejdbc.Round(None, 3, Some("Final"), contest.getId))
+        val round = TestData.insertRound(db.scalikejdbc.Round(None, 3, Some("Final"), contest.getId))
         def job(kind: String, subject: Option[Long], params: play.api.libs.json.JsObject): Long = DB.localTx {
           implicit s =>
             sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state, created_by)

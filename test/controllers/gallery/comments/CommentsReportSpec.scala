@@ -305,10 +305,11 @@ class CommentsReportSpec extends AppDbSpec {
       */
     def results() = {
       val a = contestDao.create(None, "WLE", 2026, "Ukraine")
-      val rated = roundDao.create(Round(None, 1, Some("Rated"), contestId = a.getId, rates = Round.ratesById(5),
+      val rated = TestData.insertRound(Round(None, 1, Some("Rated"), contestId = a.getId, rates = Round.ratesById(5),
         active = true))
-      val criteria = roundDao.create(Round(None, 2, Some("Criteria"), contestId = a.getId, rates = Round.ratesById(10),
-        active = true, criterionIds = Seq(1L, 2L)))
+      val criteria =
+        TestData.insertRound(Round(None, 2, Some("Criteria"), contestId = a.getId, rates = Round.ratesById(10),
+          active = true, criterionIds = Seq(1L, 2L)))
       def user(name: String, role: String) =
         TestData.createAccount(
           User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = a.id))

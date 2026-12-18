@@ -34,8 +34,9 @@ class RegionMenuSpec extends AppDbSpec {
     def user(role: String, n: Int = 0) =
       TestData.createAccount(User(s"$role$n", s"$role$n@example.com", None, Set(role), contestId = contest.id))
     val (admin, juror, other) = (user("admin"), user("jury", 1), user("jury", 2))
-    def round(n: Int, rates: Rates) = roundDao.create(Round(None, n, None, contest.getId, rates = rates, active = true,
-      specialNomination = specialNomination))
+    def round(n: Int, rates: Rates) =
+      TestData.insertRound(Round(None, n, None, contest.getId, rates = rates, active = true,
+        specialNomination = specialNomination))
     val (binary, rated) = (round(1, Round.binaryRound), round(2, Round.ratesById(5)))
     for (r <- Seq(binary, rated))
       TestData.addRoundUsers(r, Seq(juror, other).map(u => RoundUser(r.getId, u.getId, "jury", active = true)))

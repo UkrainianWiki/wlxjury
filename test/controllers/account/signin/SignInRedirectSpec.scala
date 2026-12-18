@@ -72,7 +72,7 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
       CsrfTestApp.withCsrfApp { implicit app =>
         createContests(10)
         val juror = account(email, Some(10), "jury", verified = true)
-        val round = Round.create(Round(None, 1, contestId = 10, active = true))
+        val round = TestData.insertRound(Round(None, 1, contestId = 10, active = true))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
         val signedIn = signIn(app)
         val start = route(app, request(GET, "/", session(signedIn))).get

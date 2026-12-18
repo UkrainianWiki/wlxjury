@@ -42,8 +42,9 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     val a = contestDao.create(None, "WLE", 2024, "Ukraine")
     val b = contestDao.create(None, "WLM", 2024, "Poland")
     val custom = CriterionJdbc.add(hostileName, None).toOption.get
-    val round = roundDao.create(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
-      active = true, criterionIds = if (single) Seq(1L) else Seq(1L, custom.id)))
+    val round =
+      TestData.insertRound(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
+        active = true, criterionIds = if (single) Seq(1L) else Seq(1L, custom.id)))
     def user(name: String, role: String, contest: ContestJury) =
       TestData.createAccount(
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))

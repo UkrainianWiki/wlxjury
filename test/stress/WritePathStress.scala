@@ -424,7 +424,7 @@ object WritePathStress {
       base.copy(number = 3, name = Some("Criteria"), rates = Round.ratesById(10),
         criterionIds = Seq(1L, 2L, 3L)))
     val toggled = round(4, base.copy(number = 4, name = Some("Toggled")))
-    val target = Round.create(Round(None, 5, Some("Target"), contest.getId, active = false)).getId
+    val target = TestData.insertRound(Round(None, 5, Some("Target"), contest.getId, active = false)).getId
     // given out, then stopped: every 40th file is a conflict of interest (juror 1's)
     val coiRound = round(6, base.copy(number = 6, name = Some("Conflicts")))
     require(Round.setActiveGuarded(coiRound, active = false), "the conflicts round stopped")

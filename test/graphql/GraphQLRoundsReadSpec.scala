@@ -55,7 +55,7 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
     val paging = GraphQLRoundsFixture.pagingRound()
     // a rated round of juror A with 80 files ("read a constant number of statements a page")
     val a = User.findByEmail(jurorAEmail).head
-    val big = Round.create(Round(None, 5, Some("big"), 10, rates = Round.ratesById(5), active = true))
+    val big = TestData.insertRound(Round(None, 5, Some("big"), 10, rates = Round.ratesById(5), active = true))
     TestData.addRoundUsers(big, Seq(RoundUser(big.getId, a.getId, "jury", active = true)))
     val files = (1001 to 1080).map(i =>
       Image(i.toLong, s"File:B$i.jpg",

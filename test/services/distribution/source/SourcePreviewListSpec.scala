@@ -128,7 +128,7 @@ class SourcePreviewListSpec extends DbSpec {
         val (contest, jurors) = setUp()
         val a = service.createNewRound(newRound(contest, "A"), jurors.map(_.getId)).getId
         val b = service.submit(newRound(contest, "B"), jurors.map(_.getId), None, review = true).round.getId
-        val x = roundDao.create(Round(None, 99, Some("X"), contest.getId, active = false)).getId
+        val x = TestData.insertRound(Round(None, 99, Some("X"), contest.getId, active = false)).getId
         DB.localTx { implicit s =>
           RoundWrites.lock(Seq(x))
           RoundImageJdbc.addFilled(x, Seq(10L), RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Manual, None))

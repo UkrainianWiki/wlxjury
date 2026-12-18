@@ -107,7 +107,8 @@ object PlanSeed {
         User(s"Filler juror $i", s"filler-juror-$i@plans.test", None, Set("jury"), contestId = fillerContest.id)))
 
     def round(contestId: Long, number: Int, name: String, active: Boolean, jurors: Seq[User]): Round = {
-      val r = Round.create(Round(None, number, Some(name), contestId, rates = Round.ratesById(5), active = active))
+      val r =
+        TestData.insertRound(Round(None, number, Some(name), contestId, rates = Round.ratesById(5), active = active))
       TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       r
     }
@@ -225,7 +226,7 @@ object PlanSeed {
       TestData.createAccount(
         User(s"Moves juror $i", s"moves-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))
     def round(number: Int, active: Boolean): Long = {
-      val r = Round.create(Round(None, number, Some(s"Moves round $number"), contest.getId, active = active))
+      val r = TestData.insertRound(Round(None, number, Some(s"Moves round $number"), contest.getId, active = active))
       TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
       r.getId
     }

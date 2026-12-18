@@ -340,7 +340,7 @@ class GraphQLApiSpec extends AppDbSpec {
       grant(otherAdmin, bSeries, b)
       val nobody = account("nobody")
       def round(contestId: Long, number: Long, jurors: Seq[User], active: Boolean = true, jurorActive: Boolean = true) = {
-        val r = Round.create(Round(None, number, Some(s"round $number"), contestId, active = active))
+        val r = TestData.insertRound(Round(None, number, Some(s"round $number"), contestId, active = active))
         TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = jurorActive)))
         r.getId
       }

@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image, Vote}
 import play.api.Configuration
 import services.counts.RoundCountsRecompute
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration._
@@ -27,7 +28,7 @@ class RoundCountsTaskSpec extends DbSpec {
     "recount a dirty round in the background, with real ticks" in {
       implicit val contest: ContestJury = createContests(10).head
       val jurors = createUsers("jury", 1, 2)
-      val r = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
+      val r = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       imageDao.batchInsert(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
       VoteJdbc.batchInsert(jurors.map(j => Vote(1L, j.getId, r, 1)))
       val dirtyBefore = RoundCounts.isClean(r)

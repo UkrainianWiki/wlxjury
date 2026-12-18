@@ -43,12 +43,14 @@ class OwnVotesSpec extends AppDbSpec {
     val a = contestDao.create(None, "WLE", 2024, "Ukraine")
     val b = contestDao.create(None, "WLM", 2024, "Poland")
     val roundA =
-      roundDao.create(Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
-    val orgViewRound = roundDao.create(Round(None, 2, Some("A open round"), contestId = a.getId,
+      TestData.insertRound(
+        Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
+    val orgViewRound = TestData.insertRound(Round(None, 2, Some("A open round"), contestId = a.getId,
       rates = Round.ratesById(5), active = true))
     LegacyJuryOrgView.set(orgViewRound.getId)
     val roundB =
-      roundDao.create(Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
+      TestData.insertRound(
+        Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
     def user(name: String, role: String, contest: ContestJury) =
       TestData.createAccount(
         User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
@@ -146,7 +148,7 @@ class OwnVotesSpec extends AppDbSpec {
     "list every juror's vote to an organiser, rejections and votes yet to come too, and none to a juror" in {
       testDbApp { app =>
         val f = fixture()
-        val binary = roundDao.create(Round(None, 3, Some("A yes/no round"), contestId = f.roundA.contestId,
+        val binary = TestData.insertRound(Round(None, 3, Some("A yes/no round"), contestId = f.roundA.contestId,
           rates = Round.binaryRound, active = true))
         TestData.addRoundUsers(binary,
           Seq(f.juror1, f.juror2).map(j => RoundUser(binary.getId, j.getId, "jury", active = true)))
@@ -247,7 +249,7 @@ class OwnVotesSpec extends AppDbSpec {
       */
     def otherRounds(f: Fixture): (Round, Round, Round, Round) = {
       def round(n: Int, name: String, rates: Rates) =
-        roundDao.create(Round(None, n, Some(name), contestId = f.roundA.contestId, rates = rates, active = true))
+        TestData.insertRound(Round(None, n, Some(name), contestId = f.roundA.contestId, rates = rates, active = true))
       val rated = round(3, "Juror 2's rated round", Round.ratesById(5))
       val binary = round(4, "Juror 2's yes/no round", Round.binaryRound)
       val assigned = round(5, "Juror 1 assigned", Round.ratesById(5))

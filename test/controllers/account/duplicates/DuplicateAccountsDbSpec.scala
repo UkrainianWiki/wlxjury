@@ -6,6 +6,7 @@ import db.scalikejdbc.{AccountJoinRequestJdbc, Round, User, UserIdentity, UserId
 import scalikejdbc._
 import services.DuplicateAccounts
 import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.TestData
 import testkit.{AccountTestSupport, DbSpec}
 
 /** The duplicates report and "Keep separate" on the database alone, without the Play app ([[DuplicateAccounts]]): a
@@ -22,13 +23,13 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       val a = person("A", "a@example.org", None, wiki = Some("Shared"))
       val b = person("B", "b@example.org", None, wiki = Some("shared"))
       groups(admin, Some(10)) must beEmpty
-      val round10 = roundDao.create(Round(None, 1, Some("R1"), 10)).getId
+      val round10 = TestData.insertRound(Round(None, 1, Some("R1"), 10)).getId
       DB.autoCommit(implicit s =>
         sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${a.getId}, $round10, 'jury', FALSE)".update())
       groups(admin, Some(10)) === Seq(idsOf(a, b))
       DuplicateAccounts.report(loaded(admin), Some(10)).groups.head.mayKeepSeparate must beTrue
       // b worked in contest 20 too, which this admin doesn't administer
-      val round20 = roundDao.create(Round(None, 1, Some("R1"), 20)).getId
+      val round20 = TestData.insertRound(Round(None, 1, Some("R1"), 20)).getId
       DB.autoCommit(implicit s =>
         sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${b.getId}, $round20, 'jury', TRUE)".update())
       DuplicateAccounts.report(loaded(admin), Some(10)).groups.head.mayKeepSeparate must beFalse

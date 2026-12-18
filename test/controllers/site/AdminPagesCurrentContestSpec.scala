@@ -23,8 +23,8 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
   /** Contests 10 and 20, each with a named round and its admin. */
   private def fixture(): (User, User) = {
     createContests(10, 20, 30)
-    Round.create(Round(None, 1, Some("Round of ten"), 10, active = true))
-    Round.create(Round(None, 1, Some("Round of twenty"), 20, active = true))
+    TestData.insertRound(Round(None, 1, Some("Round of ten"), 10, active = true))
+    TestData.insertRound(Round(None, 1, Some("Round of twenty"), 20, active = true))
     (memberOf("ann@example.com", 10L -> "admin"), memberOf("bob@example.com", 20L -> "admin"))
   }
 

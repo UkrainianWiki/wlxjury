@@ -7,6 +7,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobStatus, NewJob}
 import testkit.DbSpec
+import testkit.TestData
 
 /** The round_image_check job (RoundImageCheckHandler): drift injected by raw SQL, as an older
   * release or a hand edit would leave it, repaired window by window; what it can't repair
@@ -35,8 +36,8 @@ class RoundImageCheckSpec extends DbSpec {
   /** Images 1-12, two rounds of two jurors: round 1 all twelve, round 2 images 1-4. */
   private def setUp(): (Long, Long) = {
     implicit val contest: ContestJury = createContests(10).head
-    val r1 = roundDao.create(Round(None, 1, None, contest.getId, active = true)).getId
-    val r2 = roundDao.create(Round(None, 2, None, contest.getId, active = true)).getId
+    val r1 = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
+    val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
     val images = (1L to 12L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-$i")))
     imageDao.batchInsert(images)
     for (p <- 1L to 12L; j <- Seq(1L, 2L)) selectionDao.create(p, rate = 1, juryId = j, roundId = r1)

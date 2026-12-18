@@ -5,6 +5,7 @@ import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
+import testkit.TestData
 
 /** A distribution writes images x jurors vote rows. The driver doesn't split one
   * JDBC batch to fit the server's max_allowed_packet, so a single batch of them fails
@@ -21,7 +22,7 @@ class DistributeImagesBatchSpec extends DbSpec {
     "insert a distribution larger than max_allowed_packet in one batch" in {
       implicit val contest: ContestJury = createContests(10).head
       val packet = DB.readOnly(implicit s => sql"SELECT @@max_allowed_packet".map(_.long(1)).single().get)
-      val round = roundDao.create(Round(None, 1, None, contest.getId, distribution = 0, createdAt = now))
+      val round = TestData.insertRound(Round(None, 1, None, contest.getId, distribution = 0, createdAt = now))
       val jurors = createUsers("jury", (1 to 10): _*)
       val images = (1 to 4000).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
       imageDao.batchInsert(images)
@@ -35,7 +36,7 @@ class DistributeImagesBatchSpec extends DbSpec {
 
     "insert nothing when a chunk fails" in {
       implicit val contest: ContestJury = createContests(10).head
-      val round = roundDao.create(Round(None, 1, None, contest.getId, distribution = 0, createdAt = now))
+      val round = TestData.insertRound(Round(None, 1, None, contest.getId, distribution = 0, createdAt = now))
       val jurors = createUsers("jury", (1 to 2): _*)
       val images = (1 to 6000).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None))
       imageDao.batchInsert(images)
