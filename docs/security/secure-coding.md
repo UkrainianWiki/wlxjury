@@ -379,7 +379,7 @@ any write;
 **Guards.** `security.access.RoleValuesSpec` (G1: no split of a role value; role form fields
 allowlisted; the allowlist is exact), `RoleAssignmentSpec` and `RoleAssignmentDbSpec`, `UserContestSpec` (the DAO's writers;
 "the role constraint", V76's `CHECK`), `UserContestRolesSpec`, `LastAdminGuardSpec` and `LastAdminGuardDbSpec` (the last admin),
-`services.JurorRecheckSpec` (a juror set to "No role" while a page is open).
+`services.distribution.jurors.JurorRecheckSpec` (a juror set to "No role" while a page is open).
 
 The round form's hidden `"roles"` (always `jury`, `editRound.scala.html`; `round.roles` is
 read only by the navbar) verifies `User.isContestRole` too.
