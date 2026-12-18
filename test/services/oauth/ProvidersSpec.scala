@@ -1,17 +1,18 @@
 package services.oauth
 
-import com.nimbusds.jose.crypto.{MACSigner, RSASSASigner}
+import com.nimbusds.jose.crypto.RSASSASigner
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import com.nimbusds.jose.jwk.{JWKSet, RSAKey}
 import com.nimbusds.jose.{JWSAlgorithm, JWSHeader}
-import com.nimbusds.jwt.{JWTClaimsSet, PlainJWT, SignedJWT}
+import com.nimbusds.jwt.{JWTClaimsSet, SignedJWT}
 import com.nimbusds.oauth2.sdk.pkce.{CodeChallenge, CodeChallengeMethod}
 import org.specs2.mutable.Specification
-import play.api.Configuration
+import org.specs2.specification.{BeforeAfterAll, BeforeEach}
 import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, Request, Results}
 import play.api.routing.sird._
-import play.core.server.Server
+import play.api.{Configuration, Mode}
+import play.core.server.{NettyServer, Server, ServerConfig}
 
 import java.net.{URI, URLDecoder}
 import java.nio.charset.StandardCharsets.UTF_8
@@ -20,9 +21,12 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 
 /** The real Google and Wikimedia providers against a local fake provider: discovery, token,
-  * JWKS and profile endpoints, ID tokens signed with a test key.
+  * JWKS and profile endpoints, ID tokens signed with a test key. One server for the spec, on a free
+  * port; what it answers and what it got are reset before each example. Each Google example makes
+  * its own provider, so discovery and keys are fetched afresh. The ID token's checks one by one are
+  * [[GoogleIdTokensSpec]]'s.
   */
-class ProvidersSpec extends Specification {
+class ProvidersSpec extends Specification with BeforeAfterAll with BeforeEach {
 
   sequential
 
@@ -34,9 +38,7 @@ class ProvidersSpec extends Specification {
   private val tokenForm = new AtomicReference[Map[String, Seq[String]]](Map.empty)
   private val tokenAuth = new AtomicReference[Option[String]](None)
 
-  /** What the next ID token says, given the issuer and the nonce the test expects. */
-  private val idTokenClaims = new AtomicReference[(String, String) => JWTClaimsSet](validClaims)
-
+  /** What the ID token says, given the issuer and the nonce the example expects. */
   private def validClaims(issuer: String, nonce: String): JWTClaimsSet =
     new JWTClaimsSet.Builder()
       .issuer(issuer)
@@ -53,15 +55,6 @@ class ProvidersSpec extends Specification {
 
   private val nonce = new AtomicReference[String]("")
 
-  /** How the fake provider signs the next ID token: with its published key, or a test's way. */
-  private val signer = new AtomicReference[JWTClaimsSet => String](signed)
-
-  private def signedWith(rsa: RSAKey)(claims: JWTClaimsSet): String = {
-    val jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(rsa.getKeyID).build(), claims)
-    jwt.sign(new RSASSASigner(rsa))
-    jwt.serialize()
-  }
-
   private def signed(claims: JWTClaimsSet): String = {
     val jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID).build(), claims)
     jwt.sign(new RSASSASigner(key))
@@ -71,10 +64,14 @@ class ProvidersSpec extends Specification {
   private def form(request: Request[AnyContent]): Map[String, Seq[String]] =
     request.body.asFormUrlEncoded.getOrElse(Map.empty)
 
-  private def withProvider[T](block: (String, OAuthSettings) => T): T = {
-    // the slow endpoint answers once the example is done (its client gave up), not after a fixed time
-    val done = new CountDownLatch(1)
-    Server.withRouterFromComponents() { components =>
+  /** Released to let the slow endpoint answer: by its example when done (its client gave up),
+    * before the next example and before the server stops, not after a fixed time.
+    */
+  private val slowAnswer = new AtomicReference(new CountDownLatch(1))
+
+  /** The fake provider, started by `beforeAll` and stopped by `afterAll`. */
+  private lazy val server: Server =
+    NettyServer.fromRouterWithComponents(ServerConfig(port = Some(0), mode = Mode.Test)) { components =>
       import Results._
       import components.{defaultActionBuilder => Action}
       {
@@ -102,7 +99,7 @@ class ProvidersSpec extends Specification {
             if (!form(request).get("code").contains(Seq("good-code")))
               BadRequest(Json.obj("error" -> "invalid_grant"))
             else {
-              val idToken = signer.get()(idTokenClaims.get()(s"http://${request.host}", nonce.get()))
+              val idToken = signed(validClaims(s"http://${request.host}", nonce.get()))
               Ok(Json.obj("access_token" -> "g-token", "token_type" -> "Bearer", "expires_in" -> 3600,
                 "id_token" -> idToken))
             }
@@ -132,25 +129,43 @@ class ProvidersSpec extends Specification {
           }
         case POST(p"/slow/w/rest.php/oauth2/access_token") =>
           Action {
-            done.await(10, TimeUnit.SECONDS)
+            slowAnswer.get().await(10, TimeUnit.SECONDS)
             Ok
           }
       }
-    } { port =>
-      val base = s"http://localhost:$port"
-      val settings = new OAuthSettings(
-        Configuration.from(
-          Map(
-            "oauth.google.issuer" -> base,
-            "oauth.wikimedia.baseUrl" -> s"$base/w/rest.php",
-            "oauth.readTimeout" -> "1s"
-          )
-        )
-      )
-      try block(base, settings)
-      finally done.countDown()
     }
+
+  private lazy val base: String =
+    s"http://localhost:${server.httpPort.getOrElse(sys.error("the fake provider has no HTTP port"))}"
+
+  private lazy val settings: OAuthSettings = new OAuthSettings(
+    Configuration.from(
+      Map(
+        "oauth.google.issuer" -> base,
+        "oauth.wikimedia.baseUrl" -> s"$base/w/rest.php",
+        "oauth.readTimeout" -> "1s"
+      )
+    )
+  )
+
+  override def beforeAll(): Unit = require(base.startsWith("http://localhost:"))
+
+  override def afterAll(): Unit = {
+    slowAnswer.get().countDown()
+    server.stop()
   }
+
+  /** Each example starts from the valid answers and an empty record of requests. */
+  override protected def before: Any = {
+    slowAnswer.getAndSet(new CountDownLatch(1)).countDown()
+    tokenForm.set(Map.empty)
+    tokenAuth.set(None)
+    nonce.set("")
+  }
+
+  private def withProvider[T](block: (String, OAuthSettings) => T): T =
+    try block(base, settings)
+    finally slowAnswer.get().countDown()
 
   private def query(uri: URI): Map[String, String] =
     uri.getRawQuery
@@ -181,7 +196,6 @@ class ProvidersSpec extends Specification {
     "trade the code for the ID token's user, sending the PKCE verifier" in withProvider { (_, settings) =>
       val flow = OAuthFlow.random()
       nonce.set(flow.nonce.getValue)
-      idTokenClaims.set(validClaims)
 
       val profile = new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow)
 
@@ -194,72 +208,10 @@ class ProvidersSpec extends Specification {
       tokenAuth.get() must beSome(startWith("Basic "))
     }
 
-    "refuse an ID token for another sign-in, client or issuer" in withProvider { (_, settings) =>
-      val provider = new GoogleProvider(settings)
+    "refuse an ID token for another sign-in: the exchange checks the token" in withProvider { (_, settings) =>
       val flow = OAuthFlow.random()
-
       nonce.set("another-nonce")
-      idTokenClaims.set(validClaims)
-      provider.exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
-
-      nonce.set(flow.nonce.getValue)
-      idTokenClaims.set((iss, n) => new JWTClaimsSet.Builder(validClaims(iss, n)).audience("another-client").build())
-      provider.exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
-
-      idTokenClaims.set((_, n) => validClaims("https://evil.example", n))
-      provider.exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
-    }
-
-    "refuse an ID token signed with another key, an unknown key id, alg none or HS256" in withProvider {
-      (_, settings) =>
-        val flow = OAuthFlow.random()
-        nonce.set(flow.nonce.getValue)
-        idTokenClaims.set(validClaims)
-        def refused(sign: JWTClaimsSet => String) = {
-          signer.set(sign)
-          try new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
-          finally signer.set(signed)
-        }
-        refused(signedWith(new RSAKeyGenerator(2048).keyID("test-key").generate()))
-        refused(signedWith(new RSAKeyGenerator(2048).keyID("unknown-kid").generate()))
-        refused(claims => new PlainJWT(claims).serialize())
-        refused { claims =>
-          val jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims)
-          // the client secret as the HMAC key, the classic confusion: padded to HS256's 256 bits
-          jwt.sign(new MACSigner((client.clientSecret * 8).getBytes(UTF_8)))
-          jwt.serialize()
-        }
-    }
-
-    "refuse an expired ID token and one issued in the future" in withProvider { (_, settings) =>
-      val flow = OAuthFlow.random()
-      nonce.set(flow.nonce.getValue)
-      val hour = 3600000L
-      idTokenClaims.set((iss, n) =>
-        new JWTClaimsSet.Builder(validClaims(iss, n))
-          .issueTime(new Date(System.currentTimeMillis - 2 * hour)).expirationTime(
-            new Date(System.currentTimeMillis - hour)).build())
       new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
-      idTokenClaims.set((iss, n) =>
-        new JWTClaimsSet.Builder(validClaims(iss, n))
-          .issueTime(new Date(System.currentTimeMillis + hour)).expirationTime(
-            new Date(System.currentTimeMillis + 2 * hour)).build())
-      try new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow) must throwA[OAuthException]
-      finally idTokenClaims.set(validClaims)
-    }
-
-    "take an email as unverified when email_verified is false or \"false\"" in withProvider { (_, settings) =>
-      val flow = OAuthFlow.random()
-      nonce.set(flow.nonce.getValue)
-      def profileWith(value: Any) = {
-        idTokenClaims.set((iss, n) => new JWTClaimsSet.Builder(validClaims(iss, n)).claim("email_verified", value).build())
-        try new GoogleProvider(settings).exchange(client, redirectUri, "good-code", flow)
-        finally idTokenClaims.set(validClaims)
-      }
-      forall(Seq[Any](false, "false")) { v =>
-        val profile = profileWith(v)
-        (profile.emailVerified must beFalse) and (profile.verifiedEmail must beNone)
-      }
     }
 
     "fail on the provider's error" in withProvider { (_, settings) =>

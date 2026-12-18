@@ -1,27 +1,22 @@
 package services.oauth
 
-import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder
-import com.nimbusds.jose.proc.{JWSVerificationKeySelector, SecurityContext}
+import com.nimbusds.jose.proc.SecurityContext
 import com.nimbusds.jose.util.DefaultResourceRetriever
 import com.nimbusds.oauth2.sdk._
 import com.nimbusds.oauth2.sdk.auth.{ClientSecretBasic, Secret}
 import com.nimbusds.oauth2.sdk.id.{ClientID, Issuer}
 import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod
 import com.nimbusds.openid.connect.sdk._
-import com.nimbusds.openid.connect.sdk.claims.IDTokenClaimsSet
 import com.nimbusds.openid.connect.sdk.op.OIDCProviderMetadata
-import com.nimbusds.openid.connect.sdk.validators.IDTokenValidator
 
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.{Inject, Singleton}
-import scala.annotation.tailrec
 import scala.collection.concurrent.TrieMap
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future, Promise, blocking}
 import scala.util.control.NonFatal
-import scala.util.{Failure, Success, Try}
 
 /** Sign-in with Google: OpenID Connect, its ID token checked against Google's keys.
   *
@@ -40,8 +35,8 @@ class GoogleProvider @Inject() (settings: OAuthSettings) extends OAuthProvider {
     */
   private val discovery = new AtomicReference[Option[Future[OIDCProviderMetadata]]](None)
 
-  /** Per client id, the validators (one per issuer) and their cached signing keys. */
-  private val validators = TrieMap.empty[String, Seq[IDTokenValidator]]
+  /** Per client id, the ID-token check (a validator per issuer) and its cached signing keys. */
+  private val idTokenChecks = TrieMap.empty[String, GoogleIdTokens]
 
   if (settings.googleConfigured) fetch()
 
@@ -99,51 +94,14 @@ class GoogleProvider @Inject() (settings: OAuthSettings) extends OAuthProvider {
       case _                       => throw new OAuthException("no ID token in the token response")
     }
 
-    val claims = validate(client, idToken, flow)
-    ExternalProfile(
-      provider = id,
-      subject = claims.getSubject.getValue,
-      email = Option(claims.getStringClaim("email")),
-      emailVerified = isTrue(claims.getClaim("email_verified")),
-      name = Option(claims.getStringClaim("name")),
-      hostedDomain = Option(claims.getStringClaim("hd")).map(_.trim).filter(_.nonEmpty)
-    )
+    idTokenChecks.getOrElseUpdate(client.clientId, newIdTokenCheck(client)).profile(idToken, flow.nonce)
   }
 
-  /** The ID token's claims, if Google signed it for this client and this sign-in. Google
-    * issues `https://accounts.google.com` or, in older tokens, `accounts.google.com`.
-    */
-  private def validate(client: OAuthClient, idToken: com.nimbusds.jwt.JWT, flow: OAuthFlow): IDTokenClaimsSet = {
-    // the first issuer that checks out: almost always the current one, so one check. The
-    // failure keeps the first error as its cause (logged by its class: users see a message key)
-    @tailrec def firstValid(candidates: List[IDTokenValidator], error: Option[Throwable]): IDTokenClaimsSet =
-      candidates match {
-        case Nil       => throw new OAuthException("invalid ID token", error.orNull)
-        case v :: rest =>
-          Try(v.validate(idToken, flow.nonce)) match {
-            case Success(claims) => claims
-            case Failure(e)      => firstValid(rest, error.orElse(Some(e)))
-          }
-      }
-    firstValid(validators.getOrElseUpdate(client.clientId, newValidators(client)).toList, None)
-  }
-
-  /** A validator per issuer, all sharing one cached copy of the provider's signing keys. */
-  private def newValidators(client: OAuthClient): Seq[IDTokenValidator] = {
+  /** The client's ID-token check against the discovered issuer and its keys, fetched once and cached. */
+  private def newIdTokenCheck(client: OAuthClient): GoogleIdTokens = {
     val m = metadata
     val retriever = new DefaultResourceRetriever(settings.connectTimeoutMillis, settings.readTimeoutMillis)
     val keys = JWKSourceBuilder.create[SecurityContext](m.getJWKSetURI.toURL, retriever).build()
-    val selector = new JWSVerificationKeySelector[SecurityContext](JWSAlgorithm.RS256, keys)
-    val issuers = Seq(m.getIssuer) ++ legacyIssuer(m.getIssuer)
-    issuers.map(issuer => new IDTokenValidator(issuer, new ClientID(client.clientId), selector, null))
-  }
-
-  private def legacyIssuer(issuer: Issuer): Option[Issuer] =
-    Some(issuer.getValue).filter(_ == "https://accounts.google.com").map(_ => new Issuer("accounts.google.com"))
-
-  private def isTrue(claim: Any): Boolean = claim match {
-    case b: java.lang.Boolean => b.booleanValue
-    case s: String            => s.equalsIgnoreCase("true")
-    case _                    => false
+    new GoogleIdTokens(m.getIssuer, new ClientID(client.clientId), keys)
   }
 }
