@@ -78,7 +78,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
     */
   def createLive(userId: Long, username: String, roundId: Long, contestId: Option[Long], room: Long,
       body: String): Option[Comment] =
-    DB.localTx { s =>
+    db.scalikejdbc.PoolTxRunner.localTx { s =>
       Option.when(db.scalikejdbc.User.lockLive(Seq(userId))(s).contains(userId))(
         create(userId, username, roundId, contestId, room, body)(s))
     }

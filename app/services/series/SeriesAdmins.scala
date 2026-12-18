@@ -6,6 +6,7 @@ import db.scalikejdbc.{
   AccountJoinJdbc,
   ContestJuryJdbc,
   DbErrors,
+  PoolTxRunner,
   Series,
   SeriesAdminJdbc,
   SeriesGrant,
@@ -138,7 +139,7 @@ object SeriesAdmins {
     */
   def grant(actor: User, seriesId: Long, accountId: Long, fromYear: Option[Int], comment: Option[String],
       thisYear: Int = java.time.Year.now().getValue): Either[Refusal, Granted] =
-    try DB.localTx { implicit s =>
+    try PoolTxRunner.localTx { implicit s =>
         SeriesJdbc.lock(seriesId) match {
           case None         => Left("series.not.found")
           case Some(series) =>
@@ -174,7 +175,7 @@ object SeriesAdmins {
     */
   def revoke(actor: User, grantId: Long, chain: Boolean): Either[Refusal, Seq[SeriesGrant]] =
     if (!isRoot(actor)) Left("series.admin.refused.root.only")
-    else DB.localTx { implicit s =>
+    else PoolTxRunner.localTx { implicit s =>
       SeriesAdminJdbc.findById(grantId) match {
         case None        => Left("series.admin.not.found")
         case Some(found) =>
@@ -210,7 +211,7 @@ object SeriesAdmins {
       : Either[Refusal, Unit] =
     if (!isRoot(actor)) Left("series.admin.refused.root.only")
     else if (year < EarliestYear || year > thisYear + 1) Left("series.admin.refused.year")
-    else DB.localTx { implicit s =>
+    else PoolTxRunner.localTx { implicit s =>
       SeriesAdminJdbc.findById(grantId) match {
         case None        => Left("series.admin.not.found")
         case Some(found) =>
@@ -295,7 +296,7 @@ object SeriesAdmins {
     */
   def confirm(actor: User, grantId: Long): Either[Refusal, SeriesGrant] =
     if (!isRoot(actor)) Left("series.admin.refused.root.only")
-    else DB.localTx { implicit s =>
+    else PoolTxRunner.localTx { implicit s =>
       SeriesAdminJdbc.findById(grantId) match {
         case None        => Left("series.admin.not.found")
         case Some(found) =>

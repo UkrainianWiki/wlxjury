@@ -1004,12 +1004,15 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   into `category.title` (`VARCHAR(190)`, `_ci`, unique): case variants collapse into one row,
   a longer title is truncated with a warning, and the following `SELECT … WHERE title = ?`
   then finds another row or none (`.get` throws).
-- **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables, not yet the runner's
-  `localTx`: `CriterionJdbc.add`, `DuplicateAccounts.keepSeparate`,
-  `CommentJdbc.createLive`, `ImageService.updateMonuments` and `start`, `ContestService.createContest`,
-  `ContestSeries.createSeriesTx`, `rename`, `retireSeries`, `unretireSeries`, `inTx` and `confirm`,
-  `SeriesAdmins.grant`, `revoke`, `setFromYear` and `confirm`. `RoundWrites.inRounds` is
-  unused. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
+- **V8 (5.1): fixed for the services and DAOs** (2026-12-18, the explicit-sessions plan's `writers-no-default`):
+  their plain transactions run on the runner, each as before (the runner's `localTx` is `DB.localTx`, its `write`
+  the retried `DB.localTx`). `ContestService.createContest` and `ImageService`'s `updateMonuments` and `start` take
+  the injected runner's `localTx`; the objects take `PoolTxRunner`'s: `CriterionJdbc.add`,
+  `DuplicateAccounts.keepSeparate`, `CommentJdbc.createLive`, `ContestSeries.createSeriesTx`, `rename`,
+  `retireSeries`, `unretireSeries`, `inTx` and `confirm`, `SeriesAdmins.grant`, `revoke`, `setFromYear` and
+  `confirm` its `localTx`, and `RoundCriterion.update` its `write` (it was `DbErrors.retryOnDeadlock(DB.localTx)`).
+  The unused `RoundWrites.inRounds` is gone. Left: `JobScheduler`'s step transactions (plain `DB.localTx`, the
+  scheduler's, §3.1 of the plan), which the plan's `tests-tx-runner` moves with its poll, heartbeat and stop. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
   plan): `UserService`, `UserController` and `OAuthController` take the injected runner (so do `ImageController`
   and `RoundController`, since `ContestJuryJdbc`'s writers moved), `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`. `User`'s
   own transactions (`endSessions`, `setVerifiedWikiAccount`, `quietTx`) are its callers' now: they
