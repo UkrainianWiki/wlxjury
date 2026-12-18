@@ -56,12 +56,13 @@ the dependency graph asks for, and the build never pins `scala-library` down wit
 (released 2025-11-17), which the build uses since the move to sbt 1.13.2 (2026-12-18); the build
 had been held at 2.13.17 for the miscompile below, on sbt 1.9.6.
 
-**A known miscompile in 2.13.18, avoided by the code's shape.** 2.13.18 miscompiles a single
-literal widened into numeric varargs when a later parameter list's default argument is used: an
-`Int` literal into `Long*` or `Double*`, a `Char` literal into `Int*`. The varargs `Seq`
-then holds the boxed literal (an `Integer`), and unboxing it throws `ClassCastException` at run
-time; 2.13.15–2.13.17 widen it. Found by `DistributeImagesBatchSpec` through
-`TestDb.createContests(10)` (2026-11-04). The repro, compiled with `scala.tools.nsc.Main` and run:
+**A known miscompile in 2.13.18, avoided by the code's shape.** 2.13.18 miscompiles a numeric
+literal widened into varargs when the call's arguments are lifted into temporary vals, which
+happens when a later parameter list's default argument is used or named arguments are given out
+of order. The varargs `Seq` then holds the boxed literal (an `Integer` where a `Long` is due), and
+unboxing it throws `ClassCastException` at run time; 2.13.15–2.13.17 widen it. Found by
+`DistributeImagesBatchSpec` through `TestDb.createContests(10)` (2026-11-04). The repro, compiled
+with `scala.tools.nsc.Main` and run:
 
 ```scala
 trait S; object AutoS extends S
@@ -71,17 +72,59 @@ object R {
 }
 ```
 
-Fine on 2.13.18 (checked 2026-12-18): two literals (`create(10, 20)`), a `Long` literal
-(`create(10L)`), a variable, a method without the second list, an implicit list without a
-default, and the same method called with an implicit `S` in scope or the list given explicitly
-(the default unused). Failing: the default used with an explicit list (`c(ids: Long*)(s: S =
-AutoS)` called as `c(10)()`), a leading parameter before the varargs (`e(1, 10)`), a negative
-literal and a `Char` literal. **So no method takes a default in a list after numeric varargs.**
-The test helpers that had one, `TestDb.createContests` and `insertImagesFor`, take an implicit
+*The cause.* `NamesDefaults` lifts the arguments into vals; a single varargs argument is reset
+(`resetAttrs`) and typed again as `Seq.apply(…)` without the expected element type (line 337 of
+`scala/tools/nsc/typechecker/NamesDefaults.scala` in 2.13.18). Since
+[scala/scala#11170](https://github.com/scala/scala/pull/11170) (in 2.13.18) the reset restores the
+literal as written, before its widening, so it is typed as an `Int` again. The same mechanism is
+[scala/bug#13208](https://github.com/scala/bug/issues/13208) ("untypecheck undoes numeric
+widening of constants", a 2.13.18 regression found through a macro); its fix,
+[scala/scala#11416](https://github.com/scala/scala/pull/11416), was closed unmerged and the issue
+closed as not planned (2026-11-27). The review of #498 reproduced the failure on 2.13.19-M1, so
+no release fixes it. Reporting the varargs case upstream is the maintainer's call.
+
+*Failing on 2.13.18* (each a `ClassCastException`, fine on 2.13.17; checked 2026-12-18), the
+literal being one `Int` (or a `final val K = 10` constant) or one `Char`:
+- a default used in any list after numeric varargs: `create(10)`, or `c(ids: Long*)(s: S = AutoS)`
+  called as `c(10)()`, a leading parameter (`e(1, 10)`), a negative literal, `Double*` and
+  `Float*`, a `Char` literal into `Int*`, varargs in a middle list (`mid(a: Int)(ids: Long*)(b: Int
+  = 1)` called as `mid(1)(10)()`), and a constructor with a later defaulted implicit list
+  (`new C(10)`);
+- a default after generic varargs `g[T](xs: T*)(implicit s: S = AutoS)`, the element type fixed
+  from outside: `g[Long](10)`, or `val x: Seq[Long] = g(10)`;
+- named arguments out of order into numeric varargs, with no default at all: `lead(a: Int, ids:
+  Long*)` called as `lead(ids = 10, a = 1)`.
+
+Fine: two literals (`create(10, 20)`), a `Long` literal (`create(10L)`), a variable, a method
+without the later list, an implicit list without a default, the same method called with an
+implicit `S` in scope or the list given explicitly (the default unused), and named arguments in
+order.
+
+**So no method takes a default in any parameter list after numeric or generic (`T*`) varargs,
+and no call passes named arguments out of order into numeric varargs.** The test helpers that had
+a default, `TestDb.createContests` and `insertImagesFor`, take an implicit
 `db.scalikejdbc.SessionOrAuto` instead (the caller's `DBSession`, else `AutoSession`, by implicit
-priority, no default). Nothing in `app/` has such a signature; the check, by review (a new numeric
-varargs method), is `rg -U "(Long|Int|Double|Float|Short|Byte|Char)\*\s*\)\s*\("`. No scala/bug
-issue matched (searched read-only on 2026-11-04 and 2026-12-18); reporting it upstream is open.
+priority, no default). In review, `rg -U "\w\*\s*\)\s*\("` lists our varargs methods with a later
+list; a library method can have the shape too, and no search of our sources sees it, hence the
+check below.
+
+*The check, on every Scala update* (and when a dependency adds a varargs method we call):
+compile everything with `-Vprint:typer` and the control source, then scan the output for a lifted
+varargs `val x$N: Seq[A] = …Seq.apply[B](…)` whose built element type `B` is numeric and differs
+from the declared `A`. `scripts/varargs-widening.py` does the scan; its positive control,
+`scripts/testdata/varargs-widening/VarargsWideningControl.scala`, has the failing shape, and the
+script fails if the control isn't reported (the scan would be blind), or if anything else is
+(exit 1):
+
+```bash
+python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 'set ThisBuild / scalacOptions += "-Vprint:typer"' 'set Test / unmanagedSources += (LocalRootProject / baseDirectory).value / "scripts/testdata/varargs-widening/VarargsWideningControl.scala"' 'Test/compile' 'Gatling/compile' 'flow/Test/compile'
+python3 scripts/varargs-widening.py target/checks/<that run's log>
+```
+
+The option change makes the run (and the next ordinary compile) a full recompile. On 2.13.18
+(#498, 2026-12-18): 53 lifted varargs besides the control, none of them mismatched (none in
+`app/`), and the control reported.
+
 2.13.19 is a milestone only (2.13.19-M1). 2.13.18 fixed two known regressions of 2.13.17, and
 neither affected this build:
 - annotations invisible to macros when the annotation class extends a class with arguments

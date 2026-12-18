@@ -2762,10 +2762,13 @@ changes were needed:
   had put 2.13.17's library under Play, which 2.13's backward-only binary compatibility doesn't
   make safe. A first version of the PR pinned the library down with `dependencyOverrides`; on
   review the compiler moved up instead (dependencies §1.2b: the compiler is never older than the
-  library a dependency needs). 2.13.18's known miscompile (a single literal widened into numeric
-  varargs, when a later list's default is used) is avoided by the code's shape: the two test
-  helpers that had that shape, `TestDb.createContests` and `insertImagesFor`, take an implicit
-  `SessionOrAuto` instead of a default `AutoSession`. Against master the `Runtime`, `Test` and
+  library a dependency needs). 2.13.18's known miscompile (a numeric literal widened into varargs
+  when the arguments are lifted: a later list's default used, or named arguments out of order; the
+  mechanism of scala/bug#13208, unfixed in 2.13.19-M1) is avoided by the code's shape: the two
+  test helpers that had that shape, `TestDb.createContests` and `insertImagesFor`, take an
+  implicit `SessionOrAuto` instead of a default `AutoSession`. The typer scan of §1.2b
+  (`scripts/varargs-widening.py`, with its positive control) found 53 lifted varargs, none
+  mismatched. Against master the `Runtime`, `Test` and
   `flow` classpaths (`export …/fullClasspath`) and the entries of `dist`'s ZIP differ only in
   `scala-library` and `scala-reflect` 2.13.17 → 2.13.18 (and the build id); the compile's warnings
   are the same 16 (app) and 55 (tests). scoverage's compiler plugin 2.5.2 has a `_2.13.18` build,
