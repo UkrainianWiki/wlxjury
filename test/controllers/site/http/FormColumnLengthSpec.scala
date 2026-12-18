@@ -8,6 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import testkit.Fixtures.adminContest
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture}
 
@@ -96,8 +97,7 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a new account's name or email longer than its column at the field, adding no account" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         def add(fullname: String, mail: String) = post(app, "/users/save", Some(admin), Some(10), "id" -> "0",
           "contest" -> "10", "fullname" -> fullname, "email" -> mail, "roles" -> "jury")
         val longName = "N" * (User.FullnameMaxLength + 1)
@@ -110,8 +110,7 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse an edit's name longer than its column, the account as stored; save one of exactly its length in emoji" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true)
+        val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury")
         def edit(fullname: String) = post(app, "/users/save", Some(admin), Some(10), "id" -> juror.getId.toString,
           "contest" -> "10", "fullname" -> fullname, "email" -> juror.email, "emailWas" -> juror.email,
@@ -136,8 +135,7 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
     "list a line whose name or email is longer than its column, without a reference, add the other lines, and log " +
       "nothing at ERROR" in {
         testDbApp { implicit app =>
-          createContests(10)
-          val admin = account("admin@example.com", Some(10), "admin", verified = true)
+          val admin = adminContest().admin
           val longName = "N" * (User.FullnameMaxLength + 1)
           val longEmail = "a" * (User.EmailMaxLength + 1 - "@example.com".length) + "@example.com"
           val lines = Seq("first@example.com", s"$longName <named@example.com>", longEmail, "last@example.com")

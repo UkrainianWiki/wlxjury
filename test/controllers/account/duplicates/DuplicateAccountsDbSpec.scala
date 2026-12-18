@@ -6,6 +6,7 @@ import db.scalikejdbc.{AccountJoinRequestJdbc, Round, User, UserIdentity, UserId
 import scalikejdbc._
 import services.DuplicateAccounts
 import testkit.TestData
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.{AccountTestSupport, DbSpec}
 
 /** The duplicates report and "Keep separate" on the database alone, without the Play app ([[DuplicateAccounts]]): a
@@ -18,8 +19,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
   "the duplicates report [A-24]" should {
 
     "take a contest the account worked in (a round) as its contest, for the scope and for Keep separate" in {
-      createContests(10, 20)
-      val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+      val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
       val a = person("A", "a@example.org", None, wiki = Some("Shared"))
       val b = person("B", "b@example.org", None, wiki = Some("shared"))
       groups(admin, Some(10)) must beEmpty
@@ -38,8 +38,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
     }
 
     "group a verified address with another account's sign-in of that address, for root only" in {
-      createContests(10)
-      val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+      val admin = adminContest(adminName = Some("Admin Ten")).admin
       val proved = person("Proved", "same@example.org", Some(10))
       val signIn = person("Sign-in", "other@example.org", Some(10), verified = false)
       DB.autoCommit(implicit s =>
@@ -61,7 +60,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       // root's only, while that reading of the plan waits for the maintainer: no email group for
       // an admin, the address in full for root
       DuplicateAccounts.report(loaded(admin), Some(10)).groups must beEmpty
-      val root = person("Root", "root@example.com", None, root = true)
+      val root = verifiedRoot(named = true)
       val report = DuplicateAccounts.report(root, None)
       report.groups.map(g => (g.found.criterion, g.shared, g.found.ids)) ===
         Seq((DuplicateAccounts.SameEmail, "same@example.org", idsOf(proved, signIn)))
@@ -76,8 +75,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
     }
 
     "lock the accounts' rows in ascending id, and drop a deleted account from the groups" in {
-      createContests(10)
-      val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+      val admin = adminContest(adminName = Some("Admin Ten")).admin
       val a = person("A", "a@example.org", Some(10), wiki = Some("Gone"))
       val b = person("B", "b@example.org", Some(10), wiki = Some("Gone"))
       DB.localTx { implicit tx =>
@@ -90,8 +88,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
     }
 
     "read users once and account_join_request by its keys, on 2,800 accounts" in {
-      createContests(10)
-      val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+      val admin = adminContest(adminName = Some("Admin Ten")).admin
       // production's size (the copy of 2026-11-15: about 2,800 accounts, 278 in 86 wiki groups)
       DB.localTx { implicit tx =>
         (1 to 2800).grouped(500).foreach { batch =>

@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.UserService
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
@@ -78,8 +79,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "show the other accounts as the admin may see them, counted within their contests only" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val edited = person("Edited Person", "edited@example.org", Some(10))
         val inTen = person("Shared In Ten", "in.ten@example.org", Some(10), wiki = Some("Shared Wiki"))
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("shared wiki"))
@@ -150,7 +150,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
-        val root = person("Root", "root@example.com", None, root = true)
+        val root = verifiedRoot(named = true)
         val edited = person("Edited Person", "edited@example.org", Some(10), wiki = Some("Own Name"))
         val inTen = person("Shared In Ten", "in.ten@example.org", Some(10), wiki = Some("Shared Wiki"))
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
@@ -180,8 +180,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "show at most 10 of a legacy group, never a root account to an admin, none preselected" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val edited = person("Edited Person", "edited@example.org", Some(10))
         val rootAccount = person("Hidden Root", "hidden.root@example.com", None, wiki = Some("Legacy Name"), root = true)
         val group = (1 to 11).map(i => person(s"Legacy $i", s"legacy$i@example.org", Some(20), wiki = Some("Legacy Name")))
@@ -213,8 +212,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "add that account instead through the panel's form: the account search's add by id, no mail unless ticked" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val edited = person("Edited Person", "edited@example.org", Some(10))
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
         val mail = new RecordingMail
@@ -249,8 +247,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
     "refuse an account in another contest before the panel: no panel, nothing logged" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val admin = person("Admin Ten", "admin@example.com", Some(10), "admin")
+        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val edited = person("Edited Person", "edited@example.org", Some(10))
         TestData.addMembership(edited.getId, 20, "jury")
         person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
@@ -318,7 +315,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         implicit val a: Application = app
         implicit val mat: Materializer = app.materializer
         val contest = createContests(30).head
-        val root = person("Root", "root@example.com", None, root = true)
+        val root = verifiedRoot(named = true)
         val edited = person("Edited Person", "edited@example.org", contest.id)
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", None, wiki = Some("Shared Wiki"))
         val sessionToken = csrfToken(app)
