@@ -181,7 +181,7 @@ Effort: 5–8 agent days.
 0.5 day and brings a newer Zinc. *Done 2026-12-18 in #498:* sbt 1.13.2 (2026-12-07), measured in §13. sbt 1's experimental remote cache (`pushRemoteCache`/
 `pullRemoteCache`) can keep `Compile`/`Test` outputs in a local folder shared by the worktrees, set by
 a system property and never a path in the repository. A fresh worktree might then skip most of its
-~3 min, ~2.5 GB cold compile. *Built and measured 2026-12-18 (§14, #RCPR).* CI's `disk-cache: false` stays: setup-sbt's sbt 2 cache did nothing on
+~3 min, ~2.5 GB cold compile. *Built and measured 2026-12-18 (§14, #502).* CI's `disk-cache: false` stays: setup-sbt's sbt 2 cache did nothing on
 sbt 1, and its post step failed (#358, #359).
 
 **On sbt 2** (2.0.0 2026-06-14; 2.1.2 2026-11-30):
@@ -536,7 +536,7 @@ time** in idle batches, not half a day.
    run time, which picks its run-time lever (Q10).
 3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured. *sbt 1.13.2 done
    2026-12-18 in #498 (§13), with Scala 2.13.18: no change in compile time or heap; the remote cache (F)
-   is next.* *The shared remote cache done 2026-12-18 in #RCPR (§14): F's time to green 155 s → 38 s,
+   is next.* *The shared remote cache done 2026-12-18 in #502 (§14): F's time to green 155 s → 38 s,
    adopted by Q7.*
 4. The test-only split (§5.4, G). It needs no app refactoring and may reach §7's target alone.
 5. The pilot (D), only if the target is still missed; then the decision by §7.
@@ -560,7 +560,7 @@ Each question's *Default* below is the decision.
 - **Q6.** Is the app module split wanted for architecture regardless? *Default: no; decide after stage
   2.*
 - **Q7.** Adopt sbt 1's remote cache in a shared local folder? *Default: yes, if F halves a fresh
-  worktree's time to green.* **F (§14): 155 s → 38 s, so adopted** (#RCPR).
+  worktree's time to green.* **F (§14): 155 s → 38 s, so adopted** (#502).
 - **Q8.** sbt 2? *Default: track it; spike when Play 3.1.0 is final.*
 - **Q9.** Split only the test sources (§5.4) before any framework pilot or app split? *Default: yes:
   measure it in G right after the cheap fixes. If G meets §7, adopt it, with the grouping by
@@ -2848,7 +2848,7 @@ worktree, not in the repository.
 
 ## 14. The shared sbt 1 remote cache: F (2026-12-18)
 
-§8 step 3's last part and Q7. Branch `cleanup/sbt-remote-cache`, #RCPR, stacked on #498 (sbt
+§8 step 3's last part and Q7. Branch `cleanup/sbt-remote-cache`, #502, stacked on #498 (sbt
 1.13.2, Scala 2.13.18), so it was measured on the sbt that ships.
 
 **What was built.** `build.sbt` sets `ThisBuild / pushRemoteCacheTo` to a `MavenCache` in the folder
