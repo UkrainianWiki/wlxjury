@@ -130,7 +130,11 @@ class RoundRulesPageModelSpec extends Specification {
           must beTrue)
     }
 
-    "name only buttons of the flow model's File rules page, and, with the favourable facts, be offered exactly where that page shows the section's button to the viewer in the phase" in {
+    // The flow model's buttons say in which phases and to whom the page shows them, not which section draws them, and only
+    // for the favourable facts: this checks the table's buttons against the page's, and that once given out no two
+    // sections share one (each its own form); which section's form holds which button is RoundActionsPagesSpec's, on the
+    // pages (Name and track's Save, the conflicts' and New and extra files' forms by their `section`).
+    "name only buttons of the flow model's File rules page, a section of its own each once given out, and, with the favourable facts, be offered exactly where that page shows the section's button to the viewer in the phase" in {
       val page = AsBuilt.model.resolved.page(AsBuilt.Rules).get
       val buttons = page.controls.collect { case b: Button => b.id -> b }.toMap
       val named = Phase.all.flatMap(buttonsOf(_).values.flatten).toSet
@@ -146,7 +150,12 @@ class RoundRulesPageModelSpec extends Specification {
         if offered != shown(id, viewer, phase)
       } yield s"${phase.id}, ${viewer.id}: $section's $id ${if (offered) "offered" else "not offered"}, the model " +
         s"${if (shown(id, viewer, phase)) "shows" else "does not show"} it"
-      (named -- buttons.keySet must beEmpty) and (differences must beEmpty)
+      val shared = for {
+        phase <- Phase.all if (Phase.givenOut ++ Phase.held)(phase)
+        (id, sections) <- buttonsOf(phase).toSeq.flatMap { case (s, ids) => ids.map(_ -> s) }.groupMap(_._1)(_._2)
+        if sections.size > 1
+      } yield s"${phase.id}: $id is ${sections.mkString(" and ")}'s"
+      (named -- buttons.keySet must beEmpty) and (differences must beEmpty) and (shared must beEmpty)
     }
 
     "be open exactly where offered; read where refused, with the action's reason; read without a reason where hidden, but Which files for those who administer the round: while it is set up the old form's sentence, given out of a retired contest the source edit page's" in {

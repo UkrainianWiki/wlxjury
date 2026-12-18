@@ -23,8 +23,9 @@ import scala.jdk.CollectionConverters._
   * addresses `RoundRulesPageSpec`'s.
   *
   * The contest with a round of each phase and its viewers (a series admin among them) is built once
-  * ([[testkit.ReadOnlyFixtureSpec]]), and each page is loaded once ([[testkit.PageLoads]]): the examples read the same
-  * pages of the same accounts.
+  * ([[testkit.ReadOnlyFixtureSpec]]), and each page is loaded once ([[testkit.PageLoads]]), by its request: the
+  * sections', the organizer's and the rating's examples load the pages with no contest in the session, as they did
+  * before the split; who opens the page and the attributes with the session in the round's contest.
   */
 class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture] with RoundPhaseFixtures {
 
@@ -32,8 +33,12 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
     val c = phaseContest()
     val a = viewers(c)
     val made = Phase.all.map(phase => phase -> roundIn(c, phase).getId)
-    RoundRulesPages.Fixture(c, a, made.map { case (phase, id) => phase -> roundDao.findById(id).get }.toMap,
-      new PageLoads)
+    val rounds = made.map { case (phase, id) => phase -> roundDao.findById(id).get }.toMap
+    // each round reads the phase it is made for, once all are made
+    rounds.foreach { case (phase, r) =>
+      require(RoundPhases.read(r) == phase, s"round ${r.getId} reads ${RoundPhases.read(r).id}, made ${phase.id}")
+    }
+    RoundRulesPages.Fixture(c, a, rounds, new PageLoads)
   }
 
   private def get(app: Application, who: Who, path: String): Future[Result] = {
@@ -116,8 +121,10 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
         val f = fixture
         val a = f.a
         val messages = messagesEn(app)
-        // the series admin with no contest in the session: its derived role from the round's contest alone
-        val accounts = Seq(a.admin, a.root, a.seriesAdmin.copy(current = None), a.adminJuror, a.organizer)
+        // no contest in the session, as these accounts' first request has it: the series admin's derived role from the
+        // round's contest alone
+        val accounts =
+          Seq(a.admin, a.root, a.seriesAdmin, a.adminJuror, a.organizer).map(RoundRulesPages.sessionWithoutContest)
         val seen = for {
           phase <- Phase.all
           r = f.rounds(phase)
@@ -128,7 +135,8 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
           val user = Secured.withDerivedRoles(sessionOf(who.user.get, f.c.id))
           val viewer = RoundViewers.of(user, r).get
           val facts = RoundActionFacts.read(user, r)
-          val model = RoundRulesPage(r, Nil, phase, RoundRulesPage.availability(phase, viewer, facts), None,
+          val read = RoundPhases.read(r)
+          val model = RoundRulesPage(r, Nil, read, RoundRulesPage.availability(read, viewer, facts), None,
             RoundChanges.values(r, Nil), administers = viewer == Viewer.Admin || viewer == Viewer.Root,
             contestRetired = facts.contestRetired)
           val result = get(app, who, rules(r))
@@ -142,7 +150,8 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
                 case None    => Seq(s"$where: no section $s")
                 case Some(e) =>
                   val mode = e.attr("data-mode")
-                  val reason = Option(e.selectFirst(".wlx-rules-reason")).map(_.text).filter(_.nonEmpty)
+                  // the reason's element, whatever its text: a section without a reason has none
+                  val reason = Option(e.selectFirst(".wlx-rules-reason")).map(_.text)
                   val wantMode = if (model.open(s)) "open" else "read"
                   val modeWrong = Option.when(mode != wantMode ||
                     (model.open(s) && e.select("input, select, textarea").isEmpty))(
@@ -150,7 +159,7 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
                   // a change half applied: the files' note says it in the source note's own words
                   val reasonWrong = model.reason(s) match {
                     case Some(key) =>
-                      Option.when(reason.isEmpty || (key != "round.membership.half.applied" &&
+                      Option.when(reason.forall(_.isEmpty) || (key != "round.membership.half.applied" &&
                         key != "round.quorum.half.applied" &&
                         !reason.exists(_.contains(messages(key, views.RoundLabel.of(r)(messages)).take(40)))))(
                         s"$where: $s's reason $key, shown $reason")
@@ -189,7 +198,7 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
       readApp { app =>
         val f = fixture
         val seen = for (phase <- Phase.all) yield {
-          val result = get(app, f.a.organizer, rules(f.rounds(phase)))
+          val result = get(app, RoundRulesPages.sessionWithoutContest(f.a.organizer), rules(f.rounds(phase)))
           val d = Jsoup.parse(contentAsString(result))
           // the round's frame and its tab (the top bar's own forms, the theme's and the account's, are every page's)
           val frame = d.select("#round-frame")
@@ -219,7 +228,7 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
           "#round-form-rating-link, #round-quorum-form-link, #round-info-rating, #round-info-about, #round-info-jurors"
         val seen = for {
           phase <- Phase.all
-          who <- Seq(f.a.admin, f.a.organizer)
+          who <- Seq(f.a.admin, f.a.organizer).map(RoundRulesPages.sessionWithoutContest)
           d = Jsoup.parse(contentAsString(get(app, who, rules(f.rounds(phase)))))
           found = d.select(gone).asScala.map(e => Option(e.id).filter(_.nonEmpty).getOrElse(e.tagName + e.attr("name")))
           if found.nonEmpty
@@ -279,4 +288,7 @@ private[edit] object RoundRulesPages {
   /** The contest, its viewers, its round of each phase (as stored once all are made), and the pages the examples load. */
   final case class Fixture(c: RoundPhaseFixtures#PhaseContest, a: RoundPhaseFixtures#Viewers, rounds: Map[Phase, Round],
       pages: PageLoads)
+
+  /** `who` with no contest in the session (a session signed in before one was chosen). */
+  def sessionWithoutContest(who: Who): Who = who.copy(current = None)
 }
