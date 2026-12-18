@@ -631,10 +631,23 @@ object JobScheduler {
       heartbeatInterval: FiniteDuration = 10.seconds,
       lease: FiniteDuration = 60.seconds,
       transientRetries: Int = 3,
-      maxAttempts: Int = 5
+      maxAttempts: Int = 5,
+      statusPollInterval: FiniteDuration = Settings.DefaultStatusPoll
   )
 
   object Settings {
+
+    /** How often a page polls a job it shows, by default (`jobs.statusPollInterval`). */
+    val DefaultStatusPoll: FiniteDuration = 3.seconds
+
+    /** The shortest `jobs.statusPollInterval` the app starts with: a page's polls are requests of every viewer. */
+    val MinStatusPoll: FiniteDuration = 250.millis
+
+    /** The longest `jobs.statusPollInterval` the app starts with: a page's `setTimeout` runs a delay of 2^31 ms or more
+      * at once, and a job page that asks less than once a minute looks stuck. The scripts keep their own 3 s for a
+      * `pollMs` outside these bounds (job-status.js's `nextPollDelay`).
+      */
+    val MaxStatusPoll: FiniteDuration = 60.seconds
 
     /** `jobs.*` in application.conf. */
     def from(config: Configuration): Settings = {
@@ -656,7 +669,14 @@ object JobScheduler {
         pollInterval = dur("pollInterval", d.pollInterval),
         heartbeatInterval = dur("heartbeatInterval", d.heartbeatInterval),
         lease = dur("lease", d.lease),
-        maxAttempts = c.getOptional[Int]("maxAttempts").getOrElse(d.maxAttempts)
+        maxAttempts = c.getOptional[Int]("maxAttempts").getOrElse(d.maxAttempts),
+        statusPollInterval = {
+          val poll = dur("statusPollInterval", d.statusPollInterval)
+          require(poll >= MinStatusPoll && poll <= MaxStatusPoll,
+            s"jobs.statusPollInterval must be from ${MinStatusPoll.toMillis} ms to ${MaxStatusPoll.toMillis} ms, " +
+              s"not ${poll.toMillis} ms")
+          poll
+        }
       )
     }
   }

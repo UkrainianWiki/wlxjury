@@ -1230,7 +1230,8 @@ lost its `page.evaluate` to such a reload, "Execution context was destroyed"; `r
 `waitForLoadState` doesn't help: the reload comes after the load, when the first poll sees the job ended. A test that
 waits for its own job to end waits on the page as it is, for the page's own reload or for where the job leads (a
 distribute from the review: the round's statistics), and opens no page meanwhile (`source-apply.spec.js`'s
-`afterJob`, `matched` of `review.spec.js` and `round-menu.spec.js`): a `page.goto` in a loop cancels that reload
+`afterJob`, `matched` of `review.spec.js` and `round-menu.spec.js`). The fixture server's pages poll a job every
+500 ms, not every 3 s (`-Djobs.statusPollInterval=500ms`, `fixture-server.mjs`), so that wait is short. A `page.goto` in a loop cancels that reload
 when the two meet, and Firefox reports such a cancel as `<unknown error>` or `NS_ERROR_FAILURE` instead of
 `NS_BINDING_ABORTED` once the response has begun, a failed request for §10.2 (CI, 2026-12-18). A page that polls
 no job (a juror's gallery, the statistics), or one without script (`criteria-form.spec.js`'s tests without script),
@@ -1283,7 +1284,7 @@ Linux only a process that is verifiably this checkout's start, elsewhere through
 alone) and
 clears a `server.json` whose server was killed. On CI (`CI` set and not `0`, `false`, `no` or
 `off`) each job is alone on its runner and sbt starts without the lock. Stop a server started by `ui-shots.py` first: it lacks
-`-Dui.csrf=on`, `-Dui.images=stub` and `-Dwlxjury.session.touchMinutes=1440`. Flags: `--project=<engine>`, `--headed`, `--debug`,
+`-Dui.csrf=on`, `-Dui.images=stub`, `-Dwlxjury.session.touchMinutes=1440` and `-Djobs.statusPollInterval=500ms`. Flags: `--project=<engine>`, `--headed`, `--debug`,
 `-g <title>`, `--trace on`; `WLX_CHROMIUM_BFCACHE=off` runs the routeless Chromium without its
 back/forward cache (U23). A failed test keeps its trace and screenshot under
 `target/browser-test/results/` (`npx playwright show-trace <zip>`); the routeless browser's pages

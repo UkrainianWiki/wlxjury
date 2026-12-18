@@ -134,6 +134,9 @@ object JobController {
       "createdAt" -> job.createdAt.toString,
       "startedAt" -> job.startedAt.map(_.toString),
       "finishedAt" -> job.finishedAt.map(_.toString),
-      "details" -> jobs.handler(job.kind).fold(JsObject.empty)(_.details(job))
+      "details" -> jobs.handler(job.kind).fold(JsObject.empty)(_.details(job)),
+      // when the page's script asks again while the job is active (jobs.statusPollInterval; job-status.js, job-wait.js,
+      // round-form-wait.js)
+      "pollMs" -> jobs.settings.statusPollInterval.toMillis
     )
 }

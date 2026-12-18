@@ -54,6 +54,10 @@ class AppModule(environment: Environment, configuration: Configuration)
       configuration.getOptional[Long](db.scalikejdbc.SqlLogging.SlowMillisKey)
         .getOrElse(db.scalikejdbc.SqlLogging.DefaultSlowMillis))
 
+    // an invalid jobs.* setting (jobs.statusPollInterval's bounds) fails the start before the migrations run, not
+    // only when the scheduler is made (JobSchedulerProvider reads the same settings again)
+    JobScheduler.Settings.from(configuration)
+
     // an invalid bcrypt.* setting fails the start, not the first sign-in
     services.PasswordHasher.Settings.from(configuration.underlying)
     services.PasswordHasher.default

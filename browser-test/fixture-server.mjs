@@ -5,7 +5,9 @@
 // and CSRF checked on POSTs (-Dui.csrf=on); its image proxy fetches from a placeholder stub,
 // never from Commons (-Dui.images=stub; -Dui.images=docs for the guides' screenshots, below).
 // A session's last_seen is refreshed once a day, not every 5 minutes (-Dwlxjury.session.touchMinutes,
-// lib/server.js SESSION_TOUCH_MINUTES), so a run's saved sessions never get a new cookie.
+// lib/server.js SESSION_TOUCH_MINUTES), so a run's saved sessions never get a new cookie. A page
+// polls a job it shows every 500 ms, not every 3 s (-Djobs.statusPollInterval, JOB_POLL), so a test
+// that waits for a page's own reload after a job waits less (testing practices §10.4).
 // docs/testing/practices.md §10.
 //
 //   node fixture-server.mjs start   # compiles, starts it in the background, waits for server.json
@@ -87,11 +89,13 @@ if (docsScreenshotsOn() && UI_IMAGES === 'stub') {
 const IMAGES = docsScreenshotsOn() || UI_IMAGES === 'docs' ? 'docs' : 'stub';
 // DOCS_PHOTOS: the photo lists of docs mode (wlm-ua, wlm-intl, wle-ua, wle-intl, comma separated; default wlm-ua,wlm-intl)
 const PHOTOS = (process.env.DOCS_PHOTOS || 'wlm-ua,wlm-intl').split(',').map((n) => n.trim()).filter(Boolean);
+// how often a page polls a job it shows (jobs.statusPollInterval; conf/application.conf: 3 seconds)
+const JOB_POLL = '500ms';
 for (const name of PHOTOS) {
   if (!/^[a-z]+(-[a-z]+)*$/.test(name)) throw new Error(`DOCS_PHOTOS: '${name}' is not a list name (wlm-ua, wlm-intl, wle-ua, wle-intl)`);
 }
 const SBT_COMMANDS = [
-  `set Test / javaOptions ++= Seq("-Xmx1g", "-Dfile.encoding=UTF-8", "-Dui.csp=production", "-Dui.csrf=on", "-Dui.images=${IMAGES}", "-Dui.photos=${PHOTOS.join(',')}", "-Dwlxjury.session.touchMinutes=${SESSION_TOUCH_MINUTES}")`,
+  `set Test / javaOptions ++= Seq("-Xmx1g", "-Dfile.encoding=UTF-8", "-Dui.csp=production", "-Dui.csrf=on", "-Dui.images=${IMAGES}", "-Dui.photos=${PHOTOS.join(',')}", "-Dwlxjury.session.touchMinutes=${SESSION_TOUCH_MINUTES}", "-Djobs.statusPollInterval=${JOB_POLL}")`,
   // Play's Assets serves public/ from the classpath, which the test classpath lacks
   'set Test / unmanagedClasspath += Attributed.blank((Assets / packageBin).value)',
   'Test/runMain gatling.setup.UiShotsServer',
