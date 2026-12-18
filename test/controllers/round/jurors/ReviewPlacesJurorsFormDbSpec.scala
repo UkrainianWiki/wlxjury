@@ -8,6 +8,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.imports.ContestCountries
 import services.places.PlaceScheme
+import testkit.TestData.addContestFiles
 import testkit.{AuthzCast, DbSpec}
 
 /** The shared place scheme ([[PlaceScheme]]) of the round-review improvements of 2026-11-16 on the database, without
@@ -61,8 +62,7 @@ private[jurors] object ReviewPlacesJurorsFormFixture extends TestDb {
     }
     val contest = contestDao.findById(contestId).get
     val imgs = (1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, None))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contest.categoryId.get, imgs)
+    addContestFiles(contestId, imgs)
     val prefix = ContestCountries.prefixes(contest).head
     DB.autoCommit { implicit s =>
       CategoryLinkJdbc.addCountries(Seq(1L, 2L, 3L).map(_ -> (prefix + "Armenia")) ++

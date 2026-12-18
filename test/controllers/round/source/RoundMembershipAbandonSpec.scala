@@ -15,7 +15,7 @@ import services.jobs.{JobJdbc, JobStatus}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.TestData.member
+import testkit.TestData.{addContestFiles, member}
 import testkit.{AppDbSpec, AuthzCast, RulesSection}
 
 import scala.concurrent.Future
@@ -48,10 +48,9 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
     val contest = ContestJuryJdbc.create(None, "Wiki Loves Monuments", thisYear, "Nepal")
     val c = contest.getId
     services.series.ContestSeries.setSeries(c, Some(seriesId), root.getId, None)
-    val category = TestDb.setSource(c, Some(s"Images from ${contest.name} $thisYear"))
+    TestDb.setSource(c, Some(s"Images from ${contest.name} $thisYear"))
     val imgs = (1L to 6L).map(i => Image(c * 100 + i, s"File:C$c-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(category, imgs)
+    addContestFiles(c, imgs)
     val other = createContests(20).head.getId
     val cast = AuthzCast(c, other, inactive = AuthzCast.Inactive.NoRole(), root = false)
     val juror = cast.create().juror

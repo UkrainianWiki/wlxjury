@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
@@ -45,8 +46,7 @@ class CriteriaOffSpec extends AppDbSpec with AfterAll {
     TestDb.setSource(a.getId, Some("Category:WLE images"))
     val jurors = AuthzCast(a.getId, b.getId, jurors = Seq("juror1", "juror2"), inactive = AuthzCast.Inactive.NoRole())
       .create().jurors
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(a.getId).get.categoryId.get, images)
+    addContestFiles(a.getId, images)
     (a, jurors)
   }
 

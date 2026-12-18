@@ -7,7 +7,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.TestData.member
+import testkit.TestData.{addToContestCategory, member}
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource}
 
 import scala.concurrent.Future
@@ -81,8 +81,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
     "be offered unchecked for a new round, with its help and the hidden field" in {
       testDbApp { app =>
         setUp()
-        CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get,
-          Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
+        addToContestCategory(contestId, Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
         val round = services.TestRoundServices.roundService()
           .submit(Round(None, 2, Some("New"), contestId, active = true), Nil, None, review = true).round
         val doc = org.jsoup.Jsoup.parse(contentAsString(page(app, "admin@example.com",

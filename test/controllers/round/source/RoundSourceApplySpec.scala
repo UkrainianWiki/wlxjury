@@ -23,7 +23,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData
-import testkit.TestData.member
+import testkit.TestData.{addContestFiles, addToContestCategory, createFiles, member}
 import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
@@ -52,11 +52,9 @@ class RoundSourceApplySpec extends AppDbSpec {
     */
   private def setUp(): (Round, Round) = {
     createContests(contestId, 20)
-    val imgs = (1L to 6L).map(i =>
-      Image(i, s"File:Image$i.jpg", None, None, if (i <= 2) 1000 else 3000,
-        if (i <= 2) 800 else 2000, Some(s"14-101-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
+    val imgs =
+      createFiles(1L to 2L, 1000, 800)(i => s"14-101-$i") ++ createFiles(3L to 6L, 3000, 2000)(i => s"14-101-$i")
+    addToContestCategory(contestId, imgs)
     val juror = cast.create().juror
     val service = TestRoundServices.roundService()
     val open = service.createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))
@@ -1155,10 +1153,9 @@ class RoundSourceApplySpec extends AppDbSpec {
         val Seq(old, now) = Seq(2019, thisYear).map { y =>
           val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
           services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
-          val category = TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
+          TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
           val imgs = Seq(Image(c.getId * 100 + 1, s"File:C${c.getId}.jpg", None, None, 3000, 2000, Some("12-345-1")))
-          imageDao.batchInsert(imgs)
-          CategoryLinkJdbc.addToCategory(category, imgs)
+          addContestFiles(c.getId, imgs)
           c.getId
         }
         val sa = member("series@example.com", "organizer", contestId = now)

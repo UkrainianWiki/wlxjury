@@ -14,7 +14,7 @@ import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.TestData.member
+import testkit.TestData.{addContestFiles, addToContestCategory, createFiles, member}
 import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
@@ -36,9 +36,7 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
   /** Contest 10 with 3 files in its category, its admin, organizer and a juror; contest 20's admin. */
   private def setUp(): Map[String, User] = {
     createContests(contestId, 20)
-    val imgs = (1L to 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
+    addToContestCategory(contestId, createFiles(1L to 3L)(i => s"12-345-$i"))
     cast.create().byName
   }
 
@@ -207,11 +205,10 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
           id -> years.map { y =>
             val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, name)
             services.series.ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
-            val category = TestDb.setSource(c.getId, Some(s"Images from ${c.name}"))
+            TestDb.setSource(c.getId, Some(s"Images from ${c.name}"))
             val imgs = (1L to 3L).map(i =>
               Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
-            imageDao.batchInsert(imgs)
-            CategoryLinkJdbc.addToCategory(category, imgs)
+            addContestFiles(c.getId, imgs)
             c.getId
           }
         }

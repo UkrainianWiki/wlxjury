@@ -16,6 +16,7 @@ import services.distribution.{DistributionSource, RoundDistributionHandler, Roun
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture}
 
 import java.nio.charset.StandardCharsets
@@ -798,8 +799,7 @@ class RoundListCsvSpec extends AppDbSpec {
     val contest = contestDao.create(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     if (images.nonEmpty) {
-      imageDao.batchInsert(images)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+      addContestFiles(contest.getId, images)
     }
     (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
   }

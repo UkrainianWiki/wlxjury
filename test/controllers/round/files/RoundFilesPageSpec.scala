@@ -13,6 +13,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
+import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
 import scala.concurrent.Future
@@ -271,8 +272,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         // twenty files: two pages of the pager (15 a page); a contest of monuments: the region menu
         val more = (9L to 20L).map(i =>
           org.intracer.wmua.Image(c.id * 1000 + i, s"File:more $i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))
-        imageDao.batchInsert(more)
-        CategoryLinkJdbc.addToCategory(c.contest.categoryId.get, more)
+        addContestFiles(c.id, more)
         DB.autoCommit(implicit s =>
           sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update())
         val round = roundIn(c, Phase.Ready)

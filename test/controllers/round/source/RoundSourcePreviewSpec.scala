@@ -16,7 +16,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData
-import testkit.TestData.member
+import testkit.TestData.{addContestFiles, member}
 import testkit.{AppDbSpec, AuthzCast}
 
 import scala.concurrent.Future
@@ -730,10 +730,9 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           val Seq(old, now) = Seq(2019, thisYear).map { y =>
             val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
             services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
-            val category = TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
+            TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
             val imgs = Seq(Image(c.getId * 100 + 1, s"File:C${c.getId}.jpg", None, None, 3000, 2000, Some("12-345-1")))
-            imageDao.batchInsert(imgs)
-            CategoryLinkJdbc.addToCategory(category, imgs)
+            addContestFiles(c.getId, imgs)
             c.getId
           }
           val sa = member("series@example.com", "organizer", contestId = now)

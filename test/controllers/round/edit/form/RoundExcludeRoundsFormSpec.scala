@@ -2,11 +2,12 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc.{Round, RoundImageJdbc, User, VoteJdbc}
-import org.intracer.wmua.{ContestJury, Image}
+import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.TestData
+import testkit.TestData.{addToContestCategory, createFiles}
 import testkit.{AppDbSpec, RoundFormSource}
 
 import scala.jdk.CollectionConverters._
@@ -18,8 +19,6 @@ import scala.jdk.CollectionConverters._
   */
 class RoundExcludeRoundsFormSpec extends AppDbSpec {
 
-  private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
-
   /** A contest with an admin, two jurors, four images and two rounds: Round 1 of all four, Round 2
     * of the first two; and another contest's round.
     */
@@ -29,9 +28,8 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)).getId)
-    val images = (1L to 4L).map(image)
-    imageDao.batchInsert(images)
-    db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    val images = createFiles(1L to 4L)(i => s"12-345-$i")
+    addToContestCategory(contest.getId, images)
     val first = roundDao.create(Round(None, 1, Some("Round 1"), contest.getId, active = true))
     val second = roundDao.create(Round(None, 2, Some("Round 2"), contest.getId, active = true))
     for (img <- images; juror <- jurors) VoteJdbc.create(img.pageId, rate = 0, juryId = juror, roundId = first.getId)
