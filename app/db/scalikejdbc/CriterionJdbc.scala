@@ -37,7 +37,7 @@ object CriterionJdbc {
     * vote's foreign key check), so adds at the same moment may pass it by one each.
     */
   def add(fallbackName: String, createdBy: Option[Long]): Either[AddRefusal, Criterion] =
-    DB.localTx { implicit session => addIn(fallbackName, createdBy) }
+    PoolTxRunner.localTx { implicit session => addIn(fallbackName, createdBy) }
 
   /** [[add]] in the caller's transaction. */
   def addIn(fallbackName: String, createdBy: Option[Long])(implicit session: DBSession): Either[AddRefusal, Criterion] = {
@@ -147,7 +147,7 @@ object RoundCriterion {
     * @return whether anything changed, or the refusal
     */
   def update(roundId: Long, criterionIds: Seq[Long]): Either[Refusal, Boolean] =
-    DbErrors.retryOnDeadlock(DB.localTx { implicit session => updateIn(roundId, criterionIds) })
+    PoolTxRunner.write { implicit session => updateIn(roundId, criterionIds) }
 
   /** [[update]] in the caller's transaction. */
   def updateIn(roundId: Long, criterionIds: Seq[Long])(implicit session: DBSession): Either[Refusal, Boolean] =

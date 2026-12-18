@@ -1,9 +1,17 @@
 package services
 
-import db.scalikejdbc.{AccountJoinRequestJdbc, CoiMembers, ContestJuryJdbc, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{
+  AccountJoinRequestJdbc,
+  CoiMembers,
+  ContestJuryJdbc,
+  PoolTxRunner,
+  User,
+  UserContest,
+  UserContestJdbc
+}
 import org.intracer.wmua.ContestJury
 import play.api.Logger
-import scalikejdbc.{AutoSession, DB, DBSession}
+import scalikejdbc.{AutoSession, DBSession}
 
 import java.util.Locale
 import scala.collection.mutable
@@ -242,7 +250,7 @@ object DuplicateAccounts {
             case Some(one) => posted.filter(_ != one).map(AccountJoinRequestJdbc.pair(one, _))
             case None      => posted.combinations(2).map { case Seq(a, b) => AccountJoinRequestJdbc.pair(a, b) }.toSeq
           }).filterNot(g.found.keptApart.contains)
-          val outcome: Either[Outcome, Seq[(Long, Long)]] = DB.localTx { implicit tx =>
+          val outcome: Either[Outcome, Seq[(Long, Long)]] = PoolTxRunner.localTx { implicit tx =>
             val locked = AccountJoinRequestJdbc.lockAccounts(posted)
             // the groups again, under the locks: the posted accounts must still be in one
             val root = AccountSearch.administered(actor).isEmpty
