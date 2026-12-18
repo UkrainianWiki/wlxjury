@@ -2,7 +2,7 @@
 // page's photo comes from the browser's HTTP cache, not the network. Any route turns that cache
 // off, so the upload host is a local https server (lib/image-host.js) that Chromium reaches
 // under that name and that sends Wikimedia's Cache-Control; its log of paths asked for shows what
-// the browser fetched. The last file's having none is views.LargeViewNextImageSpec's (the fixture's
+// the browser fetched. The last file's having none is views.large.LargeViewNextImageSpec's (the fixture's
 // list can't be walked to its end by key: End stops at the files shown). Chromium only (the host mapping is its flag).
 import { test, expect } from '../lib/fixtures.js';
 import { largePath } from '../lib/actions.js';

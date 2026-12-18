@@ -129,12 +129,12 @@ Playwright fixture server alike) by prefixing the command with
 `env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD`.
 
 - **sbt** (Docker must run; the tests start MariaDB in a container):
-  `sbt "testOnly views.MessagesCompletenessSpec"`. On Windows use Git Bash and the direct
+  `sbt "testOnly views.texts.MessagesCompletenessSpec"`. On Windows use Git Bash and the direct
   launcher with UTF-8, through `scripts/agent-check.py` (it keeps the full log under
   `target/checks/` and prints a summary):
 
   ```bash
-  python scripts/agent-check.py -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly views.LargeViewSideSpec'
+  python scripts/agent-check.py -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly views.large.LargeViewSideSpec'
   ```
 
   `-Xmx3g` is sbt's own heap (scalac runs there): a fresh checkout's first test compile needs
@@ -152,7 +152,7 @@ Playwright fixture server alike) by prefixing the command with
   through `scripts/agent-check.py`, in a slot of the `.sbt-jvm.lock` beside the checkout, held
   until `stop`. Setup and reports: [testing practices](docs/testing/practices.md) §10.6.
 - For templates, the specs under `test/views/`; a large-view template change also needs
-  `views.LargeViewFixturesSpec` and `views.LargeViewSideSpec`. Documentation-only changes need
+  `views.large.LargeViewFixturesSpec` and `views.large.LargeViewSideSpec`. Documentation-only changes need
   no local tests.
 
 ## UI and translations

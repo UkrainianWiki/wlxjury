@@ -24,7 +24,7 @@ import scala.concurrent.Future
   * refused as before to those who may not press them; the session's contest unchanged. With the header's reads for a
   * page no origin names and the browser's title of the statistics.
   *
-  * What the header shows, for a round of every phase and each viewer, is `views.RoundHeaderViewSpec`'s (from values);
+  * What the header shows, for a round of every phase and each viewer, is `views.round.RoundHeaderViewSpec`'s (from values);
   * what it reads, and its buttons against the full facts, [[RoundHeaderDbSpec]]'s; each page's header, the pages' specs'
   * (`RoundActionsPagesSpec`).
   */

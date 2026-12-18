@@ -7,7 +7,7 @@
 // from the file's stored rate, a click voting by script (the vote URL, the rate in stored
 // units, the CSRF header) and showing the new stars at once; a failed vote showing the
 // last stored stars again and explained (vote-errors.js); a click while a vote is pending
-// sending nothing; a click on them never reaching the tile, which opens the large view. Which galleries get stars at all: views.GalleryTileStarsViewSpec.
+// sending nothing; a click on them never reaching the tile, which opens the large view. Which galleries get stars at all: views.gallery.GalleryTileStarsViewSpec.
 // A binary round's tiles: their vote badge (✓ or ✗ at the lower left, no frame) and pressed
 // buttons from the stored vote at load, and after a vote. The juror's own by-rate list: the same stars per file in place of the static
 // ones, a vote updating the rate text in place and marking the file changed (its place and
@@ -25,7 +25,7 @@ const { addStars, addVote, vote, addListStars, addTally, addVoteTime, addVoteMar
 let requests; // the votes sent: { options, answer (a Deferred) }
 
 // the gallery page's chip templates (snippets.chipTemplates), which the tiles' chips are cloned
-// from, as the server renders them (views.ChipFixturesSpec writes the fixture)
+// from, as the server renders them (views.gallery.ChipFixturesSpec writes the fixture)
 const TEMPLATES = (require("fs").readFileSync(require("path").join(__dirname, "fixtures", "chips.html"), "utf8")
     .match(/<template[\s\S]*?<\/template>/g) || []).join("");
 

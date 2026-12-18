@@ -203,7 +203,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
                 Seq("open" -> Option.when(!opened)(s"$where: ${tab.id} is a link to $url, which answers $got"))
               case Some(t) if stateOf(who, r, phase, tab).exists(_.isInstanceOf[flow.TabState.Text]) =>
                 // text, not this viewer's (question B8: an organizer's step 3 while the round is set up): its page
-                // refuses them as today (the header shows it as text with its reason: views.RoundHeaderViewSpec)
+                // refuses them as today (the header shows it as text with its reason: views.round.RoundHeaderViewSpec)
                 val key = t.notYetKey.getOrElse("")
                 val expected = refusal(who, a)
                 val got = answer(get(app, who, address(addresses(tab, organizers(who), menu = true).head, r)))
@@ -211,7 +211,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
                   s"$where: ${tab.id} as text ($key): its page answers $got, today's refusal is $expected"))
               case Some(t) =>
                 // not yet: the page as it answers in that phase today, with its own "not yet" content (the header shows
-                // the tab as text with its reason: views.RoundHeaderViewSpec)
+                // the tab as text with its reason: views.round.RoundHeaderViewSpec)
                 val key = t.notYetKey.getOrElse("")
                 val result = get(app, who, address(addresses(tab, organizer = false, menu = true).head, r))
                 val got = answer(result)
