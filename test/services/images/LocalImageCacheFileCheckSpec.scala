@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.specs2.specification.AfterAll
 import scalikejdbc._
 import services.imports.{CommonsFileCheck, DeletedFiles, FakeCommonsSource, FakeFile}
-import testkit.DbSpec
+import testkit.{DbSpec, TestData}
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -71,14 +71,8 @@ class LocalImageCacheFileCheckSpec
     "leave out the files deleted on Commons, in the list and the count" in {
       val contest = createContests(10).head
       val images = Seq(commonsImage(1L, "Kept"), commonsImage(2L, "Gone"))
-      imageDao.batchInsert(images)
-      DB.localTx { implicit s =>
-        val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Test')".updateAndReturnGeneratedKey()
-        sql"UPDATE contest_jury SET category_id = $categoryId WHERE id = ${contest.getId}".update()
-        images.foreach(i =>
-          sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, ${i.pageId})".update())
-        DeletedFiles.markDeleted(Seq(2L))
-      }
+      TestData.addContestFiles(contest.getId, images)
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
       ImageJdbc.findByContestId(contest.getId).map(_.pageId) === List(1L)
       ImageJdbc.countByContest(contestDao.findById(contest.getId).get) === 1L
     }

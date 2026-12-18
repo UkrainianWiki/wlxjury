@@ -140,9 +140,10 @@ object TestData {
     }
   }
 
-  /** Files `File:Image<id>.jpg` of 640×480, each with its monument id, inserted. */
-  def createFiles(ids: Seq[Long])(monumentId: Long => String)(implicit session: DBSession = AutoSession): Seq[Image] = {
-    val images = ids.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(monumentId(id))))
+  /** Files `File:Image<id>.jpg` of `width`×`height` (640×480 unless given), each with its monument id, inserted. */
+  def createFiles(ids: Seq[Long], width: Int = 640, height: Int = 480)(monumentId: Long => String)(
+      implicit session: DBSession = AutoSession): Seq[Image] = {
+    val images = ids.map(id => Image(id, s"File:Image$id.jpg", None, None, width, height, Some(monumentId(id))))
     ImageJdbc.batchInsert(images)
     images
   }
@@ -152,6 +153,16 @@ object TestData {
     val categoryId = CategoryJdbc.findOrInsert(ImageService.ownCategory(contestId))
     ContestJuryJdbc.setCategory(contestId, categoryId)
     CategoryLinkJdbc.addToCategory(categoryId, images)
+  }
+
+  /** A spec's own files (their titles, sizes, monuments and authors as its examples read them) inserted and put into
+    * the contest's own category ([[addToContestCategory]]); the files [[createFiles]] makes are in the category
+    * with `addToContestCategory`.
+    */
+  def addContestFiles(contestId: Long, images: Seq[Image])(implicit session: DBSession = AutoSession): Seq[Image] = {
+    ImageJdbc.batchInsert(images)
+    addToContestCategory(contestId, images)
+    images
   }
 
   /** The juror's votes in the round: the n-th file's rate is the n-th rate (not written: [[saveVotes]]). */

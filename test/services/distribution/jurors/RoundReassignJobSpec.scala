@@ -11,6 +11,7 @@ import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData.{addToContestCategory, createFiles}
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -73,19 +74,14 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
 
   private val roundService: RoundService = TestRoundServices.roundService()
 
-  private def images(n: Int): Seq[Image] = (1 to n).map { i =>
-    Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i"))
-  }
-
   /** A contest of `n` files, `jurors` jurors in a round created and distributed with each file to
     * `perFile` jurors (0: every juror), open; its admin.
     */
   private def setUp(n: Int, perFile: Int, jurors: Int, rates: Rates = Round.binaryRound, criteria: Seq[Long] = Nil)
       : (Round, Seq[User], User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val imgs = images(n)
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    val imgs = createFiles(1L to n)(i => s"12-345-$i")
+    addToContestCategory(contest.getId, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     val admin = createUsers("admin", 200).head
     val round = roundService.createNewRound(
@@ -789,7 +785,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val fresh = Image(17L, "File:Image17.jpg", None, None, 640, 480, monumentId = Some("12-345-17"))
       val listed = Image(18L, "File:Image18.jpg", None, None, 640, 480, monumentId = Some("12-345-18"))
       imageDao.batchInsert(Seq(fresh, listed))
-      CategoryLinkJdbc.addToCategory(contestDao.findById(round.contestId).get.categoryId.get, Seq(fresh))
+      addToContestCategory(round.contestId, Seq(fresh))
       val start = roundService.distributeNewFiles(r, titles = if (list) Seq(listed.title) else Nil, newFiles = newFiles,
         topUpWaiting = true)
       val files = roundFiles(r).map(_._1).toSet

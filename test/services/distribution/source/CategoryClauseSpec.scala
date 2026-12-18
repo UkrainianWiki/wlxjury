@@ -7,6 +7,7 @@ import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
 import services.TestRoundServices
 import testkit.DbSpec
+import testkit.TestData.addContestFiles
 
 /** The category rule's wiring: that the rule of a round's stored settings reaches each place that
   * filters by it (the reference [[DistributeImages.imagesByRound]], round creation's fill, "Count new
@@ -34,8 +35,7 @@ class CategoryClauseSpec extends DbSpec {
     val images = ids.map(id =>
       Image(id.toLong, s"File:Category$id.jpg", None, None, 2000, 1000,
         Some(if (id % 2 == 0) "12-345-1" else "14-345-1")))
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
   }
 
   private def distributor = new DistributeImages(ImageJdbc) {

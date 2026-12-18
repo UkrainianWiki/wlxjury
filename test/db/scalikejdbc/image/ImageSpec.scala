@@ -2,19 +2,13 @@ package db.scalikejdbc
 package image
 
 import org.intracer.wmua.Image
-import scalikejdbc.DBSession
 import testkit.RollbackDbSpec
+import testkit.TestData.addToContestCategory
 
 class ImageSpec extends RollbackDbSpec {
 
   private def image(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
-
-  private def addToContest(contestId: Long, images: Seq[Image])(implicit session: DBSession): Unit =
-    CategoryLinkJdbc.addToCategory(
-      ContestJuryJdbc.findById(contestId).flatMap(_.categoryId).get,
-      images
-    )
 
   "fresh database" should {
 
@@ -30,7 +24,7 @@ class ImageSpec extends RollbackDbSpec {
       val image =
         Image(id, "File:Image.jpg", None, None, 640, 480, Some("12-345-6789"))
       imageDao.batchInsert(Seq(image))
-      addToContest(contestId, Seq(image))
+      addToContestCategory(contestId, Seq(image))
 
       imageDao.findById(id) === Some(image)
       imageDao.findAll() === Seq(image)
@@ -44,8 +38,8 @@ class ImageSpec extends RollbackDbSpec {
       val images2 = (21 to 29).map(id => image(id))
 
       imageDao.batchInsert(images1 ++ images2)
-      addToContest(contest1, images1)
-      addToContest(contest2, images2)
+      addToContestCategory(contest1, images1)
+      addToContestCategory(contest2, images2)
 
       imageDao.findByContestId(10) === images1
       imageDao.findByContestId(20) === images2
@@ -60,10 +54,10 @@ class ImageSpec extends RollbackDbSpec {
       val commonImages = (31 to 39).map(id => image(id))
 
       imageDao.batchInsert(images1 ++ images2 ++ commonImages)
-      addToContest(contest1, images1)
-      addToContest(contest2, images2)
-      addToContest(contest1, commonImages)
-      addToContest(contest2, commonImages)
+      addToContestCategory(contest1, images1)
+      addToContestCategory(contest2, images2)
+      addToContestCategory(contest1, commonImages)
+      addToContestCategory(contest2, commonImages)
 
       imageDao.findByContestId(10) === images1 ++ commonImages
       imageDao.findByContestId(20) === images2 ++ commonImages

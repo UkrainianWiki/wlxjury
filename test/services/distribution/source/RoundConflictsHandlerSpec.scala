@@ -15,6 +15,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.LogCapture
 import testkit.TestData
+import testkit.TestData.{addContestFiles, addToContestCategory}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
@@ -89,8 +90,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     private val images = (otherIds ++ conflictIds).map(i =>
       Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-$i"),
         author = Option.when(i > 1000)("Board member")))
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     val jurors: Seq[User] = Seq(
       TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id)),
       TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), Some("h"), contest.id)))
@@ -917,7 +917,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val imgs =
         Seq(5001L, 5002L).map(i => Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-$i")))
       imageDao.batchInsert(imgs)
-      CategoryLinkJdbc.addToCategory(contestDao.findById(f.contest.getId).get.categoryId.get, imgs.take(1))
+      addToContestCategory(f.contest.getId, imgs.take(1))
     }
 
     /** A job as an older build stored it when the round form's tick was saved with "Distribute new files" and a pasted

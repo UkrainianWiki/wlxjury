@@ -10,6 +10,7 @@ import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile, ImportSource
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData.addContestFiles
 
 /** "Add files": a pasted list of files added to a round by its distribution job, whatever
   * the round's filters: the stored files by title, the others from Commons.
@@ -31,8 +32,7 @@ class RoundFileListSpec extends DbSpec {
   private def setUp(): (ContestJury, Seq[User]) = {
     implicit val contest: ContestJury = createContests(10).head
     val images = (1L to 10L).map(image)
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     (contest, createUsers("jury", 1, 2))
   }
 

@@ -3,12 +3,13 @@ package distribution
 package jurors
 
 import db.scalikejdbc._
-import org.intracer.wmua.{ContestJury, Image}
+import org.intracer.wmua.ContestJury
 import play.api.Configuration
 import scalikejdbc._
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
 import testkit.DbSpec
+import testkit.TestData.{addToContestCategory, createFiles}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -37,10 +38,8 @@ class JurorRecheckSpec extends DbSpec {
   /** A contest of `n` files in its category, three jurors, `extra` (a juror of the contest in no round) and an admin. */
   private def setUp(n: Int = 4): (ContestJury, Seq[User], User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    val imgs = (1 to n).map(i =>
-      Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, monumentId = Some(s"12-345-$i")))
-    imageDao.batchInsert(imgs)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    val imgs = createFiles(1L to n)(i => s"12-345-$i")
+    addToContestCategory(contest.getId, imgs)
     val js = createUsers("jury", 1 to 3).sortBy(_.getId)
     val extra = createUsers("jury", 100).head
     val admin = createUsers("admin", 200).head

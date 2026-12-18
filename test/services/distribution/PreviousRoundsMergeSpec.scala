@@ -7,6 +7,7 @@ import org.intracer.wmua.{AverageRule, BinaryOrder, ContestJury, Image, Rejected
 import scalikejdbc._
 import services.TestRoundServices
 import testkit.DbSpec
+import testkit.TestData.addContestFiles
 
 /** A round from several previous rounds (triage R196-1), on both paths: the in-memory one
   * (DistributeImages) and the streamed job (RoundDistributionHandler, its candidate and ranking
@@ -30,8 +31,7 @@ class PreviousRoundsMergeSpec extends DbSpec {
     val images = (1 to n).map(i =>
       Image(i.toLong, s"File:Image$i.jpg", None, None, width = 1000, height = 800,
         monumentId = Some(s"12-345-$i"), size = Some(500 * 1024), mediaType = Some("BITMAP")))
-    imageDao.batchInsert(images)
-    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    addContestFiles(contest.getId, images)
     (contest, createUsers("jury", (1 to jurors): _*).sortBy(_.getId))
   }
 

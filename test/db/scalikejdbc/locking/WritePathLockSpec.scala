@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
 import testkit.DbSpec
+import testkit.TestData.addToContestCategory
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -155,12 +156,11 @@ class WritePathLockSpec extends DbSpec {
       val jurors = createUsers("jury", 1, 2)
       val images = (1L to 3L).map(i => image(i))
       imageDao.batchInsert(images)
-      val category = contestDao.findById(contest.getId).get.categoryId.get
-      CategoryLinkJdbc.addToCategory(category, images.filter(_.pageId != 2L))
+      addToContestCategory(contest.getId, images.filter(_.pageId != 2L))
       val service = TestRoundServices.roundService()
       val round = service.createNewRound(Round(None, 1, Some("R"), contest.getId, distribution = 0, active = true),
         jurors.map(_.getId)).getId
-      CategoryLinkJdbc.addToCategory(category, images.filter(_.pageId == 2L)) // "Distribute new files" adds it
+      addToContestCategory(contest.getId, images.filter(_.pageId == 2L)) // "Distribute new files" adds it
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // ImageJdbc.updateMonumentIdIn on file 2 (in no round now), held after the image's update
