@@ -58,7 +58,8 @@ star, which is different from leaving it unrated:
 Jurors give a worst mark with a button and clear a vote with another (see [Rated rounds
 (stars)](juror-rounds.md#j-rated) in the jurors' pages). The form hides the option for a yes/no
 round, a comments-only round and a round with criteria. You can turn it on or off on a round given
-out, in the **Rating** section of its Jurors and voting page.
+out, in the **Rating** section of its Jurors and voting page. A worst mark the round can't have, for
+example one left in a round with criteria, is cleared when the round's rating is saved.
 
 <a id="a-criteria"></a>
 ## Criteria
@@ -120,6 +121,8 @@ filter](round-files.md#a-rejection-filter).
 are fixed: the **Rating** section of Jurors and voting lists them with a lock and the words "The
 round's criteria can't be changed while it is running or once it has votes." A round started
 without criteria can't get any. A round stopped before its first vote can still change them there.
+The criteria also can't change while the round's [rating type](round-jurors.md#a-rating-type) can't,
+for example when a later round takes its files: the section lists them read only with that reason.
 A later round can take a round with
 criteria as its previous round only together with rounds rated on the same scale with the same
 number of criteria.

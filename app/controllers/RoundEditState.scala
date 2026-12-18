@@ -120,8 +120,19 @@ final case class RoundEditState(
     */
   def unratedRound: Boolean = stored.exists(!_.isRated) && !ratesEditable
 
-  /** A rated round's stored criteria listed read only: a started round's, and with criteria turned off any round's. */
-  def lockedCriteria: Option[Seq[Long]] = if (criteriaOff && !isNew) Some(criterionIds.value) else startedCriteria
+  /** A rated round's stored criteria listed read only: a started round's, one whose rating the rule doesn't let change
+    * ([[criteriaRuleRefusal]]), and with criteria turned off any round's.
+    */
+  def lockedCriteria: Option[Seq[Long]] =
+    if (criteriaOff && !isNew) Some(criterionIds.value)
+    else startedCriteria.orElse(criteriaRuleRefusal.map(_ => criterionIds.value))
+
+  /** Why a rated round's criteria can't change now by the rating's rule ([[ratingRefusal]]): they change with the
+    * rating, so the saves refuse a change of either where the rule refuses one (the maintainer's decision of 2026-12-18,
+    * [[services.RatingEdit]]). None for a new round and a yes/no or comments-only one.
+    */
+  private def criteriaRuleRefusal: Option[JobError] =
+    if (isNew || !stored.exists(_.isRated)) None else ratingRefusal.value
 
   /** No criteria section on the form: criteria turned off, and the round has none (a new round has none). */
   def criteriaHidden: Boolean = criteriaOff && (isNew || criterionIds.value.isEmpty)
@@ -188,11 +199,15 @@ final case class RoundEditState(
     else if (criteriaOff && stored.exists(_.isRated) && criterionIds.value.nonEmpty) Locked(VoteTypeCriteriaKey)
     else Editable
 
-  /** A rated round's criteria: locked with criteria turned off, and once it is started. */
+  /** A rated round's criteria: locked with criteria turned off, once it is started, and where the rating's rule doesn't
+    * let its rating change ([[criteriaRuleRefusal]]: the criteria's own wording of the rule's reason,
+    * [[RoundEditState.CriteriaRuleKeys]]).
+    */
   def criteria: SettingLock =
     if (criteriaOff) Locked(CriteriaOffKey)
     else if (startedCriteria.isDefined) Locked(CriteriaLockedKey)
-    else Editable
+    else criteriaRuleRefusal.fold[SettingLock](Editable)(e =>
+      Locked(CriteriaRuleKeys.getOrElse(e.key, CriteriaLockedKey), e.args, labelRounds))
 
   /** The file score (V90): refused while a change to a round taking its files is half applied. Its reason is the save's
     * refusal ([[RoundJobGate.ScoreRuleKey]], "Nothing was saved: …") as a state: [[RoundEditState.ScoreRuleLockedKey]],
@@ -274,6 +289,18 @@ object RoundEditState {
   val CriteriaOffKey = "criteria.off"
   val VoteTypeCriteriaKey = "round.vote.type.locked.criteria"
 
+  /** The criteria's lock by the rating's rule, a reason per state of the rule's ([[RoundEditState.criteria]]): a cast
+    * vote is the criteria's own lock ([[CriteriaLockedKey]]); `criteria.locked.taken` takes the taking round's number.
+    */
+  val CriteriaRuleKeys: Map[String, String] = Map(
+    RatesLockedVotedKey -> CriteriaLockedKey,
+    RatesLockedTakenKey -> "criteria.locked.taken",
+    RatesLockedJobKey -> "criteria.locked.job",
+    RatesLockedHalfAppliedKey -> "criteria.locked.half.applied",
+    RatesLockedFrozenKey -> "criteria.locked.frozen",
+    RatesLockedSetupKey -> "criteria.locked.setup"
+  )
+
   /** "Jurors and voting"'s vote type of a rated round whose criteria are started (running, or a vote): held at Rating, as
     * its criteria can't be dropped now.
     */
@@ -309,7 +336,8 @@ object RoundEditState {
     RatesLockedHalfAppliedKey, RatesLockedFrozenKey,
     RatesLockedSetupKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, VoteTypeStartedKey,
     WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey,
-    ScoreRuleLockedKey)
+    ScoreRuleLockedKey, "criteria.locked.taken", "criteria.locked.job", "criteria.locked.half.applied",
+    "criteria.locked.frozen", "criteria.locked.setup")
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection
     * ([[scalikejdbc.AutoSession]]; the viewer's check, [[RoundSourcePreviewController.sourceEditState]], reads the

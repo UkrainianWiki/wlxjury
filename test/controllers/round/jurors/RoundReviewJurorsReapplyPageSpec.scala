@@ -144,9 +144,9 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       }
     }
 
-    // Distribute reads RatingEdit's rule as Distribute (services.round.RatingEditSpec has its cases): the Rating
-    // section's reading would refuse this stored worst mark of a round with criteria
-    "allow a settings-free post for a legacy criteria round with an inert worst mark" in {
+    // Distribute reads RatingEdit's rule (services.round.RatingEditSpec has its cases): a stored worst mark the round
+    // can't have, not posted, is cleared, not refused (the maintainer, 2026-12-18)
+    "allow a settings-free post for a legacy criteria round with an inert worst mark, and clear the mark" in {
       testDbApp { app =>
         val (round, jurors) = setUp()
         DB.localTx { implicit session =>
@@ -157,7 +157,23 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString)
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
-          (RoundCriterion.idsOf(round.getId) === Seq(1L)) and (Round.findById(round.getId).get.worstMark must beTrue)
+          (RoundCriterion.idsOf(round.getId) === Seq(1L)) and (Round.findById(round.getId).get.worstMark must beFalse)
+      }
+    }
+
+    // the one place where Distribute reads the rule otherwise than the Rating section (decided 2026-12-18): criteria
+    // posted for a round whose vote type stays yes/no are ignored, its stored ones kept
+    "keep a legacy yes/no round's criteria when its post has none" in {
+      testDbApp { app =>
+        val (round, jurors) = setUp()
+        DB.localTx { implicit session =>
+          Round.updateRates(round.getId, Round.binaryRound)
+          RoundCriterion.updateIn(round.getId, Seq(1L))
+        }
+        val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
+          "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "criteriaShown" -> "true")
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
+          (RoundCriterion.idsOf(round.getId) === Seq(1L))
       }
     }
 

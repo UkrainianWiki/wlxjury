@@ -997,6 +997,124 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
       }
     }
 
+    // the criteria change with the rating, and a worst mark the round can't have is cleared: Distribute's and the Rating
+    // section's rule (services.RatingEdit; the maintainer, 2026-12-18), on the round form's Save and re-apply of a round
+    // being set up, whose page posts neither its criteria nor its worst mark (an older or hand-made page does)
+    "refuse a hand-made change of the criteria alone while a later round takes its files, on a Save and a re-apply, nothing changed (2026-12-18)" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        val round =
+          inReview(contest, Round(None, 0, Some("Taken"), contest.getId, active = true, rates = Round.ratesById(5)))
+        scalikejdbc.DB.localTx { implicit s => RoundCriterion.updateIn(round.getId, Seq(a)) must beRight }
+        roundDao.create(Round(None, 2, Some("Later"), contest.getId, previous = Some(round.getId.toString)))
+        val posted = Seq("name" -> "Renamed", "criteriaShown" -> "true", "criteria[0]" -> b.toString)
+        // one after the other, the first done before the second
+        val saved = save(app, "admin@example.com", edit(round, posted: _*): _*)
+        val savedStatus = status(saved)
+        val reapplied = save(app, "admin@example.com", edit(round, posted :+ ("reapply" -> "true"): _*): _*)
+        val reason =
+          "The vote type and the highest rate can’t change: round “Later” takes this round’s files. Nothing was saved."
+        (savedStatus === BAD_REQUEST) and (doc(saved).text must contain(reason)) and
+          (status(reapplied) === BAD_REQUEST) and (doc(reapplied).text must contain(reason)) and
+          (RoundCriterion.idsOf(round.getId) === Seq(a)) and (Round.findById(round.getId).get.name must beSome("Taken"))
+      }
+    }
+
+    "clear a stored worst mark the round can't have when a Save or a re-apply changes the rating or the criteria: a yes/no round's that becomes rated, a rated round's that gets criteria; keep it otherwise, as every value the form doesn't show (2026-12-18)" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val a = CriterionJdbc.all().head.id
+        def withWorstMark(name: String, rates: Rates, criteria: Seq[Long]): Round = {
+          val r = inReview(contest, Round(None, 0, Some(name), contest.getId, active = true, rates = rates))
+          scalikejdbc.DB.localTx { implicit s => RoundCriterion.updateIn(r.getId, criteria) must beRight }
+          scalikejdbc.DB.autoCommit { implicit s =>
+            scalikejdbc.SQL("UPDATE round SET worst_mark = 1 WHERE id = ?").bind(r.getId).update(): Unit
+          }
+          Round.findById(r.getId).get
+        }
+        val yesNo = withWorstMark("Yes/no", Round.binaryRound, Nil)
+        val yesNoReapplied = withWorstMark("Yes/no re-applied", Round.binaryRound, Nil)
+        val criteriaCome = withWorstMark("Criteria come", Round.ratesById(5), Nil)
+        val criteriaReapplied = withWorstMark("Criteria re-applied", Round.ratesById(5), Nil)
+        // a rated round without criteria, and a legacy criteria round, saved without a change of either
+        val kept = withWorstMark("Kept", Round.ratesById(5), Nil)
+        val legacy = withWorstMark("Legacy", Round.ratesById(5), Seq(a))
+        val toRated = Seq("voteType" -> "rated", "maxRate" -> "5")
+        val withCriterion = Seq("criteriaShown" -> "true", "criteria[0]" -> a.toString)
+        val posts = Seq(
+          yesNo -> toRated,
+          yesNoReapplied -> (toRated :+ ("reapply" -> "true")),
+          criteriaCome -> withCriterion,
+          criteriaReapplied -> (withCriterion :+ ("reapply" -> "true")),
+          kept -> Nil,
+          legacy -> Nil
+        )
+        // one after the other, each save done before the next
+        val codes = posts.map { case (r, extra) => status(save(app, "admin@example.com", edit(r, extra: _*): _*)) }
+        def stored(r: Round) = Round.findById(r.getId).get
+        (codes.distinct === Seq(SEE_OTHER)) and
+          (posts.map { case (r, _) => stored(r).worstMark } === Seq(false, false, false, false, true, true)) and
+          (Seq(yesNo, yesNoReapplied).map(stored(_).rates.id) === Seq(5, 5)) and
+          (Seq(criteriaCome, criteriaReapplied, legacy).map(r => RoundCriterion.idsOf(r.getId)) === Seq.fill(3)(Seq(a)))
+      }
+    }
+
+    // the rule before the criteria's own lock, as Distribute and the Rating section check them (review of #480)
+    "answer a hand-made change of a voted round's criteria with the rating's reason, as the Rating section does (2026-12-18)" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        val juror = User.findByEmail("juror1@example.com").head
+        val round =
+          inReview(contest, Round(None, 0, Some("Voted"), contest.getId, active = true, rates = Round.ratesById(5)))
+        scalikejdbc.DB.localTx { implicit s => RoundCriterion.updateIn(round.getId, Seq(a)) must beRight }
+        VoteJdbc.create(1L, 0, juror.getId, round.getId)
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL("UPDATE vote SET rate = 3 WHERE round_id = ?").bind(round.getId).update(): Unit
+        }
+        val saved = save(app, "admin@example.com",
+          edit(round, "name" -> "Renamed", "criteriaShown" -> "true", "criteria[0]" -> b.toString): _*)
+        (status(saved) === BAD_REQUEST) and (doc(saved).text must contain(
+          "The vote type and the highest rate can’t change once a vote is cast in the round. To use another rating, set up a new round. Nothing was saved.")) and
+          (RoundCriterion.idsOf(round.getId) === Seq(a)) and (Round.findById(round.getId).get.name must beSome("Voted"))
+      }
+    }
+
+    // a lock spec (db practices §7.6): the round's row held while the save reads the round, then a Distribute's change
+    // (yes/no to 1-5 with the worst mark) committed while the save waits for the round's lock. The save, a rename from
+    // a page that showed the round as yes/no, changes neither its rating nor its criteria: it keeps the mark the row has
+    // under the lock (review of #480)
+    "keep a worst mark committed while a rename waits for the round's lock, the rating changed with it (2026-12-18)" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+        try {
+          val ready = new java.util.concurrent.CountDownLatch(1)
+          val go = new java.util.concurrent.CountDownLatch(1)
+          val holder = Future(scalikejdbc.DB.localTx { implicit s =>
+            Round.lock(Seq(round.getId))
+            ready.countDown()
+            go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            Round.updateRates(round.getId, Round.ratesById(5))
+            scalikejdbc.SQL("UPDATE round SET worst_mark = 1 WHERE id = ?").bind(round.getId).update(): Unit
+          })
+          ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+          val renamed = save(app, "admin@example.com", edit(round, "name" -> "Renamed"): _*)
+          (LockWaits.rowLockWaits("round", round.getId, Seq("X"), renamed) === "LOCK WAIT") and {
+            go.countDown()
+            scala.concurrent.Await.result(holder, scala.concurrent.duration.Duration(30, "s"))
+            val code = status(renamed) // the save done before the row is read
+            val after = Round.findById(round.getId).get
+            (code === SEE_OTHER) and (after.name must beSome("Renamed")) and (after.rates.id === 5) and
+              (after.worstMark must beTrue)
+          }
+        } finally pool.shutdownNow(): Unit
+      }
+    }
+
     "show a locked rating read only on the jurors form, its stored values posted, and the round form keep it when another is posted (2026-12-01)" in {
       testDbApp { implicit app =>
         val contest = setUp()

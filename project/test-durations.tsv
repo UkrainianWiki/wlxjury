@@ -114,7 +114,7 @@
 4.3	controllers.round.edit.RoundEditPageSpec
 0.8	controllers.round.edit.RoundEditStateLoadSpec
 0.1	controllers.round.edit.RoundEditStateSpec
-5.0	controllers.round.edit.RoundFormRefusalSpec
+5.4	controllers.round.edit.RoundFormRefusalSpec
 4.2	controllers.round.edit.RoundSaveContestAuthorizationSpec
 0.1	controllers.round.edit.form.CategoryFormSpec
 8.8	controllers.round.edit.form.CriteriaOffSpec
@@ -168,10 +168,10 @@
 0.4	controllers.round.jurors.RoundJurorChangesSpec
 0.8	controllers.round.jurors.RoundJurorWarningsSpec
 4.4	controllers.round.jurors.RoundJurorsAuthorizationSpec
-15.8	controllers.round.jurors.RoundJurorsPageSpec
+16.3	controllers.round.jurors.RoundJurorsPageSpec
 4.2	controllers.round.jurors.RoundQuorumAuthorizationSpec
 2.7	controllers.round.jurors.RoundReassignAuthorizationSpec
-9.2	controllers.round.jurors.RoundReviewJurorsReapplyPageSpec
+9.6	controllers.round.jurors.RoundReviewJurorsReapplyPageSpec
 0.8	controllers.round.list.RoundStatCountsSpec
 2.8	controllers.round.list.RoundsFilterSpec
 0.0	controllers.round.list.RoundsFilterUnitSpec

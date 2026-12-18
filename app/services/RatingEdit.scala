@@ -8,22 +8,22 @@ import db.scalikejdbc.{Rates, Round}
   *  - the jurors form's Distribute of a round in review ([[RoundService.distributeReviewed]], [[Form.Distribute]]);
   *  - "Jurors and voting"'s Rating section of a round given out ([[RoundService.saveRating]], [[Form.Section]]).
   *
-  * The two have the same rule but in three places, kept as they were when they were made one value (2026-12-18,
-  * docs/plans/2026-12-15-test-levels.md, `extract-rules`; for the maintainer to decide):
-  *  1. criteria posted for a yes/no or comments-only round whose vote type stays: Distribute ignores them (the stored
-  *     ones kept), the Section takes them, and refuses them ([[Plan.criteriaRatedOnly]]) when they differ;
-  *  1. a change of the criteria alone: Distribute checks it against the rating's rule
-  *     ([[RoundService.ratingChangeRefusal]]: a cast vote, a later round taking its files, a job, a half-applied
-  *     change, frozen), the Section only against the criteria's own lock (`RoundCriterion.updateIn`: running or with a
-  *     vote);
-  *  1. the worst mark: Distribute drops a stored one, not posted, when the criteria change to some, and refuses only
-  *     one posted on; the Section keeps a stored one, not posted, and refuses it as it would one posted on.
-  * Changed to yes/no or comments only, both clear the criteria and drop the worst mark (the round form's #184 rule).
-  * Which of several refusals is reported, and the file score rule, are the saves' own.
+  * One rule for both (the maintainer's decisions of 2026-12-18, docs/plans/2026-12-15-test-levels.md, `extract-rules`):
+  *  - the criteria change with the rating: a change of either is refused when the rating's rule refuses one
+  *    ([[RoundService.ratingChangeRefusal]]: a cast vote, a later round taking its files, a job, a half-applied change,
+  *    frozen), before the criteria's own lock (`RoundCriterion.updateIn`: running or with a vote);
+  *  - the worst mark only for a rated round without criteria: one the round can't have after the save, not posted, is
+  *    cleared (a legacy stored one too, and a yes/no round's stored one when it becomes rated); only one posted on is
+  *    refused;
+  *  - changed to yes/no or comments only: the criteria cleared and the worst mark dropped (the round form's #184 rule).
+  * They differ in one place, each right for its form (decided too): criteria posted for a yes/no or comments-only round
+  * whose vote type stays. Distribute, whose form shows no criteria for such a round, ignores them (the stored ones
+  * kept); the Section takes them, and refuses them ([[Plan.criteriaRatedOnly]]) when they differ. Which of several
+  * refusals is reported, and the file score rule, are the saves' own.
   */
 object RatingEdit {
 
-  /** The save that reads the rule, where the two differ (see above). */
+  /** The save that reads the rule: they differ in the criteria of a round that stays unrated (see above). */
   sealed trait Form
   object Form {
 
@@ -55,7 +55,7 @@ object RatingEdit {
     *                          ([[RoundService.ratingChangeRefusal]], read under the lock)
     * @param criteriaRatedOnly refused: other criteria for a yes/no or comments-only round
     *                          ([[org.intracer.wmua.Criterion.RatedOnly]]); never for Distribute, which ignores them
-    * @param worstMarkRefused  refused: a worst mark for a round that is not rated, or has criteria
+    * @param worstMarkRefused  refused: a worst mark posted on for a round that is not rated, or has criteria
     *                          ([[controllers.EditRound.WorstMarkRatedOnly]])
     */
   final case class Plan(
@@ -70,6 +70,15 @@ object RatingEdit {
       worstMarkRefused: Boolean
   )
 
+  /** A save that posts no worst mark keeps `round`'s stored one (its criteria `stored`) only where the round could have
+    * it before and can after the save (`rated`, with `criteria`): rated and without criteria. An inert one (a legacy
+    * criteria round's, a yes/no round's) and one the save's criteria or vote type rule out are cleared (the
+    * maintainer, 2026-12-18). The round form's save of a round not given out reads it too, when it changes the rating
+    * or the criteria (one that changes neither keeps every value its page doesn't show).
+    */
+  def storedWorstMarkKept(round: Round, stored: Seq[Long], rated: Boolean, criteria: Seq[Long]): Boolean =
+    round.worstMark && round.isRated && stored.isEmpty && rated && criteria.isEmpty
+
   /** The save of `posted` by `form` to `round` (read under its lock), whose criteria are `stored`. */
   def plan(form: Form, round: Round, stored: Seq[Long], posted: Posted): Plan = {
     val distribute = form == Form.Distribute
@@ -80,16 +89,12 @@ object RatingEdit {
     val toUnrated = ratingChanged && !rated
     val criteria =
       if (toUnrated) Nil
-      // difference 1: a vote type that stays unrated keeps its criteria on Distribute, whatever was posted
+      // a vote type that stays unrated keeps its criteria on Distribute, whatever was posted (the one difference)
       else if (distribute && !rated) stored
       else posted.criteria.getOrElse(stored)
     val criteriaChanged = criteria != stored
-    val worstMark =
-      if (toUnrated) false
-      else posted.worstMark.getOrElse(
-        // difference 3: Distribute drops a stored worst mark when criteria come
-        if (distribute && criteriaChanged && criteria.nonEmpty) false else round.worstMark)
-    val worstMarkNotAllowed = !rated || criteria.nonEmpty
+    val worstMarkAllowed = rated && criteria.isEmpty
+    val worstMark = !toUnrated && posted.worstMark.getOrElse(storedWorstMarkKept(round, stored, rated, criteria))
     Plan(
       rates = rates,
       ratingChanged = ratingChanged,
@@ -97,11 +102,11 @@ object RatingEdit {
       criteria = criteria,
       criteriaChanged = criteriaChanged,
       worstMark = worstMark,
-      // difference 2: on Distribute a change of the criteria alone is the rating's rule's too
-      ruleApplies = ratingChanged || (distribute && criteriaChanged),
+      // the criteria change with the rating
+      ruleApplies = ratingChanged || criteriaChanged,
       criteriaRatedOnly = criteriaChanged && !rated && !ratingChanged,
-      // difference 3: Distribute refuses only a worst mark posted on
-      worstMarkRefused = worstMark && worstMarkNotAllowed && (!distribute || posted.worstMark.contains(true))
+      // only a worst mark posted on: a stored one the round can't have is cleared above
+      worstMarkRefused = worstMark && !worstMarkAllowed
     )
   }
 }
