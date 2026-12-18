@@ -8,13 +8,16 @@ import org.intracer.wmua.{ContestJury, Image}
 import services.TestRoundServices
 import testkit.DbSpec
 
-/** The category rule's wiring: that the clause persisted with a round reaches each place that
+/** The category rule's wiring: that the rule of a round's stored settings reaches each place that
   * filters by it (the reference [[DistributeImages.imagesByRound]], round creation's fill, "Count new
-  * files" and a top-up), with each operand's files read from its own category. The rule itself, its
-  * truth tables, empty and identical operands and the clauses inferred from older rows, is
-  * [[org.intracer.wmua.CategoryRuleSpec]]'s, as values; here two operations, each through every call
-  * site: a union (it keeps the clause, which a reload without it would read as "minus", and its
-  * second category's files outside the contest stay out) and a minus (it tells the operands apart).
+  * files" and a top-up), each operand's files read from its own category. The rule itself, its truth
+  * tables, empty and identical operands and the clauses inferred from older rows, is
+  * [[org.intracer.wmua.CategoryRuleSpec]]'s, as values. Here: a union and a minus through every place
+  * (the union keeps its clause, which a reload without it would read as "minus", and its second
+  * category's files outside the contest stay out; the minus tells the operands apart); an older,
+  * never canonicalized row whose operand is not its column (an exclusion stored as the second
+  * category, without a clause), so that a place reading the round's columns instead of the rule's
+  * operands fails; and the scenarios after them.
   */
 class CategoryClauseSpec extends DbSpec {
 
@@ -102,6 +105,26 @@ class CategoryClauseSpec extends DbSpec {
       service.newFilesCount(round.getId) === 2L
       service.distributeNewImages(round.getId) === 2
       VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set[Long](1, 3, 5, 7)
+    }
+
+    // an older row, never canonicalized: its one category in the second box, no clause. Each place reads the rule's
+    // operand (its first, B), not the round's columns (no first category), which would leave nothing out
+    "read an older exclusion stored as the second category, without a clause, in every place that filters" in {
+      implicit val contest: ContestJury = createContests(1).head
+      val jurors = createUsers("jury", 1, 2)
+      add(contest, 1 to 4)
+      val round = roundDao.create(Round(None, 1, Some("Older"), contest.getId,
+        excludeCategory = categoryB, active = true))
+      round.addUsers(jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
+      for (pageId <- Seq(1L, 2L); juror <- jurors) VoteJdbc.create(pageId, 1, juror.getId, round.getId)
+      add(contest, 5 to 8)
+      val di = distributor
+      val service = TestRoundServices.roundService(new RoundDistributionHandler(
+        di, TestRoundServices.config(3), TestRoundServices.emptyCommons))
+      di.imagesByRound(roundDao.findById(round.getId).get).map(_.pageId).toSet === Set[Long](5, 6)
+      service.newFilesCount(round.getId) === 2L
+      service.distributeNewImages(round.getId) === 2
+      VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set[Long](1, 2, 5, 6)
     }
 
     "apply a category union before top-N ranking" in {

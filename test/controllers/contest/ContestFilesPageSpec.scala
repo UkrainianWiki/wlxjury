@@ -299,6 +299,7 @@ class ContestFilesPageSpec extends AppDbSpec {
       }
     }
 
+    // a WLE contest's regions named as Ukraine's: RegionSchemeSpec's, as values; here the contest's scheme reaches the menu
     "show the regions of a Wiki Loves Earth contest without a template of its own" in {
       testDbApp { implicit app =>
         val f = fixture()
@@ -316,7 +317,6 @@ class ContestFilesPageSpec extends AppDbSpec {
       }
     }
 
-    // a WLE contest's regions named as Ukraine's: RegionSchemeSpec's, as values; here the contest's scheme reaches the menu
     "name a special nomination's region after it, after the regions" in {
       testDbApp { implicit app =>
         val f = fixture()
