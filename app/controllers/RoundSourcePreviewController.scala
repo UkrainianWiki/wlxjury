@@ -107,7 +107,7 @@ class RoundSourcePreviewController @Inject() (
             // binding it would run, read on connections of their own)
             val againId = againPreviewId
             // the action's read: why the round can't be previewed, the "Preview again" preview, its proposed list
-            // version and its apply, and the round's source mode
+            // version and its apply, the round's source mode and its jurors (the form's, filled as stored)
             val read = tx.read { implicit s =>
               refusal(stored).toLeft {
                 val againJob = againPreviewOf(stored, againId)
@@ -117,13 +117,14 @@ class RoundSourcePreviewController @Inject() (
                     RoundDistributionHandler.SubjectType, stored.getId, j.id)).exists(
                   RoundMembershipHandler.stateOf(_).committed
                 )
-                (againJob, againVersion, applied, SourcePreview.currentMode(stored))
+                (againJob, againVersion, applied, SourcePreview.currentMode(stored),
+                  User.findRoundJurors(stored.getId).flatMap(_.id))
               }
             }
             read match {
               case Left(key) =>
                 Conflict(views.html.errorPage(Some(user), "error.title", key))
-              case Right((againJob, againVersion, applied, currentMode)) =>
+              case Right((againJob, againVersion, applied, currentMode, jurors)) =>
                 implicit val again: Again = Again(sessionUser, againJob)
                 again.job match {
                   // its list gone: promoted by an apply of it that saved its change (the round's source now), or
@@ -131,7 +132,7 @@ class RoundSourcePreviewController @Inject() (
                   case Some(_) if againVersion.isEmpty =>
                     refused(user, stored, editRoundForm, if (applied) AgainAppliedKey else AgainReplacedKey)
                   case _ =>
-                    val bound = bind(stored, againVersion, currentMode)
+                    val bound = bind(stored, againVersion, currentMode, jurors)
                     csvRefused match {
                       case Some(r) =>
                         refusedForm(user, stored, bound.withError("sourceFileList", r.key, r.args: _*), None)
@@ -350,11 +351,10 @@ class RoundSourcePreviewController @Inject() (
   // ── the form ───────────────────────────────────────────────────────────────
 
   /** The round's form, filled as the round form fills it (its recorded source, or the one its settings
-    * establish ([[SourcePreview.currentMode]], `currentMode`); a list's text).
+    * establish ([[SourcePreview.currentMode]], `currentMode`); a list's text), with its `jurors`, read in the action's
+    * read.
     */
-  private def filled(round: Round, currentMode: Option[String]): Form[EditRound] = {
-    // a read of its own: the rounds area reads per call until its step (#304)
-    val jurors = PoolTxRunner.read(implicit s => User.findRoundJurors(round.getId)).flatMap(_.id)
+  private def filled(round: Round, currentMode: Option[String], jurors: Seq[Long]): Form[EditRound] = {
     val saved = RoundSourceSnapshot.inputOf(round.getId)
     // a saved list too long to post back (R6a): kept on the server, its box empty with a note
     // its "Also add these files to the contest's files" (V123) shown ticked when the round has it on
@@ -368,7 +368,7 @@ class RoundSourcePreviewController @Inject() (
   /** The stored round's form data, overlaid by the posted source and filter fields (§2): only those are
     * taken from the request; a field the page did not post (a disabled one) is none.
     */
-  private def bind(stored: Round, againVersion: Option[Long], currentMode: Option[String])(implicit
+  private def bind(stored: Round, againVersion: Option[Long], currentMode: Option[String], jurors: Seq[Long])(implicit
       request: Request[AnyContent]): Form[EditRound] = {
     val all = editRoundForm.bindFromRequest().data
     val asPosted = all.filter { case (k, _) => isFilterKey(k) }
@@ -387,7 +387,7 @@ class RoundSourcePreviewController @Inject() (
       againList.fold(asPosted - RoundController.SourceListKeptField)(lines =>
         (asPosted - RoundController.SourceListKeptField).updated("sourceFileList", lines))
     else asPosted - RoundController.SourceListKeptField
-    val bound = editRoundForm.bind(filled(stored, currentMode).data.filterNot { case (k, _) =>
+    val bound = editRoundForm.bind(filled(stored, currentMode, jurors).data.filterNot { case (k, _) =>
       isFilterKey(k)
     } ++ posted)
     if (typedOverKept) bound.withError("sourceFileList", RoundController.KeptTypedKey) else bound
@@ -861,7 +861,8 @@ object RoundSourcePreviewController {
     * and the review page's line linking it ([[mayOpenPreview]]).
     */
   def othersVotesSeen(user: User, round: Round): Boolean =
-    // a read of its own: the rounds area reads per call until its step (#304)
+    // a read of its own: asked after its callers' reads (the preview pages', the review page's, the lines tab's), beside
+    // mayEditSource, a permission whose account reach reads on a connection of its own (Secured.realAdminOf)
     PoolTxRunner.read(implicit s => GalleryService.othersVotesVisible(user, round))
 
   /** The round's latest change of source and filters, as the review page links it: its latest apply (its preview),
