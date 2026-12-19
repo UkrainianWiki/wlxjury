@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.ImageJdbc
+import db.scalikejdbc.{ImageJdbc, PoolTxRunner}
 import org.intracer.wmua.Image
 import play.api.mvc._
 import services.LocalImageCacheService
@@ -107,7 +107,7 @@ class ImageProxyController(
         // Wrap the blocking JDBC call so it doesn't starve the Play dispatcher
         Future(scala.concurrent.blocking(
           // Also under a former name: a page rendered before a rename still links it
-          Try(ImageJdbc.findForThumbnail(filename))
+          Try(PoolTxRunner.read(implicit s => ImageJdbc.findForThumbnail(filename)))
             .recover { case ex =>
               logger.error(s"DB error while looking up filename '$filename': ${ex.getMessage}", ex)
               None

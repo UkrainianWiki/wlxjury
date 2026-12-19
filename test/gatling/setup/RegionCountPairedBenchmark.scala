@@ -110,6 +110,8 @@ object RegionCountPairedBenchmark {
     implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
     implicit val timeout: org.apache.pekko.util.Timeout =
       org.apache.pekko.util.Timeout(prop("requestTimeoutSeconds", "120").toInt.seconds)
+    // the statements timed and checked, each in its own auto session, as the app read them before
+    implicit val session: DBSession = AutoSession
     val injector = app.injector
     def controller(mode: String) = new GalleryController(injector.instanceOf[GalleryService],
       injector.instanceOf[ControllerComponents], injector.instanceOf[BlockingExecutionContext],

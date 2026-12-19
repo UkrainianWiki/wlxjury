@@ -7,6 +7,7 @@ import db.scalikejdbc.{
   AccountJoinJdbc,
   ContestChangeJdbc,
   ImageJdbc,
+  PoolTxRunner,
   Round,
   RoundChanges,
   RoundImageCounts,
@@ -1038,18 +1039,17 @@ object RoundService {
     // a binary round's files with at least one vote of each rate: the stat table's footer
     val totalByRate =
       if (round.isBinary) dao.imageCountsByRate(roundId) else Map.empty[Int, Int]
-    val total = RoundImageCounts
-      .get(Seq(roundId))(ImageJdbc.imageCountByRounds)
-      .getOrElse(roundId, 0)
+    // the round's files and those deleted on Commons, in one read
+    val (total, (deletedFiles, deletedCounted)) = PoolTxRunner.read { implicit s =>
+      (RoundImageCounts.get(Seq(roundId))(ImageJdbc.imageCountByRounds).getOrElse(roundId, 0),
+        if (withDeletedFiles) ImageJdbc.roundDeletedFileCounts(roundId) else (0, 0))
+    }
 
     val roundUsers = RoundUser.byRoundId(roundId).groupBy(_.userId)
     val jurors = User
       .findByContest(round.contestId)
       .filter(_.id.exists(byUserCount.contains))
       .map(u => u.copy(active = roundUsers.get(u.getId).flatMap(_.headOption.map(_.active))))
-
-    val (deletedFiles, deletedCounted) =
-      if (withDeletedFiles) ImageJdbc.roundDeletedFileCounts(roundId) else (0, 0)
 
     RoundStat(jurors, round, rounds, byUserCount, byUserRateCount, total, totalByRate, deletedFiles, deletedCounted)
   }

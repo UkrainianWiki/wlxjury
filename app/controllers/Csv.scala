@@ -107,19 +107,23 @@ object Csv {
   ): Source[Seq[String], NotUsed] = {
     val query = list.query
     val key = list.rankKey
-    val pageKeys = query.pageKeys(key.columns.map(_._1))
+    // a rated round's worst marks given while its option was on, for the legend (read with the keys)
+    val (pageKeys, anyWorst) = PoolTxRunner.read { implicit s =>
+      (query.pageKeys(key.columns.map(_._1)),
+        list.round.isRated && !list.round.worstMark && VoteJdbc.hasRejected(list.round.getId))
+    }
     val ranks = Ranks.of(pageKeys.map(_._2))
     val rankOf = pageKeys.map { case (pageId, values) => pageId -> ranks(values) }.toMap
     val juror = Option.when(list.asUserId != 0)(list.asUserId)
-    // a rated round's worst marks given while its option was on, for the legend (read with the keys)
-    val anyWorst = list.round.isRated && !list.round.worstMark && VoteJdbc.hasRejected(list.round.getId)
     Source.single(addBom(Seq(header(jurors, criteria))).head) ++
       Source.fromIterator(() => pageKeys.map(_._1).grouped(chunk))
         .mapAsync(1)(ids =>
           Future {
-            val averages = if (criteria.isEmpty) Map.empty[Long, Map[Long, BigDecimal]]
-            else CriteriaRate.averages(list.round.getId, ids, juror)
-            query.withVotes(ids) -> averages
+            PoolTxRunner.read { implicit s =>
+              val averages = if (criteria.isEmpty) Map.empty[Long, Map[Long, BigDecimal]]
+              else CriteriaRate.averages(list.round.getId, ids, juror)
+              query.withVotes(ids) -> averages
+            }
           })
         .mapConcat { case (files, averages) =>
           files.map(file => row(file, rankOf.getOrElse(file.pageId, ""), jurors, list.round, criteria, averages))
@@ -144,9 +148,11 @@ object Csv {
     */
   def commentRows(list: RoundList, chunk: Int = Chunk)(implicit ec: ExecutionContext,
       messages: play.api.i18n.Messages): Source[Seq[String], NotUsed] = {
-    val pageIds = list.query.pageKeys(Nil).map(_._1)
-    // a comment's round by its label, "a deleted round" if it no longer exists (views.CommentRound), never its id
-    val rounds = Round.findByContest(list.round.contestId).map(r => r.getId -> r).toMap
+    // the list's page ids, and a comment's round by its label, "a deleted round" if it no longer exists
+    // (views.CommentRound), never its id: in one read
+    val (pageIds, rounds) = PoolTxRunner.read { implicit s =>
+      (list.query.pageKeys(Nil).map(_._1), Round.findByContest(list.round.contestId).map(r => r.getId -> r).toMap)
+    }
     Source.single(addBom(Seq(CommentHeader)).head) ++
       Source.fromIterator(() => pageIds.grouped(chunk))
         .mapAsync(1)(ids =>

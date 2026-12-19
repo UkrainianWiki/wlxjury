@@ -804,7 +804,9 @@ class RoundDistributionHandler @Inject() (
     val images = ImageText.imagesWithAuthors(pages, contest, template, commons)
     val found = images.map(_.pageId).toSet
     // by the listed titles and the fetched ones: a file renamed since is stored under either
-    val stored = ImageJdbc.findByTitles((titles ++ images.map(_.title)).distinct).distinctBy(_.pageId)
+    val stored =
+      PoolTxRunner.read(implicit s => ImageJdbc.findByTitles((titles ++ images.map(_.title)).distinct)).distinctBy(
+        _.pageId)
     val storedById = stored.map(i => i.pageId -> i).toMap
     val textless = pages.filter(_.text.isEmpty).flatMap(_.id).toSet
     val refreshed = images.flatMap { i =>

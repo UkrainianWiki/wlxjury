@@ -6,8 +6,6 @@ import scalikejdbc.{DBSession, _}
 
 object ImageDbNew extends SQLSyntaxSupport[Image] {
 
-  implicit def session: DBSession = autoSession
-
   override val tableName = "images"
 
   private val i = ImageJdbc.syntax("i")
@@ -114,7 +112,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
         byRegion: Boolean = false,
         ranked: Boolean = false,
         keyColumns: Seq[String] = Nil
-    ): SQLSyntax = {
+    )(implicit session: DBSession): SQLSyntax = {
 
       val needsMonumentJoin = monumentJoin || byRegion
 
@@ -206,7 +204,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * alone sorts k's few rows before the join, while one on s.* columns copies the
       * joined rows, images' TEXT columns included, into an on-disk temporary table.
       */
-    private def deferredJoinPage(columnsStr: String): SQLSyntax = {
+    private def deferredJoinPage(columnsStr: String)(implicit session: DBSession): SQLSyntax = {
       val keys = sortOrder.zipWithIndex.map { case ((name, dir), n) => (name, s"o$n", dir) }
       val keyColumns = SQLSyntax.createUnsafely(keys.map { case (name, alias, _) => s", $name as $alias" }.mkString)
       val innerOrder = SQLSyntax.createUnsafely(orderBy())
@@ -230,7 +228,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * (`page_id` is nullable) is left out, as the join left it out, so it pages the files the
       * one query paged. The aggregates come first, in the grouped reader's order.
       */
-    private def deferredGroupedPage(): SQLSyntax = {
+    private def deferredGroupedPage()(implicit session: DBSession): SQLSyntax = {
       // the select's alias `rate` isn't a column of the inner select list: its sum
       val keys = sortOrder.zipWithIndex.map { case ((name, dir), n) =>
         (if (name == "rate") rateSum else name, s"o$n", dir)
@@ -250,7 +248,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
         sqls" STRAIGHT_JOIN images i on i.page_id = k.pid $outerOrder"
     }
 
-    def list()(implicit session: DBSession = autoSession): Seq[ImageWithRating] =
+    def list()(implicit session: DBSession): Seq[ImageWithRating] =
       if (groupWithDetails) withVotes(sql"${files.query(idOnly = true)}".map(_.long(1)).list())
       else sql"${query()}".map(reader).list()
 
@@ -261,7 +259,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * read, whatever votes came after: the own gallery tiles plan's keyset continuation (§3.6), and
       * GraphQL's `roundImages` cursors. One statement, as [[list]].
       */
-    def listKeyed()(implicit session: DBSession = autoSession): Seq[(ImageWithRating, Keyset)] = {
+    def listKeyed()(implicit session: DBSession): Seq[(ImageWithRating, Keyset)] = {
       require(keyed && limit.isDefined, "a page of a juror's list in a round")
       val columns = "select  " + sqls"""${i.result.*}, ${VoteJdbc.resultAll(s)}""".value +
         order.indices.map(n => s", k.o$n").mkString
@@ -279,7 +277,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * votes, over `s`), in its order, from one read: the CSV ranks its files by these and
       * reads their votes a chunk at a time ([[withVotes]]).
       */
-    def pageKeys(columns: Seq[String])(implicit session: DBSession = autoSession): Seq[(Long, Seq[Long])] =
+    def pageKeys(columns: Seq[String])(implicit session: DBSession): Seq[(Long, Seq[Long])] =
       sql"${files.query(idOnly = true, noLimit = true, keyColumns = columns)}"
         .map(rs => rs.long(1) -> columns.indices.map(n => rs.long(n + 2)))
         .list()
@@ -288,7 +286,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * all their votes with [[filesByVotes]], else those of its vote filter), in the order of
       * `pageIds`: two queries by page id, whatever the round's size.
       */
-    def withVotes(pageIds: Seq[Long])(implicit session: DBSession = autoSession): Seq[ImageWithRating] =
+    def withVotes(pageIds: Seq[Long])(implicit session: DBSession): Seq[ImageWithRating] =
       if (pageIds.isEmpty) Nil
       else {
         val images = sql"select ${i.result.*} from images i where i.page_id in ($pageIds)"
@@ -307,7 +305,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * (over `s`), in the order of the columns' directions: what a page's ranks are counted
       * from among the whole list ([[org.intracer.wmua.ImageWithRating.Ranks]]).
       */
-    def keyCounts(columns: Seq[(String, Int)])(implicit session: DBSession = autoSession): Seq[(Seq[Long], Int)] = {
+    def keyCounts(columns: Seq[(String, Int)])(implicit session: DBSession): Seq[(Seq[Long], Int)] = {
       val keys = columns.indices.map(n => s"k$n")
       val select = columns.zip(keys).map { case ((expr, _), k) => s"$expr as $k" }.mkString(", ")
       val from = if (monumentJoin) join(monuments = true) else " from vote s"
@@ -324,14 +322,14 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * from by country (services.places.PlaceScheme.Countries.counts), the same files [[count]]
       * counts.
       */
-    def allPageIds()(implicit session: DBSession = autoSession): Seq[Long] = {
+    def allPageIds()(implicit session: DBSession): Seq[Long] = {
       val listed =
         (if (groupWithDetails) files else this).copy(order = Nil, limit = None, keyset = None, withPageId = None)
       sql"${listed.query(idOnly = true, noLimit = true)}".map(_.long(1)).list().distinct
     }
 
     /** The list's files: a file list's or CSV's too, one per file whatever its votes. */
-    def count()(implicit session: DBSession = autoSession): Int = {
+    def count()(implicit session: DBSession): Int = {
       val counted = if (groupWithDetails) files else this
       sql"${counted.query(count = true)}".map(_.int(1)).single().getOrElse(0)
     }
@@ -344,7 +342,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * on production's copy, round 693 (321 files, 1,542 comments) without V101 18.8 s, the join
       * 1.5 s; with V101 15-22 ms and 9-12 ms.
       */
-    def commentCount()(implicit session: DBSession = autoSession): Int =
+    def commentCount()(implicit session: DBSession): Int =
       commentsIn.fold(0) { contestId =>
         val ids = copy(order = Nil, limit = None, withPageId = None, keyset = None).query(idOnly = true, noLimit = true)
         val inRound = SQLSyntax.createUnsafely(commentScope)
@@ -363,7 +361,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * primary key; `comment.user_id` has no index of its own, so not a lookup per author. Their
       * sum is commentCount's. Empty without the comments filter.
       */
-    def commentAuthors()(implicit session: DBSession = autoSession): Seq[(Long, Int, Option[String])] =
+    def commentAuthors()(implicit session: DBSession): Seq[(Long, Int, Option[String])] =
       commentsIn.fold(Seq.empty[(Long, Int, Option[String])]) { contestId =>
         val ids = copy(commentsBy = None, order = Nil, limit = None, withPageId = None, keyset = None)
           .query(idOnly = true, noLimit = true)
@@ -378,7 +376,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
           .map(rs => (rs.long(1), rs.int(2), rs.stringOpt(3))).list()
       }
 
-    def imageRank(pageId: Long)(implicit session: DBSession = autoSession): Int = {
+    def imageRank(pageId: Long)(implicit session: DBSession): Int = {
       val inner = query(ranked = true, idOnly = true, noLimit = true)
       sql"${imageRankSql(pageId, inner)}".map(_.int(1)).single().getOrElse(0)
     }
@@ -393,7 +391,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * (in the list's region), whatever the vote and comments filters: None if the juror has no
       * such file.
       */
-    def orderKey(pageId: Long)(implicit session: DBSession = autoSession): Option[Keyset] = {
+    def orderKey(pageId: Long)(implicit session: DBSession): Option[Keyset] = {
       require(keyed, "a juror's list in a round")
       val columns = SQLSyntax.createUnsafely(order.map(_._1).mkString(", "))
       val conditions = copy(rate = None, rated = None, withPageId = None, commentsIn = None).where()
@@ -405,7 +403,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
     /** The number of the list's files ordered before the file at `key`: its index in the list,
       * or where it would be if the filter leaves it out. One count over the juror's rows.
       */
-    def countBefore(key: Keyset)(implicit session: DBSession = autoSession): Int =
+    def countBefore(key: Keyset)(implicit session: DBSession): Int =
       sql"select count(*) from vote s ${copy(withPageId = None, keyset = Some(key.copy(before = true))).where(withPage = true)}"
         .map(_.int(1)).single().getOrElse(0)
 
@@ -442,7 +440,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * sub-regions (adm1) need the monument table. The whole round's: from its files `in` it
       * (round_image, V84: one row per file, its region stored), not its every juror's votes.
       */
-    def byRegionStat()(implicit session: DBSession = autoSession): Map[String, Option[Int]] = {
+    def byRegionStat()(implicit session: DBSession): Map[String, Option[Int]] = {
       val round = roundId.get
       val query = userId match {
         case Some(id) =>
@@ -483,7 +481,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * once each, from vote's (round_id, page_id, rate) index, joined to the images'
       * (page_id, monument_id) index (V66) for their regions.
       */
-    def regionCounts()(implicit session: DBSession = autoSession): Map[String, Int] = {
+    def regionCounts()(implicit session: DBSession): Map[String, Int] = {
       val conditions = rate.toSeq.map(r => sqls"s.rate = $r") ++ rated.toSeq.map(ratedCondition)
       val hit = if (conditions.isEmpty) sqls"1" else sqls"(${SQLSyntax.join(conditions, sqls"AND")})"
       val round = roundId.get
@@ -514,7 +512,7 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * ([[controllers.JurorCounts]]). With the comments filter ([[commentsIn]]) each count is of
       * the commented files, 0 for none, every region and rate kept.
       */
-    def regionRateCounts()(implicit session: DBSession = autoSession): Map[(Option[String], Int), Int] = {
+    def regionRateCounts()(implicit session: DBSession): Map[(Option[String], Int), Int] = {
       require(userId.isDefined && roundId.isDefined, "a juror's counts in a round")
       val count = if (commentsIn.isEmpty) sqls"COUNT(*)" else sqls"SUM(1$commentedHit)"
       sql"""SELECT ${SQLSyntax.createUnsafely(regionOf("s.monument_id"))} AS region, s.rate, $count FROM vote s
@@ -602,16 +600,16 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * semi-join (a review of 2026-11-13, all the jurors' large view of a round of production's
       * copy: a file's rank 63 ms with it, 2.4 ms without), is added only for a file without them ([[pageWithoutComments]]).
       */
-    private def commentsFilter: Option[SQLSyntax] =
+    private def commentsFilter(implicit session: DBSession): Option[SQLSyntax] =
       commentsIn.map { contestId =>
         val commented = SelectionQuery.commented(contestId, commentsRound, commentsBy, hiddenCommentRounds)
         pageWithoutComments.fold(commented)(pageId => sqls"($commented or s.page_id = $pageId)")
       }
 
     /** The file `withPageId` if it has no comment in the contest ([[commentsIn]]): one read of
-      * comment's (contest_id, room) index, once per query.
+      * comment's (contest_id, room) index, in the statement's session, once per statement built.
       */
-    private lazy val pageWithoutComments: Option[Long] =
+    private def pageWithoutComments(implicit session: DBSession): Option[Long] =
       for {
         contestId <- commentsIn
         pageId <- withPageId
@@ -638,7 +636,8 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       * @param withPage only rows with a page id: a query on vote alone, without the join
       *              to images that leaves out the rest (`vote.page_id` is nullable)
       */
-    def where(count: Boolean = false, votes: Boolean = !filesByVotes, withPage: Boolean = false): SQLSyntax = {
+    def where(count: Boolean = false, votes: Boolean = !filesByVotes, withPage: Boolean = false)(
+        implicit session: DBSession): SQLSyntax = {
       val col = SQLSyntax.createUnsafely(s"m.$regionColumn")
 
       val conditions: Seq[SQLSyntax] = Seq(

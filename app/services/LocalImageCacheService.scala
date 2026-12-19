@@ -2,7 +2,7 @@ package services
 
 import controllers.Global
 import controllers.Secured.{logValue => q}
-import db.scalikejdbc.ImageJdbc
+import db.scalikejdbc.{ImageJdbc, PoolTxRunner}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model._
@@ -347,9 +347,11 @@ class LocalImageCacheService(
     }
   }
 
-  private[services] def contestImages(contestId: Long): Seq[Image] = ImageJdbc.findByContestId(contestId)
+  private[services] def contestImages(contestId: Long): Seq[Image] =
+    PoolTxRunner.read(implicit s => ImageJdbc.findByContestId(contestId))
 
-  private[services] def roundImages(roundId: Long): Seq[Image] = ImageJdbc.byRound(roundId)
+  private[services] def roundImages(
+      roundId: Long): Seq[Image] = PoolTxRunner.read(implicit s => ImageJdbc.byRound(roundId))
 
   private def downloadable(img: Image): Boolean =
     img.isImage && img.url.isDefined && img.width > 0 && img.height > 0

@@ -1,6 +1,6 @@
 package services.imports
 
-import db.scalikejdbc.{ImageJdbc, RoundImageCounts, WriteTx}
+import db.scalikejdbc.{ImageJdbc, PoolTxRunner, RoundImageCounts, WriteTx}
 import org.intracer.wmua.Image
 import org.scalawiki.dto.Page
 import play.api.Logging
@@ -102,7 +102,8 @@ class CommonsFileCheck(
     else {
       // Read outside compute: a cached deletion is rare, and its check is a query
       val restored = Option(answers.get(image.pageId)).exists(a =>
-        a.result.value.contains(Success(FileCheck.Deleted)) && !blocking(ImageJdbc.isDeleted(image.pageId)))
+        a.result.value.contains(Success(FileCheck.Deleted)) && !blocking(
+          PoolTxRunner.read(implicit s => ImageJdbc.isDeleted(image.pageId))))
       var result: Future[FileCheck] = null
       answers.compute(
         image.pageId,

@@ -7,8 +7,10 @@ import org.intracer.wmua._
 import play.api.Configuration
 import play.api.i18n.I18nSupport
 import play.api.mvc._
+import scalikejdbc.DBSession
 import services.GalleryService
 import services.imports.ContestCountries
+import services.places.PlaceScheme
 import services.regions.{ContestKind, RegionScheme}
 
 import javax.inject.Inject
@@ -50,7 +52,7 @@ class GalleryController @Inject() (
   private val countsRead = config.getOptional[Boolean]("roundImage.read").getOrElse(false)
 
   /** All the category's files' counts per region, cached unless switched off. */
-  private def categoryCounts(categoryId: Long): RegionCountCache.Counts =
+  private def categoryCounts(categoryId: Long)(implicit session: DBSession): RegionCountCache.Counts =
     if (countCache) RegionCountCache.category(categoryId)(ImageJdbc.categoryRegionCounts(categoryId))
     else ImageJdbc.categoryRegionCounts(categoryId)
 
@@ -201,7 +203,7 @@ class GalleryController @Inject() (
                       RoundList.remembered(list, user, sessionSecure).toSeq: _*),
                   // the page with the file, or where it would be if the filter now leaves it out
                   pageId =>
-                    Redirect(list.position(pageId).fold(list.pageUrl(1))(p =>
+                    Redirect(PoolTxRunner.read(implicit s => list.position(pageId)).fold(list.pageUrl(1))(p =>
                       list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
                 )
               }
@@ -223,21 +225,25 @@ class GalleryController @Inject() (
     lazy val asUser = galleryService.getAsUser(asUserId, user)
 
     // a juror's list: its total, region counts and tabs from one query over the juror's files.
-    // Lazy, as the pager, menu and tabs: a CSV streams all the list's files without them
-    lazy val counts = list.jurorCounts()
+    // Lazy, as the pager, menu and tabs: a CSV streams all the list's files without them. Each
+    // lazy value reads in a read of its own, after those it needs: none nested in another
+    lazy val counts = PoolTxRunner.read(implicit s => list.jurorCounts())
 
     // a ranked list's (a file list, by rate): the number of its files of each rank key, which
     // rank the page, and whose sum is its total: no count of its own
-    lazy val rankCounts = Option.when(list.ranked)(list.rankCounts())
+    lazy val rankCounts = Option.when(list.ranked)(PoolTxRunner.read(implicit s => list.rankCounts()))
     def ranks(files: Seq[ImageWithRating]): Seq[String] = rankCounts.fold(Seq.empty[String])(list.ranks(files, _))
 
     // the list's total: a juror's from their counts, a ranked list's from its rank counts
     lazy val pager = Pager(page,
       counts.map(_.total(list.filter, list.region))
         .orElse(rankCounts.map(_.map(_._2).sum))
-        .getOrElse(list.count()),
+        .getOrElse(PoolTxRunner.read(implicit s => list.count())),
       list.pageSize)
-    lazy val files = list.files(pager)
+    lazy val files = {
+      val shown = pager
+      PoolTxRunner.read(implicit s => list.files(shown))
+    }
 
     // the place menu, whose places are read when it is opened (regions, countries): the staff's
     // countries in an international contest, else the regions
@@ -246,14 +252,19 @@ class GalleryController @Inject() (
     // the Votes menu's counts: the list's juror's (the viewer's own, or one juror's as the
     // organisers view them; none for all the jurors' votes together), each choice counting what it
     // opens (decision 2 = A): within the monument, author and comments filters and the region
-    lazy val rates = if (asUserId == 0) RateDistribution.empty else votesCounts(list, counts, pager.count)
+    lazy val rates =
+      if (asUserId == 0) RateDistribution.empty
+      else {
+        val (juror, total) = (counts, pager.count)
+        PoolTxRunner.read(implicit s => votesCounts(list, juror, total))
+      }
 
     // the Comments menu's number: the list's files with comments, the list's own total when on
-    lazy val commented = Some(if (list.comments) pager.count else list.commentedCount())
+    lazy val commented = Some(if (list.comments) pager.count else PoolTxRunner.read(implicit s => list.commentedCount()))
 
     // the page's files' comments in the contest, for their badges (one grouped query)
     def commentCounts(files: Seq[ImageWithRating]): Map[Long, Int] =
-      db.scalikejdbc.PoolTxRunner.read(implicit s =>
+      PoolTxRunner.read(implicit s =>
         CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds))
 
     lazy val jurors =
@@ -291,7 +302,7 @@ class GalleryController @Inject() (
         val shown = files // read first: the files' reads keep their own connection until the files' area is done
         // the page's comments and the filtered author's name, in one read
         // (the filter by author's name, from their comments in the contest: [[CommentJdbc.authorName]])
-        val (comments, commenter) = db.scalikejdbc.PoolTxRunner.read { implicit s =>
+        val (comments, commenter) = PoolTxRunner.read { implicit s =>
           (list.commentsOf(shown), list.commentsBy.map(id => id -> CommentJdbc.authorName(round.contestId, id)))
         }
         val otherRounds =
@@ -304,10 +315,12 @@ class GalleryController @Inject() (
         // the Comments menu's "Comments by" authors and counts: the organisers' only; the report's
         // total is theirs (all of them, or the filtered author's: the same as commentCount, one
         // query fewer), a juror's report counts its own
-        val authors = if (staff) list.commentAuthors() else Nil
-        val total =
-          if (!staff) list.commentCount()
-          else list.commentsBy.fold(authors.map(_._2).sum)(id => authors.find(_._1 == id).fold(0)(_._2))
+        val (authors, total) = PoolTxRunner.read { implicit s =>
+          val authors = if (staff) list.commentAuthors() else Nil
+          (authors,
+            if (!staff) list.commentCount()
+            else list.commentsBy.fold(authors.map(_._2).sum)(id => authors.find(_._1 == id).fold(0)(_._2)))
+        }
         Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(list, criteriaResults(list, files)), files,
           pager, rounds, menu, rates, comments, commentRounds, total, commenter,
           if (staff) jurorGalleries(comments.values.flatten.toSeq, rounds) else Set.empty, authors, ratingChange)))
@@ -353,7 +366,8 @@ class GalleryController @Inject() (
     * else all their files in the round); in one of them one count per choice, the shown
     * choice's being the pager's `total` (D8 of the navigation proposal v3, measured in its PR).
     */
-  private def votesCounts(list: RoundList, counts: Option[JurorCounts], total: => Int): RateDistribution =
+  private def votesCounts(list: RoundList, counts: Option[JurorCounts], total: => Int)(implicit
+      session: DBSession): RateDistribution =
     counts match {
       case Some(c)                                                => RateDistribution.of(c, list.region)
       case None if list.query.subRegions && list.region.isDefined =>
@@ -436,16 +450,18 @@ class GalleryController @Inject() (
           galleryService.viewAs(user, round, asUserId) match {
             case refusal if refusal != GalleryService.ViewAs.Allowed => viewAsRefused(user, round, refusal, json = true)
             case _                                                   =>
-              ContestJuryJdbc.findById(round.contestId).flatMap(services.places.PlaceScheme.countries)
-                .fold[Result](NotFound(Json.obj("error" -> "not_found"))) { countries =>
-                  val messages: play.api.i18n.Messages = messagesApi.preferred(request)
-                  val view = request.getQueryString("module").flatMap(GalleryView.parse).getOrElse(GalleryView.Gallery)
-                  val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
-                  val counts = countries.counts(list.pageIdsOfAllCountries())
-                  Ok(PlaceMenu.json(list.country, messages("country.all"), list.withCountry(None).pageUrl(1),
-                    countries.places(counts.map { case (c, n) => c -> Some(n) })(messages),
-                    name => list.withCountry(Some(name)).pageUrl(1)))
-                }
+              val view = request.getQueryString("module").flatMap(GalleryView.parse).getOrElse(GalleryView.Gallery)
+              val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
+              // the contest's countries and the list's files in each, in one read
+              PoolTxRunner.read { implicit s =>
+                ContestJuryJdbc.findById(round.contestId).flatMap(PlaceScheme.countries)
+                  .map(countries => countries -> countries.counts(list.pageIdsOfAllCountries()))
+              }.fold[Result](NotFound(Json.obj("error" -> "not_found"))) { case (countries, counts) =>
+                val messages: play.api.i18n.Messages = messagesApi.preferred(request)
+                Ok(PlaceMenu.json(list.country, messages("country.all"), list.withCountry(None).pageUrl(1),
+                  countries.places(counts.map { case (c, n) => c -> Some(n) })(messages),
+                  name => list.withCountry(Some(name)).pageUrl(1)))
+              }
           }
       }
     }
@@ -455,8 +471,10 @@ class GalleryController @Inject() (
     * sub-regions): from a juror's counts, else the whole round's. None in a contest whose files
     * have no monument ids.
     */
-  private def listRegions(list: RoundList, contest: ContestJury, counts: Option[JurorCounts])(implicit
-      messages: play.api.i18n.Messages
+  private def listRegions(list: RoundList, contest: ContestJury, counts: Option[JurorCounts])(
+      implicit
+      messages: play.api.i18n.Messages,
+      session: DBSession
   ): Seq[Region] =
     if (ContestKind.monumentIdTemplate(contest).isEmpty) Nil
     else {
@@ -497,7 +515,7 @@ class GalleryController @Inject() (
               ) { contest =>
                 val view = request.getQueryString("module").flatMap(GalleryView.parse).getOrElse(GalleryView.Gallery)
                 val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
-                val regions = listRegions(list, contest, list.jurorCounts())
+                val regions = PoolTxRunner.read(implicit s => listRegions(list, contest, list.jurorCounts()))
                 Ok(PlaceMenu.json(list.region, messagesApi.preferred(request)("region.all"),
                   list.withRegion("all").pageUrl(1),
                   regions.map(r => services.places.Place(r.id, r.name, r.count, r.kind.toString)),
@@ -609,9 +627,9 @@ class GalleryController @Inject() (
       monument: Option[String] = None): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).fold(
-          notFoundPage(user, _),
-          { listed =>
+        // the page's files and counts in one read, then the page
+        PoolTxRunner.read { implicit s =>
+          contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { listed =>
             // all the category's files' counts (cached), which also give their number
             val all = categoryCountsOf(listed)
             val view = listed.round match {
@@ -636,9 +654,11 @@ class GalleryController @Inject() (
             // as many files per page as the galleries; in a region, the list's files in it
             val pager = Pager(math.max(page, 1), view.region.fold(listCount)(fileRegionCounts(view, all).getOrElse(_, 0)))
             val files = view.list.fold(Seq.empty[ImageJdbc.StoredFile])(
-              ImageJdbc.listFiles(_, view.region, pager.pageSize, pager.offset))
-            Ok(views.html.contestFiles(user, files, pager, view))
-          })
+              ImageJdbc.listFiles(_, view.region, pager.pageSize, pager.offset)
+            )
+            (files, pager, view)
+          }
+        }.fold(notFoundPage(user, _), { case (files, pager, view) => Ok(views.html.contestFiles(user, files, pager, view)) })
     }
 
   /** The regions of a contest files page's list (without its region), with the list's files in
@@ -651,14 +671,17 @@ class GalleryController @Inject() (
       monument: Option[String] = None): EssentialAction =
     withAuthJsonOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).fold(notFoundJson,
-          { view =>
-            val messages: play.api.i18n.Messages = messagesApi.preferred(request)
+        val messages: play.api.i18n.Messages = messagesApi.preferred(request)
+        // the list and its files in each region, in one read
+        PoolTxRunner.read { implicit s =>
+          contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { view =>
+            view -> (if (!view.byMonuments) Map.empty[String, Int] else fileRegionCounts(view, categoryCountsOf(view)))
+          }
+        }.fold(notFoundJson,
+          { case (view, counts) =>
             val regions =
               if (!view.byMonuments) Seq.empty[services.places.Place]
-              else services.places.PlaceScheme.Regions(view.contest).places(
-                fileRegionCounts(view, categoryCountsOf(view)).map { case (id, n) => id -> Some(n) }
-              )(messages)
+              else PlaceScheme.Regions(view.contest).places(counts.map { case (id, n) => id -> Some(n) })(messages)
             Ok(PlaceMenu.json(view.region, messages("region.all"), view.regionUrl("all"), regions, view.regionUrl))
           })
     }
@@ -670,7 +693,8 @@ class GalleryController @Inject() (
       country: Option[String], author: Option[String] = None, monument: Option[String] = None): EssentialAction =
     withAuthJsonOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        contestFilesView(user, contestId, deleted, round, region, country, author = author, monument = monument)
+        PoolTxRunner.read(implicit s =>
+          contestFilesView(user, contestId, deleted, round, region, country, author = author, monument = monument))
           .fold(notFoundJson,
             { view =>
               val messages: play.api.i18n.Messages = messagesApi.preferred(request)
@@ -682,13 +706,14 @@ class GalleryController @Inject() (
     }
 
   /** All the category's files' counts (cached), for the contest's files rather than a round's. */
-  private def categoryCountsOf(view: ContestFilesView): Option[RegionCountCache.Counts] =
+  private def categoryCountsOf(view: ContestFilesView)(implicit session: DBSession): Option[RegionCountCache.Counts] =
     view.contest.categoryId.filter(_ => view.round.isEmpty).map(categoryCounts)
 
   /** The files of the page's list (without its region) in each region: the category's, from
     * `all`'s cached counts, else counted.
     */
-  private def fileRegionCounts(view: ContestFilesView, all: Option[RegionCountCache.Counts]): Map[String, Int] =
+  private def fileRegionCounts(view: ContestFilesView, all: Option[RegionCountCache.Counts])(implicit
+      session: DBSession): Map[String, Int] =
     view.list match {
       case Some(ImageJdbc.FileList.Category(_, false, None)) => all.fold(Map.empty[String, Int])(_.byRegion)
       case list => list.fold(Map.empty[String, Int])(ImageJdbc.regionCounts(_))
@@ -715,9 +740,9 @@ class GalleryController @Inject() (
       monument: Option[String] = None): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).fold(
-          notFoundPage(user, _),
-          { view =>
+        // the list, the files around the file and its monument in one read, then the page
+        PoolTxRunner.read { implicit s =>
+          contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { view =>
             // two files before it and five in all to move among, as a round's large view has them,
             // and on to the last one its strip of following files shows
             val (read, offset) = view.list.fold((Seq.empty[ImageJdbc.StoredFile], 0)) { list =>
@@ -726,9 +751,15 @@ class GalleryController @Inject() (
             }
             val files = read.take(Neighbourhood.Window)
             val index = files.indexWhere(_.image.pageId == pageId)
+            val monument =
+              files.lift(index).flatMap(_.image.monumentId).filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
+            (view, read, offset, files, index, monument)
+          }
+        }.fold(
+          notFoundPage(user, _),
+          { case (view, read, offset, files, index, monument) =>
             if (index < 0) Redirect(view.pageUrl(1))
             else {
-              val monument = files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
               val following = read.drop(index + 1).take(Neighbourhood.Following)
               Ok(
                 views.html.large.contestFile(user, view, files, index, following, Pager.pageOf(offset + index), monument))
@@ -746,7 +777,7 @@ class GalleryController @Inject() (
     */
   private def contestFilesView(user: User, contestId: Long, deleted: Boolean, round: Option[Long],
       region: String, country: Option[String], coi: Boolean = false, author: Option[String] = None,
-      monument: Option[String] = None): Either[String, ContestFilesView] = {
+      monument: Option[String] = None)(implicit session: DBSession): Either[String, ContestFilesView] = {
     val contest = ContestJuryJdbc.findById(contestId)
     val maybeRound = round.flatMap(Round.findById).filter(_.contestId == contestId)
     // the monument id exactly as given (an import stores it trimmed)
@@ -767,7 +798,7 @@ class GalleryController @Inject() (
     val chosenCountry = country.filter(_ => maybeRound.isEmpty && coiFiles.isEmpty)
     // the countries of an international contest (services.places.PlaceScheme): its files' links
     // to its country categories, read once
-    val countries = contest.filter(_ => maybeRound.isEmpty).flatMap(services.places.PlaceScheme.countries)
+    val countries = contest.filter(_ => maybeRound.isEmpty).flatMap(PlaceScheme.countries)
     if (contest.isEmpty) Left("error.contest.not.found")
     else if (round.isDefined && maybeRound.isEmpty) Left("error.round.not.found")
     else if (chosenCountry.exists(c => !countries.exists(_.has(c))))

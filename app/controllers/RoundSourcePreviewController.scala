@@ -7,7 +7,6 @@ import play.api.Logging
 import play.api.data.Form
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
-import services.RoundService
 import services.distribution.{
   DistributionSource,
   RoundDistributionHandler,
@@ -20,6 +19,7 @@ import services.distribution.{
 }
 import services.imports.FileTitles
 import services.jobs.{Job, JobJdbc, JobScheduler}
+import services.{ImageService, RoundService}
 
 import javax.inject.Inject
 import scala.util.control.NonFatal
@@ -166,7 +166,7 @@ class RoundSourcePreviewController @Inject() (
             // carried on without "Yes, add them" (Q9) for a round that has it off now, unless nothing would be added
             def toContestUnconfirmed = alsoToContest.contains(true) && !round.alsoToContest &&
               !carried.exists(_.confirmed) &&
-              services.ImageService.linkPlan(round.contestId) != services.ImageService.LinkPlan.Shared
+              PoolTxRunner.read(implicit s => ImageService.linkPlan(round.contestId)) != ImageService.LinkPlan.Shared
             val fieldRefusal =
               if (reason.isEmpty || reason.length > RoundMembershipHandler.ReasonMaxLength)
                 Some(RoundMembershipHandler.ReasonKey -> "reason")
@@ -533,7 +533,7 @@ class RoundSourcePreviewController @Inject() (
   private def toContestUnconfirmed(stored: Round, edit: EditRound, toContest: Option[SourcePreview.ToContest])
       : Option[String] =
     Option.when(toContest.exists(t => t.on && !t.confirmed) && !stored.alsoToContest &&
-      services.ImageService.linkPlan(stored.contestId) != services.ImageService.LinkPlan.Shared)(
+      PoolTxRunner.read(implicit s => ImageService.linkPlan(stored.contestId)) != ImageService.LinkPlan.Shared)(
       if (edit.commonsCategory) "categoryToContestConfirmed" else "listToContestConfirmed")
 
   // ── the page ───────────────────────────────────────────────────────────────
@@ -637,7 +637,7 @@ class RoundSourcePreviewController @Inject() (
         .filterNot(services.RoundLineage.cancelled).filter(_.deletedAt.isEmpty).filter(user.canViewOrgInfo),
       tab = tab,
       pager = pager,
-      files = { val found = ImageJdbc.findByPageIds(ids); ids.flatMap(found.get) },
+      files = { val found = PoolTxRunner.read(implicit s => ImageJdbc.findByPageIds(ids)); ids.flatMap(found.get) },
       // each file's open tasks and cast votes over every juror: cast or not, never a vote's value, so also to an admin
       // or root who judges the open round (the maintainer's decision of 2026-12-10)
       tasks = if (removals) VoteJdbc.taskCounts(round.getId, ids) else Map.empty,
@@ -655,7 +655,7 @@ class RoundSourcePreviewController @Inject() (
       tabs = tabs,
       votedAfter = applyJob.filter(_.isDone).map { a =>
         val kept = RoundMembershipHandler.stateOf(a).votedAfter.ids.take(RoundSourcePreviewController.VotedAfterShown)
-        val found = ImageJdbc.findByPageIds(kept)
+        val found = PoolTxRunner.read(implicit s => ImageJdbc.findByPageIds(kept))
         kept.flatMap(found.get)
       }.getOrElse(Nil)
     )
