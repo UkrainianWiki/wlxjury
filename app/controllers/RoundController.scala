@@ -1849,8 +1849,9 @@ class RoundController @Inject() (
                     Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
                       ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown,
                         kinds))
-                  val users = User.findByIds((changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds))
-                    .distinct)
+                  val users = tx.read(implicit s =>
+                    User.findByIds(
+                      (changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds)).distinct))
                   val names = users.map(u => u.getId -> u.fullname).toMap
                   (changes.map(c => c -> names.getOrElse(c.actorId, s"#${c.actorId}")),
                     views.RoundChangeText.accountNames(users))

@@ -96,9 +96,12 @@ class UserController @Inject() (cc: ControllerComponents,
               wikimediaSignIn = oauthSettings.wikimediaConfigured,
               commonsLinks = commonsLinks,
               seriesAdmins = {
-                val grants = tx.read(implicit s => db.scalikejdbc.SeriesAdminJdbc.liveForContest(contestId))
-                val names = services.series.SeriesAdmins.names(grants.map(_.userId))
-                grants.map(g => names.getOrElse(g.userId, s"#${g.userId}"))
+                // the grants and their holders' names in one read
+                tx.read { implicit s =>
+                  val grants = db.scalikejdbc.SeriesAdminJdbc.liveForContest(contestId)
+                  val names = services.series.SeriesAdmins.names(grants.map(_.userId))
+                  grants.map(g => names.getOrElse(g.userId, s"#${g.userId}"))
+                }
               }))
         }).getOrElse(Redirect(routes.LoginController.index)) // TODO message
     }

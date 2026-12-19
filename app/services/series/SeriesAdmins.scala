@@ -344,7 +344,7 @@ object SeriesAdmins {
   }
 
   /** The names of the accounts, by id (the pages' "added by"). */
-  def names(ids: Seq[Long]): Map[Long, String] =
+  def names(ids: Seq[Long])(implicit session: DBSession): Map[Long, String] =
     User.findByIds(ids.distinct).map(u =>
       u.getId -> Option(u.fullname).filter(_.trim.nonEmpty).getOrElse(s"#${u.getId}")).toMap
 
