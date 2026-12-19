@@ -3,7 +3,7 @@ package services.distribution
 import db.scalikejdbc.{Round, RoundImageJdbc, VoteJdbc}
 import org.intracer.wmua.{BinaryOrder, RejectedMode}
 import play.api.libs.json._
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import services.jobs.{Job, JobJdbc}
 
 /** The preview of a source or filter change on a distributed round (R2b,
@@ -426,21 +426,21 @@ object SourcePreview {
       Set(Round.Status.Active, Round.Status.Paused).contains(round.lifecycle)
 
   /** The round's source mode: its recorded version's, else what its settings establish. */
-  def currentMode(round: Round)(implicit session: DBSession = AutoSession): Option[String] =
+  def currentMode(round: Round)(implicit session: DBSession): Option[String] =
     DistributionSource.currentSource(round.getId).map(_._2).orElse(RoundSourceSnapshot.legacyMode(round))
 
   /** The round's settings hash now ([[services.RoundService.canonicalSettings]] with its source mode). */
-  def settingsHashOf(round: Round)(implicit session: DBSession = AutoSession): String = {
+  def settingsHashOf(round: Round)(implicit session: DBSession): String = {
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
     services.SettingsHash.of(services.RoundService.canonicalSettings(round, previous, currentMode(round)))
   }
 
   /** The round's latest done preview, if any (a newer one running, failed or cancelled skipped). */
-  def latestDonePreview(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+  def latestDonePreview(roundId: Long)(implicit session: DBSession): Option[Job] =
     JobJdbc.latestOfSubjectWithStatus(Kind, SubjectType, roundId, services.jobs.JobStatus.Done)
 
   /** The round's latest preview job, if any. */
-  def latestPreview(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+  def latestPreview(roundId: Long)(implicit session: DBSession): Option[Job] =
     JobJdbc.latestBySubjects(Kind, SubjectType, Seq(roundId)).get(roundId)
 
   /** Why a done preview is out of date (§5), each a message key; none: current. Votes: a file the preview removes
@@ -448,7 +448,7 @@ object SourcePreview {
     * compares every one). A vote on a file the preview keeps, or on one it removes as voted, changes nothing it
     * removes.
     */
-  def staleness(job: Job, round: Round)(implicit session: DBSession = AutoSession): Seq[String] = {
+  def staleness(job: Job, round: Round)(implicit session: DBSession): Seq[String] = {
     val roundId = round.getId
     val base = baseOf(job)
     Seq(
@@ -471,7 +471,7 @@ object SourcePreview {
   /** Whether a file the preview removes as having no votes (its kept ids, the first [[MaxIds]]) has work recorded now
     * ([[VoteJdbc.workRecorded]]: a cast vote, one set aside, or a criteria mark): the apply would no longer match.
     */
-  def votedSince(job: Job, round: Round)(implicit session: DBSession = AutoSession): Boolean = {
+  def votedSince(job: Job, round: Round)(implicit session: DBSession): Boolean = {
     val unvoted = stateOf(job).diff.unvotedRemovalIds
     unvoted.nonEmpty && VoteJdbc.workRecorded(round.getId, unvoted, round.hasCriteria).nonEmpty
   }

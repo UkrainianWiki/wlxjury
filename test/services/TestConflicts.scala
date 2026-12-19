@@ -3,7 +3,7 @@ package services
 import db.scalikejdbc._
 import play.api.Configuration
 import services.distribution.{RoundConflictsHandler, RoundConflictsService}
-import services.jobs.{JobScheduler, JobStatus}
+import services.jobs.{JobJdbc, JobScheduler, JobStatus}
 
 /** Disqualifying and requalifying a round's conflicts of interest in a spec as the app does it since part 1 of
   * docs/plans/2026-12-06-disqualify-open-round.md: [[RoundConflictsService]] queues a `round_conflicts` job under the
@@ -20,7 +20,8 @@ object TestConflicts {
     new JobScheduler(Seq(handler, distribution), JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
   private val service = new RoundConflictsService(scheduler)
 
-  private def dq(roundId: Long): Set[Long] = RoundImageJdbc.disqualified(roundId).map(_.pageId).toSet
+  private def dq(roundId: Long): Set[Long] =
+    PoolTxRunner.read(implicit s => RoundImageJdbc.disqualified(roundId)).map(_.pageId).toSet
 
   /** The round's conflicts (`only` those, if given) disqualified by `by`; with `excludeCoi`, as the round form's tick
     * ([[RoundConflictsService.leaveOutIn]]: the flag too).
@@ -56,7 +57,7 @@ object TestConflicts {
           case Left(e)    => Left(e.key)
           case Right(job) =>
             scheduler.started(job.id)
-            val done = services.jobs.JobJdbc.findById(job.id).get
+            val done = PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).get
             if (done.status != JobStatus.Done) Left(done.failure.fold(done.status)(_.key))
             else Right(files(before, dq(roundId)))
         }

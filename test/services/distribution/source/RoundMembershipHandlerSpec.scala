@@ -113,8 +113,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
   }
 
   /** A done preview of `edit` on round `r`. */
-  private def previewOf(s: Setup, r: Long, edit: Round => Round, mode: String = "all", by: User): Job = {
-    val job = s.previews.start(proposed(round(r), edit), mode, by.id).asInstanceOf[SourcePreviewService.Started].job
+  private def previewOf(setup: Setup, r: Long, edit: Round => Round, mode: String = "all", by: User): Job = {
+    val job = setup.previews.start(proposed(round(r), edit), mode, by.id).asInstanceOf[SourcePreviewService.Started].job
     val done = JobJdbc.findById(job.id).get
     require(done.status == JobStatus.Done, s"preview ${job.id}: ${done.status} ${done.failure}")
     done
@@ -1199,9 +1199,9 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "apply it: the window saved and logged, the files outside the dates out as a source change takes them, voted ones by the choice" in {
-      val (s, r, admin, _) = dated()
-      val pv = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
+      val (setup, r, admin, _) = dated()
+      val pv = previewOf(setup, r, _.copy(uploadWindow = Some(may)), by = admin)
+      val job = started(setup.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
       val st = RoundMembershipHandler.stateOf(job)
       (job.status === JobStatus.Done) and (round(r).uploadWindow must beSome(may)) and
         (sourceDq(r) === Seq(2L, 5L, 7L, 9L)) and (ins(r) must contain(allOf(6L, 8L))) and
@@ -1212,9 +1212,9 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "with `disqualify`, take the voted file outside the dates out too, its votes kept aside" in {
-      val (s, r, admin, jurors) = dated()
-      val pv = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "May only"))
+      val (setup, r, admin, jurors) = dated()
+      val pv = previewOf(setup, r, _.copy(uploadWindow = Some(may)), by = admin)
+      val job = started(setup.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "May only"))
       (job.status === JobStatus.Done) and (sourceDq(r) === Seq(2L, 5L, 6L, 7L, 9L)) and
         (aside(r).filter(_._2 == 6L).map(v => v._3 -> v._4) must contain(jurors.head.getId -> 1)) and
         (RoundMembershipHandler.stateOf(job).counts.voted === 1L) and (RoundImageInvariants.violations(r) must beEmpty)
@@ -1249,8 +1249,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "make a preview stale once another change saved another window" in {
-      val (s, r, admin, _) = dated()
-      val pv = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
+      val (setup, r, admin, _) = dated()
+      val pv = previewOf(setup, r, _.copy(uploadWindow = Some(may)), by = admin)
       val june = window(java.time.LocalDate.of(2026, 6, 1), java.time.LocalDate.of(2026, 6, 30))
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(june))))
       SourcePreview.staleness(pv, round(r)) must contain(SourcePreview.Stale.Settings)
@@ -1386,16 +1386,16 @@ class RoundMembershipHandlerSpec extends DbSpec {
     "end out of date, nothing saved, when a file outside the dates with no votes is voted on after the preview: " +
       "refused at the apply, or found by the commit's recheck (P8)" in {
         // one window of the round's rows per step: the vote lands after the whole recheck
-        val (s, r, admin, jurors) = dated(chunkRows = 100)
-        val pv = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
+        val (setup, r, admin, jurors) = dated(chunkRows = 100)
+        val pv = previewOf(setup, r, _.copy(uploadWindow = Some(may)), by = admin)
         // a vote after the queueing's check, before the commit: the commit reads the removals' work again
-        s.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () => cast(r, 5, jurors.head)
-        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
+        setup.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () => cast(r, 5, jurors.head)
+        val job = started(setup.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
         val ended = (RoundMembershipHandler.outOfDate(job), round(r).uploadWindow, sourceDq(r))
         // a newer preview with the vote now there; another vote on 7 (outside, no votes) before its apply: refused
-        val pv2 = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
+        val pv2 = previewOf(setup, r, _.copy(uploadWindow = Some(may)), by = admin)
         cast(r, 7, jurors.head)
-        val refused = s.edits.applySourceEdit(admin, r, pv2.id, Some("keep"), "May only")
+        val refused = setup.edits.applySourceEdit(admin, r, pv2.id, Some("keep"), "May only")
         (job.status === JobStatus.Done) and (ended === ((Some(Seq(SourcePreview.Stale.Votes)), None, Nil))) and
           (SourcePreview.votedSince(pv2, round(r)) must beTrue) and
           (refused === RoundMembershipService.Refused(RoundMembershipHandler.StaleKey)) and

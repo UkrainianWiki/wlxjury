@@ -188,10 +188,10 @@ class AuthorNormalizeSpec extends DbSpec {
     "stop when cancelled, keeping what its steps wrote; a new run finishes" in {
       setUp()
       val commons = new Commons
-      lazy val s: JobScheduler = scheduler(new Handler(commons,
+      lazy val sch: JobScheduler = scheduler(new Handler(commons,
         beforeWrite = n =>
-          if (n == 2) JobJdbc.activeByDedupeKey(AuthorNormalizeHandler.DedupeKey).foreach(j => s.cancel(j.id))))
-      val cancelled = JobJdbc.findById(run(s).id).get
+          if (n == 2) JobJdbc.activeByDedupeKey(AuthorNormalizeHandler.DedupeKey).foreach(j => sch.cancel(j.id))))
+      val cancelled = JobJdbc.findById(run(sch).id).get
       val partly = authors
       val next = run(scheduler(new Handler(commons)))
       (cancelled.status === JobStatus.Cancelled) and

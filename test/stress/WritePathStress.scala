@@ -315,11 +315,10 @@ object WritePathStress {
 
   /** The round's newest failed distribution, if it failed its end check. */
   private def newestFailedEndCheck(roundId: Long): Option[Job] = {
-    val newest = DB.readOnly { implicit s =>
+    DB.readOnly { implicit s =>
       sql"""SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $roundId
-            AND status = 'failed' ORDER BY id DESC LIMIT 1""".map(_.long(1)).single()
-    }
-    newest.flatMap(JobJdbc.findById(_)).filter(isEndCheck)
+            AND status = 'failed' ORDER BY id DESC LIMIT 1""".map(_.long(1)).single().flatMap(JobJdbc.findById(_))
+    }.filter(isEndCheck)
   }
 
   private def describe(job: Job): String =
@@ -478,7 +477,7 @@ object WritePathStress {
       DB.localTx(implicit s => f.scheduler.enqueue(newJob)) match {
         case Right(job) =>
           f.scheduler.started(job.id)
-          val done = JobJdbc.findById(job.id).get
+          val done = DB.readOnly(implicit s => JobJdbc.findById(job.id)).get
           if (done.isFailed) throw Visible(s"job ${job.kind} failed: ${done.failure.map(_.describe)}")
           true
         case Left(_) => false
@@ -592,11 +591,13 @@ object WritePathStress {
               case Left(e)                    => throw Visible(s"coi press refused unexpectedly: ${e.key}")
             }
           val r = Round.findById(roundId).get
-          val before = RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet
+          val before = DB.readOnly(implicit s => RoundImageJdbc.disqualified(r.getId)).map(_.pageId).toSet
           finished(conflicts.queue(f.admin, r, H.Action.Disqualify, S.Selection.All, None, H.Source.Tab)) match {
             case None    => false
             case Some(_) =>
-              val files = (RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet -- before).toSeq.sorted
+              val files =
+                (DB.readOnly(implicit s => RoundImageJdbc.disqualified(r.getId)).map(
+                  _.pageId).toSet -- before).toSeq.sorted
               if (files.isEmpty) throw Visible("coi job done, no file disqualified")
               finished(conflicts.queue(f.admin, Round.findById(roundId).get, H.Action.Requalify, S.Selection.Pages(files),
                 Some(RoundConflicts.RequalifyReason.MistakenMatch), H.Source.Tab))

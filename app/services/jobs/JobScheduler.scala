@@ -157,12 +157,13 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   private[jobs] def poll(): Unit =
     if (!stopping && tableReady())
       try {
-        val ids = JobJdbc.claimable(handlers.keys.toSeq, settings.lease.toSeconds, limit = 200)
+        val ids = PoolTxRunner.read(implicit s =>
+          JobJdbc.claimable(handlers.keys.toSeq, settings.lease.toSeconds, limit = 200))
         val known = lock.synchronized(held.keySet.toSet)
         ids.filterNot(known.contains).foreach { id =>
           if (PoolTxRunner.autoCommit(implicit s =>
               JobJdbc.claim(id, instanceId, settings.lease.toSeconds, settings.maxAttempts)))
-            JobJdbc.findById(id).foreach { j =>
+            PoolTxRunner.read(implicit s => JobJdbc.findById(id)).foreach { j =>
               lock.synchronized(hold(id, j.kind, j.contestId))
             }
           else
@@ -190,7 +191,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   private def tableReady(): Boolean =
     tableExists || {
       tableExists =
-        try JobJdbc.tableExists()
+        try PoolTxRunner.read(implicit s => JobJdbc.tableExists())
         catch { case NonFatal(_) => false }
       tableExists
     }
@@ -312,7 +313,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     * @return the job afterwards, None if it doesn't exist
     */
   def cancel(jobId: Long, by: Option[Long] = None): Option[Job] =
-    cancelOrRefuse(jobId, by).fold(_ => JobJdbc.findById(jobId), identity)
+    cancelOrRefuse(jobId, by).fold(_ => PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)), identity)
 
   /** [[cancel]], or why the job's handler refuses it ([[JobHandler.onCancelled]] threw a
     * [[JobScheduler.CancelRefusal]]: rolled back, the job as it was), e.g. an account join after
@@ -335,7 +336,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     ctx.map { c =>
       c.foreach(runAfterCommit)
       handlers.values.foreach(_.forget(jobId))
-      JobJdbc.findById(jobId)
+      PoolTxRunner.read(implicit s => JobJdbc.findById(jobId))
     }
   }
 
@@ -376,17 +377,18 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     result.map { ctx =>
       runAfterCommit(ctx)
       started(jobId)
-      JobJdbc.findById(jobId).get
+      PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)).get
     }
   }
 
   /** Waits until the job is no longer queued or running (scripts and tests). */
   def await(jobId: Long, timeout: FiniteDuration = 30.minutes): Job = {
     val deadline = timeout.fromNow
-    var job = JobJdbc.findById(jobId).getOrElse(throw new NoSuchElementException(s"Job $jobId not found"))
+    var job = PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)).getOrElse(
+      throw new NoSuchElementException(s"Job $jobId not found"))
     while (job.isActive && deadline.hasTimeLeft()) {
       Thread.sleep(50)
-      job = JobJdbc.findById(jobId).get
+      job = PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)).get
     }
     job
   }
@@ -405,7 +407,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     * @return the step to run, None if it may not run
     */
   private[jobs] def prepareStep(jobId: Long): Option[Step] = {
-    val job = JobJdbc.findById(jobId) match {
+    val job = PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)) match {
       case Some(j) if j.status == JobStatus.Running && j.owner.contains(instanceId) => j
       case _ => handlers.values.foreach(_.forget(jobId)); return None
     }
@@ -440,7 +442,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       case Some(s) => s
       case None    => return false
     }
-    val job = JobJdbc.findById(jobId) match {
+    val job = PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)) match {
       case Some(j) if j.status == JobStatus.Running && j.owner.contains(instanceId) => j
       case _ => handlers.values.foreach(_.forget(jobId)); return false
     }

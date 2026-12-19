@@ -20,7 +20,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
     * active jury membership, not deleted, not in the round), by id. A NULL `round_user.active` (a
     * schema before V108) is stopped, as [[RoundRebalanceHandler.jurorState]] and the add's refusals take it.
     */
-  def jury(round: Round)(implicit session: DBSession = AutoSession): Jury = juryOf(round)
+  def jury(round: Round)(implicit session: DBSession): Jury = juryOf(round)
 
   /** What adding `jurorId` would do now: the refusal if any (an active juror of the round among
     * them: [[alreadyJuror]]), else the files to give (every file to every juror) or each ticked
@@ -146,7 +146,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
         adminLog.info(s"action=juror_add accountId=${by.getId} contestId=${round.contestId} roundId=${round.getId} " +
           s"jurorId=$jurorId donors=${ticked.mkString(",")} jobId=${job.id} state=queued")
         jobs.started(job.id)
-        Queued(JobJdbc.findById(job.id).getOrElse(job))
+        Queued(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
       case AddedToReview =>
         adminLog.info(s"action=juror_add accountId=${by.getId} contestId=${round.contestId} roundId=${round.getId} " +
           s"jurorId=$jurorId state=review")
@@ -253,7 +253,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
           s"action=juror_reassign accountId=${by.getId} contestId=${round.contestId} roundId=${round.getId} " +
             s"jurorId=$from receivers=${ticked.mkString(",")} jobId=${job.id} state=queued")
         jobs.started(job.id)
-        Queued(JobJdbc.findById(job.id).getOrElse(job))
+        Queued(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
       case other => other
     }
   }
@@ -314,7 +314,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
           s"action=juror_quorum accountId=${by.getId} contestId=${round.contestId} roundId=${round.getId} " +
             s"from=$from to=$to jobId=${job.id} state=queued")
         jobs.started(job.id)
-        Queued(JobJdbc.findById(job.id).getOrElse(job))
+        Queued(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
       case other => other
     }
   }
@@ -382,7 +382,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
 object RoundRebalanceService {
 
   /** [[RoundRebalanceService.jury]]: the round's jurors and the contest's jurors who may be added. */
-  def juryOf(round: Round)(implicit session: DBSession = AutoSession): Jury = {
+  def juryOf(round: Round)(implicit session: DBSession): Jury = {
     val rows = sql"SELECT user_id, COALESCE(active, FALSE) FROM round_user WHERE round_id = ${round.getId}"
       .map(rs => rs.long(1) -> rs.boolean(2)).list()
     val users = User.findByIds(rows.map(_._1)).map(u => u.getId -> u).toMap
