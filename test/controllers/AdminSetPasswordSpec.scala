@@ -171,9 +171,9 @@ class AdminSetPasswordSpec extends PlaySpecification with PlayTestDb with Accoun
         set(admin10, 10, root, "jury") === FORBIDDEN
         set(admin10, 10, both, "jury") === FORBIDDEN
         // not in the admin's contest, or only invited to it: not an account they can edit
-        set(admin10, 10, outsider, "jury") === SEE_OTHER
-        set(admin20, 20, juror10, "jury") === SEE_OTHER
-        set(admin10, 10, pending, "jury") === SEE_OTHER
+        set(admin10, 10, outsider, "jury") === NOT_FOUND
+        set(admin20, 20, juror10, "jury") === NOT_FOUND
+        set(admin10, 10, pending, "jury") === NOT_FOUND
         // themselves: their own profile's rule, the current password
         val own = save(admin10, Some(10), form(admin10, Some(10), "admin", "password" -> "taken-over"): _*)
         status(own) === BAD_REQUEST
@@ -195,8 +195,8 @@ class AdminSetPasswordSpec extends PlaySpecification with PlayTestDb with Accoun
         val organizer = account("organizer@example.com", Some(10), "organizer", password = Some("pw-organizer"), verified = true)
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
 
-        status(save(organizer, Some(10), form(juror, Some(10), "jury", "password" -> "taken-over"): _*)) === SEE_OTHER
-        status(save(juror, Some(10), form(organizer, Some(10), "organizer", "password" -> "taken-over"): _*)) === SEE_OTHER
+        status(save(organizer, Some(10), form(juror, Some(10), "jury", "password" -> "taken-over"): _*)) === FORBIDDEN
+        status(save(juror, Some(10), form(organizer, Some(10), "organizer", "password" -> "taken-over"): _*)) === FORBIDDEN
         User.login(juror.email, "pw-juror").flatMap(_.id) === juror.id
         User.login(organizer.email, "pw-organizer").flatMap(_.id) === organizer.id
         User.login(juror.email, "taken-over") must beNone
