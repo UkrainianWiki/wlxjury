@@ -515,8 +515,14 @@ production with the code that logs.
   root for any account; a contest admin only in the request's contest, for a member or pending
   invitee (for a reset, an active member) that is neither root nor themselves, holds only jury or
   organizer roles, and has every membership, past work and invitation in contests that admin
-  administers. Checked again under the account's row lock when the link is used or the password
-  set. Either way (`AccountTokenService.applyProof`) the email and wiki verifications are cleared,
+  administers. An invitation's link (never a reset or Set password) may also make a new Admin: an
+  account with the Admin role that nobody could ever sign in to (no password, not even a retired
+  one, no verified email or wiki account, no Google or Wikimedia identity ever linked), or one that
+  is no active admin yet (a juror, organizer or invitee) whose Admin role waits for an invitation.
+  An admin account in use stays root's. Mailing such a waiting invitation again keeps the stricter
+  rule where an admin set the account's address (`UserService.invitationRefused`). Checked again
+  under the account's row lock when the link is used or the password set. Either way
+  (`AccountTokenService.applyProof`) the email and wiki verifications are cleared,
   sessions end, API tokens are revoked, identities are unlinked, unused links are revoked and only
   roles the setter may give stay pending; never together with an email or role change in the same
   save.
@@ -616,12 +622,19 @@ production with the code that logs.
   pick in B, Admin included, without an invitation; and from B into C, and so on. The account
   change log (with the source contest), the `account_joined_unverified` log line and the owner's
   notice are what show it; the adding admin sees the person's address and can check it.
+- An admin who shares a new Admin's link can use it themselves, or add an address of their own as
+  Admin, and so hold a second admin account of their contests. They could already invite such an
+  address by mail. The account's email stays unverified, and the change log shows the add, the link
+  and its use.
 - After a wiki-account confirmation the role goes to whoever controls the matched account, who may
   not be the person the admin meant. The confirmation, the email rule, the owner's notice and the log
   are what stand between them.
 - A role without access (`board`, `auditor`, `staff`, `no`) given by wiki account alone joins the
   matched account directly; a later Edit user change to an access role follows only the email rule,
   so an access role can reach an unverified wiki account in two steps.
+- Whoever controls an unverified account that is a juror or organizer (a shared link that reached the
+  wrong person, a password an admin set) becomes an organizer or admin at once when an admin changes
+  the role: no mailed link stands in between. The change log shows the change and who made it.
 - For an admin, a match that is only a root account keeps the "add them by email" message, which
   tells them that some account has that wiki account.
 - A join can't be undone in the tool.
@@ -636,7 +649,10 @@ password and an invitation (`services.AccountTokenService`, table `account_token
 Accepting it (`/invitation/:token`, POST with CSRF) sets the password, sets
 `users.email_verified_at`, bumps `users.auth_version` (§15), revokes the account's API tokens and
 applies pending invitations. An edit-form role change that the email rule doesn't allow becomes
-an invitation (O2). One's own new email takes effect via a link mailed to it. An admin who may
+an invitation (O2), unless the member holds an access role in that contest already
+(`UserController.roleNeedsInvitation`; the maintainer's decision of 2026-12-19): it is then given at
+once, decided again under the account's row lock, the password and the unverified email as they were.
+A role without access, or a role in another contest, vouches for nothing. One's own new email takes effect via a link mailed to it. An admin who may
 edit the account (`UserController.canEditAccount`), or root, changes another account's email at
 once, password or not (`UserService.changeEmailByAdmin`: unverified, password kept, sessions
 ended, identities unlinked, a notice to a verified former address). Invitations on an add, an

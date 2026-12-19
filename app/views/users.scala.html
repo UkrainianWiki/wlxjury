@@ -13,7 +13,8 @@
         wikimediaSignIn: Boolean = false,
         usersBar: Option[controllers.UsersFilterBar] = None,
         commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
-        seriesAdmins: Seq[String] = Nil
+        seriesAdmins: Seq[String] = Nil,
+        addFromSources: Boolean = false
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
     @import helper._
     @import controllers.UsersFilter
@@ -78,7 +79,7 @@
                 <div class="mb-2">
                     <a href="@routes.UserController.importUsers(contest.id)" class="btn btn-outline-secondary me-1">@Messages("mass.import")</a>
                     @* only where the admin has another contest to add people from (root: any) *@
-                    @for(id <- contest.id if services.AddFromContest.hasSources(adminUser, id)) {
+                    @if(addFromSources) {
                         <a href="@routes.AddFromContestController.page(contest.id)" class="btn btn-outline-secondary me-1 add-from-link">@Messages("users.add.from.link")</a>
                     }
                     <a href="@routes.UserController.editGreeting(contest.id)" class="btn btn-outline-secondary me-1">@Messages("edit.greeting.message")</a>

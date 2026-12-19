@@ -38,22 +38,21 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
   private val identityColumns = sqls"provider, subject, user_id, email, username, unlinked_at"
 
   /** The identity, if linked (not unlinked: [[findAny]]). */
-  def find(provider: String, subject: String)(implicit session: DBSession = AutoSession): Option[UserIdentity] =
+  def find(provider: String, subject: String)(implicit session: DBSession): Option[UserIdentity] =
     findAny(provider, subject).collect { case (identity, false) => identity }
 
   /** The identity's row, linked or an unlinked tombstone (`true`). */
-  def findAny(provider: String, subject: String)(implicit session: DBSession =
-        AutoSession): Option[(UserIdentity, Boolean)] =
+  def findAny(provider: String, subject: String)(implicit session: DBSession): Option[(UserIdentity, Boolean)] =
     sql"SELECT $identityColumns FROM user_identity WHERE provider = $provider AND subject = $subject".map(
       row).single.apply()
 
   /** The user's linked identities. */
-  def findByUser(userId: Long)(implicit session: DBSession = AutoSession): Seq[UserIdentity] =
+  def findByUser(userId: Long)(implicit session: DBSession): Seq[UserIdentity] =
     sql"""SELECT $identityColumns FROM user_identity WHERE user_id = $userId AND unlinked_at IS NULL
           ORDER BY provider, subject""".map(row).list.apply().map(_._1)
 
   /** Whether the user has, or had (a tombstone), an identity of the provider. */
-  def hasProvider(userId: Long, provider: String)(implicit session: DBSession = AutoSession): Boolean =
+  def hasProvider(userId: Long, provider: String)(implicit session: DBSession): Boolean =
     sql"SELECT EXISTS(SELECT 1 FROM user_identity WHERE user_id = $userId AND provider = $provider)"
       .map(_.boolean(1)).single.apply().contains(true)
 
@@ -95,9 +94,14 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
   /** Whether the account has, or had, a Google or Wikimedia identity (tombstones too): it could
     * sign in without a password ([[services.UserService.invitationRefused]]).
     */
-  def everLinked(userId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def everLinked(userId: Long)(implicit session: DBSession): Boolean =
     sql"SELECT EXISTS(SELECT 1 FROM user_identity WHERE user_id = $userId)".map(_.boolean(1)).single.apply()
       .contains(true)
+
+  /** Those of the accounts that have, or had, an identity ([[everLinked]]), in one query. */
+  def everLinkedOf(userIds: Seq[Long])(implicit session: DBSession): Set[Long] =
+    if (userIds.isEmpty) Set.empty
+    else sql"SELECT DISTINCT user_id FROM user_identity WHERE user_id IN ($userIds)".map(_.long(1)).list().toSet
 
   /** Unlinks the identity, if it is the user's, leaving a tombstone; false if it is not. */
   def delete(userId: Long, provider: String, subject: String)(implicit session: DBSession): Boolean =

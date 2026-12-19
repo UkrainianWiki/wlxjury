@@ -590,12 +590,12 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val h = new TestRebalance(chunkRows = 4)
       h.sleepMs = 30
       h.gate = new CountDownLatch(js.size + 1) // each voter's first vote
-      val s = new JobScheduler(Seq(h),
+      val sch = new JobScheduler(Seq(h),
         JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
           heartbeatInterval = 200.millis, lease = 60.seconds))
-      schedulers += s
-      s.start()
-      val service = new RoundRebalanceService(s)
+      schedulers += sch
+      sch.start()
+      val service = new RoundRebalanceService(sch)
       val job = queued(service.add(round, y.getId, admin, service.preview(round, 0L).signature))
       val cast = mutable.Map.empty[(Long, Long), Int]
       // the jurors vote from before the job's first step (each has voted once: the gate) until it is done
@@ -613,7 +613,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         })
       }
       voters.foreach(_.start())
-      val done = try s.await(job.id, 60.seconds)
+      val done = try sch.await(job.id, 60.seconds)
       finally finished.set(true)
       voters.foreach(_.join())
       val stored = allVotes(r).map { case (p, j, rate) => (p, j) -> rate }
@@ -798,12 +798,12 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val h = new TestRebalance(chunkRows = 3)
       h.sleepMs = 0
       h.gate = new CountDownLatch(js.size + 1) // each voter's first vote
-      val s = new JobScheduler(Seq(h),
+      val sch = new JobScheduler(Seq(h),
         JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
           heartbeatInterval = 200.millis, lease = 60.seconds))
-      schedulers += s
-      s.start()
-      val service = new RoundRebalanceService(s)
+      schedulers += sch
+      sch.start()
+      val service = new RoundRebalanceService(sch)
       val job = queued(service.add(round, y.getId, admin, service.preview(round, 0L).signature, js.map(_.getId)))
       val cast = mutable.Map.empty[(Long, Long), Int]
       // the jurors vote from before the job's first step (each has voted once: the gate) until it is done
@@ -821,7 +821,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
         })
       }
       voters.foreach(_.start())
-      val done = try s.await(job.id, 60.seconds)
+      val done = try sch.await(job.id, 60.seconds)
       finally finished.set(true)
       voters.foreach(_.join())
       val stored = allVotes(r).map { case (p, j, rate) => (p, j) -> rate }.toMap

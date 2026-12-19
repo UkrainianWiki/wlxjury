@@ -268,7 +268,8 @@ class GalleryController @Inject() (
         CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds))
 
     lazy val jurors =
-      if (user.canViewOrgInfo(round) && asUserId == 0) User.findByRoundSelection(round.getId)
+      if (user.canViewOrgInfo(round) && asUserId == 0) PoolTxRunner.read(implicit s =>
+        User.findByRoundSelection(round.getId))
       else Seq(asUser)
 
     // the jurors' notice that the round's rating changed after it was given out (task 8b): only for one who votes in the

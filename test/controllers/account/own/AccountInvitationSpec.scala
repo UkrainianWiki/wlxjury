@@ -2,7 +2,7 @@ package controllers
 package account.own
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, LockWaits, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.mvc.Result
@@ -16,11 +16,14 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
-import scala.concurrent.Future
+import java.util.concurrent.{CountDownLatch, TimeUnit}
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.duration._
+import scala.concurrent.{Await, Future}
 
 /** Security batch S2: no sign-up; accounts come from an organizer's invitation, whose link sets
   * the password and proves the email; an access role never goes to an account whose holder has
-  * not proven its email (O2); root's "reset password" mails such a link (P7).
+  * not proven its email (O2), unless it holds one in the contest already; root's "reset password" mails such a link (P7).
   */
 class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
 
@@ -486,7 +489,125 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
     }
   }
 
-  "an admin's role change for an unverified member with a password [A-08]" should {
+  /** The edit form's fields of the account, with the role and nothing mailed. */
+  private def editForm(u: User, role: String): Seq[(String, String)] =
+    Seq("id" -> u.getId.toString, "fullname" -> u.fullname, "email" -> u.email, "roles" -> role)
+
+  "a role change of a member who has an access role, email unverified or not [A-08]" should {
+    "be given at once, by an admin or root, the password, the sign-in and the unverified email as they were" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val actors = Seq("admin" -> admin, "root" -> verifiedRoot())
+        val changes = Seq("jury" -> "organizer", "jury" -> "admin", "organizer" -> "admin", "organizer" -> "jury",
+          "admin" -> "organizer")
+        val mail = new RecordingMail
+        foreach(for ((by, actor) <- actors; (from, to) <- changes) yield (by, actor, from, to)) {
+          case (by, actor, from, to) =>
+            val member = account(s"$by-$from-$to@example.com", Some(10), from, password = Some("their-password"))
+            val result = save(mail, actor, 10, editForm(member, to): _*)
+            status(result) === SEE_OTHER
+            flash(result).get("users-added") must beNone
+            roles(member.getId) === Seq(UserContest(member.getId, 10, to))
+            AccountTokenJdbc.findByUser(member.getId) must beEmpty
+            User.login(member.email, "their-password").flatMap(_.id) === member.id
+            User.findById(member.getId).map(u => (u.emailVerified, u.authVersion)) === Some((false, member.authVersion))
+        }
+        mail.sent must beEmpty
+      }
+    }
+
+    "be given at once to a member without an email too" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val wiki = TestData.createAccount(User("Wiki juror", "", None, Set("jury"), Some(hash("pw")), Some(10),
+          wikiAccount = Some("Wiki juror")))
+        status(save(new RecordingMail, admin, 10,
+          editForm(wiki, "organizer") :+ ("wikiAccount" -> "Wiki juror"): _*)) === SEE_OTHER
+        roles(wiki.getId) === Seq(UserContest(wiki.getId, 10, "organizer"))
+      }
+    }
+
+    "say that the role applies already where an invitation is mailed too" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val member = account("member@example.com", Some(10), "jury")
+        val mail = new RecordingMail
+        val result = save(mail, admin, 10, editForm(member, "admin") :+ ("sendInvitation" -> "true"): _*)
+        flash(result).get("users-added") must beSome(contain("the role applies already"))
+        mail.recipients === Seq("member@example.com")
+        roles(member.getId) === Seq(UserContest(member.getId, 10, "admin"))
+      }
+    }
+
+    "revoke a role that waits for an earlier invitation" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val member = account("member@example.com", Some(10), "jury")
+        val (_, waiting) = TestData.createLink(member.getId, AccountTokenJdbc.Invitation, member.email, Some(10),
+          Some("organizer"), admin.id)
+        status(save(new RecordingMail, admin, 10, editForm(member, "admin"): _*)) === SEE_OTHER
+        status(accept(waiting, "new-password")) === NOT_FOUND
+        roles(member.getId) === Seq(UserContest(member.getId, 10, "admin"))
+      }
+    }
+
+    "wait for an invitation from a role without access, also if the account has an access role in another contest" in {
+      testDbApp { implicit app =>
+        val admin = adminContest(contests = Seq(10, 20)).admin
+        foreach(User.INACTIVE_ROLES.toSeq.sorted) { from =>
+          val member = account(s"$from@example.com", Some(10), from)
+          TestData.addMembership(member.getId, 20, "admin")
+          status(save(new RecordingMail, admin, 10, editForm(member, "jury"): _*)) === SEE_OTHER
+          roles(member.getId).map(m => m.contestId -> m.role).toSet === Set(10L -> from, 20L -> "admin")
+          AccountTokenJdbc.findByUser(member.getId).map(t => (t.contestId, t.role, t.unsent)) ===
+            Seq((Some(10L), Some("jury"), true))
+        }
+      }
+    }
+
+    "change nothing for who may not change roles: another contest's admin, an organizer, a juror, no role" in {
+      testDbApp { implicit app =>
+        createContests(10, 20)
+        val member = account("member@example.com", Some(10), "jury")
+        val actors = Seq(account("admin20@example.com", Some(20), "admin", verified = true) -> 20L) ++
+          Seq("organizer", "jury", "no").map(r => account(s"actor-$r@example.com", Some(10), r, verified = true) -> 10L)
+        foreach(actors) { case (actor, sessionContest) =>
+          implicit val mat: Materializer = app.materializer
+          status(call(userController(new RecordingMail).saveUser(),
+            FakeRequest(POST, "/users/save").signedInAs(actor, Some(sessionContest))
+              .withFormUrlEncodedBody(("contest" -> "10") +: editForm(member, "admin"): _*).withCSRFToken))
+          roles(member.getId) === Seq(UserContest(member.getId, 10, "jury"))
+        }
+      }
+    }
+
+    "be refused if the access role was taken away while the save waited" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val member = account("member@example.com", Some(10), "jury")
+        val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
+        val demotion = Future {
+          DB.localTx { s =>
+            User.lockRow(member.getId)(s)
+            UserContestJdbc.updateRole(member.getId, 10, User.NO_ROLE)(s)
+            held.countDown()
+            release.await(60, TimeUnit.SECONDS)
+          }
+        }
+        held.await(30, TimeUnit.SECONDS)
+        val saved = save(new RecordingMail, admin, 10, editForm(member, "admin"): _*)
+        val waited = LockWaits.lockWait(saved)
+        release.countDown()
+        Await.result(demotion, 30.seconds)
+        waited === "LOCK WAIT"
+        status(saved) === BAD_REQUEST
+        contentAsString(saved) must contain("role in the contest, or their account, was changed meanwhile")
+        roles(member.getId) === Seq(UserContest(member.getId, 10, User.NO_ROLE))
+      }
+    }
+  }
+
+  "an admin's role change for an unverified member with a password and no access role [A-08]" should {
     "become an invitation, the role given once accepted; a direct change revokes it" in {
       testDbApp { implicit app =>
         val admin = adminContest().admin

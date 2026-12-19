@@ -1,10 +1,11 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, User}
+import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
+import services.oauth.OAuthSettings
 import services.{AddFromContest, UserService}
 
 import javax.inject.Inject
@@ -18,7 +19,7 @@ import javax.inject.Inject
   * add is a form POST with the CSRF token.
   */
 class AddFromContestController @Inject() (cc: ControllerComponents, userService: UserService,
-    blocking: BlockingExecutionContext, oauthSettings: services.oauth.OAuthSettings)
+    blocking: BlockingExecutionContext, oauthSettings: OAuthSettings, tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
 
@@ -30,21 +31,25 @@ class AddFromContestController @Inject() (cc: ControllerComponents, userService:
     */
   def page(contestId: Option[Long] = None, from: Option[Long] = None, role: Option[String] = None): EssentialAction =
     withAuthOn(blocking)(accountAdminPermission(contestId)) { user => implicit request =>
-      contestId.orElse(user.contestId).flatMap(ContestJuryJdbc.findById) match {
-        case None          => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-        case Some(contest) =>
-          val shownRole = role.filter(AddFromContest.RoleFilters.contains)
-          from.map(id => AddFromContest.source(user, contest.getId, id)) match {
-            case Some(None) => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-            case picked     =>
-              val source = picked.flatten
-              val rows =
-                source.fold(Seq.empty[AddFromContest.Row])(AddFromContest.members(user, contest.getId, _, shownRole))
-              // email addresses: never kept by a cache
-              Ok(views.html.addFromContest(user, contest, AddFromContest.sources(user, contest.getId), source, shownRole,
-                rows))
-                .withHeaders(CACHE_CONTROL -> "no-store")
-          }
+      val shownRole = role.filter(AddFromContest.RoleFilters.contains)
+      // the contest, the source picked, its members and the contests to pick from in one read, then the page
+      val read = tx.read { implicit s =>
+        contestId.orElse(user.contestId).flatMap(ContestJuryJdbc.findById(_)).map { contest =>
+          val picked = from.map(id => AddFromContest.source(user, contest.getId, id))
+          val rows = picked.flatten.fold(Seq.empty[AddFromContest.Row])(
+            AddFromContest.members(user, contest.getId, _, shownRole)
+          )
+          (contest, picked, rows, AddFromContest.sources(user, contest.getId))
+        }
+      }
+      read match {
+        case None => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+        case Some((_, Some(None), _, _)) =>
+          NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+        case Some((contest, picked, rows, sources)) =>
+          // email addresses: never kept by a cache
+          Ok(views.html.addFromContest(user, contest, sources, picked.flatten, shownRole, rows))
+            .withHeaders(CACHE_CONTROL -> "no-store")
       }
     }
 
@@ -55,19 +60,24 @@ class AddFromContestController @Inject() (cc: ControllerComponents, userService:
   def add(contestId: Option[Long] = None): EssentialAction =
     withAuthOn(blocking)(accountAdminPermission(contestId)) { user => implicit request =>
       def badRequest = BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
-      contestId.orElse(user.contestId).flatMap(ContestJuryJdbc.findById) match {
+      val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
+      def one(name: String) = form.get(name).flatMap(_.headOption).map(_.trim)
+      val from = one("from").flatMap(_.toLongOption)
+      // the contest and the source contest in one read; the add's own transactions after it
+      val (found, picked) = tx.read { implicit s =>
+        val found = contestId.orElse(user.contestId).flatMap(ContestJuryJdbc.findById(_))
+        (found, for (c <- found; f <- from) yield AddFromContest.source(user, c.getId, f))
+      }
+      found match {
         case None          => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
         case Some(contest) =>
-          val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
-          def one(name: String) = form.get(name).flatMap(_.headOption).map(_.trim)
-          val from = one("from").flatMap(_.toLongOption)
           val ids = form.getOrElse("accountId", Nil).map(_.trim.toLongOption)
           val picks = ids.flatten.distinct.map(id => id -> one(s"role-$id").getOrElse(""))
           val sendInvitation = one("sendInvitation").contains("true")
           if (from.isEmpty || ids.exists(_.isEmpty) || picks.size > AddFromContest.MaxPeople ||
               picks.exists { case (_, role) => !User.isContestRole(role) })
             badRequest
-          else AddFromContest.source(user, contest.getId, from.get) match {
+          else picked.flatten match {
             case None => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
             case Some(source) if picks.isEmpty =>
               Redirect(routes.AddFromContestController.page(contest.id, source.id))

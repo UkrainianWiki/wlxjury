@@ -278,7 +278,7 @@ object RoundConflicts {
     *                  button only (Requalify offered); 0 otherwise
     */
   def review(round: Round, coiPage: Int = 1, dqPage: Int = 1, dqTotal: Option[Int] = None, withEnded: Boolean = true)(
-      implicit session: DBSession = AutoSession): Review = {
+      implicit session: DBSession): Review = {
     val roundId = round.getId
     val members = CoiMembers.forContest(round.contestId)
     val people = CoiMembers.roundPeople(roundId, members)

@@ -45,7 +45,8 @@ contest](accounts.md#a-roles)).
 
 - <a id="a-send-invitation"></a>**Send an invitation email**, under the table, is unticked by default: nothing is mailed. The
   person then gets in with a [link to share](invitations.md#a-share-link) that you pass on, or a password you
-  [set for them](signing-in.md#a-passwords); the envelope button next to them sends the invitation later. Tick
+  [set for them](signing-in.md#a-passwords) (for a new **Admin**, the link only); the envelope button next to
+  them sends the invitation later. Tick
   it to mail the invitation (and, to someone who already has an account, the contest's greeting).
 - A new email gets a new account, and an invitation by email if you ticked the box (see
   [Inviting people](invitations.md#a-invitations)).

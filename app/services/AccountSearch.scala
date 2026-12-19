@@ -1,8 +1,9 @@
 package services
 
-import db.scalikejdbc.{ContestJuryJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, SeriesAdminJdbc, User, UserContestJdbc}
 import org.intracer.wmua.{ContestJury, LoginText}
 import play.api.Logger
+import scalikejdbc.DBSession
 
 /** The users page's "Find an existing account" (accounts plan A-1, A1 decided by the maintainer
   * 2026-11-16): root and a contest's admins find every non-deleted account, by any part of its
@@ -70,25 +71,25 @@ object AccountSearch {
     * [[db.scalikejdbc.UserContest.opens]], the actor's reach; a target's memberships still count
     * whatever the contest); None for root, who administers every contest.
     */
-  def administered(actor: User): Option[Seq[Long]] =
+  def administered(actor: User)(implicit session: DBSession): Option[Seq[Long]] =
     if (isRoot(actor)) None
     else Some((actor.userContests.filter(m => m.opens && m.roles.contains(User.ADMIN_ROLE)).map(_.contestId) ++
       // and the contests the actor's live series grants reach (CA17)
-      db.scalikejdbc.PoolTxRunner.read(implicit s =>
-        db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(actor.getId))).distinct)
+      SeriesAdminJdbc.seriesAccountContests(actor.getId)).distinct)
 
   /** `accounts` as `actor` may see them ([[Found]], the search's rule), with their membership of
     * `contestId` if given: the Edit user form's panel of the other accounts with a wiki account
     * (accounts plan A-2) shows them so. Root accounts are left out unless `actor` is root (L1).
     */
-  def describe(actor: User, contestId: Option[Long], accounts: Seq[User]): Seq[Found] = {
+  def describe(actor: User, contestId: Option[Long], accounts: Seq[User])(implicit session: DBSession): Seq[Found] = {
     val shown = accounts.filter(a => a.deletedAt.isEmpty && (isRoot(actor) || !(a.isRoot || a.hasRole(User.ROOT_ROLE))))
     val within = User.withinActor(shown.map(_.getId), administered(actor))
     described(actor, contestId, shown.map(a => a -> within.contains(a.getId)))
   }
 
   /** Each account with whether it is within the actor's contests, as a [[Found]]. */
-  private def described(actor: User, contestId: Option[Long], rows: Seq[(User, Boolean)]): Seq[Found] = {
+  private def described(actor: User, contestId: Option[Long], rows: Seq[(User, Boolean)])(implicit
+      session: DBSession): Seq[Found] = {
     val adminOf = administered(actor)
     val ids = rows.map(_._1.getId)
     val memberships = UserContestJdbc.findByUsers(ids)
@@ -124,7 +125,7 @@ object AccountSearch {
     * by ids only (`account_search byAccountId= contestId= results= length=`), never its text, so
     * that probing shows up.
     */
-  def search(actor: User, contestId: Long, text: String): Outcome = {
+  def search(actor: User, contestId: Long, text: String)(implicit session: DBSession): Outcome = {
     val searched = LoginText.clean(text)
     val outcome =
       if (searched.length < MinLength || searched.length > MaxLength) Unsearchable

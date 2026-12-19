@@ -82,13 +82,13 @@ object RoundImageEventJdbc {
       }.toMap
 
   /** The round's events, newest first, at most `limit`. */
-  def byRound(roundId: Long, limit: Int = 500)(implicit session: DBSession = AutoSession): Seq[Event] =
+  def byRound(roundId: Long, limit: Int = 500)(implicit session: DBSession): Seq[Event] =
     sql"""SELECT id, round_id, page_id, action, code, prior_status, new_status, created_by, UNIX_TIMESTAMP(created_at)
           FROM round_image_event WHERE round_id = $roundId ORDER BY id DESC LIMIT $limit"""
       .map(event).list()
 
   /** A file's events in the round, oldest first. */
-  def ofFile(roundId: Long, pageId: Long)(implicit session: DBSession = AutoSession): Seq[Event] =
+  def ofFile(roundId: Long, pageId: Long)(implicit session: DBSession): Seq[Event] =
     sql"""SELECT id, round_id, page_id, action, code, prior_status, new_status, created_by, UNIX_TIMESTAMP(created_at)
           FROM round_image_event WHERE round_id = $roundId AND page_id = $pageId ORDER BY id"""
       .map(event).list()
