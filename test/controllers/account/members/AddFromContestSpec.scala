@@ -319,6 +319,25 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
+    "offer root no link where every other contest is retired, as the list of sources is then empty" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        createContests(10, 20, 30)
+        val root = verifiedRoot()
+        def linked() = contentAsString(route(app,
+          FakeRequest(GET, "/admin/users?contestId=10").withSession(sessionFor(root, Some(10)): _*)).get)
+          .contains("add-from-link")
+        linked() must beTrue
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 20".update.apply())
+        // one other contest not retired: still a source
+        linked() must beTrue
+        AddFromContest.hasSources(root, 10) must beTrue
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 30".update.apply())
+        (linked() must beFalse) and (AddFromContest.hasSources(root, 10) must beFalse) and
+          (AddFromContest.sources(root, 10) must beEmpty)
+      }
+    }
+
     "give organizers, jurors, inactive members and other contests' admins nothing" in {
       testDbApp { implicit app =>
         createContests(10, 20)
