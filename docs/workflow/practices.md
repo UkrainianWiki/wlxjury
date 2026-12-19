@@ -379,7 +379,12 @@ group-writable); a folder made before, or by hand, needs `chmod -R go-w "$RC"` o
 
 The folder is a cache: deleting it, or entries in it, only costs the next compile (`find "$RC"
 -type d -name '0.0.0-*' -mtime +14 -prune -exec rm -r {} +` drops those older than two weeks; a
-push killed midway leaves a folder in `.staging/`, safe to delete). Ivy also keeps a per-user
+push killed midway leaves a folder in `.staging/`, safe to delete). **Delete only alone on the
+lock** (`agent-check.py --lock --exclusive -- find …`): sbt's pull (1.13.1's `RemoteCache`) finds
+the entry's jar in place, then empties the configuration's class folder and only then unzips the
+jar, so an entry deleted in between fails that pull with the class folder empty. It gives no wrong
+classes: rerun the pull, or let the next `Test/compile` recompile what is missing (Zinc finds the
+class files gone; in a fresh worktree that is the whole configuration). Ivy also keeps a per-user
 record of every entry it pulled, with the entry's location (`~/.cache/sbt/v1/cache/org.intracer/`),
 and reads an entry from there while the file still exists: a pull can find a shared entry even
 when `-Dwlxjury.remote-cache` names another folder, and deleting that record changes nothing but
