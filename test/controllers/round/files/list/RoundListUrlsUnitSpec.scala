@@ -11,7 +11,7 @@ import play.api.test.Helpers.GET
   * [[RoundList.voteQuery]], [[RoundList.regionsUrl]], [[RoundList.countriesUrl]], [[RoundList.commentUrl]]) as values,
   * without the app or the database: each leads to its page by the reverse route, for every view, viewer and region;
   * each carries the whole list (its filter, the comments toggle, the comments report's scope and filter by author,
-  * the monument, the author and the order), which the page reads back as it was ([[RoundList.of]], as the organisers'
+  * the monument, the author and the order), which the page reads back as it was ([[RoundList.parse]], as the organisers'
   * request), and nothing else; the defaults, and the report's parameters out of the report, are left out.
   *
   * [[RoundListSpec]]'s "a list's URLs" states a few URLs by hand; this spec goes over every shape.
@@ -113,7 +113,7 @@ class RoundListUrlsUnitSpec extends Specification {
 
   /** The list the organisers' request of `url` reads, on the page of `l`'s view, viewer and region. */
   private def readBack(url: String, l: RoundList): RoundList =
-    RoundList.of(round, organizer, l.asUserId, l.region.getOrElse("all"), l.view)(request(url.takeWhile(_ != '#')))
+    RoundList.parse(round, organizer, l.asUserId, l.region.getOrElse("all"), l.view)(request(url.takeWhile(_ != '#')))
 
   /** Lists of every view, viewer and region, with each of the list's parameters and orders the request keeps. */
   private val lists: Seq[RoundList] = for {
@@ -222,7 +222,8 @@ class RoundListUrlsUnitSpec extends Specification {
       }
       l.withComments(false).largeUrl(1) must not(contain("comments="))
       def of(query: String) =
-        RoundList.of(round, juror1, juror1.getId, "all", GalleryView.Gallery)(FakeRequest(GET, "/x" + query)).comments
+        RoundList.parse(round, juror1, juror1.getId, "all", GalleryView.Gallery)(
+          FakeRequest(GET, "/x" + query)).comments
       (of("?comments=1"), of(""), of("?comments=0"), of("?filter=selected&comments=1")) === ((true, false, false, true))
     }
   }

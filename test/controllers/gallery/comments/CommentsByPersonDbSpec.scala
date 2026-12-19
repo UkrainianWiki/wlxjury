@@ -80,7 +80,7 @@ class CommentsByPersonDbSpec extends DbSpec {
       val f = fixture()
 
       def of(query: String, viewer: User = f.organizer, view: GalleryView = GalleryView.Comments, asUserId: Long = 0) =
-        RoundList.of(f.round, viewer, asUserId, "all", view)(FakeRequest(GET, "/x" + query))
+        RoundList.of(f.round, viewer, asUserId, "all", view)(FakeRequest(GET, "/x" + query), s)
       of(s"?commenter=${f.juror1.getId}").commentsBy === Some(f.juror1.getId)
       forall(Seq("?commenter=x", "?commenter=0", "?commenter=-3", ""))(q => of(q).commenter must beNone)
       of(s"?commenter=${f.juror1.getId}", view = GalleryView.Gallery).commenter must beNone

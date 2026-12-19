@@ -118,7 +118,7 @@ class CommentsReportDbSpec extends DbSpec {
       val f = fixture()
 
       def of(query: String, viewer: User = f.organizer, view: GalleryView = GalleryView.Comments) =
-        RoundList.of(f.round, viewer, 0, "all", view)(FakeRequest(GET, "/x" + query))
+        RoundList.of(f.round, viewer, 0, "all", view)(FakeRequest(GET, "/x" + query), s)
       of("?scope=contest&sort=latest-comment").commentScope === CommentScope.AllRounds
       of("?sort=latest-comment").order === ListOrder.LatestComment
       of("?scope=other").commentScope === CommentScope.ThisRound
@@ -129,16 +129,17 @@ class CommentsReportDbSpec extends DbSpec {
       // a juror's own report: all the contest's comments whatever the scope asked, never a filter
       // by person (the round filters proposal v4 §2.2); another's list, or the CSV, their gallery
       val juror = RoundList.of(f.round, f.juror1, f.juror1.getId, "all", GalleryView.Comments)(
-        FakeRequest(GET, s"/x?sort=latest-comment&scope=round&commenter=${f.organizer.getId}")
+        FakeRequest(GET, s"/x?sort=latest-comment&scope=round&commenter=${f.organizer.getId}"), s
       )
       (juror.view, juror.query.commentsIn, juror.commentsRound, juror.commentsBy, juror.order) ===
         ((GalleryView.Comments, Some(f.contest.getId), None, None, ListOrder.LatestComment))
       // (refused before it is listed: GalleryController; by rate, as any list not the viewer's own gallery)
       val other = RoundList.of(f.round, f.juror1, f.juror2.getId, "all", GalleryView.Comments)(
-        FakeRequest(GET, "/x?sort=latest-comment&scope=round")
+        FakeRequest(GET, "/x?sort=latest-comment&scope=round"), s
       )
       (other.view, other.query.commentsIn, other.order) === ((GalleryView.Gallery, None, ListOrder.ByRate))
-      val csv = RoundList.of(f.round, f.juror1, f.juror1.getId, "all", GalleryView.CommentsCsv)(FakeRequest(GET, "/x"))
+      val csv =
+        RoundList.of(f.round, f.juror1, f.juror1.getId, "all", GalleryView.CommentsCsv)(FakeRequest(GET, "/x"), s)
       csv.view === GalleryView.Gallery
     }
   }
@@ -148,7 +149,7 @@ class CommentsReportDbSpec extends DbSpec {
     "be the latest comment first when the URL names none: all the jurors' and one juror's, both scopes, the CSV too" in {
       val f = fixture()
       def of(asUserId: Long, query: String, view: GalleryView = GalleryView.Comments) =
-        RoundList.of(f.round, f.organizer, asUserId, "all", view)(FakeRequest(GET, "/x" + query))
+        RoundList.of(f.round, f.organizer, asUserId, "all", view)(FakeRequest(GET, "/x" + query), s)
       forall(for (who <- Seq(0L, f.juror1.getId); q <- Seq("", "?scope=round", "?scope=contest");
         v <- Seq(GalleryView.Comments, GalleryView.CommentsCsv)) yield (who, q, v)) { case (who, q, v) =>
         (who, q, v, of(who, q, v).order) === ((who, q, v, ListOrder.LatestComment))

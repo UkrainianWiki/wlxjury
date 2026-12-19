@@ -12,7 +12,7 @@ import testkit.TestData
 
 /** What QueryPlanSpec runs, as the corner's juror, each in its own capture context. The SQL is
   * the code's; the list of calls follows the juror's pages (GalleryController.galleryOf, the
-  * large view's showRound and vote): kept by hand, so a new page or job adds a scenario here.
+  * large view's show and vote): kept by hand, so a new page or job adds a scenario here.
   */
 object PlanScenarios {
 

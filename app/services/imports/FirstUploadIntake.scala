@@ -20,6 +20,7 @@ object FirstUploadIntake extends Logging {
     */
   def fetch(source: CommonsSource, pageIds: Seq[Long]): CommonsSource.FirstUploads = {
     val ids = pageIds.distinct
+    // the entry's one read, before the Commons calls: no connection held across them
     val checked = PoolTxRunner.read(implicit s => FirstUploadJdbc.find(ids)).keySet
     val pending = ids.filterNot(checked)
     if (pending.isEmpty) CommonsSource.FirstUploads.empty

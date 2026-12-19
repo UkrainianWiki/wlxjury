@@ -5,7 +5,7 @@ import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import org.intracer.wmua.Formatter
 import play.api.i18n.I18nSupport
-import play.api.mvc.{ControllerComponents, EssentialAction}
+import play.api.mvc.{ControllerComponents, EssentialAction, Result}
 import scalikejdbc.DBSession
 import services.GalleryService
 import services.RoundLineage
@@ -35,36 +35,41 @@ class AuthorsController @Inject() (
   def list(contestId: Long, round: Option[Long], sort: Option[String]): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        // the contest, its rounds and where the user sees the other jurors' votes, in one read
-        val (contest, rounds, visible) = tx.read { implicit s =>
+        // one read: the contest, its rounds and where the user sees the other jurors' votes, then, once the checks
+        // allow it, the page's authors; the page is drawn after the read
+        val page: () => Result = tx.read { implicit s =>
           val contest = ContestJuryJdbc.findById(contestId)
           val rounds = contest.fold(Seq.empty[Round])(_ => Round.findByContestIn(contestId))
-          (contest, rounds, GalleryService.othersVotesVisibleIn(Secured.inContest(user, contestId), rounds))
+          val visible = GalleryService.othersVotesVisibleIn(Secured.inContest(user, contestId), rounds)
+          val chosen = round.map(id => rounds.find(_.id.contains(id)))
+          (contest, chosen) match {
+            case (None, _) =>
+              () => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+            case (_, Some(None)) =>
+              () => NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found"))
+            case (Some(c), _) if !user.canViewAuthors(c.getId) =>
+              () => onUnAuthorized(user, request, Secured.Denial.contest(c.id, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
+            // a round's authors with all the jurors' votes: not for a juror of the round (the
+            // conflict-of-interest rule); the contest's authors (no round) show no votes
+            case (Some(_), Some(Some(r))) if !r.id.exists(visible) =>
+              () =>
+                onUnAuthorized(user, request,
+                  Secured.Denial.round(r, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
+                    .copy(reason = Some(GalleryService.OtherUsersVotesReason)))
+            case (Some(c), r) =>
+              val authors = AuthorsPage.of(c, r.flatten, rounds, AuthorsPage.Sort.parse(sort))
+              () => {
+                val lineage = RoundLineage.of(rounds, c)
+                val requested = RoundsFilter.fromRequest(request)
+                val visibleTracks = visible.flatMap(lineage.keys.get)
+                val filter = RoundsFilter.Default.withTrack(requested.track.filter(visibleTracks))
+                  .withOrder(requested.order).withGroup(requested.group).withLineage(lineage)
+                Ok(views.html.authors(user,
+                  authors.copy(lineage = Some(lineage), filter = filter, allowedRounds = Some(visible))))
+              }
+          }
         }
-        val chosen = round.map(id => rounds.find(_.id.contains(id)))
-        (contest, chosen) match {
-          case (None, _) =>
-            NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-          case (_, Some(None)) =>
-            NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found"))
-          case (Some(c), _) if !user.canViewAuthors(c.getId) =>
-            onUnAuthorized(user, request, Secured.Denial.contest(c.id, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
-          // a round's authors with all the jurors' votes: not for a juror of the round (the
-          // conflict-of-interest rule); the contest's authors (no round) show no votes
-          case (Some(_), Some(Some(r))) if !r.id.exists(visible) =>
-            onUnAuthorized(user, request,
-              Secured.Denial.round(r, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
-                .copy(reason = Some(GalleryService.OtherUsersVotesReason)))
-          case (Some(c), r) =>
-            val lineage = RoundLineage.of(rounds, c)
-            val requested = RoundsFilter.fromRequest(request)
-            val visibleTracks = visible.flatMap(lineage.keys.get)
-            val filter = RoundsFilter.Default.withTrack(requested.track.filter(visibleTracks)).withOrder(requested.order)
-              .withGroup(requested.group).withLineage(lineage)
-            val page = tx.read(implicit s => AuthorsPage.of(c, r.flatten, rounds, AuthorsPage.Sort.parse(sort)))
-              .copy(lineage = Some(lineage), filter = filter, allowedRounds = Some(visible))
-            Ok(views.html.authors(user, page))
-        }
+        page()
     }
 }
 

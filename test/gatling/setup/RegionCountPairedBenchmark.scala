@@ -1,8 +1,8 @@
 package gatling.setup
 
 import controllers.{GalleryController, GalleryView, RoundList, Secured, VoteFilter}
-import db.scalikejdbc.Round
 import db.scalikejdbc.rewrite.ImageDbNew.regionOf
+import db.scalikejdbc.{Round, TxRunner}
 import modules.BlockingExecutionContext
 import modules.VoteExecutionContext
 import org.apache.pekko.stream.Materializer
@@ -119,7 +119,7 @@ object RegionCountPairedBenchmark {
     val injector = app.injector
     def controller(mode: String) = new GalleryController(injector.instanceOf[GalleryService],
       injector.instanceOf[ControllerComponents], injector.instanceOf[BlockingExecutionContext],
-      injector.instanceOf[VoteExecutionContext],
+      injector.instanceOf[VoteExecutionContext], injector.instanceOf[TxRunner],
       Configuration("gallery.regionCounts" -> mode))
     val off = controller("off")
     val on = controller("all")

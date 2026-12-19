@@ -163,7 +163,7 @@ class ProductionConfigSpec extends Specification {
       val rated = Round(id = Some(8), number = 1, contestId = 1, active = true, rates = Round.ratesById(5))
       // the juror's own gallery, in an order the URL names (SortCookie)
       implicit val request: RequestHeader = FakeRequest("GET", "/gallery/round/8/user/3/page/1?sort=rate")
-      val cookie = RoundList.remembered(RoundList.of(rated, juror, 3, "all", GalleryView.Gallery), juror, secure)
+      val cookie = RoundList.remembered(RoundList.parse(rated, juror, 3, "all", GalleryView.Gallery), juror, secure)
       cookie.map(_.name) must beSome(RoundList.SortCookie)
       cookie.map(_.secure) must beSome(true)
     }

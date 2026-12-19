@@ -31,10 +31,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
   private def galleryController(app: Application) =
     new GalleryController(galleryService, Helpers.stubControllerComponents(),
-      new BlockingExecutionContext(app.actorSystem), TestBlocking.votes)
+      new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner)
 
   private def largeViewController =
-    new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes)
+    new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes, PoolTxRunner)
 
   private def imageDiscussionController =
     new ImageDiscussionController(Helpers.stubControllerComponents(), galleryService)

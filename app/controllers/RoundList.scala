@@ -2,7 +2,7 @@ package controllers
 
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
-import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundCounts, User, VoteSql}
+import db.scalikejdbc.{ContestJuryJdbc, Round, RoundCounts, User, VoteSql}
 import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
 import org.intracer.wmua.{AverageRule, CommentJdbc}
 import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, Vote}
@@ -264,8 +264,8 @@ final case class RoundList(
     // the rounds whose comments this list's viewer doesn't see yet: for a juror, the contest's rounds
     // not yet distributed (db.scalikejdbc.Round.undistributedIds), whose review comments are their
     // staff's until then; left out of every comment read of the list (its filter, counts, order,
-    // report, badges, large view). None for the round's staff ([[RoundList.of]]). Read once, at the
-    // first comment read, for the list's copies ([[HiddenCommentRounds]])
+    // report, badges, large view). None for the round's staff ([[RoundList.of]]). Read with the list, in
+    // the action's read, and kept by the list's copies ([[HiddenCommentRounds]])
     hiddenComments: HiddenCommentRounds = HiddenCommentRounds.None,
     // `roundImage.read` (P2b): all the jurors' list from round_image's counts ([[countsQuery]])
     countsRead: Boolean = false,
@@ -275,7 +275,7 @@ final case class RoundList(
 
   def roundId: Long = round.getId
 
-  /** The rounds whose comments the viewer doesn't see yet ([[hiddenComments]]): read here, at a comment read only. */
+  /** The rounds whose comments the viewer doesn't see yet ([[hiddenComments]]), read with the list. */
   def hiddenCommentRounds: Seq[Long] = hiddenComments.ids
 
   /** The region of a URL's path: "all" for all of them. */
@@ -395,7 +395,7 @@ final case class RoundList(
       author = author,
       pageIds = country.map(_ => countryFiles),
       // only a query with the comments filter reads comments (the order by the latest comment is
-      // the comments report's, which has it): the hidden rounds read only then
+      // the comments report's, which has it): the hidden rounds only then
       hiddenCommentRounds = if (commentsOnly) hiddenCommentRounds else Nil
     )
 
@@ -874,11 +874,10 @@ final case class RoundList(
 }
 
 /** The rounds whose comments a list's viewer doesn't see yet ([[RoundList.hiddenComments]]), read
-  * at the first comment read and shared by the list's copies (`copy` keeps it), as
-  * [[CountsSession]]; equal to any other, so a list's equality is its parameters'.
+  * with the list in the action's read ([[RoundList.of]]) and kept by the list's copies (`copy` keeps
+  * it); equal to any other, so a list's equality is its parameters'.
   */
-final class HiddenCommentRounds private (load: () => Seq[Long]) {
-  lazy val ids: Seq[Long] = load()
+final class HiddenCommentRounds private (val ids: Seq[Long]) {
   override def equals(other: Any): Boolean = other.isInstanceOf[HiddenCommentRounds]
   override def hashCode: Int = 1
   override def toString: String = "HiddenCommentRounds"
@@ -886,11 +885,11 @@ final class HiddenCommentRounds private (load: () => Seq[Long]) {
 
 object HiddenCommentRounds {
 
-  /** The contest's rounds not yet distributed, read when first needed. */
-  def apply(ids: => Seq[Long]): HiddenCommentRounds = new HiddenCommentRounds(() => ids)
+  /** The contest's rounds not yet distributed, as read. */
+  def apply(ids: Seq[Long]): HiddenCommentRounds = new HiddenCommentRounds(ids)
 
   /** None hidden: the round's staff. */
-  val None: HiddenCommentRounds = new HiddenCommentRounds(() => Nil)
+  val None: HiddenCommentRounds = new HiddenCommentRounds(Nil)
 }
 
 /** Which source one request's statements of all the jurors' list read (P2b), per round:
@@ -1099,14 +1098,14 @@ object RoundList {
     * (User.canViewOrgInfo: its admins, organizers and root) in an international contest
     * (services.places.PlaceScheme.byCountries); for anyone else none, silently, as the author
     * filter: never used, echoed in a link or shown. A country without files in the contest is
-    * an empty list.
+    * an empty list. Read in the caller's read.
     */
-  def countryParam(request: RequestHeader, viewer: User, round: Round): Option[(String, Seq[Long])] =
+  def countryParam(request: RequestHeader, viewer: User, round: Round)(implicit
+      session: DBSession): Option[(String, Seq[Long])] =
     request.getQueryString(CountryParam).map(_.trim).filter(c => c.nonEmpty && c.length <= 255)
       .filter(_ => viewer.canViewOrgInfo(round))
       .flatMap { country =>
-        PoolTxRunner.read(implicit s => ContestJuryJdbc.findById(round.contestId).flatMap(PlaceScheme.countries))
-          .map(cs => country -> cs.filesOf(country))
+        ContestJuryJdbc.findById(round.contestId).flatMap(PlaceScheme.countries).map(cs => country -> cs.filesOf(country))
       }
 
   /** The list a request is for: the round, whose votes, the region from its path ("all" or
@@ -1117,11 +1116,30 @@ object RoundList {
     * the filter all files if the round's kind hasn't it, the order [[defaultOrder]] if it
     * names none. All the jurors' votes on a yes/no round by rate (or by vote time, a juror's
     * order) are in the binary order last chosen ([[BinarySortCookie]]), else the default; on a
-    * rated round by vote time is by rate; any other list's binary order is by rate.
+    * rated round by vote time is by rate; any other list's binary order is by rate. Its database parts are read
+    * here, in the action's read (`session`), strictly, as the list outlives the read: the staff's country filter's
+    * files, and a juror's rounds not yet distributed ([[RoundList.hiddenCommentRounds]]); the rest is
+    * [[parse]]'s.
     */
-  def of(round: Round, viewer: User, asUserId: Long, region: String, view: GalleryView)(implicit
-      request: RequestHeader
+  def of(round: Round, viewer: User, asUserId: Long, region: String, view: GalleryView)(
+      implicit
+      request: RequestHeader,
+      session: DBSession
   ): RoundList = {
+    // the staff's country filter, its files read once
+    val country = countryParam(request, viewer, round)
+    // a juror's comment reads leave out the rounds not yet distributed (their staff's review comments)
+    parse(round, viewer, asUserId, region, view).withCountry(country.map(_._1), country.fold(Seq.empty[Long])(_._2))
+      .copy(hiddenComments =
+        if (viewer.canViewOrgInfo(round)) HiddenCommentRounds.None
+        else HiddenCommentRounds(Round.undistributedIds(round.contestId)))
+  }
+
+  /** The list a request names, as [[of]], without the parts [[of]] reads from the database (no country
+    * filter, no hidden rounds): read from the request alone.
+    */
+  def parse(round: Round, viewer: User, asUserId: Long, region: String, view: GalleryView)(
+      implicit request: RequestHeader): RoundList = {
     // the comments report is the organisers', and a juror's of their own list (GalleryController
     // refuses the rest, and the CSV, to them): a large view's `module` naming another is the
     // gallery for anyone else
@@ -1153,19 +1171,13 @@ object RoundList {
       monument = monument,
       author = authorParam(request, viewer, round)
     )
-    // the staff's country filter, its files read once
-    val country = countryParam(request, viewer, round)
-    // a juror's comment reads leave out the rounds not yet distributed (their staff's review comments)
-    val list = listed.withCountry(country.map(_._1), country.fold(Seq.empty[Long])(_._2))
-      .copy(hiddenComments =
-        if (staff) HiddenCommentRounds.None else HiddenCommentRounds(Round.undistributedIds(round.contestId)))
-    list.order match {
-      case ListOrder.ByRate if list.aggregateBinary => list.withOrder(ListOrder.Binary(rememberedBinary))
+    listed.order match {
+      case ListOrder.ByRate if listed.aggregateBinary => listed.withOrder(ListOrder.Binary(rememberedBinary))
       // by vote time is a juror's list's: all the jurors' votes by rate
       case o if o.byVoteTime && asUserId == 0 =>
-        list.withOrder(if (list.aggregateBinary) ListOrder.Binary(rememberedBinary) else ListOrder.ByRate)
-      case ListOrder.Binary(_) if !list.aggregateBinary => list.withOrder(ListOrder.ByRate)
-      case _                                            => list
+        listed.withOrder(if (listed.aggregateBinary) ListOrder.Binary(rememberedBinary) else ListOrder.ByRate)
+      case ListOrder.Binary(_) if !listed.aggregateBinary => listed.withOrder(ListOrder.ByRate)
+      case _                                              => listed
     }
   }
 
