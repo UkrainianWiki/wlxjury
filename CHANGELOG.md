@@ -16,7 +16,7 @@ Nothing merged to master after the 26.12.2 build yet.
 
 ## Deployed releases
 
-### 26.12.2.1 (built 2026-12-10, deploy pending)
+### 26.12.2.1 (built 2026-12-19, deploy pending)
 
 Hotfix of `26.12.2`, no migration.
 
