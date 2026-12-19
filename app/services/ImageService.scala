@@ -121,12 +121,10 @@ class ImageService @Inject() (
       lists = MonumentListImportHandler.dedupeKeyOf(contest).flatMap(JobJdbc.activeByDedupeKey(_))
     )
 
-  /** The contest's latest job of each import kind, the newest first. */
-  def latestJobs(contestId: Long): Seq[Job] =
+  /** The contest's latest job of each import kind, the newest first; read in the caller's read. */
+  def latestJobs(contestId: Long)(implicit session: DBSession): Seq[Job] =
     Seq(ImageImportHandler.Kind, MonumentListImportHandler.Kind)
-      .flatMap(kind =>
-        tx.read(implicit s => JobJdbc.latestBySubjects(kind, ImageImportHandler.SubjectType, Seq(contestId))).get(
-          contestId))
+      .flatMap(kind => JobJdbc.latestBySubjects(kind, ImageImportHandler.SubjectType, Seq(contestId)).get(contestId))
       .sortBy(-_.id)
 
   /** What the job does, for messages, e.g. "Importing files from Category:…". */

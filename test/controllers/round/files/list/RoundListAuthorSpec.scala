@@ -216,7 +216,7 @@ class RoundListAuthorSpec extends DbSpec {
       def user(role: String, contest: Option[Long]) =
         User(role, s"$role@example.com", id = Some(7), roles = Set(role), contestId = contest)
       def of(viewer: User, query: String = s"?$encoded", asUserId: Long = 7) =
-        RoundList.of(round, viewer, asUserId, "all", GalleryView.Gallery)(FakeRequest("GET", "/x" + query))
+        RoundList.of(round, viewer, asUserId, "all", GalleryView.Gallery)(FakeRequest("GET", "/x" + query), s)
       of(user("organizer", Some(1))).author must beSome(A)
       of(user("admin", Some(1))).author must beSome(A)
       of(user("root", None)).author must beSome(A)
@@ -232,7 +232,7 @@ class RoundListAuthorSpec extends DbSpec {
       of(user("organizer", Some(1)), "?author=" + "x" * 256).author must beNone
       // a juror's own list and the large view's `module` (the comments report too)
       RoundList.of(round, user("jury", Some(1)), 7, "all", GalleryView.Comments)(
-        FakeRequest("GET", s"/x?$encoded")).author must beNone
+        FakeRequest("GET", s"/x?$encoded"), s).author must beNone
     }
   }
 }

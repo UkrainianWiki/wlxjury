@@ -46,14 +46,15 @@ class ImageController @Inject() (
     withAuth(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
       withContest(user, contestId) { contest =>
         val sourceImageNum = getNumberOfImages(contest)
-        // the contest's stored files and whether a job is on it, in one read
-        val (dbImagesNum, busy) = tx.read(implicit s => (ImageJdbc.countByContest(contest), imageService.busy(contest)))
+        // the contest's stored files, whether a job is on it and its latest import jobs, in one read (after the source's
+        // count on Commons)
+        val (dbImagesNum, busy, jobs) = pageReads(contest)
 
         val filledForm =
           importImagesForm.fill((contest.images.getOrElse(""), "", ""))
         Ok(
           views.html
-            .contest_images(filledForm, contest, user, sourceImageNum, dbImagesNum, importJobs(contestId),
+            .contest_images(filledForm, contest, user, sourceImageNum, dbImagesNum, jobs,
               identityWarning = ContestHealth.sourceWarning(contest, contest.images.getOrElse("")),
               busy = busy)
         )
@@ -82,9 +83,15 @@ class ImageController @Inject() (
       NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
     )(f)
 
-  /** The contest's latest import jobs, each with what it does. */
-  private def importJobs(contestId: Long)(implicit messages: Messages): Seq[(Job, String)] =
-    imageService.latestJobs(contestId).map(j => j -> imageService.title(j))
+  /** The files page's reads, in one read: the contest's stored files, whether a job is on it ([[ImageService.busy]])
+    * and its latest import jobs, each with what it does.
+    */
+  private def pageReads(contest: ContestJury)(
+      implicit messages: Messages): (Long, ImageService.Busy, Seq[(Job, String)]) =
+    tx.read { implicit s =>
+      (ImageJdbc.countByContest(contest), imageService.busy(contest),
+        imageService.latestJobs(contest.getId).map(j => j -> imageService.title(j)))
+    }
 
   /** The number of files in the contest's source, if it is a category. */
   def getNumberOfImages(contest: ContestJury): Long =
@@ -112,8 +119,8 @@ class ImageController @Inject() (
         withContest(user, contestId) { contest =>
           // the typed source's identity warning (DG10): shown again with the form, never a refusal
           def page(form: Form[(String, String, String)], check: Option[ImageController.SourceCheck] = None) = {
-            val (stored, busy) = tx.read(implicit s => (ImageJdbc.countByContest(contest), imageService.busy(contest)))
-            views.html.contest_images(form, contest, user, 0, stored, importJobs(contestId),
+            val (stored, busy, jobs) = pageReads(contest)
+            views.html.contest_images(form, contest, user, 0, stored, jobs,
               check, form("source").value.flatMap(ContestHealth.sourceWarning(contest, _)), busy = busy)
           }
           importImagesForm
@@ -248,9 +255,9 @@ class ImageController @Inject() (
           val bound = ImageController.uploadPeriodForm.bindFromRequest()
           ImageController.checkedPeriod(bound) match {
             case Left(refused) =>
-              val (stored, busy) = tx.read(implicit s => (ImageJdbc.countByContest(contest), imageService.busy(contest)))
+              val (stored, busy, jobs) = pageReads(contest)
               BadRequest(views.html.contest_images(importImagesForm.fill((contest.images.getOrElse(""), "", "")),
-                contest, user, 0, stored, importJobs(contestId), periodForm = Some(refused), busy = busy))
+                contest, user, 0, stored, jobs, periodForm = Some(refused), busy = busy))
             case Right((first, last, zone)) =>
               val changed = tx.autoCommit(implicit s => ContestJuryJdbc.setUploadPeriod(contestId, first, last, zone))
               // ids only, never a name (secure coding §13)

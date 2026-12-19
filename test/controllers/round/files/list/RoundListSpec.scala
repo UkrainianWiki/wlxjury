@@ -7,9 +7,13 @@ import org.specs2.mutable.Specification
 import play.api.mvc.Cookie
 import play.api.mvc.RequestHeader
 import play.api.test.FakeRequest
+import scalikejdbc.{DBSession, NoSession}
 
 /** [[RoundList]]'s URLs and how a request names a list, without a database. */
 class RoundListSpec extends Specification {
+
+  // the lists are built, never read: a read fails
+  private implicit val noReads: DBSession = NoSession
 
   private val round = Round(id = Some(7), number = 1, contestId = 1, active = true, rates = Round.ratesById(5))
 
@@ -22,7 +26,7 @@ class RoundListSpec extends Specification {
 
   private def parse(uri: String, view: GalleryView = GalleryView.Gallery, asUserId: Long = 3, viewer: User = juror,
       sortCookie: Option[String] = None): RoundList =
-    RoundList.of(round, viewer, asUserId, "all", view)(request(uri, sortCookie))
+    RoundList.of(round, viewer, asUserId, "all", view)(request(uri, sortCookie), noReads)
 
   "a list URL's filter" should {
     "be read from filter=" in {
@@ -141,10 +145,11 @@ class RoundListSpec extends Specification {
     }
 
     "read the removed grouped view's region as all regions, its URLs then those of all" in {
-      val grouped = RoundList.of(round, juror, 3, "grouped", GalleryView.ByRate)(request("/", None))
+      val grouped = RoundList.of(round, juror, 3, "grouped", GalleryView.ByRate)(request("/", None), noReads)
       grouped.region must beNone
-      grouped.pageUrl(1) === RoundList.of(round, juror, 3, "all", GalleryView.ByRate)(request("/", None)).pageUrl(1)
-      RoundList.of(round, juror, 3, "80", GalleryView.ByRate)(request("/", None)).region must beSome("80")
+      grouped.pageUrl(1) === RoundList.of(round, juror, 3, "all", GalleryView.ByRate)(request("/", None),
+        noReads).pageUrl(1)
+      RoundList.of(round, juror, 3, "80", GalleryView.ByRate)(request("/", None), noReads).region must beSome("80")
     }
 
     "change one part at a time" in {
@@ -169,7 +174,7 @@ class RoundListSpec extends Specification {
     "have all files for the other kind's filter, older URLs' too" in {
       val binary = round.copy(rates = Round.binaryRound)
       def filter(r: Round, query: String) =
-        RoundList.of(r, juror, 3, "all", GalleryView.Gallery)(request(s"/$query", None)).filter
+        RoundList.of(r, juror, 3, "all", GalleryView.Gallery)(request(s"/$query", None), noReads).filter
       Seq("?filter=selected", "?filter=rejected", "?filter=1", "?filter=4", "?rate=1", "?rate=-1").map(
         filter(round, _)) ===
         Seq.fill(6)(VoteFilter.All)
@@ -226,7 +231,7 @@ class RoundListSpec extends Specification {
         view: GalleryView = GalleryView.ByRate): RoundList = {
       val req = cookie.fold(FakeRequest("GET", uri))(v =>
         FakeRequest("GET", uri).withCookies(Cookie(RoundList.BinarySortCookie, v)))
-      RoundList.of(r, organizer, asUserId, "all", view)(req)
+      RoundList.of(r, organizer, asUserId, "all", view)(req, noReads)
     }
 
     "be read from sort=, each written so it reads back" in {
@@ -267,7 +272,8 @@ class RoundListSpec extends Specification {
       def remembered(uri: String, cookie: Option[String], r: Round = binary) = {
         val req = cookie.fold(FakeRequest("GET", uri))(v =>
           FakeRequest("GET", uri).withCookies(Cookie(RoundList.BinarySortCookie, v)))
-        RoundList.remembered(RoundList.of(r, organizer, 0, "all", GalleryView.FileList)(req), organizer, secure = false)(
+        RoundList.remembered(RoundList.of(r, organizer, 0, "all", GalleryView.FileList)(req, noReads), organizer,
+          secure = false)(
           req)
           .map(c => (c.name, c.value))
       }
@@ -302,13 +308,14 @@ class RoundListSpec extends Specification {
     }
 
     "be by rate for all the jurors' votes together, the binary order on a yes/no round" in {
-      def all(r: Round, uri: String) = RoundList.of(r, organizer, 0, "all", GalleryView.ByRate)(FakeRequest("GET", uri))
+      def all(r: Round, uri: String) =
+        RoundList.of(r, organizer, 0, "all", GalleryView.ByRate)(FakeRequest("GET", uri), noReads)
       (all(round, "/?sort=latest-vote").order === ListOrder.ByRate) and
         (all(round, "/?sort=oldest-vote").order === ListOrder.ByRate) and
         (all(binary, "/?sort=latest-vote").order === ListOrder.Binary(BinaryOrder.Default)) and
         // a juror's list viewed by an organiser keeps it
         (RoundList.of(round, organizer, 3, "all", GalleryView.Gallery)(
-          FakeRequest("GET", "/?sort=latest-vote")).order ===
+          FakeRequest("GET", "/?sort=latest-vote"), noReads).order ===
           ListOrder.LatestVote) and
         // all the jurors' rated list built with it orders by the round's rank, as by rate
         (RoundList(round, 0, order = ListOrder.LatestVote, view = GalleryView.ByRate).query.order ===

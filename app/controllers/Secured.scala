@@ -526,6 +526,8 @@ object Secured {
     */
   private def reaches(user: User, contestId: Option[Long]): Boolean =
     user.seriesGranted.nonEmpty && contestId.exists(c =>
+      // a read of its own: a permission is a function of the user, asked by the action's builder before the action's
+      // read, and this one reads the database, never the session (CA17); only for a series admin's account-reach check
       user.isInContest(Some(c)) && PoolTxRunner.read(implicit s =>
         SeriesAdminJdbc.seriesAccountContests(user.getId)).contains(c))
 
@@ -928,6 +930,7 @@ object Secured {
     if (user.seriesGranted.isEmpty) Nil
     else {
       val inTarget = denial.contestId.flatMap(c => user.seriesContests.find(_.contestId == c))
+      // a read of its own: the denial page's, only a series admin's, after any read of the refused action
       PoolTxRunner.read(implicit s => SeriesJdbc.findByIds(user.seriesGranted)).filter(
         _.live).sortBy(_.name)
         .map(s => s.name -> inTarget.filter(_.seriesId == s.id).map(_.role))

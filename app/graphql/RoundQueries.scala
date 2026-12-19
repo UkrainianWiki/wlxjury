@@ -96,6 +96,7 @@ object RoundQueries {
 
     /** The comments report's totals for the round's files (one statement, read if asked). */
     lazy val comments: CommentJdbc.RoundCounts =
+      // a read of its own: the field's, read only when a query asks for it
       PoolTxRunner.read(implicit s => CommentJdbc.roundCounts(stat.round.contestId, stat.round.getId))
 
     /** Open, but none of its jurors can vote in it (DG10): the statistics page's notice. */
@@ -264,6 +265,7 @@ object RoundQueries {
         .getOrElse(throw GraphQLError.badInput("bad_cursor")))
     val size = imagePageSize(first)
     ctx.checkDeadline()
+    // the page's read, after the checks' (galleryAccess: once a request per round and juror, shared by its resolvers)
     // n + 2 rows: the cursor's own file is left out wherever it is among them (the first row if its key
     // is unchanged; further on, or past them, if a vote moved it on: then a later page shows it again),
     // and the one after the page tells whether a page follows
@@ -280,7 +282,7 @@ object RoundQueries {
       endCursor = page.lastOption.map { case (file, key) =>
         ImageCursor.encode(round.getId, order, filter, asUserId, key.values, file.pageId)
       },
-      // read when asked, in a read of its own
+      // a read of its own: the field's, read only when a query asks for it
       total = { ctx.checkDeadline(); PoolTxRunner.read(implicit s => query.count()) })
   }
 
@@ -291,6 +293,7 @@ object RoundQueries {
     val GalleryAccess(round, _, asUserId) = galleryAccess(ctx, roundId, userId)
     val id = pageId.toLongOption.getOrElse(throw GraphQLError.missing("image"))
     ctx.checkDeadline()
+    // the file's read, after the checks' (galleryAccess: once a request per round and juror, shared by its resolvers)
     PoolTxRunner.read(implicit s =>
       RoundList(round, asUserId).query.copy(pageIds = Some(Seq(id)), limit = Some(Limit(Some(1), Some(0)))).list())
       .headOption.map(RoundImageView(_, round))

@@ -29,7 +29,7 @@ class LargeImageSpec extends AppDbSpec {
   private val email = "email@1.com"
   private lazy val galleryService = new GalleryService
   private def controller =
-    new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes)
+    new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes, PoolTxRunner)
 
   private def contestImage(id: Long): Image =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
@@ -497,7 +497,7 @@ class LargeImageSpec extends AppDbSpec {
         val (mine, _, _) = setUpCriteria()
         val appController =
           new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
-            TestBlocking.votes)
+            TestBlocking.votes, PoolTxRunner)
 
         forall(Seq(0L, round.getId)) { roundId =>
           val result = call(appController.large(user.getId, mine.pageId, "all", roundId),
@@ -543,7 +543,7 @@ class LargeImageSpec extends AppDbSpec {
         DB.autoCommit { implicit s => sql"DELETE FROM criteria_rate".update() }
         val appController =
           new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
-            TestBlocking.votes)
+            TestBlocking.votes, PoolTxRunner)
 
         val result = call(appController.large(user.getId, mine.pageId, "all", 0L),
           viewRequest(0L, mine.pageId))
@@ -569,7 +569,7 @@ class LargeImageSpec extends AppDbSpec {
         CriteriaRate.updateRate(vote.getId, custom.id, 8) must beTrue
         val appController =
           new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
-            TestBlocking.votes)
+            TestBlocking.votes, PoolTxRunner)
 
         def page(lang: String) = {
           val result = call(appController.large(user.getId, mine.pageId, "all", round.getId),
@@ -701,7 +701,7 @@ class LargeImageSpec extends AppDbSpec {
     // the app's components, for the pages' messages
     def appController(app: Application) =
       new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
-        TestBlocking.votes)
+        TestBlocking.votes, PoolTxRunner)
 
     "be refused to a juror of another contest, as a page and as JSON" in {
       testDbApp { app =>
@@ -845,7 +845,7 @@ class LargeImageSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val (roundA, _, juror1, juror2, _, _, _, _, _, images) = setUpContests()
         val gallery = new GalleryController(galleryService, Helpers.stubControllerComponents(),
-          new BlockingExecutionContext(app.actorSystem), TestBlocking.votes)
+          new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner)
 
         val galleryStatus = status(call(gallery.list(juror1.getId, 1, "all", roundA.getId),
           FakeRequest(GET, s"/gallery/round/${roundA.getId}/user/${juror1.getId}/page/1")
@@ -1136,7 +1136,7 @@ class LargeImageSpec extends AppDbSpec {
 
     def gallery(app: Application) =
       new GalleryController(galleryService, Helpers.stubControllerComponents(),
-        new BlockingExecutionContext(app.actorSystem), TestBlocking.votes)
+        new BlockingExecutionContext(app.actorSystem), TestBlocking.votes, PoolTxRunner)
 
     def back(app: Application, pageId: Long, query: String = "") = {
       implicit val materializer: Materializer = app.materializer

@@ -172,8 +172,9 @@ class AllJurorsListSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture(files = 7, firstSelects = 4)
         val jurors = User.findByRoundSelection(f.round.getId)
+        def listOf(order: BinaryOrder) = RoundList(f.round, 0, order = ListOrder.Binary(order), view = GalleryView.Csv)
         def streamed(order: BinaryOrder) = Await.result(
-          Csv.rateRows(RoundList(f.round, 0, order = ListOrder.Binary(order), view = GalleryView.Csv), jurors, chunk = 2)(
+          Csv.rateRows(listOf(order), Csv.rateKeys(listOf(order)), jurors, chunk = 2)(
             ExecutionContext.global).runWith(Sink.seq)(app.materializer),
           10.seconds)
         forall(BinaryOrder.all) { order =>

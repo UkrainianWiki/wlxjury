@@ -198,7 +198,7 @@ class RoundListMonumentSpec extends DbSpec {
     "be read from a request, dropping the region of its path" in {
       val viewer = User("j", "j@example.com", id = Some(7), roles = Set("jury"), contestId = Some(1))
       def of(query: String, region: String = "07") =
-        RoundList.of(round, viewer, 7, region, GalleryView.Gallery)(FakeRequest("GET", "/x" + query))
+        RoundList.of(round, viewer, 7, region, GalleryView.Gallery)(FakeRequest("GET", "/x" + query), s)
       of(s"?$encoded").monument must beSome(M)
       of(s"?$encoded").region must beNone
       of("?monument=%2007-101-0001%20").monument must beSome("07-101-0001")

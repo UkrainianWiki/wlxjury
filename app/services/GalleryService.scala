@@ -105,7 +105,10 @@ class GalleryService {
   def pausedFor(user: User, round: Round)(implicit session: DBSession): Boolean =
     round.mayBePaused && !user.canViewOrgInfo(round) && Round.isPaused(round.getId)
 
-  def getAsUser(asUserId: Long, user: User): User = {
+  /** The juror whose list it is: none (null) for all the jurors' (`asUserId` 0), the viewer for their own, else read
+    * in the caller's read.
+    */
+  def getAsUser(asUserId: Long, user: User)(implicit session: DBSession): User = {
     if (asUserId == 0) {
       null
     } else if (asUserId != user.getId) {

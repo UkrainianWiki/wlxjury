@@ -6,6 +6,7 @@ import org.intracer.wmua.BinaryOrder
 import org.specs2.mutable.Specification
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
+import scalikejdbc.{DBSession, NoSession}
 
 /** A round's list's URLs ([[RoundList.pageUrl]], [[RoundList.atUrl]], [[RoundList.largeUrl]], [[RoundList.voteUrl]],
   * [[RoundList.voteQuery]], [[RoundList.regionsUrl]], [[RoundList.countriesUrl]], [[RoundList.commentUrl]]) as values,
@@ -24,6 +25,9 @@ import play.api.test.Helpers.GET
   * [[controllers.gallery.comments.CommentsByPersonDbSpec]], [[controllers.gallery.comments.CommentsFilterDbSpec]]).
   */
 class RoundListUrlsUnitSpec extends Specification {
+
+  // the lists are built, never read: a read fails
+  private implicit val noReads: DBSession = NoSession
 
   private val ContestId = 3L
   private val R = 7L
@@ -113,7 +117,8 @@ class RoundListUrlsUnitSpec extends Specification {
 
   /** The list the organisers' request of `url` reads, on the page of `l`'s view, viewer and region. */
   private def readBack(url: String, l: RoundList): RoundList =
-    RoundList.of(round, organizer, l.asUserId, l.region.getOrElse("all"), l.view)(request(url.takeWhile(_ != '#')))
+    RoundList.of(round, organizer, l.asUserId, l.region.getOrElse("all"), l.view)(request(url.takeWhile(_ != '#')),
+      noReads)
 
   /** Lists of every view, viewer and region, with each of the list's parameters and orders the request keeps. */
   private val lists: Seq[RoundList] = for {
@@ -222,7 +227,8 @@ class RoundListUrlsUnitSpec extends Specification {
       }
       l.withComments(false).largeUrl(1) must not(contain("comments="))
       def of(query: String) =
-        RoundList.of(round, juror1, juror1.getId, "all", GalleryView.Gallery)(FakeRequest(GET, "/x" + query)).comments
+        RoundList.of(round, juror1, juror1.getId, "all", GalleryView.Gallery)(FakeRequest(GET, "/x" + query),
+          noReads).comments
       (of("?comments=1"), of(""), of("?comments=0"), of("?filter=selected&comments=1")) === ((true, false, false, true))
     }
   }

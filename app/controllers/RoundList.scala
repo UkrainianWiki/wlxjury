@@ -2,7 +2,7 @@ package controllers
 
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
-import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundCounts, User, VoteSql}
+import db.scalikejdbc.{ContestJuryJdbc, Round, RoundCounts, User, VoteSql}
 import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
 import org.intracer.wmua.{AverageRule, CommentJdbc}
 import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, Vote}
@@ -1099,14 +1099,14 @@ object RoundList {
     * (User.canViewOrgInfo: its admins, organizers and root) in an international contest
     * (services.places.PlaceScheme.byCountries); for anyone else none, silently, as the author
     * filter: never used, echoed in a link or shown. A country without files in the contest is
-    * an empty list.
+    * an empty list. Read in the caller's read.
     */
-  def countryParam(request: RequestHeader, viewer: User, round: Round): Option[(String, Seq[Long])] =
+  def countryParam(request: RequestHeader, viewer: User, round: Round)(implicit
+      session: DBSession): Option[(String, Seq[Long])] =
     request.getQueryString(CountryParam).map(_.trim).filter(c => c.nonEmpty && c.length <= 255)
       .filter(_ => viewer.canViewOrgInfo(round))
       .flatMap { country =>
-        PoolTxRunner.read(implicit s => ContestJuryJdbc.findById(round.contestId).flatMap(PlaceScheme.countries))
-          .map(cs => country -> cs.filesOf(country))
+        ContestJuryJdbc.findById(round.contestId).flatMap(PlaceScheme.countries).map(cs => country -> cs.filesOf(country))
       }
 
   /** The list a request is for: the round, whose votes, the region from its path ("all" or
@@ -1117,10 +1117,13 @@ object RoundList {
     * the filter all files if the round's kind hasn't it, the order [[defaultOrder]] if it
     * names none. All the jurors' votes on a yes/no round by rate (or by vote time, a juror's
     * order) are in the binary order last chosen ([[BinarySortCookie]]), else the default; on a
-    * rated round by vote time is by rate; any other list's binary order is by rate.
+    * rated round by vote time is by rate; any other list's binary order is by rate. Read in the action's read
+    * (`session`): the country filter's files and, for a juror, the rounds not yet distributed.
     */
-  def of(round: Round, viewer: User, asUserId: Long, region: String, view: GalleryView)(implicit
-      request: RequestHeader
+  def of(round: Round, viewer: User, asUserId: Long, region: String, view: GalleryView)(
+      implicit
+      request: RequestHeader,
+      session: DBSession
   ): RoundList = {
     // the comments report is the organisers', and a juror's of their own list (GalleryController
     // refuses the rest, and the CSV, to them): a large view's `module` naming another is the

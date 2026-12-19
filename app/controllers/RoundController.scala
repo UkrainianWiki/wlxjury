@@ -1928,58 +1928,58 @@ class RoundController @Inject() (
               onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
             } else {
               val stat = roundsService.getRoundStat(roundId, round, withDeletedFiles = true)
-              // the page's reads in one read, before the votes' visibility below, which is read after the counts it guards
-              val (comments, noActiveJuror, contest, reading, notice, chosen) = tx.read { implicit s =>
-                // the link to the comments report, with its header's numbers (one statement, inline)
-                (CommentJdbc.roundCounts(round.contestId, round.getId),
+              // the page's reads in one read
+              val (comments, noActiveJuror, contest, reading, notice, chosen, others, changeLog, viewer) = tx.read {
+                implicit s =>
+                  // the link to the comments report, with its header's numbers (one statement, inline)
+                  val comments = CommentJdbc.roundCounts(round.contestId, round.getId)
                   // open, but nobody can vote in it: a notice (DG10)
-                  RoundUser.openWithoutActiveJuror(Seq(round)).nonEmpty,
-                  ContestJuryJdbc.findById(round.contestId),
-                  RoundPhases.reading(round),
-                  distributed.flatMap(RoundReviewController.distributedNotice(round, _)),
-                  RoundController.jurorsChosen(user, round))
-              }
-              // whether the viewer sees the other jurors' votes, read once, after the counts it guards (the table's and the
-              // comments link's, read above): the jurors' table's and the comments link's answer
-              // a read of its own: the rounds area reads per call until its step (#304)
-              val others = tx.read(implicit s => GalleryService.othersVotesVisible(user, round))
-              // the round stopped, started again or closed by a juror of it (RoundJurorChanges), and
-              // its settings saved (RoundChanges), with who: for those who see the organiser view and the other jurors'
-              // votes, and for those who administer the round, also while they judge it open (the maintainer's decision
-              // of 2026-12-10: its entries say what changed, files and counts, not how anyone voted). Two lists, each
-              // with its own limit: many settings entries never push a juror's out
-              // the accounts an entry names besides its actor (a jury's change: its juror, donors, receivers) by the
-              // same names, for the same viewers: those who may see the round's jurors (its jurors' table)
-              val changeLog = others || Secured.administersRound(user, round)
-              val (roundChanges, changeNames) =
-                if (!changeLog) (Nil, Map.empty[Long, String])
-                else {
-                  // the entries and the accounts they name, in one read of their own: only for the viewers the check
-                  // above lets see them
-                  val (changes, users) = tx.read { implicit s =>
-                    val changes =
-                      Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
-                        ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown,
-                          kinds))
-                    (changes,
-                      User.findByIds(
+                  val noActiveJuror = RoundUser.openWithoutActiveJuror(Seq(round)).nonEmpty
+                  val contest = ContestJuryJdbc.findById(round.contestId)
+                  val reading = RoundPhases.reading(round)
+                  val notice = distributed.flatMap(RoundReviewController.distributedNotice(round, _))
+                  val chosen = RoundController.jurorsChosen(user, round)
+                  // whether the viewer sees the other jurors' votes, read once, after the counts it guards (the table's
+                  // and the comments link's, read above): the jurors' table's and the comments link's answer
+                  val others = GalleryService.othersVotesVisible(user, round)
+                  // the round stopped, started again or closed by a juror of it (RoundJurorChanges), and
+                  // its settings saved (RoundChanges), with who: for those who see the organiser view and the other
+                  // jurors' votes, and for those who administer the round, also while they judge it open (the
+                  // maintainer's decision of 2026-12-10: its entries say what changed, files and counts, not how anyone
+                  // voted). Two lists, each with its own limit: many settings entries never push a juror's out.
+                  // The accounts an entry names besides its actor (a jury's change: its juror, donors, receivers) by
+                  // the same names, for the same viewers: those who may see the round's jurors (its jurors' table).
+                  // Read only for the viewers the check lets see them
+                  val changeLog =
+                    if (!(others || Secured.administersRound(user, round))) None
+                    else {
+                      val changes =
+                        Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
+                          ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown,
+                            kinds))
+                      Some(changes -> User.findByIds(
                         (changes.map(_.actorId) ++ changes.flatMap(RoundChangeText.accountIds)).distinct))
-                  }
+                    }
+                  // the round's header and menu (round/menu, design D step 3) and the jurors' Pause/Resume, from one
+                  // reading of the viewer, the phase and the facts, for the user the action's builder passes (a series
+                  // grant's derived role: RoundHeader.of), as RoundHeader.load and RoundJurorsPage.availability read
+                  // them
+                  val viewer = RoundViewers.of(sessionUser, round)
+                  (comments, noActiveJuror, contest, reading, notice, chosen, others, changeLog, viewer)
+              }
+              val (roundChanges, changeNames) = changeLog match {
+                case None                   => (Nil, Map.empty[Long, String])
+                case Some((changes, users)) =>
                   val names = users.map(u => u.getId -> u.fullname).toMap
                   (changes.map(c => c -> names.getOrElse(c.actorId, s"#${c.actorId}")),
                     RoundChangeText.accountNames(users))
-                }
+              }
 
               // the contest's tracks (round lineage slice A): the rounds' Track chips and the Track menu
               val lineage = contest.map(RoundLineage.of(stat.rounds, _))
               val filter =
                 lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
 
-              // the round's header and menu (round/menu, design D step 3) and the jurors' Pause/Resume, from one reading
-              // of the viewer, the phase and the facts, for the user the action's builder passes (a series grant's derived
-              // role: RoundHeader.of), as RoundHeader.load and RoundJurorsPage.availability read them
-              // a read of its own: the rounds area reads per call until its step (#304)
-              val viewer = tx.read(implicit s => RoundViewers.of(sessionUser, round))
               // the facts only where the header can show a button (RoundHeader.factsNeeded: those who administer the
               // round, once it is given out), which is also where Pause/Resume can be shown
               val facts = viewer.filter(RoundHeader.factsNeeded(_, reading.phase)).map(_ =>

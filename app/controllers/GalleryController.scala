@@ -9,7 +9,6 @@ import play.api.Configuration
 import play.api.i18n.{I18nSupport, Messages}
 import play.api.libs.json.Json
 import play.api.mvc._
-import scalikejdbc.AutoSession
 import scalikejdbc.DBSession
 import services.CutPicker
 import services.GalleryService
@@ -30,6 +29,7 @@ class GalleryController @Inject() (
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
     votes: VoteExecutionContext,
+    tx: TxRunner,
     config: Configuration = Configuration.empty
 ) extends Secured(cc)
     with I18nSupport {
@@ -169,99 +169,100 @@ class GalleryController @Inject() (
     // juror's or all the jurors' (refused below, as JSON to a script, before viewAs, whose refusal is a page)
     val commentsRefused = view.exists(_.comments) && !user.canViewOrgInfo(round) &&
       !(view.contains(GalleryView.Comments) && user.id.contains(asUserId))
-    // the viewer's checks in one read, in their order: the refusal, the pause, then (the comments view allowed) whose
-    // votes they may view
-    val (refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
+    // one read: the viewer's checks, in their order (the refusal, the pause, then, the comments view allowed, whose
+    // votes they may view), and only once they allow it the list's page; the page is drawn after the read
+    val page: () => Result = tx.read { implicit s =>
       val refusal = galleryService.refusal(user, Some(round), round.contestId, rounds)
-      val paused = refusal.isEmpty && galleryService.pausedFor(user, round)
-      val viewAs =
-        if (refusal.isEmpty && !paused && !commentsRefused) galleryService.viewAs(user, round, asUserId)
-        else GalleryService.ViewAs.Allowed
-      (refusal, paused, viewAs)
-    }
-    if (refusal.contains(GalleryService.Refusal.Denied)) {
-      // not a viewer of the round (another contest, an inactive membership, not a juror of the
-      // round): JSON to a script, as the comments refusal below
-      val denial = Secured.Denial.round(round, Secured.ViewerRoles)
-      if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
-      else onUnAuthorized(user, request, denial)
-    } else if (refusal.isDefined) {
-      // its juror on a round stopped, still being distributed, or with the juror stopped on it:
-      // a state, not a denial (DG7)
-      roundStateResult(user, round, refusal.collect { case s: GalleryService.RoundState => s }.get, rounds,
-        json = Secured.isScriptRequest(request))
-    } else if (paused) {
-      // its juror while a job moves the round's files: a state, not a denial (no authz line)
-      if (Secured.isScriptRequest(request)) Conflict(Json.obj("error" -> "round_paused"))
-      else Ok(views.html.roundPaused(user, round, rounds, request.uri))
-    } else if (commentsRefused) {
-      // the comments report and its CSV refused (above)
-      val denial = Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
-      if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
-      else onUnAuthorized(user, request, denial)
-    } else viewAs match {
-      // a juror's votes are their own: another's, or all together, for the organisers
-      case refusal if refusal != GalleryService.ViewAs.Allowed =>
-        viewAsRefused(user, round, refusal, json = false)
-      case _ =>
-        view.fold[Result](NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))) { view =>
-          // a round not yet distributed has no votes: its gallery, by rate and file list would only be empty, so a
-          // request of one (an old bookmark, a typed URL) goes to its files, Matching files, for those who may open that
-          // page (the maintainer, 2026-12-02); nobody may see more than before (its jurors don't get here: refusal)
-          RoundReviewController.filesPageFor(user, round, view).filterNot(_ => Secured.isScriptRequest(request)) match {
-            case Some(files) => Redirect(files, SEE_OTHER)
-            case None        =>
-              ContestJuryJdbc.findById(round.contestId).fold[Result](
-                NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-              ) { contest =>
-                val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
-                at.fold(
-                  page =>
-                    galleryOf(user, list, page, rounds, contest).withCookies(
-                      RoundList.remembered(list, user, sessionSecure).toSeq: _*),
-                  // the page with the file, or where it would be if the filter now leaves it out
-                  pageId =>
-                    Redirect(PoolTxRunner.read(implicit s => list.position(pageId)).fold(list.pageUrl(1))(p =>
-                      list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
-                )
-              }
-          }
+      lazy val paused = galleryService.pausedFor(user, round)
+      lazy val viewAs = galleryService.viewAs(user, round, asUserId)
+      if (refusal.contains(GalleryService.Refusal.Denied)) { () =>
+        // not a viewer of the round (another contest, an inactive membership, not a juror of the
+        // round): JSON to a script, as the comments refusal below
+        val denial = Secured.Denial.round(round, Secured.ViewerRoles)
+        if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
+        else onUnAuthorized(user, request, denial)
+      } else if (refusal.isDefined) { () =>
+        // its juror on a round stopped, still being distributed, or with the juror stopped on it:
+        // a state, not a denial (DG7)
+        roundStateResult(user, round, refusal.collect { case s: GalleryService.RoundState => s }.get, rounds,
+          json = Secured.isScriptRequest(request))
+      } else if (paused) { () =>
+        // its juror while a job moves the round's files: a state, not a denial (no authz line)
+        if (Secured.isScriptRequest(request)) Conflict(Json.obj("error" -> "round_paused"))
+        else Ok(views.html.roundPaused(user, round, rounds, request.uri))
+      } else if (commentsRefused) { () =>
+        // the comments report and its CSV refused (above)
+        val denial = Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
+        if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
+        else onUnAuthorized(user, request, denial)
+      } else if (viewAs != GalleryService.ViewAs.Allowed) {
+        // a juror's votes are their own: another's, or all together, for the organisers
+        val refused = viewAs
+        () => viewAsRefused(user, round, refused, json = false)
+      } else
+        view.fold[() => Result](() => NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))) {
+          view =>
+            // a round not yet distributed has no votes: its gallery, by rate and file list would only be empty, so a
+            // request of one (an old bookmark, a typed URL) goes to its files, Matching files, for those who may open
+            // that page (the maintainer, 2026-12-02); nobody may see more than before (its jurors don't get here:
+            // refusal)
+            RoundReviewController.filesPageFor(user, round, view).filterNot(_ => Secured.isScriptRequest(request)) match {
+              case Some(files) => () => Redirect(files, SEE_OTHER)
+              case None        =>
+                ContestJuryJdbc.findById(round.contestId).fold[() => Result](() =>
+                  NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+                ) { contest =>
+                  val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
+                  at.fold(
+                    page => {
+                      val shown = galleryOf(user, list, page, rounds, contest)
+                      () => shown().withCookies(RoundList.remembered(list, user, sessionSecure).toSeq: _*)
+                    },
+                    // the page with the file, or where it would be if the filter now leaves it out
+                    pageId => {
+                      val position = list.position(pageId)
+                      () =>
+                        Redirect(position.fold(list.pageUrl(1))(p =>
+                          list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
+                    }
+                  )
+                }
+            }
         }
     }
+    page()
   }
 
+  /** A page of a round's list, read in the action's read (`session`): what its view shows read now, the page drawn
+    * by the function returned, after the read, with what is read outside it (the other rounds of the comments:
+    * Round's provider).
+    */
   private def galleryOf(
       user: User,
       list: RoundList,
       page: Int,
       rounds: Seq[Round],
       contest: ContestJury
-  )(implicit request: Request[AnyContent]): Result = {
+  )(implicit request: Request[AnyContent], session: DBSession): () => Result = {
     val round = list.round
     val asUserId = list.asUserId
 
     lazy val asUser = galleryService.getAsUser(asUserId, user)
 
     // a juror's list: its total, region counts and tabs from one query over the juror's files.
-    // Lazy, as the pager, menu and tabs: a CSV streams all the list's files without them. Each
-    // lazy value reads in a read of its own, after those it needs: none nested in another
-    lazy val counts = PoolTxRunner.read(implicit s => list.jurorCounts())
+    // Lazy, as the pager, menu and tabs: a CSV streams all the list's files without them
+    lazy val counts = list.jurorCounts()
 
     // a ranked list's (a file list, by rate): the number of its files of each rank key, which
     // rank the page, and whose sum is its total: no count of its own
-    lazy val rankCounts = Option.when(list.ranked)(PoolTxRunner.read(implicit s => list.rankCounts()))
+    lazy val rankCounts = Option.when(list.ranked)(list.rankCounts())
     def ranks(files: Seq[ImageWithRating]): Seq[String] = rankCounts.fold(Seq.empty[String])(list.ranks(files, _))
 
     // the list's total: a juror's from their counts, a ranked list's from its rank counts
     lazy val pager = Pager(page,
-      counts.map(_.total(list.filter, list.region))
-        .orElse(rankCounts.map(_.map(_._2).sum))
-        .getOrElse(PoolTxRunner.read(implicit s => list.count())),
+      counts.map(_.total(list.filter, list.region)).orElse(rankCounts.map(_.map(_._2).sum)).getOrElse(list.count()),
       list.pageSize)
-    lazy val files = {
-      val shown = pager
-      PoolTxRunner.read(implicit s => list.files(shown))
-    }
+    lazy val files = list.files(pager)
 
     // the place menu, whose places are read when it is opened (regions, countries): the staff's
     // countries in an international contest, else the regions
@@ -272,22 +273,16 @@ class GalleryController @Inject() (
     // opens (decision 2 = A): within the monument, author and comments filters and the region
     lazy val rates =
       if (asUserId == 0) RateDistribution.empty
-      else {
-        val (juror, total) = (counts, pager.count)
-        PoolTxRunner.read(implicit s => votesCounts(list, juror, total))
-      }
+      else votesCounts(list, counts, pager.count)
 
     // the Comments menu's number: the list's files with comments, the list's own total when on
-    lazy val commented = Some(if (list.comments) pager.count else PoolTxRunner.read(implicit s => list.commentedCount()))
+    lazy val commented = Some(if (list.comments) pager.count else list.commentedCount())
 
     // the page's files' comments in the contest, for their badges (one grouped query)
-    def commentCounts(files: Seq[ImageWithRating]): Map[Long, Int] =
-      PoolTxRunner.read(implicit s =>
-        CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds))
+    lazy val commentCounts = CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds)
 
     lazy val jurors =
-      if (user.canViewOrgInfo(round) && asUserId == 0) PoolTxRunner.read(implicit s =>
-        User.findByRoundSelection(round.getId))
+      if (user.canViewOrgInfo(round) && asUserId == 0) User.findByRoundSelection(round.getId)
       else Seq(asUser)
 
     // the jurors' notice that the round's rating changed after it was given out (task 8b): only for one who votes in the
@@ -297,72 +292,83 @@ class GalleryController @Inject() (
     // juror's files as the organisers view them. On each page of the round's files whose `rates` this request reads
     // anyway: the gallery, by rate, the comments report (a juror's own, from the Comments menu) and the file list. Not
     // on the CSVs (no page) nor the large view (the voting loop: it reads no counts, so it would cost a read there)
-    def ratingChange: Option[RoundRatingChanges.Change] =
+    lazy val ratingChange =
       if (asUserId != user.getId || !user.mayVoteIn(round) || rates.all > rates.unrated) None
       else if (VoteJdbc.castBy(round.getId, asUserId, round.hasCriteria)) None
-      else RoundRatingChanges.latest(round.getId, round.contestId)(AutoSession)
+      else RoundRatingChanges.latest(round.getId, round.contestId)
 
     list.view match {
       case GalleryView.Gallery if round.isBinary =>
-        Ok(RequestTiming.render(views.html.gallery(user, list, files, pager, rounds, menu, rates, commented,
-          commentCounts(files), ratingChange)))
+        val (shown, pages, placeMenu, votes, withComments, badges, change) =
+          (files, pager, menu, rates, commented, commentCounts, ratingChange)
+        () =>
+          Ok(RequestTiming.render(views.html.gallery(user, list, shown, pages, rounds, placeMenu, votes, withComments,
+            badges, change)))
 
       case GalleryView.Csv =>
-        val name = "WLXJury_Round_" + round.description
-        // a criteria round's average columns, named in the viewer's language (U8)
+        // the jurors, a criteria round's average columns, named in the viewer's language (U8), and the list's page ids
+        // and rank keys now; their votes a chunk at a time as the rows stream
+        val (columns, keys) = (jurors, Csv.rateKeys(list))
         val criteria = if (round.hasCriteria) RoundCriterion.ofRound(round.getId).map(c => c.id -> c.name) else Nil
-        csvStream(Csv.rateRows(list, jurors, criteria)(blocking), name)
+        () => csvStream(Csv.rateRows(list, keys, columns, criteria)(blocking), "WLXJury_Round_" + round.description)
 
       case GalleryView.Comments =>
         // the page's files' comments in the scope, and the names of the other rounds they were
         // written in (all the contest's), for their badges: the organisers' only, as in the large
         // view (LargeViewController.showsCommentRounds); a juror's own report names no round
         val staff = user.canViewOrgInfo(round)
-        val shown = files // read first: the files' reads keep their own connection until the files' area is done
-        // the page's comments and the filtered author's name, in one read
+        val shown = files
+        // the page's comments and the filtered author's name
         // (the filter by author's name, from their comments in the contest: [[CommentJdbc.authorName]])
-        val (comments, commenter) = PoolTxRunner.read { implicit s =>
-          (list.commentsOf(shown), list.commentsBy.map(id => id -> CommentJdbc.authorName(round.contestId, id)))
-        }
-        val otherRounds =
-          if (!staff) Nil else comments.values.flatten.map(_.roundId).filter(_ != round.getId).toSeq.distinct
-        val commentRounds =
-          if (otherRounds.isEmpty) Map.empty[Long, Round]
-          else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
-        // a criteria round's results drawn per criterion, as by rate: the round with its number
-        // of criteria (withCriteria), else a 3-criteria 4/4/4 vote would be 12 stars
+        val comments = list.commentsOf(shown)
+        val commenter = list.commentsBy.map(id => id -> CommentJdbc.authorName(round.contestId, id))
         // the Comments menu's "Comments by" authors and counts: the organisers' only; the report's
         // total is theirs (all of them, or the filtered author's: the same as commentCount, one
         // query fewer), a juror's report counts its own; and the jurors' galleries the report links
-        val (authors, total, galleries) = PoolTxRunner.read { implicit s =>
-          val authors = if (staff) list.commentAuthors() else Nil
-          (authors,
-            if (!staff) list.commentCount()
-            else list.commentsBy.fold(authors.map(_._2).sum)(id => authors.find(_._1 == id).fold(0)(_._2)),
-            if (staff) jurorGalleries(comments.values.flatten.toSeq, rounds) else Set.empty[(Long, Long)])
+        val authors = if (staff) list.commentAuthors() else Nil
+        val total =
+          if (!staff) list.commentCount()
+          else list.commentsBy.fold(authors.map(_._2).sum)(id => authors.find(_._1 == id).fold(0)(_._2))
+        val galleries = if (staff) jurorGalleries(comments.values.flatten.toSeq, rounds) else Set.empty[(Long, Long)]
+        val (pages, placeMenu, votes, change) = (pager, menu, rates, ratingChange)
+        // a criteria round's results drawn per criterion, as by rate: the round with its number
+        // of criteria (withCriteria), else a 3-criteria 4/4/4 vote would be 12 stars
+        val criteria = criteriaResults(list, shown)
+        () => {
+          val otherRounds =
+            if (!staff) Nil else comments.values.flatten.map(_.roundId).filter(_ != round.getId).toSeq.distinct
+          // after the read: Round's provider
+          val commentRounds =
+            if (otherRounds.isEmpty) Map.empty[Long, Round]
+            else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
+          Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(list, criteria),
+            shown, pages, rounds, placeMenu, votes, comments, commentRounds, total, commenter, galleries, authors,
+            change)))
         }
-        Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(list, criteriaResults(list, files)), files,
-          pager, rounds, menu, rates, comments, commentRounds, total, commenter,
-          galleries, authors, ratingChange)))
 
       case GalleryView.CommentsCsv =>
-        csvStream(Csv.commentRows(list)(blocking, messagesApi.preferred(request)),
-          "WLXJury_Round_" + round.description + "_comments")
+        // the list's page ids now; their files and comments a chunk at a time as the rows stream
+        val pageIds = Csv.commentPageIds(list)
+        () =>
+          csvStream(Csv.commentRows(list, pageIds)(blocking, messagesApi.preferred(request)),
+            "WLXJury_Round_" + round.description + "_comments")
 
       case GalleryView.FileList =>
-        val useTable = !round.isBinary || asUserId == 0
-        val showAuthor = user.canViewOrgInfo(round) && files.exists(_.image.author.nonEmpty)
-        val criteria = criteriaResults(list, files)
-        Ok(views.html.fileList(user, withCriteria(list, criteria), asUser, files, ranks(files), jurors, rounds, menu,
-          pager,
-          "wiki", useTable, rates, showAuthor, criteria, commented, ratingChange))
+        val (viewed, shown, pages, placeMenu, votes, withComments, juryOf, change) =
+          (asUser, files, pager, menu, rates, commented, jurors, ratingChange)
+        val ranked = ranks(shown)
+        val criteria = criteriaResults(list, shown)
+        () => {
+          val useTable = !round.isBinary || asUserId == 0
+          val showAuthor = user.canViewOrgInfo(round) && shown.exists(_.image.author.nonEmpty)
+          Ok(views.html.fileList(user, withCriteria(list, criteria), viewed, shown, ranked, juryOf, rounds, placeMenu,
+            pages, "wiki", useTable, votes, showAuthor, criteria, withComments, change))
+        }
 
       case GalleryView.Gallery | GalleryView.ByRate =>
-        // a criteria round's stars are per criterion, and its files' criteria averages: read
-        // once for the page
-        val criteria = criteriaResults(list, files)
-        // the by-rate gallery's ranks among all the list's files, as a file list's; none in file
-        // order, which they would not follow (RoundList.ranked)
+        val (shown, pages, placeMenu, votes, withComments, badges, change) =
+          (files, pager, menu, rates, commented, commentCounts, ratingChange)
+        val ranked = ranks(shown)
         // the cut the round form's cut control links to (`?cut=N`), on the page with file N: after that
         // file, where this list shows it (RoundList.cutAt)
         val selectedCut = for {
@@ -370,12 +376,19 @@ class GalleryController @Inject() (
           counts <- rankCounts
           text <- list.cutAt(n, counts)
         } yield n -> CutPicker.text(text)
-        val cut = selectedCut.flatMap { case (n, text) =>
-          val index = n - 1 - pager.offset
-          Option.when(index >= 0 && index < files.size)(index -> text)
+        // a criteria round's stars are per criterion, and its files' criteria averages: read
+        // once for the page
+        val criteria = criteriaResults(list, shown)
+        () => {
+          // the by-rate gallery's ranks among all the list's files, as a file list's; none in file
+          // order, which they would not follow (RoundList.ranked)
+          val cut = selectedCut.flatMap { case (n, text) =>
+            val index = n - 1 - pages.offset
+            Option.when(index >= 0 && index < shown.size)(index -> text)
+          }
+          Ok(RequestTiming.render(views.html.galleryByRate(user, withCriteria(list, criteria), shown, pages, rounds,
+            placeMenu, votes, ranked, criteria, withComments, badges, cut, selectedCut.map(_._1), change)))
         }
-        Ok(RequestTiming.render(views.html.galleryByRate(user, withCriteria(list, criteria), files, pager, rounds, menu,
-          rates, ranks(files), criteria, commented, commentCounts(files), cut, selectedCut.map(_._1), ratingChange)))
     }
   }
 
@@ -419,7 +432,8 @@ class GalleryController @Inject() (
     * juror (all of them for `asUserId` 0), whose votes the viewer may see ([[gallery]]'s
     * `viewAs`); none in a round without criteria.
     */
-  private def criteriaResults(list: RoundList, files: Seq[ImageWithRating]): CriteriaResults =
+  private def criteriaResults(list: RoundList, files: Seq[ImageWithRating])(implicit
+      session: DBSession): CriteriaResults =
     CriteriaResults.of(list.round, files.map(_.pageId), list.asUserId)
 
   /** The list with its round's criteria and their number, which draws its stars per criterion
@@ -465,32 +479,32 @@ class GalleryController @Inject() (
       import play.api.libs.json.Json
       Round.findById(roundId).fold[Result](NotFound(Json.obj("error" -> "round_not_found"))) { round =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        // the user's rounds before the read (Round's provider); then the viewer's checks in one read: whether they
-        // may view the round, and whose votes
+        // the user's rounds before the read (Round's provider); then one read: the viewer's checks (whether they may
+        // view the round, and whose votes) and, once they allow it, the contest's countries and the list's files in each
         val rounds = galleryService.viewerRounds(user, round)
-        val viewAs = PoolTxRunner.read { implicit s =>
+        val messages: Messages = messagesApi.preferred(request)
+        val menu: () => Result = tx.read { implicit s =>
           Option.when(galleryService.mayViewRound(user, round, rounds) && user.canViewOrgInfo(round))(
-            galleryService.viewAs(user, round, asUserId))
-        }
-        viewAs match {
-          case None =>
-            onUnAuthorizedJson(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
-          case Some(refusal) if refusal != GalleryService.ViewAs.Allowed =>
-            viewAsRefused(user, round, refusal, json = true)
-          case Some(_) =>
-            val view = request.getQueryString("module").flatMap(GalleryView.parse).getOrElse(GalleryView.Gallery)
-            val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
-            // the contest's countries and the list's files in each, in one read
-            PoolTxRunner.read { implicit s =>
+            galleryService.viewAs(user, round, asUserId)) match {
+            case None =>
+              () =>
+                onUnAuthorizedJson(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
+            case Some(refusal) if refusal != GalleryService.ViewAs.Allowed =>
+              () => viewAsRefused(user, round, refusal, json = true)
+            case Some(_) =>
+              val view = request.getQueryString("module").flatMap(GalleryView.parse).getOrElse(GalleryView.Gallery)
+              val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
               ContestJuryJdbc.findById(round.contestId).flatMap(PlaceScheme.countries)
                 .map(countries => countries -> countries.counts(list.pageIdsOfAllCountries()))
-            }.fold[Result](NotFound(Json.obj("error" -> "not_found"))) { case (countries, counts) =>
-              val messages: Messages = messagesApi.preferred(request)
-              Ok(PlaceMenu.json(list.country, messages("country.all"), list.withCountry(None).pageUrl(1),
-                countries.places(counts.map { case (c, n) => c -> Some(n) })(messages),
-                name => list.withCountry(Some(name)).pageUrl(1)))
-            }
+                .fold[() => Result](() => NotFound(Json.obj("error" -> "not_found"))) { case (countries, counts) =>
+                  () =>
+                    Ok(PlaceMenu.json(list.country, messages("country.all"), list.withCountry(None).pageUrl(1),
+                      countries.places(counts.map { case (c, n) => c -> Some(n) })(messages),
+                      name => list.withCountry(Some(name)).pageUrl(1)))
+                }
+          }
         }
+        menu()
       }
     }
 
@@ -528,38 +542,36 @@ class GalleryController @Inject() (
       import play.api.libs.json.Json
       Round.findById(roundId).fold[Result](NotFound(Json.obj("error" -> "round_not_found"))) { round =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        // the user's rounds before the read (Round's provider); then the viewer's checks in one read: the round's
-        // state to a juror it is not open to now, or whose votes they may view
+        // the user's rounds before the read (Round's provider); then one read: the viewer's checks (the round's state
+        // to a juror it is not open to now, or whose votes they may view) and, once they allow it, the list's regions
         val rounds = galleryService.viewerRounds(user, round)
-        val checked = PoolTxRunner.read { implicit s =>
-          if (!galleryService.mayViewRound(user, round, rounds)) Left(galleryService.roundState(user, round, rounds))
-          else Right(galleryService.viewAs(user, round, asUserId))
-        }
-        checked match {
-          case Left(state) =>
+        val messages: Messages = messagesApi.preferred(request)
+        val menu: () => Result = tx.read { implicit s =>
+          if (!galleryService.mayViewRound(user, round, rounds)) {
             // its juror on a round not open to them now: the gallery's 409 with its reason (DG7)
-            state.fold(
-              onUnAuthorizedJson(user, request,
-                Secured.Denial.round(round, Secured.ViewerRoles))
-            )(state => roundStateResult(user, round, state, Nil, json = true))
-          case Right(viewAs) =>
-            viewAs match {
+            val state = galleryService.roundState(user, round, rounds)
+            () =>
+              state.fold(onUnAuthorizedJson(user, request, Secured.Denial.round(round, Secured.ViewerRoles)))(state =>
+                roundStateResult(user, round, state, Nil, json = true))
+          } else
+            galleryService.viewAs(user, round, asUserId) match {
               case refusal if refusal != GalleryService.ViewAs.Allowed =>
-                viewAsRefused(user, round, refusal, json = true)
+                () => viewAsRefused(user, round, refusal, json = true)
               case _ =>
-                ContestJuryJdbc.findById(round.contestId).fold[Result](
+                ContestJuryJdbc.findById(round.contestId).fold[() => Result](() =>
                   NotFound(Json.obj("error" -> "contest_not_found"))
                 ) { contest =>
                   val view = request.getQueryString("module").flatMap(GalleryView.parse).getOrElse(GalleryView.Gallery)
                   val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
-                  val regions = PoolTxRunner.read(implicit s => listRegions(list, contest, list.jurorCounts()))
-                  Ok(PlaceMenu.json(list.region, messagesApi.preferred(request)("region.all"),
-                    list.withRegion("all").pageUrl(1),
-                    regions.map(r => Place(r.id, r.name, r.count, r.kind.toString)),
-                    id => list.withRegion(id).pageUrl(1)))
+                  val regions = listRegions(list, contest, list.jurorCounts())(messages, s)
+                  () =>
+                    Ok(PlaceMenu.json(list.region, messages("region.all"), list.withRegion("all").pageUrl(1),
+                      regions.map(r => Place(r.id, r.name, r.count, r.kind.toString)),
+                      id => list.withRegion(id).pageUrl(1)))
                 }
             }
         }
+        menu()
       }
     }
 
@@ -666,7 +678,7 @@ class GalleryController @Inject() (
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
         // the page's files and counts in one read, then the page
-        PoolTxRunner.read { implicit s =>
+        tx.read { implicit s =>
           contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { listed =>
             // all the category's files' counts (cached), which also give their number
             val all = categoryCountsOf(listed)
@@ -711,7 +723,7 @@ class GalleryController @Inject() (
       user => implicit request =>
         val messages: Messages = messagesApi.preferred(request)
         // the list and its files in each region, in one read
-        PoolTxRunner.read { implicit s =>
+        tx.read { implicit s =>
           contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { view =>
             view -> (if (!view.byMonuments) Map.empty[String, Int] else fileRegionCounts(view, categoryCountsOf(view)))
           }
@@ -731,7 +743,7 @@ class GalleryController @Inject() (
       country: Option[String], author: Option[String] = None, monument: Option[String] = None): EssentialAction =
     withAuthJsonOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        PoolTxRunner.read(implicit s =>
+        tx.read(implicit s =>
           contestFilesView(user, contestId, deleted, round, region, country, author = author, monument = monument))
           .fold(notFoundJson,
             { view =>
@@ -779,7 +791,7 @@ class GalleryController @Inject() (
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
         // the list, the files around the file and its monument in one read, then the page
-        PoolTxRunner.read { implicit s =>
+        tx.read { implicit s =>
           contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { view =>
             // two files before it and five in all to move among, as a round's large view has them,
             // and on to the last one its strip of following files shows

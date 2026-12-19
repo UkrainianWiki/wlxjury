@@ -11,6 +11,7 @@ import org.intracer.wmua.{BinaryOrder, CommentJdbc, CriteriaRate, CriteriaResult
 import play.api.http.{HttpEntity, Status}
 import play.api.i18n.Messages
 import play.api.mvc.{ResponseHeader, Result}
+import scalikejdbc.DBSession
 import views.CommentRound
 
 import java.io.{StringWriter, Writer}
@@ -97,20 +98,23 @@ object Csv {
     } ++: legend(round, files.exists(_.worstMarks > 0)).toSeq
   }
 
+  /** The list's page ids and rank keys in its order, read at once in the action's read: [[rateRows]]'s. */
+  def rateKeys(list: RoundList)(implicit session: DBSession): Seq[(Long, Seq[Long])] =
+    list.query.pageKeys(list.rankKey.columns.map(_._1))
+
   /** A list's files as [[exportRates]] has them, the header first with a BOM, streamed: the
-    * list's page ids and rank keys read at once, then their votes (and in a criteria round
+    * list's page ids and rank keys read at once ([[rateKeys]], in the action's read), then their votes (and in a criteria round
     * their averages of `criteria`, the list juror's or all the jurors') a [[Chunk]] of files
     * at a time, on `ec`, as the rows are sent, never holding the round's votes. The ranks
     * come from that first read, so they follow the rows' order even if votes change
     * mid-export (a row's votes are those when its chunk is read).
     */
-  def rateRows(list: RoundList, jurors: Seq[User], criteria: Seq[(Long, String)] = Nil, chunk: Int = Chunk)(implicit
+  def rateRows(list: RoundList, pageKeys: Seq[(Long, Seq[Long])], jurors: Seq[User], criteria: Seq[(Long, String)] = Nil,
+      chunk: Int = Chunk)(implicit
       ec: ExecutionContext
   ): Source[Seq[String], NotUsed] = {
     val query = list.query
-    val key = list.rankKey
-    val pageKeys = PoolTxRunner.read(implicit s => query.pageKeys(key.columns.map(_._1)))
-    // a rated round's worst marks given while its option was on, for the legend: after the keys' read, as
+    // a rated round's worst marks given while its option was on, for the legend: after the action's read, as
     // `VoteJdbc.hasRejected` reads in its object's own session until the votes' area is done
     val anyWorst = list.round.isRated && !list.round.worstMark && VoteJdbc.hasRejected(list.round.getId)
     val ranks = Ranks.of(pageKeys.map(_._2))
@@ -133,6 +137,9 @@ object Csv {
       Source(legend(list.round, anyWorst).toList)
   }
 
+  /** The list's page ids in its order, read at once in the action's read: [[commentRows]]'s. */
+  def commentPageIds(list: RoundList)(implicit session: DBSession): Seq[Long] = list.query.pageKeys(Nil).map(_._1)
+
   /** The comments report's header ([[commentRows]]), in English as the rates' is. */
   val CommentHeader: Seq[String] = Seq("File", "Page id", "Commons URL", "Author", "Time (UTC)", "Round", "Comment")
 
@@ -143,16 +150,15 @@ object Csv {
     * id) and text. Its files as the report lists them: the
     * list's (juror, filter, region, order) with comments in its scope ([[CommentScope]]; with the
     * filter by author, [[RoundList.commentsBy]], only that account's comments, files and rows), their
-    * page ids read at once, then their files and comments a [[Chunk]] of files at a time on
+    * page ids read at once ([[commentPageIds]], in the action's read), then their files and comments a [[Chunk]] of files at a time on
     * `ec` as the rows are sent; each file's comments in the order written. Every cell through
     * [[cell]] ([[writeRow]]): an author's name or a text can't be a formula; a text's line
     * breaks and quotes are kept, quoted.
     */
-  def commentRows(list: RoundList, chunk: Int = Chunk)(implicit ec: ExecutionContext,
+  def commentRows(list: RoundList, pageIds: Seq[Long], chunk: Int = Chunk)(implicit ec: ExecutionContext,
       messages: Messages): Source[Seq[String], NotUsed] = {
-    val pageIds = PoolTxRunner.read(implicit s => list.query.pageKeys(Nil).map(_._1))
     // a comment's round by its label, "a deleted round" if it no longer exists (views.CommentRound), never its id:
-    // after the ids' read, as `Round.findByContest` reads in its object's own session until the rounds' area is done
+    // after the action's read, as `Round.findByContest` reads in its object's own session until the rounds' area is done
     val rounds = Round.findByContest(list.round.contestId).map(r => r.getId -> r).toMap
     Source.single(addBom(Seq(CommentHeader)).head) ++
       Source.fromIterator(() => pageIds.grouped(chunk))
