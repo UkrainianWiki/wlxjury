@@ -303,13 +303,23 @@ class IdentityLinkerSpec extends DbSpec {
       wikiVerified(jane) must beTrue
     }
 
-    "never link root so, checked in the link's transaction: nothing linked, its wiki account not verified" in {
+    "never link root so: nothing linked, its wiki account not verified" in {
       val root = TestData.createAccount(User("root", "root@example.com", isRoot = true, wikiAccount = Some("Root Wiki"),
         emailVerifiedAt = Some(ZonedDateTime.now)))
 
       IdentityLinker.linkChosen(root, wikimedia("2", "Root Wiki")) === Left(LinkError.NoAccount)
       UserIdentityJdbc.find("wikimedia", "2") must beNone
       wikiVerified(root) must beFalse
+    }
+
+    "refuse an account made root after it was chosen, read again under its lock: nothing linked, nothing verified" in {
+      val jane = invitee("", Some("Jane Doe"))
+      // the chooser's copy of the account (not root) is stale: the link reads the account's row under its lock
+      DB.autoCommit(implicit s => sql"UPDATE users SET is_root = 1 WHERE id = ${jane.getId}".update.apply())
+
+      IdentityLinker.linkChosen(jane, wikimedia("3", "Jane Doe")) === Left(LinkError.NoAccount)
+      UserIdentityJdbc.find("wikimedia", "3") must beNone
+      wikiVerified(jane) must beFalse
     }
   }
 

@@ -46,10 +46,13 @@ class MonumentController @Inject() (
     */
   def byId(id: String, contest: Option[Long], round: Option[Long]): EssentialAction =
     withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { user => implicit request =>
-      // the monument and its files where the user may see them, in one read
+      // the round asked for (Round's finder) and the user's rounds of its contest (GalleryService.viewerRounds:
+      // Round's provider) before the read; then the monument and its files where the user may see them, in one read
+      val asked = round.flatMap(Round.findById).filter(r => contest.forall(_ == r.contestId))
+        .map(r => r -> galleryService.viewerRounds(Secured.inContest(user, r.contestId), r))
       tx.read { implicit s =>
         MonumentJdbc.find(id).map(m =>
-          MonumentPage(m, MonumentController.context(user, m.id, contest, round, galleryService)))
+          MonumentPage(m, MonumentController.context(user, m.id, contest, asked, galleryService)))
       }.fold(NotFound(views.html.errorPage(Some(user), "error.title", "error.monument.not.found"))) { page =>
         Ok(views.html.monument(user, page))
       }
@@ -71,7 +74,9 @@ object MonumentController {
     *     contest files page ([[User.canViewContestFiles]]: its admins and organizers; root), which
     *     it links; a juror browses within their round only (the maintainer's decision of
     *     2026-11-14), so their contest count is None, not shown;
-    *   - the round: only one of that contest the user may view ([[GalleryService.mayViewRound]]:
+    *   - the round (`asked`: the round, of the contest if one is given, with the user's rounds of its contest,
+    *     [[GalleryService.viewerRounds]], read before the caller's read): only one of that contest the user may view
+    *     ([[GalleryService.mayViewRound]]:
     *     a juror's own active rounds). Its files of the monument: those any juror has for those
     *     who see the round's organizer views ([[User.canViewOrgInfo]]), else only the user's own
     *     ([[ImageJdbc.roundMonumentFileCount]]): never how many files others have. It links the
@@ -80,12 +85,12 @@ object MonumentController {
     *
     * None without a contest the user may see this way: the page shows no files then.
     */
-  def context(user: User, monumentId: String, contestId: Option[Long], roundId: Option[Long],
+  def context(user: User, monumentId: String, contestId: Option[Long], asked: Option[(Round, Seq[Round])],
       galleryService: GalleryService)(
       implicit
       request: RequestHeader,
       session: DBSession): Option[MonumentPage.InContest] = {
-    val round = roundId.flatMap(Round.findById).filter(r => contestId.forall(_ == r.contestId))
+    val round = asked.map(_._1)
     for {
       cid <- contestId.orElse(round.map(_.contestId))
       member = Secured.inContest(user, cid)
@@ -95,7 +100,7 @@ object MonumentController {
       val files = Option.when(member.canViewContestFiles(cid))(
         contest.categoryId.map(c => ImageJdbc.categoryMonumentFiles(c, monumentId).size))
         .flatten
-      val inRound = round.filter(galleryService.mayViewRound(member, _)).map { r =>
+      val inRound = asked.collect { case (r, rounds) if galleryService.mayViewRound(member, r, rounds) => r }.map { r =>
         // a juror of the round sees only their own votes (the conflict-of-interest rule)
         val own = !GalleryService.othersVotesVisible(member, r)
         val list = (if (own) RoundList.landing(r, member) else RoundList(r, 0)).withMonument(Some(monumentId))

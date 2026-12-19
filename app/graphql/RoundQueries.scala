@@ -151,9 +151,11 @@ object RoundQueries {
         userId.fold(viewer.getId)(id =>
           id.toLongOption.filter(_ >= 0).getOrElse(throw GraphQLError.badInput("bad_user_id")))
       ctx.checkDeadline()
-      // the gallery checks in one read, in the web gallery's order
+      // the viewer's rounds before the read (Round's provider); then the gallery checks in one read, in the web
+      // gallery's order
+      val rounds = gallery.viewerRounds(viewer, round)
       val (refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
-        val refusal = gallery.refusal(viewer, Some(round), round.contestId, gallery.viewerRounds(viewer, round))
+        val refusal = gallery.refusal(viewer, Some(round), round.contestId, rounds)
         val paused = refusal.isEmpty && gallery.pausedFor(viewer, round)
         (refusal, paused,
           if (refusal.isEmpty && !paused) gallery.viewAs(viewer, round, asUserId) else GalleryService.ViewAs.Allowed)

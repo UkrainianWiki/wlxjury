@@ -179,16 +179,16 @@ class LargeViewController @Inject() (
             NotFound(Json.obj("error" -> (if (roundId == 0) "no_round" else "round_not_found")))
         }
       case Some(round) =>
-        // the viewer's checks in one read: the rounds listed beside it, the refusal, the pause and
-        // whose votes they may view
-        val (rounds, refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
-          val rounds = galleryService.viewerRounds(user, round)
+        // the rounds listed beside it, before the read: Round's provider (GalleryService.viewerRounds)
+        val rounds = galleryService.viewerRounds(user, round)
+        // the viewer's checks in one read, in their order: the refusal, the pause, whose votes they may view
+        val (refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
           val refusal = galleryService.refusal(user, Some(round), round.contestId, rounds)
           val paused = refusal.isEmpty && galleryService.pausedFor(user, round)
           val viewAs =
             if (refusal.isEmpty && !paused) galleryService.viewAs(user, round, asUserId)
             else GalleryService.ViewAs.Allowed
-          (rounds, refusal, paused, viewAs)
+          (refusal, paused, viewAs)
         }
         refusal match {
           // its juror on a round stopped, still being distributed, or with the juror stopped on
@@ -228,10 +228,16 @@ class LargeViewController @Inject() (
   /** The file in its list, with the files around it; a file not in the viewer's round (or
     * region), the list's first page.
     */
-  private def showRound(pageId: Long, user: User, list: RoundList)(implicit request: Request[Any]): Result =
-    PoolTxRunner.read(implicit s => list.around(pageId)).fold(Redirect(list.pageUrl(1)))(showFile(_, user, list))
+  private def showRound(pageId: Long, user: User, list: RoundList)(implicit request: Request[Any]): Result = {
+    // the file with the files around it, and whether the viewer sees every juror's vote on it (the conflict-of-interest
+    // rule), in one read
+    val (hood, others) =
+      PoolTxRunner.read(implicit s => (list.around(pageId), GalleryService.othersVotesVisible(user, list.round)))
+    hood.fold(Redirect(list.pageUrl(1)))(showFile(_, user, list, others))
+  }
 
-  private def showFile(hood: Neighbourhood, user: User, viewed: RoundList)(implicit request: Request[Any]): Result = {
+  private def showFile(hood: Neighbourhood, user: User, viewed: RoundList, others: Boolean)(implicit
+      request: Request[Any]): Result = {
     val asUserId = viewed.asUserId
     val pageId = hood.file.pageId
     val roundCriteria = if (viewed.round.hasCriteria) RoundCriterion.ofRound(viewed.round.getId) else Nil
@@ -241,10 +247,8 @@ class LargeViewController @Inject() (
     val round = list.round
 
     // every juror's vote on the file: not for a juror of the round (the conflict-of-interest rule)
-    val votes = PoolTxRunner.read { implicit s =>
-      if (GalleryService.othersVotesVisible(user, round)) VoteJdbc.byRoundAndImageWithJury(round.getId, pageId)
-      else Seq.empty
-    }
+    // (VoteJdbc's provider: no session parameter until the votes' area, so outside any read)
+    val votes = if (others) VoteJdbc.byRoundAndImageWithJury(round.getId, pageId) else Seq.empty
 
     // the round's criteria in their order (also when it is the current round, roundId 0), in
     // stored units: each with the viewed juror's rate (0 without one: rates are written by

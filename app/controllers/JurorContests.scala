@@ -5,6 +5,7 @@ import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import play.api.mvc.{RequestHeader, Result, Results}
 import scalikejdbc.sqls
+import services.GalleryService
 
 /** A juror's contests: a person may keep a juror membership of a past year's contest, where no
   * round is open to them any more. Such a contest is left out of the contest switcher, and the
@@ -127,5 +128,8 @@ object JurorContests {
   def noRoundPage(user: User)(implicit messages: Messages, request: RequestHeader): Result =
     Results.Ok(views.html.noRoundYet(user,
       switcherEntries(user).filterNot(e => user.contestId.contains(e._1.contestId)),
-      services.GalleryService.closedRounds(user).map { case (round, state) => round -> state.reason }))
+      // the closed rounds and their states in one read
+      PoolTxRunner.read(implicit s => GalleryService.closedRounds(user)).map { case (round, state) =>
+        round -> state.reason
+      }))
 }

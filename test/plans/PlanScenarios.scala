@@ -31,8 +31,7 @@ object PlanScenarios {
       RoundList(round, jurorId, region, filter, order, GalleryView.Gallery)
 
     def page(l: RoundList): Unit = {
-      gallery.viewerRounds(juror, round)
-      gallery.mayViewRound(juror, round)
+      gallery.mayViewRound(juror, round, gallery.viewerRounds(juror, round))
       val counts = l.jurorCounts()
       val total = counts.map(_.total(l.filter, l.region)).getOrElse(l.count())
       val first = Pager(1, total, l.pageSize)
@@ -158,8 +157,7 @@ object PlanScenarios {
     // large view in it
     val report = Seq(
       "juror comments report" -> (() => {
-        gallery.viewerRounds(juror, round)
-        gallery.mayViewRound(juror, round)
+        gallery.mayViewRound(juror, round, gallery.viewerRounds(juror, round))
         val l = list(ListOrder.FileOrder).withComments(true).recentComments
         val counts = l.jurorCounts()
         val total = counts.map(_.total(l.filter, l.region)).getOrElse(l.count())

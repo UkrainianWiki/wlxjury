@@ -35,7 +35,7 @@ class AuthorsController @Inject() (
         // the contest, its rounds and where the user sees the other jurors' votes, in one read
         val (contest, rounds, visible) = tx.read { implicit s =>
           val contest = ContestJuryJdbc.findById(contestId)
-          val rounds = contest.fold(Seq.empty[Round])(_ => Round.findByContest(contestId))
+          val rounds = contest.fold(Seq.empty[Round])(_ => Round.findByContestIn(contestId))
           (contest, rounds, GalleryService.othersVotesVisibleIn(Secured.inContest(user, contestId), rounds))
         }
         val chosen = round.map(id => rounds.find(_.id.contains(id)))

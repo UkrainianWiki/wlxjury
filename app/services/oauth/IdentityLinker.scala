@@ -165,9 +165,14 @@ object IdentityLinker {
   def linkChosen(user: User, profile: ExternalProfile): Either[LinkError, User] =
     if (!sameWikiAccount(user, profile)) Left(LinkError.NoAccount)
     else
-      // root or a series admin is never linked so: checked in the link's own transaction
-      PoolTxRunner.autoCommit { implicit s =>
-        if (User.isProtectedTarget(user)) Left(LinkError.NoAccount) else link(user.getId, profile)
+      // root or a series admin is never linked so: checked in the link's transaction, on the account's row read again
+      // under its lock (users for update, then the grants and the identity: db §7.1), so that a root or a series grant
+      // given since the choice was offered, or meanwhile, refuses it
+      PoolTxRunner.localTx { implicit s =>
+        User.lockRow(user.getId).filter(_.deletedAt.isEmpty) match {
+          case Some(locked) if !User.isProtectedTarget(locked) => link(user.getId, profile)
+          case _                                               => Left(LinkError.NoAccount)
+        }
       }.map { _ =>
         if (!user.wikiAccountVerified)
           user.wikiAccount.foreach(w => PoolTxRunner.autoCommit(implicit s => User.verifyWikiAccount(user.getId, w)))

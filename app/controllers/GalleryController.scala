@@ -10,7 +10,7 @@ import play.api.mvc._
 import scalikejdbc.DBSession
 import services.GalleryService
 import services.imports.ContestCountries
-import services.places.PlaceScheme
+import services.places.{Place, PlaceScheme}
 import services.regions.{ContestKind, RegionScheme}
 
 import javax.inject.Inject
@@ -154,15 +154,22 @@ class GalleryController @Inject() (
       region: String,
       round: Round
   )(implicit request: Request[AnyContent]): Result = {
-    // the viewer's checks in one read: the rounds listed beside it, the refusal, the pause and
-    // whose votes they may view
-    val (rounds, refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
-      val rounds = galleryService.viewerRounds(user, round)
+    // the rounds listed beside it, before the read: Round's provider (GalleryService.viewerRounds)
+    val rounds = galleryService.viewerRounds(user, round)
+    // the comments report and its CSV: the round's contest's admins, organizers and root, as the view menu that
+    // offers it; a juror only their own list's report (the round filters proposal v4 §2.2), never its CSV, another
+    // juror's or all the jurors' (refused below, as JSON to a script, before viewAs, whose refusal is a page)
+    val commentsRefused = view.exists(_.comments) && !user.canViewOrgInfo(round) &&
+      !(view.contains(GalleryView.Comments) && user.id.contains(asUserId))
+    // the viewer's checks in one read, in their order: the refusal, the pause, then (the comments view allowed) whose
+    // votes they may view
+    val (refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
       val refusal = galleryService.refusal(user, Some(round), round.contestId, rounds)
       val paused = refusal.isEmpty && galleryService.pausedFor(user, round)
       val viewAs =
-        if (refusal.isEmpty && !paused) galleryService.viewAs(user, round, asUserId) else GalleryService.ViewAs.Allowed
-      (rounds, refusal, paused, viewAs)
+        if (refusal.isEmpty && !paused && !commentsRefused) galleryService.viewAs(user, round, asUserId)
+        else GalleryService.ViewAs.Allowed
+      (refusal, paused, viewAs)
     }
     if (refusal.contains(GalleryService.Refusal.Denied)) {
       // not a viewer of the round (another contest, an inactive membership, not a juror of the
@@ -179,12 +186,8 @@ class GalleryController @Inject() (
       // its juror while a job moves the round's files: a state, not a denial (no authz line)
       if (Secured.isScriptRequest(request)) Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
       else Ok(views.html.roundPaused(user, round, rounds, request.uri))
-    } else if (view.exists(_.comments) && !user.canViewOrgInfo(round) &&
-        !(view.contains(GalleryView.Comments) && user.id.contains(asUserId))) {
-      // the comments report and its CSV: the round's contest's admins, organizers and root, as
-      // the view menu that offers it; a juror only their own list's report (the round filters
-      // proposal v4 §2.2), never its CSV, another juror's or all the jurors' (refused here, as
-      // JSON to a script, before viewAs, whose refusal is a page)
+    } else if (commentsRefused) {
+      // the comments report and its CSV refused (above)
       val denial = Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
       if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
       else onUnAuthorized(user, request, denial)
@@ -454,9 +457,11 @@ class GalleryController @Inject() (
       import play.api.libs.json.Json
       Round.findById(roundId).fold[Result](NotFound(Json.obj("error" -> "round_not_found"))) { round =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        // the viewer's checks in one read: whether they may view the round, and whose votes
+        // the user's rounds before the read (Round's provider); then the viewer's checks in one read: whether they
+        // may view the round, and whose votes
+        val rounds = galleryService.viewerRounds(user, round)
         val viewAs = PoolTxRunner.read { implicit s =>
-          Option.when(galleryService.mayViewRound(user, round) && user.canViewOrgInfo(round))(
+          Option.when(galleryService.mayViewRound(user, round, rounds) && user.canViewOrgInfo(round))(
             galleryService.viewAs(user, round, asUserId))
         }
         viewAs match {
@@ -515,10 +520,11 @@ class GalleryController @Inject() (
       import play.api.libs.json.Json
       Round.findById(roundId).fold[Result](NotFound(Json.obj("error" -> "round_not_found"))) { round =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        // the viewer's checks in one read: the round's state to a juror it is not open to now, or
-        // whose votes they may view
+        // the user's rounds before the read (Round's provider); then the viewer's checks in one read: the round's
+        // state to a juror it is not open to now, or whose votes they may view
+        val rounds = galleryService.viewerRounds(user, round)
         val checked = PoolTxRunner.read { implicit s =>
-          if (!galleryService.mayViewRound(user, round)) Left(galleryService.roundState(user, round))
+          if (!galleryService.mayViewRound(user, round, rounds)) Left(galleryService.roundState(user, round, rounds))
           else Right(galleryService.viewAs(user, round, asUserId))
         }
         checked match {
@@ -541,7 +547,7 @@ class GalleryController @Inject() (
                   val regions = PoolTxRunner.read(implicit s => listRegions(list, contest, list.jurorCounts()))
                   Ok(PlaceMenu.json(list.region, messagesApi.preferred(request)("region.all"),
                     list.withRegion("all").pageUrl(1),
-                    regions.map(r => services.places.Place(r.id, r.name, r.count, r.kind.toString)),
+                    regions.map(r => Place(r.id, r.name, r.count, r.kind.toString)),
                     id => list.withRegion(id).pageUrl(1)))
                 }
             }

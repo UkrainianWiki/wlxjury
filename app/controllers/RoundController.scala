@@ -1726,8 +1726,9 @@ class RoundController @Inject() (
         // and, none running, whether the round may find its files again (its jurors read only if it asks them)
         val (running, mayFindAgain) = tx.read { implicit s =>
           val running = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined
-          (running, !running && RoundStartBlock.mayFindFilesAgain(round, roundsService.distributionJob(round.getId),
-            User.findRoundJurors(round.getId).nonEmpty))
+          (running,
+            !running && RoundStartBlock.mayFindFilesAgain(round, roundsService.distributionJob(round.getId),
+              User.findRoundJurors(round.getId).nonEmpty))
         }
         // a running job said so, not refused
         if (running) back.flashing("error" -> said("round.find.again.running"))

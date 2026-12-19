@@ -396,11 +396,17 @@ class RoundReviewController @Inject() (
               val following = read.drop(index + 1).take(Neighbourhood.Following)
               // the file's monument and its comments in the contest, as a round's large view shows them, with the form
               // (where the comment's POST takes it now): in one read
-              val (monument, comments, takesComment) = PoolTxRunner.read { implicit s =>
+              // (an open round given out: the user's rounds before it, Round's provider; the file in their view after it,
+              // VoteJdbc's provider)
+              val given = !round.distributing && round.active
+              val rounds = if (given) galleryService.viewerRounds(user, round) else Nil
+              val (monument, comments, inReview, refusal) = PoolTxRunner.read { implicit s =>
                 (files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_)),
                   CommentJdbc.findBySubjectAndContest(pageId, round.contestId),
-                  ImageDiscussionController.takesComment(galleryService)(user, round, pageId))
+                  round.distributing && ImageDiscussionController.inReview(user, round, pageId),
+                  Option.when(given)(galleryService.refusal(user, Some(round), round.contestId, rounds)).flatten)
               }
+              val takesComment = ImageDiscussionController.takesComment(user, round, pageId, inReview, refusal)
               val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
               val commentRounds =
                 if (otherRounds.isEmpty) Map.empty[Long, Round]

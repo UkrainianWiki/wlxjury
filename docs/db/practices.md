@@ -625,7 +625,9 @@ review's jurors, adding a juror and its "stop", a reassign and its "stop", a jur
 share mode (`User.lockLiveJurors`, every users row before any membership), before `images` and `vote`. A role change
 takes the account's `users` row for update, then, only away from a stored Admin role, the contest's Admin
 `user_contest` rows for update through `(contest_id, role)` (`UserContestJdbc.lockAdmins`, the last-admin guard), then
-writes the membership; it locks no round. Edit user's save: `users` → `user_contest`. An invitation's acceptance:
+writes the membership; it locks no round. Edit user's save: `users` → `user_contest`. A sign-in's link to the account
+chosen (`IdentityLinker.linkChosen`): `users` for update (the account read again under it, root and a held series grant
+checked on it) → `user_identity`. An invitation's acceptance:
 `users` → `account_token` (its links marked used) → `user_contest` (the Admin rows of every contest whose Admin
 membership its roles would lower, in contest id order, then the memberships written) → `account_token` (the unused
 links revoked). A role change and a round path on the same

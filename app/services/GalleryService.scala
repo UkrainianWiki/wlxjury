@@ -1,24 +1,27 @@
 package services
 
 import controllers.RateDistribution
-import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round, User}
+import db.scalikejdbc.{ImageJdbc, Round, User}
 import scalikejdbc.DBSession
 import services.distribution.RoundFreezes
 
 class GalleryService {
 
   /** The rounds a round's gallery lists beside it: the contest's the user may see as an
-    * organizer of it, else the user's own active rounds.
+    * organizer of it, else the user's own active rounds. Read in Round's provider (`Round.findByContest`,
+    * `Round.activeRounds(user)` take no session until the rounds' area): a caller reads them before its read and
+    * passes them in, never inside it, where they would take a second connection.
     */
   def viewerRounds(user: User, round: Round): Seq[Round] =
     if (user.canViewOrgInfo(round)) Round.findByContest(round.contestId).filter(user.canViewOrgInfo)
     else Round.activeRounds(user)
 
   /** Whether `user` (in the round's contest if they are an active member of it) may view
-    * the round's files and votes, as in its gallery and its large view.
+    * the round's files and votes, as in its gallery and its large view: [[refusal]] has none, with
+    * `rounds` the user's ([[viewerRounds]], read before the caller's read).
     */
-  def mayViewRound(user: User, round: Round)(implicit session: DBSession): Boolean =
-    !isNotAuthorized(user, Some(round), round.contestId, viewerRounds(user, round))
+  def mayViewRound(user: User, round: Round, rounds: Seq[Round])(implicit session: DBSession): Boolean =
+    !isNotAuthorized(user, Some(round), round.contestId, rounds)
 
   /** Whether `user`, who may view the round ([[mayViewRound]]), may view it with
     * `asUserId`'s votes: 0 is all the round's jurors' votes together (the galleries'
@@ -87,8 +90,9 @@ class GalleryService {
   /** The state of the round for its juror who may not view it now ([[refusal]]): None if they
     * may view it, or are refused it as before (a 403).
     */
-  def roundState(user: User, round: Round)(implicit session: DBSession): Option[GalleryService.RoundState] =
-    refusal(user, Some(round), round.contestId, viewerRounds(user, round)).collect {
+  def roundState(user: User, round: Round, rounds: Seq[Round])(implicit
+      session: DBSession): Option[GalleryService.RoundState] =
+    refusal(user, Some(round), round.contestId, rounds).collect {
       case s: GalleryService.RoundState => s
     }
 
@@ -96,7 +100,7 @@ class GalleryService {
     * page instead of its files: a job moves its files now ([[Round.pausedCond]]). Those who may see
     * its organiser info view it as a stopped round, its files as they are.
     */
-  def pausedFor(user: User, round: Round): Boolean =
+  def pausedFor(user: User, round: Round)(implicit session: DBSession): Boolean =
     round.mayBePaused && !user.canViewOrgInfo(round) && Round.isPaused(round.getId)
 
   def getAsUser(asUserId: Long, user: User): User = {
@@ -129,7 +133,8 @@ object GalleryService {
     * not one of their open rounds; None: the round tells no state (open to them). `jurorStopped`:
     * whether their round_user row is inactive, read only for an open (or paused) round.
     */
-  private[services] def jurorRoundState(round: Round, jurorStopped: => Boolean): Option[RoundState] = {
+  private[services] def jurorRoundState(round: Round, jurorStopped: => Boolean)(implicit
+      session: DBSession): Option[RoundState] = {
     if (round.distributing) Some(RoundState.Distributing)
     // a round paused while a job moves its files is open to its jurors (Round.pausedCond); one
     // frozen while open by another job (the previous round of a distribution) opens again
@@ -138,7 +143,7 @@ object GalleryService {
       Some(
         if (round.mayBePaused && Round.isFrozenOpen(round.getId))
           // a creation that holds it closes it at its end; anything else gives it back open
-          if (PoolTxRunner.read(implicit s => RoundFreezes.closedByHolder(round.getId))) RoundState.Closing
+          if (RoundFreezes.closedByHolder(round.getId)) RoundState.Closing
           else RoundState.Preparing
         else RoundState.Stopped)
     else if (jurorStopped) Some(RoundState.JurorStopped)
@@ -151,7 +156,7 @@ object GalleryService {
     * (rare) reads its freeze as roundState does. None for a user who sees every round (an
     * organizer). The start page's "no round" page lists them (controllers.JurorContests).
     */
-  def closedRounds(user: User): Seq[(Round, RoundState)] =
+  def closedRounds(user: User)(implicit session: DBSession): Seq[(Round, RoundState)] =
     if (!mayGetRoundState(user)) Nil
     else
       Round.jurorRoundsNotOpen(user).flatMap { case (round, jurorActive) =>
