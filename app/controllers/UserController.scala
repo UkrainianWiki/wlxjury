@@ -1086,7 +1086,7 @@ class UserController @Inject() (cc: ControllerComponents,
       (user.hasRole(User.ROOT_ROLE) || !User.isProtectedTarget(u)) && u.contestRole.exists(
         User.ACCESS_ROLES.contains) &&
       !(u.emailVerified && u.hasUsablePassword) && !userService.invitationRefused(user, u)
-    def outcome(sent: Boolean) = Messages(if (sent) "invitation.sent" else "invitation.not.sent")
+    def outcome(sent: Boolean, key: String = "invitation.sent") = Messages(if (sent) key else "invitation.not.sent")
     // the account retired (A-4) after this save committed: no invitation, said rather than a 404
     def unlessRetired(notice: => String): String =
       try notice
@@ -1104,7 +1104,8 @@ class UserController @Inject() (cc: ControllerComponents,
         }
       case None if extras.sendInvitation && !own =>
         notices += (if (invitable(updated))
-                      unlessRetired(outcome(userService.invite(user, updated, contest, None, comment = comment)))
+                      unlessRetired(outcome(userService.invite(user, updated, contest, None, comment = comment),
+                        "invitation.sent.role.given"))
                     else Messages("invitation.not.possible"))
       case None if emailChange.exists(_.changed) && invitable(updated) && !updated.hasUsablePassword =>
         notices += Messages("invitation.not.mailed")

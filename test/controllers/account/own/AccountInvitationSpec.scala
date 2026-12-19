@@ -527,6 +527,18 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
+    "say that the role applies already where an invitation is mailed too" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val member = account("member@example.com", Some(10), "jury")
+        val mail = new RecordingMail
+        val result = save(mail, admin, 10, editForm(member, "admin") :+ ("sendInvitation" -> "true"): _*)
+        flash(result).get("users-added") must beSome(contain("the role applies already"))
+        mail.recipients === Seq("member@example.com")
+        roles(member.getId) === Seq(UserContest(member.getId, 10, "admin"))
+      }
+    }
+
     "revoke a role that waits for an earlier invitation" in {
       testDbApp { implicit app =>
         val admin = adminContest().admin
@@ -589,7 +601,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         Await.result(demotion, 30.seconds)
         waited === "LOCK WAIT"
         status(saved) === BAD_REQUEST
-        contentAsString(saved) must contain("role in the contest was changed meanwhile")
+        contentAsString(saved) must contain("role in the contest, or their account, was changed meanwhile")
         roles(member.getId) === Seq(UserContest(member.getId, 10, User.NO_ROLE))
       }
     }
