@@ -28,3 +28,7 @@ addSbtPlugin("io.gatling" % "gatling-sbt" % "4.2.4")
 // own version is `version` in .scalafmt.conf, fetched by the plugin. 2.6.x needs sbt 1.12.9 or later
 // (dependencies practices §2.1a).
 addSbtPlugin("org.scalameta" % "sbt-scalafmt" % "2.6.2")
+
+// WartRemover (workflow practices §5.6, dependencies practices §2.1b): the compiler plugin that runs the
+// project's own wart warts.NoQualifiedName (the subproject warts/). 3.6.3, released 2026-10-07.
+addSbtPlugin("org.wartremover" % "sbt-wartremover" % "3.6.3")

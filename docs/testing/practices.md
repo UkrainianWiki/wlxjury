@@ -749,6 +749,16 @@ reads for which bar. The page specs (`NavbarMenusReadSpec`,
 `NavbarMenusSpec`, the comments specs, `GalleryOrderSpec`) keep the counts the controllers pass, each fact's wiring and
 every refusal, not the menus' rendering again.
 
+**4.7 The full-names wart's spec.** `warts.NoQualifiedNameSpec` (the `warts` project, workflow §5.6) compiles
+snippets with WartRemover's own compiler run and the wart, and holds the lines it reports to the lines a snippet marks
+`// flagged`: written full names in each position flagged once, also where the typer rewrites or moves the code (an
+inserted `.apply`, a folded constant, `classOf`, a hoisted qualifier, the arguments of a call with default or repeated
+parameters), and an imported name, `_root_`, `views.html`, a package reached by an import, a macro's generated code
+and a definition under `@SuppressWarnings(Array("warts.NoQualifiedName"))` left alone. The reports are warnings, as
+at `-Dwlxjury.full-names=warn`, through a reporter that keeps one message per point as sbt's does, so that a compiler
+warning there cannot hide one. Each example compiles in a temporary folder it deletes afterwards. No database, no
+Play, a few seconds (`sbt warts/test`; `sbt test` runs it too). It forks, since its compiler reads the test classpath from `java.class.path`.
+
 ## 5. Wikimedia, live and high-load tests
 
 **5.1 Tests are anonymous to Wikimedia.** The test config sets `commons.user`/`commons.password`

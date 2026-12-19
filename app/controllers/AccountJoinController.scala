@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{AccountJoinJdbc, ContestJuryJdbc, User}
+import db.scalikejdbc.{AccountJoinJdbc, ContestJuryJdbc, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
@@ -24,7 +24,7 @@ import javax.inject.Inject
   * two accounts". Nothing is mailed unless the performer ticks "Tell both owners by email".
   */
 class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blocking: BlockingExecutionContext,
-    tx: db.scalikejdbc.TxRunner)
+    tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
 

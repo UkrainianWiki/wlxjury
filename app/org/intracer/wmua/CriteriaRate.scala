@@ -1,6 +1,6 @@
 package org.intracer.wmua
 
-import db.scalikejdbc.VoteSql
+import db.scalikejdbc.{VoteSql, WriteTx}
 import scalikejdbc._
 
 case class CriteriaRate(id: Long, voteId: Long, criterionId: Long, rate: Int)
@@ -52,7 +52,7 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
     * next file), with no query more. None: nothing changed.
     */
   def rateCriterion(voteId: Long, criterionId: Long, rate: Int): Option[Int] =
-    db.scalikejdbc.WriteTx.write { implicit session =>
+    WriteTx.write { implicit session =>
       rateCriterionIn(voteId, criterionId, rate)
     }
 
@@ -67,7 +67,7 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
   def rateCriterionIfOpen(roundId: Long, voteId: Long, criterionId: Long, rate: Int,
       shown: Int): Either[db.scalikejdbc.Round.VoteGate, Option[Int]] =
     // one owner per transaction, retried on a deadlock (db practices §5.1a): the pool's connections are READ COMMITTED
-    db.scalikejdbc.WriteTx.write { implicit session =>
+    WriteTx.write { implicit session =>
       db.scalikejdbc.Round.voteGate(roundId, shown) match {
         case db.scalikejdbc.Round.VoteGate.Open => Right(rateCriterionIn(voteId, criterionId, rate, Some(roundId)))
         case closed                             => Left(closed)

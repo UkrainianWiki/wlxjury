@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.User
+import db.scalikejdbc.{User, WriteTx}
 import modules.BlockingExecutionContext
 import play.api.mvc.{ControllerComponents, EssentialAction}
 import services.imports.AuthorNormalizeHandler
@@ -25,7 +25,7 @@ class AuthorNormalizeController @Inject() (
       val back = Redirect(
         Secured.safeLocalPath(request.body.asFormUrlEncoded.flatMap(_.get("returnTo")).flatMap(_.headOption))
           .getOrElse(routes.RoundController.rounds(None).url))
-      db.scalikejdbc.WriteTx.write(implicit session => jobs.enqueue(AuthorNormalizeHandler.newJob(user))) match {
+      WriteTx.write(implicit session => jobs.enqueue(AuthorNormalizeHandler.newJob(user))) match {
         case Right(queued) =>
           jobs.started(queued.id)
           back.flashing("success" -> messages("authors.normalize.queued", queued.id.toString))
