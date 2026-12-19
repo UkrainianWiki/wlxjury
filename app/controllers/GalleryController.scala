@@ -5,7 +5,7 @@ import modules.{BlockingExecutionContext, RequestTiming}
 import org.apache.pekko.stream.scaladsl.Source
 import org.intracer.wmua._
 import play.api.Configuration
-import play.api.i18n.I18nSupport
+import play.api.i18n.{I18nSupport, Messages}
 import play.api.mvc._
 import scalikejdbc.DBSession
 import services.GalleryService
@@ -457,7 +457,7 @@ class GalleryController @Inject() (
                 ContestJuryJdbc.findById(round.contestId).flatMap(PlaceScheme.countries)
                   .map(countries => countries -> countries.counts(list.pageIdsOfAllCountries()))
               }.fold[Result](NotFound(Json.obj("error" -> "not_found"))) { case (countries, counts) =>
-                val messages: play.api.i18n.Messages = messagesApi.preferred(request)
+                val messages: Messages = messagesApi.preferred(request)
                 Ok(PlaceMenu.json(list.country, messages("country.all"), list.withCountry(None).pageUrl(1),
                   countries.places(counts.map { case (c, n) => c -> Some(n) })(messages),
                   name => list.withCountry(Some(name)).pageUrl(1)))
@@ -473,7 +473,7 @@ class GalleryController @Inject() (
     */
   private def listRegions(list: RoundList, contest: ContestJury, counts: Option[JurorCounts])(
       implicit
-      messages: play.api.i18n.Messages,
+      messages: Messages,
       session: DBSession
   ): Seq[Region] =
     if (ContestKind.monumentIdTemplate(contest).isEmpty) Nil
@@ -671,7 +671,7 @@ class GalleryController @Inject() (
       monument: Option[String] = None): EssentialAction =
     withAuthJsonOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        val messages: play.api.i18n.Messages = messagesApi.preferred(request)
+        val messages: Messages = messagesApi.preferred(request)
         // the list and its files in each region, in one read
         PoolTxRunner.read { implicit s =>
           contestFilesView(user, contestId, deleted, round, region, country, coi, author, monument).map { view =>

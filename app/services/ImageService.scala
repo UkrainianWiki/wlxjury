@@ -4,7 +4,7 @@ import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdb
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Logging
 import play.api.i18n.Messages
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import services.imports.ImageImportHandler.Mode
 import services.imports.{ImageImportHandler, ImportParams, ImportSource, MonumentListImportHandler}
 import services.jobs.{Job, JobJdbc, JobScheduler}

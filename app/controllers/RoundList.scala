@@ -423,19 +423,20 @@ final case class RoundList(
     */
   private def fromCounts[A](counts: RoundImageQuery => A)(votes: => A)(implicit session: DBSession): A =
     countsQuery.flatMap { q =>
-      val session = countsSession
-      session.generation(roundId).orElse(RoundCounts.cleanGeneration(roundId)) match {
+      // the request's source (named apart from the read's session, which the generation probes take)
+      val source = countsSession
+      source.generation(roundId).orElse(RoundCounts.cleanGeneration(roundId)) match {
         case None =>
-          session.fallBack(roundId)
+          source.fallBack(roundId)
           None
         case Some(gen) =>
-          session.beforeRead()
+          source.beforeRead()
           val result = counts(q)
           if (RoundCounts.generation(roundId).contains(gen)) {
-            session.read(roundId, gen)
+            source.read(roundId, gen)
             Some(result)
           } else {
-            session.fallBack(roundId)
+            source.fallBack(roundId)
             None
           }
       }

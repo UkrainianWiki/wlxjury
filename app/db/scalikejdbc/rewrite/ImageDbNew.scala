@@ -155,7 +155,9 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
         columnsStr +
           (if (idsOnSelection) " from vote s" else join(monuments = needsMonumentJoin))
 
-      val mainSql =
+      // lazy: the branches below that build their own WHERE don't build this one, so a statement builds one WHERE
+      // ([[where]]), and reads the comments probe ([[pageWithoutComments]]) at most once
+      lazy val mainSql =
         sqls"${SQLSyntax.createUnsafely(structureStr)} ${where(count, withPage = idsOnSelection)} ${SQLSyntax.createUnsafely(groupByStr)} $havingSql ${SQLSyntax.createUnsafely(if (!(count || byRegion)) orderBy() else "")}"
 
       // A juror has at most one row per image in a round (unique page_id, jury_id,
@@ -607,7 +609,8 @@ object ImageDbNew extends SQLSyntaxSupport[Image] {
       }
 
     /** The file `withPageId` if it has no comment in the contest ([[commentsIn]]): one read of
-      * comment's (contest_id, room) index, in the statement's session, once per statement built.
+      * comment's (contest_id, room) index, in the statement's session, each time [[where]] builds a
+      * WHERE with the comments filter: once for each statement built ([[query]] builds one WHERE).
       */
     private def pageWithoutComments(implicit session: DBSession): Option[Long] =
       for {
