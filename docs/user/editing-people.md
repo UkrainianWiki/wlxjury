@@ -10,7 +10,11 @@ The pencil opens the page **Edit user**. As an admin, you can change, for member
 contest:
 
 - the **Role** in this contest (the text under it says which roles make the person's own photos
-  conflicts of interest);
+  conflicts of interest). A change between **Juror**, **Organizer** and **Admin** works at once, and the
+  person keeps their password. A change to one of these from a role without access (**No role**,
+  **Board**, **Audit committee** or **Staff**) waits for an invitation if the person has a password but
+  hasn't proved their email: send it, or create a [link to share](invitations.md#a-share-link), on the
+  users page;
 - the **Full name** and the **Wiki account** (a valid wiki name that no other account has; it
   is marked unverified);
 - the **Email**. The change takes effect at once, even for a person who has a password: they keep

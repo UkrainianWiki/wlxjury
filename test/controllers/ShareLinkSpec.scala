@@ -299,7 +299,8 @@ class ShareLinkSpec extends PlaySpecification with PlayTestDb with AccountTestSu
       testDbApp { implicit app =>
         createContests(10)
         val admin = account("admin@example.com", Some(10), "admin", verified = true)
-        // unverified with a password (a shared link set it): made an admin, the role waits (O2)
+        // unverified with a password, an invitation that waits to make them an admin (made before a member's role
+        // change was given at once)
         val organizer = account("organizer@example.com", Some(10), "organizer", password = Some("old-password"))
         AccountTokenService.create(organizer.getId, AccountTokenJdbc.Invitation, organizer.email, Some(10), Some("admin"),
           admin.id)
@@ -339,24 +340,21 @@ class ShareLinkSpec extends PlaySpecification with PlayTestDb with AccountTestSu
       }
     }
 
-    "keep an organizer who joined by a shared link signing in, as organizer until the Admin invitation is accepted" in {
+    "make an organizer who joined by a shared link an admin at once, their password unchanged" in {
       testDbApp { implicit app =>
         createContests(10)
         val admin = account("admin@example.com", Some(10), "admin", verified = true)
         val mail = new RecordingMail
         status(add(mail, admin, 10, "organizer@example.com", "organizer")) === SEE_OTHER
         val organizer = User.findByEmail("organizer@example.com").head
-        val Seq(first) = linksIn(shareInvitation(mail, admin, organizer.getId, 10))
-        status(accept(first, "first-password")) === SEE_OTHER
+        val Seq(token) = linksIn(shareInvitation(mail, admin, organizer.getId, 10))
+        status(accept(token, "first-password")) === SEE_OTHER
 
         status(changeRole(mail, admin, organizer, 10, "admin")) === SEE_OTHER
-        roles(organizer.getId) === Seq(UserContest(organizer.getId, 10, "organizer"))
-        User.login("organizer@example.com", "first-password") must beSome
-
-        val Seq(second) = linksIn(shareInvitation(mail, admin, organizer.getId, 10))
-        status(accept(second, "second-password")) === SEE_OTHER
         roles(organizer.getId) === Seq(UserContest(organizer.getId, 10, "admin"))
-        User.login("organizer@example.com", "second-password") must beSome
+        User.login("organizer@example.com", "first-password") must beSome
+        // an admin's account in use from now on
+        status(shareInvitation(mail, admin, organizer.getId, 10)) === FORBIDDEN
       }
     }
 
