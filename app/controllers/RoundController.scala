@@ -251,12 +251,13 @@ class RoundController @Inject() (
   /** The round form filled from `round` as stored (its GET's), with `jurors`: its recorded source, a round from before
     * sources were recorded the one its settings establish (previous rounds, an including category, else all contest
     * files: RoundSourceSnapshot.legacyMode); a saved list too long to post back (R6a, 100,000 lines) kept on the server,
-    * not shown; its stored "Also add these files to the contest's files" (V123) shown ticked.
+    * not shown; its stored "Also add these files to the contest's files" (V123) shown ticked. `sourceList`: the saved
+    * list's text ([[RoundSourceSnapshot.inputOf]], which reads in a read of its own), read by the caller before its read.
     */
-  private def filledForm(round: Round, jurors: Seq[User])(implicit session: DBSession): Form[EditRound] = {
-    val sourceList = round.id.flatMap(services.distribution.RoundSourceSnapshot.inputOf)
+  private def filledForm(round: Round, jurors: Seq[User], sourceList: Option[String])(implicit
+      session: DBSession): Form[EditRound] = {
     val sourceMode = round.id.flatMap(id => DistributionSource.currentSource(id)).map(_._2)
-      .orElse(round.id.flatMap(_ => services.distribution.RoundSourceSnapshot.legacyMode(round)))
+      .orElse(round.id.flatMap(_ => RoundSourceSnapshot.legacyMode(round)))
     RoundController.withSavedList(
       editRoundForm.fill(EditRound(round, jurors.flatMap(_.id),
         None, sourceMode = sourceMode, sourceFileList = sourceList,
@@ -268,11 +269,11 @@ class RoundController @Inject() (
     * as stored in every section, but the section that posted it, which shows what was posted with its errors (a stale
     * post, every section's posted fields); `form` itself otherwise.
     */
-  private def shownForm(stored: Round, jurors: Seq[User], form: Form[EditRound])(
+  private def shownForm(stored: Round, jurors: Seq[User], form: Form[EditRound], sourceList: Option[String])(
       implicit request: RequestHeader, session: DBSession): Form[EditRound] =
     request.attrs.get(RoundRulesPage.Posted).filter(_ => RoundEditState.givenOut(stored)).fold(form) { section =>
       val keep = RoundRulesPage.shownFields(section)
-      val base = filledForm(stored.copy(topImages = stored.topImages.filter(_ > 0)), jurors)
+      val base = filledForm(stored.copy(topImages = stored.topImages.filter(_ > 0)), jurors, sourceList)
       def kept(k: String) = keep(k) || keep(k.takeWhile(_ != '['))
       base.copy(data = base.data.filterNot { case (k, _) => kept(k) } ++ form.data.filter { case (k, _) => kept(k) },
         errors = form.errors)
@@ -307,6 +308,12 @@ class RoundController @Inject() (
     val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty, criteriaOff = !criteriaSwitch.enabled))(s =>
       RoundEditState.load(user, s, rounds, storedCriteria, criteriaEnabled = criteriaSwitch.enabled))
     val jurors = knownJurors.getOrElse(round.id.fold(User.loadJurors(contestId))(User.findRoundJurors).sorted)
+    // the saved list's text, for a form filled as stored (its GET's, or a refused File rules section's others), before
+    // the page's read: it reads in a read of its own
+    val sourceList =
+      if (posted.isEmpty || request.attrs.get(RoundRulesPage.Posted).isDefined)
+        round.id.flatMap(RoundSourceSnapshot.inputOf)
+      else None
     // the page's reads in one read
     val (counts, reading, job, contest, form, waiting, waitFor, contestFileCount, linkPlan, coi) = tx.read {
       implicit s =>
@@ -317,7 +324,7 @@ class RoundController @Inject() (
         val reading =
           for (st <- stored; c <- counts) yield RoundPhases.readingWith(st, c.getOrElse(RoundImageJdbc.Status.In, 0))
         val contest = ContestJuryJdbc.findById(contestId)
-        val filled = posted.getOrElse(filledForm(round, jurors))
+        val filled = posted.getOrElse(filledForm(round, jurors, sourceList))
         // a refused POST of File rules of a round given out: the section that posted it with what it posted, the others
         // as stored (task B5); a new round's form as its GET fills it: its upload-date rule at the contest's upload dates
         // where the contest has them, else at no date rule (design D §9, 11: the form's first value only; a form shown
@@ -326,14 +333,14 @@ class RoundController @Inject() (
           if (round.id.isEmpty && request.method == "GET" && contest.exists(_.uploadWindow.isDefined))
             filled.copy(data = filled.data.updated("uploadRule", org.intracer.wmua.UploadWindow.Contest))
           else filled
-        )(shownForm(_, jurors, filled))
+        )(shownForm(_, jurors, filled, sourceList))
         (counts, reading, reading.fold(round.id.flatMap(roundsService.distributionJob(_)))(_.latestDistribution),
           contest, form,
           // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
           // their author among the active jurors lacks, which the top-up skips (the workflow review's Q6)
           stored.flatMap(r => RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
           // refused to wait for another round's job (Q7): that job's live progress at the top
-          RoundFormWait.of(form, contestId, waitKey),
+          RoundFormWait.of(form, rounds, waitKey),
           contest.map(c => ImageJdbc.countByContest(c)),
           ImageService.linkPlan(contestId),
           coiCounts(contestId, round.id))
