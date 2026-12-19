@@ -64,7 +64,7 @@ object RoundActionFacts {
       legacy = !RoundRebalanceHandler.hasRoundUsers(id),
       busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).isDefined,
       halfApplied = RoundJobGate.halfApplied(id).map(RoundJobGate.keyOf),
-      realAdmin = Secured.realAdminOf(sessionUser, Some(round.contestId)),
+      realAdmin = Secured.realAdminIn(sessionUser, Some(round.contestId)),
       hasJurors = User.findRoundJurors(id).nonEmpty,
       reviewFirst = RoundStartBlock.reviewFirst(distribution),
       reapplyCancelled = RoundStartBlock.of(round, distribution).contains(RoundStartBlock.ReapplyCancelled),

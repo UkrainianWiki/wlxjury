@@ -210,12 +210,19 @@ object EditRound {
 
   private val validCriteria: Constraint[EditRound] = Constraint("constraint.criteria") { edit =>
     val round = edit.round
-    // a read of its own: a constraint, read while the form is bound, before (outside) its action's read
-    PoolTxRunner.read { implicit s =>
-      val unchanged = round.id.exists(id => RoundCriterion.idsOf(id) == round.criterionIds)
-      if (unchanged) None
-      else Criterion.validationError(round.criterionIds, round.isRated, CriterionJdbc.existing(_))
-    }.fold[ValidationResult](Valid)(key => Invalid(ValidationError(key, Criterion.MinPerRound, Criterion.MaxPerRound)))
+    // a read of its own: a constraint, read while the form is bound, before (outside) its action's read. A new round's
+    // only when its checks get to the catalogue; an existing round's stored criteria and the catalogue in one
+    val error = round.id match {
+      case None =>
+        Criterion.validationError(round.criterionIds, round.isRated,
+          ids => PoolTxRunner.read(implicit s => CriterionJdbc.existing(ids)))
+      case Some(id) =>
+        PoolTxRunner.read { implicit s =>
+          if (RoundCriterion.idsOf(id) == round.criterionIds) None
+          else Criterion.validationError(round.criterionIds, round.isRated, CriterionJdbc.existing(_))
+        }
+    }
+    error.fold[ValidationResult](Valid)(key => Invalid(ValidationError(key, Criterion.MinPerRound, Criterion.MaxPerRound)))
   }
 
   /** The worst mark (rate -1) only in a rated round without criteria: a yes/no round's -1 is its "no",

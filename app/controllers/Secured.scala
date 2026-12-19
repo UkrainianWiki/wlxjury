@@ -529,11 +529,17 @@ object Secured {
     * rules (CA17).
     */
   private def reaches(user: User, contestId: Option[Long]): Boolean =
-    user.seriesGranted.nonEmpty && contestId.exists(c =>
-      // a read of its own: a permission is a function of the user, asked by the action's builder before the action's
-      // read, and this one reads the database, never the session (CA17); only for a series admin's account-reach check
-      user.isInContest(Some(c)) && PoolTxRunner.read(implicit s =>
-        SeriesAdminJdbc.seriesAccountContests(user.getId)).contains(c))
+    // a read of its own: a permission is a function of the user, asked by the action's builder before the action's
+    // read, and this one reads the database, never the session (CA17); only for a series admin's account-reach check
+    reachable(user, contestId).exists(c => PoolTxRunner.read(implicit s => reachedIn(user, c)))
+
+  /** The contest whose account reach [[reaches]] reads: the session user's with live grants, a contest they are in. */
+  private def reachable(user: User, contestId: Option[Long]): Option[Long] =
+    contestId.filter(c => user.seriesGranted.nonEmpty && user.isInContest(Some(c)))
+
+  /** Whether the user's live grants reach contest `c` for the account rules (CA17), read in the caller's session. */
+  private def reachedIn(user: User, c: Long)(implicit session: DBSession): Boolean =
+    SeriesAdminJdbc.seriesAccountContests(user.getId).contains(c)
 
   /** Root, or one of the roles in the round's contest; the round is loaded once. With `derived`, a
     * series grant's derived role there counts.
@@ -614,6 +620,14 @@ object Secured {
     */
   def realAdminOf(user: User, contestId: Option[Long]): Boolean =
     ContestPermission(User.ADMIN_ROLES, contestId, accountReach = true)(contestId.fold(user)(inContestReal(user, _)))
+
+  /** [[realAdminOf]] in the caller's read (a page's facts, read in its read: `RoundActionFacts.read`): the same rule,
+    * the account reach read in `session`, not a read of its own.
+    */
+  def realAdminIn(user: User, contestId: Option[Long])(implicit session: DBSession): Boolean = {
+    val real = contestId.fold(user)(inContestReal(user, _))
+    real.hasContestRole(User.ADMIN_ROLES, contestId) || reachable(real, contestId).exists(reachedIn(real, _))
+  }
 
   /** What the permission requires, if it says; else nothing (`requiredRoles=unknown`). */
   def denialOf(permission: User => Boolean): Denial = permission match {

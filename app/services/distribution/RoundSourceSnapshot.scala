@@ -149,17 +149,27 @@ object RoundSourceSnapshot {
   /** The rounds' sources: each recorded one's latest version with a list's counts, else what the round's
     * settings establish.
     */
-  def summariesFor(rounds: Seq[Round]): Map[Long, Summary] = {
-    val recorded = summaries(rounds.flatMap(_.id))
+  def summariesFor(rounds: Seq[Round]): Map[Long, Summary] =
+    withLegacy(rounds, summaries(rounds.flatMap(_.id)))
+
+  /** [[summariesFor]] in the caller's read (a page's, which shows the source among what it read). */
+  def summariesForIn(rounds: Seq[Round])(implicit session: DBSession): Map[Long, Summary] =
+    withLegacy(rounds, summariesIn(rounds.flatMap(_.id)))
+
+  private def withLegacy(rounds: Seq[Round], recorded: Map[Long, Summary]): Map[Long, Summary] =
     rounds.flatMap(r => r.id.map(id => id -> recorded.getOrElse(id, Summary(None, legacyMode(r))))).toMap
-  }
 
   /** The rounds' current sources: each round's latest applied version (a source preview's proposed version,
     * V120, is never one).
     */
   def summaries(roundIds: Seq[Long]): Map[Long, Summary] =
     if (roundIds.isEmpty) Map.empty
-    else DB.readOnly { implicit session =>
+    else DB.readOnly(implicit session => summariesIn(roundIds))
+
+  /** [[summaries]] in the caller's session. */
+  def summariesIn(roundIds: Seq[Long])(implicit session: DBSession): Map[Long, Summary] =
+    if (roundIds.isEmpty) Map.empty
+    else {
       val latest = sql"""SELECT s.round_id, s.id, s.mode FROM round_source s JOIN
               (SELECT round_id, MAX(id) latest FROM round_source WHERE round_id IN ($roundIds)
                  AND preview_job_id IS NULL GROUP BY round_id) x
