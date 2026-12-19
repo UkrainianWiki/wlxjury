@@ -42,15 +42,27 @@ Scala, sbt and JDK before choosing it, and read its sources in `target/dep-sourc
 (`sbt extractDepSources`) before the web. *Example:* scoverage's compiler plugin is published
 per full Scala version, so sbt-scoverage moves with `scalaVersion`: 2.3.1 while the build was on
 2.13.15 (2.4.x starts at 2.13.16; 2.1.0 couldn't resolve at all, CI plan, "Test coverage"), 2.4.4
-with 2.13.17 (dependency-updates batch, 2026-11-04).
+with 2.13.17 (dependency-updates batch, 2026-11-04) and 2.13.18 (its compiler plugin 2.5.2 has a
+`_2.13.18` build; the sbt 1.13 update, #498).
 
-**1.2b A version that miscompiles is skipped, with the reason next to the pin.** Scala is
-**2.13.17, not 2.13.18** (2026-11-04): 2.13.18 miscompiles a single `Int` literal passed to a
-`Long*` parameter of a method with a further (implicit, default) parameter list. The varargs
-`List` then holds a boxed `Integer`, and unboxing it throws `ClassCastException` at run time;
-2.13.15, 2.13.16 and 2.13.17 widen it. Found by `DistributeImagesBatchSpec` through
-`TestDb.createContests(10)`; nothing in `app/` has such a signature (`rg "\w+\*\)\s*\("`). The
-repro, compiled with each version's `scala.tools.nsc.Main` and run:
+**1.2b The compiler is never older than the scala-library a dependency needs.** Scala 2.13's
+library is backward but not forward binary compatible: a jar built against 2.13.18 may call a
+library member that 2.13.17 lacks, which fails with `NoSuchMethodError` at run time, not at
+compile time. Since sbt 1.10 the newest scala-library a dependency declares is the one on the
+classpath, and sbt refuses a 2.13 compiler older than it (SIP-51); sbt 1.9.6 put the compiler's
+own library there instead, which hid the mismatch. So `scalaVersion` follows the newest 2.13.x
+the dependency graph asks for, and the build never pins `scala-library` down with
+`dependencyOverrides` (`sbt evicted` shows who asks for which). Play 3.0.12 asks for **2.13.18**
+(released 2025-11-17), which the build uses since the move to sbt 1.13.1 (#498); the build
+had been held at 2.13.17 for the miscompile below, on sbt 1.9.6.
+
+**A known miscompile in 2.13.18, avoided by the code's shape.** 2.13.18 miscompiles a numeric
+literal widened into varargs when the call's arguments are lifted into temporary vals, which
+happens when a later parameter list's default argument is used or named arguments are given out
+of order. The varargs `Seq` then holds the boxed literal (an `Integer` where a `Long` is due), and
+unboxing it throws `ClassCastException` at run time; 2.13.15–2.13.17 widen it. Found by
+`DistributeImagesBatchSpec` through `TestDb.createContests(10)` (2026-11-04). The repro, compiled
+with `scala.tools.nsc.Main` and run:
 
 ```scala
 trait S; object AutoS extends S
@@ -60,12 +72,70 @@ object R {
 }
 ```
 
-`create(10, 20)`, `create(10L)` and a method without the second list are fine. No scala/bug issue
-matched (searched read-only on 2026-11-04: varargs, `Long`, widening, `unboxToLong`, the
-2.13.18 regressions); reporting it upstream is open. Move to a 2.13.x that fixes it once that
-release is two weeks old. Play 3.0.12 declares scala-library 2.13.18; its class list differs
-from 2.13.17's by one compile-time annotation (`scala.annotation.unchecked.uncheckedOverride`).
-2.13.18 fixed two known regressions of 2.13.17, and neither affects this build:
+*The cause.* `NamesDefaults` lifts the arguments into vals; a single varargs argument is reset
+(`resetAttrs`) and typed again as `Seq.apply(…)` without the expected element type (line 337 of
+`scala/tools/nsc/typechecker/NamesDefaults.scala` in 2.13.18). Since
+[scala/scala#11170](https://github.com/scala/scala/pull/11170) (in 2.13.18) the reset restores the
+literal as written, before its widening, so it is typed as an `Int` again. The same mechanism is
+[scala/bug#13208](https://github.com/scala/bug/issues/13208) ("untypecheck undoes numeric
+widening of constants", a 2.13.18 regression found through a macro); its fix,
+[scala/scala#11416](https://github.com/scala/scala/pull/11416), was closed unmerged and the issue
+closed as not planned (2026-11-27). The review of #498 reproduced the failure on 2.13.19-M1, so
+no release fixes it. This bug is reported as
+[scala/bug#13211](https://github.com/scala/bug/issues/13211) (2026-12-19), with the repro and the
+shapes below.
+
+*Failing on 2.13.18* (each a `ClassCastException`, fine on 2.13.17; checked 2026-12-18), the
+literal being one `Int` (or a `final val K = 10` constant) or one `Char`:
+- a default used in any list after numeric varargs: `create(10)`, or `c(ids: Long*)(s: S = AutoS)`
+  called as `c(10)()`, a leading parameter (`e(1, 10)`), a negative literal, `Double*` and
+  `Float*`, a `Char` literal into `Int*`, varargs in a middle list (`mid(a: Int)(ids: Long*)(b: Int
+  = 1)` called as `mid(1)(10)()`), and a constructor with a later defaulted implicit list
+  (`new C(10)`);
+- a default after generic varargs `g[T](xs: T*)(implicit s: S = AutoS)`, the element type fixed
+  from outside: `g[Long](10)`, or `val x: Seq[Long] = g(10)`;
+- named arguments out of order into numeric varargs, with no default at all: `lead(a: Int, ids:
+  Long*)` called as `lead(ids = 10, a = 1)`.
+
+Fine: two literals (`create(10, 20)`), a `Long` literal (`create(10L)`), a variable, a method
+without the later list, an implicit list without a default, the same method called with an
+implicit `S` in scope or the list given explicitly (the default unused), and named arguments in
+order.
+
+**So no method takes a default in any parameter list after numeric or generic (`T*`) varargs,
+and no call passes named arguments out of order into numeric varargs.** The test helpers that had
+a default, `TestDb.createContests` and `insertImagesFor`, take an implicit
+`db.scalikejdbc.SessionOrAuto` instead (the caller's `DBSession`, else `AutoSession`, by implicit
+priority, no default). In review, `rg -U "\w\*\s*\)\s*\("` lists our varargs methods with a later
+list; a library method can have the shape too, and no search of our sources sees it, hence the
+check below.
+
+*The check, on every Scala update* (and when a dependency adds a varargs method we call):
+compile everything with `-Vprint:typer` and the control source, then scan the output for a lifted
+varargs `val x$N: Seq[A] = …Seq.apply[B](…)` whose built element type `B` is numeric and differs
+from the declared `A`. `scripts/varargs-widening.py` does the scan; its positive control,
+`scripts/testdata/varargs-widening/VarargsWideningControl.scala`, has the failing shape, and the
+script fails if the control isn't reported (the scan would be blind), or if anything else is
+(exit 1):
+
+```bash
+python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 'set ThisBuild / scalacOptions += "-Vprint:typer"' 'set Test / unmanagedSources += (LocalRootProject / baseDirectory).value / "scripts/testdata/varargs-widening/VarargsWideningControl.scala"' 'Test/compile' 'Gatling/compile' 'flow/Test/compile'
+python3 scripts/varargs-widening.py target/checks/<that run's log>
+```
+
+The option change makes the run (and the next ordinary compile) a full recompile. On 2.13.18
+(#498, 2026-12-18): 53 lifted varargs besides the control, none of them mismatched (none in
+`app/`), and the control reported.
+
+**On each Scala 2.13 update** (a new 2.13.x, or a milestone tried), read scala/bug#13211's status
+and the release notes, and run the typer scan above on the new version. Relax the rule (allow a
+default after numeric or generic varargs again) only when a release fixes #13211 and the scan on
+that release reports the control as built right (`Seq.apply[Long](10L)`, so the script then exits
+2 as blind: the expected outcome, recorded with the update) and nothing else; until then the rule
+stands, whatever the scan finds in our code.
+
+2.13.19 is a milestone only (2.13.19-M1). 2.13.18 fixed two known regressions of 2.13.17, and
+neither affected this build:
 - annotations invisible to macros when the annotation class extends a class with arguments
   (scala/bug#13140, scala/scala#11173). This matters to Tapir's derived schemas, but `app/` puts
   no such annotation on a derived type;
@@ -114,10 +184,12 @@ read from, so updating it moves the range); Python tools at exact versions where
 (`playwright==1.48.0`). *Why:* the same commit must build the same thing next month.
 
 **2.1a The formatter is pinned in two places.** `project/plugins.sbt` pins the `sbt-scalafmt`
-plugin (2.5.6, released 2025-10-30), and `version` in `.scalafmt.conf` pins scalafmt itself
+plugin (2.6.2, released 2026-07-17), and `version` in `.scalafmt.conf` pins scalafmt itself
 (3.11.5, released 2026-07-27), which the plugin fetches from Maven Central through coursier;
 IntelliJ and Metals read the same `version`. sbt-scalafmt 2.6.x refuses to run on sbt below
-1.12.9 (the build is on 1.9.6), so the plugin moves with an sbt update. A new scalafmt version
+1.12.9 (the build is on 1.13.1), so the plugin was held at 2.5.6 until the sbt update; a plugin
+update leaves `.scalafmt.conf` and the code as they are (2.6.2's `fmtCheck` passed with no
+reformat). A new scalafmt version
 reformats code: its PR runs `sbt fmt` and carries the reformat (workflow §5.5). *Why:* the
 formatter's output is part of what CI checks; an unpinned formatter would fail unchanged code.
 
@@ -181,8 +253,16 @@ finish won: the Format job's cache held the build's plugins and scalafmt only, e
 was an exact hit that saved nothing and fetched the application's jars from Maven Central, and
 Maven Central answered HTTP 429 to `sbt dist`, `Docker/publishLocal`, the browser fixture and
 `sbt test` several times a day. Its key also changed with every `project/*.scala` edit, with no
-fallback. sbt 1.9.6's Coursier (lm-coursier 2.1.1) does not retry a failed download and reads no
-retry setting. *Example:* adding a library to `build.sbt` gives a new key; the PR's first run
+fallback. sbt 1.9.6's Coursier (lm-coursier 2.1.1) did not retry a failed download and read no
+retry setting. The build's sbt 1.13.1 (lm-coursier 2.1.13, Coursier 2.1.23) doesn't either: it reports a
+429 as `download error: Caught java.io.IOException (Server returned HTTP response code: 429 …)`,
+the same wording as 1.9.6's. sbt 1.13.2 (lm-coursier 2.1.16, Coursier 2.1.27) retries HTTP 429,
+408 and the 5xx answers curl retries itself, with backoff and `Retry-After` (Coursier 2.1.25 and
+2.1.26), and reports a 429 that outlasts them as `retryable HTTP error: <url> (HTTP 429)`; that is
+not enough on CI either: on #498's 1.13.2 run a 429 for `scala-library` 2.13.18's POM outlasted
+Coursier's own retries (the step failed after 490 s). So `sbt-resolve`'s retries stay, and the
+step counts both wordings as a download error (so does `agent-check.py`'s summary), ready for
+1.13.2. *Example:* adding a library to `build.sbt` gives a new key; the PR's first run
 restores master's cache and fetches only the new jars, its saver job saves the PR's own cache, and
 after the merge master's saver does the same for everyone.
 

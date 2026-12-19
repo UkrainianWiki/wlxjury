@@ -11,6 +11,23 @@ extractDepSources := {
   val outDir = target.value / "dep-sources"
   val log = streams.value.log
   IO.createDirectory(outDir)
+  // sbt's IO.unzip refuses an entry that would land outside its folder (since sbt 1.13.1). Some source
+  // jars carry such entries: jquery 3.7.1's has the absolute paths of the machine that built it. They are
+  // skipped, with one line a jar naming how many; a jar that still fails is reported and its folder
+  // removed, so the next run tries it again.
+  // Windows forms too: a backslash separator or a drive letter would resolve outside the folder there.
+  def inside(name: String) =
+    !name.startsWith("/") && !name.startsWith("\\") && !name.matches("[A-Za-z]:.*") &&
+      !name.split("[/\\\\]").contains("..")
+  def outsideCount(jar: File): Int = {
+    val zip = new java.util.zip.ZipFile(jar)
+    try {
+      val entries = zip.entries
+      var n = 0
+      while (entries.hasMoreElements) if (!inside(entries.nextElement.getName)) n += 1
+      n
+    } finally zip.close()
+  }
   for {
     config <- report.configurations
     module <- config.modules
@@ -21,8 +38,16 @@ extractDepSources := {
     val dest = outDir / m.organization / s"${m.name}-${m.revision}"
     if (!dest.exists()) {
       IO.createDirectory(dest)
-      IO.unzip(file, dest)
-      log.info(s"Extracted ${m.name} ${m.revision}")
+      try {
+        IO.unzip(file, dest, new SimpleFilter(inside))
+        val skipped = outsideCount(file)
+        if (skipped > 0) log.warn(s"Extracted ${m.name} ${m.revision}, skipping $skipped entries outside its folder")
+        else log.info(s"Extracted ${m.name} ${m.revision}")
+      } catch {
+        case e: RuntimeException =>
+          IO.delete(dest)
+          log.warn(s"Skipped ${m.name} ${m.revision}: ${e.getMessage}")
+      }
     }
   }
   outDir
@@ -267,13 +292,14 @@ pipelineStages := Seq(digest)
 // for it. `sbt doc` still builds it locally.
 PlayKeys.includeDocumentationInBinary := false
 
-// 2.13.17, not 2.13.18: 2.13.18 miscompiles a single Int literal passed to `Long*` in a method
-// with a further (implicit, default) parameter list, e.g. TestDb.createContests(10): the List
-// holds a boxed Integer and unboxing throws ClassCastException at run time (2.13.15-2.13.17
-// widen it). Play 3.0.12 and webjars-play 3.0.10 declare scala-library 2.13.18; 2.13.18's
-// library adds only one compile-time annotation class to 2.13.17's. Move to 2.13.19+ once a
-// release fixes this and is two weeks old.
-scalaVersion := "2.13.17"
+// The compiler is never older than the scala-library a dependency needs (Play 3.0.12 declares 2.13.18):
+// 2.13's library is backward but not forward binary compatible, and sbt refuses an older compiler
+// (SIP-51). 2.13.18 miscompiles a single Int literal passed to `Long*` (or another widening into
+// numeric varargs) when a later parameter list's default argument is used, e.g. createContests(10)
+// with `(implicit session: DBSession = AutoSession)`: the Seq holds a boxed Integer and unboxing throws
+// ClassCastException at run time. So no such method takes a default after numeric varargs
+// (dependencies practices §1.2b; the test helpers take db.scalikejdbc.SessionOrAuto instead).
+scalaVersion := "2.13.18"
 
 // Keep source decoding and forked JVM defaults deterministic across machines.
 ThisBuild / scalacOptions += "-encoding"

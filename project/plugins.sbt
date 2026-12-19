@@ -14,8 +14,8 @@ addSbtPlugin("com.github.sbt" % "sbt-native-packager" % "1.13.0")
 addSbtPlugin("com.github.sbt" % "sbt-digest" % "2.1.0")
 
 // Coverage (CI job "coverage", docs/plans/2026-11-03-ci-and-scalawiki-packages.md). scoverage's
-// compiler plugin is published per full Scala version, so it moves with scalaVersion: 2.13.17
-// needs sbt-scoverage 2.4.x (its plugin 2.5.x has a 2.13.17 build; 2.3.1's plugin has none).
+// compiler plugin is published per full Scala version, so it moves with scalaVersion: 2.13.18
+// needs sbt-scoverage 2.4.x (its plugin 2.5.2 has a 2.13.18 build; 2.3.1's plugin has none).
 addSbtPlugin("org.scoverage" % "sbt-scoverage" % "2.4.4")
 
 addDependencyTreePlugin
@@ -25,6 +25,6 @@ addSbtPlugin("pl.project13.scala" % "sbt-jmh" % "0.4.8")
 addSbtPlugin("io.gatling" % "gatling-sbt" % "4.2.4")
 
 // scalafmt (`sbt fmt`, `sbt fmtCheck`; docs/plans/2026-12-17-scalafmt-check.md §7.1). The formatter's
-// own version is `version` in .scalafmt.conf, fetched by the plugin. 2.5.6, not 2.6.x: 2.6.x refuses
-// to run on sbt below 1.12.9 (dependencies practices §2.1).
-addSbtPlugin("org.scalameta" % "sbt-scalafmt" % "2.5.6")
+// own version is `version` in .scalafmt.conf, fetched by the plugin. 2.6.x needs sbt 1.12.9 or later
+// (dependencies practices §2.1a).
+addSbtPlugin("org.scalameta" % "sbt-scalafmt" % "2.6.2")

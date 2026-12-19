@@ -6,6 +6,21 @@ import testkit.TestData
 
 import java.time.ZonedDateTime
 
+/** The session of a helper that takes numeric varargs: the caller's implicit DBSession, else AutoSession.
+  * Not a default argument (`(implicit session: DBSession = AutoSession)`): Scala 2.13.18 miscompiles a
+  * single Int literal passed to `Long*` when a later list's default is used, so `createContests(10)`
+  * would hold a boxed Integer and throw ClassCastException (dependencies practices §1.2b).
+  */
+final class SessionOrAuto(val session: DBSession) extends AnyVal
+
+object SessionOrAuto extends SessionOrAutoFallback {
+  implicit def inScope(implicit session: DBSession): SessionOrAuto = new SessionOrAuto(session)
+}
+
+trait SessionOrAutoFallback {
+  implicit val auto: SessionOrAuto = new SessionOrAuto(AutoSession)
+}
+
 /** Shared DAO accessors and test-data helpers.
   *  DB lifecycle is handled by AutoRollbackDb / AutoRollbackMunitDb
   *  (which call SharedTestDb.init() before tests run).
@@ -30,7 +45,8 @@ trait TestDb {
     * its image (foreign key vote_page_id_fk), so a test inserting vote rows of
     * its own inserts their images first.
     */
-  def insertImagesFor(pageIds: Long*)(implicit session: DBSession = AutoSession): Unit = {
+  def insertImagesFor(pageIds: Long*)(implicit in: SessionOrAuto): Unit = {
+    implicit val session: DBSession = in.session
     val ids = pageIds.distinct
     val existing =
       if (ids.isEmpty) Set.empty[Long]
@@ -40,7 +56,8 @@ trait TestDb {
       TestData.insertImages(missing.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None)))
   }
 
-  def createContests(contestIds: Long*)(implicit session: DBSession = AutoSession): Seq[ContestJury] =
+  def createContests(contestIds: Long*)(implicit in: SessionOrAuto): Seq[ContestJury] = {
+    implicit val session: DBSession = in.session
     contestIds.map { id =>
       // a contest of one country (a real one without regions in scalawiki, so its regions are named
       // by their ids): "country10" would make every test contest international
@@ -49,6 +66,7 @@ trait TestDb {
       TestDb.setSource(id, Some(s"Images from ${contest.name}"))
       contest
     }
+  }
 
   def contestUser(i: Long, role: String = "jury")(implicit contest: ContestJury): User =
     User(
