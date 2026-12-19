@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{Round, RoundImageJdbc, User, VoteJdbc}
+import db.scalikejdbc.{PoolTxRunner, Round, RoundImageJdbc, User, VoteJdbc}
 import org.intracer.wmua.CommentJdbc
 import play.api.data.Form
 import play.api.data.Forms._
@@ -184,6 +184,7 @@ object ImageDiscussionController {
     * condition of the POST's accepting branches and of the files' large view's form (`RoundReviewController.file`).
     */
   def takesComment(galleryService: GalleryService)(user: User, round: Round, pageId: Long): Boolean =
-    if (round.distributing) mayCommentInReview(user, round) && RoundImageJdbc.find(round.getId, pageId).isDefined
+    if (round.distributing) mayCommentInReview(user, round) && PoolTxRunner.read(implicit s =>
+      RoundImageJdbc.find(round.getId, pageId)).isDefined
     else round.active && mayComment(galleryService)(user, round, pageId)
 }

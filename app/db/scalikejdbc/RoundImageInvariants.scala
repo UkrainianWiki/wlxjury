@@ -37,7 +37,7 @@ object RoundImageInvariants {
     * caller that needs a few (a rebalance's check of 1-3, under the round's lock) doesn't pay for the
     * counts' drift (5) or the monument ids (6).
     */
-  def violations(roundId: Long, only: Set[Int] = All)(implicit session: DBSession = AutoSession): Seq[Violation] = {
+  def violations(roundId: Long, only: Set[Int] = All)(implicit session: DBSession): Seq[Violation] = {
     def pages(invariant: Int, query: => SQL[Nothing, NoExtractor]): Seq[Violation] =
       if (!only(invariant)) Nil else query.map(rs => Violation(invariant, roundId, rs.long(1))).list()
 
@@ -84,19 +84,19 @@ object RoundImageInvariants {
   /** Invariant 5: the rows whose counts differ from their votes', if the round's counts are
     * current; none while it is dirty.
     */
-  def counts(roundId: Long)(implicit session: DBSession = AutoSession): Seq[Violation] =
+  def counts(roundId: Long)(implicit session: DBSession): Seq[Violation] =
     if (!RoundCounts.isClean(roundId)) Nil
     else RoundCounts.drift(roundId).map(d => Violation(5, roundId, d.pageId))
 
   /** [[violations]] of every round. */
-  def all()(implicit session: DBSession = AutoSession): Seq[Violation] =
+  def all()(implicit session: DBSession): Seq[Violation] =
     sql"SELECT id FROM round ORDER BY id".map(_.long(1)).list().flatMap(violations(_)) ++
       criteriaOrphans().map(id => Violation(7, 0L, id))
 
   /** Invariant 7: the criteria rates (their ids) whose vote is in neither `vote` nor
     * `vote_aside`.
     */
-  def criteriaOrphans()(implicit session: DBSession = AutoSession): Seq[Long] =
+  def criteriaOrphans()(implicit session: DBSession): Seq[Long] =
     sql"""SELECT cr.id FROM criteria_rate cr
           WHERE NOT EXISTS (SELECT 1 FROM vote v WHERE v.id = cr.vote_id)
             AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.id = cr.vote_id)

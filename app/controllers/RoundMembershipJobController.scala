@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{Round, User}
+import db.scalikejdbc.{PoolTxRunner, Round, User}
 import modules.BlockingExecutionContext
 import play.api.mvc.{ControllerComponents, EssentialAction}
 import services.distribution.{
@@ -29,7 +29,7 @@ class RoundMembershipJobController @Inject() (cc: ControllerComponents, service:
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
       val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
       def field(name: String) = form.get(name).flatMap(_.headOption)
-      val job = JobJdbc.findById(id).filter(j =>
+      val job = PoolTxRunner.read(implicit s => JobJdbc.findById(id)).filter(j =>
         j.kind == RoundMembershipHandler.Kind ||
           j.kind == RoundRebalanceHandler.Kind && RoundRebalanceHandler.isQuorum(j))
       // the job's round, read only for an origin's page

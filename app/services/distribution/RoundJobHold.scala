@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.Round
+import db.scalikejdbc.{PoolTxRunner, Round}
 import scalikejdbc._
 import services.jobs.{Job, JobJdbc}
 
@@ -94,8 +94,7 @@ object RoundJobHold {
     * key (one read for those rounds); and, for a stopped one, whether a Stop was saved during the job (one read per
     * contest), so that the reads do not grow with the rounds.
     */
-  def of(rounds: Seq[Round], latestJobs: Map[Long, Job])(implicit session: DBSession =
-        AutoSession): Map[Long, RoundJobHold] = {
+  def of(rounds: Seq[Round], latestJobs: Map[Long, Job])(implicit session: DBSession): Map[Long, RoundJobHold] = {
     val byId = rounds.flatMap(r => r.id.map(_ -> r)).toMap
     val held = Round.heldByJob(byId.keys.toSeq)
     def pausing(
@@ -121,7 +120,7 @@ object RoundJobHold {
     * reassign ([[RoundRebalanceHandler.reassignRefusal]]; an add, a change of the jurors per file and a source apply
     * take a stopped round). A Stop applies at once, and such a job is refused when it runs, and can be retried (F11).
     */
-  def queuedNeedingRunning(round: Round)(implicit session: DBSession = AutoSession): Option[Job] =
+  def queuedNeedingRunning(round: Round)(implicit session: DBSession): Option[Job] =
     round.id.filterNot(Round.isHeldByJob(_)).flatMap(id =>
       JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)))
       .filter(j =>
@@ -130,7 +129,7 @@ object RoundJobHold {
 
   /** [[of]] for one round, read now. */
   def of(round: Round): Option[RoundJobHold] =
-    round.id.flatMap(id => of(Seq(round), Map.empty[Long, Job]).get(id))
+    round.id.flatMap(id => PoolTxRunner.read(implicit s => of(Seq(round), Map.empty[Long, Job])).get(id))
 
   /** The flash of a start or stop saved for the job's end. */
   def savedKey(active: Boolean): String = if (active) SavedStartKey else SavedStopKey

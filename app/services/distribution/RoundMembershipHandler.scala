@@ -249,13 +249,13 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
   private def build(job: Job): Either[JobError, RoundSourcePreviewHandler.Prepared] = {
     val roundId = roundIdOf(job)
     val st = stateOf(job)
-    (Round.findById(roundId), JobJdbc.findById(previewIdOf(job))) match {
+    (Round.findById(roundId), PoolTxRunner.read(implicit s => JobJdbc.findById(previewIdOf(job)))) match {
       case (Some(stored), Some(pv)) =>
         val listSource =
           // a list's version, or a Commons category's (R6b): the preview's proposed one, the same id once promoted
           if (!SourcePreview.sourceModeOf(pv).exists(RoundSourceSnapshot.Checked)) None
           else if (st.committed) st.sourceVersion
-          else RoundSourceSnapshot.proposedOf(pv.id)
+          else PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(pv.id))
         try Right(preview.prepare(stored, SourcePreview.proposedOf(pv, stored),
             Some(RoundDistributionHandler.jobAverageRules(pv)), Some(RoundDistributionHandler.jobRejectedMode(pv)),
             listSource))
@@ -800,11 +800,11 @@ object RoundMembershipHandler {
     * [[RoundJobGate.quorumHalfApplied]] reads quorum jobs; review of #261): until its Retry finishes it, a new
     * preview, apply or "Distribute new files" of the round is refused ([[HalfAppliedKey]]).
     */
-  def halfApplied(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+  def halfApplied(roundId: Long)(implicit session: DBSession): Option[Job] =
     JobJdbc.failedOfSubject(Kind, RoundDistributionHandler.SubjectType, roundId).find(j => stateOf(j).committed)
 
   /** [[halfApplied]] as a distribution's refusal (the round form and the preview's POST show its key). */
-  def requireNotHalfApplied(round: Round)(implicit session: DBSession = AutoSession): Unit =
+  def requireNotHalfApplied(round: Round)(implicit session: DBSession): Unit =
     halfApplied(round.getId).foreach { j =>
       throw RoundDistributionHandler.ExcludeRoundsRefused(
         RoundDistributionHandler.ExcludeRoundsRefusal(HalfAppliedKey, Seq(round.number.toString)),

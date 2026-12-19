@@ -507,7 +507,7 @@ object RoundSourceSnapshot {
   // ── a source preview's proposed version (R2b, V120) ──────────────────────────
 
   /** The proposed version a source preview job wrote, if it is still kept. */
-  def proposedOf(jobId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
+  def proposedOf(jobId: Long)(implicit session: DBSession): Option[Long] =
     sql"SELECT id FROM round_source WHERE preview_job_id = $jobId".map(_.long(1)).single()
 
   /** Deletes the round's proposed versions (it keeps at most one), with their lines and files: a new

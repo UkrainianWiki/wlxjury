@@ -20,17 +20,18 @@ import play.api.mvc.{
 }
 import play.twirl.api.Html
 import services.distribution.RoundStartBlock
-import services.distribution.{RoundConflictsHandler, RoundConflictsService}
+import services.distribution.{DistributionSource, RoundConflictsHandler, RoundConflictsService}
 import services.distribution.{
   RoundDistributionHandler,
   RoundImageCheckHandler,
   RoundJobGate,
   RoundListCsv,
   RoundMembershipHandler,
+  RoundReassign,
   RoundRebalanceService,
   RoundSourceSnapshot
 }
-import services.imports.{FileTitles, ImportSource, WikiTitle}
+import services.imports.{AuthorNormalizeHandler, FileTitles, FirstUploadBackfillHandler, ImportSource, WikiTitle}
 import services.jobs.{Job, JobError, JobJdbc}
 import services.{ImageService, RoundService}
 
@@ -81,6 +82,12 @@ class RoundController @Inject() (
             val leftFrozen = read.leftFrozen
             val steps = RoundController.setupSteps(rounds, distributions, read.filesIn)
             val holds = read.holds
+            // root's own jobs (the all-rounds check, the author normalization, the first-uploads backfill), in one read;
+            // not shown to a contest's admins
+            val rootJobs = Option.when(user.isRoot)(tx.read(implicit s =>
+              (JobJdbc.latestByDedupeKey(RoundImageCheckHandler.AllDedupeKey),
+                JobJdbc.latestByDedupeKey(AuthorNormalizeHandler.DedupeKey),
+                JobJdbc.latestByDedupeKey(FirstUploadBackfillHandler.Kind))))
             Ok(
               views.html.rounds(
                 user,
@@ -88,11 +95,9 @@ class RoundController @Inject() (
                 tx.read(implicit s => RoundImageCounts.get(rounds.flatMap(_.id))(ImageJdbc.imageCountByRounds)),
                 jobs,
                 contest,
-                // root's all-rounds check: not shown to a contest's admins
-                Option.when(user.isRoot)(JobJdbc.latestByDedupeKey(RoundImageCheckHandler.AllDedupeKey)).flatten,
-                // and root's author normalization
-                Option.when(user.isRoot)(
-                  JobJdbc.latestByDedupeKey(services.imports.AuthorNormalizeHandler.DedupeKey)).flatten,
+                // root's all-rounds check and author normalization
+                rootJobs.flatMap(_._1),
+                rootJobs.flatMap(_._2),
                 leftFrozen,
                 // the Status, Type, Track and Order menus' choices (unknown values: the default)
                 filter,
@@ -106,8 +111,7 @@ class RoundController @Inject() (
                 // each job's title: its status's label (snippets/jobStatus)
                 jobs.values.map(j => j.id -> roundsService.jobTitle(j, rounds)).toMap,
                 services.distribution.RoundSourceSnapshot.summariesFor(rounds),
-                Option.when(user.isRoot)(
-                  JobJdbc.latestByDedupeKey(services.imports.FirstUploadBackfillHandler.Kind)).flatten,
+                rootJobs.flatMap(_._3),
                 holds,
                 RoundController.rows(user, rounds, read.byRound, filter),
                 // the jobs whose status line, Cancel and Retry the user may use: the job's endpoints' own rule
@@ -242,7 +246,7 @@ class RoundController @Inject() (
     */
   private def filledForm(round: Round, jurors: Seq[User]): Form[EditRound] = {
     val sourceList = round.id.flatMap(services.distribution.RoundSourceSnapshot.inputOf)
-    val sourceMode = round.id.flatMap(services.distribution.DistributionSource.currentSource).map(_._2)
+    val sourceMode = round.id.flatMap(id => tx.read(implicit s => DistributionSource.currentSource(id))).map(_._2)
       .orElse(round.id.flatMap(_ => services.distribution.RoundSourceSnapshot.legacyMode(round)))
     RoundController.withSavedList(
       editRoundForm.fill(EditRound(round, jurors.flatMap(_.id),
@@ -293,7 +297,7 @@ class RoundController @Inject() (
     val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty, criteriaOff = !criteriaSwitch.enabled))(s =>
       RoundEditState.load(user, s, rounds, storedCriteria, criteriaEnabled = criteriaSwitch.enabled))
     // its files by status, read once: the phase's matching files and the conflicts' section's disqualified ones
-    val counts = stored.map(s => RoundImageJdbc.statusCounts(s.getId))
+    val counts = stored.map(r => tx.read(implicit s => RoundImageJdbc.statusCounts(r.getId)))
     // the stored round's phase, read once: the header's, and its latest distribution job the form's (the same read as
     // RoundService.distributionJob); a round whose stored row is gone, its job read alone
     val reading =
@@ -336,7 +340,7 @@ class RoundController @Inject() (
         edit = edit,
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
         // their author among the active jurors lacks, which the top-up skips (the workflow review's Q6)
-        waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
+        waiting = stored.flatMap(r => tx.read(implicit s => RoundReassign.waitingSplit(r))).map(_.waiting).filter(_ > 0),
         // the round's frame: its header and menu (round/menu, design D step 3), File rules current, read for the user the
         // action's builder passes (a series grant's derived role: RoundHeader.load), with the Rounds page's filter the
         // form keeps; the bar of rounds, each its File rules, from the contest's rounds and the contest read above; the
@@ -578,15 +582,17 @@ class RoundController @Inject() (
   /** The round form's conflicts of interest: the contest's files that are, the round's too
     * for an existing round, and the contest's files without a stored author.
     */
-  private def coiCounts(contestId: Long, roundId: Option[Long]): CoiCounts = {
-    val members = CoiMembers.forContest(contestId)
-    ContestJuryJdbc.findById(contestId).flatMap(_.categoryId).fold(CoiCounts(0, None, 0L)) { categoryId =>
-      val round = roundId.flatMap(Round.findById)
-      CoiCounts(CoiMembers.files(categoryId, members).size, roundId.map(CoiMembers.roundFiles(_, members).size),
-        CoiMembers.filesWithoutAuthor(categoryId), excluded = round.exists(_.excludeCoi),
-        refused = round.exists(r => r.distributing || r.freezeCount > 0))
+  private def coiCounts(contestId: Long, roundId: Option[Long]): CoiCounts =
+    // the contest's people and their files, in one read
+    tx.read { implicit s =>
+      val members = CoiMembers.forContest(contestId)
+      ContestJuryJdbc.findById(contestId).flatMap(_.categoryId).fold(CoiCounts(0, None, 0L)) { categoryId =>
+        val round = roundId.flatMap(Round.findById)
+        CoiCounts(CoiMembers.files(categoryId, members).size, roundId.map(CoiMembers.roundFiles(_, members).size),
+          CoiMembers.filesWithoutAuthor(categoryId), excluded = round.exists(_.excludeCoi),
+          refused = round.exists(r => r.distributing || r.freezeCount > 0))
+      }
     }
-  }
 
   /** The round form's "Leave out conflicts of interest" saved for an existing round. Ticked on a round that didn't leave
     * them out: queues a `round_conflicts` job of its conflict-of-interest files as they are now
@@ -626,7 +632,7 @@ class RoundController @Inject() (
   ): Seq[(String, String)] = {
     val roundId = stored.getId
     // the round's conflicts, read only where a message counts them (the files weren't disqualified)
-    def inRound = CoiMembers.roundFiles(roundId, CoiMembers.forContest(stored.contestId))
+    def inRound = tx.read(implicit s => CoiMembers.roundFiles(roundId, CoiMembers.forContest(stored.contestId)))
     outcome match {
       case None             => Nil
       case Some(Right(job)) =>
@@ -1618,7 +1624,7 @@ class RoundController @Inject() (
                       // stopped while a reassign of it is queued, not yet holding it: stopped now, and the reassign,
                       // which needs a running round, is refused when it runs; said so (F11)
                       val queued = Option.when(!selectRound.active)(
-                        RoundJobHold.queuedNeedingRunning(round)).flatten.map(j =>
+                        tx.read(implicit s => RoundJobHold.queuedNeedingRunning(round))).flatten.map(j =>
                         RoundController.WarningFlash -> messages(RoundJobHold.QueuedKey,
                           views.RoundLabel.of(round)(messages), messages(RoundJobHold.whatKey(j))))
                       val flashed = noJuror(round).toSeq ++ queued
@@ -1645,7 +1651,7 @@ class RoundController @Inject() (
             s"#round-${round.getId}")
         def said(key: String, args: Any*) = messages(key, (views.RoundLabel.of(round)(messages) +: args): _*)
         // a job of the round queued or running (a second press while its fill runs): said so, not refused
-        if (JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined)
+        if (tx.read(implicit s => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId))).isDefined)
           back.flashing("error" -> said("round.find.again.running"))
         else if (!RoundStartBlock.mayFindFilesAgain(round)) back.flashing("error" -> said("round.find.again.refused"))
         else
@@ -2131,7 +2137,7 @@ object RoundController {
   def setupSteps(rounds: Seq[Round], distributions: Map[Long, Job], filesIn: Map[Long, Int]): Map[Long, RoundNextStep] =
     rounds.flatMap(r =>
       RoundNextStep.of(r, distributions.get(r.getId),
-        filesIn.getOrElse(r.getId, RoundNextStep.inCount(r))).map(r.getId -> _)).toMap
+        filesIn.getOrElse(r.getId, PoolTxRunner.read(implicit s => RoundNextStep.inCount(r)))).map(r.getId -> _)).toMap
 
   /** A round's state in the Rounds page's Active column: its start block and, being set up, its setup step. */
   final case class StartState(block: RoundStartBlock, step: Option[RoundNextStep])
@@ -2439,7 +2445,7 @@ object RoundController {
     */
   def jurorsChosen(user: User, round: Round): Option[Int] =
     Option.when(round.distributing && user.canViewOrgInfo(round))(
-      RoundUser.byRoundId(round.getId).map(_.userId).distinct.size)
+      PoolTxRunner.read(implicit s => RoundUser.byRoundId(round.getId)).map(_.userId).distinct.size)
       .filter(_ > 0)
 
   /** The statistics' rating line: the vote type and highest rate; a rated round's worst mark and criteria, by name. */

@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User}
+import db.scalikejdbc.{AccountJoinJdbc, ContestJuryJdbc, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
@@ -75,7 +75,7 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
     */
   def job(jobId: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
-      JobJdbc.findById(jobId).filter(_.kind == db.scalikejdbc.AccountJoinJdbc.Kind) match {
+      tx.read(implicit s => JobJdbc.findById(jobId)).filter(_.kind == AccountJoinJdbc.Kind) match {
         case Some(job) if mayManage(user, job) =>
           val p = AccountJoinHandler.paramsOf(job)
           val accounts =

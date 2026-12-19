@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{Round, WriteTx}
+import db.scalikejdbc.{PoolTxRunner, Round, WriteTx}
 import play.api.Logging
 import play.api.libs.json.Json
 import scalikejdbc.DBSession
@@ -35,12 +35,13 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
     val roundId = proposed.getId
     // step 2: the round's earlier failed preview cancelled (its own transaction, its proposed list deleted by
     // its Cancel); the one write a POST refused in step 3 may leave
-    SourcePreview.latestPreview(roundId).filter(_.isFailed).foreach(j => jobs.cancelOrRefuse(j.id, by))
+    PoolTxRunner.read(implicit s => SourcePreview.latestPreview(roundId)).filter(_.isFailed).foreach(j =>
+      jobs.cancelOrRefuse(j.id, by))
     try {
       val job = WriteTx.write { implicit session => queue(proposed, sourceMode, by, list, toContest) }
       logger.info(s"Round $roundId: source preview queued (job ${job.id}) by user ${by.getOrElse("-")}")
       jobs.started(job.id)
-      Started(JobJdbc.findById(job.id).getOrElse(job))
+      Started(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
     } catch {
       case Refused(outcome) => outcome
     }

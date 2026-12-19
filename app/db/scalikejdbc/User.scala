@@ -672,7 +672,7 @@ object User extends CRUDMapper[User] {
     * user's contest can move on to a later contest. Not round_user either: for legacy
     * rounds it doesn't always match the vote rows.
     */
-  def findByRoundSelection(roundId: Long): Seq[User] = {
+  def findByRoundSelection(roundId: Long)(implicit session: DBSession): Seq[User] = {
     val ids = sql"SELECT DISTINCT jury_id FROM vote WHERE round_id = $roundId"
       .map(_.long(1))
       .list()
@@ -708,13 +708,13 @@ object User extends CRUDMapper[User] {
     * without round_user rows (created before round_user was filled) fall back to the
     * jurors with vote rows in the round.
     */
-  def distributionJurors(roundId: Long): Seq[User] =
+  def distributionJurors(roundId: Long)(implicit session: DBSession): Seq[User] =
     (if (RoundUser.byRoundId(roundId).isEmpty) findByRoundSelection(roundId)
      else activeRoundJurors(roundId))
       // a retired account (A-4) has no round_user row nor vote; never given files if one appears
       .filter(_.deletedAt.isEmpty)
 
-  private def activeRoundJurors(roundId: Long): Seq[User] = {
+  private def activeRoundJurors(roundId: Long)(implicit session: DBSession): Seq[User] = {
     val ids = RoundUser.activeJurors(roundId).map(_.userId).distinct
     if (ids.isEmpty) Nil else findAllBy(sqls.in(u.id, ids)).sortBy(_.id)
   }

@@ -134,11 +134,11 @@ object JobJdbc {
     e.isInstanceOf[java.sql.SQLIntegrityConstraintViolationException] &&
       Option(e.getMessage).exists(_.contains("job_active_dedupe_uidx"))
 
-  def tableExists()(implicit session: DBSession = AutoSession): Boolean =
+  def tableExists()(implicit session: DBSession): Boolean =
     sql"""SELECT COUNT(*) FROM information_schema.tables
           WHERE table_schema = DATABASE() AND table_name = 'job'""".map(_.int(1)).single().contains(1)
 
-  def findById(id: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+  def findById(id: Long)(implicit session: DBSession): Option[Job] =
     sql"SELECT $columns FROM job WHERE id = $id".map(extract).single()
 
   /** The job's row, locked until the end of the caller's transaction: every step, cancel
@@ -147,11 +147,11 @@ object JobJdbc {
   def lock(id: Long)(implicit session: DBSession): Option[Job] =
     sql"SELECT $columns FROM job WHERE id = $id FOR UPDATE".map(extract).single()
 
-  def activeByDedupeKey(key: String)(implicit session: DBSession = AutoSession): Option[Job] =
+  def activeByDedupeKey(key: String)(implicit session: DBSession): Option[Job] =
     sql"SELECT $columns FROM job WHERE active_dedupe_key = $key".map(extract).single()
 
   /** [[activeByDedupeKey]] of each of the keys, in one statement: the keys with an active job. */
-  def activeByDedupeKeys(keys: Seq[String])(implicit session: DBSession = AutoSession): Map[String, Job] =
+  def activeByDedupeKeys(keys: Seq[String])(implicit session: DBSession): Map[String, Job] =
     if (keys.isEmpty) Map.empty
     else
       sql"SELECT $columns FROM job WHERE active_dedupe_key IN (${keys.distinct})".map(extract).list()
@@ -159,7 +159,7 @@ object JobJdbc {
 
   /** The latest job of each subject, e.g. of each round of a contest. */
   def latestBySubjects(kind: String, subjectType: String, subjectIds: Seq[Long])(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Map[Long, Job] =
     if (subjectIds.isEmpty) Map.empty
     else
@@ -175,7 +175,7 @@ object JobJdbc {
     * §3.6): the latest job of each kind and subject, by id; every kind a key, with no job an empty map.
     */
   def latestBySubjectsOfKinds(kinds: Seq[String], subjectType: String, subjectIds: Seq[Long])(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Map[String, Map[Long, Job]] = {
     val found =
       if (kinds.isEmpty || subjectIds.isEmpty) Nil
@@ -193,7 +193,7 @@ object JobJdbc {
     * Retry or its Abandon.
     */
   def failedOfSubject(kind: String, subjectType: String, subjectId: Long)(implicit
-      session: DBSession = AutoSession): Seq[Job] =
+      session: DBSession): Seq[Job] =
     sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
           AND status = ${JobStatus.Failed} ORDER BY id DESC""".map(extract).list()
 
@@ -201,7 +201,7 @@ object JobJdbc {
     * (the job subject index).
     */
   def latestOfSubjectWithMode(kind: String, subjectType: String, subjectId: Long, mode: String,
-      sourceVersion: Option[Long] = None)(implicit session: DBSession = AutoSession): Option[Job] = {
+      sourceVersion: Option[Long] = None)(implicit session: DBSession): Option[Job] = {
     val version = sourceVersion.fold(sqls"")(v => sqls"AND JSON_VALUE(params, '$$.sourceVersion') = ${v.toString}")
     sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
           AND JSON_VALUE(params, '$$.mode') = $mode $version ORDER BY id DESC LIMIT 1""".map(extract).single()
@@ -211,7 +211,7 @@ object JobJdbc {
     * version it saved), on the job subject index.
     */
   def latestOfSubjectWithStateVersion(kind: String, subjectType: String, subjectId: Long, sourceVersion: Long)(implicit
-      session: DBSession = AutoSession): Option[Job] =
+      session: DBSession): Option[Job] =
     sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
           AND JSON_VALUE(state, '$$.sourceVersion') = ${sourceVersion.toString} ORDER BY id DESC LIMIT 1"""
       .map(extract).single()
@@ -220,7 +220,7 @@ object JobJdbc {
     * index): a Commons category version's fill that read it (R6b, "Count new files"' time).
     */
   def firstDoneOfSubjectWithMode(kind: String, subjectType: String, subjectId: Long, mode: String,
-      sourceVersion: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+      sourceVersion: Long)(implicit session: DBSession): Option[Job] =
     sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
           AND JSON_VALUE(params, '$$.mode') = $mode AND JSON_VALUE(params, '$$.sourceVersion') = ${sourceVersion.toString}
           AND status = ${JobStatus.Done} ORDER BY id LIMIT 1""".map(extract).single()
@@ -229,14 +229,14 @@ object JobJdbc {
     * R4), on the job subject index.
     */
   def latestOfSubjectForPreview(kind: String, subjectType: String, subjectId: Long, previewJobId: Long)(implicit
-      session: DBSession = AutoSession): Option[Job] =
+      session: DBSession): Option[Job] =
     sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
           AND JSON_VALUE(params, '$$.previewJobId') = ${previewJobId.toString} ORDER BY id DESC LIMIT 1"""
       .map(extract).single()
 
   /** The subject's latest job of the kind in `status` (the source preview's latest done one), on the job subject index. */
   def latestOfSubjectWithStatus(kind: String, subjectType: String, subjectId: Long, status: String)(implicit
-      session: DBSession = AutoSession): Option[Job] =
+      session: DBSession): Option[Job] =
     sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
           AND status = $status ORDER BY id DESC LIMIT 1""".map(extract).single()
 
@@ -244,7 +244,7 @@ object JobJdbc {
     * on the job subject index.
     */
   def latestOfSubjectWithAction(kind: String, subjectType: String, subjectId: Long, action: String)(implicit
-      session: DBSession = AutoSession): Option[Job] =
+      session: DBSession): Option[Job] =
     sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
           AND JSON_VALUE(params, '$$.action') = $action ORDER BY id DESC LIMIT 1""".map(extract).single()
 
@@ -256,7 +256,7 @@ object JobJdbc {
     * fill since", [[services.distribution.SourcePreview.staleness]]).
     */
   def ranSince(kind: String, subjectType: String, subjectId: Long, exceptMode: String, sinceMillis: Long,
-      newerThan: Option[Long])(implicit session: DBSession = AutoSession): Boolean = {
+      newerThan: Option[Long])(implicit session: DBSession): Boolean = {
     val at = BigDecimal(sinceMillis) / 1000
     val newer = newerThan.fold(sqls"")(id => sqls"id > $id OR")
     sql"""SELECT 1 FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
@@ -269,19 +269,19 @@ object JobJdbc {
   /** The latest job with the dedupe key, active or not (e.g. the latest all-rounds image check). Only for jobs of no contest: with
     * `contest_id IS NULL` the contest index narrows the scan (no index covers `dedupe_key`).
     */
-  def latestByDedupeKey(key: String)(implicit session: DBSession = AutoSession): Option[Job] =
+  def latestByDedupeKey(key: String)(implicit session: DBSession): Option[Job] =
     sql"SELECT $columns FROM job WHERE contest_id IS NULL AND dedupe_key = $key ORDER BY id DESC LIMIT 1".map(
       extract).single()
 
   /** The latest finished (`done`) job with the dedupe key, of no contest (as [[latestByDedupeKey]]):
     * results a running, failed or cancelled job hasn't completed are never read from it.
     */
-  def latestDoneByDedupeKey(key: String)(implicit session: DBSession = AutoSession): Option[Job] =
+  def latestDoneByDedupeKey(key: String)(implicit session: DBSession): Option[Job] =
     sql"""SELECT $columns FROM job WHERE contest_id IS NULL AND dedupe_key = $key AND status = ${JobStatus.Done}
           ORDER BY id DESC LIMIT 1""".map(extract).single()
 
   /** The contest's jobs of these kinds, the newest first, at most `limit` (the contest index). */
-  def ofContest(contestId: Long, kinds: Seq[String], limit: Int)(implicit session: DBSession = AutoSession): Seq[Job] =
+  def ofContest(contestId: Long, kinds: Seq[String], limit: Int)(implicit session: DBSession): Seq[Job] =
     if (kinds.isEmpty || limit <= 0) Nil
     else
       sql"SELECT $columns FROM job WHERE contest_id = $contestId AND kind IN ($kinds) ORDER BY id DESC LIMIT $limit"
@@ -289,7 +289,7 @@ object JobJdbc {
         .list()
 
   /** Whether a job of these kinds is queued or running in the contest (the contest index). */
-  def activeInContest(contestId: Long, kinds: Seq[String])(implicit session: DBSession = AutoSession): Boolean =
+  def activeInContest(contestId: Long, kinds: Seq[String])(implicit session: DBSession): Boolean =
     kinds.nonEmpty &&
       sql"""SELECT EXISTS(SELECT 1 FROM job WHERE contest_id = $contestId AND kind IN ($kinds)
               AND status IN (${JobStatus.active.toSeq}))""".map(_.boolean(1)).single().contains(true)
@@ -297,7 +297,7 @@ object JobJdbc {
   /** The jobs created or finished in the last `hours`, or still queued or running, the newest
     * first, at most `limit` (support diagnostics, `RecentActivity`).
     */
-  def recent(hours: Int, limit: Int)(implicit session: DBSession = AutoSession): Seq[Job] =
+  def recent(hours: Int, limit: Int)(implicit session: DBSession): Seq[Job] =
     sql"""SELECT $columns FROM job
           WHERE created_at >= NOW(3) - INTERVAL $hours HOUR OR finished_at >= NOW(3) - INTERVAL $hours HOUR
              OR status IN (${JobStatus.active.toSeq})
@@ -305,7 +305,7 @@ object JobJdbc {
       .map(extract)
       .list()
 
-  def activeOfKind(kind: String)(implicit session: DBSession = AutoSession): Seq[Job] =
+  def activeOfKind(kind: String)(implicit session: DBSession): Seq[Job] =
     sql"SELECT $columns FROM job WHERE status IN (${JobStatus.active.toSeq}) AND kind = $kind ORDER BY id"
       .map(extract)
       .list()
@@ -314,7 +314,7 @@ object JobJdbc {
     * has expired, e.g. after the instance running them crashed.
     */
   def claimable(kinds: Seq[String], leaseSeconds: Long, limit: Int)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Seq[Long] =
     if (kinds.isEmpty) Nil
     else
@@ -415,7 +415,7 @@ object JobJdbc {
   }
 
   /** How many queued jobs are ahead of this one. */
-  def queuePosition(id: Long)(implicit session: DBSession = AutoSession): Int =
+  def queuePosition(id: Long)(implicit session: DBSession): Int =
     sql"SELECT COUNT(*) FROM job WHERE status = ${JobStatus.Queued} AND id < $id"
       .map(_.int(1))
       .single()

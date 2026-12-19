@@ -1600,7 +1600,7 @@ object RoundRebalanceHandler {
   /** The juror an add may give files to: an active jury member of the contest whose account isn't
     * deleted.
     */
-  def eligibleJuror(contestId: Long, jurorId: Long)(implicit session: DBSession = AutoSession): Option[User] =
+  def eligibleJuror(contestId: Long, jurorId: Long)(implicit session: DBSession): Option[User] =
     // the membership's role exactly `jury` (contestMembers' filter), so an active one
     User.contestMembers(contestId, roles = Some(Seq(User.JURY_ROLE)), ids = Some(Seq(jurorId))).find(_.deletedAt.isEmpty)
 
@@ -1639,7 +1639,7 @@ object RoundRebalanceHandler {
     * [[BusyKey]]); plain reads. A round held in review isn't offered (its jurors are chosen on the
     * jurors form), though its add page keeps the allowed exception (the `round_user` row only).
     */
-  def addOffered(round: Round)(implicit session: DBSession = AutoSession): Boolean =
+  def addOffered(round: Round)(implicit session: DBSession): Boolean =
     roundRefusal(round, RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false),
       frozenByUs = false).isEmpty &&
       JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isEmpty
@@ -1751,7 +1751,7 @@ object RoundRebalanceHandler {
                            AND a.jury_id = $jurorId)
            AND ${RoundReassign.notAuthoredBy(sqls"ri.page_id", account)}"""
 
-  def toGiveCount(roundId: Long, jurorId: Long)(implicit session: DBSession = AutoSession): Long =
+  def toGiveCount(roundId: Long, jurorId: Long)(implicit session: DBSession): Long =
     sql"SELECT COUNT(*) FROM round_image ri WHERE ${toGiveCond(roundId, jurorId, RoundReassign.accountOf(jurorId))}"
       .map(_.long(1)).single().getOrElse(0L)
 
@@ -1763,7 +1763,7 @@ object RoundRebalanceHandler {
     * rated criteria vote holds the juror's work), of `jurorIds`.
     */
   def unratedCounts(roundId: Long, jurorIds: Seq[Long], receiver: Option[Long] = None)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Map[Long, Long] =
     if (jurorIds.isEmpty) Map.empty
     else

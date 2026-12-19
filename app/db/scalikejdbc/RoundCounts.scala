@@ -119,16 +119,16 @@ object RoundCounts {
   /** The rounds whose counts need a full recount (`counts_gen_done < counts_gen`), open rounds
     * first, then the newest: a plain read of `round` (small; no index needed).
     */
-  def roundsToRecount()(implicit session: DBSession = AutoSession): Seq[Long] =
+  def roundsToRecount()(implicit session: DBSession): Seq[Long] =
     sql"""SELECT id FROM round WHERE counts_gen_done < counts_gen
           ORDER BY ${Round.openCond(sqls"round")} DESC, id DESC""".map(_.long(1)).list()
 
   /** The rounds with files marked dirty by votes: a loose scan of the entries' key. */
-  def roundsWithDirtyFiles()(implicit session: DBSession = AutoSession): Seq[Long] =
+  def roundsWithDirtyFiles()(implicit session: DBSession): Seq[Long] =
     sql"SELECT DISTINCT round_id FROM round_image_dirty ORDER BY round_id".map(_.long(1)).list()
 
   /** The round's counts are current: no full recount pending and no file marked. */
-  def isClean(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def isClean(roundId: Long)(implicit session: DBSession): Boolean =
     sql"SELECT counts_gen_done >= counts_gen FROM round WHERE id = $roundId".map(_.boolean(1)).single().getOrElse(
       true) &&
       sql"SELECT 1 FROM round_image_dirty WHERE round_id = $roundId LIMIT 1".map(_ => ()).single().isEmpty
@@ -138,18 +138,18 @@ object RoundCounts {
     * files' votes are its votes (P2b, `controllers.RoundList.fromCounts`). A primary-key read;
     * None for a round that doesn't exist.
     */
-  def cleanGeneration(roundId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
+  def cleanGeneration(roundId: Long)(implicit session: DBSession): Option[Long] =
     sql"SELECT counts_gen, counts_gen_done FROM round WHERE id = $roundId"
       .map(rs => rs.long(1) -> rs.long(2)).single().collect { case (gen, done) if done >= gen => gen }
 
   /** The round's generation (`counts_gen`): bumped by every bulk writer of its votes. */
-  def generation(roundId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
+  def generation(roundId: Long)(implicit session: DBSession): Option[Long] =
     sql"SELECT counts_gen FROM round WHERE id = $roundId".map(_.long(1)).single()
 
   /** The round's generation, the generation of its last full recount, and its files marked. */
   final case class State(gen: Long, genDone: Long, dirtyFiles: Long)
 
-  def state(roundId: Long)(implicit session: DBSession = AutoSession): Option[State] =
+  def state(roundId: Long)(implicit session: DBSession): Option[State] =
     sql"""SELECT counts_gen, counts_gen_done,
                  (SELECT COUNT(*) FROM round_image_dirty d WHERE d.round_id = round.id)
           FROM round WHERE id = $roundId""".map(rs => State(rs.long(1), rs.long(2), rs.long(3))).single()
@@ -361,7 +361,7 @@ object RoundCounts {
     * [[RoundImageInvariants]]): a plain read of both, meaningful when the round is
     * [[isClean]] and no vote is being written.
     */
-  def drift(roundId: Long)(implicit session: DBSession = AutoSession): Seq[Drift] =
+  def drift(roundId: Long)(implicit session: DBSession): Seq[Drift] =
     sql"""SELECT ri.page_id, ri.assigned, ri.voted, ri.approvals, ri.rejections, ri.rate_sum,
                  COALESCE(v.a, 0), COALESCE(v.vt, 0), COALESCE(v.ap, 0), COALESCE(v.rj, 0), COALESCE(v.rs, 0)
           FROM round_image ri
@@ -378,7 +378,7 @@ object RoundCounts {
       .list()
 
   /** The round's file's stored counts. */
-  def of(roundId: Long, pageId: Long)(implicit session: DBSession = AutoSession): Option[Counts] =
+  def of(roundId: Long, pageId: Long)(implicit session: DBSession): Option[Counts] =
     sql"SELECT $countColumns FROM round_image WHERE round_id = $roundId AND page_id = $pageId"
       .map(stored).single().map(_._2)
 }

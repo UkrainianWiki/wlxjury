@@ -16,12 +16,12 @@ object RoundJobGate {
     * that failed before its commit and was retried after a newer add or reassign can commit and fail again (review of
     * #261).
     */
-  def quorumHalfApplied(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+  def quorumHalfApplied(roundId: Long)(implicit session: DBSession): Option[Job] =
     JobJdbc.failedOfSubject(RoundRebalanceHandler.Kind, RoundDistributionHandler.SubjectType, roundId)
       .find(j => RoundRebalanceHandler.isQuorum(j) && RoundRebalanceHandler.quorumStateOf(j).committed)
 
   /** The round's latest source edit or quorum change if it failed after its commit. */
-  def halfApplied(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+  def halfApplied(roundId: Long)(implicit session: DBSession): Option[Job] =
     RoundMembershipHandler.halfApplied(roundId).orElse(quorumHalfApplied(roundId))
 
   /** The refusals' keys ([[keyOf]]). */
@@ -32,7 +32,7 @@ object RoundJobGate {
     if (job.kind == RoundMembershipHandler.Kind) RoundMembershipHandler.HalfAppliedKey else RoundQuorum.HalfAppliedKey
 
   /** [[halfApplied]] as a refusal of the round's number. */
-  def refusal(round: Round)(implicit session: DBSession = AutoSession): Option[JobError] =
+  def refusal(round: Round)(implicit session: DBSession): Option[JobError] =
     halfApplied(round.getId).map(j => JobError(keyOf(j), Seq(round.number.toString)))
 
   /** A save changing "Leave out conflicts of interest" while a change to the round is half applied (decision Q2 of
@@ -61,7 +61,7 @@ object RoundJobGate {
   /** [[halfApplied]] as a distribution's refusal (the round form, the preview's POST and "Distribute new files" show
     * its key).
     */
-  def requireNotHalfApplied(round: Round)(implicit session: DBSession = AutoSession): Unit =
+  def requireNotHalfApplied(round: Round)(implicit session: DBSession): Unit =
     halfApplied(round.getId).foreach { j =>
       throw RoundDistributionHandler.ExcludeRoundsRefused(
         RoundDistributionHandler.ExcludeRoundsRefusal(keyOf(j), Seq(round.number.toString)),
