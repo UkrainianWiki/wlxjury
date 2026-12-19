@@ -425,23 +425,32 @@ change, not the formatting; the code drifted from a config that nothing ran
 **5.6 Imports, not fully qualified names.** Scala code names a class, object or method through
 an import: `PoolTxRunner.read` with `import db.scalikejdbc.PoolTxRunner`, not
 `db.scalikejdbc.PoolTxRunner.read`. A full name stays only where it is needed:
-- two names that clash in one file, where a renaming import
-  (`import org.intracer.wmua.{Image => WlxImage}`) is preferred when it reads better;
+- two names that clash in one file: a renaming import
+  (`import org.scalawiki.dto.{Image => CommonsImage}`), or `_root_.` where an import can't
+  work (a name in scope hides the package);
 - Scaladoc links;
 - strings (config keys, logger names).
+
+The rare deliberate exception beyond these is a definition marked
+`@SuppressWarnings(Array("warts.NoQualifiedName"))`, WartRemover's own suppression, with the
+reason in a comment beside it.
 
 Twirl templates keep Play's `views.html.<name>(...)` call. New and changed lines follow the rule,
 and a line a change touches drops its full names; untouched lines are left for their area's next
 change, not rewritten in bulk. The check is the WartRemover wart `warts.NoQualifiedName` (the
 subproject `warts/`), which the compiler runs on both projects' main code, tests and Gatling
 simulations; it is off until the code is rewritten, and `sbt -Dwlxjury.full-names=warn compile`
-(each hit a warning at the chain's first name, all of them listed) or `=error` turns it on. It reads
-the compiler's symbols, so it finds a written chain that starts at a top-level package, the
-project's or any library's, without a list of roots. Left alone: an
-imported name, `_root_.` chains, `views.html.<name>`, a nested package reached by an import
+(each hit a warning at the chain's first name, all of them listed) or `=error` turns it on. It
+reads the compiler's symbols, so it finds a written chain that starts at a top-level package, the
+project's or any library's, without a list of roots. Left alone: an imported name, `_root_.` chains, `views.html.<name>`, a nested package reached by an import
 (`mutable.ListBuffer` after `import scala.collection.mutable`), the generated routes and Twirl
-sources, and the code a macro expands to. *Why:* a file's dependencies then show in its imports,
-and lines stay short.
+sources, and the code a macro expands to. It runs only on the files a compile compiles:
+setting or changing `-Dwlxjury.full-names` changes the scalac options, so the next compile
+recompiles everything and lists every hit; after that an up-to-date compile, or one that pulls
+a shared cache entry, lists nothing, and `Compile/printWarnings` (`Test/printWarnings`)
+repeats the stored warnings. A change to the wart's own code does not re-run it on unchanged
+files: delete the class folders (`target/scala-2.13/classes`, `test-classes`) first. *Why:* a
+file's dependencies then show in its imports, and lines stay short.
 
 ## 6. Branches, PRs and merging
 

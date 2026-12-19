@@ -4,7 +4,8 @@ import org.specs2.mutable.Specification
 import org.wartremover.Main
 
 import java.nio.charset.StandardCharsets
-import java.nio.file.Files
+import java.nio.file.{Files, Path}
+import java.util.Comparator
 import scala.collection.mutable
 import scala.collection.mutable.ListBuffer
 import scala.reflect.internal.util.{CodeAction, Position}
@@ -20,7 +21,10 @@ class NoQualifiedNameSpec extends Specification {
 
   /** The source compiled for every example: libraries and a local package beside the code under test. */
   private val Support =
-    """package lib { class Thing; object Thing { def make: Thing = new Thing }; case class Point(x: Int, y: Int) }
+    """package lib {
+      |  class Thing; object Thing { def make: Thing = new Thing }; case class Point(x: Int, y: Int)
+      |  class Marker(reason: String) extends annotation.StaticAnnotation
+      |}
       |package views { package html { object page { def apply(): String = "page" } } }
       |package other { object Holder { object Settings { val x = 1 } } }
       |package box { object Box { def apply[A](a: A): List[A] = List(a) }; object Consts { final val Kind = "kind" } }
@@ -44,6 +48,11 @@ class NoQualifiedNameSpec extends Specification {
   /** (line, message) of every report, and the compiler errors that are not the wart's. */
   private def compile(code: String): (List[(Int, String)], List[String]) = {
     val dir = Files.createTempDirectory("no-qualified-name")
+    try compileIn(dir, code)
+    finally Files.walk(dir).sorted(Comparator.reverseOrder[Path]()).forEach(p => Files.delete(p))
+  }
+
+  private def compileIn(dir: Path, code: String): (List[(Int, String)], List[String]) = {
     val support = dir.resolve("Support.scala")
     val file = dir.resolve("Code.scala")
     Files.write(support, Support.getBytes(StandardCharsets.UTF_8))
@@ -142,6 +151,41 @@ class NoQualifiedNameSpec extends Specification {
               |""".stripMargin)
     }
 
+    "flag a full name in a pattern, a type test, a parent type, a self-type, a type alias and an annotation's arguments" in {
+      check("""package app
+              |class Tagged(what: Class[_]) extends annotation.StaticAnnotation
+              |object Positions {
+              |  def matched(a: Any): Any = a match {
+              |    case x: lib.Thing => x // flagged
+              |    case other        => other
+              |  }
+              |  def tested(a: Any): Boolean = a.isInstanceOf[lib.Thing] // flagged
+              |  type Alias = lib.Thing // flagged
+              |  @Tagged(classOf[lib.Thing]) // flagged
+              |  def tagged: Int = 1
+              |  @lib.Marker("why") // flagged
+              |  def marked: Int = 1
+              |}
+              |class Child extends lib.Thing // flagged
+              |trait Selfish { self: lib.Thing => } // flagged
+              |""".stripMargin)
+    }
+
+    "leave a definition that suppresses the wart, for a deliberate exception" in {
+      check("""package app
+              |object Clash {
+              |  // java.lang.Long beside Scala's Long, which a renaming import would read worse
+              |  @SuppressWarnings(Array("warts.NoQualifiedName"))
+              |  def boxed(n: Long): java.lang.Long = java.lang.Long.valueOf(n)
+              |  def unboxed(n: java.lang.Long): Long = n // flagged
+              |}
+              |@SuppressWarnings(Array("warts.NoQualifiedName"))
+              |object Excepted {
+              |  val now = java.time.Instant.now()
+              |}
+              |""".stripMargin)
+    }
+
     "flag a chain once, also in a case class whose synthetic members copy it" in {
       check("""package app
               |case class Stamped(at: java.time.Instant) // flagged
@@ -176,12 +220,16 @@ class NoQualifiedNameSpec extends Specification {
               |""".stripMargin)
     }
 
-    "leave the code a macro generates (play-json's Json.format)" in {
+    "leave the code a macro generates (play-json's Json.format), and flag a full name in the macro's call" in {
       check("""package app
               |import play.api.libs.json.{Json, OFormat}
               |case class Point(x: Int, y: Int)
               |object Point {
               |  implicit val format: OFormat[Point] = Json.format[Point]
+              |}
+              |object Formats {
+              |  val written: OFormat[lib.Point] = // flagged
+              |    Json.format[lib.Point] // flagged
               |}
               |""".stripMargin)
     }

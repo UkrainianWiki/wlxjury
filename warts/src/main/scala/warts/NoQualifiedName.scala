@@ -127,9 +127,11 @@ object NoQualifiedName extends WartTraverser {
 
     val traverser = new Traverser {
       override def traverse(tree: Tree): Unit = tree match {
-        case _: Import                                               => ()
-        case PackageDef(_, stats)                                    => stats.foreach(traverse)
-        case t if t.hasAttachment[analyzer.MacroExpansionAttachment] =>
+        case _: Import            => ()
+        case PackageDef(_, stats) => stats.foreach(traverse)
+        // a deliberate exception, with its reason beside it: `@SuppressWarnings(Array("warts.NoQualifiedName"))`
+        case t if hasWartAnnotation(u)(t.asInstanceOf[u.universe.Tree]) => ()
+        case t if t.hasAttachment[analyzer.MacroExpansionAttachment]    =>
           // the code as written: the macro's call, not the trees it generated (the call carries the attachment too)
           t.attachments.get[analyzer.MacroExpansionAttachment] match {
             case Some(a) if a.expandee ne t => traverse(a.expandee)
