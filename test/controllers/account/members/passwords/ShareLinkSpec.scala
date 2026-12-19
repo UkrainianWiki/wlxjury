@@ -10,7 +10,7 @@ import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.oauth.OAuthSettings
-import services.{AccountTokenService, ApiTokenService}
+import services.{AccountTokenService, ApiTokenService, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
@@ -253,6 +253,123 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         status(invitationPage(token)) === NOT_FOUND
         status(accept(token, "taken-password")) === NOT_FOUND
         reloaded(invitee).password must beNone
+      }
+    }
+  }
+
+  "an admin's link to share for a new admin [A-19]" should {
+    "let an admin added without mail set the first password, and no admin's password after that" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val mail = new RecordingMail
+        status(add(mail, admin, 10, "new@example.com", "admin")) === SEE_OTHER
+        val added = User.findByEmail("new@example.com").head
+        val shareUrl = routes.UserController.shareInvitation(added.getId, 10).url
+        usersPage(mail, admin, 10) must contain(shareUrl)
+        // the invitation's link only: no reset, nor Set password, for an admin
+        status(shareReset(mail, admin, added.getId, Some(10))) === FORBIDDEN
+
+        val shared = shareInvitation(mail, admin, added.getId, 10)
+        status(shared) === OK
+        val Seq(token) = linksIn(shared)
+        status(accept(token, "first-password")) === SEE_OTHER
+        User.login("new@example.com", "first-password").flatMap(_.id) === added.id
+        roles(added.getId) === Seq(UserContest(added.getId, 10, "admin"))
+        reloaded(added).emailVerified must beFalse
+
+        // an admin with a password of their own now: root's only
+        status(shareInvitation(mail, admin, added.getId, 10)) === FORBIDDEN
+        status(shareReset(mail, admin, added.getId, Some(10))) === FORBIDDEN
+        usersPage(mail, admin, 10) must not(contain(shareUrl))
+        User.login("new@example.com", "first-password") must beSome
+      }
+    }
+
+    "give the Admin role that waits for an organizer's invitation, but no reset meanwhile" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        // unverified with a password (a shared link set it): made an admin, the role waits (O2)
+        val organizer = account("organizer@example.com", Some(10), "organizer", password = Some("old-password"))
+        TestData.createLink(organizer.getId, AccountTokenJdbc.Invitation, organizer.email, Some(10), Some("admin"),
+          admin.id)
+        val mail = new RecordingMail
+        usersPage(mail, admin, 10) must contain(routes.UserController.shareInvitation(organizer.getId, 10).url)
+        status(shareReset(mail, admin, organizer.getId, Some(10))) === FORBIDDEN
+
+        val Seq(token) = linksIn(shareInvitation(mail, admin, organizer.getId, 10))
+        status(accept(token, "new-password")) === SEE_OTHER
+        roles(organizer.getId) === Seq(UserContest(organizer.getId, 10, "admin"))
+        status(shareInvitation(mail, admin, organizer.getId, 10)) === FORBIDDEN
+      }
+    }
+
+    "be refused for an admin who could sign in before, or is tied to a contest the actor doesn't administer" in {
+      testDbApp { implicit app =>
+        val admin = adminContest(contests = Seq(10, 20)).admin
+        def newAdmin(name: String, password: Option[String] = None, verified: Boolean = false) =
+          account(s"$name@example.com", Some(10), "admin", password = password, verified = verified)
+        val withPassword = newAdmin("password", password = Some("old-password"))
+        val retired = newAdmin("retired", password = Some("old-password"))
+        DB.autoCommit(implicit s =>
+          sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${retired.getId}".update.apply())
+        val linked = newAdmin("linked")
+        val unlinked = newAdmin("unlinked")
+        DB.autoCommit { implicit s =>
+          UserIdentityJdbc.create(UserIdentity("google", "sub-linked", linked.getId))
+          UserIdentityJdbc.create(UserIdentity("google", "sub-unlinked", unlinked.getId))
+          UserIdentityJdbc.deleteByUser(unlinked.getId)
+        }
+        val verified = newAdmin("verified", verified = true)
+        val in20 = newAdmin("in20")
+        TestData.addMembership(in20.getId, 20, "admin")
+        val invited20 = newAdmin("invited20")
+        TestData.createLink(invited20.getId, AccountTokenJdbc.Invitation, invited20.email, Some(20), Some("admin"),
+          admin.id)
+        // an admin in use stays refused with another Admin role waiting for them
+        val waiting = newAdmin("waiting", password = Some("old-password"))
+        TestData.createLink(waiting.getId, AccountTokenJdbc.Invitation, waiting.email, Some(10), Some("admin"), admin.id)
+        val mail = new RecordingMail
+        val page = usersPage(mail, admin, 10)
+
+        foreach(Seq(withPassword, retired, linked, unlinked, verified, in20, invited20, waiting)) { target =>
+          (target.email, status(shareInvitation(mail, admin, target.getId, 10))) === ((target.email, FORBIDDEN))
+          page must not(contain(routes.UserController.shareInvitation(target.getId, 10).url))
+        }
+      }
+    }
+
+    "be refused to everyone but an admin of the contest or root" in {
+      testDbApp { implicit app =>
+        createContests(10, 20)
+        val target = account("new@example.com", Some(10), "admin", password = None)
+        val mail = new RecordingMail
+        val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
+        status(shareInvitation(mail, admin20, target.getId, 10, current = Some(20))) === FORBIDDEN
+        foreach(Seq("organizer", "jury", "no")) { role =>
+          val actor = account(s"$role@example.com", Some(10), role, verified = true)
+          (role, status(shareInvitation(mail, actor, target.getId, 10))) === ((role, FORBIDDEN))
+        }
+        AccountTokenJdbc.findByUser(target.getId) must beEmpty
+        status(shareInvitation(mail, verifiedRoot(), target.getId, 10)) === OK
+      }
+    }
+
+    "work at use for a juror made an admin since, and not once the account is in another contest" in {
+      testDbApp { implicit app =>
+        val admin = adminContest(contests = Seq(10, 20)).admin
+        val promoted = account("promoted@example.com", Some(10), "jury", password = None)
+        val joined = account("joined@example.com", Some(10), "admin", password = None)
+        val mail = new RecordingMail
+        val Seq(toPromoted) = linksIn(shareInvitation(mail, admin, promoted.getId, 10))
+        val Seq(toJoined) = linksIn(shareInvitation(mail, admin, joined.getId, 10))
+
+        TestData.setRole(promoted.getId, 10, "admin")
+        status(accept(toPromoted, "new-password")) === SEE_OTHER
+        roles(promoted.getId) === Seq(UserContest(promoted.getId, 10, "admin"))
+
+        TestData.addMembership(joined.getId, 20, "admin")
+        status(accept(toJoined, "new-password")) === NOT_FOUND
+        reloaded(joined).password must beNone
       }
     }
   }

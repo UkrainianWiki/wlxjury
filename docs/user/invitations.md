@@ -76,7 +76,10 @@ password** link in that list.
 - **A contest admin**, in their contest, if all of these hold:
   - the account is a member or a person invited into the contest; for a reset, an active member;
   - the account is not root or the admin themselves, and has only the roles **Juror** or
-    **Organizer**;
+    **Organizer**. An invitation's link also works for a new
+    **Admin**: someone who has never been able to sign in (no password yet, and no Google or
+    Wikimedia sign-in linked), or a juror or organizer whose **Admin** role waits for an invitation.
+    An admin who already has a sign-in gets a link from root only;
   - every contest the account belongs to, has worked in or is invited into is a contest the admin
     administers.
 
