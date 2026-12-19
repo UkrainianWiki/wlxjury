@@ -23,6 +23,7 @@ Hotfix of `26.12.2`, no migration.
 **Fixes**
 
 - Add people from another of your contests: its Jurors, Organizers and Admins join at once, also with an unverified email; the summary says why anyone is invited instead (#385).
+- An admin can create a link to share for a new Admin who has never signed in, or whose Admin role waits for an invitation; before, only a mailed invitation worked (#515).
 
 ### 26.12.2 (2026-12-04)
 
