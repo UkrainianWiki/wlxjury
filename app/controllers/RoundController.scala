@@ -3,7 +3,7 @@ package controllers
 import controllers.EditRound.{editRoundForm, jurorsMapping}
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
-import org.intracer.wmua.CommentJdbc
+import org.intracer.wmua.{CommentJdbc, UploadWindow}
 import org.scalawiki.wlx.dto.SpecialNomination
 import play.api.Logging
 import play.api.data.Form
@@ -35,7 +35,7 @@ import services.distribution.{
 }
 import services.imports.{AuthorNormalizeHandler, FileTitles, FirstUploadBackfillHandler, ImportSource, WikiTitle}
 import services.jobs.{Job, JobError, JobJdbc}
-import services.{ImageService, RoundService}
+import services.{CutPicker, ImageService, RoundLineage, RoundService}
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
@@ -69,7 +69,7 @@ class RoundController @Inject() (
             contest <- ContestJuryJdbc.findById(contestId)) yield {
             val rounds = Round.findByContest(contestId)
             // the rounds' tracks (round lineage slice A): the Track chips and menu, a missing previous round's line
-            val lineage = services.RoundLineage.of(rounds, contest)
+            val lineage = RoundLineage.of(rounds, contest)
             // the page's reads in one read
             val (read, steps, rootJobs, fileCounts, noActiveJuror, findAgain) = tx.read { implicit s =>
               // each round's phase as its own pages read it, with what it was read from, one read of each kind
@@ -170,7 +170,7 @@ class RoundController @Inject() (
     implicit val session: scalikejdbc.DBSession = scalikejdbc.AutoSession
     val rounds = Round.findByContest(round.contestId)
     val contest = ContestJuryJdbc.findById(round.contestId)
-    val lineage = contest.map(services.RoundLineage.of(rounds, _))
+    val lineage = contest.map(RoundLineage.of(rounds, _))
     val filter = lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
     val counts = RoundImageJdbc.statusCounts(round.getId)
     val reading = RoundPhases.readingWith(round, counts.getOrElse(RoundImageJdbc.Status.In, 0))
@@ -298,7 +298,7 @@ class RoundController @Inject() (
       storedCriteria: Option[Seq[Long]] = None,
       summaryHeading: Option[String] = None,
       waitKey: Option[String] = None,
-      cutPicker: Option[services.CutPicker] = None
+      cutPicker: Option[CutPicker] = None
   )(implicit request: RequestHeader): Html = {
     val contestId = round.contestId
     val rounds = knownRounds.getOrElse(Round.findByContest(contestId))
@@ -331,7 +331,7 @@ class RoundController @Inject() (
         // again keeps what was posted, a saved round its own rule)
         val form = stored.fold(
           if (round.id.isEmpty && request.method == "GET" && contest.exists(_.uploadWindow.isDefined))
-            filled.copy(data = filled.data.updated("uploadRule", org.intracer.wmua.UploadWindow.Contest))
+            filled.copy(data = filled.data.updated("uploadRule", UploadWindow.Contest))
           else filled
         )(shownForm(_, jurors, filled, sourceList))
         (counts, reading, reading.fold(round.id.flatMap(roundsService.distributionJob(_)))(_.latestDistribution),
@@ -377,7 +377,7 @@ class RoundController @Inject() (
         frame = RoundController.formHeader(round, stored, user, filter, reading, contest).map { h =>
           val help = Some(RoundFrame.Help.rules(newRound = round.id.isEmpty))
           stored.fold(RoundFrame.withoutBar(h, help, RoundFrame.Width.Form))(s =>
-            RoundFrame.of(h, user, s, rounds, contest.map(services.RoundLineage.of(rounds, _)), filter, help,
+            RoundFrame.of(h, user, s, rounds, contest.map(RoundLineage.of(rounds, _)), filter, help,
               RoundFrame.Width.Form))
         },
         resolveUrl = resolveUrl,
@@ -407,7 +407,7 @@ class RoundController @Inject() (
     * jurors as on its GET), answered 400, logged as `form_refused` ([[FormRefusal]]).
     */
   private[controllers] def refusedForm(user: User, round: Round, form: Form[EditRound], submitToken: Option[String],
-      cutPicker: Option[services.CutPicker] = None)(implicit
+      cutPicker: Option[CutPicker] = None)(implicit
       request: RequestHeader): Result = {
     val placed = RoundFormErrors.placed(RoundController.labelErrors(form, round)(messagesApi.preferred(request)))
     RoundController.formPage(FormRefusal.badRequest(RoundController.FormId, user, Some(round.contestId), round.id,
@@ -495,7 +495,7 @@ class RoundController @Inject() (
     * the rounds to leave out refused; Commons not answering for a category filter; another refusal.
     */
   private def cutPickerOf(user: User, shown: Round, bound: Form[EditRound], skipDqOf: Option[Long])(implicit
-      request: Request[AnyContent]): (Form[EditRound], Option[services.CutPicker]) =
+      request: Request[AnyContent]): (Form[EditRound], Option[CutPicker]) =
     bound.value match {
       // the form's own errors, as a save would show them: fixed first
       case None => (bound, None)
@@ -562,25 +562,25 @@ class RoundController @Inject() (
     * round's votes), read by the caller. The picker's own scores are aggregates, shown to every admin of the round; the
     * rating view shows each juror's votes.
     */
-  private def cutLinkable(user: User, round: Round, picker: services.CutPicker): Option[Round] =
+  private def cutLinkable(user: User, round: Round, picker: CutPicker): Option[Round] =
     picker.ranking.prevRounds match {
       case Seq(prev)
-          if prev.id.isDefined && services.CutPicker.viewable(round, picker.ranking) &&
+          if prev.id.isDefined && CutPicker.viewable(round, picker.ranking) &&
             services.GalleryService.othersVotesVisible(Secured.inContest(user, prev.contestId), prev) =>
         Some(prev)
       case _ => None
     }
 
   /** The picker with each cut's link to `prev`'s rating view ([[cutLinkable]], its data read). */
-  private def withCutLinks(picker: services.CutPicker, prev: Round): services.CutPicker =
+  private def withCutLinks(picker: CutPicker, prev: Round): CutPicker =
     picker.copy(links =
-      picker.options.map(n => n -> services.CutPicker.viewUrl(prev.getId, picker.ranking.order, n)).toMap)
+      picker.options.map(n => n -> CutPicker.viewUrl(prev.getId, picker.ranking.order, n)).toMap)
 
   /** The picker with its cuts' links where the viewer may follow them ([[cutLinkable]]), their data read in a read
     * of its own (a refused save's form, after its ranking).
     */
-  private def linkedPicker(user: User, round: Round, picker: services.CutPicker, skipDqOf: Option[Long])
-      : services.CutPicker =
+  private def linkedPicker(user: User, round: Round, picker: CutPicker, skipDqOf: Option[Long])
+      : CutPicker =
     cutLinkable(user, round, picker)
       .filter(_ => tx.read(implicit s => roundsService.cutViewable(round, picker, skipDqOf)))
       .fold(picker)(withCutLinks(picker, _))
@@ -880,7 +880,7 @@ class RoundController @Inject() (
     * preview's binding), the cut's picker where a top N was refused; every other section as stored.
     */
   private[controllers] def filesRefused(user: User, stored: Round, form: Form[EditRound],
-      cutPicker: Option[services.CutPicker])(
+      cutPicker: Option[CutPicker])(
       implicit request: RequestHeader): Html =
     roundFormView(user, stored, Some(form), cutPicker = cutPicker)(
       request.addAttr(RoundRulesPage.Posted, RoundRulesPage.Files))
@@ -1022,7 +1022,7 @@ class RoundController @Inject() (
 
           // a top N the files it would take don't allow (inside a tie, above them): the form again, the
           // refusal next to the N list, which the picker loaded offers valid values only (§10.4)
-          def topNRefused(r: Round, picker: services.CutPicker, refusal: services.TopNCandidates.Msg): Result =
+          def topNRefused(r: Round, picker: CutPicker, refusal: services.TopNCandidates.Msg): Result =
             refusedForm(user, r,
               refilled(r).withError("topImages", refusal.key, refusal.args: _*),
               Option.when(r.id.isEmpty)(RoundController.formToken(liveToken)).flatten,
@@ -1872,7 +1872,7 @@ class RoundController @Inject() (
                 val filter = if (requested.track.isEmpty) requested
                 else ContestJuryJdbc.findById(round.contestId)
                   .fold(requested.withTrack(None))(c =>
-                    requested.withLineage(services.RoundLineage.of(Round.findByContest(c.getId), c)))
+                    requested.withLineage(RoundLineage.of(Round.findByContest(c.getId), c)))
                 val target =
                   if (filter.isDefault) round
                   else filter.statRound(round,
@@ -1946,7 +1946,7 @@ class RoundController @Inject() (
                 }
 
               // the contest's tracks (round lineage slice A): the rounds' Track chips and the Track menu
-              val lineage = contest.map(services.RoundLineage.of(stat.rounds, _))
+              val lineage = contest.map(RoundLineage.of(stat.rounds, _))
               val filter =
                 lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
 
@@ -2162,7 +2162,7 @@ object RoundController {
   /** A posted top N refused by the files it would take (inside a tie, above them, none): the save is
     * shown again with this picker and the refusal (RoundController.checkCut).
     */
-  final case class TopNRefused(picker: services.CutPicker, refusal: services.TopNCandidates.Msg)
+  final case class TopNRefused(picker: CutPicker, refusal: services.TopNCandidates.Msg)
       extends RuntimeException("top N refused", null, false, false)
 
   /** A top N not checked, nor its candidate cuts found: Commons didn't give the category filter's files. */
@@ -2180,11 +2180,11 @@ object RoundController {
     private def field(request: Request[AnyContent], name: String): Option[String] =
       request.body.asFormUrlEncoded.flatMap(_.get(name)).flatMap(_.headOption).map(_.trim).filter(_.nonEmpty)
 
-    def keep(request: Request[AnyContent]): Option[services.CutPicker.Keep] =
-      field(request, services.CutPicker.KeepField).flatMap(services.CutPicker.Keep.parse)
+    def keep(request: Request[AnyContent]): Option[CutPicker.Keep] =
+      field(request, CutPicker.KeepField).flatMap(CutPicker.Keep.parse)
 
     def heldRate(request: Request[AnyContent]): Option[BigDecimal] =
-      field(request, services.CutPicker.HeldThresholdField).flatMap(EditRound.threshold)
+      field(request, CutPicker.HeldThresholdField).flatMap(EditRound.threshold)
   }
 
   /** Each round's row on the Rounds page (design D §9, 1; task C1 of
@@ -2270,7 +2270,7 @@ object RoundController {
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep),
                 services.TopNCandidates.Msg(RoundController.UploadUncheckedTopNKey,
                   Seq(picker.ranking.unchecked, picker.ranking.uncheckedTitles.mkString(" · "))))
-            val kept = picker.copy(keep = keep.getOrElse(services.CutPicker.Keep.Top))
+            val kept = picker.copy(keep = keep.getOrElse(CutPicker.Keep.Top))
             val (top, threshold) = kept.stored(n)
             (round.copy(topImages = top, prevMinAvgRate = threshold), Some(kept.basis(n, threshold)))
           }
@@ -2701,11 +2701,11 @@ final case class RoundFormState(
     resolveUrl: Option[String] = None,
     waitFor: Option[RoundFormWait] = None,
     summaryHeading: Option[String] = None,
-    cutPicker: Option[services.CutPicker] = None,
+    cutPicker: Option[CutPicker] = None,
     contestFileCount: Option[Long] = None,
     // the contest (its upload dates and timezone, V121) and the round's saved upload window
     contest: Option[org.intracer.wmua.ContestJury] = None,
-    storedUpload: Option[org.intracer.wmua.UploadWindow] = None,
+    storedUpload: Option[UploadWindow] = None,
     rules: Option[RoundRulesPage] = None,
     // "Also add these files to the contest's files" (V123): its confirmation and note (Q9)
     toContest: Option[RoundController.ToContestView] = None,

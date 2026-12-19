@@ -15,7 +15,7 @@ import db.scalikejdbc.{
   User,
   WriteTx
 }
-import flow.Availability
+import flow.{Availability, RoundFacts}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.{CommentJdbc, ContestJury}
 import play.api.data.Form
@@ -26,10 +26,12 @@ import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request,
 import scalikejdbc.DBSession
 import services.RoundService
 import services.distribution.{
+  Passes,
   RoundDistributionHandler,
   RoundImageCheckHandler,
   RoundRebalanceHandler,
-  RoundRebalanceService
+  RoundRebalanceService,
+  SourcePreview
 }
 import services.jobs.{Job, JobJdbc}
 import services.places.{Place, PlaceScheme}
@@ -209,7 +211,7 @@ class RoundReviewController @Inject() (
                           // out, open or stopped, its contest not retired): its files whose first upload is not checked,
                           // kept by a change of its files (one statement, only for such a round)
                           uploadsUnchecked =
-                            if (round.uploadWindow.isDefined && services.distribution.SourcePreview.editable(round) &&
+                            if (round.uploadWindow.isDefined && SourcePreview.editable(round) &&
                                 !view.contest.retired)
                               RoundImageJdbc.uncheckedUploadsIn(round.getId)
                             else 0L,
@@ -769,11 +771,11 @@ object RoundReviewController {
 
   /** What Matching files ([[RoundReviewController.files]]) reads in its one read. */
   private[controllers] final case class FilesRead(counts: Map[String, Int], pager: Pager,
-      files: Seq[ImageJdbc.StoredFile], reading: Option[RoundPhases.Reading], facts: Option[flow.RoundFacts],
+      files: Seq[ImageJdbc.StoredFile], reading: Option[RoundPhases.Reading], facts: Option[RoundFacts],
       actions: (Availability, Availability), conflicts: Option[RoundConflicts.Review], nextStep: Option[RoundNextStep],
       shownFill: Option[Job], addedHow: Map[String, Int], conflictCount: Int, roundJurors: Seq[User],
       prevChanged: Boolean, contestFiles: Long, sourceEdit: Option[SourceEditState], sourceChange: Option[SourceChange],
-      uploadsUnchecked: Long, toContest: Option[services.distribution.Passes], repair: Option[Option[Job]])
+      uploadsUnchecked: Long, toContest: Option[Passes], repair: Option[Option[Job]])
 
   /** The jurors form's id in a `form_refused` line ([[FormRefusal]]). */
   val JurorsFormId = "round_jurors"
@@ -965,7 +967,7 @@ object RoundReviewController {
       */
     lazy val others: Boolean =
       services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)
-    lazy val facts: flow.RoundFacts =
+    lazy val facts: RoundFacts =
       RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution)(scalikejdbc.AutoSession)
 
     /** What `flow.RoundActions` says of `action` now, as [[RoundJurorsPage.availability]] does: Hidden for anyone but the
@@ -1093,10 +1095,10 @@ object RoundReviewController {
     * [[RoundActionFacts.withConflicts]]); none read (not needed, [[RoundHeader.factsNeeded]]: a round not given out or
     * held, whose answer the phase alone decides, or a viewer offered nothing) the defaults. Hidden for no viewer.
     */
-  def conflictActions(phase: Option[flow.Phase], viewer: Option[flow.Viewer], facts: Option[flow.RoundFacts])
+  def conflictActions(phase: Option[flow.Phase], viewer: Option[flow.Viewer], facts: Option[RoundFacts])
       : (flow.Availability, flow.Availability) =
     (for (p <- phase; v <- viewer) yield {
-      val actions = flow.RoundActions.of(p, v, facts.getOrElse(flow.RoundFacts()))
+      val actions = flow.RoundActions.of(p, v, facts.getOrElse(RoundFacts()))
       (actions("coi-disqualify"), actions("coi-requalify"))
     }).getOrElse((flow.Availability.Hidden, flow.Availability.Hidden))
 
@@ -1235,7 +1237,7 @@ final case class RoundReview(
     /** Its latest job's files also added to the contest's files (R6a), if it did any, and whether the box was
       * ticked but the contest's files are a shared category (none added).
       */
-    toContest: Option[services.distribution.Passes] = None,
+    toContest: Option[Passes] = None,
     /** Its distribute from the review running: the statistics page its job status opens when it ends. */
     statsAfterJob: Option[String] = None,
     /** The round's frame (part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): the bar of rounds, its

@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.{RoundService, TestRoundServices}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
@@ -543,8 +544,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = roundIn(c, Phase.Open)
         implicit val messages: play.api.i18n.Messages =
           play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
-        val service = services.TestRoundServices.roundService()
-        val rebalance = new services.distribution.RoundRebalanceService(services.TestRoundServices.inlineScheduler())
+        val service = TestRoundServices.roundService()
+        val rebalance = new services.distribution.RoundRebalanceService(TestRoundServices.inlineScheduler())
         def load(u: User) = RoundJurorsPage.load(sessionOf(u, c.id), round, service, rebalance, criteriaEnabled = false,
           choice = Some(RoundJurorsPage.Choice.PerFile(1)))
         def offered(u: User) = Seq(RoundJurorsPage.Pause, RoundJurorsPage.TextsSave).map(a =>
@@ -1653,8 +1654,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       val armed = new java.util.concurrent.atomic.AtomicLong(0L)
       // the counts' read (RoundService.getRoundStat), with the round reopened and another juror's vote cast just before
       // it, once: the order of one request's two reads, held deterministically
-      val distribution = services.TestRoundServices.handler()
-      val stub = new services.RoundService(Round, services.TestRoundServices.inlineScheduler(distribution), distribution,
+      val distribution = TestRoundServices.handler()
+      val stub = new RoundService(Round, TestRoundServices.inlineScheduler(distribution), distribution,
         PoolTxRunner) {
         override def getRoundStat(roundId: Long, round: Round, withDeletedFiles: Boolean): RoundStat = {
           if (armed.compareAndSet(roundId, 0L)) {
@@ -1666,7 +1667,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           super.getRoundStat(roundId, round, withDeletedFiles)
         }
       }
-      testDbAppWith(play.api.inject.bind[services.RoundService].toInstance(stub)) { app =>
+      testDbAppWith(play.api.inject.bind[RoundService].toInstance(stub)) { app =>
         c.set(phaseContest())
         def shown(request: Round => Future[Result]) = {
           val r = roundIn(c.get, Phase.Stopped)
@@ -1692,8 +1693,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         implicit val messages: play.api.i18n.Messages =
           play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
-        val service = services.TestRoundServices.roundService()
-        val rebalance = new services.distribution.RoundRebalanceService(services.TestRoundServices.inlineScheduler())
+        val service = TestRoundServices.roundService()
+        val rebalance = new services.distribution.RoundRebalanceService(TestRoundServices.inlineScheduler())
         val seen = for {
           phase <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
           round = roundDao.findById(roundIn(c, phase).getId).get
