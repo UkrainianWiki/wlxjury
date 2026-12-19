@@ -488,7 +488,8 @@ class RoundController @Inject() (
                 .holding(round.topImages, round.prevMinAvgRate, RoundController.CutParams.keep(request))
               // an existing round's N chosen before: warned if its previous rounds' votes changed since
               // (the latest entry that has it, however many entries of the jury's changes followed it)
-              val basis = shown.id.flatMap(id => ContestChangeJdbc.latestTopImagesBasis(shown.contestId, id))
+              val basis =
+                shown.id.flatMap(id => tx.read(implicit s => ContestChangeJdbc.latestTopImagesBasis(shown.contestId, id)))
               (bound,
                 Some(withCutLinks(user, round, held.copy(changedSince = basis.exists(held.differsFrom)),
                   skipDqOf)))
@@ -1828,7 +1829,8 @@ class RoundController @Inject() (
             } else {
               val stat = roundsService.getRoundStat(roundId, round, withDeletedFiles = true)
               // the link to the comments report, with its header's numbers (one statement, inline)
-              val comments = org.intracer.wmua.CommentJdbc.roundCounts(round.contestId, round.getId)
+              val comments =
+                tx.read(implicit s => org.intracer.wmua.CommentJdbc.roundCounts(round.contestId, round.getId))
               // open, but nobody can vote in it: a notice (DG10)
               val noActiveJuror = RoundUser.openWithoutActiveJuror(Seq(round)).nonEmpty
               // whether the viewer sees the other jurors' votes, read once, after the counts it guards (the table's and the
@@ -1845,13 +1847,16 @@ class RoundController @Inject() (
               val (roundChanges, changeNames) =
                 if (!changeLog) (Nil, Map.empty[Long, String])
                 else {
-                  val changes =
-                    Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
-                      ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown,
-                        kinds))
-                  val users = tx.read(implicit s =>
-                    User.findByIds(
-                      (changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds)).distinct))
+                  // the entries and the accounts they name, in one read
+                  val (changes, users) = tx.read { implicit s =>
+                    val changes =
+                      Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
+                        ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown,
+                          kinds))
+                    (changes,
+                      User.findByIds(
+                        (changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds)).distinct))
+                  }
                   val names = users.map(u => u.getId -> u.fullname).toMap
                   (changes.map(c => c -> names.getOrElse(c.actorId, s"#${c.actorId}")),
                     views.RoundChangeText.accountNames(users))

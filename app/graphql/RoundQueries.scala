@@ -92,7 +92,8 @@ object RoundQueries {
       Option.when(stat.round.isBinary && othersVisible)(stat.totalByRate.getOrElse(rate, 0))
 
     /** The comments report's totals for the round's files (one statement, read if asked). */
-    lazy val comments: CommentJdbc.RoundCounts = CommentJdbc.roundCounts(stat.round.contestId, stat.round.getId)
+    lazy val comments: CommentJdbc.RoundCounts =
+      db.scalikejdbc.PoolTxRunner.read(implicit s => CommentJdbc.roundCounts(stat.round.contestId, stat.round.getId))
 
     /** Open, but none of its jurors can vote in it (DG10): the statistics page's notice. */
     lazy val noActiveJuror: Boolean = RoundUser.openWithoutActiveJuror(Seq(stat.round)).nonEmpty

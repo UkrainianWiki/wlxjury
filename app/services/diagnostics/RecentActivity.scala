@@ -43,7 +43,7 @@ object RecentActivity {
   final case class Report(hours: Int, contests: Seq[ContestActivity], otherJobs: Seq[JobFact])
 
   def report(hours: Int, slowMinutes: Int, now: Instant = Instant.now())(implicit
-      session: DBSession = AutoSession): Report = {
+      session: DBSession): Report = {
     require(hours >= MinHours && hours <= MaxHours, s"hours out of range: $hours")
     val jobs = facts(JobJdbc.recent(hours, Limit))
     val rounds = roundChanges(hours)

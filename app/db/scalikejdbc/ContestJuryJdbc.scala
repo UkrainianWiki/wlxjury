@@ -27,8 +27,6 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
       c.monumentIdTemplate.map(_ -> MonumentIdTemplateMaxLength) ++ c.campaign.map(_ -> CampaignMaxLength))
       .forall { case (text, max) => text.codePointCount(0, text.length) <= max }
 
-  implicit def session: DBSession = autoSession
-
   override lazy val defaultAlias: Alias[ContestJury] = createAlias("m")
 
   override def extract(rs: WrappedResultSet, c: ResultName[ContestJury]): ContestJury = ContestJury(

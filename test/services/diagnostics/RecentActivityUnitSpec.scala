@@ -42,8 +42,8 @@ class RecentActivityUnitSpec extends Specification {
     }
 
     "refuse a report out of it before reading anything" in {
-      (RecentActivity.report(0, 30) must throwA[IllegalArgumentException]) and
-        (RecentActivity.report(721, 30) must throwA[IllegalArgumentException])
+      (RecentActivity.report(0, 30)(scalikejdbc.AutoSession) must throwA[IllegalArgumentException]) and
+        (RecentActivity.report(721, 30)(scalikejdbc.AutoSession) must throwA[IllegalArgumentException])
     }
   }
 

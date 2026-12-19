@@ -1,6 +1,6 @@
 package api
 
-import db.scalikejdbc.{ContestJuryJdbc, User}
+import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
@@ -43,7 +43,8 @@ class Api @Inject() (
     httpConfiguration: HttpConfiguration,
     bodyParsers: PlayBodyParsers,
     messagesApi: MessagesApi,
-    configuration: Configuration
+    configuration: Configuration,
+    tx: TxRunner
 )(
     implicit mat: Materializer, ec: ExecutionContext
 ) extends JsonFormat
@@ -147,7 +148,7 @@ class Api @Inject() (
     .serverLogic { case (id, caller) =>
       _ =>
         blocking(contestService.getContest(id).toRight(ApiFailure.NotFound).map { contest =>
-          val report = ContestHealth.report(contest, caller.user, healthSettings)
+          val report = tx.read(implicit s => ContestHealth.report(contest, caller.user, healthSettings))
           DiagnosticsJson.health(report)(english)
         })
     }
@@ -165,8 +166,9 @@ class Api @Inject() (
           case h if h < RecentActivity.MinHours || h > RecentActivity.MaxHours =>
             Future.successful(Left(ApiFailure.BadRequest))
           case h =>
-            blocking(Right(DiagnosticsJson.recent(RecentActivity.report(h, healthSettings.distributingMinutes))(
-              english)))
+            blocking(Right(
+              DiagnosticsJson.recent(tx.read(implicit s => RecentActivity.report(h, healthSettings.distributingMinutes)))(
+                english)))
         }
     )
 
