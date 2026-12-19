@@ -97,7 +97,8 @@ object GatlingDbSetup {
     * sessions. Created after the dump is restored or saved, so they are neither part of
     * the dump nor of its cache key, and `loadFromDb` still finds the original organizer.
     */
-  def ensureExtraOrganizers(contestId: Long, n: Int): Seq[(Long, String, String)] =
+  def ensureExtraOrganizers(contestId: Long, n: Int): Seq[(Long, String, String)] = {
+    implicit val session: DBSession = AutoSession
     (2 to n + 1).map { i =>
       val email = s"organizer$i@gatling.test"
       val pass = s"orgpass$i"
@@ -109,6 +110,7 @@ object GatlingDbSetup {
       )
       (user.id.get, email, pass)
     }
+  }
 
   /** A round whose `round_image` counts are not complete: a full recount pending
     * (`counts_gen_done` behind `counts_gen`), files marked dirty, or rows whose stored counts

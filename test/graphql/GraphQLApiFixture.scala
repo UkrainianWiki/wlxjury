@@ -20,6 +20,9 @@ import scala.concurrent.{Await, Future}
   */
 private[graphql] object GraphQLApiFixture extends TestDb {
 
+  // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
+  private implicit val s: DBSession = AutoSession
+
   val rootEmail = "root@example.com"
   val adminEmail = "admin@example.com" // admin of 10, juror of 20
   val organizerEmail = "organizer@example.com" // organizer of 10

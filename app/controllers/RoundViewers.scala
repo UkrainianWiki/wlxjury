@@ -2,6 +2,7 @@ package controllers
 
 import db.scalikejdbc.{Round, User}
 import flow.Viewer
+import scalikejdbc.DBSession
 
 /** Who a session's user is to a round, as the round pages' model names it (`flow.Viewer`), decided in the round's own
   * contest ([[Secured.inContest]]) whatever contest the session is in: root; one who administers it
@@ -19,7 +20,7 @@ import flow.Viewer
   */
 object RoundViewers {
 
-  def of(sessionUser: User, round: Round): Option[Viewer] = {
+  def of(sessionUser: User, round: Round)(implicit session: DBSession): Option[Viewer] = {
     val user = Secured.inContest(sessionUser, round.contestId)
     if (user.hasRole(User.ROOT_ROLE)) Some(Viewer.Root)
     else if (Secured.administersRound(sessionUser, round)) Some(Viewer.Admin)

@@ -117,7 +117,8 @@ object RoundQueries {
       throw ctx.denied(Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES), GraphQLError.forbidden)
     ctx.checkDeadline()
     val stat = RoundService.roundStat(Round, round.getId, round, withDeletedFiles = true)
-    RoundStatView(view, stat, viewer, GalleryService.othersVotesVisible(viewer, round),
+    // a read of its own: the GraphQL area reads per resolver until its step
+    RoundStatView(view, stat, viewer, PoolTxRunner.read(implicit s => GalleryService.othersVotesVisible(viewer, round)),
       GraphQLSchema.emailVisible(ctx.user, Seq(round.contestId)))
   }
 
@@ -150,7 +151,16 @@ object RoundQueries {
         userId.fold(viewer.getId)(id =>
           id.toLongOption.filter(_ >= 0).getOrElse(throw GraphQLError.badInput("bad_user_id")))
       ctx.checkDeadline()
-      gallery.refusal(viewer, Some(round), round.contestId, gallery.viewerRounds(viewer, round)) match {
+      // the viewer's rounds before the read (Round's provider); then the gallery checks in one read, in the web
+      // gallery's order
+      val rounds = gallery.viewerRounds(viewer, round)
+      val (refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
+        val refusal = gallery.refusal(viewer, Some(round), round.contestId, rounds)
+        val paused = refusal.isEmpty && gallery.pausedFor(viewer, round)
+        (refusal, paused,
+          if (refusal.isEmpty && !paused) gallery.viewAs(viewer, round, asUserId) else GalleryService.ViewAs.Allowed)
+      }
+      refusal match {
         case Some(GalleryService.Refusal.Denied) =>
           throw ctx.denied(Secured.Denial.round(round, Secured.ViewerRoles))
         case Some(state: GalleryService.RoundState) =>
@@ -158,8 +168,8 @@ object RoundQueries {
           throw GraphQLError.roundClosed(state.reason)
         case None => ()
       }
-      if (gallery.pausedFor(viewer, round)) throw GraphQLError.roundClosed(RoundPaused)
-      gallery.viewAs(viewer, round, asUserId) match {
+      if (paused) throw GraphQLError.roundClosed(RoundPaused)
+      viewAs match {
         case GalleryService.ViewAs.Allowed         => ()
         case GalleryService.ViewAs.OtherUsersVotes =>
           throw ctx.denied(

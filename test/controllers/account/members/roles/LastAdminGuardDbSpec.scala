@@ -3,6 +3,7 @@ package account.members.roles
 
 import LastAdminGuardFixture.{admin, dropped, invitation, role}
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc}
+import scalikejdbc.DBSession
 import services.AccountTokenService
 import testkit.Fixtures.verifiedRoot
 import testkit.TestData
@@ -43,7 +44,8 @@ private[members] object LastAdminGuardFixture extends AccountTestSupport {
   def admin(email: String, contestId: Long = 10, verified: Boolean = true): User =
     account(email, Some(contestId), User.ADMIN_ROLE, verified = verified)
 
-  def role(u: User, contestId: Long = 10): Option[String] = UserContestJdbc.find(u.getId, contestId).map(_.role)
+  def role(u: User, contestId: Long = 10)(
+      implicit session: DBSession): Option[String] = UserContestJdbc.find(u.getId, contestId).map(_.role)
 
   /** A pending invitation of `u` into contest 10 with the role, sent by `by`: its token. */
   def invitation(u: User, role: String, by: User, contestId: Long = 10): String =

@@ -276,8 +276,9 @@ class SeriesReachGuardSpec extends Specification {
         "totals by vote, hidden as in roundStatTable"),
     "app/controllers/LargeViewController.scala" -> (1, "the large view's every-juror votes panel (juryStat)"),
     "app/controllers/MonumentController.scala" -> (1, "a monument's files in a round: own votes only"),
-    "app/controllers/AuthorsController.scala" -> (2,
-      "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
+    "app/controllers/AuthorsController.scala" -> (1,
+      "the contest's rounds where the user sees every juror's votes, read once: a round's authors with them, and the " +
+        "accessible rounds in its Track menu"),
     "app/views/NavbarFacts.scala" -> (1,
       "the organisers' bar (navbar.scala.html): the juror menu and all the jurors' views"),
     "app/controllers/RoundReviewController.scala" -> (1,

@@ -10,6 +10,7 @@ import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
+import scalikejdbc.AutoSession
 import testkit.TestData
 
 import java.io.File
@@ -110,7 +111,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
           // Create admin user
           TestData.createAccountIn(User("E2E Admin", adminEmail,
             password = Some(services.PasswordHasher.default.hash("pass")), roles = Set(User.ROOT_ROLE)))(
-            User.session)
+            AutoSession)
 
           // Create contest + link images so startDownload finds them
           TestData.insertContest(Some(contestId), "WLE E2E", 2025, "Bolivia")

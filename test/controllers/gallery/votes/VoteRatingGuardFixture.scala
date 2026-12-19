@@ -26,6 +26,9 @@ import scala.concurrent.Future
   */
 private[votes] object VoteRatingGuardFixture extends TestDb with RoundPhaseFixtures {
 
+  // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
+  private implicit val s: DBSession = AutoSession
+
   val Rated5: Rates = Round.ratesById(5)
   val Rated10: Rates = Round.ratesById(10)
 

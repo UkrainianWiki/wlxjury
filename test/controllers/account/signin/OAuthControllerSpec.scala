@@ -2,21 +2,26 @@ package controllers
 package account.signin
 
 import db.scalikejdbc.PoolTxRunner
-import db.scalikejdbc.{User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import db.scalikejdbc.{LockWaits, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
+import play.api.i18n.Messages
 import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.oauth._
+import services.{LinkHost, UserService}
 import testkit.Fixtures.verifiedRoot
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
 import java.net.URI
-import scala.concurrent.Future
+import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
+import scala.concurrent.duration._
+import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.util.Try
 
 /** The original's OAuthControllerSpec (oauth-login, 97cf9d07 + 405f6a7e), ported to S2/S3, with
   * the negative cases of the port: no account for an uninvited person, a forged state, an open
@@ -96,6 +101,50 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
   private def sessionOf(result: Future[Result]): Session = session(result)
 
   private def good(flow: Map[String, String]): String = s"code=good-code&state=${flow(OAuthController.StateKey)}"
+
+  /** Another transaction that holds an account's `users` row for update (a chooser's link, say:
+    * `IdentityLinker.linkChosen`), from [[hold]] until [[release]].
+    */
+  private final class AccountRowHolder(accountId: Long) {
+    private val pool = Executors.newFixedThreadPool(1)
+    private val held = new CountDownLatch(1)
+    private val go = new CountDownLatch(1)
+    @volatile private var holder: Option[Future[Unit]] = None
+
+    def hold(): Unit = {
+      holder = Some(Future(DB.localTx { implicit s =>
+        sql"SELECT id FROM users WHERE id = $accountId FOR UPDATE".map(_.long(1)).single()
+        held.countDown()
+        go.await(30, TimeUnit.SECONDS): Unit
+      })(ExecutionContext.fromExecutor(pool)))
+      held.await(30, TimeUnit.SECONDS): Unit
+    }
+
+    def release(): Unit =
+      try {
+        go.countDown()
+        holder.foreach(Await.result(_, 30.seconds))
+      } finally pool.shutdownNow(): Unit
+  }
+
+  /** `unlink`, which meets `holder`'s lock: whether it waited for the account's row ("LOCK WAIT") and whether the
+    * account's identities were free of its locks meanwhile (it takes the row first, then `user_identity`, db §7.1: the
+    * reverse deadlocked with a chooser's link); its result once the row is let go.
+    */
+  private def againstHeldRow(accountId: Long, holder: AccountRowHolder)(
+      unlink: => Future[Result]): (String, Boolean, Future[Result]) = {
+    val waiter = Future(unlink)(ExecutionContext.global).flatten
+    try {
+      val waited = LockWaits.rowLockWaits("users", accountId, Seq("X"), waiter)
+      val identitiesFree = Try(DB.localTx { implicit s =>
+        sql"SELECT subject FROM user_identity WHERE user_id = $accountId FOR UPDATE NOWAIT".map(_.string(1)).list()
+      }).isSuccess
+      (waited, identitiesFree, waiter)
+    } finally {
+      holder.release()
+      Await.ready(waiter, 30.seconds): Unit
+    }
+  }
 
   /** A signed-in session of `user`, as a password sign-in makes it. */
   private def signedInAs(user: User): Session = Session(Secured.signedInSession(user, user.emailLo, keep = false).toMap)
@@ -662,6 +711,25 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       actsAs(other) must beNone
       actsAs(Session(signedInAs(alice).data ++ sessionOf(done).data)) === Some(alice.getId)
     }
+
+    "take the account's row before its identity: it waits for a chooser's link holding no identity's lock" in
+      testDbApp { implicit app =>
+        createContests(10L)
+        val alice = verified("alice@example.com")
+        DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "a-1", alice.getId)))
+
+        val holder = new AccountRowHolder(alice.getId)
+        holder.hold()
+        val (waited, identitiesFree, done) = againstHeldRow(alice.getId, holder)(
+          call(controller.unlink("google"),
+            FakeRequest(POST, "/oauth/google/unlink").withSession(signedInAs(alice).data.toSeq: _*)
+              .withFormUrlEncodedBody("subject" -> "a-1"))
+        )
+
+        (waited === "LOCK WAIT") and (identitiesFree must beTrue) and
+          (flash(done).get(OAuthController.FlashSuccess) === Some("oauth.unlinked")) and
+          (UserIdentityJdbc.find("google", "a-1") must beNone)
+      }
   }
 
   "an unlinked identity [J-04]" should {
@@ -810,6 +878,37 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       UserIdentityJdbc.findByUser(alice.getId) must beEmpty
       User.findById(alice.getId).get.authVersion !== before
     }
+
+    "take the account's row before its identities: the unlink waits for a chooser's link holding no identity's lock" in
+      testDbApp { implicit app =>
+        createContests(10L)
+        val root = verifiedRoot()
+        val alice = verified("alice@example.com")
+        DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId)))
+
+        // held once the link is mailed and recorded (its token's and its log row's writes, which read the account's row
+        // in share mode, come before): the unlink comes after
+        val holder = new AccountRowHolder(alice.getId)
+        val users = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
+          override protected def mailInBackground(send: => Unit): Unit = send
+          override def sendPasswordLink(root: User, account: User)(implicit messages: Messages,
+              linkHost: LinkHost): Boolean = {
+            val sent = super.sendPasswordLink(root, account)
+            holder.hold()
+            sent
+          }
+        }
+        val resetting = new UserController(app.injector.instanceOf[ControllerComponents], users,
+          app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+        val (waited, identitiesFree, done) = againstHeldRow(alice.getId, holder)(
+          call(resetting.resetPassword(alice.getId),
+            FakeRequest(POST, s"/users/${alice.getId}/password").withSession(signedInAs(root).data.toSeq: _*)
+              .withCSRFToken)
+        )
+
+        (waited === "LOCK WAIT") and (identitiesFree must beTrue) and (status(done) === SEE_OTHER) and
+          (UserIdentityJdbc.findByUser(alice.getId) must beEmpty)
+      }
 
     "keep the only sign-in of an account without an email, which no link can reach" in testDbApp { implicit app =>
       createContests(10L)

@@ -51,7 +51,7 @@ trait RoundPhaseFixtures { self: TestDb =>
     */
   def phaseContest(name: String = "WLM", country: String = "Ukraine", files: Int = 8, smallFiles: Int = 4,
       plain: Boolean = false, jurors: Int = 2, organizer: Boolean = true, adminJuror: Boolean = true,
-      root: Boolean = true, other: Option[(String, String)] = None): PhaseContest = {
+      root: Boolean = true, other: Option[(String, String)] = None)(implicit session: DBSession): PhaseContest = {
     val contest = TestData.insertContest(None, name, 2026, country)
     val otherContest = other.map { case (otherName, otherCountry) =>
       TestData.insertContest(None, otherName, 2026, otherCountry)
@@ -103,7 +103,7 @@ trait RoundPhaseFixtures { self: TestDb =>
     * whose membership is inactive (the edit form's "no role"). With `c`'s admin, root, organizer, first juror and the
     * admin who judges, and the signed out. Each session in `c`, the other contest's admin's in theirs.
     */
-  def viewers(c: PhaseContest, series: Boolean = true): Viewers = {
+  def viewers(c: PhaseContest, series: Boolean = true)(implicit session: DBSession): Viewers = {
     val other = phaseContest("WLE", "Nepal")
     val grantees = Option.when(series)(seriesAccounts(c))
     val former =
@@ -158,7 +158,7 @@ trait RoundPhaseFixtures { self: TestDb =>
   final case class Outsiders(otherAdmin: User, inactiveHere: User, other: PhaseContest)
 
   /** [[Outsiders]] of `c`, made in this order: the other contest with its accounts, then the inactive membership. */
-  def outsiders(c: PhaseContest): Outsiders = {
+  def outsiders(c: PhaseContest)(implicit session: DBSession): Outsiders = {
     val other = phaseContest("WLE", "Nepal")
     TestData.addMembership(other.adminJuror.getId, c.id, User.NO_ROLE)
     Outsiders(other.admin, other.adminJuror, other)
@@ -298,7 +298,7 @@ trait RoundPhaseFixtures { self: TestDb =>
   }
 
   /** The user as a session in `contestId` has them ([[Secured.sessionUser]]): with their memberships and series reach. */
-  def sessionOf(user: User, contestId: Long): User =
+  def sessionOf(user: User, contestId: Long)(implicit session: DBSession): User =
     Secured.withSeries(User.findById(user.getId).get, Some(contestId.toString))
 }
 

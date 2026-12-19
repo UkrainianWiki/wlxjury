@@ -9,8 +9,9 @@ import play.api.data._
 import play.api.data.validation.Constraints
 import play.api.i18n.I18nSupport
 import play.api.mvc._
+import scalikejdbc.DBSession
 import services.oauth.OAuthSettings
-import services.{AccountTokenService, PasswordHasher, UserService}
+import services.{AccountTokenService, PasswordHasher, ShareLinkService, UserService}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
@@ -112,7 +113,7 @@ class LoginController @Inject() (
         try {
           User
             .login(login, password, deadline)
-            .map(user => signedIn(user, sessionLogin(user, login), returnTo, keepSignedIn))
+            .map(user => signedIn(user, implicit s => sessionLogin(user, login), returnTo, keepSignedIn))
             .getOrElse(
               noStore(BadRequest(loginPage(bound.withGlobalError("invalid.user.or.password"), returnTo)))
             )
@@ -129,7 +130,7 @@ class LoginController @Inject() (
     * as typed, else with underscores as spaces (a wiki account `Foo_Bar` stored as `Foo Bar`),
     * else the account's own login name ([[OAuthController.loginName]]).
     */
-  private def sessionLogin(user: User, login: String): String =
+  private def sessionLogin(user: User, login: String)(implicit session: DBSession): String =
     Seq(login, login.replace('_', ' ')).distinct
       .find(name => User.byUserName(Secured.normalizeUserName(name)).exists(_.id == user.id))
       .orElse(OAuthController.loginName(user))
@@ -139,13 +140,15 @@ class LoginController @Inject() (
     * is live; else the same "invalid link" page for any reason (N7).
     */
   def invitation(token: String): Action[AnyContent] = Action { implicit request =>
-    tx.read(implicit s =>
-      AccountTokenService.check(token, AccountTokenJdbc.SetsPassword,
-        oauthSettings.wikimediaConfigured)) match {
-      case Right((link, user)) =>
+    // the link and the account's wiki login in one read
+    tx.read { implicit s =>
+      AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured)
+        .map { case (link, user) => (link, user, wikiLogin(user)) }
+    } match {
+      case Right((link, user, wiki)) =>
         linkPage(inLinkContestStyle(link) { implicit request =>
           Ok(views.html.invitation(setPasswordForm.fill((token, "", "")), user.password.isDefined, link.purpose,
-            wikiLogin(user)))
+            wiki))
         })
       case Left(_) => linkInvalid
     }
@@ -162,8 +165,8 @@ class LoginController @Inject() (
     page(link.contestId.fold(request)(id => request.addAttr(Style.Page, PageStyle.fixed(services.ContestStyles.byId(id)))))
 
   /** An account without an email signs in by its wiki account (a shared link's): the page says so. */
-  private def wikiLogin(user: User): Option[String] =
-    if (user.emailLo.nonEmpty) None else services.ShareLinkService.loginName(user)
+  private def wikiLogin(user: User)(implicit session: DBSession): Option[String] =
+    if (user.emailLo.nonEmpty) None else ShareLinkService.loginName(user)
 
   /** Sets the password with an invitation or a password link (a POST with the CSRF token):
     * proves the email, ends the account's other sessions and API tokens, gives the roles of
@@ -181,16 +184,18 @@ class LoginController @Inject() (
   private[controllers] def acceptInvitationResult(deadline: Long)(implicit request: Request[AnyContent]): Result = {
     val bound = setPasswordForm.bindFromRequest()
     val token = bound("token").value.getOrElse("")
-    // the link checked in one read; the password's hash outside it, its acceptance in a transaction of its own
-    tx.read(implicit s =>
-      AccountTokenService.check(token, AccountTokenJdbc.SetsPassword,
-        oauthSettings.wikimediaConfigured)) match {
-      case Left(_)             => linkInvalid
-      case Right((link, user)) =>
+    // the link checked in one read, with the account's wiki login; the password's hash outside it, its
+    // acceptance in a transaction of its own
+    tx.read { implicit s =>
+      AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured)
+        .map { case (link, user) => (link, user, wikiLogin(user)) }
+    } match {
+      case Left(_)                   => linkInvalid
+      case Right((link, user, wiki)) =>
         bound.fold(
           formWithErrors =>
             linkPage(inLinkContestStyle(link) { implicit request =>
-              BadRequest(views.html.invitation(formWithErrors, user.password.isDefined, link.purpose, wikiLogin(user)))
+              BadRequest(views.html.invitation(formWithErrors, user.password.isDefined, link.purpose, wiki))
             }),
           { case (_, password, _) =>
             try {
@@ -201,14 +206,14 @@ class LoginController @Inject() (
                   // to the start page by a redirect: a reload must not post the form again
                   // no checkbox on this form: kept signed in, the sign-in form's default
                   // an account without an email (a shared link's) signs in by its wiki account
-                  val login = services.ShareLinkService.loginName(account).getOrElse(account.emailLo)
-                  linkPage(signedIn(account, login, Some(routes.LoginController.index.url), keep = true,
+                  linkPage(signedIn(account, implicit s => ShareLinkService.loginName(account).getOrElse(account.emailLo),
+                    Some(routes.LoginController.index.url), keep = true,
                     accepted.contestId))
               }
             } catch {
               case _: PasswordHasher.Busy =>
                 busy(views.html.invitation(bound.withGlobalError("signin.busy"), user.password.isDefined, link.purpose,
-                  wikiLogin(user)))
+                  wiki))
             }
           }
         )
@@ -278,7 +283,7 @@ class LoginController @Inject() (
                   case None       => notFound
                   case Some(root) =>
                     accountLogger.info(s"setup_created_root accountId=${root.getId}")
-                    signedIn(root, root.emailLo, Some(routes.LoginController.index.url), keep = true)
+                    signedIn(root, _ => root.emailLo, Some(routes.LoginController.index.url), keep = true)
                 }
               } catch {
                 case _: PasswordHasher.Busy => busy(views.html.setup(bound.withGlobalError("signin.busy")))

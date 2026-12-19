@@ -106,12 +106,14 @@ class RoundService @Inject() (
         if (!RoundService.validSource(explicitSource, sourceList, canonical, createdBy))
           throw RoundService.SourceRefused()
         val prevRounds = RoundDistributionHandler.previousRounds(canonical)
-        // the submit's one read before its transaction (the token's round, the previous rounds and the jurors read in
-        // their objects' sessions until the rounds' and accounts' areas)
-        tx.read(implicit s => RoundDistributionHandler.excludedRounds(canonical))
+        // the submit's one read before its transaction: the rounds it leaves out (checked) and its jurors (the token's
+        // round and the previous rounds read in Round's provider until the rounds' area)
+        val jurors = tx.read { implicit s =>
+          RoundDistributionHandler.excludedRounds(canonical)
+          User.loadJurors(round.contestId, jurorIds).distinct
+        }
         val configuredRound = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
           .copy(alsoToContest = RoundService.alsoToContest(toContest, explicitSource))
-        val jurors = User.loadJurors(round.contestId, jurorIds).distinct
         // a round created for review may have no jurors yet: they are chosen on its review page,
         // before Distribute (P3, D3); distributing as soon as it is filled (D4) needs them now
         require(jurors.nonEmpty || review, "no jurors selected for the round; nothing to distribute")
@@ -542,8 +544,9 @@ class RoundService @Inject() (
       case Some(round) =>
         try {
           // the contest's jurors among those posted, deleted accounts left out (as the picker lists them)
+          // a read of its own: the rounds area reads per call until its step (#304)
           val chosen = jurors.map(ids =>
-            User.loadJurors(round.contestId, ids).filter(_.deletedAt.isEmpty).distinct
+            PoolTxRunner.read(implicit s => User.loadJurors(round.contestId, ids)).filter(_.deletedAt.isEmpty).distinct
               .sortBy(_.getId))
           // the round as read in the transaction, its previous rounds locked with it (enqueueOrFail, id
           // order); read again under the locks: changed in between (a re-apply ending), once more

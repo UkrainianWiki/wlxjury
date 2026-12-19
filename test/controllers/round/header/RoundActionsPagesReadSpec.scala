@@ -8,6 +8,7 @@ import org.jsoup.nodes.{Document, Element}
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DBSession
 import testkit.{PageLoads, ReadOnlyFixtureSpec, RoundPhaseFixtures}
 
 import scala.jdk.CollectionConverters._
@@ -519,7 +520,7 @@ private[header] object RoundActionsPages {
     * should render (`views.round.RoundHeaderViewSpec` holds the rendering of its values).
     */
   def headerOf(c: RoundPhaseFixtures#PhaseContest, account: User, round: Round, here: flow.MenuTab, from: String,
-      tab: Option[String], version: Option[Long]): Option[RoundHeader] =
+      tab: Option[String], version: Option[Long])(implicit session: DBSession): Option[RoundHeader] =
     // the user as a session in the contest has them (RoundPhaseFixtures.sessionOf), with a series grant's derived role
     RoundHeader.load(Round.findById(round.getId).get,
       Secured.withDerivedRoles(Secured.withSeries(User.findById(account.getId).get, Some(c.id.toString))), here,

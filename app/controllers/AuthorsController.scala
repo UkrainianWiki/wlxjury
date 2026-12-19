@@ -6,6 +6,7 @@ import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction}
 import scalikejdbc.DBSession
+import services.GalleryService
 import services.imports.StoredAuthors
 
 import java.text.Collator
@@ -31,8 +32,12 @@ class AuthorsController @Inject() (
   def list(contestId: Long, round: Option[Long], sort: Option[String]): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        val contest = ContestJuryJdbc.findById(contestId)
-        val rounds = contest.fold(Seq.empty[Round])(_ => Round.findByContest(contestId))
+        // the contest, its rounds and where the user sees the other jurors' votes, in one read
+        val (contest, rounds, visible) = tx.read { implicit s =>
+          val contest = ContestJuryJdbc.findById(contestId)
+          val rounds = contest.fold(Seq.empty[Round])(_ => Round.findByContestIn(contestId))
+          (contest, rounds, GalleryService.othersVotesVisibleIn(Secured.inContest(user, contestId), rounds))
+        }
         val chosen = round.map(id => rounds.find(_.id.contains(id)))
         (contest, chosen) match {
           case (None, _) =>
@@ -43,15 +48,13 @@ class AuthorsController @Inject() (
             onUnAuthorized(user, request, Secured.Denial.contest(c.id, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
           // a round's authors with all the jurors' votes: not for a juror of the round (the
           // conflict-of-interest rule); the contest's authors (no round) show no votes
-          case (Some(_), Some(Some(r)))
-              if !services.GalleryService.othersVotesVisible(Secured.inContest(user, r.contestId), r) =>
+          case (Some(_), Some(Some(r))) if !r.id.exists(visible) =>
             onUnAuthorized(user, request,
               Secured.Denial.round(r, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
                 .copy(reason = Some(services.GalleryService.OtherUsersVotesReason)))
           case (Some(c), r) =>
             val lineage = services.RoundLineage.of(rounds, c)
             val requested = RoundsFilter.fromRequest(request)
-            val visible = services.GalleryService.othersVotesVisibleIn(Secured.inContest(user, c.getId), rounds)
             val visibleTracks = visible.flatMap(lineage.keys.get)
             val filter = RoundsFilter.Default.withTrack(requested.track.filter(visibleTracks)).withOrder(requested.order)
               .withGroup(requested.group).withLineage(lineage)

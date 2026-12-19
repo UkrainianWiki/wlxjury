@@ -55,23 +55,23 @@ object UserContestJdbc extends JoinTable[UserContest] {
   /** The user's memberships, the latest contest first, each marked if its contest is retired
     * ([[UserContest.contestRetired]]).
     */
-  def findByUser(userId: Long)(implicit session: DBSession = AutoSession): Seq[UserContest] =
+  def findByUser(userId: Long)(implicit session: DBSession): Seq[UserContest] =
     sql"""SELECT uc.user_id, uc.contest_id, uc.role, c.retired_at IS NOT NULL AS retired
           FROM user_contest uc LEFT JOIN contest_jury c ON c.id = uc.contest_id
           WHERE uc.user_id = $userId ORDER BY uc.contest_id DESC"""
       .map(rs => UserContest(rs.long(1), rs.long(2), rs.string(3), rs.booleanOpt(4).getOrElse(false))).list.apply()
 
   /** The memberships of each of the users, in one query (the users page's batch). */
-  def findByUsers(userIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Seq[UserContest]] =
+  def findByUsers(userIds: Seq[Long])(implicit session: DBSession): Map[Long, Seq[UserContest]] =
     if (userIds.isEmpty) Map.empty
     else
       sql"SELECT user_id, contest_id, role FROM user_contest WHERE user_id IN (${userIds.distinct})"
         .map(rs => UserContest(rs.long(1), rs.long(2), rs.string(3))).list.apply().groupBy(_.userId)
 
-  def find(userId: Long, contestId: Long)(implicit session: DBSession = AutoSession): Option[UserContest] =
+  def find(userId: Long, contestId: Long)(implicit session: DBSession): Option[UserContest] =
     where("userId" -> userId, "contestId" -> contestId).apply().headOption
 
-  def findByContest(contestId: Long)(implicit session: DBSession = AutoSession): Seq[UserContest] =
+  def findByContest(contestId: Long)(implicit session: DBSession): Seq[UserContest] =
     where("contestId" -> contestId).apply()
 
   /** Adds the user to the contest with the role; false, changing nothing, if already a
@@ -117,7 +117,7 @@ object UserContestJdbc extends JoinTable[UserContest] {
       .map(rs => rs.long(1) -> rs.string(2)).list.apply().collect { case (id, User.ADMIN_ROLE) => id }
 
   /** The ids of the contest's Admin memberships, as [[lockAdmins]] reads them, without a lock (a page's read). */
-  def adminIds(contestId: Long)(implicit session: DBSession = AutoSession): Seq[Long] =
+  def adminIds(contestId: Long)(implicit session: DBSession): Seq[Long] =
     sql"""SELECT user_id FROM user_contest WHERE contest_id = $contestId AND role = ${User.ADMIN_ROLE}
           ORDER BY user_id""".map(_.long(1)).list.apply()
 

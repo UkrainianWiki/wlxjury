@@ -389,8 +389,6 @@ object User extends CRUDMapper[User] {
     }
   }
 
-  implicit def session: DBSession = autoSession
-
   override val tableName = "users"
 
   val u = User.syntax("u")
@@ -418,8 +416,11 @@ object User extends CRUDMapper[User] {
     * Throws [[PasswordHasher.Busy]] if no turn to check comes before `deadline`.
     */
   def login(username: String, password: String, deadline: Long = PasswordHasher.default.deadline()): Option[User] = {
-    val user = byUserName(username, underscoresAsSpaces = true)
-    val hash = user.flatMap(usableHash)
+    // the account and its usable hash in one read, before the check (slow by design: outside the read)
+    val (user, hash) = PoolTxRunner.read { implicit s =>
+      val user = byUserName(username, underscoresAsSpaces = true)
+      (user, user.flatMap(usableHash(_)))
+    }
     PasswordHasher.default.check(hash, password, deadline) match {
       case PasswordHasher.Accepted(rehash) =>
         for (u <- user; stored <- hash) yield rehash.fold(u)(upgradeHash(u, stored, _)())
@@ -431,7 +432,7 @@ object User extends CRUDMapper[User] {
     * one's own change): none after the grace period if it is a legacy one (P8), whether or not
     * the retirement has replaced it yet.
     */
-  def usableHash(user: User): Option[String] =
+  def usableHash(user: User)(implicit session: DBSession): Option[String] =
     user.password.filterNot(h => PasswordHasher.isLegacy(h) && legacyGraceOver())
 
   /** Whether legacy hashes no longer sign in ([[LegacyPasswordRetirementJdbc.over]]): read at
@@ -439,7 +440,7 @@ object User extends CRUDMapper[User] {
     * table or row (V81 undone); over if it can't be read otherwise: such a sign-in fails, as it
     * would after the grace period.
     */
-  def legacyGraceOver(): Boolean =
+  def legacyGraceOver()(implicit session: DBSession): Boolean =
     try LegacyPasswordRetirementJdbc.over()
     catch {
       case NonFatal(e) =>
@@ -482,7 +483,7 @@ object User extends CRUDMapper[User] {
     * name is not unique; an ambiguous one names no one, rather than the oldest account with
     * it). Deleted accounts are never found (P14).
     */
-  def byUserName(username: String, underscoresAsSpaces: Boolean = false): Option[User] = {
+  def byUserName(username: String, underscoresAsSpaces: Boolean = false)(implicit session: DBSession): Option[User] = {
     val unameTrimmed = if (underscoresAsSpaces) LoginText.email(username) else username.trim.toLowerCase
     val users = Constraints.emailAddress()(unameTrimmed) match {
       case Valid => findByEmail(unameTrimmed)
@@ -535,7 +536,7 @@ object User extends CRUDMapper[User] {
       contestId: Long,
       roles: Option[Seq[String]] = None,
       ids: Option[Seq[Long]] = None
-  )(implicit session: DBSession = autoSession): Seq[User] =
+  )(implicit session: DBSession): Seq[User] =
     if (roles.exists(_.isEmpty) || ids.exists(_.isEmpty)) Nil
     else {
       val uc = UserContestJdbc.syntax("uc")
@@ -558,15 +559,15 @@ object User extends CRUDMapper[User] {
         .filter(member => roles.forall(_.exists(member.contestRoles.contains)))
     }
 
-  def findByContest(contestId: Long)(implicit session: DBSession = autoSession): Seq[User] =
+  def findByContest(contestId: Long)(implicit session: DBSession): Seq[User] =
     contestMembers(contestId)
 
   /** The user as a member of the contest, with their role there; None if not a member. */
-  def findInContest(userId: Long, contestId: Long)(implicit session: DBSession = autoSession): Option[User] =
+  def findInContest(userId: Long, contestId: Long)(implicit session: DBSession): Option[User] =
     contestMembers(contestId, ids = Some(Seq(userId))).headOption
 
   /** Users with all their memberships in [[User.userContests]]. */
-  def withMemberships(users: Seq[User])(implicit session: DBSession = autoSession): Seq[User] = {
+  def withMemberships(users: Seq[User])(implicit session: DBSession): Seq[User] = {
     val byUser = UserContestJdbc.findAll().groupBy(_.userId)
     users.map(user => user.copy(userContests = byUser.getOrElse(user.getId, Nil).sortBy(-_.contestId)))
   }
@@ -577,7 +578,7 @@ object User extends CRUDMapper[User] {
     * (vote_jury_round_rate_mon_page_idx, or V85's vote_jury_round_ratedesc_mon_page_idx on
     * MariaDB 10.8+) is a loose index scan.
     */
-  def contestsWorkedIn(userId: Long)(implicit session: DBSession = autoSession): Seq[Long] =
+  def contestsWorkedIn(userId: Long)(implicit session: DBSession): Seq[Long] =
     sql"""SELECT r.contest_id FROM round_user ru JOIN round r ON r.id = ru.round_id
           WHERE ru.user_id = $userId
           UNION
@@ -589,7 +590,7 @@ object User extends CRUDMapper[User] {
     * of the contest (by `contest_id`, or by a round of the contest). The removal of a member reads it
     * ([[services.MembershipRemoval]]): only an account with none of these leaves the contest.
     */
-  def workInContest(userId: Long, contestId: Long)(implicit session: DBSession = autoSession): WorkInContest =
+  def workInContest(userId: Long, contestId: Long)(implicit session: DBSession): WorkInContest =
     sql"""SELECT
             (SELECT COUNT(*) FROM (
                SELECT ru.round_id FROM round_user ru JOIN round r ON r.id = ru.round_id
@@ -612,7 +613,7 @@ object User extends CRUDMapper[User] {
       .getOrElse(WorkInContest(0, 0, 0))
 
   /** [[contestsWorkedIn]] of each of the users, in one query (the users page's batch). */
-  def contestsWorkedInBy(userIds: Seq[Long])(implicit session: DBSession = autoSession): Map[Long, Seq[Long]] =
+  def contestsWorkedInBy(userIds: Seq[Long])(implicit session: DBSession): Map[Long, Seq[Long]] =
     if (userIds.isEmpty) Map.empty
     else {
       val ids = userIds.distinct
@@ -628,7 +629,7 @@ object User extends CRUDMapper[User] {
     * [[findByRoundSelection]] lists them, for legacy rounds without round_user rows) or
     * assigned to it (round_user, active or not).
     */
-  def isRoundJuror(roundId: Long, userId: Long)(implicit session: DBSession = autoSession): Boolean =
+  def isRoundJuror(roundId: Long, userId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT EXISTS(SELECT 1 FROM users u WHERE u.id = $userId AND (
             EXISTS(SELECT 1 FROM vote s WHERE s.round_id = $roundId AND s.jury_id = $userId) OR
             EXISTS(SELECT 1 FROM round_user ru WHERE ru.round_id = $roundId AND ru.user_id = $userId)))"""
@@ -639,7 +640,7 @@ object User extends CRUDMapper[User] {
     * another round with the juror's votes only where they are its juror
     * ([[controllers.RoundList.inRound]]).
     */
-  def roundsJuredIn(userId: Long, roundIds: Seq[Long])(implicit session: DBSession = autoSession): Set[Long] =
+  def roundsJuredIn(userId: Long, roundIds: Seq[Long])(implicit session: DBSession): Set[Long] =
     if (roundIds.isEmpty) Set.empty
     else {
       val ids = roundIds.distinct
@@ -655,7 +656,7 @@ object User extends CRUDMapper[User] {
     * or assigned to it (round_user, active or not). The galleries' juror menu, so that it
     * lists every juror an organiser may view the round as, also one without votes yet.
     */
-  def findRoundJurorsToView(roundId: Long)(implicit session: DBSession = autoSession): Seq[User] = {
+  def findRoundJurorsToView(roundId: Long)(implicit session: DBSession): Seq[User] = {
     val ids = sql"""SELECT DISTINCT jury_id FROM vote WHERE round_id = $roundId
                     UNION
                     SELECT user_id FROM round_user WHERE round_id = $roundId"""
@@ -683,7 +684,7 @@ object User extends CRUDMapper[User] {
     * or, for a round without vote rows (its first distribution failed and was
     * rolled back), its active jurors in round_user.
     */
-  def findRoundJurors(roundId: Long): Seq[User] =
+  def findRoundJurors(roundId: Long)(implicit session: DBSession): Seq[User] =
     findByRoundSelection(roundId) match {
       case Nil   => activeRoundJurors(roundId)
       case found => found
@@ -693,7 +694,7 @@ object User extends CRUDMapper[User] {
     * else one of its active round_user rows (the Rounds page's "Find the matching files again", for the few rounds it
     * may be offered to).
     */
-  def roundsWithJurors(roundIds: Seq[Long])(implicit session: DBSession = autoSession): Set[Long] =
+  def roundsWithJurors(roundIds: Seq[Long])(implicit session: DBSession): Set[Long] =
     if (roundIds.isEmpty) Set.empty
     else
       sql"""SELECT r.id FROM round r WHERE r.id IN (${roundIds.distinct}) AND (
@@ -723,7 +724,7 @@ object User extends CRUDMapper[User] {
   def findByIds(ids: Seq[Long])(implicit session: DBSession): Seq[User] =
     if (ids.isEmpty) Nil else findAllBy(sqls.in(u.id, ids.distinct))
 
-  def countByEmail(id: Long, email: String)(implicit session: DBSession = autoSession): Long =
+  def countByEmail(id: Long, email: String)(implicit session: DBSession): Long =
     countBy(
       sqls
         .eq(column.email, email)
@@ -731,12 +732,12 @@ object User extends CRUDMapper[User] {
         .ne(column.id, id)
     )
 
-  def findByEmail(email: String): Seq[User] =
+  def findByEmail(email: String)(implicit session: DBSession): Seq[User] =
     where("email" -> email)
       .orderBy(u.id)
       .apply()
 
-  def findByAccount(account: String): Seq[User] =
+  def findByAccount(account: String)(implicit session: DBSession): Seq[User] =
     where("wikiAccount" -> account)
       .orderBy(u.id)
       .apply()
@@ -769,7 +770,7 @@ object User extends CRUDMapper[User] {
     * rule: a member or a live invitee of one of them; every account for root, None).
     */
   def withinActor(ids: Seq[Long], adminOf: Option[Seq[Long]])(implicit
-      session: DBSession = autoSession): Set[Long] =
+      session: DBSession): Set[Long] =
     if (ids.isEmpty) Set.empty
     else if (adminOf.isEmpty) ids.toSet
     else
@@ -782,7 +783,7 @@ object User extends CRUDMapper[User] {
     * The Edit user form's panel of the other accounts with a wiki account (accounts plan A-2).
     */
   def activityIn(ids: Seq[Long], adminOf: Option[Seq[Long]])(implicit
-      session: DBSession = autoSession): Map[Long, (Long, Long, Long)] =
+      session: DBSession): Map[Long, (Long, Long, Long)] =
     if (ids.isEmpty || adminOf.exists(_.isEmpty)) Map.empty
     else {
       val accounts = ids.distinct
@@ -817,7 +818,7 @@ object User extends CRUDMapper[User] {
     * its least length.
     */
   def searchAccounts(text: String, adminOf: Option[Seq[Long]], limit: Int)(implicit
-      session: DBSession = autoSession): Seq[(User, Boolean)] = {
+      session: DBSession): Seq[(User, Boolean)] = {
     val pattern = likeAnywhere(text.toLowerCase(java.util.Locale.ROOT))
     val whole = LoginText.email(text)
     val within = withinActorSql(adminOf)
@@ -939,14 +940,14 @@ object User extends CRUDMapper[User] {
   /** Whether a non-root admin set the account's current address and its owner hasn't proved it
     * since (`users.email_set_by_admin_at`, V96; [[services.UserService.invitationRefused]]).
     */
-  def emailSetByAdmin(id: Long)(implicit session: DBSession = autoSession): Boolean =
+  def emailSetByAdmin(id: Long)(implicit session: DBSession): Boolean =
     sql"SELECT email_set_by_admin_at IS NOT NULL FROM users WHERE id = $id".map(_.boolean(1)).single.apply()
       .contains(true)
 
   /** The other non-deleted accounts with the wiki account (compared as the column's
     * collation does: case-insensitively).
     */
-  def otherAccountsWithWikiAccount(id: Long, wikiAccount: String): Seq[User] =
+  def otherAccountsWithWikiAccount(id: Long, wikiAccount: String)(implicit session: DBSession): Seq[User] =
     findByAccount(wikiAccount).filter(u => u.deletedAt.isEmpty && !u.id.contains(id))
 
   /** The longest name of a person stored (V2's `users.fullname`, VARCHAR(255) utf8mb4), in characters. */
@@ -1039,7 +1040,7 @@ object User extends CRUDMapper[User] {
     * caller's quiet session ([[TxRunner.quiet]]): the statement binds the hash.
     */
   def setPasswordHash(id: Long, hash: String)(implicit q: QuietSession): Option[Int] = {
-    // named as the object's implicit autoSession, which it shadows here
+    // the quiet session, for the statements below
     implicit val session: DBSession = q.session
     sql"UPDATE users SET password = $hash, auth_version = $BumpAuthVersion WHERE id = $id".update.apply()
     authVersionOf(id)
@@ -1134,7 +1135,7 @@ object User extends CRUDMapper[User] {
   }
 
   /** Every account but the deleted ones (root's all users page). */
-  def findAllLive()(implicit session: DBSession = autoSession): Seq[User] =
+  def findAllLive()(implicit session: DBSession): Seq[User] =
     findAllBy(isNotDeleted)
 
   /** Whether `account` is a protected target (contest series plan §3.3): root, or a holder of an
@@ -1144,11 +1145,11 @@ object User extends CRUDMapper[User] {
     * actors never act on it (one's own account aside). On write paths, read under the account's row
     * lock ([[lockRow]]).
     */
-  def isProtectedTarget(account: User)(implicit session: DBSession = autoSession): Boolean =
+  def isProtectedTarget(account: User)(implicit session: DBSession): Boolean =
     account.isRoot || account.hasRole(ROOT_ROLE) || account.id.exists(SeriesAdminJdbc.hasHeldGrant(_))
 
   /** Those of `accounts` that are protected targets ([[isProtectedTarget]]), by id, in one query. */
-  def protectedTargets(accounts: Seq[User])(implicit session: DBSession = autoSession): Set[Long] =
+  def protectedTargets(accounts: Seq[User])(implicit session: DBSession): Set[Long] =
     accounts.filter(a => a.isRoot || a.hasRole(ROOT_ROLE)).flatMap(_.id).toSet ++
       SeriesAdminJdbc.withHeldGrant(accounts.flatMap(_.id))
 
@@ -1157,7 +1158,7 @@ object User extends CRUDMapper[User] {
     * writes, contest series plan §3.3; protection counts a grant that may come back, as
     * [[isProtectedTarget]]).
     */
-  def seriesProtected(accountId: Long, contestId: Long)(implicit session: DBSession = autoSession): Boolean =
+  def seriesProtected(accountId: Long, contestId: Long)(implicit session: DBSession): Boolean =
     SeriesAdminJdbc.holdsGrantOnContest(accountId, contestId)
 
   /** The account's row, locked until the transaction ends. */
@@ -1174,7 +1175,7 @@ object User extends CRUDMapper[User] {
     * concurrent setups, the second sees the first's account.
     */
   def createFirstRoot(email: String, passwordHash: String)(implicit q: QuietSession): Option[User] = {
-    // named as the object's implicit autoSession, which it shadows here
+    // the quiet session, for the statements below
     implicit val session: DBSession = q.session
     val locked = sql"SELECT GET_LOCK('wlxjury.setup', 10)".map(_.intOpt(1)).single.apply().flatten.contains(1)
     try {
@@ -1187,13 +1188,13 @@ object User extends CRUDMapper[User] {
     } finally if (locked) sql"SELECT RELEASE_LOCK('wlxjury.setup')".map(_.intOpt(1)).single.apply()
   }
 
-  def loadJurors(contestId: Long)(implicit session: DBSession = autoSession): Seq[User] =
+  def loadJurors(contestId: Long)(implicit session: DBSession): Seq[User] =
     contestMembers(contestId, roles = Some(Seq(JURY_ROLE)))
 
-  def loadJurors(contestId: Long, jurorIds: Seq[Long]): Seq[User] =
+  def loadJurors(contestId: Long, jurorIds: Seq[Long])(implicit session: DBSession): Seq[User] =
     contestMembers(contestId, roles = Some(Seq(JURY_ROLE)), ids = Some(jurorIds))
 
-  def findByContestAndRoles(contestId: Long, roles: Seq[String])(implicit session: DBSession = autoSession): Seq[User] =
+  def findByContestAndRoles(contestId: Long, roles: Seq[String])(implicit session: DBSession): Seq[User] =
     contestMembers(contestId, roles = Some(roles))
 
 }

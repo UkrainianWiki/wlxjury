@@ -3,6 +3,7 @@ package controllers
 import db.scalikejdbc.{AccountJoinJdbc, TxRunner, User}
 import play.api.i18n.{I18nSupport, Lang}
 import play.api.mvc._
+import scalikejdbc.DBSession
 import services.AccountNotices
 
 /** Where a sign-in leads, for the password ([[LoginController]]) and the Google and Wikimedia
@@ -51,36 +52,37 @@ trait LoginResults { this: Secured with I18nSupport =>
   }
 
   /** A new session of `user` (as read when the sign-in was checked: its auth version is the one
-    * the session carries), named `login`, in `contestId` if they are an active member of it,
+    * the session carries), named `login` (resolved in the sign-in's read), in `contestId` if they
+    * are an active member of it,
     * else in the latest contest where they may see a page; issued now, persistent if `keep`
     * ([[SessionLifetime]]). It replaces the whole session: nothing of a signed-out one (an OAuth
     * sign-in's flow keys, another account's sign-in) stays.
     */
-  def signedIn(user: User, login: String, returnTo: Option[String], keep: Boolean,
+  def signedIn(user: User, login: DBSession => String, returnTo: Option[String], keep: Boolean,
       contestId: Option[Long] = None)(implicit request: RequestHeader): Result =
     // an account an account join retires (J-2) signs in no more while the join runs: its sessions
     // ended with the join's first step, and its votes would stay behind on it. Read with the
-    // account's notices, in one read
+    // account's notices and its contests with the series' reach, in one read
     tx.read { implicit s =>
       if (user.id.exists(id => AccountJoinJdbc.retiring(Seq(id)).nonEmpty)) None
       else
         // adds from other admins' search the owner hasn't dismissed in this browser: a bar on every
         // page leads to them (services.AccountNotices)
         Some(Secured.orOnFailure("account_notices_unavailable", user, "-", false)(
-          AccountNotices.pendingFor(request, user).nonEmpty))
+          AccountNotices.pendingFor(request, user).nonEmpty) ->
+          // with the series' reach (contest series plan §3.3): a user with only series reach has no
+          // contest and lands on their series page (indexRedirect)
+          (Secured.withSeries(user, contestId.map(_.toString)), login(s)))
     } match {
       case None =>
         LoginResults.accountLogger.info(s"sign_in_refused accountId=${user.getId} reason=account_join")
         noStore(Forbidden(views.html.errorPage(None, "error.title", "account.join.signin.refused")(
           messagesApi.preferred(request), request)))
-      case Some(notices) => startSession(user, login, returnTo, keep, contestId, notices)
+      case Some((notices, (latest, name))) => startSession(user, name, returnTo, keep, latest, notices)
     }
 
   private def startSession(user: User, login: String, returnTo: Option[String], keep: Boolean,
-      contestId: Option[Long], notices: Boolean)(implicit request: RequestHeader): Result = {
-    // with the series' reach (contest series plan §3.3): a user with only series reach has no
-    // contest and lands on their series page (indexRedirect)
-    val latest = Secured.withSeries(user, contestId.map(_.toString))
+      latest: User, notices: Boolean)(implicit request: RequestHeader): Result = {
     // defensive: withSeries already picks an active membership; kept should its rules change
     val inContest = Secured.permitted(latest, _.hasAnyRole(Secured.ViewerRoles)).getOrElse(latest)
     val sessionData = Secured.signedInSession(user, login, keep) ++

@@ -5,6 +5,7 @@ import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import play.api.mvc.{RequestHeader, Result, Results}
 import scalikejdbc.{DBSession, sqls}
+import services.GalleryService
 
 import java.time.Year
 import java.util.Locale
@@ -150,9 +151,11 @@ object JurorContests {
     * and why (stopped, being prepared, their voting stopped: [[services.GalleryService.closedRounds]],
     * one query), headed "Your rounds are closed now" instead of "No round configured yet".
     */
-  def noRoundPage(user: User)(implicit messages: Messages, request: RequestHeader): Result =
+  def noRoundPage(user: User)(implicit messages: Messages, request: RequestHeader): Result = {
+    // the switcher's entries and the closed rounds with their states in one read
+    val (entries, closed) = PoolTxRunner.read(implicit s => (switcherEntries(user), GalleryService.closedRounds(user)))
     Results.Ok(views.html.noRoundYet(user,
-      // a read of its own, beside the closed rounds' own (GalleryService.closedRounds, the votes' area)
-      PoolTxRunner.read(implicit s => switcherEntries(user)).filterNot(e => user.contestId.contains(e._1.contestId)),
-      services.GalleryService.closedRounds(user).map { case (round, state) => round -> state.reason }))
+      entries.filterNot(e => user.contestId.contains(e._1.contestId)),
+      closed.map { case (round, state) => round -> state.reason }))
+  }
 }

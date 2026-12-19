@@ -183,4 +183,26 @@ class CommentAuthorizationSpec extends AppDbSpec {
       }
     }
   }
+
+  "a comment on a file of a round in review" should {
+
+    "be added by its staff on a file of the round only: refused on a file not in it, and to its juror" in {
+      testDbApp { app =>
+        val f = fixture()
+        val review = TestData.insertRound(
+          Round(None, 2, Some("In review"), contestId = f.a.getId, active = false, distributing = true))
+        val outside = Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("12-345-2"))
+        TestData.insertImages(Seq(outside))
+        TestData.insertVotes(Seq(Vote(f.image, f.juror, review)))
+        val inReview = f.copy(round = review)
+
+        status(comment(app, f.admin, inReview.copy(image = outside))) === FORBIDDEN
+        commented(f.admin) must beFalse
+        status(comment(app, f.juror, inReview)) === FORBIDDEN
+        commented(f.juror) must beFalse
+        status(comment(app, f.admin, inReview)) === SEE_OTHER
+        commented(f.admin) must beTrue
+      }
+    }
+  }
 }

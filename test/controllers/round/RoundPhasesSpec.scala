@@ -97,6 +97,9 @@ class RoundPhasesSpec extends DbSpec with RoundPhaseFixtures {
 /** The Rounds page's contest of 20 rounds that [[RoundPhasesSpec]] and [[RoundPhasesBatchSpec]] read. */
 private[round] object RoundPhasesBatchFixture extends TestDb with RoundPhaseFixtures {
 
+  // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
+  private implicit val s: DBSession = AutoSession
+
   /** A contest with a round of each phase (15 rounds: a frozen one's next round is one more) and 5 more: ready, open, a
     * re-apply that failed, stopped, and one closed (finalized): 20. With more jobs, as RoundsPageReadsSpec makes them:
     * the extra ready round's latest job a juror's add (not its distribution), the extra open one's a failed fill and a

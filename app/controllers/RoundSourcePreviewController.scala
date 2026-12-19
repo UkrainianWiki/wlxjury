@@ -22,7 +22,7 @@ import services.distribution.{
 }
 import services.imports.FileTitles
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
-import services.{ImageService, RoundService}
+import services.{GalleryService, ImageService, RoundService}
 
 import javax.inject.Inject
 import scala.util.control.NonFatal
@@ -349,7 +349,8 @@ class RoundSourcePreviewController @Inject() (
     * establish ([[SourcePreview.currentMode]], `currentMode`); a list's text).
     */
   private def filled(round: Round, currentMode: Option[String]): Form[EditRound] = {
-    val jurors = User.findRoundJurors(round.getId).flatMap(_.id)
+    // a read of its own: the rounds area reads per call until its step (#304)
+    val jurors = PoolTxRunner.read(implicit s => User.findRoundJurors(round.getId)).flatMap(_.id)
     val saved = RoundSourceSnapshot.inputOf(round.getId)
     // a saved list too long to post back (R6a): kept on the server, its box empty with a note
     // its "Also add these files to the contest's files" (V123) shown ticked when the round has it on
@@ -842,7 +843,9 @@ object RoundSourcePreviewController {
     * ([[services.GalleryService.othersVotesVisible]]): of those who don't edit its source, who may open a preview's page
     * and the review page's line linking it ([[mayOpenPreview]]).
     */
-  def othersVotesSeen(user: User, round: Round): Boolean = services.GalleryService.othersVotesVisible(user, round)
+  def othersVotesSeen(user: User, round: Round): Boolean =
+    // a read of its own: the rounds area reads per call until its step (#304)
+    PoolTxRunner.read(implicit s => GalleryService.othersVotesVisible(user, round))
 
   /** The round's latest change of source and filters, as the review page links it: its latest apply (its preview),
     * with its latest done preview if that is newer than the apply's (F24: a change previewed since, not applied, is

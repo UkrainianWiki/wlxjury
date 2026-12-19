@@ -36,8 +36,6 @@ class SessionDefaultsSpec extends Specification {
     "app/db/scalikejdbc/CriterionJdbc.scala" -> 8,
     "app/db/scalikejdbc/Round.scala" -> 18,
     "app/db/scalikejdbc/RoundStatLinks.scala" -> 2,
-    "app/db/scalikejdbc/User.scala" -> 22,
-    "app/db/scalikejdbc/UserContestJdbc.scala" -> 5,
     "app/db/scalikejdbc/VoteJdbc.scala" -> 2,
     "app/org/intracer/wmua/CriteriaRate.scala" -> 3,
     "app/org/intracer/wmua/CriteriaResults.scala" -> 1,
@@ -51,7 +49,6 @@ class SessionDefaultsSpec extends Specification {
     "app/controllers/RoundController.scala" -> 1,
     "app/controllers/RoundEditState.scala" -> 1,
     "app/db/scalikejdbc/Round.scala" -> 1,
-    "app/db/scalikejdbc/User.scala" -> 1,
     "app/db/scalikejdbc/VoteJdbc.scala" -> 1
   )
 
