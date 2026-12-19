@@ -7,7 +7,7 @@ import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
 import org.intracer.wmua.{AverageRule, CommentJdbc}
 import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, Vote}
 import play.api.mvc.{Cookie, Flash, RequestHeader}
-import scalikejdbc.DBSession
+import scalikejdbc.{AutoSession, DBSession}
 import services.places.PlaceScheme
 import services.{CutPicker, TopNCandidates}
 
@@ -1117,8 +1117,9 @@ object RoundList {
     * the filter all files if the round's kind hasn't it, the order [[defaultOrder]] if it
     * names none. All the jurors' votes on a yes/no round by rate (or by vote time, a juror's
     * order) are in the binary order last chosen ([[BinarySortCookie]]), else the default; on a
-    * rated round by vote time is by rate; any other list's binary order is by rate. Read in the action's read
-    * (`session`): the country filter's files and, for a juror, the rounds not yet distributed.
+    * rated round by vote time is by rate; any other list's binary order is by rate. The country filter's files are
+    * read in the action's read (`session`); a juror's rounds not yet distributed ([[hiddenCommentRounds]]) at the
+    * list's first comment read, in an auto session of their own (the list outlives the read).
     */
   def of(round: Round, viewer: User, asUserId: Long, region: String, view: GalleryView)(
       implicit
@@ -1158,10 +1159,12 @@ object RoundList {
     )
     // the staff's country filter, its files read once
     val country = countryParam(request, viewer, round)
-    // a juror's comment reads leave out the rounds not yet distributed (their staff's review comments)
+    // a juror's comment reads leave out the rounds not yet distributed (their staff's review comments): read at the
+    // first comment read in an auto session of its own, never `session`, as the list outlives the read it is built in
     val list = listed.withCountry(country.map(_._1), country.fold(Seq.empty[Long])(_._2))
       .copy(hiddenComments =
-        if (staff) HiddenCommentRounds.None else HiddenCommentRounds(Round.undistributedIds(round.contestId)))
+        if (staff) HiddenCommentRounds.None
+        else HiddenCommentRounds(Round.undistributedIds(round.contestId)(AutoSession)))
     list.order match {
       case ListOrder.ByRate if list.aggregateBinary => list.withOrder(ListOrder.Binary(rememberedBinary))
       // by vote time is a juror's list's: all the jurors' votes by rate

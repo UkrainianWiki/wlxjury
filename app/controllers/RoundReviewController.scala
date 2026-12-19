@@ -145,9 +145,7 @@ class RoundReviewController @Inject() (
                         linesTabView(user, round, v, previewJob, version, show, page, source, filter,
                           RoundOrigin.back(request))
                       }
-                      // the viewer and those the page's parts are for, before the page's read (their own lookups; the
-                      // viewer a read of its own: the rounds area reads per call until its step, #304)
-                      val viewer = tx.read(implicit s => RoundViewers.of(sessionUser, round))
+                      // those the page's parts are for, before the page's read (their own lookups)
                       val mayManage =
                         (j: Job) => JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))
                       val sourceEditable = RoundSourcePreviewController.editsSource(sessionUser, round)
@@ -155,9 +153,10 @@ class RoundReviewController @Inject() (
                       // (its first page of the round's files in all places), not on every page or place of the list
                       val mainView =
                         page <= 1 && region == "all" && country.isEmpty && status == RoundImageJdbc.Status.In
-                      // the page's reads in one read (the first decided the redirect; the viewer's checks and the
-                      // source's summary read on their own between)
-                      val read = tx.read { implicit s =>
+                      // the page's reads in one read, the viewer's first (the first read decided the redirect; the
+                      // source's summary reads on its own between)
+                      val (viewer, read) = tx.read { implicit s =>
+                        val viewer = RoundViewers.of(sessionUser, round)
                         val counts = RoundImageJdbc.statusCounts(round.getId)
                         // the pager's total: of the place chosen, as its menu counts it (placeCounts), else the tab's
                         lazy val listCount = (list, view.region) match {
@@ -194,7 +193,7 @@ class RoundReviewController @Inject() (
                             withEnded = actions._2 == Availability.Offered)
                         }
                         val nextStep = RoundNextStep.of(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))
-                        FilesRead(counts, pager, files, reading, facts, actions, conflicts, nextStep,
+                        viewer -> FilesRead(counts, pager, files, reading, facts, actions, conflicts, nextStep,
                           // the fill whose left-out files the page shows: the round's latest, or, for a Commons category
                           // round whose newest reading isn't done, the latest fill of the version it shows (R6b, decided
                           // 2026-11-30) by the version the summary chose (not the current one read again: a re-read may
