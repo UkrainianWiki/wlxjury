@@ -28,7 +28,7 @@ abstract class DbSpec extends Specification with TestDb with BeforeAll with Befo
     * the specs' own transactions name theirs (`DB.localTx { implicit s => }`): a local `s` shadows this one,
     * where another name would make the two ambiguous.
     */
-  implicit val s: DBSession = AutoSession
+  protected implicit val s: DBSession = AutoSession
 }
 
 /** The base of a DAO spec on the shared test database whose examples clean up after themselves:
@@ -47,5 +47,5 @@ abstract class RollbackDbSpec extends Specification with TestDb with BeforeAll {
     * decision of 2026-12-19). Named `session`, as `AutoRollbackDb`'s is: inside `new AutoRollbackDb { }`
     * the example's own transaction shadows this one.
     */
-  implicit val session: DBSession = AutoSession
+  protected implicit val session: DBSession = AutoSession
 }
