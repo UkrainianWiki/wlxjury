@@ -4,5 +4,5 @@
 0ef93ec942ba54c0d74e4d148466f05694dc86e0
 # Imports, not full names: the generated rewrite plus scalafmt (#530). Not only a rewrite: it also changed
 # build.sbt (the wart's default, the -encoding spelling), CLAUDE.md and docs/workflow/practices.md; for those
-# lines read `git log -L` or blame with --no-ignore-revs.
+# lines read `git log -L` or git blame --no-ignore-revs-file.
 7f784aa4cb4b2da53da5d9a9d8ccff90a4645522
