@@ -531,10 +531,10 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     val (tokenId, token, changeId) = tx.localTx { implicit session =>
       // a deleted (retired, A-4) account is never invited: retired after the caller read it (an
       // add's join committed first, then this), refused with nothing written
-      if (!User.lockRow(account.getId).exists(_.deletedAt.isEmpty)) throw new AccountNotFound
+      val locked = User.lockRow(account.getId).filter(_.deletedAt.isEmpty).getOrElse(throw new AccountNotFound)
       // callers check it first and say so; a missed one fails rather than hand the account over
-      // (read in this transaction, under the account's row lock: no read of its own)
-      require(!invitationRefused(creator, account), "an invitation this creator may not send")
+      // (read in this transaction, on the row as locked: no read of its own)
+      require(!invitationRefused(creator, locked), "an invitation this creator may not send")
       // keepLiveInvitation (an add from another contest, AddFromContest): a live invitation into
       // the contest, made after the caller's check, stays as it is; nothing written, no mail
       if (keepLiveInvitation && AccountTokenJdbc.liveInvitationsOf(Seq(account.getId)).getOrElse(account.getId, Nil)
