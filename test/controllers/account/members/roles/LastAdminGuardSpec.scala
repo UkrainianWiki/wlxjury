@@ -272,9 +272,8 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
           "a juror" -> status(save(juror, 10, form(a, 10, "no"))),
           "an inactive membership" -> status(save(inactive, 10, form(a, 10, "no"))),
           "signed out" -> status(save(a, 10, form(a, 10, "no"), signedIn = false)))
-        // an inactive membership is denied; the others' saves change no role (Edit user writes one only for an admin
-        // of the account's contest, or root) and go back; signed out, to the sign-in page
-        (outcomes === Seq("another contest's admin" -> SEE_OTHER, "an organizer" -> SEE_OTHER, "a juror" -> SEE_OTHER,
+        // only an admin of the page's contest, or root, saves another's account; signed out, to the sign-in page
+        (outcomes === Seq("another contest's admin" -> FORBIDDEN, "an organizer" -> FORBIDDEN, "a juror" -> FORBIDDEN,
           "an inactive membership" -> FORBIDDEN, "signed out" -> SEE_OTHER)) and (role(a) === Some(User.ADMIN_ROLE))
       }
     }

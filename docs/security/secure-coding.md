@@ -289,9 +289,12 @@ page GET, and not for an error result (status 400 or more); it marks the result
 result's contest: a session an action copies to add another key carries no mark. No code writes
 `CurrentContestId` directly but the CSRF POST `switchContest` and the sign-in's new session (`LoginResults`).
 A request-supplied id is looked up with `fold`/`getOrElse` to a 404, never `.get`.
-Editing another account checks the editor's admin or root role in that account's contest
-(`UserController.saveUser` through `editableUser`: an admin only for members of their
-current contest; root any account).
+Editing another account checks the editor's admin or root role in the contest of the page
+(`UserController.editUser`'s `contestId`, `saveUser`'s `contest` field), not in the session's, which
+another tab may have switched: an admin only for its members, root any account. A save from a
+contest the editor doesn't administer is a 403, one for an account that has left it a 404, both
+before the form's errors are shown again (they show the account); no role is written in a contest
+other than the page's.
 A juror sees only their own votes (`GalleryService.viewerRounds`, `mayViewRound`, `viewAs`);
 others' votes (or `asUserId == 0`, all jurors) only for `User.canViewOrgInfo`, and only of a
 juror of the round (`User.isRoundJuror`; otherwise 404). The galleries' juror menu lists the same
