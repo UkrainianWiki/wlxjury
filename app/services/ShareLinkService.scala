@@ -27,8 +27,9 @@ import scalikejdbc._
   *    Never another admin, nor an account that is also in a contest this admin doesn't
   *    administer: the link's holder sets the account's password. An invitation's link (never a
   *    reset) may make a new admin, though: an account with the Admin role that nobody could sign
-  *    in to so far ([[neverSignedIn]]), or a juror or organizer whose Admin role waits for an
-  *    invitation: no admin's account in use is handed over;
+  *    in to so far ([[neverSignedIn]]), or one that is no active admin yet (a juror, an organizer
+  *    or an invitee, with a password or not) whose Admin role waits for an invitation: no admin's
+  *    account in use is handed over;
   *  - nobody else.
   * Not for an account without an email while Wikimedia sign-in is offered: it signs in with its
   * wiki account there (a password would let the link's holder squat the wiki user's name).
@@ -150,9 +151,10 @@ object ShareLinkService {
     else if (loginName(account).isEmpty) Some(NoLogin)
     else None
 
-  /** Why `actor` may not hand `account` a set-password link at all, in any contest: the rule's
-    * part about whose account it is (root, a role the actor may not share, a tie outside the
-    * actor's admin contests, the actor's own); None for root. For an invitation not tied to a
+  /** Why `actor` may not hand `account` a set-password link, in any contest, a new admin's
+    * invitation to share aside ([[refusalOf]] allows it; this, the mail's and the retirement's
+    * rule, stays stricter): the rule's part about whose account it is (root, a role the actor may
+    * not share, a tie outside the actor's admin contests, the actor's own); None for root. For an invitation not tied to a
     * contest yet ([[UserService.invitationRefused]]).
     */
   def handOverRefusal(actor: User, account: User)(implicit session: DBSession = AutoSession): Option[Refusal] =

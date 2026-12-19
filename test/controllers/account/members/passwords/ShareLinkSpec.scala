@@ -73,6 +73,17 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         .withCSRFToken)
   }
 
+  /** The role changed on the account's edit page, nothing mailed. */
+  private def changeRole(mail: RecordingMail, admin: User, target: User, contestId: Long, role: String)(implicit
+      app: Application): Future[Result] = {
+    implicit val mat: Materializer = app.materializer
+    call(userController(mail).saveUser(),
+      FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId)).withFormUrlEncodedBody(
+        "contest" -> contestId.toString, "id" -> target.getId.toString, "fullname" -> target.fullname,
+        "email" -> target.email, "roles" -> role)
+        .withCSRFToken)
+  }
+
   private def accept(token: String, password: String)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(loginController(new RecordingMail).acceptInvitation(),
@@ -266,7 +277,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val added = User.findByEmail("new@example.com").head
         val shareUrl = routes.UserController.shareInvitation(added.getId, 10).url
         usersPage(mail, admin, 10) must contain(shareUrl)
-        // the invitation's link only: no reset, nor Set password, for an admin
+        // the invitation's link only, no reset of an admin's password
         status(shareReset(mail, admin, added.getId, Some(10))) === FORBIDDEN
 
         val shared = shareInvitation(mail, admin, added.getId, 10)
@@ -303,6 +314,50 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
+    "let an invited organizer made an admin before joining in by the mailed link, and then add another admin" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val mail = new RecordingMail
+        status(add(mail, admin, 10, "organizer@example.com", "organizer")) === SEE_OTHER
+        val mailed = mail.lastToken
+        val organizer = User.findByEmail("organizer@example.com").head
+
+        status(changeRole(mail, admin, organizer, 10, "admin")) === SEE_OTHER
+        roles(organizer.getId) === Seq(UserContest(organizer.getId, 10, "admin"))
+        status(accept(mailed, "first-password")) === SEE_OTHER
+        User.login("organizer@example.com", "first-password").flatMap(_.id) === organizer.id
+        roles(organizer.getId) === Seq(UserContest(organizer.getId, 10, "admin"))
+
+        // the new admin makes another person an admin, with a link to share
+        val newAdmin = reloaded(organizer) // signed in since
+        status(add(mail, newAdmin, 10, "third@example.com", "admin")) === SEE_OTHER
+        val third = User.findByEmail("third@example.com").head
+        val Seq(token) = linksIn(shareInvitation(mail, newAdmin, third.getId, 10))
+        status(accept(token, "third-password")) === SEE_OTHER
+        roles(third.getId) === Seq(UserContest(third.getId, 10, "admin"))
+      }
+    }
+
+    "keep an organizer who joined by a shared link signing in, as organizer until the Admin invitation is accepted" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val mail = new RecordingMail
+        status(add(mail, admin, 10, "organizer@example.com", "organizer")) === SEE_OTHER
+        val organizer = User.findByEmail("organizer@example.com").head
+        val Seq(first) = linksIn(shareInvitation(mail, admin, organizer.getId, 10))
+        status(accept(first, "first-password")) === SEE_OTHER
+
+        status(changeRole(mail, admin, organizer, 10, "admin")) === SEE_OTHER
+        roles(organizer.getId) === Seq(UserContest(organizer.getId, 10, "organizer"))
+        User.login("organizer@example.com", "first-password") must beSome
+
+        val Seq(second) = linksIn(shareInvitation(mail, admin, organizer.getId, 10))
+        status(accept(second, "second-password")) === SEE_OTHER
+        roles(organizer.getId) === Seq(UserContest(organizer.getId, 10, "admin"))
+        User.login("organizer@example.com", "second-password") must beSome
+      }
+    }
+
     "be refused for an admin who could sign in before, or is tied to a contest the actor doesn't administer" in {
       testDbApp { implicit app =>
         val admin = adminContest(contests = Seq(10, 20)).admin
@@ -320,6 +375,10 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
           UserIdentityJdbc.deleteByUser(unlinked.getId)
         }
         val verified = newAdmin("verified", verified = true)
+        val wikiVerified = newAdmin("wiki")
+        DB.autoCommit(implicit s =>
+          sql"UPDATE users SET wiki_account = 'Wiki admin', wiki_account_verified_at = NOW(3) WHERE id = ${wikiVerified.getId}"
+            .update.apply())
         val in20 = newAdmin("in20")
         TestData.addMembership(in20.getId, 20, "admin")
         val invited20 = newAdmin("invited20")
@@ -331,10 +390,42 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
         val page = usersPage(mail, admin, 10)
 
-        foreach(Seq(withPassword, retired, linked, unlinked, verified, in20, invited20, waiting)) { target =>
-          (target.email, status(shareInvitation(mail, admin, target.getId, 10))) === ((target.email, FORBIDDEN))
-          page must not(contain(routes.UserController.shareInvitation(target.getId, 10).url))
+        foreach(Seq(withPassword, retired, linked, unlinked, verified, wikiVerified, in20, invited20, waiting)) {
+          target =>
+            (target.email, status(shareInvitation(mail, admin, target.getId, 10))) === ((target.email, FORBIDDEN))
+            page must not(contain(routes.UserController.shareInvitation(target.getId, 10).url))
         }
+      }
+    }
+
+    "give an invitee with a password the waiting Admin role, unless they are tied to another contest too" in {
+      testDbApp { implicit app =>
+        val admin = adminContest(contests = Seq(10, 20)).admin
+        val invitee = account("invitee@example.com", None, "no", password = Some("old-password"))
+        val tied = account("tied@example.com", Some(20), "jury", password = Some("old-password"))
+        val mail = new RecordingMail
+        status(add(mail, admin, 10, invitee.email, "admin")) === SEE_OTHER
+        status(add(mail, admin, 10, tied.email, "admin")) === SEE_OTHER
+        roles(invitee.getId) must beEmpty
+
+        val Seq(token) = linksIn(shareInvitation(mail, admin, invitee.getId, 10))
+        status(accept(token, "new-password")) === SEE_OTHER
+        roles(invitee.getId) === Seq(UserContest(invitee.getId, 10, "admin"))
+        status(shareInvitation(mail, admin, tied.getId, 10)) === FORBIDDEN
+      }
+    }
+
+    "be refused at use once a juror with a retired password was made an admin" in {
+      testDbApp { implicit app =>
+        val admin = adminContest().admin
+        val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
+        DB.autoCommit(implicit s =>
+          sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${juror.getId}".update.apply())
+        val mail = new RecordingMail
+        val Seq(token) = linksIn(shareInvitation(mail, admin, juror.getId, 10))
+        status(changeRole(mail, admin, juror, 10, "admin")) === SEE_OTHER
+        roles(juror.getId) === Seq(UserContest(juror.getId, 10, "admin"))
+        status(accept(token, "new-password")) === NOT_FOUND
       }
     }
 
@@ -363,7 +454,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val Seq(toPromoted) = linksIn(shareInvitation(mail, admin, promoted.getId, 10))
         val Seq(toJoined) = linksIn(shareInvitation(mail, admin, joined.getId, 10))
 
-        TestData.setRole(promoted.getId, 10, "admin")
+        status(changeRole(mail, admin, promoted, 10, "admin")) === SEE_OTHER
         status(accept(toPromoted, "new-password")) === SEE_OTHER
         roles(promoted.getId) === Seq(UserContest(promoted.getId, 10, "admin"))
 
