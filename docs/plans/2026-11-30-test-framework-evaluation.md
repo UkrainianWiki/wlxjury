@@ -2866,8 +2866,11 @@ worktree, not in the repository.
 
 ## 14. The shared sbt 1 remote cache: F (2026-12-18)
 
-§8 step 3's last part and Q7. Branch `cleanup/sbt-remote-cache`, #502, stacked on #498 (sbt
-1.13.2, Scala 2.13.18), so it was measured on the sbt that ships.
+§8 step 3's last part and Q7. Branch `cleanup/sbt-remote-cache`, #502, stacked on #498 (Scala 2.13.18),
+measured on sbt 1.13.2. The build ships 1.13.1, a patch release apart (§13); the sbt version is
+part of the key, so a pair was rerun on 1.13.1 (2026-12-19, merge `c46677ca`, JDK 17, fresh
+worktrees alone on the lock): a miss in 156 s (everything compiled, 4 entries pushed), then a hit
+in 37 s (4 pulled, nothing compiled, the push skipped).
 
 **What was built.** `build.sbt` sets `ThisBuild / pushRemoteCacheTo` to a `MavenCache` in the folder
 that `-Dwlxjury.remote-cache` or `WLXJURY_REMOTE_CACHE` names, and to nothing without it: off by
