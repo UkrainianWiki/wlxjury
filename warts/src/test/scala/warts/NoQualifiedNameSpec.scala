@@ -5,9 +5,11 @@ import org.wartremover.Main
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import scala.collection.mutable
 import scala.collection.mutable.ListBuffer
-import scala.reflect.internal.util.Position
-import scala.tools.nsc.reporters.Reporter
+import scala.reflect.internal.util.{CodeAction, Position}
+import scala.tools.nsc.Settings
+import scala.tools.nsc.reporters.FilteringReporter
 
 /** NoQualifiedName compiled into a real compiler run (WartRemover's own `Main.compile`, the plugin and the typer)
   * on snippets: a line that ends in `// flagged` must be reported, once, and no other line.
@@ -18,9 +20,25 @@ class NoQualifiedNameSpec extends Specification {
 
   /** The source compiled for every example: libraries and a local package beside the code under test. */
   private val Support =
-    """package lib { class Thing; object Thing { def make: Thing = new Thing } }
+    """package lib { class Thing; object Thing { def make: Thing = new Thing }; case class Point(x: Int, y: Int) }
       |package views { package html { object page { def apply(): String = "page" } } }
       |package other { object Holder { object Settings { val x = 1 } } }
+      |package box { object Box { def apply[A](a: A): List[A] = List(a) }; object Consts { final val Kind = "kind" } }
+      |package object inject { def bind[T]: List[T] = Nil }
+      |package defaults {
+      |  object Q { def run[A](f: Int => A)(implicit d: Int = 1): A = f(d) }
+      |  class R { def list()(implicit s: String, c: Int = 0): Int = c }
+      |  object Urls { def url(): String = "" }
+      |  object Make { def apply(s: String): R = new R }
+      |  object Run { def all(xs: Any*)(f: Int => Int, d: Int = 0): Int = f(d) }
+      |}
+      |package dep {
+      |  class Q[A] { type This = Q[A]; def single()(implicit ev: This =:= Q[Int]): Int = 1 }
+      |  object Q { def apply[A](a: A): Q[A] = new Q[A]; val Kind = 1 }
+      |}
+      |package interp {
+      |  object Sql { implicit class Interpolation(val sc: StringContext) extends AnyVal { def sql[A](args: Any*): List[A] = Nil } }
+      |}
       |""".stripMargin
 
   /** (line, message) of every report, and the compiler errors that are not the wart's. */
@@ -32,12 +50,24 @@ class NoQualifiedNameSpec extends Specification {
     Files.write(file, code.getBytes(StandardCharsets.UTF_8))
     val reports = ListBuffer.empty[(Int, String)]
     val others = ListBuffer.empty[String]
-    val reporter = new Reporter {
-      override protected def info0(pos: Position, msg: String, severity: Severity, force: Boolean): Unit =
-        if (msg.contains("[wartremover:NoQualifiedName]")) reports += (pos.line -> msg)
-        else if (severity == ERROR) others += s"${pos.line}: $msg"
+    // As in the build at `-Dwlxjury.full-names=warn`: deprecations shown, the wart's reports warnings, and sbt's
+    // reporter (zinc's LoggedReporter) keeping one message per file and point of at least a severity, so that a
+    // compiler warning at the same point hides the wart's.
+    val shown = mutable.Map.empty[(String, Int), Int]
+    val reporter = new FilteringReporter {
+      override val settings: Settings = new Settings()
+      override def doReport(pos: Position, msg: String, severity: Severity, actions: List[CodeAction]): Unit = {
+        val key = (pos.source.path, pos.point)
+        if (!pos.isDefined || !shown.get(key).exists(_ >= severity.id)) {
+          if (pos.isDefined) shown(key) = severity.id
+          if (msg.contains("[wartremover:NoQualifiedName]")) reports += (pos.line -> msg)
+          else if (severity == ERROR) others += s"${pos.line}: $msg"
+        }
+      }
     }
-    Main.compile(Main.WartArgs(List("warts.NoQualifiedName"), List(support.toString, file.toString), Nil), Some(reporter))
+    val options = List("-deprecation", "-P:wartremover:only-warn-traverser:warts.NoQualifiedName")
+    val args = Main.WartArgs(Nil, List(support.toString, file.toString), options)
+    Main.compile(args, Some(reporter))
     (reports.toList, others.toList)
   }
 
@@ -62,6 +92,52 @@ class NoQualifiedNameSpec extends Specification {
               |  val argument = List.empty[java.time.Instant] // flagged
               |  val interpolated = s"${java.time.Duration.ZERO}" // flagged
               |  val local = lib.Thing.make // flagged
+              |}
+              |""".stripMargin)
+    }
+
+    "flag a full name the typer rewrites: an apply, a package object's member, a folded constant and classOf" in {
+      check("""package app
+              |object Rewritten {
+              |  val applied = lib.Point(1, 2) // flagged
+              |  val enumValue = java.util.concurrent.TimeUnit.SECONDS // flagged
+              |  val constant = java.lang.Integer.MAX_VALUE // flagged
+              |  val generic = box.Box("x") // flagged
+              |    .map(identity)
+              |  val packageObject = inject.bind[String] // flagged
+              |  val inLambda = List(1).map(_ => inject.bind[Int]) // flagged
+              |  val cls = classOf[lib.Thing] // flagged
+              |  val nestedCls = classOf[java.util.Map.Entry[_, _]] // flagged
+              |}
+              |object Interpolated {
+              |  import interp.Sql._
+              |  val inSql = sql"a ${box.Consts.Kind}" // flagged
+              |  val importedCls = classOf[Interpolation]
+              |  val rootedCls = classOf[_root_.lib.Thing]
+              |}
+              |""".stripMargin)
+    }
+
+    "flag a full name in a qualifier the typer hoists into a stable value, and in a call with default or repeated parameters" in {
+      check("""package app
+              |import defaults.Q
+              |import dep.{Q => DQ}
+              |import defaults.Run
+              |object Hoisted {
+              |  implicit val s: String = ""
+              |  val listed = defaults.Make("x") // flagged
+              |    .list()
+              |  val ran = Q.run(_ => box.Box(1)) // flagged
+              |  val ran2 = Q.run(_ => box.Consts.Kind) // flagged
+              |  val stabilized = dep.Q(1).single() // flagged
+              |  val inside = DQ(List(1).map(_ => dep.Q.Kind).head).single() // flagged
+              |  val imported = DQ(1).single()
+              |  val rooted = _root_.dep.Q(1).single()
+              |  val repeated = defaults.Run.all(1, 2)(identity) // flagged
+              |  val repeatedArg = Run.all(1, dep.Q.Kind)(identity) // flagged
+              |  val repeatedConstant = Run.all(1, box.Consts.Kind)(identity) // flagged
+              |  val repeatedImported = Run.all(1, DQ.Kind)(identity)
+              |  val autoApplied = defaults.Urls.url.length // flagged
               |}
               |""".stripMargin)
     }
@@ -91,6 +167,11 @@ class NoQualifiedNameSpec extends Specification {
               |object Shadowed {
               |  val lib = Allowed.ctx
               |  val member = lib.Settings.x
+              |}
+              |object Desugared {
+              |  val (left, right) = (1, "one")
+              |  val Seq(first, second) = Seq(1, 2)
+              |  val pairs = for { a <- Seq(1, 2); b <- Option(a) } yield (a, b)
               |}
               |""".stripMargin)
     }

@@ -435,8 +435,9 @@ and a line a change touches drops its full names; untouched lines are left for t
 change, not rewritten in bulk. The check is the WartRemover wart `warts.NoQualifiedName` (the
 subproject `warts/`), which the compiler runs on both projects' main code, tests and Gatling
 simulations; it is off until the code is rewritten, and `sbt -Dwlxjury.full-names=warn compile`
-(or `=error`) turns it on. It reads the compiler's symbols, so it finds a written chain that starts
-at a top-level package, the project's or any library's, without a list of roots. Left alone: an
+(each hit a warning at the chain's first name, all of them listed) or `=error` turns it on. It reads
+the compiler's symbols, so it finds a written chain that starts at a top-level package, the
+project's or any library's, without a list of roots. Left alone: an
 imported name, `_root_.` chains, `views.html.<name>`, a nested package reached by an import
 (`mutable.ListBuffer` after `import scala.collection.mutable`), the generated routes and Twirl
 sources, and the code a macro expands to. *Why:* a file's dependencies then show in its imports,

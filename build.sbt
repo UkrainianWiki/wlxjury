@@ -241,6 +241,8 @@ def fullNamesWart(p: Project): Project = fullNames match {
     val wart = Wart.custom("warts.NoQualifiedName")
     p.settings(
       if (level == "error") wartremoverErrors += wart else wartremoverWarnings += wart,
+      // warn lists every hit: scalac's default stops at 100 warnings a compile
+      scalacOptions ++= (if (level == "warn") Seq("-Xmaxwarns", "100000") else Nil),
       // the wart's classes, compiled first; WartRemover passes them by paths from the root (no checkout's path)
       WartRemover.dependsOnLocalProjectWarts(warts),
       // the generated sources (routes, Twirl), which are not written by hand
@@ -264,7 +266,11 @@ lazy val warts =
         "org.playframework" %% "play-json" % "3.0.6" % Test
       ),
       // the spec's compiler reads its classpath from java.class.path, which a forked JVM sets to the test classpath
-      Test / fork := true
+      Test / fork := true,
+      // the shared compile cache is the two projects' (workflow practices §4.8): the wart compiles in seconds, and
+      // sbt's own push would overwrite an entry in place
+      pullRemoteCache := {},
+      pushRemoteCache := {}
     )
 
 lazy val flow =
