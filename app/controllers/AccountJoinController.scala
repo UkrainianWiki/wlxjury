@@ -78,15 +78,21 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
     */
   def job(jobId: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
-      tx.read(implicit s => JobJdbc.findById(jobId)).filter(_.kind == AccountJoinJdbc.Kind) match {
-        case Some(job) if mayManage(user, job) =>
+      // the action's read: the join's job, its two accounts and its contest; the permission is checked after it, on the
+      // job it read (its rule reads on its own), and the accounts are shown only when it allows
+      tx.read { implicit s =>
+        JobJdbc.findById(jobId).filter(_.kind == AccountJoinJdbc.Kind).map { job =>
           val p = AccountJoinHandler.paramsOf(job)
-          val accounts =
-            tx.read(implicit s => User.findByIds(Seq(p.keptId, p.joinedId))).flatMap(u => u.id.map(_ -> u)).toMap
+          (job, User.findByIds(Seq(p.keptId, p.joinedId)).flatMap(u => u.id.map(_ -> u)).toMap,
+            p.contestId.flatMap(ContestJuryJdbc.findById(_)))
+        }
+      } match {
+        case Some((job, accounts, contest)) if mayManage(user, job) =>
+          val p = AccountJoinHandler.paramsOf(job)
           Ok(views.html.accountJoinJob(user, job, accounts.get(p.keptId), accounts.get(p.joinedId),
-            AccountJoinHandler.stateOf(job), p.contestId.flatMap(ContestJuryJdbc.findById)))
+            AccountJoinHandler.stateOf(job), contest))
             .withHeaders(CACHE_CONTROL -> "no-store")
-        case Some(job) =>
+        case Some((job, _, _)) =>
           Secured.logDenial(user, request, Secured.Denial(job.contestId, Some(s"job:${job.id}"), User.ADMIN_ROLES))
           notFound(user)
         case None => notFound(user)

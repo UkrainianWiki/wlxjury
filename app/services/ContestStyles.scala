@@ -18,10 +18,11 @@ object ContestStyles {
   def of(contest: ContestJury, series: Option[Series]): Style =
     Style.ofContestType(series.flatMap(_.contestType).orElse(SeriesIdentity.typeOf(contest).map(_.code)))
 
-  /** The set of the contest of this id: one read by primary key, and one of its series if it has
-    * one; Codex for a contest that doesn't exist.
+  /** The set of the contest of this id, in one read (the request's own, before its action: Secured.styled): the contest
+    * by primary key, and its series if it has one; Codex for a contest that doesn't exist.
     */
   def byId(contestId: Long): Style =
-    ContestJuryJdbc.findById(contestId).fold(Style.Default)(c =>
-      of(c, c.seriesId.flatMap(id => PoolTxRunner.read(implicit s => SeriesJdbc.findById(id)))))
+    PoolTxRunner.read { implicit s =>
+      ContestJuryJdbc.findById(contestId).fold(Style.Default)(c => of(c, c.seriesId.flatMap(SeriesJdbc.findById(_))))
+    }
 }

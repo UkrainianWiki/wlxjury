@@ -1,7 +1,8 @@
 package controllers
 
-import db.scalikejdbc.{PoolTxRunner, SeriesJdbc, User}
+import db.scalikejdbc.{SeriesJdbc, User}
 import org.intracer.wmua.ContestJury
+import scalikejdbc.DBSession
 import services.series.{ContestReuse, ContestSeries}
 
 import java.time.Instant
@@ -24,9 +25,11 @@ object ContestsSeriesInfo {
 
   val Empty: ContestsSeriesInfo = ContestsSeriesInfo(Map.empty, Map.empty, Map.empty, Map.empty, Set.empty)
 
-  def of(shown: Seq[ContestJury], all: Seq[ContestJury], reuse: ContestReuse.Settings): ContestsSeriesInfo =
+  /** In the caller's read (the contests page's, ContestController). */
+  def of(shown: Seq[ContestJury], all: Seq[ContestJury], reuse: ContestReuse.Settings)(implicit
+      session: DBSession): ContestsSeriesInfo =
     if (shown.isEmpty) Empty
-    else PoolTxRunner.read { implicit session =>
+    else {
       val ids = shown.flatMap(_.id)
       val created = ContestSeries.createdInfo(ids)
       val creators = User.findByIds(created.values.flatMap(_._1).toSeq.distinct).map(u => u.getId -> u.fullname).toMap

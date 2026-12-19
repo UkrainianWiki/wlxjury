@@ -47,7 +47,7 @@ class ContestController @Inject() (
   def list(contestType: Option[String], year: Option[String], country: Option[String], order: Option[String],
       series: Option[String], status: Option[String]) =
     withAuth(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
-      val bar = listBar(ContestsFilter.of(contestType, year, country, order, series, status))
+      val (bar, info) = listPage(ContestsFilter.of(contestType, year, country, order, series, status))
 
       Ok(
         views.html.contests(
@@ -56,18 +56,23 @@ class ContestController @Inject() (
           editContestForm,
           importContestsForm,
           Some(bar),
-          ContestsSeriesInfo.of(bar.shown, bar.contests, reuseSettings)
+          info
         )
       )
     }
 
   private val reuseSettings = services.series.ContestReuse.Settings(config)
 
-  /** The contests page's list and menus with this filter, the countries named in the request's language. */
-  private def listBar(filter: ContestsFilter)(implicit request: RequestHeader): ContestsFilterBar =
-    ContestsFilterBar(filter, f => f.addTo(routes.ContestController.list().url), contestService.findContests(),
-      request2Messages(request).lang.locale,
-      tx.read(implicit s => SeriesJdbc.findAll()))
+  /** The contests page's list and menus with this filter, the countries named in the request's language, and its series
+    * columns ([[ContestsSeriesInfo]]): the page's reads in one read.
+    */
+  private def listPage(filter: ContestsFilter)(implicit
+      request: RequestHeader): (ContestsFilterBar, ContestsSeriesInfo) =
+    tx.read { implicit s =>
+      val bar = ContestsFilterBar(filter, f => f.addTo(routes.ContestController.list().url), ContestJuryJdbc.findAll(),
+        request2Messages(request).lang.locale, SeriesJdbc.findAll())
+      (bar, ContestsSeriesInfo.of(bar.shown, bar.contests, reuseSettings))
+    }
 
   /** Adds a contest; then the list in the new contest's year, with the type, country and order the
     * add form carried (ContestsFilter.fromForm) where the new contest is of them, so it is listed.
@@ -79,7 +84,7 @@ class ContestController @Inject() (
       .bindFromRequest()
       .fold(
         formWithErrors => {
-          val bar = listBar(carried)
+          val (bar, info) = listPage(carried)
           BadRequest(
             views.html.contests(
               user,
@@ -87,7 +92,7 @@ class ContestController @Inject() (
               formWithErrors,
               importContestsForm,
               Some(bar),
-              ContestsSeriesInfo.of(bar.shown, bar.contests, reuseSettings)
+              info
             )
           )
         },
@@ -108,7 +113,7 @@ class ContestController @Inject() (
       .bindFromRequest()
       .fold(
         formWithErrors => {
-          val bar = listBar(ContestsFilter.Default)
+          val (bar, info) = listPage(ContestsFilter.Default)
           BadRequest(
             views.html.contests(
               user,
@@ -116,7 +121,7 @@ class ContestController @Inject() (
               editContestForm,
               formWithErrors,
               Some(bar),
-              ContestsSeriesInfo.of(bar.shown, bar.contests, reuseSettings)
+              info
             )
           )
         },
