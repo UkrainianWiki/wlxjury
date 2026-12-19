@@ -194,11 +194,8 @@ class LargeViewController @Inject() (
             NotFound(Json.obj("error" -> (if (roundId == 0) "no_round" else "round_not_found")))
         }
       case Some(round) =>
-        // before the read, Round's and VoteJdbc's providers: the rounds listed beside it (GalleryService.viewerRounds)
-        // and, in a criteria round, the viewed juror's vote of the file, whose rates the read reads
+        // before the read, Round's provider: the rounds listed beside it (GalleryService.viewerRounds)
         val rounds = galleryService.viewerRounds(user, round)
-        val jurorVote =
-          if (!round.hasCriteria || asUserId == 0) None else VoteJdbc.findBy(pageId, asUserId, round.getId)
         // one read: the viewer's checks, in their order (the refusal, the pause, whose votes they may view), and once
         // they allow it the file in its list with what its page shows; the page is drawn after the read
         val page: () => Result = tx.read { implicit s =>
@@ -242,7 +239,7 @@ class LargeViewController @Inject() (
               // list's first page
               val list = RoundList.of(round, user, asUserId, region, GalleryView.of(request)).withCountsRead(countsRead)
               list.around(pageId).fold[() => Result](() => Redirect(list.pageUrl(1)))(
-                showFile(_, user, list, jurorVote))
+                showFile(_, user, list))
           }
         }
         page()
@@ -252,7 +249,7 @@ class LargeViewController @Inject() (
     * page drawn by the function returned, after the read, with what is read outside it (every juror's vote on the
     * file and the other rounds of its comments: VoteJdbc's and Round's providers).
     */
-  private def showFile(hood: Neighbourhood, user: User, viewed: RoundList, jurorVote: Option[Vote])(
+  private def showFile(hood: Neighbourhood, user: User, viewed: RoundList)(
       implicit
       request: Request[Any],
       session: DBSession): () => Result = {
@@ -270,13 +267,14 @@ class LargeViewController @Inject() (
     // stored units: each with the viewed juror's rate (0 without one: rates are written by
     // votes; none without a vote), or for all the jurors together (only organisers view them,
     // GalleryService.viewAs) each one's average over the votes rated in every criterion, 0
-    // for none (C3)
+    // for none (C3). The viewed juror's vote is the file's row in their list (`hood`, read in this read: a juror's
+    // list reads their votes whole), so the controls are of the file shown
     val criteria: Seq[(Criterion, Double)] =
       if (roundCriteria.isEmpty) Nil
       else if (asUserId == 0) {
         val averages = CriteriaRate.averages(round.getId, Seq(pageId)).getOrElse(pageId, Map.empty)
         roundCriteria.map(c => c -> averages.get(c.id).fold(0.0)(_.toDouble))
-      } else jurorVote.fold(Seq.empty[(Criterion, Double)]) { vote =>
+      } else hood.file.votes.find(_.juryId == asUserId).fold(Seq.empty[(Criterion, Double)]) { vote =>
         val rates = CriteriaRate.getRates(vote.getId).map(c => c.criterionId -> c.rate).toMap
         roundCriteria.map(c => c -> rates.getOrElse(c.id, 0).toDouble)
       }
