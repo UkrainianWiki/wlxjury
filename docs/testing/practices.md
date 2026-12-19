@@ -1253,7 +1253,12 @@ navigates nowhere by itself: a reload loop there is safe. A request a page makes
 statistics page asks for its links' counts (`roundstat-counts.js`), and a test waits for them before it opens
 another page (`statCountsIn` in `lib/actions.js`, also at the end of `signIn`, where an organizer lands on the
 statistics). What still
-opens the fixture contest's Rounds page without either: §12, T9.
+opens the fixture contest's Rounds page without either: §12, T9. The fixture contest's bar of rounds grows with the rounds other specs
+add, so its round pages' header sits lower the longer a server has run: a test that reads something below the header
+in the window (`round-frame.spec.js`'s help tooltip, which ran out of a 700 px window and read as covered) first gives
+it room. Where a page lands after its load is read once (`wholeInWindow` in `gallery-back.spec.js`), not with
+`toBeInViewport`, which retries and so passes a scroll that arrives late or misses why one stopped short
+(`file-anchor.js`'s scroll inherited the root's smooth `scroll-behavior`, WebKit, CI, 2026-12-19).
 
 **10.5 Accessibility.** In Chromium each page of the tour gets an axe-core scan (WCAG 2.1 A and
 AA rules; axe is injected from `node_modules` by `@axe-core/playwright`, never a CDN); its
