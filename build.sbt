@@ -212,9 +212,7 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
       s"jdk $jdk ${sys.props("java.version")}",
       s"sbt ${sbtVersion.value}",
       s"scala ${scalaVersion.value}",
-      // SemanticDB's options name the checkout (its sourceroot and targetroot): written from the root, so that
-      // worktrees share entries.
-      s"scalac ${(config / scalacOptions).value.map(_.replace(root.toString, "<root>")).mkString(" ")}",
+      s"scalac ${(config / scalacOptions).value.mkString(" ")}",
       s"javac ${(config / javacOptions).value.mkString(" ")}"
     ) ++ upstream.value.map("after " + _) ++ files("source", (config / unmanagedSources).value) ++
       files("generated", (config / managedSources).value) ++ files("resource",
@@ -226,6 +224,48 @@ remoteCacheKey(Test, Def.task(Seq((Compile / remoteCacheId).value)))
 remoteCachePush(Compile)
 remoteCachePush(Test)
 remoteCacheOffSettings
+
+// The full-names wart (workflow practices §5.6): warts.NoQualifiedName, a WartRemover wart built by the subproject
+// warts/ and run by the compiler on both projects' main code, tests and Gatling simulations. Off until the code is
+// rewritten: -Dwlxjury.full-names=warn reports each hit as a warning, =error as a compile error. Off, WartRemover is
+// left out of the projects altogether, so the compile and its options (the remote cache key) are as without it.
+lazy val fullNames: Option[String] =
+  sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).map {
+    case level @ ("warn" | "error") => level
+    case other =>
+      throw new MessageOnlyException(s"-Dwlxjury.full-names=$other: want warn or error (workflow practices §5.6)")
+  }
+def fullNamesWart(p: Project): Project = fullNames match {
+  case None => p.disablePlugins(WartRemover)
+  case Some(level) =>
+    val wart = Wart.custom("warts.NoQualifiedName")
+    p.settings(
+      if (level == "error") wartremoverErrors += wart else wartremoverWarnings += wart,
+      // the wart's classes, compiled first; WartRemover passes them by paths from the root (no checkout's path)
+      WartRemover.dependsOnLocalProjectWarts(warts),
+      // the generated sources (routes, Twirl), which are not written by hand
+      wartremoverExcluded ++= (Compile / managedSourceDirectories).value ++ (Test / managedSourceDirectories).value
+    )
+}
+
+// The wart itself (above) and its spec, which compiles snippets with WartRemover's compiler and the wart. Not on any
+// classpath of the app: the compiler loads it as a plugin's class.
+lazy val warts =
+  (project in file("warts"))
+    .disablePlugins(WartRemover)
+    .settings(
+      name := "wlxjury-warts",
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      publish / skip := true,
+      libraryDependencies ++= Seq(
+        ("org.wartremover" % "wartremover" % wartremover.Wart.PluginVersion).cross(CrossVersion.full),
+        "org.specs2" %% "specs2-core" % "4.20.9" % Test,
+        // a macro for the spec's example of generated code
+        "org.playframework" %% "play-json" % "3.0.6" % Test
+      ),
+      // the spec's compiler reads its classpath from java.class.path, which a forked JVM sets to the test classpath
+      Test / fork := true
+    )
 
 lazy val flow =
   (project in file("flow"))
@@ -250,11 +290,13 @@ lazy val flow =
       remoteCachePush(Test),
       remoteCacheOffSettings
     )
+    .configure(fullNamesWart)
 
 lazy val root =
   (project in file("."))
     .dependsOn(flow)
-    .aggregate(flow)
+    .aggregate(flow, warts)
+    .configure(fullNamesWart)
     .enablePlugins(
       PlayScala,
       PlayNettyServer,
@@ -285,8 +327,6 @@ lazy val root =
       // gatling-sbt's Gatling configuration extends Test but has only test tasks, so its compile was Test's: it gets
       // a compile of its own here, and Test's sources exclude the simulations.
       inConfig(Gatling)(Defaults.configSettings),
-      // SemanticDB and Scalafix for the simulations too (sbt and sbt-scalafix set them up for Compile and Test only).
-      inConfig(Gatling)(sbt.plugins.SemanticdbPlugin.configurationSettings ++ scalafixConfigSettings(Gatling)),
       Gatling / scalaSource := (Test / sourceDirectory).value / "gatling" / "simulations",
       Gatling / unmanagedSourceDirectories := Seq((Gatling / scalaSource).value),
       Gatling / unmanagedResourceDirectories := Nil,
@@ -446,13 +486,6 @@ ThisBuild / javacOptions += "UTF-8"
 // JDK API are 17's whatever JDK builds, so a newer local JDK can't slip in a newer API.
 ThisBuild / scalacOptions += "-release:17"
 ThisBuild / javacOptions ++= Seq("--release", "17")
-
-// Scalafix (`sbt "scalafixAll --check"`, .scalafix.conf; workflow practices §5.6): its rule NoQualifiedName reads
-// SemanticDB, so both projects compile with scalameta's SemanticDB plugin, at the version Scalafix was built
-// against (dependencies practices §2.1b). The .semanticdb files stay out of the packaged jars (sbt's default).
-ThisBuild / semanticdbEnabled := true
-ThisBuild / semanticdbVersion := scalafixSemanticdb.revision
-
 ThisBuild / javaOptions += "-Dfile.encoding=UTF-8"
 Universal / javaOptions += "-Dfile.encoding=UTF-8"
 

@@ -354,8 +354,7 @@ not found" otherwise. `pushRemoteCache` stores the current classes only when the
 entry yet (about 3 s, 36 MB an entry; "already there" otherwise). An entry is keyed by everything
 its classes are compiled from (`remoteCacheKey` in `build.sbt`): the JDK (its folder and version),
 the sources with their paths, the generated Twirl and routes sources, the resources, the
-libraries, the Scala and sbt versions, the compiler options (the checkout's own path in them, SemanticDB's
-sourceroot and targetroot, written as `<root>`), and the key of the configuration
+libraries, the Scala and sbt versions, the compiler options, and the key of the configuration
 compiled before it (`flow` before the app, `Compile` before `Test`). **A hit needs the same JDK**
 as the run that pushed it: Zinc's analysis records the JDK's classes, so an entry of another JDK
 would be extracted and then recompiled in full; with the JDK in the key, a run on another JDK
@@ -433,12 +432,14 @@ an import: `PoolTxRunner.read` with `import db.scalikejdbc.PoolTxRunner`, not
 
 Twirl templates keep Play's `views.html.<name>(...)` call. New and changed lines follow the rule,
 and a line a change touches drops its full names; untouched lines are left for their area's next
-change, not rewritten in bulk. The check is the Scalafix rule `NoQualifiedName`
-(`scalafix-rules/`, `.scalafix.conf`; `sbt "scalafixAll --check"`). It reads SemanticDB, so it
-finds a chain that starts at a package, the project's or any library's, without a list of roots;
-`_root_.` chains and `views.html.<name>` are left alone. `sbt scalafixAll` rewrites a chain to its
-first name that is not a package and adds the import; where that short name already means
-something else in the file it only reports. *Why:* a file's dependencies then show in its imports,
+change, not rewritten in bulk. The check is the WartRemover wart `warts.NoQualifiedName` (the
+subproject `warts/`), which the compiler runs on both projects' main code, tests and Gatling
+simulations; it is off until the code is rewritten, and `sbt -Dwlxjury.full-names=warn compile`
+(or `=error`) turns it on. It reads the compiler's symbols, so it finds a written chain that starts
+at a top-level package, the project's or any library's, without a list of roots. Left alone: an
+imported name, `_root_.` chains, `views.html.<name>`, a nested package reached by an import
+(`mutable.ListBuffer` after `import scala.collection.mutable`), the generated routes and Twirl
+sources, and the code a macro expands to. *Why:* a file's dependencies then show in its imports,
 and lines stay short.
 
 ## 6. Branches, PRs and merging
@@ -653,7 +654,7 @@ it.
 | 4.3 no credentials in CI | `TestConfigAnonymousSpec` (workflows) | enforced |
 | 5.3 trailers | review | planned: none |
 | 5.5 formatted commits | `sbt fmtCheck`; the optional `pre-commit` hook; CI's `scalafmt` job (`format.yml`), required on `master` | enforced (required check); the hook is opt-in |
-| 5.6 imports, not full names | the Scalafix rule `NoQualifiedName` (`sbt "scalafixAll --check"`) | review; planned: CI once the code is rewritten |
+| 5.6 imports, not full names | the wart `warts.NoQualifiedName` (`-Dwlxjury.full-names=warn` or `=error`) | review; planned: compile error once the code is rewritten |
 | 6.1, 6.2 PR required, linear history, no force push or deletion on master | the `master` ruleset | enforced |
 | 6.2 squash as the only merge method; head branches deleted after the merge | the repository's merge settings | planned (pending maintainer settings) |
 | 6.4, 6.5 merges, no rebase or force push on PR branches | review | by convention only |

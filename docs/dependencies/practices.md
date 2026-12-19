@@ -193,14 +193,12 @@ reformat). A new scalafmt version
 reformats code: its PR runs `sbt fmt` and carries the reformat (workflow §5.5). *Why:* the
 formatter's output is part of what CI checks; an unpinned formatter would fail unchanged code.
 
-**2.1b Scalafix and its SemanticDB plugin.** `project/plugins.sbt` pins `sbt-scalafix` (0.14.10,
-released 2026-11-08), which fetches Scalafix of the same version for the build's Scala. Its rule
-`NoQualifiedName` (workflow §5.6) reads SemanticDB, so the build compiles with scalameta's
-`semanticdb-scalac` at `scalafixSemanticdb.revision` (4.17.4, released 2026-09-11), the version that
-Scalafix was built against; it is published per full Scala version, so a `scalaVersion` update
-checks that a build of it exists (Maven Central, `semanticdb-scalac_<scala>`) and may move the
-plugin with it. *Why:* a SemanticDB plugin of another scalameta version than Scalafix's can fail
-to read, and a Scala version without a plugin build fails the compile.
+**2.1b WartRemover runs the project's own wart.** `project/plugins.sbt` pins `sbt-wartremover`
+(3.6.3, released 2026-10-07), and the subproject `warts/` builds against `wartremover` of the same
+version (`wartremover.Wart.PluginVersion`), the compiler plugin that loads it. The plugin is published
+per full Scala version (`wartremover_<scala>`), so a `scalaVersion` update checks that a build of it
+exists on Maven Central and may move the plugin with it. *Why:* the wart's classes are compiled
+against the plugin's API and loaded by it, so both must be the same version.
 
 **2.2 Actions by commit SHA.** A workflow `uses:` a third-party action by its full commit SHA, with
 the tag as a comment: `sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12`.
@@ -403,8 +401,8 @@ The compatibility lint's tools are MIT; `caniuse-lite`'s data is CC-BY-4.0 (attr
 tooling only, not shipped). `allure`, `allure-playwright` and `allure-js-commons` are Apache-2.0;
 their transitive packages are MIT, Apache-2.0, ISC, BSD, BlueOak-1.0.0 (`glob`, `minimatch` …),
 PSF-2.0 (`argparse`) and `dompurify`'s MPL-2.0 or Apache-2.0: all permissive or with a permissive
-choice, and test tooling only. `sbt-scalafmt` and scalafmt are Apache-2.0, `sbt-scalafix` and
-Scalafix too, and scalameta's SemanticDB compiler plugin is BSD (build tools, never packaged).
+choice, and test tooling only. `sbt-scalafmt`, scalafmt, `sbt-wartremover` and WartRemover are
+Apache-2.0 (build tools, never packaged).
 
 **6.2 Vendored files keep their notice.** A copied file keeps its upstream copyright and license
 header (`jquery.raty.js`: MIT; `jquery.hotkeys.js`: dual MIT or GPL v2); a file without
