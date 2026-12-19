@@ -48,7 +48,7 @@ class ImageProxyFileCheckSpec
     TestData.insertVote(img.pageId, rate = 1, juryId = juror, roundId = round, monumentId = img.monumentId)
   }
 
-  private def count(sqlText: String): Int = DB.readOnly { implicit s => SQL(sqlText).map(_.int(1)).single().getOrElse(0) }
+  private def count(sqlText: String): Int = SQL(sqlText).map(_.int(1)).single().getOrElse(0)
 
   "a thumbnail request" should {
     "be refused without signing in, without fetching or asking anything" in {
@@ -183,7 +183,7 @@ class ImageProxyFileCheckSpec
     "refuse a session whose user is no longer in any contest" in {
       val gone = commonsImage(1L, "Gone")
       store(gone)
-      DB.autoCommit(implicit s => sql"DELETE FROM user_contest".update())
+      sql"DELETE FROM user_contest".update()
       val (proxy, source, check) = controller(Nil)
 
       status(proxy.serve(thumb("Gone"))(signedIn)) === UNAUTHORIZED

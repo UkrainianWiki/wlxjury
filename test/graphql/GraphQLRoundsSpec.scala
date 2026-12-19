@@ -74,7 +74,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "show a juror stopped on the round as STOPPED, and a round with no juror who can vote" in {
       testDbApp { app =>
         val f = setUp()
-        DB.autoCommit(implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.rated}".update.apply())
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.rated}".update.apply()
         val result = stat(app, organizerEmail, f.rated)
         jurorRows(result).values.map(_._6).toSeq === Seq("STOPPED")
         (data(result, "roundStat") \ "noActiveJuror").as[Boolean] === true
@@ -96,7 +96,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
           organizer.getId -> ((2, 1, None, Some(1), Some(0), "ACTIVE")))
         (data(open, "roundStat") \ "selectedFiles").toOption must beSome(JsNull: JsValue)
         // once the round is stopped, the rule no longer applies
-        DB.autoCommit(implicit s => sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply())
+        sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply()
         jurorRows(stat(app, organizerEmail, f.binary))(a) === ((6, 3, None, Some(2), Some(1), "ACTIVE"))
       }
     }
@@ -110,7 +110,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         missingAs("roundStat")(stat(app, adminEmail, 999999))
         missingAs("roundStat")(gql(app, statQuery, adminEmail, Json.obj("id" -> "x")))
         // a deleted round is a missing one
-        DB.autoCommit(implicit s => sql"UPDATE round SET deleted_at = NOW() WHERE id = ${f.rated}".update.apply())
+        sql"UPDATE round SET deleted_at = NOW() WHERE id = ${f.rated}".update.apply()
         missingAs("roundStat")(stat(app, adminEmail, f.rated))
       }
     }
@@ -121,8 +121,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "keep a stopped juror's round, STOPPED" in {
       testDbApp { app =>
         val f = setUp()
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply())
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply()
         (data(gql(app, roundQuery(f.binary), jurorBEmail), "round") \ "myStatus").as[String] === "STOPPED"
       }
     }
@@ -197,8 +196,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val before = wholeList(round, a, VoteFilter.All, ListOrder.ByRate)
         val page1 = images(app, jurorAEmail, round.getId, order = Some("RATE"), first = Some(4), query = idsQuery)
         pageIdsOf(page1) === before.take(4)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE vote SET rate = -1 WHERE round_id = ${round.getId} AND page_id = ${before(3)}".update.apply())
+        sql"UPDATE vote SET rate = -1 WHERE round_id = ${round.getId} AND page_id = ${before(3)}".update.apply()
         // the next pages up to the last: each with a page of files and a new cursor while there are more, at most
         // one request per file of the round and one more (a cursor that doesn't advance fails, never loops)
         def rest(after: Option[String], order: String, filter: Option[String] = None): Seq[Long] = {
@@ -240,8 +238,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val unrated = wholeList(round, a, VoteFilter.Unrated, ListOrder.FileOrder)
         val u1 = images(app, jurorAEmail, round.getId, filter = Some("UNRATED"), first = Some(2), query = idsQuery)
         pageIdsOf(u1) === unrated.take(2)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE vote SET rate = 4 WHERE round_id = ${round.getId} AND page_id IN (${unrated.take(2)})".update.apply())
+        sql"UPDATE vote SET rate = 4 WHERE round_id = ${round.getId} AND page_id IN (${unrated.take(2)})".update.apply()
         rest(pageInfo(u1)._1, "FILE", Some("UNRATED")) === unrated.drop(2)
       }
     }
@@ -318,7 +315,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         TestData.insertVotes(Seq(Vote(1, organizer.getId, f.binary, 1)))
         ratesOf(images(app, organizerEmail, f.binary)) === Seq(1L -> 1)
         deniedAs("roundImages", "FORBIDDEN")(images(app, organizerEmail, f.binary, user = Some(userId(jurorAEmail))))
-        DB.autoCommit(implicit s => sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply())
+        sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply()
         ratesOf(images(app, organizerEmail, f.binary, user = Some(userId(jurorAEmail)))).size === 6
       }
     }
@@ -326,8 +323,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "answer a stopped juror and a juror of a round being created with CONFLICT round_closed and the state, not a denial" in {
       testDbApp { app =>
         val f = setUp()
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply())
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply()
         def state(as: String, round: Long) = {
           val ((r, authz), access) = withLog("round.access")(withLog("security.authz")(images(app, as, round)))
           (data(r, "roundImages") === JsNull) and (codes(r) === Seq("CONFLICT")) and
@@ -349,7 +345,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "answer a retired contest's round as NOT_FOUND to its admin (logged), not to root" in {
       testDbApp { app =>
         val f = setUp()
-        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 10".update.apply())
+        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 10".update.apply()
         val a = Some(userId(jurorAEmail))
         deniedAs("round", "NOT_FOUND")(gql(app, roundQuery(f.binary), adminEmail))
         deniedAs("roundStat", "NOT_FOUND")(stat(app, adminEmail, f.binary))
@@ -364,7 +360,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "answer a deleted round as a missing one to round(id), roundImages and image" in {
       testDbApp { app =>
         val f = setUp()
-        DB.autoCommit(implicit s => sql"UPDATE round SET deleted_at = NOW() WHERE id = ${f.binary}".update.apply())
+        sql"UPDATE round SET deleted_at = NOW() WHERE id = ${f.binary}".update.apply()
         missingAs("round")(gql(app, roundQuery(f.binary), adminEmail))
         missingAs("roundImages")(images(app, jurorAEmail, f.binary))
         missingAs("roundImages")(images(app, adminEmail, f.binary, user = Some(userId(jurorAEmail))))
@@ -375,7 +371,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "tell a juror of a stopped round round_stopped, and of a round paused by a job round_paused, from both queries" in {
       testDbApp { app =>
         val f = setUp()
-        DB.autoCommit(implicit s => sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply())
+        sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply()
         def reasons(result: Future[Result]) =
           (codes(result), messages(result), errors(result).map(e => (e \ "extensions" \ "reason").as[String]))
         reasons(images(app, jurorAEmail, f.binary)) === ((Seq("CONFLICT"), Seq("round_closed"), Seq("round_stopped")))
@@ -421,8 +417,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         // the round's statistics: their own row's votes only
         (data(stat(app, rootEmail, f.binary), "roundStat") \ "selectedFiles").toOption must beSome(JsNull: JsValue)
         // a juror stopped on the round: image tells the state too
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply())
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.binary} AND user_id = ${userId(jurorBEmail)}".update.apply()
         val stopped = image(jurorBEmail, None)
         (codes(stopped), (errors(stopped).head \ "extensions" \ "reason").as[String]) === (("CONFLICT" :: Nil,
           "juror_stopped"))

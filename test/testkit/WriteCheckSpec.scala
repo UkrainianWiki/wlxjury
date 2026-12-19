@@ -36,15 +36,14 @@ class WriteCheckSpec extends AppDbSpec {
     (check(body), rebuilt)
   }
 
-  private def token(
-      user: User): Long = DB.autoCommit(implicit s => ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None))
+  private def token(user: User): Long =
+    ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None)
 
   private def page(app: Application, viewer: User, path: String): Int =
     Helpers.status(Helpers.route(app,
       FakeRequest(Helpers.GET, path).withSession(Secured.UserName -> viewer.email).withCSRFToken).get)
 
-  private def execute(statement: SQL[Nothing, NoExtractor]): Unit =
-    DB.autoCommit { implicit s => statement.execute.apply(); () }
+  private def execute(statement: SQL[Nothing, NoExtractor]): Unit = { statement.execute.apply(); () }
 
   /** A probe of the base whose fixture is one contest. */
   private def probe(): ReadOnlyFixtureProbe[Unit] = new ReadOnlyFixtureProbe[Unit] {
@@ -90,7 +89,7 @@ class WriteCheckSpec extends AppDbSpec {
 
     "fail an update a row count would miss (ApiTokenJdbc.touch), naming Handler_update" in testDbApp { _ =>
       val id = token(createUser("Juror", "jury", None))
-      val (result, rebuilt) = checked { DB.autoCommit(implicit s => ApiTokenJdbc.touch(id)); ok }
+      val (result, rebuilt) = checked { ApiTokenJdbc.touch(id); ok }
       (result.isFailure must beTrue) and
         (result.message must contain("tables changed: api_token;")) and
         (result.message must contain("Handler_update +1")) and
@@ -165,10 +164,9 @@ class WriteCheckSpec extends AppDbSpec {
     "fail two rows of a table with a generated column changed the same way, which an XOR of CRC32s misses" in
       testDbApp { _ =>
         createContest()
-        def xor(): Long = DB.readOnly { implicit s =>
+        def xor(): Long =
           sql"SELECT BIT_XOR(CRC32(CONCAT_WS('|', HEX(id), HEX(v)))) FROM write_check_gen".map(_.long(1)).single
             .apply().getOrElse(0L)
-        }
         try {
           execute(sql"""CREATE TABLE write_check_gen (id INT PRIMARY KEY, v VARCHAR(8),
                         g VARCHAR(8) AS (UPPER(v)) STORED)""")
@@ -204,9 +202,9 @@ class WriteCheckSpec extends AppDbSpec {
       (1 to 6).foreach(i => createUser(s"Juror $i", "jury", contest.id))
       val before = DbWrites.counters()
       val (result, rebuilt) = checked {
-        DB.readOnly { implicit s =>
-          sql"SELECT id, ROW_NUMBER() OVER (ORDER BY fullname DESC) FROM users".map(_.long(2)).list.apply()
-        } must haveSize(6)
+        sql"SELECT id, ROW_NUMBER() OVER (ORDER BY fullname DESC) FROM users".map(_.long(2)).list.apply() must haveSize(
+          6
+        )
       }
       (result.isSuccess must beTrue) and (rebuilt === 0) and
         ((DbWrites.counters() - before).update must beGreaterThan(0L))

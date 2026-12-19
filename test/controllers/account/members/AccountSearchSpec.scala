@@ -77,7 +77,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
       .get
 
   private def delete(user: User): Unit =
-    DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${user.getId}".update.apply())
+    sql"UPDATE users SET deleted_at = NOW() WHERE id = ${user.getId}".update.apply()
 
   "the users page's search for existing accounts [A-22]" should {
 
@@ -399,8 +399,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest(named = true).admin
         val noPassword = person("No Password", "nopass@example.org", None, verified = false, password = None)
         val google = person("Google", "google@example.org", None, password = None)
-        DB.autoCommit(implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org"))))
+        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org")))
         val mail = new RecordingMail
         implicit val messages: Messages = messagesOf
         // Google offered on the configured host (wlxjury.host's: no request here)
@@ -445,12 +444,9 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         // no password, an identity it was unlinked from (it could sign in once), an address an admin
         // set, and a member of a contest this admin doesn't administer: no link from this admin
         val refused = person("Refused", "refused@example.org", Some(20), password = None)
-        DB.autoCommit { implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "g-refused", refused.getId, Some("refused@example.org")))
-          UserIdentityJdbc.deleteByUser(refused.getId)
-        }
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${refused.getId}".update.apply())
+        UserIdentityJdbc.create(UserIdentity("google", "g-refused", refused.getId, Some("refused@example.org")))
+        UserIdentityJdbc.deleteByUser(refused.getId)
+        sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${refused.getId}".update.apply()
         val mail = new RecordingMail
         implicit val messages: Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
@@ -466,12 +462,9 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
 
         // the page: joined, and the line that says to ask root, not "without a password yet"
         val other = person("Other Refused", "other.refused@example.org", Some(20), password = None)
-        DB.autoCommit { implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "g-other", other.getId, Some("other.refused@example.org")))
-          UserIdentityJdbc.deleteByUser(other.getId)
-        }
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${other.getId}".update.apply())
+        UserIdentityJdbc.create(UserIdentity("google", "g-other", other.getId, Some("other.refused@example.org")))
+        UserIdentityJdbc.deleteByUser(other.getId)
+        sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${other.getId}".update.apply()
         val text = flash(add(admin, 10, other.getId.toString)).get("users-added").get
         text must contain("Existing accounts added to the contest: 1.")
         text must contain("Accounts no invitation can be sent to")
@@ -715,10 +708,8 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
           UserController.editExtrasForm.bind(Map("comment" -> typed)).hasErrors must beTrue
         UserController.editExtrasForm.bind(Map("comment" -> "found it by search")).hasErrors must beFalse
         // a row with another spelling (an older comment, say) is no notice: the match is exact
-        DB.autoCommit { implicit s =>
-          sql"""INSERT INTO account_change (user_id, actor_id, contest_id, field, new_value, comment)
+        sql"""INSERT INTO account_change (user_id, actor_id, contest_id, field, new_value, comment)
                 VALUES (${owner.getId}, ${admin.getId}, 10, ${AccountChangeJdbc.Role}, 'jury', 'From search')""".update.apply()
-        }
         AccountNotices.pending(owner.getId, 0L) must beEmpty
       }
     }

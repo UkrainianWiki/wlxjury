@@ -21,10 +21,9 @@ class ImageColumnsSpec extends RollbackDbSpec {
 
   "ImageJdbc's column list" should {
     "be the images table's columns, in order, but for those read elsewhere" in {
-      val table = DB.readOnly { implicit session =>
+      val table =
         sql"""SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
               AND TABLE_NAME = 'images' ORDER BY ORDINAL_POSITION""".map(_.string(1).toLowerCase).list()
-      }
       (table must containAllOf(ReadElsewhere.keys.toSeq)) and
         (table.filterNot(ReadElsewhere.contains) === ImageJdbc.ImageColumns) and
         (ImageJdbc.columns.toSeq === ImageJdbc.ImageColumns)

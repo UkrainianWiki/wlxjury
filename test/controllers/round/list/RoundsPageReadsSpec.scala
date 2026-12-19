@@ -48,7 +48,7 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
     val stopped = byPhase(Phase.Stopped)
     job(c, stopped, "round_image_check", Some("done"))
     previewJob(c, stopped)
-    DB.autoCommit { implicit s => sql"UPDATE job SET created_at = '2026-01-01 00:00:00'".update() }
+    sql"UPDATE job SET created_at = '2026-01-01 00:00:00'".update()
     (c, Round.findByContest(c.id))
   }
 
@@ -77,11 +77,9 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
       val (_, rs) = rounds()
       val ids = rs.flatMap(_.id)
       // a file of the open round disqualified, one deleted: three statuses
-      DB.autoCommit { implicit s =>
-        val open = rs.find(_.active).get.getId
-        sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $open ORDER BY page_id LIMIT 1".update()
-        sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Deleted} WHERE round_id = $open ORDER BY page_id DESC LIMIT 1".update()
-      }
+      val open = rs.find(_.active).get.getId
+      sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $open ORDER BY page_id LIMIT 1".update()
+      sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Deleted} WHERE round_id = $open ORDER BY page_id DESC LIMIT 1".update()
       val each = ids.map(id => id -> RoundImageJdbc.statusCounts(id)).filter(_._2.nonEmpty).toMap
       (each.values.exists(_.size == 3) must beTrue) and (RoundImageJdbc.statusCountsOf(ids) === each) and
         (RoundImageJdbc.statusCountsOf(Nil) === Map.empty)
@@ -119,16 +117,12 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
         ContestChangeJdbc.create(c.contest.id, None, c.admin.getId, ContestChangeJdbc.RoundChanged,
           detail = Json.obj("round" -> r.getId, "number" -> r.number, "path" -> path))
       }
-      DB.autoCommit { implicit s =>
-        sql"UPDATE job SET created_at = '2026-01-01 00:00:00' WHERE subject_id = ${held(2).getId}".update()
-      }
+      sql"UPDATE job SET created_at = '2026-01-01 00:00:00' WHERE subject_id = ${held(2).getId}".update()
       entry(held(0), RoundChanges.Path.StopDuringJob)
       entry(held(1), RoundChanges.Path.StopDuringJob)
       entry(held(1), RoundChanges.Path.StartDuringJob)
       entry(held(2), RoundChanges.Path.StopDuringJob)
-      DB.autoCommit { implicit s =>
-        sql"UPDATE contest_change SET created_at = '2025-12-31 00:00:00' WHERE JSON_EXTRACT(detail, '$$.round') = ${held(2).getId}".update()
-      }
+      sql"UPDATE contest_change SET created_at = '2025-12-31 00:00:00' WHERE JSON_EXTRACT(detail, '$$.round') = ${held(2).getId}".update()
       val all = Round.findByContest(c.id)
       val latest = RoundStartBlock.latestJobs(all.flatMap(_.id))
       val holds = RoundJobHold.of(all, latest)
@@ -147,7 +141,7 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
       // the round's latest job, not the one holding it
       val r = roundIn(c, Phase.HeldOpen)
       val holder = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(r.getId)).get
-      val newer = DB.autoCommit { implicit s =>
+      val newer = {
         val id = JobJdbc.insert(
           NewJob(RoundRebalanceHandler.Kind, c.contest.id, Some(subject), r.id,
             dedupeKey = None, params = Json.obj("add" -> c.jurors.last.getId), createdBy = c.admin.id),

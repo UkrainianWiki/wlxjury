@@ -80,7 +80,7 @@ class SourcePreviewListSpec extends DbSpec {
   private def round(id: Long): Round = roundDao.findById(id).get
   private def rows(roundId: Long): Seq[(Long, String, String)] =
     RoundImageJdbc.byRound(roundId).map(r => (r.pageId, r.status, r.addedHow))
-  private def sql1(statement: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => statement.update(): Unit)
+  private def sql1(statement: SQL[Nothing, NoExtractor]): Unit = statement.update(): Unit
   private def titles(ids: Long*): String = ids.map(i => image(i).title).mkString("\n")
 
   private def proposed(stored: Round, edit: Round => Round): Round = {
@@ -96,21 +96,21 @@ class SourcePreviewListSpec extends DbSpec {
   private def listPreview(r: Long, list: String, edit: Round => Round = identity): Job =
     started(previews.start(proposed(round(r), edit), "list", Some(1L), Some(list)))
 
-  private def versions(r: Long): Seq[(Long, Option[Long])] = DB.readOnly(implicit s =>
+  private def versions(r: Long): Seq[(Long, Option[Long])] =
     sql"SELECT id, preview_job_id FROM round_source WHERE round_id = $r ORDER BY id".map(rs =>
-      rs.long(1) -> rs.longOpt(2)).list())
+      rs.long(1) -> rs.longOpt(2)).list()
 
   /** The round's fills (its distribution jobs that add files), newest first. */
-  private def fills(r: Long): Seq[Job] = DB.readOnly(implicit s =>
+  private def fills(r: Long): Seq[Job] =
     sql"SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r ORDER BY id DESC"
-      .map(_.long(1)).list()).flatMap(JobJdbc.findById(_)).filterNot(RoundDistributionHandler.distributeMode)
+      .map(_.long(1)).list().flatMap(JobJdbc.findById(_)).filterNot(RoundDistributionHandler.distributeMode)
 
-  private def pending(sourceId: Long): Int = DB.readOnly(implicit s =>
+  private def pending(sourceId: Long): Int =
     sql"SELECT COUNT(*) FROM round_source_input WHERE source_id = $sourceId AND outcome = 'pending'".map(
-      _.int(1)).single().get)
+      _.int(1)).single().get
 
-  private def fileCount(sourceId: Long): Int = DB.readOnly(implicit s =>
-    sql"SELECT COUNT(*) FROM round_source_file WHERE source_id = $sourceId".map(_.int(1)).single().get)
+  private def fileCount(sourceId: Long): Int =
+    sql"SELECT COUNT(*) FROM round_source_file WHERE source_id = $sourceId".map(_.int(1)).single().get
 
   /** The §8 decorations of round `r`'s files: 1 from a list, 5 by hand, 6 disqualified, 7 a legacy row, 8 deleted
     * (status), 9's image marked deleted, conflicts of interest left out (12 the board member's); round `x` holds
@@ -269,9 +269,8 @@ class SourcePreviewListSpec extends DbSpec {
         // the same proposal in one read (R4's check): the same count
         val all = preview.computeAll(round(r), proposed(round(r), identity), RoundSourceSnapshot.proposedOf(job.id))
         val dispositions = RoundSourceSnapshot.proposedOf(job.id).toSeq.flatMap(id =>
-          DB.readOnly(implicit s =>
-            sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $id ORDER BY page_id"
-              .map(rs => rs.long(1) -> rs.string(2)).list()))
+          sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $id ORDER BY page_id"
+            .map(rs => rs.long(1) -> rs.string(2)).list())
         (job.status === JobStatus.Done) and (round(r).uploadWindow must beSome(may)) and
           (dispositions === Seq(5L -> "unknown", 100L -> "eligible", 101L -> "unknown")) and
           (st.diff.ids(Category.Added) === Seq(100L)) and (st.unchecked === 1L) and (all.unchecked === st.unchecked) and
@@ -354,9 +353,8 @@ class SourcePreviewListSpec extends DbSpec {
       commons.down = false
       val retried = scheduler.retry(failed.id)
       val lines = kept.toSeq.flatMap(id =>
-        DB.readOnly(implicit s =>
-          sql"SELECT line_number, outcome, page_id FROM round_source_input WHERE source_id = $id ORDER BY line_number"
-            .map(rs => (rs.int(1), rs.string(2), rs.longOpt(3))).list()))
+        sql"SELECT line_number, outcome, page_id FROM round_source_input WHERE source_id = $id ORDER BY line_number"
+          .map(rs => (rs.int(1), rs.string(2), rs.longOpt(3))).list())
       // the lookup would name file 5 on line 2 too: the reset kept its outcome on saving
       (retried.map(_.status) must beRight(JobStatus.Done)) and
         (lines === Seq((1, "found", Some(5L)), (2, "duplicate", None), (3, "found", Some(100L))))

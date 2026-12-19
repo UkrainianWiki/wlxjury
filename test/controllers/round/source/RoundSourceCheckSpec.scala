@@ -75,7 +75,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
           "renamed" -> Some(102L), "renamed" -> Some(103L), "duplicate" -> Some(102L), "missing" -> None,
           "unresolved" -> None)) and
           (inRound(round.getId) === Set(101L, 102L, 103L)) and
-          (DB.readOnly(implicit s => sql"SELECT page_id FROM images ORDER BY page_id".map(_.long(1)).list()) ===
+          (sql"SELECT page_id FROM images ORDER BY page_id".map(_.long(1)).list() ===
             List(101L, 102L, 103L))
       }
     }
@@ -99,10 +99,9 @@ class RoundSourceCheckSpec extends AppDbSpec {
         status(postAs(app, Some(admin.email), "/admin/rounds/save", fields)) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
-        val version = DB.readOnly(implicit s =>
-          sql"""SELECT page_id, disposition, first_upload_ms, original_uploader, first_upload_checked
+        val version = sql"""SELECT page_id, disposition, first_upload_ms, original_uploader, first_upload_checked
           FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"""
-            .map(rs => (rs.long(1), rs.string(2), rs.longOpt(3), rs.stringOpt(4), rs.boolean(5))).list())
+          .map(rs => (rs.long(1), rs.string(2), rs.longOpt(3), rs.stringOpt(4), rs.boolean(5))).list()
         (version === Seq((101L, "eligible", Some(at.toEpochMilli), Some("Uploader"), true),
           (102L, "eligible", None, None, false), (103L, "ineligible", Some(small.toEpochMilli), None, true))) and
           (FirstUploadJdbc.find(Seq(101L, 102L, 103L)) ===
@@ -123,8 +122,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
         val (contest, admin) = contestWithFiles(Seq(image))
         val other = TestData.insertContest(None, "WLM", 2025, "Armenia")
         val otherRound = TestData.insertRound(Round(None, 1, Some("O"), other.getId, active = true))
-        DB.autoCommit(implicit s =>
-          sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 101, 'in')".update())
+        sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 101, 'in')".update()
         // another transaction holds that round for update while the list's fill runs
         val saved = HeldRoundLock.whileHeld(otherRound.getId) {
           Await.result(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, image.title)),
@@ -299,12 +297,12 @@ class RoundSourceCheckSpec extends AppDbSpec {
         status(postAs(app, Some(admin.email), "/admin/rounds/save", fields)) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
-        val eligible = DB.readOnly(implicit s => sql"""SELECT page_id FROM round_source_file
-          WHERE source_id = $sourceId AND disposition = 'eligible'""".map(_.long(1)).list().toSet)
+        val eligible = sql"""SELECT page_id FROM round_source_file
+          WHERE source_id = $sourceId AND disposition = 'eligible'""".map(_.long(1)).list().toSet
         val filled = inRound(round.getId)
         val handler = app.injector.instanceOf[RoundDistributionHandler]
         val nothingNew = handler.countNew(round.getId)
-        DB.autoCommit(implicit s => sql"DELETE FROM round_image WHERE round_id = ${round.getId} AND page_id = 1".update())
+        sql"DELETE FROM round_image WHERE round_id = ${round.getId} AND page_id = 1".update()
         val oneNew = handler.countNew(round.getId)
         (eligible === Set(1L, 2L, 3L, 4L)) and (filled === Set(1L, 2L, 3L, 4L)) and
           (nothingNew === 0L) and (oneNew === 1L)
@@ -320,10 +318,9 @@ class RoundSourceCheckSpec extends AppDbSpec {
         val first = status(postAs(app, Some(admin.email), "/admin/rounds/save", fields))
         val second = status(postAs(app, Some(admin.email), "/admin/rounds/save", fields))
         val rounds = Round.findByContest(contest.getId)
-        val rows = DB.readOnly(implicit s =>
-          sql"SELECT COUNT(*) FROM round_image WHERE round_id = ${rounds.head.getId}"
-            .map(_.int(1)).single().get)
-        val versions = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get)
+        val rows = sql"SELECT COUNT(*) FROM round_image WHERE round_id = ${rounds.head.getId}"
+          .map(_.int(1)).single().get
+        val versions = sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get
         (first === SEE_OTHER) and (second === SEE_OTHER) and (rounds.size === 1) and (rows === 4) and (versions === 1)
       }
     }
@@ -335,10 +332,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
         status(postAs(app, Some(admin.email), "/admin/rounds/save",
           listFields(contest.getId, images.map(_.title).mkString("\n")))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        DB.autoCommit { implicit s =>
-          sql"DELETE FROM round_image WHERE round_id = ${round.getId} AND page_id IN (2, 3)".update()
-          sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 2".update()
-        }
+        sql"DELETE FROM round_image WHERE round_id = ${round.getId} AND page_id IN (2, 3)".update()
+        sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 2".update()
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, admin.id)
         val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         (inRound(round.getId) === Set(1L, 3L)) and
@@ -380,7 +375,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
         }
         val onForeign =
           status(postAs(app, Some(admin.email), "/admin/rounds/save", reapplyFields(foreign, "File:One.jpg")))
-        val versions = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get)
+        val versions = sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get
         (denied === Seq.fill(3)(FORBIDDEN)) and (onForeign === FORBIDDEN) and
           (Round.findByContest(contest.getId) must beEmpty) and (versions === 0)
       }
@@ -499,10 +494,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
           listFields(contest.getId, images.map(_.title).mkString("\n")))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         // file 3 never reaches the jurors: taken out before the distribution, then deleted on Commons
-        DB.autoCommit { implicit s =>
-          sql"DELETE FROM round_image WHERE round_id = ${round.getId} AND page_id = 3".update()
-          sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
-        }
+        sql"DELETE FROM round_image WHERE round_id = ${round.getId} AND page_id = 3".update()
+        sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
         val service = app.injector.instanceOf[RoundService]
         service.distributeReviewed(round.getId, admin.id, jurors = Some(Seq(juror.getId)), distribution = Some(1))
         service.distributeNewFiles(round.getId, admin.id)
@@ -538,7 +531,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
           (editFirst.select("input[name=sourceMode][value=all][checked]").size === 1) and
           (summary(second) === messages("round.source.summary.previous")) and
           (edit.select("input[name=sourceMode][value=previous][checked]").size === 1) and
-          (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single()) must beSome(0))
+          (sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single() must beSome(0))
       }
     }
 
@@ -547,7 +540,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(one))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         TestData.insertImages(Seq(one))
-        DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 101".update())
+        sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 101".update()
         status(postAs(app, Some(admin.email), "/admin/rounds/save",
           listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -571,7 +564,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
         }
         status(postAs(app, Some(admin.email), "/admin/rounds/save", fields)) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        val stored = DB.readOnly(implicit s => sql"SELECT page_id FROM images ORDER BY page_id".map(_.long(1)).list())
+        val stored = sql"SELECT page_id FROM images ORDER BY page_id".map(_.long(1)).list()
         (dispositions(DistributionSource.currentList(round.getId).get) === Seq(101L -> "eligible",
           102L -> "ineligible")) and
           (stored === Seq(101L))
@@ -587,9 +580,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
         val round = Round.findByContest(contest.getId).head
         val reapplied = (1 to 4).map(_ =>
           status(postAs(app, Some(admin.email), "/admin/rounds/save", reapplyFields(round, "File:One.jpg"))))
-        val versions = DB.readOnly(implicit s =>
-          sql"SELECT id FROM round_source WHERE round_id = ${round.getId} ORDER BY id"
-            .map(_.long(1)).list())
+        val versions = sql"SELECT id FROM round_source WHERE round_id = ${round.getId} ORDER BY id"
+          .map(_.long(1)).list()
         (reapplied === Seq.fill(4)(SEE_OTHER)) and (versions.size === 3) and
           (DistributionSource.currentList(round.getId) === versions.lastOption) and (inRound(round.getId) === Set(101L))
       }
@@ -641,15 +633,15 @@ class RoundSourceCheckSpec extends AppDbSpec {
   }
 
   /** The round's list lines: their outcomes and the files they name. */
-  private def outcomes(round: Round): Seq[(String, Option[Long])] = DB.readOnly { implicit s =>
+  private def outcomes(round: Round): Seq[(String, Option[Long])] = {
     val id = DistributionSource.currentList(round.getId).get
     sql"SELECT outcome, page_id FROM round_source_input WHERE source_id = $id ORDER BY line_number"
       .map(rs => rs.string(1) -> rs.longOpt(2)).list()
   }
 
-  private def dispositions(sourceId: Long): Seq[(Long, String)] = DB.readOnly(implicit s =>
+  private def dispositions(sourceId: Long): Seq[(Long, String)] =
     sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"
-      .map(rs => rs.long(1) -> rs.string(2)).list())
+      .map(rs => rs.long(1) -> rs.string(2)).list()
 
   private def inRound(roundId: Long): Set[Long] = RoundImageJdbc.byRound(roundId).map(_.pageId).toSet
 

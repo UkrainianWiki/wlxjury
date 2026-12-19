@@ -50,13 +50,11 @@ class PageImportSpec extends DbSpec {
   /** The contest's files: page id -> its country category's country. */
   private def members(c: ContestJury): Map[Long, Option[String]] = {
     val categoryId = contestDao.findById(c.getId).get.categoryId.get
-    DB.readOnly { implicit s =>
-      sql"""SELECT m.page_id, c.title FROM category_members m
+    sql"""SELECT m.page_id, c.title FROM category_members m
               LEFT JOIN (category_members cc JOIN category c ON c.id = cc.category_id AND c.title LIKE ${s"$root in %"})
                 ON cc.page_id = m.page_id
             WHERE m.category_id = $categoryId"""
-        .map(rs => rs.long(1) -> rs.stringOpt(2).map(_.stripPrefix(s"$root in "))).list().toMap
-    }
+      .map(rs => rs.long(1) -> rs.stringOpt(2).map(_.stripPrefix(s"$root in "))).list().toMap
   }
 
   "a winners page" should {
@@ -105,8 +103,7 @@ class PageImportSpec extends DbSpec {
       // file 1 stored as Commons has it (an import changes nothing of it), in a round of the other contest
       TestData.insertImages(Seq(files.head.image))
       val round = TestData.insertRound(Round(None, 1, Some("R"), other.getId, active = true))
-      DB.autoCommit(implicit s =>
-        sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${round.getId}, 1, 'in')".update())
+      sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${round.getId}, 1, 'in')".update()
       val at = Instant.parse("2020-05-01T12:00:00Z")
       val commons =
         new FakeCommonsSource(Seq(files.head.copy(firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))))
@@ -352,8 +349,7 @@ class PageImportSpec extends DbSpec {
   }
 
   /** The file's contest country categories. */
-  private def countryCategories(pageId: Long): Seq[String] = DB.readOnly { implicit s =>
+  private def countryCategories(pageId: Long): Seq[String] =
     sql"""SELECT c.title FROM category_members cc JOIN category c ON c.id = cc.category_id
           WHERE cc.page_id = $pageId AND c.title LIKE ${s"$root in %"}""".map(_.string(1)).list()
-  }
 }

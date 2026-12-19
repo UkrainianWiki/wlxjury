@@ -51,7 +51,7 @@ class SourcePreviewSpec extends DbSpec {
   private def round(id: Long): Round = roundDao.findById(id).get
   private def rows(roundId: Long): Seq[(Long, String, String)] =
     RoundImageJdbc.byRound(roundId).map(r => (r.pageId, r.status, r.addedHow))
-  private def sql1(statement: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => statement.update(): Unit)
+  private def sql1(statement: SQL[Nothing, NoExtractor]): Unit = statement.update(): Unit
 
   /** windows of a few files: every pass takes several steps */
   private val distribution = TestRoundServices.handler(chunkRows = 3)
@@ -251,14 +251,13 @@ class SourcePreviewSpec extends DbSpec {
       (contest, jurors, r)
     }
 
-    def snapshot(r: Long, prev: Seq[Long]) = DB.readOnly { implicit s =>
+    def snapshot(r: Long, prev: Seq[Long]) =
       (rows(r), VoteJdbc.byRound(r).map(v => (v.pageId, v.juryId, v.rate)).sortBy(identity),
         sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r".map(_.long(1)).single(),
         round(r), prev.map(p => round(p).freezeCount), DistributionSource.currentSource(r),
         sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single(),
         JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(r)).get(r).map(
           _.id))
-    }
 
     "classify voted and unvoted removals, and leave everything untouched, its previous round too" in {
       val (contest, jurors) = setUp(8)

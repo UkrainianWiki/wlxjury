@@ -8,7 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import scalikejdbc.{DB, SQL}
+import scalikejdbc.SQL
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
 import testkit.TestData
@@ -141,7 +141,7 @@ class JurorConflictVotesSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val page = f.images.head.pageId
-        def set(sql: String) = DB.autoCommit(implicit s => SQL(sql).update())
+        def set(sql: String) = SQL(sql).update()
         // paused by a freeze while open: still open
         set(s"UPDATE round SET active = 0, freeze_count = 1, active_before_freeze = 1 WHERE id = ${f.round.getId}")
         val paused = views(app, f.adminJ, f.round, 0L, page, FORBIDDEN)

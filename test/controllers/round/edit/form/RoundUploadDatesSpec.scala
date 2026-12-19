@@ -71,10 +71,8 @@ class RoundUploadDatesSpec extends AppDbSpec {
     if (images.nonEmpty) {
       addContestFiles(contest.getId, images)
     }
-    DB.autoCommit { implicit s =>
-      recorded.foreach { case (id, at) =>
-        sql"UPDATE images SET first_upload_ms = ${at.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = $id".update()
-      }
+    recorded.foreach { case (id, at) =>
+      sql"UPDATE images SET first_upload_ms = ${at.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = $id".update()
     }
     (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
   }
@@ -154,8 +152,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val allChecked = Jsoup.parse(contentAsString(getAs(app, admin, review)))
         // files 1 and 2 kept by a change of the dates while Commons gave no upload time for them
-        DB.autoCommit(implicit s =>
-          sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN (1, 2)".update())
+        sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN (1, 2)".update()
         var seen = 0
         val previous = GlobalSettings.queryCompletionListener
         GlobalSettings.queryCompletionListener =
@@ -205,10 +202,9 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val filled = inRound(round.getId)
         // new contest files: two in the range, two outside it, one unknown (15)
         addContestFiles(contest.getId, later)
-        DB.autoCommit(implicit s =>
-          recorded.filter(_._1 > 10).foreach { case (id, at) =>
-            sql"UPDATE images SET first_upload_ms = ${at.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = $id".update()
-          })
+        recorded.filter(_._1 > 10).foreach { case (id, at) =>
+          sql"UPDATE images SET first_upload_ms = ${at.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = $id".update()
+        }
         val counted = app.injector.instanceOf[RoundDistributionHandler].countNew(round.getId)
         val reapplied = status(postAs(app, Some(admin), "/admin/rounds/save",
           reapplyFields(round, upload("custom", "2026-05-01", "2026-05-31"))))
@@ -343,9 +339,9 @@ class RoundUploadDatesSpec extends AppDbSpec {
             upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
-        def dispositions = DB.readOnly(implicit s =>
+        def dispositions =
           sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"
-            .map(rs => rs.long(1) -> rs.string(2)).list())
+            .map(rs => rs.long(1) -> rs.string(2)).list()
         val resolved = dispositions
         val taken = inRound(round.getId)
         // its lines on Matching files' lines tab (design D, step 4, part 3)
@@ -376,7 +372,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       commons.answers = Map(102L -> inside)
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images.take(3), Map(1L -> inside))
-        DB.autoCommit(implicit s => sql"UPDATE images SET first_upload_checked = TRUE WHERE page_id = 2".update())
+        sql"UPDATE images SET first_upload_checked = TRUE WHERE page_id = 2".update()
         status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -390,9 +386,9 @@ class RoundUploadDatesSpec extends AppDbSpec {
             "2026-05-31"))) must_== SEE_OTHER
         val listed = Round.findByContest(contest.getId).find(_.name.contains("Listed")).get
         val sourceId = DistributionSource.currentList(listed.getId).get
-        val dispositions = DB.readOnly(implicit s =>
+        val dispositions =
           sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"
-            .map(rs => rs.long(1) -> rs.string(2)).list())
+            .map(rs => rs.long(1) -> rs.string(2)).list()
         val page = Jsoup.parse(contentAsString(
           getAs(app, admin, s"/admin/rounds/${listed.getId}/files?tab=lines&version=$sourceId&show=ineligible")
         ))
@@ -443,8 +439,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         addContestFiles(contest.getId, later)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = 12".update())
+        sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE WHERE page_id = 12".update()
         val counted = app.injector.instanceOf[RoundDistributionHandler].countNewDetail(round.getId)
         val json = contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${round.getId}"))
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, admin.id)

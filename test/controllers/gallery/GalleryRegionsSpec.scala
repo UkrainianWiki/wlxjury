@@ -100,9 +100,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
       withRegionCounts("juror") { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None, Seq("07-101-0001", "07-101-0002", "14-101-0001"))
         regionNames(gallery(f), f.admin) === List("Volyn O. (2)", "Donetsk O. (1)")
-        DB.autoCommit { implicit s =>
-          sql"UPDATE vote SET rate = 1 WHERE page_id = 1".update()
-        }
+        sql"UPDATE vote SET rate = 1 WHERE page_id = 1".update()
         regionNames(gallery(f) + "?rate=1", f.admin) === List("Volyn O. (1)", "Donetsk O. (0)")
       }
     }
@@ -141,7 +139,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
       testDbApp { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
-        DB.autoCommit { implicit s => sql"UPDATE vote SET rate = 1 WHERE page_id = 1".update() }
+        sql"UPDATE vote SET rate = 1 WHERE page_id = 1".update()
         val paths = Seq(
           s"/byrate/round/${f.round.getId}/user/${f.juror.getId}/page/1?filter=selected",
           s"/query?module=gallery&round=${f.round.getId}&user=${f.juror.getId}&rate=1")

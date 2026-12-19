@@ -329,7 +329,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
         Secured.sessionUser(juror.email, None, None, None) must beSome
-        DB.autoCommit(implicit s => sql"UPDATE users SET auth_version = 2 WHERE id = ${juror.getId}".update.apply())
+        sql"UPDATE users SET auth_version = 2 WHERE id = ${juror.getId}".update.apply()
         Secured.sessionUser(juror.email, None, None, None) must beNone
         Secured.sessionUser(juror.email, None, Some("1"), None) must beNone
         Secured.sessionUser(juror.email, None, Some("garbage"), None) must beNone

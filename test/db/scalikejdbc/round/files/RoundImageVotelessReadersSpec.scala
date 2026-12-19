@@ -22,7 +22,7 @@ import testkit.TestData
   */
 class RoundImageVotelessReadersSpec extends DbSpec {
 
-  private def exec(statement: SQLSyntax): Unit = DB.autoCommit(implicit s => sql"$statement".update(): Unit)
+  private def exec(statement: SQLSyntax): Unit = sql"$statement".update(): Unit
 
   /** Files 1-3 by "Author1".."Author3"; files 1 and 2 voted by two jurors (1 rated yes), file 3
     * `in` with no votes, as a fill leaves it.
@@ -68,20 +68,18 @@ class RoundImageVotelessReadersSpec extends DbSpec {
     "not pass to a next round, unfiltered or by a rate filter, and never be filled again" in {
       val round = setUp()
       val r = round.getId
-      val filled = DB.readOnly { implicit s =>
-        (DistributionSource.previousCount(Seq(r), PrevVotes(), Nil),
-          DistributionSource.previousCount(Seq(r), PrevVotes(rated = true), Nil))
-      }
+      val filled = (DistributionSource.previousCount(Seq(r), PrevVotes(), Nil),
+        DistributionSource.previousCount(Seq(r), PrevVotes(rated = true), Nil))
       TestData.insertImages(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("07-101-0004"))))
       exec(sqls"INSERT INTO category (id, title) VALUES (77, 'Images of the contest')")
       exec(sqls"INSERT INTO category_members (category_id, page_id) VALUES (77, 1), (77, 2), (77, 3), (77, 4)")
       // given to no juror there: not one of its files for a next round (the candidates read votes)
       (filled === ((2L, 1L))) and
-        (DB.readOnly(implicit s => DistributionSource.previousWindow(Seq(r), PrevVotes(), 0L, 10, Nil)).size === 2) and
+        (DistributionSource.previousWindow(Seq(r), PrevVotes(), 0L, 10, Nil).size === 2) and
         // a fill of the round adds only file 4; a round leaving this one out leaves out file 3 too
-        (DB.readOnly(implicit s => DistributionSource.categoryCandidates(77L, 0L, 10L, r, Nil)).map(_.pageId) ===
+        (DistributionSource.categoryCandidates(77L, 0L, 10L, r, Nil).map(_.pageId) ===
           Seq(4L)) and
-        (DB.readOnly(implicit s => DistributionSource.categoryCount(77L, Seq(r))) === 1L)
+        (DistributionSource.categoryCount(77L, Seq(r)) === 1L)
     }
 
     "get zero counts from the recompute, keeping invariant 5" in {

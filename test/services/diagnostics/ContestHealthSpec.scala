@@ -85,9 +85,8 @@ class ContestHealthSpec extends DbSpec {
 
     "still catch it with round 1974 stopped lately, and an empty round stopped lately (H7, H8)" in {
       val n = nepal()
-      DB.autoCommit(implicit s =>
-        sql"UPDATE round SET status = 'paused', active = FALSE, status_changed_at = NOW(3) WHERE id IN (${n.round1974.getId}, ${n.round1975.getId})"
-          .update())
+      sql"UPDATE round SET status = 'paused', active = FALSE, status_changed_at = NOW(3) WHERE id IN (${n.round1974.getId}, ${n.round1975.getId})"
+        .update()
       val report = ContestHealth.report(n.contest, n.admin)
       keys(report, "H7") === Seq((Outcome.Fail, "health.h7.empty", Seq(2L)))
       keys(report, "H8") === Seq((Outcome.Warn, "health.h8.warn", Seq(1L)))
@@ -104,7 +103,7 @@ class ContestHealthSpec extends DbSpec {
 
     "count no file deleted on Commons by country (H2), as the contest's files leave them out" in {
       val n = nepal()
-      DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (1, 2, 101)".update())
+      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (1, 2, 101)".update()
       val report = ContestHealth.report(n.contest, n.admin)
       report.files === 29L
       report.countries.map(_.byCountry) must beSome(Seq("Armenia" -> 6, "Bhutan" -> 6, "Sri Lanka" -> 6))
@@ -310,9 +309,7 @@ class ContestHealthSpec extends DbSpec {
       keys(ContestHealth.report(contest, root), "H12") === Seq((Outcome.Pass, "health.h12.pass", Nil))
 
       // its jurors' voting paused
-      DB.autoCommit { implicit s =>
-        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${paused.getId} AND user_id IN (${j2.getId}, ${j3.getId})".update()
-      }
+      sql"UPDATE round_user SET active = FALSE WHERE round_id = ${paused.getId} AND user_id IN (${j2.getId}, ${j3.getId})".update()
       val report = ContestHealth.report(contest, root)
       keys(report, "H12") === Seq((Outcome.Warn, "health.h12.jurorspaused", Seq(2L)))
       report.rounds.find(_.round.id == paused.id).map(_.flagged) must beSome(Seq("H12"))
@@ -324,12 +321,10 @@ class ContestHealthSpec extends DbSpec {
       val (gone, removed, organizer) = (juror(4), juror(5), juror(6))
       val noVoter = round(contest, 4, "No voter", files = Seq(1L), jurors = Seq(gone, removed, organizer))
       val frozen = round(contest, 5, "Frozen open", status = Round.Status.Paused, files = Seq(1L), freezeCount = 1)
-      DB.autoCommit { implicit s =>
-        sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update()
-        sql"DELETE FROM user_contest WHERE user_id = ${removed.getId}".update()
-        sql"UPDATE user_contest SET role = 'organizer' WHERE user_id = ${organizer.getId}".update()
-        sql"UPDATE round SET active_before_freeze = 1 WHERE id = ${frozen.getId}".update()
-      }
+      sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update()
+      sql"DELETE FROM user_contest WHERE user_id = ${removed.getId}".update()
+      sql"UPDATE user_contest SET role = 'organizer' WHERE user_id = ${organizer.getId}".update()
+      sql"UPDATE round SET active_before_freeze = 1 WHERE id = ${frozen.getId}".update()
       keys(ContestHealth.report(contest, root), "H12") === Seq(
         (Outcome.Warn, "health.h12.jurorspaused", Seq(2L)),
         (Outcome.Warn, "health.h12.jurorspaused", Seq(4L)),
@@ -342,9 +337,7 @@ class ContestHealthSpec extends DbSpec {
       val frozenJuror = TestData.createAccount(User("F", "f@example.org", None, Set("jury"), contestId = frozenOnly.id))
       val frozenOpen = round(frozenOnly, 1, "Frozen open", status = Round.Status.Paused, files = Seq(4L),
         jurors = Seq(frozenJuror), freezeCount = 1)
-      DB.autoCommit { implicit s =>
-        sql"UPDATE round SET active_before_freeze = 1 WHERE id = ${frozenOpen.getId}".update()
-      }
+      sql"UPDATE round SET active_before_freeze = 1 WHERE id = ${frozenOpen.getId}".update()
       keys(ContestHealth.report(frozenOnly, root), "H12") === Seq((Outcome.Pass, "health.h12.pass", Nil))
 
       // an old contest's open round nobody can vote in: not checked, as the other checks

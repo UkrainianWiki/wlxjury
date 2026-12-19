@@ -108,8 +108,7 @@ class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
   /** An open round whose number is far from its id, with `name`. */
   private def openRound(c: PhaseContest, name: Option[String]): Round = {
     val r = roundIn(c, Phase.Open)
-    DB.autoCommit(implicit s =>
-      sql"UPDATE round SET number = ${r.getId + 40}, name = $name WHERE id = ${r.getId}".update())
+    sql"UPDATE round SET number = ${r.getId + 40}, name = $name WHERE id = ${r.getId}".update()
     Round.findById(r.getId).get
   }
 

@@ -334,7 +334,7 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
 
   /** The latest rating change as (from, to), as [[RoundRatingChanges.latest]] finds it. */
   private def latestChange(r: Round): Option[(Option[Rates], Option[Rates])] =
-    DB.readOnly(implicit s => RoundRatingChanges.latest(r.getId, r.contestId)).map(ch => ch.from -> ch.to)
+    RoundRatingChanges.latest(r.getId, r.contestId).map(ch => ch.from -> ch.to)
 
   private def rateOf(
       row: Vote): Option[Int] = VoteJdbc.findBy(row.pageId, row.juryId, row.roundId).map(_.rate)
@@ -393,7 +393,7 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
       )
       (latestChange(round) === Some(Some(Rated5) -> Some(Rated10))) and (latestChange(other) === None) and
         (latestChange(rule) === None) and
-        (DB.readOnly(implicit s => RoundRatingChanges.latest(round.getId, round.contestId)).map(_.at.toEpochMilli) must
+        (RoundRatingChanges.latest(round.getId, round.contestId).map(_.at.toEpochMilli) must
           beSome(beBetween(System.currentTimeMillis() - 60000L, System.currentTimeMillis() + 60000L)))
     }
 

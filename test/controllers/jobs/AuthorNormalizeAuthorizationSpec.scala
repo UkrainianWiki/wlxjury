@@ -35,14 +35,12 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
     TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
   }
 
-  private def jobs(): Seq[(Option[Long], String)] = DB.readOnly { implicit s =>
+  private def jobs(): Seq[(Option[Long], String)] =
     sql"SELECT contest_id, status FROM job WHERE kind = ${AuthorNormalizeHandler.Kind} ORDER BY id"
       .map(rs => rs.longOpt(1) -> rs.string(2)).list()
-  }
 
-  private def author(): Option[String] = DB.readOnly { implicit s =>
+  private def author(): Option[String] =
     sql"SELECT author FROM images WHERE page_id = 1".map(_.stringOpt(1)).single().flatten
-  }
 
   private def signedIn[A](request: FakeRequest[A], email: Option[String]): FakeRequest[A] =
     email.fold(request)(e => request.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contestId.toString))
@@ -79,7 +77,7 @@ class AuthorNormalizeAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         setUp()
         status(start(app, Some("root@example.com")))
-        val id = DB.readOnly(implicit s => sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get)
+        val id = sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
         def poll(email: String) = route(app,
           signedIn(
             FakeRequest(GET, s"/admin/jobs/$id")

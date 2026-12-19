@@ -67,7 +67,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val messages = en(app)
         val r = stored(roundIn(c, Phase.Stopped))
-        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
+        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update()
         val h = RoundHeader.load(r, sessionOf(c.root, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter).get
         val label = RoundLabel.of(r)(messages)
         // a start refused under the round's lock (Round.setActiveOutcome): back on the page, with the reason
@@ -84,10 +84,8 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val asKey = roundIn(c, Phase.Open)
         val markup = roundIn(c, Phase.Open)
-        DB.autoCommit { implicit s =>
-          sql"UPDATE round SET name = 'statistics' WHERE id = ${asKey.getId}".update()
-          sql"UPDATE round SET name = '<b>A & B</b>' WHERE id = ${markup.getId}".update(): Unit
-        }
+        sql"UPDATE round SET name = 'statistics' WHERE id = ${asKey.getId}".update()
+        sql"UPDATE round SET name = '<b>A & B</b>' WHERE id = ${markup.getId}".update(): Unit
         def page(r: Round) = contentAsString(route(app,
           signed(FakeRequest(GET, s"/roundstat/${r.getId}"), Some(c.admin), Some(c.id))
             .withCSRFToken)

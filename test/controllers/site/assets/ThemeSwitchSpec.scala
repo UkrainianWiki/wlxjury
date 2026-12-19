@@ -10,7 +10,6 @@ import play.api.Application
 import play.api.mvc.{ControllerComponents, Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import scalikejdbc.DB
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
@@ -145,7 +144,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
       withCsrfApp { app =>
         setUp()
         val sessionToken = token(app)
-        DB.autoCommit(implicit s => User.updateTheme(User.findByEmail(email).head.getId, Theme.Dark))
+        User.updateTheme(User.findByEmail(email).head.getId, Theme.Dark)
         forall(Seq(Some("purple"), Some("\"><script>alert(1)</script>"), Some("DARK"), Some(""), None)) { value =>
           val result = post(app, "/theme", sessionToken,
             body = Seq("csrfToken" -> sessionToken, "returnTo" -> "/contest/10/files") ++ value.map("theme" -> _))
@@ -233,7 +232,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
     "set the theme cookie from the user's row" in {
       testDbApp { implicit app =>
         setUp()
-        DB.autoCommit(implicit s => User.updateTheme(User.findByEmail(email).head.getId, Theme.Dark))
+        User.updateTheme(User.findByEmail(email).head.getId, Theme.Dark)
         val result = route(app,
           FakeRequest(POST, "/auth")
             .withFormUrlEncodedBody("login" -> email, "password" -> "secret"))
@@ -285,7 +284,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         setUp()
         val tina = User.findByEmail(email).head
-        DB.autoCommit(implicit s => User.updateTheme(tina.getId, Theme.Dark))
+        User.updateTheme(tina.getId, Theme.Dark)
         forall(Seq(Some("purple"), None)) { value =>
           val result = save(app, email, tina, value)
           status(result) === SEE_OTHER
@@ -364,7 +363,7 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
             .withCookies(cookies: _*).withCSRFToken)
           .get)
         ownPage() must contain("""id="theme-dark" value="dark" autocomplete="off" checked>""")
-        DB.autoCommit(implicit s => User.updateTheme(tina.getId, Theme.Auto))
+        User.updateTheme(tina.getId, Theme.Auto)
         ownPage(Cookie(Theme.CookieName, "light")) must contain(
           """id="theme-auto" value="auto" autocomplete="off" checked>""")
 

@@ -139,9 +139,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         lines must contain(
           beMatching(s"account_link_shared purpose=invitation tokenId=\\d+ accountId=${invitee.getId} " +
             s"byAccountId=${admin.getId} contestId=10 linksRevoked=1"))
-        DB.readOnly(implicit s =>
-          sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
-            .map(_.long(1)).single()) === Some(0L)
+        sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
+          .map(_.long(1)).single() === Some(0L)
 
         // the mailed link stops working; the shared one is listed as active
         status(invitationPage(mailed)) === NOT_FOUND
@@ -209,7 +208,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val apiToken = TestData.createApiToken(juror.getId, "tool", Some(30))
-        DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId)))
+        UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId))
         val mail = new RecordingMail
 
         val page = editPage(mail, admin, juror.getId, Some(10))
@@ -244,9 +243,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
         val Seq(token) = linksIn(shareReset(mail, root, juror.getId, None))
-        DB.autoCommit { implicit s =>
-          sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND".update.apply()
-        }
+        sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND".update.apply()
         status(accept(token, "new-password")) === NOT_FOUND
         editPage(mail, root, juror.getId, Some(10)) must contain("link-expired")
         User.login("juror@example.com", "old-password") must beSome
@@ -364,20 +361,16 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
           account(s"$name@example.com", Some(10), "admin", password = password, verified = verified)
         val withPassword = newAdmin("password", password = Some("old-password"))
         val retired = newAdmin("retired", password = Some("old-password"))
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${retired.getId}".update.apply())
+        sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${retired.getId}".update.apply()
         val linked = newAdmin("linked")
         val unlinked = newAdmin("unlinked")
-        DB.autoCommit { implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "sub-linked", linked.getId))
-          UserIdentityJdbc.create(UserIdentity("google", "sub-unlinked", unlinked.getId))
-          UserIdentityJdbc.deleteByUser(unlinked.getId)
-        }
+        UserIdentityJdbc.create(UserIdentity("google", "sub-linked", linked.getId))
+        UserIdentityJdbc.create(UserIdentity("google", "sub-unlinked", unlinked.getId))
+        UserIdentityJdbc.deleteByUser(unlinked.getId)
         val verified = newAdmin("verified", verified = true)
         val wikiVerified = newAdmin("wiki")
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET wiki_account = 'Wiki admin', wiki_account_verified_at = NOW(3) WHERE id = ${wikiVerified.getId}"
-            .update.apply())
+        sql"UPDATE users SET wiki_account = 'Wiki admin', wiki_account_verified_at = NOW(3) WHERE id = ${wikiVerified.getId}"
+          .update.apply()
         val in20 = newAdmin("in20")
         TestData.addMembership(in20.getId, 20, "admin")
         val invited20 = newAdmin("invited20")
@@ -418,8 +411,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${juror.getId}".update.apply())
+        sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${juror.getId}".update.apply()
         val mail = new RecordingMail
         val Seq(token) = linksIn(shareInvitation(mail, admin, juror.getId, 10))
         status(changeRole(mail, admin, juror, 10, "admin")) === SEE_OTHER
@@ -483,7 +475,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val outsider = account("outsider@example.com", Some(20), "jury")
         TestData.addMembership(otherRoot.getId, 10, "jury")
         val mail = new RecordingMail
-        def links = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM account_token WHERE shared".map(_.long(1)).single())
+        def links = sql"SELECT COUNT(*) FROM account_token WHERE shared".map(_.long(1)).single()
 
         // refused: 403 through the denial page
         status(shareReset(mail, admin10, coAdmin.getId, Some(10))) === FORBIDDEN // another admin
@@ -576,8 +568,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true,
           wikiAccount = Some("Juror wiki"))
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${juror.getId}".update.apply())
+        sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${juror.getId}".update.apply()
         val mail = new RecordingMail
 
         val Seq(token) = linksIn(shareReset(mail, admin10, juror.getId, Some(10)))
@@ -613,10 +604,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val removed = account("removed@example.com", Some(10), "jury", verified = true)
         TestData.addMembership(removed.getId, 20, "no")
         val past = account("past@example.com", Some(10), "jury", verified = true)
-        DB.autoCommit { implicit s =>
-          sql"INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (900, 1, 20, 1, NOW())".update.apply()
-          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${past.getId}, 900, 'jury', 0)".update.apply()
-        }
+        sql"INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (900, 1, 20, 1, NOW())".update.apply()
+        sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${past.getId}, 900, 'jury', 0)".update.apply()
         val mail = new RecordingMail
         status(add(mail, admin, 10, "pending@example.com")) === SEE_OTHER // pending (O2)
 

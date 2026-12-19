@@ -62,9 +62,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
   }
 
   private def aside(round: Round, user: User, pageId: Long, rate: Int): Unit =
-    DB.autoCommit { implicit s =>
-      sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES ($pageId, ${user.getId}, ${round.getId}, $rate)".update()
-    }
+    sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES ($pageId, ${user.getId}, ${round.getId}, $rate)".update()
 
   private def rows(table: String, roundId: Long): Seq[(Long, Long, Int)] = {
     val t = SQLSyntax.createUnsafely(table)
@@ -181,7 +179,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val a = person("A", "a@example.org", Some(10))
         val b = person("B", "b@example.org", Some(10))
         val gone = person("Gone", "gone@example.org", Some(10))
-        DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW(3) WHERE id = ${gone.getId}".update())
+        sql"UPDATE users SET deleted_at = NOW(3) WHERE id = ${gone.getId}".update()
         def raw(query: String, by: User = admin) =
           route(app,
             FakeRequest(GET, s"/admin/accounts/join?contestId=10&$query").withSession(sessionFor(by, Some(10)): _*)).get
@@ -336,7 +334,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
         val h = new TestJoin(mail)
         refusals(serviceStart(h, root, Some(10), k, j)._1) === Seq("collisions")
-        DB.autoCommit(implicit s => sql"DELETE FROM vote_aside WHERE jury_id = ${j.getId}".update())
+        sql"DELETE FROM vote_aside WHERE jury_id = ${j.getId}".update()
         // across the tables: one's vote, the other's set aside (refused whatever the rates)
         vote(r, j, p1, 0)
         refusals(serviceStart(h, root, Some(10), k, j)._1) === Seq("collisions")
@@ -361,7 +359,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         refusals(AccountJoin.start(loaded, Some(10), k.getId, j.getId, p.signature, notify = false, jobs)) must contain(
           "changed")
         // a join that failed holds both accounts (a frozen round fails its step): no second one
-        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 1 WHERE id = ${r.getId}".update())
+        sql"UPDATE round SET freeze_count = 1 WHERE id = ${r.getId}".update()
         val failed = startedJob(serviceStart(h, root, Some(10), k, j)._1)
         failed.status === JobStatus.Failed
         refusals(serviceStart(h, root, Some(10), x, j)._1) must contain("in_join")
@@ -390,7 +388,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val (k, j, y) = (ac.juror("K"), ac.juror("J"), ac.juror("Y"))
         val r = roundOf(10)
         assign(r, j)
-        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 1 WHERE id = ${r.getId}".update())
+        sql"UPDATE round SET freeze_count = 1 WHERE id = ${r.getId}".update()
         val h = new TestJoin(new RecordingMail)
         startedJob(serviceStart(h, root, Some(10), k, j)._1).status === JobStatus.Failed
         // round creation (users-first): the retiring account left out, the kept one in
@@ -411,10 +409,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
           JobError(RoundRebalanceHandler.JoiningKey, Seq(k.getId.toString)))
         roundUsers(created.getId).map(_._1) === Seq(k.getId, y.getId).sorted
         // a round_rebalance adding an account refuses a join's start
-        DB.autoCommit { implicit s =>
-          sql"""INSERT INTO job (kind, contest_id, status, params, state, attempts, created_at)
+        sql"""INSERT INTO job (kind, contest_id, status, params, state, attempts, created_at)
                 VALUES (${RoundRebalanceHandler.Kind}, 10, 'queued', ${s"""{"add": ${y.getId}}"""}, '{}', 0, NOW(3))""".update()
-        }
         refusals(serviceStart(h, root, Some(10), y, person("Z", "z@example.org", Some(10)))._1) must contain("rebalance")
       }
     }
@@ -431,8 +427,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val j = person("Joined", "joined@example.org", Some(10), "organizer", wiki = Some("shared_wiki"))
         UserContestJdbc.createMembership(j.getId, 20, "jury")
         val other = person("Other", "other@example.org", Some(10))
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${j.getId}".update())
+        sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${j.getId}".update()
         UserIdentityJdbc.create(UserIdentity("wikimedia", "w-j", j.getId, None, Some("Shared Wiki")))
         ApiTokenJdbc.create(k.getId, "k", "hash-k", "pk", None)
         ApiTokenJdbc.create(j.getId, "j", "hash-j", "pj", None)
@@ -451,12 +446,11 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r1, other, d, 1); aside(r1, j, d, -1)
         // round 2 (rated, criteria): only J
         val r2 = roundOf(20, "Two", Round.ratesById(10))
-        DB.autoCommit(implicit s => RoundCriterion.insert(r2.getId, Seq(1L, 2L)))
+        RoundCriterion.insert(r2.getId, Seq(1L, 2L))
         assign(r2, j)
         val e = image().pageId
         val rated = vote(r2, j, e, 7)
-        DB.autoCommit(implicit s =>
-          sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($rated, 1, 3), ($rated, 2, 4)".update())
+        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($rated, 1, 3), ($rated, 2, 4)".update()
         TestData.insertComment(j.getId, j.fullname, r2.getId, Some(20), e, "a comment")
         sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (987655, ${j.getId}, 999999, 1)".update()
 
@@ -554,7 +548,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r2, j, image().pageId, 1)
         val h = new TestJoin(new RecordingMail)
         // round 1 frozen: the first round step fails, nothing moved: Cancel frees both accounts
-        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 1 WHERE id = ${r1.getId}".update())
+        sql"UPDATE round SET freeze_count = 1 WHERE id = ${r1.getId}".update()
         val (first, jobs) = serviceStart(h, root, Some(10), k, j)
         val failed = startedJob(first)
         failed.status === JobStatus.Failed
@@ -562,10 +556,8 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         jobs.cancelOrRefuse(failed.id).map(_.map(_.status)) === Right(Some(JobStatus.Cancelled))
         AccountJoinJdbc.joining(Seq(k.getId, j.getId)) must beEmpty
         // round 2 frozen instead: round 1 moves, round 2 fails; Cancel refused, Retry finishes
-        DB.autoCommit { implicit s =>
-          sql"UPDATE round SET freeze_count = 0 WHERE id = ${r1.getId}".update()
-          sql"UPDATE round SET freeze_count = 1 WHERE id = ${r2.getId}".update()
-        }
+        sql"UPDATE round SET freeze_count = 0 WHERE id = ${r1.getId}".update()
+        sql"UPDATE round SET freeze_count = 1 WHERE id = ${r2.getId}".update()
         val (second, jobs2) = serviceStart(h, root, Some(10), k, j)
         val half = startedJob(second)
         half.status === JobStatus.Failed
@@ -573,7 +565,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         rows("vote", r2.getId).map(_._2) === Seq(j.getId)
         jobs2.cancelOrRefuse(half.id) === Left(JobScheduler.CancelRefused(AccountJoinHandler.CancelRefusedKey))
         JobJdbc.findById(half.id).get.status === JobStatus.Failed
-        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 0 WHERE id = ${r2.getId}".update())
+        sql"UPDATE round SET freeze_count = 0 WHERE id = ${r2.getId}".update()
         jobs2.retry(half.id).map(_.id) === Right(half.id)
         JobJdbc.findById(half.id).get.status === JobStatus.Done
         rows("vote", r2.getId).map(_._2) === Seq(k.getId)
@@ -597,9 +589,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         h.atRound = Some(roundId => if (roundId == r1.getId) TestData.rateVote(p2, j.getId, r2.getId, 1)(AutoSession))
         // during the last step, a row of J lands in round 1 (moved already): the sweep moves it too
         h.atFinish = Some(() =>
-          DB.autoCommit { implicit s =>
-            sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($late, ${j.getId}, ${r1.getId}, 1)".update()
-          })
+          sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($late, ${j.getId}, ${r1.getId}, 1)".update())
         val job = startedJob(serviceStart(h, root, Some(10), k, j)._1)
         job.status === JobStatus.Done
         rows("vote", r2.getId) === Seq((p2, k.getId, 1))
@@ -667,7 +657,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
     val r = roundOf(contestId, "Held")
     assign(r, j)
     vote(r, j, image().pageId, 1)
-    DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 1 WHERE id = ${r.getId}".update())
+    sql"UPDATE round SET freeze_count = 1 WHERE id = ${r.getId}".update()
     val (outcome, jobs) = serviceStart(new TestJoin(new RecordingMail), by, Some(contestId), k, j)
     (startedJob(outcome), jobs, r)
   }
@@ -823,7 +813,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r1, j, image().pageId, 1)
         vote(r2, j, image().pageId, 1)
         // round 2 frozen: round 1 moves, then the job fails (no Cancel any more)
-        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 1 WHERE id = ${r2.getId}".update())
+        sql"UPDATE round SET freeze_count = 1 WHERE id = ${r2.getId}".update()
         val failed = startedJob(serviceStart(new TestJoin(new RecordingMail), root, Some(10), k, j)._1)
         failed.status === JobStatus.Failed
         val refused = route(app,
@@ -848,10 +838,9 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val k = person("K", "k@example.org", Some(10))
         val j = person("J", "j@example.org", Some(10))
         val (held, jobs, r) = heldJoin(adminA, k, j, 10)
-        DB.autoCommit(implicit s => sql"UPDATE round SET freeze_count = 0 WHERE id = ${r.getId}".update())
+        sql"UPDATE round SET freeze_count = 0 WHERE id = ${r.getId}".update()
         // the performer is an admin no more
-        DB.autoCommit(implicit s =>
-          sql"UPDATE user_contest SET role = 'jury' WHERE user_id = ${adminA.getId} AND contest_id = 10".update())
+        sql"UPDATE user_contest SET role = 'jury' WHERE user_id = ${adminA.getId} AND contest_id = 10".update()
         // a retry with no qualifying user fails at the last step, after the round moved
         jobs.retry(held.id).isRight must beTrue
         val stuck = JobJdbc.findById(held.id).get

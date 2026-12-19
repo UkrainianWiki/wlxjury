@@ -92,8 +92,7 @@ class RoundCriteriaSpec extends AppDbSpec {
 
   private def criteriaOf(round: Long): Seq[Long] = RoundCriterion.idsOf(round)
   private def hasCriteria(round: Long): Option[Boolean] = roundDao.findById(round).map(_.hasCriteria)
-  private def ratesCount: Long = DB.readOnly(implicit s =>
-    sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single().get)
+  private def ratesCount: Long = sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single().get
 
   /** A criteria round of the jurors over the contest's files, as the form creates it (held in
     * review) and its jurors form distributes it.
@@ -638,7 +637,7 @@ class RoundCriteriaSpec extends AppDbSpec {
         redirectLocation(result) must beSome("/admin/criteria")
         val added = catalogue.last
         (added.fallbackName, added.messageKey) === ("Composition" -> Criterion.customKey(added.id))
-        DB.readOnly(implicit s => sql"SELECT created_by FROM criterion WHERE id = ${added.id}".map(_.longOpt(1)).single())
+        sql"SELECT created_by FROM criterion WHERE id = ${added.id}".map(_.longOpt(1)).single()
           .flatten === User.findByEmail("admin@example.com").headOption.flatMap(_.id)
         // root too
         status(add(app, "root@example.com", a.getId, "Lighting")) === SEE_OTHER

@@ -13,12 +13,11 @@ import java.sql.SQLException
   */
 class CategoryMembersSpec extends DbSpec {
 
-  private def members(): List[(Long, Long)] = DB.readOnly { implicit s =>
+  private def members(): List[(Long, Long)] =
     sql"SELECT category_id, page_id FROM category_members ORDER BY category_id, page_id"
       .map(rs => rs.long(1) -> rs.long(2)).list()
-  }
 
-  private def exec(statement: SQLSyntax): Unit = DB.autoCommit(implicit s => sql"$statement".update(): Unit)
+  private def exec(statement: SQLSyntax): Unit = sql"$statement".update(): Unit
 
   "a category member" should {
 

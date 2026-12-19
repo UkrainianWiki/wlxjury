@@ -109,14 +109,12 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
   private def passwordSet(userId: Long): Seq[AccountChange] =
     AccountChangeJdbc.findByUser(userId, None, 100).filter(_.field == AccountChangeJdbc.Password)
 
-  private def setExpired(token: String): Unit = DB.autoCommit { implicit s =>
+  private def setExpired(token: String): Unit =
     sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE token_hash = ${AccountTokenService.hash(token)}"
       .update.apply()
-  }
 
-  private def setRevoked(token: String): Unit = DB.autoCommit { implicit s =>
+  private def setRevoked(token: String): Unit =
     sql"UPDATE account_token SET revoked_at = NOW(3) WHERE token_hash = ${AccountTokenService.hash(token)}".update.apply()
-  }
 
   "the users page's table of invitations and password links" should {
     "list an account with only a New password link, its kind, how it was sent and its status, for the admin and root" in {

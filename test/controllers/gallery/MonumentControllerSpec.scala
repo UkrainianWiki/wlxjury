@@ -42,14 +42,12 @@ class MonumentControllerSpec extends AppDbSpec {
     val Seq(admin, organizer, juror) = Seq("admin", "organizer", "jury").map(role => createUser(role, role, contest.id))
     val juror2 = createUser("jury2", "jury", contest.id)
     val root = createUser("root", "root", None)
-    DB.autoCommit { implicit s =>
-      TestData.insertMonuments(Seq(
-        Monument(page = "Вікіпедія:Вікі любить пам'ятки/Волинська область", id = Id, name = "[[Замок Любарта]]",
-          city = Some("[[Луцьк]]"), place = Some("вул. Кафедральна, 1"), year = Some("XIV ст."), typ = Some("А-нац"),
-          gallery = Some("Lubart's Castle"), otherParams = Map("wikidata" -> "Q1229950")),
-        Monument(page = "Вікіпедія:Вікі любить пам'ятки/Єврейська спадщина", id = "99-101-0001", name = "Synagogue")
-      ))
-    }
+    TestData.insertMonuments(Seq(
+      Monument(page = "Вікіпедія:Вікі любить пам'ятки/Волинська область", id = Id, name = "[[Замок Любарта]]",
+        city = Some("[[Луцьк]]"), place = Some("вул. Кафедральна, 1"), year = Some("XIV ст."), typ = Some("А-нац"),
+        gallery = Some("Lubart's Castle"), otherParams = Map("wikidata" -> "Q1229950")),
+      Monument(page = "Вікіпедія:Вікі любить пам'ятки/Єврейська спадщина", id = "99-101-0001", name = "Synagogue")
+    ))
     def image(id: Long, monument: String) =
       Image(id, s"File:F$id.jpg", None, None, 800, 600, monumentId = Some(monument), author = Some(Author))
     val images = Seq(image(1, Id), image(2, Id), image(3, "07-101-0002"), image(5, Id))
@@ -220,7 +218,7 @@ class MonumentControllerSpec extends AppDbSpec {
         files(page(f.organizer, contestQuery(f, Some(f.foreignRound)))) === Some("In the contest: 3 →")
         files(page(f.organizer, contestQuery(f, Some(999999L)))) === Some("In the contest: 3 →")
         // a round being created is hidden from its jurors
-        DB.autoCommit { implicit s => sql"UPDATE round SET distributing = 1 WHERE id = ${f.round}".update() }
+        sql"UPDATE round SET distributing = 1 WHERE id = ${f.round}".update()
         files(page(f.juror, contestQuery(f, Some(f.round)))) === None
       }
     }

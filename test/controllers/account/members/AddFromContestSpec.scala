@@ -68,7 +68,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
     "Invited, as their email address isn't verified yet (the role is given once they accept the invitation): 1."
 
   private def delete(user: User): Unit =
-    DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${user.getId}".update.apply())
+    sql"UPDATE users SET deleted_at = NOW() WHERE id = ${user.getId}".update.apply()
 
   /** The rows of the member list: each one's id and whether its box is disabled. */
   private def rows(html: String): Seq[(Long, Boolean)] =
@@ -319,6 +319,25 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
+    "offer root no link where every other contest is retired, as the list of sources is then empty" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        createContests(10, 20, 30)
+        val root = verifiedRoot()
+        def linked() = contentAsString(route(app,
+          FakeRequest(GET, "/admin/users?contestId=10").withSession(sessionFor(root, Some(10)): _*)).get)
+          .contains("add-from-link")
+        linked() must beTrue
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 20".update.apply())
+        // one other contest not retired: still a source
+        linked() must beTrue
+        AddFromContest.hasSources(root, 10) must beTrue
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 30".update.apply())
+        (linked() must beFalse) and (AddFromContest.hasSources(root, 10) must beFalse) and
+          (AddFromContest.sources(root, 10) must beEmpty)
+      }
+    }
+
     "give organizers, jurors, inactive members and other contests' admins nothing" in {
       testDbApp { implicit app =>
         createContests(10, 20)
@@ -449,8 +468,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
           route(app, FakeRequest(GET, s"/users/edit/${anna.getId}").withSession(sessionFor(anna, Some(20)): _*)).get
         contentAsString(own) must contain("You were added from contest20 2020 in Andorra (#20).")
         // the contest gone: the comment as written
-        DB.autoCommit(implicit s =>
-          sql"UPDATE account_change SET comment = 'from contest #999' WHERE user_id = ${anna.getId}".update.apply())
+        sql"UPDATE account_change SET comment = 'from contest #999' WHERE user_id = ${anna.getId}".update.apply()
         val after = contentAsString(route(app,
           FakeRequest(GET, "/admin/account-changes?contestId=10")
             .withSession(sessionFor(admin, Some(10)): _*))
@@ -516,8 +534,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true).admin
         val noPassword = person("No Password", "nopass@example.org", Some(20), password = None)
         val google = person("Google", "google@example.org", Some(20), password = None)
-        DB.autoCommit(implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org"))))
+        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org")))
         val noRole = person("No Role", "norole@example.org", Some(20), User.NO_ROLE)
         val board = person("Board", "board@example.org", Some(20))
         val juror = person("Juror", "juror@example.org", Some(20))
@@ -592,8 +609,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val many = (1L to (AddFromContest.MaxPeople + 1).toLong).map(id => id.toString -> "jury")
         status(add(admin, 10, "20", many)) === BAD_REQUEST
         // made a juror of the source: no longer a source
-        DB.autoCommit(implicit s =>
-          sql"UPDATE user_contest SET role = 'jury' WHERE user_id = ${admin.getId} AND contest_id = 20".update.apply())
+        sql"UPDATE user_contest SET role = 'jury' WHERE user_id = ${admin.getId} AND contest_id = 20".update.apply()
         status(page(admin, 10, "&from=20")) === NOT_FOUND
         status(add(admin, 10, "20", Seq(anna.getId.toString -> "jury"))) === NOT_FOUND
         UserContestJdbc.find(anna.getId, 10) must beNone
@@ -780,8 +796,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val (admin, target, contest, source) = setUp()
         val stale = serviceWith(new RecordingMail,
           before = id =>
-            DB.autoCommit(implicit s =>
-              sql"DELETE FROM user_contest WHERE user_id = $id AND contest_id = 20".update.apply()))
+            sql"DELETE FROM user_contest WHERE user_id = $id AND contest_id = 20".update.apply())
         implicit val messages: Messages = messagesOf
         AddFromContest.add(stale, admin, source, contest, Seq(target.getId -> "admin"),
           sendInvitation = false).invited === 1
@@ -812,7 +827,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
           UserContestJdbc.find(target.getId, 10) must beNone
         }
         // the admin's Admin row of the source changed after the page checked it (an inactive role)
-        DB.autoCommit(implicit s => sql"DELETE FROM account_token WHERE user_id = ${target.getId}".update.apply())
+        sql"DELETE FROM account_token WHERE user_id = ${target.getId}".update.apply()
         val raced = serviceWith(new RecordingMail, before = _ => TestData.setMembership(admin.getId, 20, "no"))
         implicit val messages: Messages = messagesOf
         val outcome =
@@ -825,7 +840,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
     "a source retired meanwhile: an invitation" in {
       testDbApp { implicit app =>
         val (admin, target, contest, source) = setUp()
-        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 20".update.apply())
+        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 20".update.apply()
         addAs(userService(new RecordingMail), admin, target, contest, source) must beAnInstanceOf[UserService.Invited]
         invitedOnly(target)
       }
@@ -836,10 +851,10 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val (admin, target, contest, source) = setUp()
         val service = userService(new RecordingMail)
         // in a join: held while its job has failed
-        DB.autoCommit(implicit s => sql"""INSERT INTO job (kind, status, subject_id, params, state)
-          VALUES ('account_join', 'failed', 999999, JSON_OBJECT('joinedId', ${target.getId}), '{}')""".update.apply())
+        sql"""INSERT INTO job (kind, status, subject_id, params, state)
+          VALUES ('account_join', 'failed', 999999, JSON_OBJECT('joinedId', ${target.getId}), '{}')""".update.apply()
         addAs(service, admin, target, contest, source) must beAnInstanceOf[UserService.InJoin]
-        DB.autoCommit(implicit s => sql"DELETE FROM job".update.apply())
+        sql"DELETE FROM job".update.apply()
         // a series admin: root's only, for an admin no such account
         val seriesAdmin = person("Series", "series@example.org", Some(20), "admin", verified = false)
         DB.localTx { implicit s =>
@@ -881,7 +896,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         addAs(service, sourceOnly, target, contest, source) must beAnInstanceOf[UserService.Invited]
         invitedOnly(target)
         // retired since the session read them: their rows are still there
-        DB.autoCommit(implicit s => sql"DELETE FROM account_token WHERE user_id = ${target.getId}".update.apply())
+        sql"DELETE FROM account_token WHERE user_id = ${target.getId}".update.apply()
         delete(admin)
         addAs(service, admin, target, contest, source) must beAnInstanceOf[UserService.Invited]
         invitedOnly(target)
@@ -892,7 +907,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val (_, target, contest, source) = setUp()
         val root = verifiedRoot()
-        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 10".update.apply())
+        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 10".update.apply()
         addAs(userService(new RecordingMail), root, target, contest, source) must beAnInstanceOf[UserService.Invited]
         invitedOnly(target)
       }

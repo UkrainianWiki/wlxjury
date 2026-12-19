@@ -62,7 +62,7 @@ class SeriesAdminsSpec extends DbSpec {
       val outsider = member("outsider", o26)
       val inactive = member("inactive", c26, "no")
       val deleted = member("deleted", c26)
-      DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deleted.getId}".update())
+      sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deleted.getId}".update()
       val otherRoot = root
       join(otherRoot, c26, "admin")
 
@@ -308,9 +308,8 @@ class SeriesAdminsSpec extends DbSpec {
       val a = member("a", c26)
       SeriesAdmins.grant(r, sid, a.getId, None, None) must beRight
       ContestSeries.retireSeries(sid, r.getId, None) must beRight
-      DB.autoCommit(implicit s =>
-        AccountChangeJdbc.create(a.getId, r.getId, None, AccountChangeJdbc.Email, Some("old@example.org"),
-          Some("new@example.org")))
+      AccountChangeJdbc.create(a.getId, r.getId, None, AccountChangeJdbc.Email, Some("old@example.org"),
+        Some("new@example.org"))
       ContestSeries.unretireSeries(sid, r.getId, None) must beRight
       (SeriesAdmins.confirm(r, grantIdOf(a, sid)) === Left("series.admin.refused.account.changed")) and
         (SeriesAdminJdbc.liveBySeries(sid) must beEmpty)

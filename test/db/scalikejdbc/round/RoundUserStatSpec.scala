@@ -2,7 +2,7 @@ package db.scalikejdbc
 package round
 
 import org.intracer.wmua.ContestJury
-import scalikejdbc.{DB, DBSession}
+import scalikejdbc.DBSession
 import testkit.DbSpec
 import testkit.TestData
 
@@ -11,7 +11,7 @@ import testkit.TestData
   *  Both methods use autoSession (no implicit DBSession parameter), so they
   *  can only see *committed* data.  Each test therefore:
   *    1. Starts with an empty DB ([[DbSpec]] truncates before each example, one at a time).
-  *    2. Inserts fixture data via DB.autoCommit (committed immediately).
+  *    2. Inserts fixture data on the spec's auto session (committed immediately).
   *    3. Calls the method under test.
   */
 class RoundUserStatSpec extends DbSpec {
@@ -19,10 +19,8 @@ class RoundUserStatSpec extends DbSpec {
   // Helpers that commit data immediately so autoSession queries can see it
 
   private def withCleanDb[A](body: DBSession => A): A = {
-    DB.autoCommit { implicit s =>
-      insertImagesFor(1L to 99L: _*) // the images of the tests' vote rows (page ids < 100)
-      body(s)
-    }
+    insertImagesFor(1L to 99L: _*) // the images of the tests' vote rows (page ids < 100)
+    body(s)
   }
 
   private def mkRound(contestId: Long): Round =

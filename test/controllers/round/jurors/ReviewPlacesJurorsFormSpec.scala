@@ -204,10 +204,8 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        DB.autoCommit { implicit s =>
-          sql"UPDATE round SET status = 'draft' WHERE id = $r".update()
-          sql"DELETE FROM job WHERE subject_type = 'round' AND subject_id = $r".update()
-        }
+        sql"UPDATE round SET status = 'draft' WHERE id = $r".update()
+        sql"DELETE FROM job WHERE subject_type = 'round' AND subject_id = $r".update()
         val page = contentAsString(get(app, "admin@example.com", jurorsForm(r)))
         // a link from before, with its reload count: the same page
         val old = contentAsString(get(app, "admin@example.com", jurorsForm(r) + "?waited=3"))
@@ -223,12 +221,10 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        DB.autoCommit { implicit s =>
-          sql"UPDATE round SET status = 'draft' WHERE id = $r".update()
-          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
-            VALUES ('round_distribution', $contestId, 'round', $r, ${RoundDistributionHandler.dedupeKey(r)},
-              'running', '{"mode": "fill"}', '{}')""".update()
-        }
+        sql"UPDATE round SET status = 'draft' WHERE id = $r".update()
+        sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
+          VALUES ('round_distribution', $contestId, 'round', $r, ${RoundDistributionHandler.dedupeKey(r)},
+            'running', '{"mode": "fill"}', '{}')""".update()
         val page = contentAsString(get(app, "admin@example.com", jurorsForm(r)))
         (page must contain("id=\"round-jurors-filling\"")) and (page must contain("class=\"job-status\"")) and
           (page must not(contain("id=\"round-jurors-form\"")))

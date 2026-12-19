@@ -46,7 +46,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
     JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId)).get(
       roundId).get
   private def jobCount(roundId: Long): Int =
-    DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE subject_id = $roundId".map(_.int(1)).single().get)
+    sql"SELECT COUNT(*) FROM job WHERE subject_id = $roundId".map(_.int(1)).single().get
   private def rows(roundId: Long): Seq[(Long, String, String)] =
     RoundImageJdbc.byRound(roundId).map(r => (r.pageId, r.status, r.addedHow))
   private def roundUsers(roundId: Long): Seq[Long] = RoundUser.byRoundId(roundId).map(_.userId).sorted
@@ -134,10 +134,8 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       // windows of one file: the scan and the fill each take several steps
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
       val r = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
-      DB.autoCommit { implicit s =>
-        sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = 1".update()
-        sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = 2".update()
-      }
+      sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = 1".update()
+      sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = 2".update()
       val narrowed = service.reapplyFilters(round(r).copy(minMpx = Some(1)), Some(1L))
       val narrowedJob = job(r)
       val afterNarrow = rows(r)
@@ -199,8 +197,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       val r = service.submit(newRound(contest, "Top").copy(previous = Some(prev.toString), topImages = Some(2)),
         jurors.map(_.getId), None, review = true).round.getId
       val first = rows(r).map(_._1)
-      DB.autoCommit(implicit s =>
-        sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = 6".update())
+      sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = 6".update()
       service.reapplyFilters(round(r), Some(1L))
       (first === Seq(5L, 6L)) and
         (rows(r) === Seq((4L, "in", "fill"), (5L, "in", "fill"), (6L, "dq", "fill"))) and
@@ -285,8 +282,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       val service = TestRoundServices.roundService()
       val r = service.submit(newRound(contest, "R"), jurors.take(2).map(_.getId), None, review = true).round.getId
       val shown = RoundService.jurySignature(r)
-      DB.autoCommit(implicit s =>
-        sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${jurors(2).getId}, $r, 'jury', TRUE)".update())
+      sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${jurors(2).getId}, $r, 'jury', TRUE)".update()
       val stale =
         service.distributeReviewed(r, Some(1L), jurors = Some(jurors.take(2).map(_.getId)), shownJury = Some(shown))
       val fresh = service.distributeReviewed(r, Some(1L), jurors = Some(jurors.take(2).map(_.getId)),

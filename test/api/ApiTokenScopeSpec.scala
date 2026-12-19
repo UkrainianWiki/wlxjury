@@ -179,10 +179,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
         val id = tokenId(token)
         // a newer release's value, after a backout: V110's CHECK dropped for the test, put back after
         try {
-          DB.autoCommit { implicit s =>
-            sql"ALTER TABLE api_token DROP CONSTRAINT api_token_scope_chk".execute.apply()
-            sql"UPDATE api_token SET scope = 'future' WHERE id = $id".update.apply()
-          }
+          sql"ALTER TABLE api_token DROP CONSTRAINT api_token_scope_chk".execute.apply()
+          sql"UPDATE api_token SET scope = 'future' WHERE id = $id".update.apply()
           val (result, logs) = LogCapture("services.ApiTokenService")(send(app, GET, "/api/contests", token))
           status(result) === UNAUTHORIZED
           logs("services.ApiTokenService") must contain(s"api_token_refused reason=unknown_scope tokenId=$id")
@@ -193,11 +191,11 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
             .get
           status(page) === OK
           contentAsString(page) must contain("<td>Unknown (refused)</td>")
-        } finally DB.autoCommit { implicit s =>
-            sql"UPDATE api_token SET scope = 'full' WHERE BINARY scope NOT IN ('full', 'local_read')".update.apply()
-            sql"""ALTER TABLE api_token DROP CONSTRAINT IF EXISTS api_token_scope_chk,
+        } finally {
+          sql"UPDATE api_token SET scope = 'full' WHERE BINARY scope NOT IN ('full', 'local_read')".update.apply()
+          sql"""ALTER TABLE api_token DROP CONSTRAINT IF EXISTS api_token_scope_chk,
                 ADD CONSTRAINT api_token_scope_chk CHECK (BINARY scope IN ('full', 'local_read'))""".execute.apply()
-          }
+        }
       }
     }
   }

@@ -10,7 +10,7 @@ import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import scalikejdbc.{AutoSession, DB, SQL}
+import scalikejdbc.{AutoSession, SQL}
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.AppDbSpec
@@ -57,9 +57,7 @@ class RoundStartBlockSpec extends AppDbSpec {
   /** A job of `round` ended with `status` (failed, cancelled). */
   private def endedJob(f: Fixture, round: Round, status: String): Long = {
     val id = job(f, round, "mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)
-    DB.autoCommit { implicit s =>
-      SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update.apply()
-    }
+    SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update.apply()
     id
   }
 
@@ -297,9 +295,7 @@ class RoundStartBlockSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val stopped = TestData.insertRound(Round(None, 2, Some("Stopped"), contestId = f.contestId, active = false))
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ?").bind(f.contestId).update.apply()
-        }
+        SQL("UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ?").bind(f.contestId).update.apply()
         val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         val result = setRound(app, root, stopped, active = true)
 
@@ -324,9 +320,7 @@ class RoundStartBlockSpec extends AppDbSpec {
     def endedReviewJob(f: Fixture, round: Round, status: String,
         params: (String, Json.JsValueWrapper)*) = {
       val id = job(f, round, params: _*)
-      DB.autoCommit { implicit s =>
-        SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update.apply()
-      }
+      SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update.apply()
     }
     def unchanged(round: Round) = {
       val now = Round.findById(round.getId).get

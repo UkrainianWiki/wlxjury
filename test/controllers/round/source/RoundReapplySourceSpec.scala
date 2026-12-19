@@ -220,8 +220,7 @@ class RoundReapplySourceSpec extends AppDbSpec {
   /** A round of the contest created before the round under test (a previous round is an earlier one), with file 2. */
   private def earlierRound(contestId: Long): Round = {
     val earlier = TestData.insertRound(Round(None, 1, Some("Earlier"), contestId, active = true))
-    DB.autoCommit(implicit s =>
-      sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${earlier.getId}, 2, 'in')".update())
+    sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${earlier.getId}, 2, 'in')".update()
     earlier
   }
 
@@ -237,13 +236,11 @@ class RoundReapplySourceSpec extends AppDbSpec {
   /** What a refused re-apply leaves unchanged: the round's row, its source version, its jobs, its contest's change
     * log and its files.
     */
-  private def state(round: Round) = DB.readOnly { implicit s =>
-    (Round.findById(round.getId), DistributionSource.currentSource(round.getId),
-      sql"SELECT id, status FROM job WHERE subject_id = ${round.getId} ORDER BY id".map(rs =>
-        rs.long(1) -> rs.string(2)).list(),
-      sql"SELECT COUNT(*) FROM contest_change WHERE contest_id = ${round.contestId}".map(_.long(1)).single(),
-      RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet)
-  }
+  private def state(round: Round) = (Round.findById(round.getId), DistributionSource.currentSource(round.getId),
+    sql"SELECT id, status FROM job WHERE subject_id = ${round.getId} ORDER BY id".map(rs =>
+      rs.long(1) -> rs.string(2)).list(),
+    sql"SELECT COUNT(*) FROM contest_change WHERE contest_id = ${round.contestId}".map(_.long(1)).single(),
+    RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet)
 
   /** A contest with files 1-3 in its category, and its admin. */
   private def contestWithFiles() = {

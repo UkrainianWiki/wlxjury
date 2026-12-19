@@ -63,7 +63,7 @@ class RoundImagesReviewSpec extends AppDbSpec {
 
   private def votes(r: Long): Int = VoteJdbc.byRound(r).size
   private def jobs(r: Long): Int =
-    DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE subject_id = $r".map(_.int(1)).single().getOrElse(0))
+    sql"SELECT COUNT(*) FROM job WHERE subject_id = $r".map(_.int(1)).single().getOrElse(0)
 
   "the review page" should {
 
@@ -116,10 +116,9 @@ class RoundImagesReviewSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, _) = setUp()
         val r = round.getId
-        DB.autoCommit(implicit s =>
-          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
+        sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
           VALUES ('round_distribution', $contestId, 'round', $r, ${RoundDistributionHandler.dedupeKey(r)},
-            'failed', '{"mode": "distribute"}', '{}')""".update())
+            'failed', '{"mode": "distribute"}', '{}')""".update()
         val admin = contentAsString(get(app, "admin@example.com", review(r)))
         val organizer = contentAsString(get(app, "organizer@example.com", review(r)))
         (admin must contain("class=\"job-status\"")) and
@@ -263,7 +262,7 @@ class RoundImagesReviewSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, juror) = setUp()
         val r = round.getId
-        DB.autoCommit(implicit s => sql"UPDATE round SET status = 'cancelled' WHERE id = $r".update())
+        sql"UPDATE round SET status = 'cancelled' WHERE id = $r".update()
         def edit(email: String) = route(app,
           request(POST, Some(email), "/admin/rounds/save",
             Seq("id" -> r.toString, "number" -> round.number.toString, "name" -> "R", "contest" -> contestId.toString,
@@ -275,8 +274,7 @@ class RoundImagesReviewSpec extends AppDbSpec {
         val done = edit("admin@example.com")
         val doneStatus = status(done) // waited for, before reading what it wrote
         val admin = User.findByEmail("admin@example.com").head.getId
-        val by = DB.readOnly(implicit s =>
-          sql"SELECT status_changed_by FROM round WHERE id = $r".map(_.longOpt(1)).single().flatten)
+        val by = sql"SELECT status_changed_by FROM round WHERE id = $r".map(_.longOpt(1)).single().flatten
         (refusedStatus === ((FORBIDDEN, Some("cancelled")))) and (doneStatus === SEE_OTHER) and
           (Round.findById(r).get.inReview must beTrue) and (by === Some(admin))
       }

@@ -16,20 +16,18 @@ import testkit.TestData
 class SharedCategoryGuardsSpec extends DbSpec {
 
   private def blankCategory(title: String = ""): Long =
-    DB.autoCommit(implicit s => sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())
+    sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply()
 
   private def members(categoryId: Long): Seq[Long] =
-    DB.readOnly(implicit s =>
-      sql"SELECT page_id FROM category_members WHERE category_id = $categoryId ORDER BY page_id"
-        .map(_.long(1)).list.apply())
+    sql"SELECT page_id FROM category_members WHERE category_id = $categoryId ORDER BY page_id"
+      .map(_.long(1)).list.apply()
 
   private def ownCategory(
       contestId: Long): Long = TestData.findOrInsertCategory(_root_.services.ImageService.ownCategory(contestId))
 
   private def categoryOf(title: String): Long = TestData.findOrInsertCategory(title)
 
-  private def categories: Int = DB.readOnly(implicit s =>
-    sql"SELECT COUNT(*) FROM category".map(_.int(1)).single.apply().get)
+  private def categories: Int = sql"SELECT COUNT(*) FROM category".map(_.int(1)).single.apply().get
 
   "CategoryJdbc.findOrInsert" should {
 
@@ -85,7 +83,7 @@ class SharedCategoryGuardsSpec extends DbSpec {
     "copy from a titled category of one contest" in {
       insertImagesFor(1L, 2L, 3L)
       val from = TestData.findOrInsertCategory("Category:Mine")
-      DB.autoCommit(implicit s => CategoryLinkJdbc.linkIgnore(from, Seq(1L, 2L, 3L)))
+      CategoryLinkJdbc.linkIgnore(from, Seq(1L, 2L, 3L))
       val contest = TestData.insertContest(None, "WLE", 2026, "Ukraine", categoryId = Some(from))
       val own = ownCategory(contest.getId)
       DB.localTx(implicit s => CategoryLinkJdbc.copyIgnore(from, own, contest.getId)) must beTrue
@@ -96,7 +94,7 @@ class SharedCategoryGuardsSpec extends DbSpec {
       insertImagesFor(1L, 2L, 3L)
       val blank = blankCategory(" ")
       val shared = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2020 in Malaysia")
-      Seq(blank, shared).foreach(c => DB.autoCommit(implicit s => CategoryLinkJdbc.linkIgnore(c, Seq(1L, 2L, 3L))))
+      Seq(blank, shared).foreach(c => CategoryLinkJdbc.linkIgnore(c, Seq(1L, 2L, 3L)))
       val a = TestData.insertContest(None, "WLE", 2017, "Ukraine", categoryId = Some(blank))
       TestData.insertContest(None, "WLE", 2020, "Malaysia", categoryId = Some(shared))
       val b = TestData.insertContest(None, "WLE", 2026, "Malaysia", categoryId = Some(shared))
@@ -130,7 +128,7 @@ class SharedCategoryGuardsSpec extends DbSpec {
         val (name, year) = if (how.startsWith("by V24")) ("WLE", 2020) else ("WLM", 2019)
         val other = TestData.insertContest(None, name, year, "Malaysia")
         give(other.getId)
-        DB.readOnly(implicit s => CategoryLinkJdbc.mayCopyFrom(category, contest.getId)) === copies
+        CategoryLinkJdbc.mayCopyFrom(category, contest.getId) === copies
       }
     }
   }

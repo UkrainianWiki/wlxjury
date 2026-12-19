@@ -315,9 +315,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val r = roundIn(c, Phase.Stopped)
         val id = r.getId
-        DB.autoCommit { implicit s =>
-          SQL(s"UPDATE round_image SET status = 'dq' WHERE round_id = $id LIMIT 1").update.apply()
-        }
+        SQL(s"UPDATE round_image SET status = 'dq' WHERE round_id = $id LIMIT 1").update.apply()
         val links = Seq(c.admin, c.organizer).map { u =>
           val d = doc(app, Who(u.email, Some(u), Some(c.id)), rules(r) + "?status=active")
           (d.select("#round-rules-coi #round-rules-files-dq-link").attr("href"),
@@ -405,12 +403,11 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val admin = Who("admin", Some(c.admin), Some(c.id))
         val criterion = CriterionJdbc.add("Composition", None).toOption.get
-        def row(id: Long): Map[String, String] = DB.autoCommit { implicit s =>
-          SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map { case (k, v) =>
+        def row(id: Long): Map[String, String] = SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map {
+          case (k, v) =>
             k -> String.valueOf(v)
-          })
-            .single.apply().get
-        }
+        })
+          .single.apply().get
         val seen = for (phase <- Phase.all) yield {
           val id = roundIn(c, phase).getId
           // other than the defaults: a rating of 10 with its file score rule and worst mark, two jurors per file, the
@@ -500,10 +497,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val messages = messagesEn(app)
         val matching = roundIn(c, Phase.Matching)
         val voted = roundIn(c, Phase.Ready)
-        DB.autoCommit { implicit s =>
-          SQL(s"""INSERT INTO vote (page_id, jury_id, round_id, rate)
+        SQL(s"""INSERT INTO vote (page_id, jury_id, round_id, rate)
             SELECT page_id, ${c.jurors.head.getId}, round_id, 1 FROM round_image WHERE round_id = ${voted.getId} LIMIT 1""").update.apply()
-        }
         def files(account: User, r: Round) = {
           val d = doc(app, Who(account.email, Some(account), Some(c.id)), rules(r))
           (d.select("#round-rules-files").attr("data-mode"), d.select("#round-rules-files .wlx-rules-reason").text)
@@ -530,19 +525,18 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** The round's stored row, every column as text. */
-  private def roundRow(id: Long): Map[String, String] = DB.autoCommit { implicit s =>
-    SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map { case (k, v) => k -> String.valueOf(v) })
-      .single.apply().get
-  }
+  private def roundRow(id: Long): Map[String, String] = SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map {
+    case (k, v) => k -> String.valueOf(v)
+  })
+    .single.apply().get
 
   /** The columns of `before` that `after` changed. */
   private def changed(before: Map[String, String], after: Map[String, String]): Seq[String] =
     before.keys.toSeq.sorted.filter(k => before(k) != after(k))
 
   /** The jobs of round `id`, by kind. */
-  private def jobsOf(id: Long): Seq[String] = DB.autoCommit { implicit s =>
+  private def jobsOf(id: Long): Seq[String] =
     SQL(s"SELECT kind FROM job WHERE subject_id = $id ORDER BY id").map(_.string(1)).list.apply()
-  }
 
   /** Other than the defaults: a rating of 10 with its file score rule and worst mark, two jurors per file, the texts for
     * the jurors, a track, a name, the conflicts left out or not: what no section of a round given out may change but its own.
@@ -843,7 +837,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
   // ---- the fix round after part 2's review (F1, F3, F4, F5, F7, F9) ----
 
   /** The round's row and what hangs on it: every column, its jurors, its criteria, its jobs by kind. */
-  private def snapshot(id: Long): Map[String, String] = DB.readOnly { implicit s =>
+  private def snapshot(id: Long): Map[String, String] = {
     def rows(sql: String) = SQL(sql).map(_.toMap().toSeq.sortBy(_._1).map { case (k, v) =>
       s"$k=$v"
     }.mkString(","))
@@ -1023,9 +1017,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val seen = for ((phase, body) <-
             Seq(Phase.Stopped, Phase.Open).flatMap(p => bodies.map(p -> _)) :+ (Phase.Ready -> bodies.head)) yield {
           val id = roundIn(c, phase).getId
-          if (body.contains("section" -> "coi")) DB.autoCommit { implicit s =>
+          if (body.contains("section" -> "coi"))
             SQL(s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = $id").update.apply()
-          }
           val before = snapshot(id)
           val code = status(json(id, body: _*))
           Option.when(code != BAD_REQUEST || moved(before, snapshot(id)).nonEmpty)(
@@ -1067,10 +1060,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
             interleaved(coi.getId, "name = 'Named meanwhile'", Seq("section" -> "coi", "excludeCoi" -> "true"))
           // "Give out the files" racing an untick: the box stays unticked, no conflicts job
           val files = roundIn(c, Phase.Stopped)
-          DB.autoCommit { implicit s =>
-            SQL(
-              s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = ${files.getId}").update.apply()
-          }
+          SQL(
+            s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = ${files.getId}").update.apply()
           val (filesCode, filesRow) = interleaved(files.getId, "exclude_coi = 0, name = 'Named meanwhile'",
             Seq("section" -> "new-files", "newImages" -> "true"))
           (nameCode === SEE_OTHER) and (nameRow("name") === "Renamed") and (nameRow("exclude_coi") === "true") and
@@ -1099,9 +1090,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         TestData.createAccount(
           User("board.rules@example.com", "board.rules@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
             c.contest.id, wikiAccount = Some("Board member")))
-        DB.autoCommit { implicit s =>
-          SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${1000L * c.id + 1}").update.apply()
-        }
+        SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${1000L * c.id + 1}").update.apply()
         val jobsBefore = snapshot(r.getId)("~jobs")
         val pool = Executors.newFixedThreadPool(1)
         implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
@@ -1205,10 +1194,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val busy = TestData.insertRound(Round(None, 9, Some("Busy"), c.id, distributing = true))
         job(c, busy, RoundDistributionHandler.Kind, None, "roundId" -> busy.getId,
           "mode" -> RoundDistributionHandler.Mode.Distribute)
-        DB.autoCommit { implicit s =>
-          SQL(
-            s"UPDATE round SET exclude_rounds = '${busy.getId}', created_at = created_at WHERE id = ${r.getId}").update.apply()
-        }
+        SQL(
+          s"UPDATE round SET exclude_rounds = '${busy.getId}', created_at = created_at WHERE id = ${r.getId}").update.apply()
         val preview = postAs(app, admin, s"/admin/rounds/${r.getId}/source/preview?from=rules",
           Seq("sourceMode" -> "all",
             "sourceControlsShown" -> "true", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
@@ -1234,9 +1221,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           Seq("id" -> r.getId.toString, "section" -> "new-files",
             "newImages" -> "true", "fileList" -> "File:Listed for later.jpg"))
         val page = Jsoup.parse(contentAsString(res))
-        val retried = DB.readOnly { implicit s =>
-          SQL(s"SELECT status FROM job WHERE id = $failed").map(_.string(1)).single.apply()
-        }
+        val retried = SQL(s"SELECT status FROM job WHERE id = $failed").map(_.string(1)).single.apply()
         (status(res) === OK) and
           (page.select("#round-rules-new-files #round-form-errors").text must contain(
             messages("round.new.files.resumed", RoundLabel.of(r)(messages)))) and
@@ -1273,9 +1258,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val root = Who("root", Some(c.root), Some(c.id))
         def reason = doc(app, root, rules(r)).select("#round-rules-files[data-mode=read] .wlx-rules-reason").text
         val live = reason
-        DB.autoCommit { implicit s =>
-          SQL(s"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}").update.apply()
-        }
+        SQL(s"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}").update.apply()
         (reason must contain(messages("round.source.preview.retired"))) and
           (live must not(contain(messages("round.source.preview.retired"))))
       }

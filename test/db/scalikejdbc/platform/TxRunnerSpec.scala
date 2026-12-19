@@ -22,7 +22,7 @@ class TxRunnerSpec extends DbSpec {
 
   /** The titles committed, read on a connection of their own. */
   private def titles(): Set[String] =
-    DB.readOnly(implicit s => sql"SELECT title FROM category".map(_.string(1)).list.apply().toSet)
+    sql"SELECT title FROM category".map(_.string(1)).list.apply().toSet
 
   private def deadlock = new SQLException("Deadlock found when trying to get lock", "40001", DbErrors.DeadlockErrorCode)
   private def lockWaitTimeout =

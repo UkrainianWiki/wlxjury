@@ -43,8 +43,7 @@ class RoleAssignmentDbSpec extends DbSpec {
       val invitee = TestData.createAccount(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
       val unverified = member("set@example.com")
       // as an admin's set password does, after the form's check
-      DB.autoCommit(implicit s =>
-        sql"UPDATE users SET email_verified_at = NULL WHERE id = ${unverified.getId}".update.apply())
+      sql"UPDATE users SET email_verified_at = NULL WHERE id = ${unverified.getId}".update.apply()
       (User.setRootLocked(boss.getId, unverified.getId, root = true) === Left("root.needs.verified.email")) and
         (User.findById(unverified.getId).map(_.isRoot) === Some(false)) and
         (User.setRootLocked(boss.getId, verified.getId, root = true) === Right(true)) and
@@ -56,7 +55,7 @@ class RoleAssignmentDbSpec extends DbSpec {
     "grant no root to a deleted account" in {
       val boss = root("boss@example.com")
       val gone = member("gone@example.com")
-      DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply())
+      sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply()
       (User.setRootLocked(boss.getId, gone.getId, root = true) === Left("root.changed.meanwhile")) and
         (state()._2.find(_._1 == gone.getId) === Some(gone.getId -> false))
     }

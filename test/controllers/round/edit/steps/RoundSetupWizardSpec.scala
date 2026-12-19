@@ -79,13 +79,11 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A re-apply of `r`'s filters running (its files being matched again), never run here. */
   private def matching(contest: ContestJury, r: Round): Long =
-    DB.autoCommit { implicit s =>
-      JobJdbc.insert(
-        NewJob(RoundDistributionHandler.Kind, contest.id,
-          Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
-          params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
-        owner = Some("spec"))
-    }
+    JobJdbc.insert(
+      NewJob(RoundDistributionHandler.Kind, contest.id,
+        Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
+        params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
+      owner = Some("spec"))
 
   private def request(method: String, email: Option[String], contest: Long, path: String, body: Seq[(String, String)]) = {
     val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
@@ -242,9 +240,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
     def withDates(contest: ContestJury): Unit = {
       TestData.setUploadPeriod(contest.getId, Some(may._1), Some(may._2), "Europe/Kyiv")
       // every file first uploaded in the dates: no lookup on Commons (the tests are anonymous to it)
-      DB.autoCommit(implicit s =>
-        sql"""UPDATE images SET first_upload_ms = ${Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},
-        first_upload_checked = TRUE""".update(): Unit)
+      sql"""UPDATE images SET first_upload_ms = ${Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},
+        first_upload_checked = TRUE""".update(): Unit
     }
     def checked(doc: Document): Seq[String] =
       doc.select("#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq

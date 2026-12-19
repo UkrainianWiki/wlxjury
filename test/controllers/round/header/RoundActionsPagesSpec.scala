@@ -103,8 +103,7 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         TestData.createAccount(
           User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
             wikiAccount = Some("Board member")))
-        DB.autoCommit(implicit s =>
-          SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}").update.apply())
+        SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}").update.apply()
         val seen = for {
           phase <- Phase.all
           // rated: the Rating section's file score is a rated round's (a yes/no round's section has the vote type only)
@@ -196,10 +195,9 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** `r` with its file `pageId`, if it has it, disqualified (left out by a change of its files): Requalify's table. */
   private def withDisqualified(r: Round, pageId: Long): Round = {
-    DB.autoCommit(implicit s =>
-      SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', " +
-        s"dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = ${r.getId} AND page_id = $pageId")
-        .update.apply())
+    SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', " +
+      s"dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = ${r.getId} AND page_id = $pageId")
+      .update.apply()
     roundDao.findById(r.getId).get
   }
 
@@ -235,7 +233,7 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val rounds =
           (Phase.givenOut ++ Phase.held).toSeq.sortBy(Phase.all.indexOf(_)).map(phase => phase -> roundIn(c, phase))
-        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
+        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update()
         val seen = for {
           (phase, round) <- rounds
           (from, path) <- Seq("stat" -> s"/roundstat/${round.getId}", "rules" -> formPath(c, round),

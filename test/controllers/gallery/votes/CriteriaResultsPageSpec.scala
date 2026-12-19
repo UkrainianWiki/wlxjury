@@ -191,7 +191,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
         // juror 3 rates file 1 fully, though file 0's vote stays partial
         val vote = VoteJdbc.findBy(f.images(1).pageId, f.juror3.getId, f.round.getId).get
         Seq(1L -> 4, f.custom.id -> 4).foreach { case (c, r) => CriteriaRate.updateRate(vote.getId, c, r) must beTrue }
-        DB.autoCommit(implicit s => sql"UPDATE round SET average_rule = 'sum' WHERE id = ${f.round.getId}".update())
+        sql"UPDATE round SET average_rule = 'sum' WHERE id = ${f.round.getId}".update()
         val (_, rows) = table(contentAsString(get(app, f.organizer, fileList(f, 0))))
         // the sum of file 0's rates, its criteria averages still over its 2 fully rated votes
         val doc = Jsoup.parse(contentAsString(get(app, f.organizer, large(f, 0, f.images.head.pageId))))
@@ -204,7 +204,7 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     "average over the assigned jurors in a round of that rule, the criteria averages as before" in {
       testDbApp { app =>
         val f = fixture()
-        DB.autoCommit(implicit s => sql"UPDATE round SET average_rule = 'assigned' WHERE id = ${f.round.getId}".update())
+        sql"UPDATE round SET average_rule = 'assigned' WHERE id = ${f.round.getId}".update()
         val (_, rows) = table(contentAsString(get(app, f.organizer, fileList(f, 0))))
         val doc = Jsoup.parse(contentAsString(get(app, f.organizer, large(f, 0, f.images.head.pageId))))
         (rows("File:Image0.jpg").slice(2, 5) === Seq("9.67 (29 / 3 jurors)", "7.00", "7.50")) and
@@ -480,10 +480,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
           .select("#cutKeep_help").text
         val withCriteria = keepHelp()
 
-        DB.autoCommit { implicit s =>
-          sql"DELETE FROM round_criterion WHERE round_id = ${f.round.getId}".update()
-          sql"UPDATE round SET has_criteria = 0 WHERE id = ${f.round.getId}".update()
-        }
+        sql"DELETE FROM round_criterion WHERE round_id = ${f.round.getId}".update()
+        sql"UPDATE round SET has_criteria = 0 WHERE id = ${f.round.getId}".update()
         (withCriteria must contain("a sum of the criteria rates, averaged over the jurors")) and
           (keepHelp() must not(contain("a sum of the criteria rates")))
       }

@@ -86,7 +86,7 @@ class ContestReuseSpec extends DbSpec {
       val other = contestWithFiles("Wiki Loves Monuments", 2024, "Armenia", None, 41L to 50L)
       val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), (1L to 10L) ++ (41L to 50L))
       // the other contest's category is the row every unnamed import once shared (production's 248)
-      val blank = DB.autoCommit { implicit s =>
+      val blank = {
         val id = sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply()
         CategoryLinkJdbc.linkIgnore(id, 41L to 50L)
         sql"UPDATE contest_jury SET category_id = $id WHERE id = ${other.getId}".update.apply()
@@ -95,7 +95,7 @@ class ContestReuseSpec extends DbSpec {
       round(c, 1, "Mixed", files = (1L to 10L) ++ (41L to 50L))
       signs(c) must beEmpty
       // titled, the same category is the other contest's: a sign
-      DB.autoCommit(implicit s => sql"UPDATE category SET title = 'Category:Other files' WHERE id = $blank".update.apply())
+      sql"UPDATE category SET title = 'Category:Other files' WHERE id = $blank".update.apply()
       signs(c).collect { case ContestReuse.RoundFiles(_, named, n, of) => (named.year, n, of) } === Seq(
         (Some(2024), 10L, 20L))
     }
@@ -104,10 +104,8 @@ class ContestReuseSpec extends DbSpec {
       val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), 1L to 30L)
       inCountries(Wlm25, "Armenia" -> (1L to 30L))
       val r = round(c, 1, "First", files = 1L to 30L)
-      val plan = DB.readOnly { implicit s =>
-        sql"EXPLAIN ${ContestReuse.roundFilesQuery(Seq(r.getId))}"
-          .map(rs => (rs.string("table"), rs.stringOpt("key"))).list.apply()
-      }
+      val plan = sql"EXPLAIN ${ContestReuse.roundFilesQuery(Seq(r.getId))}"
+        .map(rs => (rs.string("table"), rs.stringOpt("key"))).list.apply()
       plan.map(_._1) === Seq("r", "cj", "ri", "cm")
       plan.map(_._2) === Seq(Some("PRIMARY"), Some("PRIMARY"), Some("PRIMARY"), Some("FK_category_member_page_id"))
     }

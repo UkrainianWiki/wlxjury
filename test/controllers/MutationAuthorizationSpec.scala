@@ -248,12 +248,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
     /** [[roundOf]] with criteria 1 and 2, the juror's vote's rates of them 3 and 4. */
     def criteriaRoundOf(juror: User): Round = {
       val round = roundOf(juror, Round.ratesById(10), rate = 7)
-      DB.autoCommit { implicit s =>
-        import scalikejdbc._
-        RoundCriterion.insert(round.getId, Seq(1L, 2L))
-        val id = VoteJdbc.findBy(pageId, juror.getId, round.getId).get.getId
-        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, 1, 3), ($id, 2, 4)".update()
-      }
+      import scalikejdbc._
+      RoundCriterion.insert(round.getId, Seq(1L, 2L))
+      val id = VoteJdbc.findBy(pageId, juror.getId, round.getId).get.getId
+      sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, 1, 3), ($id, 2, 4)".update()
       roundDao.findById(round.getId).get
     }
 
@@ -313,10 +311,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
         TestData.insertImages(Seq(image(1011L, "UA-1011")))
         val othersVote = TestData.insertVote(1011L, 5, other.getId, round.getId)
-        DB.autoCommit { implicit s =>
-          import scalikejdbc._
-          sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${othersVote.getId}, 1, 5)".update()
-        }
+        import scalikejdbc._
+        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${othersVote.getId}, 1, 5)".update()
         val organizer =
           TestData.createAccount(
             User("Organizer", "organizer@example.com", None, Set("organizer"), contestId = juror.contestId))
@@ -584,10 +580,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val juror = setUp()
         val round = roundOf(juror, Round.ratesById(5), rate = 2)
-        DB.autoCommit { implicit s =>
-          import scalikejdbc._
-          sql"DELETE FROM round_user WHERE round_id = ${round.getId}".update()
-        }
+        import scalikejdbc._
+        sql"DELETE FROM round_user WHERE round_id = ${round.getId}".update()
         status(gallery(app, round, juror, 4)) === OK
         stored(round, juror) === Some(4)
         status(large(app, round, juror, 5)) === SEE_OTHER

@@ -60,9 +60,12 @@ object AddFromContest {
     all.filterNot(c => c.id.contains(contestId) || c.retired).sortBy(c => (-c.year, -c.id.getOrElse(0L)))
   }
 
-  /** Whether `actor` has any contest to add people from into `contestId` (the users page's link). */
+  /** Whether `actor` has any contest to add people from into `contestId` (the users page's link): the list of
+    * [[sources]] is not empty, so a retired contest is no source here either (root with every other contest retired
+    * gets no link, as the list would be empty).
+    */
   def hasSources(actor: User, contestId: Long)(implicit session: DBSession): Boolean =
-    AccountSearch.administered(actor).forall(_.exists(_ != contestId))
+    sources(actor, contestId).nonEmpty
 
   /** The source contest `sourceId` if `actor` may add people from it into `contestId`: not a
     * retired one.

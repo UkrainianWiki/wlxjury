@@ -49,9 +49,8 @@ class RoundFileListSpec extends DbSpec {
 
   /** The round's latest fill (P3: the job that adds files; the distribute it queues adds none). */
   private def jobOf(roundId: Long) =
-    DB.readOnly(implicit s =>
-      sql"SELECT id FROM job WHERE subject_type = 'round' AND subject_id = $roundId ORDER BY id DESC"
-        .map(_.long(1)).list()).flatMap(JobJdbc.findById(_)).find(j => !RoundDistributionHandler.distributeMode(j)).get
+    sql"SELECT id FROM job WHERE subject_type = 'round' AND subject_id = $roundId ORDER BY id DESC"
+      .map(_.long(1)).list().flatMap(JobJdbc.findById(_)).find(j => !RoundDistributionHandler.distributeMode(j)).get
 
   private val list = Seq(
     "File:Image_3.jpg", // stored
@@ -65,13 +64,11 @@ class RoundFileListSpec extends DbSpec {
     "count only a persisted list source, not the rest of the contest" in {
       val (contest, jurors) = setUp()
       val round = TestData.insertRound(newRound(contest, filtered = false))
-      DB.autoCommit { implicit s =>
-        val source =
-          sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
-        Seq(3L, 4L).foreach { id =>
-          val info = cached(id)
-          sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, 'eligible')".update()
-        }
+      val source =
+        sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+      Seq(3L, 4L).foreach { id =>
+        val info = cached(id)
+        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, 'eligible')".update()
       }
       TestRoundServices.handler().countNew(round.getId) === 2L
     }
@@ -79,26 +76,22 @@ class RoundFileListSpec extends DbSpec {
     "leave a checked file deleted on Commons out of the count, without failing it" in {
       val (contest, jurors) = setUp()
       val round = TestData.insertRound(newRound(contest, filtered = false))
-      DB.autoCommit { implicit s =>
-        val source =
-          sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
-        val info = cached(3L)
-        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 3, $info, 'eligible')".update()
-        sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
-      }
+      val source =
+        sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+      val info = cached(3L)
+      sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 3, $info, 'eligible')".update()
+      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
       TestRoundServices.handler().countNew(round.getId) === 0L
     }
 
     "hold checked candidates until they are eligible without adding them to round membership" in {
       val (contest, jurors) = setUp()
       val round = TestData.insertRound(newRound(contest, filtered = false))
-      DB.autoCommit { implicit s =>
-        val source =
-          sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
-        Seq(3L -> "eligible", 4L -> "ineligible").foreach { case (id, disposition) =>
-          val info = cached(id)
-          sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, $disposition)".update()
-        }
+      val source =
+        sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+      Seq(3L -> "eligible", 4L -> "ineligible").foreach { case (id, disposition) =>
+        val info = cached(id)
+        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, $disposition)".update()
       }
       (TestRoundServices.handler().countNew(round.getId) === 1L) and
         (RoundImageJdbc.byRound(round.getId) must beEmpty)
@@ -115,8 +108,7 @@ class RoundFileListSpec extends DbSpec {
       val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
       val other = createContests(11).head
       val otherRound = TestData.insertRound(Round(None, 1, Some("O"), other.getId, active = true))
-      DB.autoCommit(implicit s =>
-        sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 3, 'in')".update())
+      sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 3, 'in')".update()
       // another transaction holds that round for update while the files are added
       val added = HeldRoundLock.whileHeld(otherRound.getId) {
         svc.distributeNewFiles(round.getId, titles = Seq(onCommons.title, image(3).title), newFiles = false)
@@ -153,9 +145,7 @@ class RoundFileListSpec extends DbSpec {
     // the write guard of the list's path (ImageText.imagesWithAuthors, ImageService.withStoredText)
     "store the listed files' authors as accounts, never wiki markup, a stored file's too" in {
       val (contest, jurors) = setUp()
-      DB.autoCommit { implicit s =>
-        sql"UPDATE images SET author = '[[User:Old_Import|x]]' WHERE page_id = 3".update(): Unit
-      }
+      sql"UPDATE images SET author = '[[User:Old_Import|x]]' WHERE page_id = 3".update(): Unit
       val commons = new FakeCommonsSource(Seq(
         FakeFile(image(3), text = Some("{{Information|author=[[User:Old_Import|x]]}}")),
         FakeFile(onCommons, text = Some("{{Information|author={{own}} by [[w:Museum]]}}"), uploaders = Seq("Uploader100"))))

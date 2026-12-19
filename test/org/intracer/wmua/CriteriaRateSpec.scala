@@ -37,7 +37,7 @@ class CriteriaRateSpec extends DbSpec {
       table: String = "vote"): Long = {
     insertImagesFor(pageId)
     val sum = if (rates.forall(_ > 0)) rates.sum else 0
-    val id = DB.autoCommit { implicit s =>
+    val id = {
       if (table == "vote")
         sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($pageId, ${juror.getId}, ${round.getId}, $sum)"
           .updateAndReturnGeneratedKey.apply()
@@ -57,31 +57,26 @@ class CriteriaRateSpec extends DbSpec {
     id
   }
 
-  private def addRates(voteId: Long, rates: Seq[Int]): Unit = DB.autoCommit { implicit s =>
-    rates.zipWithIndex.foreach { case (rate, i) =>
-      sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($voteId, ${i + 1}, $rate)".update()
-    }
+  private def addRates(voteId: Long, rates: Seq[Int]): Unit = rates.zipWithIndex.foreach { case (rate, i) =>
+    sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($voteId, ${i + 1}, $rate)".update()
   }
 
   /** The vote's criteria rates, by criterion. */
   private def ratesOf(voteId: Long): Map[Long, Int] =
-    DB.readOnly { implicit s =>
-      sql"SELECT criterion_id, rate FROM criteria_rate WHERE vote_id = $voteId".map(rs => rs.long(1) -> rs.int(2)).list()
-    }.toMap
+    sql"SELECT criterion_id, rate FROM criteria_rate WHERE vote_id = $voteId".map(rs =>
+      rs.long(1) -> rs.int(2)).list().toMap
 
   private def rateOf(voteId: Long, table: String = "vote"): Option[Int] =
-    DB.readOnly(implicit s => SQL(s"SELECT rate FROM $table WHERE id = ?").bind(voteId).map(_.int(1)).single())
+    SQL(s"SELECT rate FROM $table WHERE id = ?").bind(voteId).map(_.int(1)).single()
 
   /** criteria_rate rows whose vote is in neither vote nor vote_aside. */
-  private def orphans: Long = DB.readOnly { implicit s =>
-    sql"""SELECT COUNT(*) FROM criteria_rate cr
+  private def orphans: Long = sql"""SELECT COUNT(*) FROM criteria_rate cr
           WHERE NOT EXISTS (SELECT 1 FROM vote s WHERE s.id = cr.vote_id)
             AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.id = cr.vote_id)"""
-      .map(_.long(1)).single().get
-  }
+    .map(_.long(1)).single().get
 
   private def ids(table: String): Set[Long] =
-    DB.readOnly(implicit s => SQL(s"SELECT id FROM $table").map(_.long(1)).list()).toSet
+    SQL(s"SELECT id FROM $table").map(_.long(1)).list().toSet
 
   private def setUp(criteria: Seq[Long] = Seq(1L, 2L), active: Boolean = true): (ContestJury, Round, Seq[User]) = {
     implicit val contest: ContestJury = createContests(10).head
@@ -121,7 +116,7 @@ class CriteriaRateSpec extends DbSpec {
       CriteriaRate.updateRate(id, 1, 2) must beTrue
       ratesOf(id) === Map(1L -> 2, 2L -> 5)
       rateOf(id) === Some(7)
-      DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single()) === Some(2L)
+      sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single() === Some(2L)
     }
 
     "take the round's criteria, whatever their ids, and only them" in {
@@ -142,7 +137,7 @@ class CriteriaRateSpec extends DbSpec {
       CriteriaRate.updateRate(id + 1000, 1, 5) must beFalse
       ratesOf(id) === Map(1L -> 3, 2L -> 4)
       rateOf(id) === Some(7)
-      DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single()) === Some(2L)
+      sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single() === Some(2L)
     }
 
     "wait for another criterion's vote on the same vote, and then sum both" in {
@@ -284,7 +279,7 @@ class CriteriaRateSpec extends DbSpec {
         commit.countDown()
         Await.result(change, 30.seconds) must beRight(true)
         Await.result(voting, 30.seconds) === 0
-        DB.readOnly(implicit s => sql"SELECT rate FROM vote WHERE round_id = ${plain.getId}".map(_.int(1)).single()) ===
+        sql"SELECT rate FROM vote WHERE round_id = ${plain.getId}".map(_.int(1)).single() ===
           Some(0)
         // and refused afterwards too
         TestData.rateVote(1, juror.getId, plain.getId, 5) === 0
@@ -401,7 +396,7 @@ class CriteriaRateSpec extends DbSpec {
 
       TestVoteWrites.setRound(1, round.getId, target.getId)
 
-      DB.readOnly(implicit s => sql"SELECT id, round_id FROM vote".map(rs => rs.long(1) -> rs.long(2)).list()).toMap ===
+      sql"SELECT id, round_id FROM vote".map(rs => rs.long(1) -> rs.long(2)).list().toMap ===
         Map(moved -> target.getId, there -> target.getId)
       ratesOf(moved) === Map(1L -> 3, 2L -> 4)
       ratesOf(there) === Map(1L -> 1, 2L -> 1)
@@ -460,7 +455,7 @@ class CriteriaRateSpec extends DbSpec {
     "drop the criteria rates of votes aside of a round deleted meanwhile" in {
       val (_, round, Seq(juror, _)) = setUp()
       val aside = vote(1, juror, round, Seq(3, 4), table = "vote_aside")
-      DB.autoCommit(implicit s => sql"DELETE FROM round WHERE id = ${round.getId}".update())
+      sql"DELETE FROM round WHERE id = ${round.getId}".update()
 
       DB.localTx { implicit s => RoundWrites.lock(Seq(round.getId)); ImageJdbc.restoreVotes(Seq(1L)) }
 
@@ -568,9 +563,8 @@ class CriteriaRateSpec extends DbSpec {
     "refuse a rate of a criterion not in the catalogue (V83's criteria_rate_criterion_id_fk), and a vote's second rate of one" in {
       val (_, round, Seq(juror, _)) = setUp()
       val id = vote(1, juror, round, rates = Nil)
-      def insert(criterion: Long) = DB.autoCommit { implicit s =>
+      def insert(criterion: Long) =
         sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, $criterion, 4)".update()
-      }
       (insert(999L) must throwA[SQLException]) and (insert(1L) === 1) and (insert(1L) must throwA[SQLException]) and
         (ratesOf(id) === Map(1L -> 4))
     }

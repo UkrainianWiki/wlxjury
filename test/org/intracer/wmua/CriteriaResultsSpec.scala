@@ -28,10 +28,9 @@ class CriteriaResultsSpec extends DbSpec {
     */
   private def vote(pageId: Long, juror: User, round: Round, rates: Map[Long, Int]): Long = {
     insertImagesFor(pageId)
-    val id = DB.autoCommit { implicit s =>
+    val id =
       sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($pageId, ${juror.getId}, ${round.getId}, 0)"
         .updateAndReturnGeneratedKey.apply()
-    }
     DB.localTx { implicit s =>
       RoundWrites.lock(Seq(round.getId))
       RoundImageJdbc.sync(round.getId, Seq(pageId))
@@ -41,7 +40,7 @@ class CriteriaResultsSpec extends DbSpec {
   }
 
   private def rateOf(voteId: Long): Int =
-    DB.readOnly(implicit s => sql"SELECT rate FROM vote WHERE id = $voteId".map(_.int(1)).single().get)
+    sql"SELECT rate FROM vote WHERE id = $voteId".map(_.int(1)).single().get
 
   "per-criterion averages" should {
     "average each criterion over the votes rated in every criterion, leaving partly rated votes out (U5)" in {
@@ -68,7 +67,7 @@ class CriteriaResultsSpec extends DbSpec {
       vote(10, a, round, Map(1L -> 8, 2L -> 6))
       insertImagesFor(10)
       // the old rule's sum of the rated criteria, with a pre-created row of 0 (Q2: not zeroed)
-      val legacy = DB.autoCommit { implicit s =>
+      val legacy = {
         val id = sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (10, ${b.getId}, ${round.getId}, 4)"
           .updateAndReturnGeneratedKey.apply()
         sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, 1, 4), ($id, 2, 0)".update()
@@ -87,9 +86,8 @@ class CriteriaResultsSpec extends DbSpec {
       vote(10, b, second, Map(3L -> 5, 4L -> 7))
       TestVoteWrites.setRound(10, first.getId, second.getId)
       // the moved vote is in the second round with its sum and the first round's rates
-      DB.readOnly { implicit s =>
-        sql"SELECT round_id, rate FROM vote WHERE id = $moved".map(rs => rs.long(1) -> rs.int(2)).single()
-      } must beSome(second.getId -> 14)
+      sql"SELECT round_id, rate FROM vote WHERE id = $moved".map(rs => rs.long(1) -> rs.int(2)).single() must beSome(
+        second.getId -> 14)
 
       CriteriaRate.averages(second.getId, Seq(10L))(AutoSession) === Map(
         10L -> Map(3L -> BigDecimal(5), 4L -> BigDecimal(7)))
@@ -116,14 +114,12 @@ class CriteriaResultsSpec extends DbSpec {
       val a = juror(contest, 1)
       val pageIds = (1L to (CriteriaRate.AveragesChunk + 2).toLong)
       insertImagesFor(pageIds: _*)
-      DB.autoCommit { implicit s =>
-        val ids = pageIds.map { p =>
-          sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($p, ${a.getId}, ${round.getId}, 10)"
-            .updateAndReturnGeneratedKey.apply()
-        }
-        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (?, ?, ?)"
-          .batch(ids.flatMap(id => Seq(Seq(id, 1L, 4), Seq(id, 2L, 6))): _*).apply()
+      val ids = pageIds.map { p =>
+        sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($p, ${a.getId}, ${round.getId}, 10)"
+          .updateAndReturnGeneratedKey.apply()
       }
+      sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (?, ?, ?)"
+        .batch(ids.flatMap(id => Seq(Seq(id, 1L, 4), Seq(id, 2L, 6))): _*).apply()
       val averages = CriteriaRate.averages(round.getId, pageIds ++ pageIds.take(3))(AutoSession)
       averages.size === pageIds.size
       averages.values.toSet === Set(Map(1L -> BigDecimal(4), 2L -> BigDecimal(6)))

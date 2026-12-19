@@ -45,8 +45,8 @@ class ReuseReportControllerSpec extends AppDbSpec {
     TestData.createAccount(
       User(role, s"$role${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id))
 
-  private def scans: Long = DB.readOnly(implicit s =>
-    sql"SELECT COUNT(*) FROM job WHERE kind = ${ReuseScanHandler.Kind}".map(_.long(1)).single.apply().getOrElse(0L))
+  private def scans: Long =
+    sql"SELECT COUNT(*) FROM job WHERE kind = ${ReuseScanHandler.Kind}".map(_.long(1)).single.apply().getOrElse(0L)
 
   /** A contest reused for another year: its 2020 round and a 2021 round filtered by 2021's category. */
   private def reused(): (ContestJury, Round) = {
@@ -100,7 +100,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
         HealthFixtures.round(eraOnly, 1, "This year", files = 5006L to 5010L)
         HealthFixtures.round(eraOnly, 2, "Old files", files = 116L to 120L)
         val root = createRoot()
-        val before = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_image".map(_.long(1)).single.apply())
+        val before = sql"SELECT COUNT(*) FROM round_image".map(_.long(1)).single.apply()
 
         val empty = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
         empty.select("#reuse-scan-status").text() must contain("No scan yet")
@@ -141,9 +141,8 @@ class ReuseReportControllerSpec extends AppDbSpec {
         // a second scan while none runs is queued again; nothing but the job is written
         status(send(POST, "/admin/contests/reuse/scan", Some(root))) === SEE_OTHER
         scans === 2L
-        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_image".map(_.long(1)).single.apply()) === before
-        DB.readOnly(implicit s =>
-          sql"SELECT contest_id FROM round WHERE id = ${r2021.getId}".map(_.long(1)).single.apply()) ===
+        sql"SELECT COUNT(*) FROM round_image".map(_.long(1)).single.apply() === before
+        sql"SELECT contest_id FROM round WHERE id = ${r2021.getId}".map(_.long(1)).single.apply() ===
           contest.id
         status(send(GET, "/admin/contests/999999/reuse", Some(root))) === NOT_FOUND
 

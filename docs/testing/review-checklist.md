@@ -11,6 +11,8 @@ For every change with tests, and every change that should have them. Each line p
 - [ ] No spec stops the shared app; an own app is stopped in `afterAll` (§1.2).
 - [ ] A new spec extends a `testkit` base class (`DbSpec`, `RollbackDbSpec`, `AppDbSpec`, `AppSpec`)
   where it fits, not the traits it holds; a spec on the database always does (`SpecBasesSpec`, §1.4).
+- [ ] A spec's statements use its base's session: no `DB.autoCommit` / `DB.readOnly` around statements
+  or reads; a wrapper only for `localTx` atomicity or a deliberate second connection (§1.4).
 - [ ] A spec's own helpers and fixtures are `private` (`protected` in a base); one another spec
   reads is on `SpecMembersSpec`'s allowance with its reader as the reason (§1.4a).
 - [ ] A reusable component (model and template) is tested by a pure spec and a view spec; a page

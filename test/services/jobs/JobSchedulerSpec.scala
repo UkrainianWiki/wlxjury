@@ -496,6 +496,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       s.start()
       s.await(queued.id, 10.seconds).status === JobStatus.Done
       s.await(exhausted.id, 10.seconds).status === JobStatus.Failed
+      // the local `s` (the scheduler) hides the spec's session
       DB.readOnly(implicit s => sql"SELECT status FROM job WHERE id = ${broken.id}".map(_.string(1)).single()) ===
         Some(JobStatus.Running)
     }

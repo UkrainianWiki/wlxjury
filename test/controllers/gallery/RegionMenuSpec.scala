@@ -222,7 +222,7 @@ class RegionMenuSpec extends AppDbSpec {
         TestData.insertMonuments(
           Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306")
             .map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
-        DB.autoCommit { implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update() }
+        sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update()
         val listed = counts(regions(s"/regions/round/${f.binary.getId}/user/${f.juror.getId}/region/all", f.juror))
         val before = SelectionQuery(userId = f.juror.id, roundId = f.binary.id, subRegions = true).byRegionStat()
         listed.keySet === before.keySet

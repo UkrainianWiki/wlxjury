@@ -176,7 +176,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       // the row every unnamed import once shared (production's category 248), and a category two
       // contests have as theirs (a source set by title)
       val blank =
-        DB.autoCommit(implicit s => sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply())
+        sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply()
       val shared = TestData.findOrInsertCategory(category)
       Seq(blank, shared).foreach(TestData.addToCategory(_, images))
       val (a, b, c) = (createContest(), createContest(id = Some(contestId + 1)), createContest(id = Some(contestId + 2)))
@@ -259,7 +259,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
 
       stored(contest).map(_.pageId) === Seq(11L, 12L, 13L)
       selectionDao.byRound(round).map(_.pageId) === Seq(11L)
-      DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM vote_aside".map(_.int(1)).single()) === Some(0)
+      sql"SELECT COUNT(*) FROM vote_aside".map(_.int(1)).single() === Some(0)
     }
 
     "remember the former title of a file renamed on Commons" in {
@@ -385,8 +385,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
         val old = (1 to 3).map(id => image(id).copy(monumentId = None))
         TestData.insertImages(old)
         val shared = before.map { title =>
-          val id = DB.autoCommit(implicit s =>
-            sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())
+          val id = sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply()
           TestData.addToCategory(id, old)
           id
         }

@@ -2,7 +2,7 @@ package db.scalikejdbc
 package vote
 
 import org.intracer.wmua.ContestJury
-import scalikejdbc.{DB, DBSession}
+import scalikejdbc.DBSession
 import testkit.DbSpec
 import testkit.TestData
 
@@ -12,10 +12,8 @@ import testkit.TestData
 class FindByRoundSelectionSpec extends DbSpec {
 
   private def withCleanDb[A](body: DBSession => A): A = {
-    DB.autoCommit { implicit s =>
-      insertImagesFor(1L to 99L: _*) // the images of the tests' vote rows (page ids < 100)
-      body(s)
-    }
+    insertImagesFor(1L to 99L: _*) // the images of the tests' vote rows (page ids < 100)
+    body(s)
   }
 
   private def mkRound(contestId: Long, number: Int = 1): Round =

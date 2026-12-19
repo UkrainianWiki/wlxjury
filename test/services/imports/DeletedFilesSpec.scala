@@ -27,20 +27,17 @@ class DeletedFilesSpec extends DbSpec {
   }
 
   private def setRound(roundId: Long, set: SQLSyntax): Unit =
-    DB.autoCommit(implicit s => sql"UPDATE round SET $set WHERE id = $roundId".update())
+    sql"UPDATE round SET $set WHERE id = $roundId".update()
 
-  private def rows(table: String, pageId: Long, roundId: Long): Seq[Int] = DB.readOnly { implicit s =>
+  private def rows(table: String, pageId: Long, roundId: Long): Seq[Int] =
     SQL(s"SELECT rate FROM $table WHERE page_id = ? AND round_id = ? ORDER BY jury_id")
       .bind(pageId, roundId).map(_.int(1)).list()
-  }
 
-  private def monumentIds(table: String, pageId: Long): Seq[Option[String]] = DB.readOnly { implicit s =>
+  private def monumentIds(table: String, pageId: Long): Seq[Option[String]] =
     SQL(s"SELECT monument_id FROM $table WHERE page_id = ?").bind(pageId).map(_.stringOpt(1)).list()
-  }
 
-  private def deletedAt(pageId: Long) = DB.readOnly { implicit s =>
+  private def deletedAt(pageId: Long) =
     sql"SELECT deleted_at FROM images WHERE page_id = $pageId".map(_.timestampOpt(1)).single().flatten
-  }
 
   "markDeleted" should {
 
@@ -213,8 +210,7 @@ class DeletedFilesSpec extends DbSpec {
 
     "not bring back the votes an admin removed meanwhile" in {
       val (Seq(r1, r2), Seq(j1, _)) = setUp()
-      DB.autoCommit(implicit s =>
-        sql"UPDATE vote SET rate = 0 WHERE page_id = 1 AND round_id = $r2 AND jury_id = $j1".update())
+      sql"UPDATE vote SET rate = 0 WHERE page_id = 1 AND round_id = $r2 AND jury_id = $j1".update()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
       TestVoteWrites.removeImage(1L, r1)
       TestVoteWrites.removeUnrated(r2)
@@ -243,7 +239,7 @@ class DeletedFilesSpec extends DbSpec {
     "drop the votes of a round deleted meanwhile" in {
       val (Seq(r1, r2), _) = setUp()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
-      DB.autoCommit(implicit s => sql"DELETE FROM round WHERE id = $r2".update())
+      sql"DELETE FROM round WHERE id = $r2".update()
 
       DB.localTx(implicit s => DeletedFiles.restore(Seq(1L)))
       rows("vote", 1L, r1) === Seq(1, 1)
@@ -278,9 +274,8 @@ class DeletedFilesSpec extends DbSpec {
     def voteless(rounds: Seq[Long]): Unit = {
       TestData.insertImages(Seq(image(3L)))
       rounds.foreach { r =>
-        DB.autoCommit(implicit s =>
-          sql"""INSERT INTO round_image (round_id, page_id, status, added_how, monument_id)
-                 SELECT $r, page_id, 'in', 'fill', monument_id FROM images WHERE page_id = 3""".update())
+        sql"""INSERT INTO round_image (round_id, page_id, status, added_how, monument_id)
+                 SELECT $r, page_id, 'in', 'fill', monument_id FROM images WHERE page_id = 3""".update()
       }
     }
 
@@ -303,7 +298,7 @@ class DeletedFilesSpec extends DbSpec {
       val (Seq(r1, r2), _) = setUp()
       voteless(Seq(r1, r2))
       setRound(r2, sqls"active = 0")
-      DB.autoCommit(implicit s => ImageJdbc.setDeleted(Seq(3L)))
+      ImageJdbc.setDeleted(Seq(3L))
 
       (DeletedFiles.settle(Seq(3L)) === Seq(r1)) and (status(r1, 3L) === Some("deleted")) and
         (status(r2, 3L) === Some("in")) and
@@ -314,8 +309,7 @@ class DeletedFilesSpec extends DbSpec {
     "keep a voted file's votes aside and a disqualified row as it is" in {
       val (Seq(r1, _), _) = setUp()
       voteless(Seq(r1))
-      DB.autoCommit(implicit s =>
-        sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r1 AND page_id = 3".update())
+      sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r1 AND page_id = 3".update()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L, 3L)))
       (status(r1, 1L) === Some("deleted")) and (status(r1, 3L) === Some("dq")) and
         (rows("vote_aside", 1L, r1) === Seq(1, 1)) and

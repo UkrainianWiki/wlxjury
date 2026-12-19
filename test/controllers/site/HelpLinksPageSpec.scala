@@ -9,7 +9,6 @@ import org.scalawiki.wlx.dto.Monument
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import scalikejdbc.DB
 import scalikejdbc.SQL
 import services.distribution.RoundSourceSnapshot
 import testkit.AppDbSpec
@@ -42,9 +41,7 @@ class HelpLinksPageSpec extends AppDbSpec {
     val juror = user("Juror", "jury")
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     TestData.insertImages(images)
-    DB.autoCommit { implicit s =>
-      TestData.insertMonuments(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
-    }
+    TestData.insertMonuments(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     TestData.insertVotes(images.map(i => Vote(i, juror, round, 0)))
     Fixture(contest, previous, round, admin, organizer, juror)
@@ -309,11 +306,9 @@ class HelpLinksPageSpec extends AppDbSpec {
         val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/files?tab=dq")
         // stopped, with a disqualified file: Requalify's reason, and its help, as the old page offered them
         TestData.setRoundActive(f.round.getId, active = false)
-        DB.autoCommit { implicit s =>
-          SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) " +
-            s"WHERE round_id = ${f.round.getId} AND page_id = 1")
-            .update.apply()
-        }
+        SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) " +
+          s"WHERE round_id = ${f.round.getId} AND page_id = 1")
+          .update.apply()
         val stopped = page(app, f.admin, s"/admin/rounds/${f.round.getId}/files?tab=dq")
         (topics(doc) must containAllOf(
           Seq("conflicts", "conflicts-in-round", "disqualified-files", "disqualify-history"))) and
@@ -329,7 +324,7 @@ class HelpLinksPageSpec extends AppDbSpec {
     "link its name to the guide's file list's lines, a Commons category's to its own section, as the old page did" in {
       testDbApp { app =>
         val f = fixture()
-        def version(mode: String): Long = DB.autoCommit { implicit s =>
+        def version(mode: String): Long = {
           import scalikejdbc._
           sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
             VALUES (${f.round.getId}, ${f.contest.getId}, ${f.admin.getId}, $mode)""".updateAndReturnGeneratedKey()

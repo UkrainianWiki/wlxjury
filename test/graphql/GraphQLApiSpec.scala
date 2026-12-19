@@ -66,13 +66,11 @@ class GraphQLApiSpec extends AppDbSpec {
         status(gql(app, meQuery, headers = Seq(bearer(jwt)))) === UNAUTHORIZED
         status(gql(app, meQuery, headers = Seq(bearer("wlxj_" + "A" * 43)))) === UNAUTHORIZED
         val token = tokenOf(rootEmail)
-        DB.autoCommit(implicit s =>
-          ApiTokenJdbc.revoke(ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id,
-            userId(rootEmail)))
+        ApiTokenJdbc.revoke(ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id,
+          userId(rootEmail))
         status(gql(app, meQuery, headers = Seq(bearer(token)))) === UNAUTHORIZED
         val expired = tokenOf(jurorEmail)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 DAY WHERE user_id = ${userId(jurorEmail)}".update.apply())
+        sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 DAY WHERE user_id = ${userId(jurorEmail)}".update.apply()
         status(gql(app, meQuery, headers = Seq(bearer(expired)))) === UNAUTHORIZED
         // a refused token is refused even with a signed-in session: the header alone decides
         status(gql(app, meQuery, as = Some(rootEmail), headers = Seq(bearer(token)))) === UNAUTHORIZED
@@ -130,12 +128,11 @@ class GraphQLApiSpec extends AppDbSpec {
     "hide a deleted round from everyone, and keep listing a round to its juror whose own row is stopped" in {
       testDbApp { app =>
         val r = setUp()
-        DB.autoCommit(implicit s => sql"UPDATE round SET deleted_at = NOW() WHERE id = ${r.others10}".update.apply())
+        sql"UPDATE round SET deleted_at = NOW() WHERE id = ${r.others10}".update.apply()
         roundIds(ask(app, organizerEmail, "10")) === Seq(r.open10, r.distributing10)
         roundIds(ask(app, rootEmail, "10")) === Seq(r.open10, r.distributing10)
         // the gallery's round menu lists it too (User.roundsJuredIn: a round_user row, active or not)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.open10} AND user_id = ${userId(jurorEmail)}".update.apply())
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.open10} AND user_id = ${userId(jurorEmail)}".update.apply()
         roundIds(ask(app, jurorEmail, "10")) === Seq(r.open10)
       }
     }
@@ -148,8 +145,7 @@ class GraphQLApiSpec extends AppDbSpec {
           (json(gql(app, query, as = Some(email), variables = Json.obj("id" -> id))) \ "data" \ "contest" \ "rounds")
             .as[Seq[JsObject]].map(o => (o \ "id").as[String].toLong -> (o \ "myStatus").asOpt[String]).toMap
         statuses(jurorEmail, "10") === Map(r.open10 -> Some("ACTIVE"))
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.open10} AND user_id = ${userId(jurorEmail)}".update.apply())
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.open10} AND user_id = ${userId(jurorEmail)}".update.apply()
         // still listed, now STOPPED
         statuses(jurorEmail, "10") === Map(r.open10 -> Some("STOPPED"))
         // the organizer judges none of them; root none either
@@ -178,11 +174,10 @@ class GraphQLApiSpec extends AppDbSpec {
           Seq(RoundUser(r.open10, userId(organizerEmail), "organizer", active = true)))
         visible(organizerEmail, "10") === all10.updated(r.open10, false)
         // a stopped juror row still counts while the round is open
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.open10} AND user_id = ${userId(organizerEmail)}".update.apply())
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.open10} AND user_id = ${userId(organizerEmail)}".update.apply()
         visible(organizerEmail, "10") === all10.updated(r.open10, false)
         // once the round is stopped, the rule no longer applies
-        DB.autoCommit(implicit s => sql"UPDATE round SET active = FALSE WHERE id = ${r.open10}".update.apply())
+        sql"UPDATE round SET active = FALSE WHERE id = ${r.open10}".update.apply()
         visible(organizerEmail, "10") === all10
       }
     }
