@@ -160,7 +160,7 @@ class MultiContestUserSpec extends PlaySpecification with PlayTestDb with Mockit
         val admin = member("admin@example.com", 10L -> "admin")
         val frank = member("frank@example.com", 20L -> "admin")
 
-        status(save(admin, 10, form(frank, 10, "jury", Some("taken-over")): _*)) === SEE_OTHER
+        status(save(admin, 10, form(frank, 10, "jury", Some("taken-over")): _*)) === NOT_FOUND
         User.findById(frank.getId).flatMap(_.password) === Some("hash")
         UserContestJdbc.findByUser(frank.getId) === Seq(UserContest(frank.getId, 20, "admin"))
       }

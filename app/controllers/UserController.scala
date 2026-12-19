@@ -360,18 +360,24 @@ class UserController @Inject()(cc: ControllerComponents,
     * Shows edit user form
     *
     * @param userId userId of the user to edit
-    * @param contestId for root, the contest whose role the form shows
+    * @param contestId the contest whose role the form shows (root: if the account is in it, else its latest);
+    *   none, the session's. An admin opens it as an admin of that contest, which becomes the session's
+    *   ([[Secured.withAuth]]), never with another contest's role shown instead; one's own page opens in it too,
+    *   else (not in that contest) in the session's
     * @return edit user form view
     */
   def editUser(userId: Long, contestId: Option[Long] = None, returnTo: Option[String] = None): EssentialAction =
     withAuth(Secured.AnyOf(rolePermission(Set(User.ROOT_ROLE, s"USER_ID_$userId")),
-      accountAdminPermission(None))) {
+      accountAdminPermission(contestId))) {
       user => implicit request =>
         editableUser(user, userId, contestId).fold(Redirect(routes.LoginController.index)) { editedUser =>
           // returnTo: the page the profile was opened from (the navbar's link), read again by
           // ownProfile from the request
-          if (user.id.contains(userId)) ownProfile(Ok, user)
-          else {
+          if (user.id.contains(userId)) {
+            // the permission lets one's own page in whatever the contest: the link's, if one is in it
+            val actor = contestId.fold(user)(Secured.inContest(user, _))
+            Secured.switchingContest(user, actor)(ownProfile(Ok, actor))
+          } else {
             val pageContest = editedUser.contestId.orElse(user.currentContest)
             val refusal = ShareLinkService.mayCreate(user, editedUser, AccountTokenJdbc.PasswordReset, pageContest,
               oauthSettings.wikimediaConfigured)
@@ -511,22 +517,42 @@ class UserController @Inject()(cc: ControllerComponents,
   }
 
   /**
-    * Saves user on user editing form submitting
+    * Saves user on user editing form submitting. It acts in the contest the page was opened in (the form's
+    * `contest` field), not in the session's, which another tab may have switched since: the user's role there and
+    * the account's are what counts ([[Secured.inContest]]), and the session's contest stays. Checked before the form
+    * is shown again with its errors, which shows the account: who doesn't administer the page's contest is denied
+    * (403), and an account not in it (any more) is not found (404). One's own profile is saved also after leaving
+    * the page's contest, its role only in that contest. Without the field, which every page sends, the session's
+    * contest counts as the page's.
     *
     * @return list of users
     */
   // the merged role of a series admin (contest series plan §3.3): the body runs the account rules
   // (canEditAccount, mayEditAccountNow: real rows plus seriesAccountContests) and the role writes'
   // series rule, so derived Admin there is account reach (CA17)
-  def saveUser(): EssentialAction = withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { user => implicit request => // may hash a password
+  def saveUser(): EssentialAction = withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request => // may hash a password
+    val bound = editUserForm.bindFromRequest()
+    // the contest the page showed: None without the field, Some(None) for an account shown in no contest
+    val shownContest = bound.data.get("contest").map(_.trim.toLongOption)
+    val pageContest = shownContest.flatten
+    val user = pageContest.fold(sessionUser)(Secured.inContest(sessionUser, _))
+    val targetId = bound.data.get("id").flatMap(_.trim.toLongOption)
+    val own = targetId.exists(user.id.contains)
+    // root anywhere; an admin in the page's contest
+    val administers = user.hasRole(User.ROOT_ROLE) ||
+      user.hasRole(User.ADMIN_ROLE) && pageContest.forall(user.contestId.contains)
+    // root's lookup falls back to the account's latest contest: not the page's, so not found; a retired account
+    // is in none, and root is told so (updateAccount)
+    lazy val edited = targetId.filter(_ != 0).flatMap(editableUser(user, _, pageContest))
+      .filter(u => own || u.deletedAt.nonEmpty || pageContest.forall(u.contestId.contains))
+
     def formErrors(formWithErrors: Form[User]): Result =
       if (formWithErrors("id").value.contains(user.getId.toString))
         ownProfile(BadRequest, user, userForm = Some(formWithErrors))
       else {
         val contestId = Try(formWithErrors.data("contest").toLong).toOption
         // the "Set password" field again (with its error, a password too long) where it was shown
-        val maySetPassword = formWithErrors("id").value.flatMap(_.toLongOption).filter(_ != 0)
-          .flatMap(editableUser(user, _, contestId)).exists(setPasswordRefusal(user, _).isEmpty)
+        val maySetPassword = edited.exists(setPasswordRefusal(user, _).isEmpty)
         BadRequest(views.html.editUser(user, formWithErrors, contestId = contestId, maySetPassword = maySetPassword))
       }
 
@@ -537,11 +563,16 @@ class UserController @Inject()(cc: ControllerComponents,
       rolesLogger.warn(s"refused a role that is not assignable accountId=${user.getId} targetId=${formUser.getId}")
       formErrors(editUserForm.bindFromRequest().withError("roles", "error.invalid"))
     }
-    val bound = editUserForm.bindFromRequest()
     // "Send an invitation email" and the comment for the account change log: not the account's
     val boundExtras = UserController.editExtrasForm.bindFromRequest()
     val extras = boundExtras.value.getOrElse(UserController.EditExtras(sendInvitation = false, comment = None))
-    bound
+    def accountNotFound = NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
+    if (!own && !administers)
+      onUnAuthorized(user, request,
+        Secured.Denial(pageContest.orElse(user.contestId), targetId.filter(_ != 0).map(id => s"account:$id"),
+          Set(User.ADMIN_ROLE)))
+    else if (targetId.exists(_ != 0) && edited.isEmpty) accountNotFound
+    else bound
       .fold(
         formWithErrors => formErrors(formWithErrors), // binding failure
         formUser => {
@@ -589,7 +620,10 @@ class UserController @Inject()(cc: ControllerComponents,
               Redirect(routes.LoginController.index) // TODO message
             }
           } else {
-            editableUser(user, userId, formUser.contestId).fold(Redirect(routes.LoginController.index)) { editedUser =>
+            edited.fold[Result](accountNotFound) { editedUser =>
+              // the role is of the contest the page showed: none is written if that isn't the account's here
+              // (one's own profile after leaving the contest; an account shown in none that has joined one)
+              val roles = if (shownContest.forall(_ == editedUser.contestId)) formUser.roles else Set.empty[String]
               val editedRoot = editedUser.isRoot || editedUser.hasRole(User.ROOT_ROLE)
               // root changes only with the Root field, only by root, never for themselves; a
               // contest role never changes it. A toggle of the state the page showed (rootWas;
@@ -613,7 +647,7 @@ class UserController @Inject()(cc: ControllerComponents,
               else if (toggle.nonEmpty && user.id.contains(userId))
                 formErrors(bound.withError("root", "root.own.unchanged"))
               else
-                updateUser(user, editedUser, formUser.copy(isRoot = rootGiven.getOrElse(editedRoot),
+                updateUser(user, editedUser, formUser.copy(roles = roles, isRoot = rootGiven.getOrElse(editedRoot),
                   email = if (staleEmail) Option(editedUser.email).getOrElse("") else formUser.email),
                   toggle.filter(_ != editedRoot), extras)
             }

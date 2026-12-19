@@ -25,6 +25,8 @@ Hotfix of `26.12.2`, no migration.
 - Add people from another of your contests: its Jurors, Organizers and Admins join at once, also with an unverified email; the summary says why anyone is invited instead (#385).
 - An admin can create a link to share for a new Admin who has never signed in, or whose Admin role waits for an invitation; before, only a mailed invitation worked (#515).
 - Edit user: a change between Juror, Organizer and Admin works at once, also for a person with an unverified email (for example, who joined by a shared link); no second link or new password is needed (#518).
+- Edit user and adding a person act in the contest of their page, also when another tab has opened another contest (#520).
+- Edit user: a form with an error no longer shows the email of an account outside your contest (#520).
 
 ### 26.12.2 (2026-12-04)
 
