@@ -484,9 +484,11 @@ PlayKeys.includeDocumentationInBinary := false
 // (dependencies practices §1.2b; the test helpers take db.scalikejdbc.SessionOrAuto instead).
 scalaVersion := "2.13.18"
 
-// Keep source decoding and forked JVM defaults deterministic across machines.
+// Keep source decoding and forked JVM defaults deterministic across machines. Spelled as Play spells it in root's
+// options (`-encoding utf8`): sbt-wartremover makes the options distinct, which would drop the second `-encoding`
+// of two different spellings and leave its `utf8` an orphan, which Scaladoc (`sbt dist`) reads as a source file.
 ThisBuild / scalacOptions += "-encoding"
-ThisBuild / scalacOptions += "UTF-8"
+ThisBuild / scalacOptions += "utf8"
 ThisBuild / javacOptions += "-encoding"
 ThisBuild / javacOptions += "UTF-8"
 // Java 17 is the baseline (the user, 2026-11-04; production runs OpenJDK 17): class files and the
