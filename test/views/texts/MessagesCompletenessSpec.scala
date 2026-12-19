@@ -2,14 +2,43 @@ package views
 package texts
 
 import controllers.{ListOrder, LoginController, Theme}
+import controllers.{RoundEditState, RoundFrame, RoundHeader, RoundOrigin, RoundReviewController, RoundRulesPage, Style}
+import db.scalikejdbc.{
+  AccountChangeJdbc,
+  AccountTokenJdbc,
+  ApiTokenScope,
+  ContestChangeJdbc,
+  Round,
+  RoundChanges,
+  RoundConflicts,
+  RoundImageEventJdbc,
+  RoundImageJdbc
+}
 import db.scalikejdbc.{MediaType, User}
+import org.intracer.wmua.cmd.FilterReason
 import org.intracer.wmua.{BinaryOrder, CategoryCombine, Criterion}
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages.{UrlMessageSource, parse}
+import services.GalleryService
+import services.distribution.{
+  RoundConflictsHandler,
+  RoundJobGate,
+  RoundJobHold,
+  RoundMembershipHandler,
+  RoundSourceSnapshot,
+  RoundStartBlock,
+  SourcePreview
+}
+import services.imports.FirstUploadBackfillHandler
+import services.jobs.JobTitle
+import services.series.{ContestReuse, ReuseReport, SeriesProposals}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
+import java.text.MessageFormat
+import java.util.Locale
 import scala.jdk.CollectionConverters._
+import scala.util.{Failure, Success, Try}
 
 /** Every message key the app uses is in all four messages files, and the files have the same
   * keys, so no page falls back to a raw key or to English in one language.
@@ -29,18 +58,18 @@ class MessagesCompletenessSpec extends Specification {
     * ', a pattern that does not format, or an output for 0, 1, 2 or 5 that differs from the one
     * with each '''' and '' as a marker character put back as '.
     */
-  private def apostropheProblems(v: String, locale: java.util.Locale): Seq[String] = {
+  private def apostropheProblems(v: String, locale: Locale): Seq[String] = {
     val marker = '\u0001'
     def format(pattern: String, n: Long) =
-      new java.text.MessageFormat(pattern, locale).format(Array.fill[AnyRef](10)(Long.box(n)))
+      new MessageFormat(pattern, locale).format(Array.fill[AnyRef](10)(Long.box(n)))
     val marked = v.replace("''''", marker.toString).replace("''", marker.toString)
     if (marked.contains('\'')) Seq("a lone '")
     else
       Seq(0L, 1L, 2L, 5L).flatMap { n =>
-        scala.util.Try((format(v, n), format(marked, n).replace(marker, '\''))) match {
-          case scala.util.Failure(e)                          => Seq(s"does not format ($e)")
-          case scala.util.Success((out, want)) if out != want => Seq(s"(n=$n) «$out», not «$want»")
-          case _                                              => Nil
+        Try((format(v, n), format(marked, n).replace(marker, '\''))) match {
+          case Failure(e)                          => Seq(s"does not format ($e)")
+          case Success((out, want)) if out != want => Seq(s"(n=$n) «$out», not «$want»")
+          case _                                   => Nil
         }
       }.distinct
   }
@@ -106,52 +135,52 @@ class MessagesCompletenessSpec extends Specification {
   private val prefixes: Map[String, Seq[String]] = Map(
     "role." -> (User.FORM_ROLES.filterNot(_ == User.NO_ROLE) :+ User.ROOT_ROLE), // accessDenied
     "theme." -> Theme.All.map(_.value),
-    "style." -> controllers.Style.All.map(_.value), // logged.scala.html's Appearance menu, Style.label
-    "coi.requalify.reason." -> db.scalikejdbc.RoundConflicts.RequalifyReason.All, // round/files/disqualified.scala.html
-    "coi.code." -> db.scalikejdbc.RoundImageJdbc.DqCode.All, // round/files/disqualified.scala.html
-    "coi.event." -> db.scalikejdbc.RoundImageEventJdbc.Action.All, // round/files/disqualified.scala.html
-    "coi.status." -> (db.scalikejdbc.RoundImageJdbc.Status.All :+ "removed"), // round/files/disqualified.scala.html
-    "round.review.added." -> db.scalikejdbc.RoundImageJdbc.AddedHow.All, // roundReviewHead.scala.html
-    "round.review.tab." -> controllers.RoundReviewController.PageTabs, // roundReviewHead.scala.html
+    "style." -> Style.All.map(_.value), // logged.scala.html's Appearance menu, Style.label
+    "coi.requalify.reason." -> RoundConflicts.RequalifyReason.All, // round/files/disqualified.scala.html
+    "coi.code." -> RoundImageJdbc.DqCode.All, // round/files/disqualified.scala.html
+    "coi.event." -> RoundImageEventJdbc.Action.All, // round/files/disqualified.scala.html
+    "coi.status." -> (RoundImageJdbc.Status.All :+ "removed"), // round/files/disqualified.scala.html
+    "round.review.added." -> RoundImageJdbc.AddedHow.All, // roundReviewHead.scala.html
+    "round.review.tab." -> RoundReviewController.PageTabs, // roundReviewHead.scala.html
     "round.rules.section." -> Seq("name", "files", "new-files"), // round/rules/section.scala.html
-    "round.review.match." -> views.Plural.Forms, // roundReviewHead.scala.html, by N's plural form
-    "round.distributed.files." -> views.Plural.Forms, // DistributedNotice: the files given out, by plural form
-    "round.distributed.jurors." -> views.Plural.Forms, // DistributedNotice: to how many jurors, by plural form
-    "round.source." -> services.distribution.RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
-    "round.source.all." -> views.Plural.Forms, // editRound: all contest files, by N's plural form
-    "round.source.show." -> services.distribution.RoundSourceSnapshot.Show.Values, // round/files/lines' status tabs
-    "round.source.reason." -> services.distribution.RoundSourceSnapshot.BreakdownCodes, // snippets/sourceReasons (V124)
-    "round.source.preview.tab." -> services.distribution.SourcePreview.Category.Tabs, // round/sourcePreview's tabs
-    "round.source.preview.about." -> services.distribution.SourcePreview.Category.Tabs, // and each tab's line
-    "round.source.preview.sub." -> Seq(services.distribution.SourcePreview.Category.AddedReplacing,
-      services.distribution.SourcePreview.Category.DqPassing,
-      services.distribution.SourcePreview.Category.ExceptionsNotMatching), // its sub-counts
+    "round.review.match." -> Plural.Forms, // roundReviewHead.scala.html, by N's plural form
+    "round.distributed.files." -> Plural.Forms, // DistributedNotice: the files given out, by plural form
+    "round.distributed.jurors." -> Plural.Forms, // DistributedNotice: to how many jurors, by plural form
+    "round.source." -> RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
+    "round.source.all." -> Plural.Forms, // editRound: all contest files, by N's plural form
+    "round.source.show." -> RoundSourceSnapshot.Show.Values, // round/files/lines' status tabs
+    "round.source.reason." -> RoundSourceSnapshot.BreakdownCodes, // snippets/sourceReasons (V124)
+    "round.source.preview.tab." -> SourcePreview.Category.Tabs, // round/sourcePreview's tabs
+    "round.source.preview.about." -> SourcePreview.Category.Tabs, // and each tab's line
+    "round.source.preview.sub." -> Seq(SourcePreview.Category.AddedReplacing,
+      SourcePreview.Category.DqPassing,
+      SourcePreview.Category.ExceptionsNotMatching), // its sub-counts
     // linkStatus.scala.html: AccountToken.Status.key, and its time's text
     "link.status." -> Seq("active", "used", "expired", "revoked").flatMap(s => Seq(s, s"$s.at")),
-    "link.purpose." -> db.scalikejdbc.AccountTokenJdbc.SetsPassword, // editUser's set-password links
-    "account.change.field." -> db.scalikejdbc.AccountChangeJdbc.Fields, // accountChangeTable.scala.html
-    "round.juror.change." -> db.scalikejdbc.ContestChangeJdbc.RoundJurorKinds, // roundStat.scala.html, a round's juror entries
-    "round.change." -> db.scalikejdbc.ContestChangeJdbc.RoundSettingKinds, // roundStat.scala.html, its settings entries
-    "round.state.text." -> services.GalleryService.RoundState.All.map(_.reason), // roundState.scala.html
-    "round.state.title." -> services.GalleryService.RoundState.All.map(_.reason), // noRoundYet.scala.html
+    "link.purpose." -> AccountTokenJdbc.SetsPassword, // editUser's set-password links
+    "account.change.field." -> AccountChangeJdbc.Fields, // accountChangeTable.scala.html
+    "round.juror.change." -> ContestChangeJdbc.RoundJurorKinds, // roundStat.scala.html, a round's juror entries
+    "round.change." -> ContestChangeJdbc.RoundSettingKinds, // roundStat.scala.html, its settings entries
+    "round.state.text." -> GalleryService.RoundState.All.map(_.reason), // roundState.scala.html
+    "round.state.title." -> GalleryService.RoundState.All.map(_.reason), // noRoundYet.scala.html
     "health.job.status." -> Seq("queued", "running", "done", "failed", "cancelled"), // contestHealth.scala.html
-    "health.status." -> db.scalikejdbc.Round.Status.All, // contestHealth.scala.html
-    "series.assign.left." -> services.series.SeriesProposals.Reasons, // series/seriesProposals.scala.html
-    "series.reuse.kind." -> services.series.ContestReuse.Kinds, // ContestReuse.kindKey
-    "reuse.verdict." -> services.series.ReuseReport.Verdict.All, // series/reuseReport, reuseContest
-    "reuse.kind." -> services.series.ReuseReport.Kind.All, // series/reuseReport, reuseContest
-    "reuse.action." -> services.series.ReuseReport.Action.All, // series/reuseReport, reuseContest
-    "reuse.disagree." -> services.series.ReuseReport.DisagreementParts, // series/reuseContest
-    "reuse.signal." -> services.series.ReuseReport.SignalCodes, // series/reuseContest
-    "reuse.skip." -> services.series.ReuseReport.SkipReasons // series/reuseContest
+    "health.status." -> Round.Status.All, // contestHealth.scala.html
+    "series.assign.left." -> SeriesProposals.Reasons, // series/seriesProposals.scala.html
+    "series.reuse.kind." -> ContestReuse.Kinds, // ContestReuse.kindKey
+    "reuse.verdict." -> ReuseReport.Verdict.All, // series/reuseReport, reuseContest
+    "reuse.kind." -> ReuseReport.Kind.All, // series/reuseReport, reuseContest
+    "reuse.action." -> ReuseReport.Action.All, // series/reuseReport, reuseContest
+    "reuse.disagree." -> ReuseReport.DisagreementParts, // series/reuseContest
+    "reuse.signal." -> ReuseReport.SignalCodes, // series/reuseContest
+    "reuse.skip." -> ReuseReport.SkipReasons // series/reuseContest
   )
 
   /** Keys looked up from a value rather than a literal. */
   private val dynamicKeys: Seq[String] = Seq(
-    db.scalikejdbc.ContestChangeJdbc.Kinds.map("series.change." + _), // series/changeLog.scala.html, a contest's rows
+    ContestChangeJdbc.Kinds.map("series.change." + _), // series/changeLog.scala.html, a contest's rows
     Seq("created", "identity", "retired", "unretired").map("series.change.series." + _), // and a series' own rows
-    db.scalikejdbc.RoundChanges.Fields.map("round.change.field." + _), // RoundChangeText.label, a settings entry's fields
-    views.RoundChangeText.Keys, // headKey and logKey by path or distribution, its jurors' label
+    RoundChanges.Fields.map("round.change.field." + _), // RoundChangeText.label, a settings entry's fields
+    RoundChangeText.Keys, // headKey and logKey by path or distribution, its jurors' label
     User.FORM_ROLES.map("role." + _), // every role name, as Messages("role." + r)
     Seq("role." + User.ROOT_ROLE), // editUser offers root to root
     MediaType.mediaTypes,
@@ -159,8 +188,8 @@ class MessagesCompletenessSpec extends Specification {
     BinaryOrder.all.map(_.messageKey), // the navbar's and round form's binary orders
     Seq(BinaryOrder.LegacyMessageKey), // the round form's top-N of a round from before V72
     LoginController.ErrorPageKeys.toSeq,
-    Seq(controllers.RoundReviewController.TextsRefusedKey, controllers.RoundReviewController.RatingRefusedKey)
-      .map(_ + controllers.RoundReviewController.CreatingSuffix), // notGivenOutKey: a round being created
+    Seq(RoundReviewController.TextsRefusedKey, RoundReviewController.RatingRefusedKey)
+      .map(_ + RoundReviewController.CreatingSuffix), // notGivenOutKey: a round being created
     Seq("round", "juror").flatMap(w => Seq(s"$w.start", s"$w.stop")), // snippets.startStop
     Seq("round.start.when.job.ends", "round.stop.when.job.ends"), // snippets.startStop on a held round (F11)
     Seq("selected", "rejected", "unrated", "rated"), // voteMoved, navbar tabs
@@ -168,15 +197,15 @@ class MessagesCompletenessSpec extends Specification {
     Seq("", ".resumed", ".distributing").map("round.resubmitted" + _), // RoundService.Resubmitted.messageKey
     Seq("round.distribute.running", "round.distribute.running.files", "round.distribute.resumed.files",
       "round.still.distributing", "import.already.running"), // flashed by RoundController, ImageController
-    services.distribution.RoundStartBlock.All.flatMap(b => Seq(b.stateKey, b.refusedKey)), // rounds list, setRound
-    services.distribution.RoundJobHold.Keys, // rounds list, setRound: a round held by its job
-    Seq(views.RoundLabel.NamedKey), // views.RoundLabel: a named round's quotes
-    services.distribution.RoundMembershipHandler.RefusalKeys.toSeq, // a source edit's refusals, as stored (legacy ones too)
-    services.distribution.RoundConflictsHandler.Keys, // a round_conflicts job's errors, title and cancel note
-    Seq(services.jobs.JobTitle.KindKey), // a job of a kind with no handler here
-    views.CommentRound.Keys, // a comment's other round: its badge, or a deleted round
-    controllers.RoundEditState.Keys :+ services.distribution.RoundJobGate.ScoreRuleKey, // the round form's and Round info's lock reasons (SettingLock)
-    Seq("round.change.field." + db.scalikejdbc.Round.ActiveWhenJobEndsField), // RoundChangeText.label: a held round's start or stop
+    RoundStartBlock.All.flatMap(b => Seq(b.stateKey, b.refusedKey)), // rounds list, setRound
+    RoundJobHold.Keys, // rounds list, setRound: a round held by its job
+    Seq(RoundLabel.NamedKey), // views.RoundLabel: a named round's quotes
+    RoundMembershipHandler.RefusalKeys.toSeq, // a source edit's refusals, as stored (legacy ones too)
+    RoundConflictsHandler.Keys, // a round_conflicts job's errors, title and cancel note
+    Seq(JobTitle.KindKey), // a job of a kind with no handler here
+    CommentRound.Keys, // a comment's other round: its badge, or a deleted round
+    RoundEditState.Keys :+ RoundJobGate.ScoreRuleKey, // the round form's and Round info's lock reasons (SettingLock)
+    Seq("round.change.field." + Round.ActiveWhenJobEndsField), // RoundChangeText.label: a held round's start or stop
     Seq("round.setup.state.2", "round.setup.state.3"), // RoundHeader.state
     Seq("retired", "changed", "incomplete.no.jurors", "cancelled.no.jurors", "incomplete.no.jurors.new",
       "cancelled.no.jurors.new").map("round.start.refused." + _), // RoundController.setRound
@@ -192,20 +221,20 @@ class MessagesCompletenessSpec extends Specification {
       Seq(s"comments.report.scope.$w", s"comments.report.empty.$w",
         s"comments.report.empty.commenter.$w")), // commentsReport, by scope
     Plural.Forms.map("comments.report.others." + _), // commentsReport's folded comments
-    services.GalleryService.RoundState.All.map("round.state.title." + _.reason), // roundState.scala.html's title
+    GalleryService.RoundState.All.map("round.state.title." + _.reason), // roundState.scala.html's title
     Seq("no.round.yet.closed"), // noRoundYet.scala.html's title
-    db.scalikejdbc.ApiTokenScope.All.flatMap(s =>
+    ApiTokenScope.All.flatMap(s =>
       Seq(s"api.token.scope.${s.value}", s"api.token.scope.short.${s.value}")), // apiTokens, apiTokenScope
-    services.distribution.RoundSourceSnapshot.Dispositions.map("round.source.status." + _), // RoundSourceController.Line.statusKey
-    services.distribution.RoundSourceSnapshot.Outcomes.map("round.source.outcome." + _), // and a line naming no file
-    org.intracer.wmua.cmd.FilterReason.Order.map("round.source.status.ineligible." + _), // Line.statusKeyFor: why not eligible (V124)
-    services.distribution.RoundSourceSnapshot.DerivedOutcomes.map("round.source.outcome." + _), // a line with a file_id (R6a)
-    db.scalikejdbc.RoundChanges.ToContestFields.map("round.change.field." + _), // RoundChangeText.label (R6a)
-    Seq(services.imports.FirstUploadBackfillHandler.FailedKey), // the backfill's JobError
-    controllers.RoundOrigin.values.map(_.backKey), // a round page's "Back to …" (RoundOrigin)
-    controllers.RoundHeader.Keys, // round/menu: the tabs, the nav, the states
-    controllers.RoundFrame.Keys, // round/frame: the tabs' help lines
-    controllers.RoundRulesPage.Keys, // round/rules/section: the sections' headings
+    RoundSourceSnapshot.Dispositions.map("round.source.status." + _), // RoundSourceController.Line.statusKey
+    RoundSourceSnapshot.Outcomes.map("round.source.outcome." + _), // and a line naming no file
+    FilterReason.Order.map("round.source.status.ineligible." + _), // Line.statusKeyFor: why not eligible (V124)
+    RoundSourceSnapshot.DerivedOutcomes.map("round.source.outcome." + _), // a line with a file_id (R6a)
+    RoundChanges.ToContestFields.map("round.change.field." + _), // RoundChangeText.label (R6a)
+    Seq(FirstUploadBackfillHandler.FailedKey), // the backfill's JobError
+    RoundOrigin.values.map(_.backKey), // a round page's "Back to …" (RoundOrigin)
+    RoundHeader.Keys, // round/menu: the tabs, the nav, the states
+    RoundFrame.Keys, // round/frame: the tabs' help lines
+    RoundRulesPage.Keys, // round/rules/section: the sections' headings
     ImageCheckSummary.Keys, // a file list repair's messages, one round's or every round's
     QuorumSummary.Keys, // round/jurors/quorum's summary of a change of jurors per file
     HelpLinks.topics.keys.toSeq.map(HelpLinks.messageKey) :+ HelpLinks.EnglishKey // snippets/helpLink's texts
@@ -267,7 +296,7 @@ class MessagesCompletenessSpec extends Specification {
     // files), and the two must be the same; a message that does not format fails
     "keep every apostrophe when formatted" in {
       foreach(langs) { lang =>
-        val locale = java.util.Locale.forLanguageTag(lang)
+        val locale = Locale.forLanguageTag(lang)
         val lost = values(lang).toSeq.sortBy(_._1).flatMap { case (k, v) =>
           apostropheProblems(v, locale).map(p => s"$k: $p")
         }
@@ -276,7 +305,7 @@ class MessagesCompletenessSpec extends Specification {
     }
 
     "find the apostrophe mistakes the check above is for (it is not vacuous)" in {
-      def broken(v: String) = apostropheProblems(v, java.util.Locale.FRENCH).nonEmpty
+      def broken(v: String) = apostropheProblems(v, Locale.FRENCH).nonEmpty
       // a '' in a choice segment holding an argument, a '''' outside one, a lone ', a pattern
       // that does not format: broken; a '''' in such a segment, a '' elsewhere, before or after an
       // argument or in a choice segment without one: fine

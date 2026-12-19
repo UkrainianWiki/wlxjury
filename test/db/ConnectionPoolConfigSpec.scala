@@ -9,6 +9,7 @@ import play.api.db.DBApi
 import play.api.inject.guice.GuiceApplicationBuilder
 
 import java.io.File
+import javax.sql.DataSource
 import scala.concurrent.Await
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
@@ -83,7 +84,7 @@ class ConnectionPoolConfigSpec extends Specification {
       SharedTestDb.reregisterDefault()
       val second = ConnectionPool.get().dataSource
       // ScalikeJDBC closes a replaced pool asynchronously once it has no active connections
-      def isClosed(ds: javax.sql.DataSource) = ds match { case h: HikariDataSource => h.isClosed; case _ => false }
+      def isClosed(ds: DataSource) = ds match { case h: HikariDataSource => h.isClosed; case _ => false }
       def closed = isClosed(first.dataSource) && isClosed(replacing)
       val deadline = System.currentTimeMillis() + 10000
       while (!closed && System.currentTimeMillis() < deadline) Thread.sleep(50)

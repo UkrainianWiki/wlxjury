@@ -2,9 +2,13 @@ package services
 package images
 
 import com.dimafeng.testcontainers.{DockerComposeContainer, ExposedService}
+import db.TestDocker
+import db.scalikejdbc.TestDb
 import db.scalikejdbc.{ContestJuryJdbc, SharedTestDb, User}
+import org.specs2.matcher.MatchResult
 import org.specs2.mutable.Specification
 import org.testcontainers.containers.wait.strategy.Wait
+import play.api.Application
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
@@ -13,6 +17,8 @@ import play.api.test.Helpers._
 import testkit.TestData
 
 import java.io.File
+import java.nio.file.Files
+import java.util.Comparator
 import scala.annotation.tailrec
 import scala.concurrent.ExecutionContext
 
@@ -64,7 +70,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
       .build()
 
   /** Poll GET /contest/:id/images/cache/status until running == false. */
-  private def pollCacheStatus(contestId: Long, app: play.api.Application,
+  private def pollCacheStatus(contestId: Long, app: Application,
       adminEmail: String, timeoutMs: Long = 90_000L): CacheProgress = {
     val deadline = System.currentTimeMillis() + timeoutMs
     @tailrec def loop(): CacheProgress = {
@@ -86,13 +92,13 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
   step {
     // Clean any cached files from a previous run so allSizesCached doesn't skip downloads
     if (imagesDir.exists()) {
-      java.nio.file.Files.walk(imagesDir.toPath)
-        .sorted(java.util.Comparator.reverseOrder())
-        .forEach { p => if (p.toFile != imagesDir) java.nio.file.Files.delete(p) }
+      Files.walk(imagesDir.toPath)
+        .sorted(Comparator.reverseOrder())
+        .forEach { p => if (p.toFile != imagesDir) Files.delete(p) }
     } else {
       imagesDir.mkdirs()
     }
-    db.TestDocker.start("the image cache database container", compose)
+    TestDocker.start("the image cache database container", compose)
   }
 
   // ── jury tool end-to-end ──────────────────────────────────────────
@@ -109,12 +115,12 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
 
           // Create admin user
           TestData.createAccountIn(User("E2E Admin", adminEmail,
-            password = Some(services.PasswordHasher.default.hash("pass")), roles = Set(User.ROOT_ROLE)))(
+            password = Some(PasswordHasher.default.hash("pass")), roles = Set(User.ROOT_ROLE)))(
             User.session)
 
           // Create contest + link images so startDownload finds them
           TestData.insertContest(Some(contestId), "WLE E2E", 2025, "Bolivia")
-          db.scalikejdbc.TestDb.setSource(contestId,
+          TestDb.setSource(contestId,
             Some("Category:Images from Wiki Loves Earth 2025 in Bolivia"))
           TestData.addContestFiles(contestId, images)
 
@@ -139,7 +145,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
           val svc = app.injector.instanceOf[LocalImageCacheService]
 
           // All sizes must be cached on disk, where the app's proxy (ImageProxyController) serves them.
-          images.foldLeft(ok: org.specs2.matcher.MatchResult[Any]) { (acc, img) =>
+          images.foldLeft(ok: MatchResult[Any]) { (acc, img) =>
             acc and (svc.allSizesCached(img) must beTrue.updateMessage(m => s"${img.title}: $m"))
           }
         }

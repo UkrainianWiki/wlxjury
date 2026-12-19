@@ -3,6 +3,10 @@ package gallery
 
 import controllers.{Pager, RateDistribution, RoundList}
 import db.scalikejdbc.{Round, User}
+import org.intracer.wmua.ImageWithRating
+import org.jsoup.Jsoup
+import play.api.i18n.Messages
+import play.api.mvc.Request
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -19,8 +23,8 @@ class GalleryTileStarsViewSpec extends AppSpec {
 
   private implicit val request: RequestHeader = FakeRequest("GET", "/gallery/round/1/user/1/page/1").withCSRFToken
   private implicit val flash: Flash = Flash()
-  private implicit val messages: play.api.i18n.Messages =
-    LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
+  private implicit val messages: Messages =
+    LargeViewRenders.messages(request.asInstanceOf[Request[_]])
 
   /** The gallery page of `round` as `user` sees `asUserId`'s votes. */
   private def page(round: Round, user: User = juror, asUserId: Long = juror.getId): String =
@@ -29,7 +33,7 @@ class GalleryTileStarsViewSpec extends AppSpec {
 
   /** #gallery's data-stars, "null" without one. */
   private def starsOption(html: String): String =
-    Option(org.jsoup.Jsoup.parse(html).getElementById("gallery")).fold("missing") { g =>
+    Option(Jsoup.parse(html).getElementById("gallery")).fold("missing") { g =>
       if (g.hasAttr("data-stars")) g.attr("data-stars") else "null"
     }
 
@@ -77,9 +81,9 @@ class GalleryTileStarsViewSpec extends AppSpec {
   "the organisers' tiles of all the jurors' votes on a binary round" should {
 
     /** The tiles' data, as unitegallery reads the items (data-*), of the gallery of `files`. */
-    def tiles(asUserId: Long, files: Seq[org.intracer.wmua.ImageWithRating],
+    def tiles(asUserId: Long, files: Seq[ImageWithRating],
         round: Round = LargeViewRenders.binaryRound) =
-      org.jsoup.Jsoup.parse(contentAsString(views.html.gallery(juror, RoundList(round, asUserId),
+      Jsoup.parse(contentAsString(views.html.gallery(juror, RoundList(round, asUserId),
         files, Pager(1, files.size), Nil, None,
         new RateDistribution(Map.empty))))
         .select("#gallery img")

@@ -5,6 +5,8 @@ import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
 
+import java.sql.SQLException
+
 /** category_members' foreign keys (V24, enforced on production since V65): a member is a file and a
   * category that exist, and goes with either. [[CategoryLinkJdbc]] relies on them, as the deletes of
   * images and categories do.
@@ -24,9 +26,9 @@ class CategoryMembersSpec extends DbSpec {
       val category = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2025 in Ukraine")
       insertImagesFor(100L)
       (exec(sqls"INSERT INTO category_members (category_id, page_id) VALUES ($category, 404)") must
-        throwA[java.sql.SQLException]) and
+        throwA[SQLException]) and
         (exec(sqls"INSERT INTO category_members (category_id, page_id) VALUES (${category + 1000}, 100)") must
-          throwA[java.sql.SQLException]) and
+          throwA[SQLException]) and
         (members() must beEmpty)
     }
 

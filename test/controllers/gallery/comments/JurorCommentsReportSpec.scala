@@ -10,6 +10,7 @@ import play.api.libs.json.Json
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
 import testkit.TestData
 import testkit.TestData._
 import testkit.{AppDbSpec, NavMenus}
@@ -247,7 +248,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
     "drop a file whose vote was removed, its comments kept" in {
       testDbApp { app =>
         val f = fixture()
-        scalikejdbc.DB.autoCommit { implicit s =>
+        DB.autoCommit { implicit s =>
           import scalikejdbc._
           sql"delete from vote where page_id = 5 and jury_id = ${f.juror1.getId} and round_id = ${f.round.getId}".update.apply()
         }
@@ -274,7 +275,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
         TestData.setRoundActive(f.round.getId, false)
         val stopped = refused("round_stopped")
         TestData.setRoundActive(f.round.getId, true)
-        scalikejdbc.DB.autoCommit { implicit s =>
+        DB.autoCommit { implicit s =>
           import scalikejdbc._
           sql"update round set distributing = 1 where id = ${f.round.getId}".update.apply()
         }

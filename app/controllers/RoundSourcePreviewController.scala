@@ -3,8 +3,10 @@ package controllers
 import controllers.EditRound.editRoundForm
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
+import org.intracer.wmua.Image
 import play.api.Logging
 import play.api.data.Form
+import play.api.i18n.I18nSupport
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import services.distribution.{
@@ -18,9 +20,13 @@ import services.distribution.{
   SourcePreviewService
 }
 import services.imports.FileTitles
+import services.jobs.JobStatus
 import services.jobs.{Job, JobJdbc, JobScheduler}
+import services.{CutPicker, GalleryService, RoundLineage}
 import services.{ImageService, RoundService}
+import views.{JobTitleText, RoundChangeText, RoundLabel, UploadDates}
 
+import java.time.Instant
 import javax.inject.Inject
 import scala.util.control.NonFatal
 
@@ -56,7 +62,7 @@ class RoundSourcePreviewController @Inject() (
     formFiles: FormFileParser,
     rounds: RoundController
 ) extends Secured(cc)
-    with play.api.i18n.I18nSupport
+    with I18nSupport
     with Logging {
 
   import RoundSourcePreviewController._
@@ -389,13 +395,13 @@ class RoundSourcePreviewController @Inject() (
       again: Again): Result =
     refusedForm(user, stored,
       form.withGlobalError(key,
-        views.RoundLabel.relabel(key, args, RoundController.labelRounds(stored))(messagesApi.preferred(request)): _*),
+        RoundLabel.relabel(key, args, RoundController.labelRounds(stored))(messagesApi.preferred(request)): _*),
       None)
 
   /** The form again with its errors, 400, logged as `form_refused`; for "Preview again" of a list preview, that
     * preview's page with the first error's message and its own "Preview again" instead (its list is never in a form).
     */
-  private def refusedForm(user: User, stored: Round, posted: Form[EditRound], cutPicker: Option[services.CutPicker])(
+  private def refusedForm(user: User, stored: Round, posted: Form[EditRound], cutPicker: Option[CutPicker])(
       implicit
       request: Request[AnyContent],
       again: Again): Result = {
@@ -468,7 +474,7 @@ class RoundSourcePreviewController @Inject() (
               val prevRounds = RoundDistributionHandler.previousRounds(canonical)
               if (canonical.previousIds.exists(_ >= roundId))
                 refused(user, stored, bound, RoundService.PreviousSelfKey,
-                  views.RoundLabel.of(stored)(messagesApi.preferred(request)))
+                  RoundLabel.of(stored)(messagesApi.preferred(request)))
               else {
                 val configured = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
                 if (!RoundService.validSource(Some(mode), list, configured, user.id))
@@ -490,9 +496,9 @@ class RoundSourcePreviewController @Inject() (
                           Redirect(RoundOrigin.back(request).addTo(
                             routes.RoundSourcePreviewController.page(roundId, job.id).url))
                         case SourcePreviewService.Running(_) => refused(user, stored, bound, OtherRunningKey,
-                            views.RoundLabel.of(stored)(messagesApi.preferred(request)))
+                            RoundLabel.of(stored)(messagesApi.preferred(request)))
                         case SourcePreviewService.Busy(_) => refused(user, stored, bound, BusyKey,
-                            views.RoundLabel.of(stored)(messagesApi.preferred(request)))
+                            RoundLabel.of(stored)(messagesApi.preferred(request)))
                         case SourcePreviewService.NotEditable => refused(user, stored, bound, NotDistributedKey)
                       }
                   }
@@ -564,7 +570,7 @@ class RoundSourcePreviewController @Inject() (
     // an apply cancelled before it saved anything leaves the preview to apply again, and one that ended out of date
     // to preview again (it is stale); one root abandoned, partly applied, doesn't
     val applyHolds = applyJob.exists(a =>
-      (a.status != services.jobs.JobStatus.Cancelled ||
+      (a.status != JobStatus.Cancelled ||
         RoundMembershipHandler.stateOf(a).abandonedBy.isDefined) && applyOutOfDate.isEmpty)
     // out of date: only while no apply of it holds (an applied preview's own change wrote the round's new source and
     // settings, and its "Distribute new files" added files: its job says what it did, never "out of date"); an apply
@@ -607,7 +613,7 @@ class RoundSourcePreviewController @Inject() (
       header = RoundHeader.load(round, sessionUser, RoundHeader.tabOf(RoundOrigin.of(request)), None,
         RoundOrigin.filterOf(request)),
       job = job,
-      jobTitle = views.JobTitleText(jobs.title(job), Seq(round)),
+      jobTitle = JobTitleText(jobs.title(job), Seq(round)),
       mayManage = mayApply,
       state = st,
       stale = stale,
@@ -619,9 +625,9 @@ class RoundSourcePreviewController @Inject() (
       editAgain = offered && stale.nonEmpty && again.isEmpty,
       applyJob = applyJob,
       applyOutOfDate = applyOutOfDate.isDefined,
-      applyJobTitle = applyJob.fold("")(j => views.JobTitleText(jobs.title(j), Seq(round))),
+      applyJobTitle = applyJob.fold("")(j => JobTitleText(jobs.title(j), Seq(round))),
       followUp = followUp,
-      followUpTitle = followUp.fold("")(j => views.JobTitleText(jobs.title(j), Seq(round))),
+      followUpTitle = followUp.fold("")(j => JobTitleText(jobs.title(j), Seq(round))),
       // what the preview proposed, from the round as it found it (kept with the job): the same after an apply of it
       // or a later edit, which change the live round; a preview from before that: the live round
       settings = RoundChanges.diff(Some(RoundChanges.values(SourcePreview.baseRoundOf(job, round).getOrElse(round), Nil)),
@@ -629,20 +635,20 @@ class RoundSourcePreviewController @Inject() (
         .filter { case (field, _, _) => SettingsShown.contains(field) }
         .map {
           // the upload-date rule as File rules says it (its days in the reader's language), not as the log stores it
-          case (field @ UploadDatesField, _, _) => (views.RoundChangeText.label(field),
-              views.UploadDates.rule(SourcePreview.baseRoundOf(job, round).getOrElse(round).uploadWindow),
-              views.UploadDates.rule(proposed.uploadWindow))
+          case (field @ UploadDatesField, _, _) => (RoundChangeText.label(field),
+              UploadDates.rule(SourcePreview.baseRoundOf(job, round).getOrElse(round).uploadWindow),
+              UploadDates.rule(proposed.uploadWindow))
           case (field, from, to) =>
-            (views.RoundChangeText.label(field), views.RoundChangeText.value(field, from),
-              views.RoundChangeText.value(field, to))
+            (RoundChangeText.label(field), RoundChangeText.value(field, from),
+              RoundChangeText.value(field, to))
         },
       sourceBefore = current.filter(s => s.id == base.flatMap(_.sourceVersion))
         .getOrElse(RoundSourceSnapshot.Summary(None, base.flatMap(_.sourceMode))),
       sourceAfter = proposedList.getOrElse(RoundSourceSnapshot.Summary(None, SourcePreview.sourceModeOf(job))),
       proposedList = proposedList,
-      takingFiles = services.RoundLineage.links(round, rounds).next.filter(user.canViewOrgInfo),
-      excluding = services.RoundLineage.excluders(round, rounds)
-        .filterNot(services.RoundLineage.cancelled).filter(_.deletedAt.isEmpty).filter(user.canViewOrgInfo),
+      takingFiles = RoundLineage.links(round, rounds).next.filter(user.canViewOrgInfo),
+      excluding = RoundLineage.excluders(round, rounds)
+        .filterNot(RoundLineage.cancelled).filter(_.deletedAt.isEmpty).filter(user.canViewOrgInfo),
       tab = tab,
       pager = pager,
       files = { val found = PoolTxRunner.read(implicit s => ImageJdbc.findByPageIds(ids)); ids.flatMap(found.get) },
@@ -784,7 +790,7 @@ object RoundSourcePreviewController {
     * ([[services.GalleryService.othersVotesVisible]]): of those who don't edit its source, who may open a preview's page
     * and the review page's line linking it ([[mayOpenPreview]]).
     */
-  def othersVotesSeen(user: User, round: Round): Boolean = services.GalleryService.othersVotesVisible(user, round)
+  def othersVotesSeen(user: User, round: Round): Boolean = GalleryService.othersVotesVisible(user, round)
 
   /** The round's latest change of source and filters, as the review page links it: its latest apply (its preview),
     * with its latest done preview if that is newer than the apply's (F24: a change previewed since, not applied, is
@@ -875,9 +881,9 @@ object SourceEditState {
   * was applied; `at` when the apply ended, else when the preview did; `newer`, a done preview of the round newer than
   * the applied one's (not applied), linked on a line of its own (F24).
   */
-final case class SourceChange(previewJobId: Long, apply: Option[Job], previewedAt: Option[java.time.Instant] = None,
+final case class SourceChange(previewJobId: Long, apply: Option[Job], previewedAt: Option[Instant] = None,
     newer: Option[SourceChange] = None) {
-  def at: Option[java.time.Instant] = apply.fold(previewedAt)(a => a.finishedAt.orElse(Some(a.createdAt)))
+  def at: Option[Instant] = apply.fold(previewedAt)(a => a.finishedAt.orElse(Some(a.createdAt)))
 }
 
 /** The apply form as posted (R4 A2): the voted files' choice, the reason, and a refusal's message key with its
@@ -953,7 +959,7 @@ final case class PreviewView(
     excluding: Seq[Round],
     tab: String,
     pager: Pager,
-    files: Seq[org.intracer.wmua.Image],
+    files: Seq[Image],
     tasks: Map[Long, (Int, Int)],
     addedHow: Map[Long, String],
     againRefused: Boolean = false,
@@ -962,7 +968,7 @@ final case class PreviewView(
       */
     nothingChanges: Boolean = false,
     toContest: Option[(Boolean, Boolean)] = None,
-    votedAfter: Seq[org.intracer.wmua.Image] = Nil,
+    votedAfter: Seq[Image] = Nil,
     /** The preview sets upload dates other than the round had (not the rule removed): its files outside the new dates
       * are counted, on a tab of their own.
       */

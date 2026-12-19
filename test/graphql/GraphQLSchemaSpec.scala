@@ -1,13 +1,20 @@
 package graphql
 
+import api.ApiAuth
 import db.scalikejdbc.{User, UserContest}
 import org.apache.pekko.util.ByteString
 import org.specs2.mutable.Specification
+import play.api.Configuration
 import play.api.libs.json.{JsObject, Json}
+import play.api.test.FakeRequest
+import sangria.execution.SingleHandledException
 import sangria.parser.QueryParser
+import sangria.validation.QueryValidator
+import security.ProductionFilters
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
+import scala.concurrent.duration.{Deadline, Duration}
 
 /** The GraphQL schema and the endpoint's checks that need no database: the checked-in SDL is the
   * served schema's, the document limits, the email rule, the body's shape and the error bodies.
@@ -98,8 +105,8 @@ class GraphQLSchemaSpec extends Specification {
 
   "the endpoint's settings" should {
     "be the release config's (conf/application.conf), the defaults a config without them gets" in {
-      GraphQLSettings(play.api.Configuration(security.ProductionFilters.release)) === GraphQLSettings.Default
-      GraphQLSettings(play.api.Configuration.empty) === GraphQLSettings.Default
+      GraphQLSettings(Configuration(ProductionFilters.release)) === GraphQLSettings.Default
+      GraphQLSettings(Configuration.empty) === GraphQLSettings.Default
     }
   }
 
@@ -123,13 +130,13 @@ class GraphQLSchemaSpec extends Specification {
 
   "the deadline" should {
     "stop a resolver once the answer has timed out" in {
-      val caller = api.ApiAuth.Caller(User("u", "u@example.com", Some(1L)), api.ApiAuth.BySession)
-      val request = play.api.test.FakeRequest()
+      val caller = ApiAuth.Caller(User("u", "u@example.com", Some(1L)), ApiAuth.BySession)
+      val request = FakeRequest()
       GraphQLContext(caller, request,
-        scala.concurrent.duration.Deadline.now + scala.concurrent.duration.Duration(1, "minute"))
+        Deadline.now + Duration(1, "minute"))
         .checkDeadline() must not(throwA[Throwable])
       GraphQLContext(caller, request,
-        scala.concurrent.duration.Deadline.now - scala.concurrent.duration.Duration(1, "second"))
+        Deadline.now - Duration(1, "second"))
         .checkDeadline() must throwA[GraphQLError]
     }
   }
@@ -190,7 +197,7 @@ class GraphQLSchemaSpec extends Specification {
       val failing = new RuntimeException("SELECT secret FROM users")
       val handled = GraphQLController.exceptionHandler.onException((PlayJsonMarshalling.JsonResultMarshaller, failing))
       handled match {
-        case sangria.execution.SingleHandledException(message, fields, _, _, _) =>
+        case SingleHandledException(message, fields, _, _, _) =>
           message === "internal_error"
           fields.keySet === Set("code", "reference")
           fields("code") === Json.toJson("INTERNAL_ERROR")
@@ -200,7 +207,7 @@ class GraphQLSchemaSpec extends Specification {
 
     "name a validation error's rule and locations, not its text" in {
       val document = QueryParser.parse("{ secretField }").get
-      val violations = sangria.validation.QueryValidator.default.validateQuery(GraphQLSchema.schema, document, None)
+      val violations = QueryValidator.default.validateQuery(GraphQLSchema.schema, document, None)
       violations must not(beEmpty)
       val body: JsObject = GraphQLController.violationError(violations.head)
       (body \ "message").as[String] === "invalid_query"

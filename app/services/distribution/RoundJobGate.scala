@@ -2,6 +2,7 @@ package services.distribution
 
 import db.scalikejdbc.Round
 import scalikejdbc._
+import services.RoundLineage
 import services.jobs.{Job, JobError, JobJdbc}
 
 /** The round's jobs that save a change before they finish it: R4's source edit (`round_membership`) and R5's change
@@ -49,7 +50,7 @@ object RoundJobGate {
     * score rule. A caller that changes the rule locks them (with the round, in id order) before [[scoreRuleRefusal]].
     */
   def scoreRuleReaders(round: Round, rounds: Seq[Round]): Seq[Long] =
-    services.RoundLineage.links(round, rounds).next.flatMap(_.id).distinct.sorted
+    RoundLineage.links(round, rounds).next.flatMap(_.id).distinct.sorted
 
   /** Why `round`'s score rule can't change now, if it can't: a change to a round taking its files is half applied
     * ([[ScoreRuleKey]], the round's number and that round's). Plain reads, under the caller's locks.

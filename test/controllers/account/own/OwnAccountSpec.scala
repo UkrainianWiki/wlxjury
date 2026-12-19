@@ -3,12 +3,17 @@ package account.own
 
 import db.scalikejdbc.{AccountTokenJdbc, User}
 import org.apache.pekko.stream.Materializer
+import org.jsoup.Jsoup
 import play.api.Application
+import play.api.Configuration
+import play.api.i18n.Messages
+import play.api.mvc.RequestHeader
 import play.api.mvc.{Flash, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import services.CommonsLinks
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
@@ -261,9 +266,9 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         val (contest, admin) = (ac.contest, ac.admin)
         // stored before names were validated
         val juror = account("juror@example.com", Some(10), "jury", wikiAccount = Some("A&preload=x?y#z"))
-        implicit val request: play.api.mvc.RequestHeader = FakeRequest(GET, "/admin/users").withCSRFToken
+        implicit val request: RequestHeader = FakeRequest(GET, "/admin/users").withCSRFToken
         implicit val flash: Flash = Flash()
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val html = views.html.users(admin, Seq(juror.copy(hasWikiEmail = true)),
           userController(new RecordingMail).editUserForm, Some(contest)).body
 
@@ -280,11 +285,11 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         val ac = adminContest()
         val (contest, admin) = (ac.contest, ac.admin)
         val juror = account("juror@example.com", Some(10), "jury", wikiAccount = Some("Juror A"))
-        implicit val request: play.api.mvc.RequestHeader = FakeRequest(GET, "/admin/users").withCSRFToken
+        implicit val request: RequestHeader = FakeRequest(GET, "/admin/users").withCSRFToken
         implicit val flash: Flash = Flash()
-        implicit val messages: play.api.i18n.Messages = messagesOf
-        val links = new services.CommonsLinks(
-          play.api.Configuration("wlxjury.commons.enableEmailPreload" -> "Commons:Other page/Text"))
+        implicit val messages: Messages = messagesOf
+        val links = new CommonsLinks(
+          Configuration("wlxjury.commons.enableEmailPreload" -> "Commons:Other page/Text"))
         val html = views.html.users(admin, Seq(juror.copy(hasWikiEmail = false, accountValid = true)),
           userController(new RecordingMail).editUserForm, Some(contest), commonsLinks = links).body
 
@@ -305,7 +310,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
             FakeRequest(GET, s"/users/edit/${juror.getId}?contestId=10")
               .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> "10").withCSRFToken)
             .get
-          (status(result) === OK, org.jsoup.Jsoup.parse(contentAsString(result)).select("p.email-unverified").text)
+          (status(result) === OK, Jsoup.parse(contentAsString(result)).select("p.email-unverified").text)
         }
         val (ownStatus, own) = hint(juror)
         val (otherStatus, others) = hint(admin)

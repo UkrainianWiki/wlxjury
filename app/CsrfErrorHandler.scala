@@ -1,5 +1,6 @@
 import api.ApiFailure
 import controllers.Secured
+import controllers.routes
 import db.scalikejdbc.User
 import play.api.Logging
 import play.api.i18n.{I18nSupport, MessagesApi}
@@ -45,7 +46,7 @@ class CsrfErrorHandler @Inject() (val messagesApi: MessagesApi) extends CSRF.Err
       // contest switch; a page says which account is signed in, to go on as it or sign out
       // first (never the start page as it, which another person at a shared computer would use)
       else if (user.isDefined && CsrfErrorHandler.isSignInPost(request))
-        Redirect(controllers.routes.LoginController.signedInPage)
+        Redirect(routes.LoginController.signedInPage)
       else
         Forbidden(views.html.errorPage(user, "error.title", "error.csrf", Seq.empty, Some(reference),
           Some(Secured.referenceTime()), signIn = user.isEmpty))
@@ -65,7 +66,7 @@ object CsrfErrorHandler {
 
   /** The password sign-in's POST ([[controllers.LoginController.auth]]). */
   def isSignInPost(request: RequestHeader): Boolean =
-    request.method == "POST" && request.path == controllers.routes.LoginController.auth().url
+    request.method == "POST" && request.path == routes.LoginController.auth().url
 
   /** What an API caller refused here should send: a tool without the session, its token; a
     * signed-in browser, the session's CSRF token.

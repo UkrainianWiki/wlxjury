@@ -3,6 +3,8 @@ package access
 
 import org.specs2.mutable.Specification
 
+import scala.util.matching.Regex
+
 /** The guard specs of series admins (contest series plan §3.3, §8; CY-2), over all of `app/`:
   *
   *  - `withSeries` (a session's series reach) is called only from `Secured.sessionUser` and
@@ -24,7 +26,7 @@ class SeriesReachGuardSpec extends Specification {
 
   private lazy val sources = SourceScan.files("app", ".scala", ".html")
 
-  private def counts(pattern: scala.util.matching.Regex): Map[String, Int] =
+  private def counts(pattern: Regex): Map[String, Int] =
     SourceScan.hits(sources, pattern).map { case (file, lines) => file.replaceFirst("^.*?(app/)", "$1") -> lines.size }
 
   /** Each action that opts in to derived roles, by file: the count of `derived = true`. */

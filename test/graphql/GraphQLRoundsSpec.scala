@@ -3,14 +3,20 @@ package graphql
 import controllers.{ListOrder, Secured, VoteFilter}
 import db.scalikejdbc.{Round, RoundUser, User, UserContestJdbc}
 import org.intracer.wmua.{Image, Vote}
+import org.specs2.execute.{Failure, FailureException}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsNull, JsObject, JsString, JsValue, Json}
 import play.api.mvc.Result
 import scalikejdbc._
 import services.ApiTokenService
+import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
+import services.jobs.{JobJdbc, NewJob}
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
 import testkit.TestData
 
+import java.time.Year
+import java.util.Base64
 import scala.concurrent.Future
 
 /** GraphQL's round queries through the router, as served (plan §6, slices 2 and 3), the examples that
@@ -130,15 +136,15 @@ class GraphQLRoundsSpec extends AppDbSpec {
     case class Series(seriesAdmin: User, juror: User, free: Long, coi: Long)
 
     def seriesSetUp(): Series = {
-      val thisYear = java.time.Year.now().getValue
+      val thisYear = Year.now().getValue
       val root = account(rootEmail, root = true)
-      val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+      val seriesId = ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
         .toOption.get
       val now = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
-      services.series.ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
+      ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
       val seriesAdmin = account("seriesadmin@example.com")
       TestData.addMembership(seriesAdmin.getId, now, "organizer")
-      services.series.SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None).toOption.get
+      SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None).toOption.get
       TestData.removeMembership(seriesAdmin.getId, now)
       val juror = account(jurorAEmail)
       TestData.addMembership(juror.getId, now, User.JURY_ROLE)
@@ -198,7 +204,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         def rest(after: Option[String], order: String, filter: Option[String] = None): Seq[Long] = {
           val bound = before.size + 1
           // fails the example here, ending the loop
-          def stop(why: String): Nothing = throw org.specs2.execute.FailureException(org.specs2.execute.Failure(why))
+          def stop(why: String): Nothing = throw FailureException(Failure(why))
           var cursor = after
           val ids = Seq.newBuilder[Long]
           var more = true
@@ -272,9 +278,9 @@ class GraphQLRoundsSpec extends AppDbSpec {
           Seq("bad_cursor")
         // a cursor of the juror's list, its values tampered: another slice of the same list, never an error
         val tampered = {
-          val json = Json.parse(java.util.Base64.getUrlDecoder.decode(fileCursor)).as[JsObject]
+          val json = Json.parse(Base64.getUrlDecoder.decode(fileCursor)).as[JsObject]
           val k = (json \ "k").as[JsArray].value.toSeq
-          java.util.Base64.getUrlEncoder.withoutPadding.encodeToString(
+          Base64.getUrlEncoder.withoutPadding.encodeToString(
             Json.stringify(json ++ Json.obj("k" -> (Seq(JsString("80-361-0002' OR 1=1 --")) ++ k.tail))).getBytes(
               "UTF-8"))
         }
@@ -381,10 +387,10 @@ class GraphQLRoundsSpec extends AppDbSpec {
         // the rated round paused by a rebalance: frozen while open, the job holding its key
         val rated = Round.findById(f.rated).get
         DB.localTx { s => Round.freeze(Seq(f.rated))(s) }
-        services.jobs.JobJdbc.insert(
-          services.jobs.NewJob(services.distribution.RoundRebalanceHandler.Kind,
+        JobJdbc.insert(
+          NewJob(RoundRebalanceHandler.Kind,
             Some(rated.contestId), Some("round"), rated.id,
-            Some(services.distribution.RoundDistributionHandler.dedupeKey(f.rated)),
+            Some(RoundDistributionHandler.dedupeKey(f.rated)),
             params = Json.obj("roundId" -> f.rated, "add" -> userId(jurorBEmail)),
             state = Json.obj("frozen" -> Seq(f.rated))),
           owner = None)(AutoSession)
@@ -429,15 +435,15 @@ class GraphQLRoundsSpec extends AppDbSpec {
     "follow the derived Admin role from a session, own votes only in the open round they judge; nothing from a token" in {
       testDbApp { app =>
         val root = account(rootEmail, root = true)
-        val thisYear = java.time.Year.now().getValue
+        val thisYear = Year.now().getValue
         val seriesId =
-          services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
         val now = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
-        services.series.ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
+        ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
         val seriesAdmin = account("seriesadmin@example.com")
         TestData.addMembership(seriesAdmin.getId, now, "organizer")
-        services.series.SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None).toOption.get
+        SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None).toOption.get
         TestData.removeMembership(seriesAdmin.getId, now)
         val juror = account(jurorAEmail)
         TestData.addMembership(juror.getId, now, User.JURY_ROLE)

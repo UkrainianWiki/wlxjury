@@ -1,9 +1,11 @@
 package graphql
 
+import api.CallerRoutes
 import api.{ApiAuth, ApiFailure}
 import controllers.Secured
 import modules.BlockingExecutionContext
 import org.apache.pekko.actor.ActorSystem
+import org.apache.pekko.pattern.after
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.util.ByteString
 import play.api.libs.json._
@@ -17,6 +19,7 @@ import sangria.marshalling.ResultMarshaller
 import sangria.parser.{QueryParser, SyntaxError}
 import sangria.validation.{AstNodeLocation, QueryValidator, Violation}
 
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration.FiniteDuration
 import scala.concurrent.{ExecutionContext, Future, TimeoutException}
@@ -95,7 +98,7 @@ class GraphQLController @Inject() (
     blocking: BlockingExecutionContext,
     actorSystem: ActorSystem,
     configuration: Configuration
-)(implicit ec: ExecutionContext, mat: Materializer) extends api.CallerRoutes {
+)(implicit ec: ExecutionContext, mat: Materializer) extends CallerRoutes {
 
   import GraphQLController._
   import PlayJsonMarshalling._
@@ -252,7 +255,7 @@ class GraphQLController @Inject() (
   def withTimeout[T](future: Future[T], timeout: FiniteDuration): Future[T] =
     Future.firstCompletedOf(Seq(
       future,
-      org.apache.pekko.pattern.after(timeout, actorSystem.scheduler)(
+      after(timeout, actorSystem.scheduler)(
         Future.failed(new TimeoutException("graphql request timed out")))
     ))
 }
@@ -394,7 +397,7 @@ object GraphQLController {
   * past its caller's timeout too.
   */
 final class InFlightLimiter(max: Int) {
-  private val running = new java.util.concurrent.ConcurrentHashMap[Long, Integer]()
+  private val running = new ConcurrentHashMap[Long, Integer]()
 
   /** Takes a slot for the account, if it has one free. */
   def tryAcquire(account: Long): Boolean = {

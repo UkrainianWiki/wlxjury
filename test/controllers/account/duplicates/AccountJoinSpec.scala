@@ -5,14 +5,18 @@ import db.scalikejdbc._
 import org.intracer.wmua.{CommentJdbc, Image, Vote}
 import org.jsoup.Jsoup
 import play.api.Application
+import play.api.Configuration
+import play.api.i18n.Messages
 import play.api.i18n.MessagesApi
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
+import services.jobs.JobError
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{AccountJoin, AccountJoinHandler, AccountJoinMail, TestRoundServices}
+import services.{AccountTokenService, ApiTokenService, DuplicateAccounts, ShareLinkService, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
@@ -375,7 +379,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
             .withCSRFToken)
           .get
         status(keptSignIn) must not(beEqualTo(FORBIDDEN))
-        play.api.test.Helpers.session(keptSignIn).get(Secured.UserName) must beSome
+        Helpers.session(keptSignIn).get(Secured.UserName) must beSome
       }
     }
 
@@ -400,11 +404,11 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         // again by the restart page (an active juror would be refused as already in the round)
         TestData.setRoundUserActive(created.getId, k.getId, active = false)
         val rebalance =
-          new RoundRebalanceService(TestRoundServices.inlineScheduler(new RoundRebalanceHandler(play.api.Configuration())))
+          new RoundRebalanceService(TestRoundServices.inlineScheduler(new RoundRebalanceHandler(Configuration())))
         val open = Round.findById(created.getId).get
         val shown = rebalance.preview(open, 0L).signature
         rebalance.add(open, k.getId, admin, shown, restart = true) === RoundRebalanceService.Refused(
-          services.jobs.JobError(RoundRebalanceHandler.JoiningKey, Seq(k.getId.toString)))
+          JobError(RoundRebalanceHandler.JoiningKey, Seq(k.getId.toString)))
         roundUsers(created.getId).map(_._1) === Seq(k.getId, y.getId).sorted
         // a round_rebalance adding an account refuses a join's start
         DB.autoCommit { implicit s =>
@@ -500,7 +504,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         log.mkString must not(contain("@example.org"))
         mail.sent must beEmpty
         // the duplicates report no longer pairs them
-        services.DuplicateAccounts.report(User.withMemberships(Seq(admin)).head, Some(10)).groups must beEmpty
+        DuplicateAccounts.report(User.withMemberships(Seq(admin)).head, Some(10)).groups must beEmpty
         ok
       }
     }
@@ -611,12 +615,12 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val ac = adminContest(admin = false, named = true, root = true, jurors = Seq("K", "J"))
         val (root, k, j) = (ac.root, ac.juror("K"), ac.juror("J"))
-        val joinedToken = services.ApiTokenService.create(j.getId, "j", None)
-        services.ApiTokenService.authenticate(joinedToken).map(_._2.getId) must beSome(j.getId)
+        val joinedToken = ApiTokenService.create(j.getId, "j", None)
+        ApiTokenService.authenticate(joinedToken).map(_._2.getId) must beSome(j.getId)
         startedJob(serviceStart(new TestJoin(new RecordingMail), root, Some(10), k, j)._1).status === JobStatus.Done
         AccountJoinJdbc.joining(Seq(j.getId)) must beEmpty
-        services.ApiTokenService.authenticate(joinedToken) must beNone
-        ApiTokenJdbc.findByHash(services.ApiTokenService.hash(joinedToken)).get.revoked must beTrue
+        ApiTokenService.authenticate(joinedToken) must beNone
+        ApiTokenJdbc.findByHash(ApiTokenService.hash(joinedToken)).get.revoked must beTrue
       }
     }
 
@@ -634,7 +638,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         assign(r, j)
         vote(r, j, image().pageId, 1)
         val rebalance =
-          new RoundRebalanceService(TestRoundServices.inlineScheduler(new RoundRebalanceHandler(play.api.Configuration())))
+          new RoundRebalanceService(TestRoundServices.inlineScheduler(new RoundRebalanceHandler(Configuration())))
         val h = new TestJoin(new RecordingMail)
         @volatile var outcomes = Seq.empty[RoundRebalanceService.Outcome]
         h.atRound = Some(_ => {
@@ -753,16 +757,16 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
           adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true, root = true, jurors = Seq("K", "J"))
         val (contest20, root, admin) = (ac.contests.last, ac.root, ac.admin)
         val (k, j) = (ac.juror("K"), ac.juror("J"))
-        val (_, token) = services.AccountTokenService.create(j.getId, AccountTokenJdbc.Invitation, j.email, Some(20L),
+        val (_, token) = AccountTokenService.create(j.getId, AccountTokenJdbc.Invitation, j.email, Some(20L),
           Some("jury"), admin.id)
         val sessionBefore = stored(j)
         val held = heldJoin(root, k, j, 10)._1
         held.status === JobStatus.Failed
         val mail = new RecordingMail
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         // a membership: neither account joins a contest
         Seq(k, j).map(u => userService(mail).addAccountToContest(admin, u.getId, contest20, "jury").added)
-          .forall(_.isInstanceOf[services.UserService.InJoin]) must beTrue
+          .forall(_.isInstanceOf[UserService.InJoin]) must beTrue
         UserContestJdbc.find(k.getId, 20) must beNone
         // a role change on Edit user
         val edit = route(app,
@@ -773,23 +777,23 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         contentAsString(edit) must contain("is being joined with another account")
         UserContestJdbc.find(k.getId, 10).map(_.role) === Some("jury")
         // an invitation's acceptance
-        services.AccountTokenService.acceptPasswordLink(token, hash("new-pass")) ===
-          Left(services.AccountTokenService.InJoin)
+        AccountTokenService.acceptPasswordLink(token, hash("new-pass")) ===
+          Left(AccountTokenService.InJoin)
         UserContestJdbc.find(j.getId, 20) must beNone
         // a password set by root
-        services.AccountTokenService.setPasswordByAdmin(root, k.getId, Some(10), hash("x"), wikimediaSignIn = false) ===
-          Left(services.ShareLinkService.InJoin)
+        AccountTokenService.setPasswordByAdmin(root, k.getId, Some(10), hash("x"), wikimediaSignIn = false) ===
+          Left(ShareLinkService.InJoin)
         // an API token
-        services.ApiTokenService.createOnce(stored(k), "t", None, "nonce-1") ===
-          services.ApiTokenService.CreateOutcome.SessionEnded
+        ApiTokenService.createOnce(stored(k), "t", None, "nonce-1") ===
+          ApiTokenService.CreateOutcome.SessionEnded
         // a Google or Wikimedia sign-in accepting a live link (an account without a password): refused,
         // with its own reason
         val placeholder = TestData.createAccountIn(User("P", "p@example.org", None, Set("jury"), None, Some(10L)))
-        services.AccountTokenService.create(placeholder.getId, AccountTokenJdbc.Invitation, placeholder.email, Some(20L),
+        AccountTokenService.create(placeholder.getId, AccountTokenJdbc.Invitation, placeholder.email, Some(20L),
           Some("jury"), admin.id)
         val (_, providerLog) = accountLog {
           val other = heldJoinFor(root, placeholder)
-          services.AccountTokenService.acceptByProvider[String](placeholder.getId, placeholder.email)((_, _) =>
+          AccountTokenService.acceptByProvider[String](placeholder.getId, placeholder.email)((_, _) =>
             Right(())) ===
             Left(None)
           other

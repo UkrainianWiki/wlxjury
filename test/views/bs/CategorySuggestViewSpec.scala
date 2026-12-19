@@ -4,6 +4,7 @@ package bs
 import controllers.EditRound
 import db.scalikejdbc.{Round, SharedTestDb, User}
 import org.intracer.wmua.ContestJury
+import org.jsoup.Jsoup
 import play.api.data.Form
 import play.api.data.Forms.{ignored, nonEmptyText, single, text, tuple}
 import play.api.i18n.{Lang, Messages}
@@ -12,6 +13,9 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
 import testkit.AppSpec
+
+import java.io.File
+import java.nio.charset.StandardCharsets
 
 /** The category fields' Commons suggestions (category-suggest.js): the script and its hook,
   * `data-category-suggest`, on the pages with a category field: "category" on the round form's
@@ -83,7 +87,7 @@ class CategorySuggestViewSpec extends AppSpec {
       input(page, "name") must not contain "data-category-suggest"
     }
     "be titled Contests, shown as its heading, the import a section of its own" in {
-      val doc = org.jsoup.Jsoup.parse(contentAsString(views.html.contests(root, Seq(contest),
+      val doc = Jsoup.parse(contentAsString(views.html.contests(root, Seq(contest),
         Form(ignored(contest)), Form(single("source" -> nonEmptyText)))))
       val h2 = doc.select("h2").eachText()
       (doc.title === messages("contests")) and (doc.selectFirst("h1").ownText === messages("contests")) and
@@ -96,7 +100,7 @@ class CategorySuggestViewSpec extends AppSpec {
       val noSource = contest.copy(id = Some(2), images = None)
       val blank = contest.copy(id = Some(3), images = Some("  "))
       val all = Seq(contest, noSource, blank)
-      val doc = org.jsoup.Jsoup.parse(contentAsString(views.html.contests(root, all,
+      val doc = Jsoup.parse(contentAsString(views.html.contests(root, all,
         Form(ignored(contest)), Form(single("source" -> nonEmptyText)))))
       val links = doc.select("tbody a[href]").asScala.toSeq
       (links.forall(a => a.text.trim.nonEmpty || a.attr("aria-label").nonEmpty) must beTrue) and
@@ -114,7 +118,7 @@ class CategorySuggestViewSpec extends AppSpec {
         (doc.select("thead th").eachText().contains(messages("files.source")) must beTrue)
     }
     "name its icon links, and its import field apart from the field's example" in {
-      val doc = org.jsoup.Jsoup.parse(contentAsString(views.html.contests(root, Seq(contest),
+      val doc = Jsoup.parse(contentAsString(views.html.contests(root, Seq(contest),
         Form(ignored(contest)), Form(single("source" -> nonEmptyText)))))
       val source = doc.getElementById("source")
       forall(Seq("contest.users.edit", "contest.rounds.edit")) { key =>
@@ -147,10 +151,10 @@ class CategorySuggestViewSpec extends AppSpec {
       import java.nio.file.{Files, Paths}
       import scala.jdk.CollectionConverters._
       // a template's text without its Twirl comments
-      def source(path: String) = new String(Files.readAllBytes(Paths.get(path)), java.nio.charset.StandardCharsets.UTF_8)
+      def source(path: String) = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8)
         .replaceAll("""(?s)@\*.*?\*@""", "")
       val walk = Files.walk(Paths.get("app", "views"))
-      val withField = try walk.iterator.asScala.map(_.toString.replace(java.io.File.separatorChar, '/'))
+      val withField = try walk.iterator.asScala.map(_.toString.replace(File.separatorChar, '/'))
           .filter(p => p.endsWith(".scala.html") && source(p).contains("data-category-suggest")).toList.sorted
       finally walk.close()
       // a partial's page: the round form's filters are in editRound

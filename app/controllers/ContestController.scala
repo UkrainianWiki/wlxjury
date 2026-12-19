@@ -5,12 +5,15 @@ import org.intracer.wmua.ContestJury
 import org.scalawiki.MwBot
 import org.scalawiki.wlx.CampaignList
 import org.scalawiki.wlx.dto.{Contest, ContestType, Country, NoAdmDivision}
+import play.api.Configuration
 import play.api.data.Form
 import play.api.data.Forms._
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, RequestHeader}
 import services.ContestService
+import services.imports.{AnonymousBots, WikiTitle}
 import services.regions.RegionScheme
+import services.series.ContestReuse
 
 import javax.inject.Inject
 import scala.concurrent.Future
@@ -19,7 +22,7 @@ class ContestController @Inject() (
     val commons: MwBot,
     cc: ControllerComponents,
     contestService: ContestService,
-    config: play.api.Configuration,
+    config: Configuration,
     tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport {
@@ -30,7 +33,7 @@ class ContestController @Inject() (
       country: Option[String]
   ): Future[Iterable[Contest]] = {
     // CampaignList's bot is scalawiki's default commons one: make sure it is the anonymous one
-    services.imports.AnonymousBots.seed()
+    AnonymousBots.seed()
     if (contestType.isEmpty) {
       CampaignList.yearsContests()
     } else {
@@ -61,7 +64,7 @@ class ContestController @Inject() (
       )
     }
 
-  private val reuseSettings = services.series.ContestReuse.Settings(config)
+  private val reuseSettings = ContestReuse.Settings(config)
 
   /** The contests page's list and menus with this filter, the countries named in the request's language. */
   private def listBar(filter: ContestsFilter)(implicit request: RequestHeader): ContestsFilterBar =
@@ -144,7 +147,7 @@ class ContestController @Inject() (
       "name" -> nonEmptyText.verifying(ColumnLength(ContestJuryJdbc.NameMaxLength)),
       "year" -> number,
       "country" -> nonEmptyText.verifying(ColumnLength(ContestJuryJdbc.CountryMaxLength)),
-      "images" -> services.imports.WikiTitle.optionalMapping,
+      "images" -> WikiTitle.optionalMapping,
       "monumentIdTemplate" -> optional(text.verifying(ColumnLength(ContestJuryJdbc.MonumentIdTemplateMaxLength))),
       "greetingText" -> optional(text),
       "useGreeting" -> boolean,

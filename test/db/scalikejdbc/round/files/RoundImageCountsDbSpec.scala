@@ -6,6 +6,7 @@ import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.{ContestJury, Image}
 import services.RoundService
+import services.TestRoundServices
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
@@ -17,7 +18,7 @@ import testkit.TestData.addToContestCategory
 class RoundImageCountsDbSpec extends DbSpec {
 
   private lazy val distributor = new DistributeImages(ImageJdbc)
-  private lazy val roundService = services.TestRoundServices.roundService()
+  private lazy val roundService = TestRoundServices.roundService()
 
   private def count(roundId: Long): Int =
     RoundImageCounts.get(Seq(roundId))(ImageJdbc.imageCountByRounds)(roundId)

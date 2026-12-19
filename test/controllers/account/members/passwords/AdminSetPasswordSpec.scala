@@ -4,12 +4,14 @@ package account.members.passwords
 import ch.qos.logback.classic.Level
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
+import services.ShareLinkService
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, ApiTokenService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
@@ -237,7 +239,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
-          app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
 
         for (by <- Seq(root, admin)) {
           val refused =
@@ -317,7 +319,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
           AccountTokenService.setPasswordByAdmin(actor, juror.getId, Some(10), hash("late-password"),
             wikimediaSignIn = false)
         }
-        result must beLeft(services.ShareLinkService.OtherContest: services.ShareLinkService.Refusal)
+        result must beLeft(ShareLinkService.OtherContest: ShareLinkService.Refusal)
         lines must contain(s"password_set_by_admin_refused reason=share_link_other_contest accountId=${juror.getId} " +
           s"byAccountId=${admin.getId}")
         User.login(juror.email, "old-password").flatMap(_.id) === juror.id

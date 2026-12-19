@@ -1,6 +1,7 @@
 package services.distribution
 
 import db.scalikejdbc._
+import org.intracer.wmua.BinaryOrder
 import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.intracer.wmua.cmd.{DistributeImages, SelectTopByRating}
 import org.intracer.wmua.{AverageRule, ContestJury, CriteriaRate, Image, ImageWithRating, RejectedMode, Vote}
@@ -14,11 +15,14 @@ import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 
+import java.util.UUID
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import scala.collection.mutable
+import scala.concurrent.ExecutionContext
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future, Promise}
 import scala.util.Random
+import scala.util.Try
 
 /** The background, chunked distribution (RoundDistributionHandler): the job's lifecycle,
   * resume, cancel and restart, the round's visibility, the previous rounds' freezing,
@@ -427,7 +431,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // the result is the same
       h.atChunk = Some(2 -> (() =>
         deletion.completeWith(Future(DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L))))(
-          scala.concurrent.ExecutionContext.global))))
+          ExecutionContext.global))))
       val created = inlineService(h).createNewRound(newRound(contest, "R1"), jurors.map(_.getId))
       Await.result(deletion.future, 60.seconds)
 
@@ -449,7 +453,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       h.atChunk = Some(1 -> (() =>
         Await.result(
           Future(DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L))))(
-            scala.concurrent.ExecutionContext.global),
+            ExecutionContext.global),
           60.seconds)))
       val created = inlineService(h).createNewRound(newRound(contest, "R1"), jurors.map(_.getId))
 
@@ -493,7 +497,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // In its own transaction, as an import does, while the chunks run
       h.atChunk = Some(1 -> (() =>
         restore.completeWith(Future(DB.localTx(implicit s => DeletedFiles.restore(Seq(20L))))(
-          scala.concurrent.ExecutionContext.global))))
+          ExecutionContext.global))))
       inlineService(h).distributeNewImages(roundId) === 6
       Await.result(restore.future, 60.seconds)
 
@@ -537,11 +541,11 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // Waits for chunk 2 to commit, then runs before chunk 3, which fails
       h.atChunk = Some(2 -> (() =>
         deletion.completeWith(Future(DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L))))(
-          scala.concurrent.ExecutionContext.global))))
+          ExecutionContext.global))))
       h.failBeforeChunk = Some(3)
       val service = inlineService(h)
       val submitted = service.submit(newRound(contest, "R1"), jurors.map(_.getId),
-        Some(java.util.UUID.randomUUID().toString), review = false)
+        Some(UUID.randomUUID().toString), review = false)
       Await.result(deletion.future, 60.seconds)
       val roundId = submitted.round.getId
 
@@ -567,7 +571,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
       // "Distribute new files" crashes at the chunk of file 104, after adding some of the new ones
       h.failBeforePage = Some(104L)
-      scala.util.Try(service.distributeNewImages(roundId))
+      Try(service.distributeNewImages(roundId))
       val failed = jobOf(roundId)
       failed.status === JobStatus.Failed
       failed.failure.map(_.key) must beSome(_root_.services.jobs.JobError.CrashedKey)
@@ -593,7 +597,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     "rebaseline at the resumed job's first step: a change while it waited after the Retry passes too" in {
       val (contest, imgs, jurors, h, service, roundId) = newFilesRound()
       h.failBeforePage = Some(104L)
-      scala.util.Try(service.distributeNewImages(roundId))
+      Try(service.distributeNewImages(roundId))
       jobOf(roundId).status === JobStatus.Failed
       // committed after the Retry's transaction, before its first step (as while it waits in the queue)
       h.afterRetry = Some(() => removeFromRound(roundId, 1L))
@@ -677,7 +681,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       h.failBeforeChunk = Some(2) // its fill fails: the round's latest job
       val scheduler = TestRoundServices.inlineScheduler(h)
       val service = new RoundService(Round, scheduler, h)
-      val token = java.util.UUID.randomUUID().toString
+      val token = UUID.randomUUID().toString
       val form = newRound(contest, "R1")
       val roundId = service.submit(form, jurors.map(_.getId), Some(token), review = false).round.getId
       val job = jobOf(roundId)
@@ -707,7 +711,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     "give back the claim of an ordinary (recorded) failure; an implicit resume takes one, without a reset" in {
       val (_, _, _, h, service, roundId) = newFilesRound()
       h.failBeforePage = Some(104L)
-      scala.util.Try(service.distributeNewImages(roundId))
+      Try(service.distributeNewImages(roundId))
       val failed = jobOf(roundId)
       failed.status === JobStatus.Failed
       failed.attempts === 0 // its one claim ended with a recorded outcome: it doesn't count
@@ -723,7 +727,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       h.failBeforeChunk = Some(3)
       val service = inlineService(h)
       val submitted = service.submit(newRound(contest, "R1"), jurors.map(_.getId),
-        Some(java.util.UUID.randomUUID().toString), review = false)
+        Some(UUID.randomUUID().toString), review = false)
       submitted.job.map(_.status) === Some(JobStatus.Failed)
       val roundId = submitted.round.getId
       pageIds(roundId).size === 6 // a fill: the files' rows, no votes yet
@@ -1259,7 +1263,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       }
       // a yes/no source's top-N among only its rejected files: ranked by the default order, ties by page id
       val top = newRound(contest, "Top only").copy(previous = Some(binary.getId.toString), topImages = Some(4),
-        topBinaryOrder = Some(org.intracer.wmua.BinaryOrder.Default), prevRejectedBy = Some(1),
+        topBinaryOrder = Some(BinaryOrder.Default), prevRejectedBy = Some(1),
         prevRejectedMode = RejectedMode.Only)
       val (gotTop, expectedTop) = both(contest, jurors, top)
       results.reduce(_ and _) and (gotTop === expectedTop) and (gotTop.size === 4) and
@@ -1346,7 +1350,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       h.failAfterInsertOfChunk = Some(3) // after its votes and rows are inserted, in its transaction
       val service = inlineService(h)
       val submitted = service.submit(newRound(contest, "R1"), jurors.map(_.getId),
-        Some(java.util.UUID.randomUUID().toString), review = false)
+        Some(UUID.randomUUID().toString), review = false)
       val roundId = submitted.round.getId
       (submitted.job.map(_.status) === Some(JobStatus.Failed)) and
         (rows(roundId).map(_.pageId) === pageIds(roundId).toSeq.sorted) and (rows(roundId).size === 6) and

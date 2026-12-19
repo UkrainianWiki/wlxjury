@@ -2,7 +2,11 @@ package controllers
 package round.source
 
 import db.scalikejdbc.Round
+import org.intracer.wmua.UploadWindow
+import org.jsoup.Jsoup
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
+import testkit.LogCapture
 import testkit.ReadOnlyFixtureSpec
 import testkit.SharedWikimedia.Fakes
 
@@ -100,11 +104,11 @@ class RoundSourcePreviewReadSpec extends ReadOnlyFixtureSpec[(Round, Round, Roun
       readAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = fixture
         val r = open.getId
-        val page = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r) + "?from=review")))
+        val page = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r) + "?from=review")))
         // an empty list, refused: File rules again
         val refused =
           post(app, Some("admin@example.com"), submit(r) + "?from=rules", listed("https://example.org/x"): _*)
-        val again = org.jsoup.Jsoup.parse(contentAsString(refused))
+        val again = Jsoup.parse(contentAsString(refused))
         (page.getElementById("round-source-edit-cancel") must beNull) and
           (page.select("#round-form").attr("action") === s"/admin/rounds/$r/source/preview?from=rules") and
           (status(refused) === BAD_REQUEST) and (again.getElementById("round-source-edit-cancel") must beNull) and
@@ -133,16 +137,16 @@ class RoundSourcePreviewReadSpec extends ReadOnlyFixtureSpec[(Round, Round, Roun
           val (open, _, _) = fixture
           val r = open.getId
           val jobs = jobCount
-          val required = app.injector.instanceOf[play.api.i18n.MessagesApi]
-            .preferred(Seq(play.api.i18n.Lang("en")))("round.source.mode.required")
+          val required = app.injector.instanceOf[MessagesApi]
+            .preferred(Seq(Lang("en")))("round.source.mode.required")
           val body = narrowed.filterNot(p => p._1 == "sourceMode" || p._1 == "sourceControlsShown")
-          val (result, lines) = testkit.LogCapture("support.event") {
+          val (result, lines) = LogCapture("support.event") {
             val res = post(app, Some("admin@example.com"), submit(r), body: _*)
             status(res)
             res
           }
           // a form-level error, on File rules again at the source's field (RoundFormErrors.placed), logged at it
-          val page = org.jsoup.Jsoup.parse(contentAsString(result))
+          val page = Jsoup.parse(contentAsString(result))
           (status(result) === BAD_REQUEST) and (contentAsString(result) must contain(required)) and
             (page.select("#round-form-errors li a").asScala.map(_.attr("href")).toSeq === Seq("#sourceMode_field")) and
             (page.select("#sourceMode_field").text must contain(required)) and
@@ -160,8 +164,8 @@ class RoundSourcePreviewReadSpec extends ReadOnlyFixtureSpec[(Round, Round, Roun
         val (open, _, _) = fixture
         val r = open.getId
         val m = messages(app)
-        val admin = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
-        val organizer = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), edit(r))))
+        val admin = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        val organizer = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), edit(r))))
         (admin.select("#round-rules-files form#round-form input[type=radio][name=uploadRule]").asScala.map(
           _.attr("value")).toSeq ===
           Seq("none", "contest", "custom")) and
@@ -182,18 +186,18 @@ class RoundSourcePreviewReadSpec extends ReadOnlyFixtureSpec[(Round, Round, Roun
         val m = messages(app)
         def refused(body: Seq[(String, String)], key: String, args: Any*) = {
           val res = post(app, Some("admin@example.com"), submit(r), body: _*)
-          val d = org.jsoup.Jsoup.parse(contentAsString(res))
+          val d = Jsoup.parse(contentAsString(res))
           (status(res) === BAD_REQUEST) and
             (d.select("#round-rules-files form#round-form").text must contain(m(key, args: _*))) and
             (d.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr("value") ===
               body.toMap.apply("uploadRule"))
         }
         val order = dated("custom", "2026-05-31", "2026-05-01")
-        val orderPage = org.jsoup.Jsoup.parse(contentAsString(post(app, Some("admin@example.com"), submit(r), order: _*)))
+        val orderPage = Jsoup.parse(contentAsString(post(app, Some("admin@example.com"), submit(r), order: _*)))
         refused(order, EditRound.UploadDaysOrderKey) and
           (orderPage.select("input[name=uploadFirstDay]").attr("value") === "2026-05-31") and
           refused(dated("custom", "2026-13-45", "2026-05-31"), EditRound.UploadDayInvalidKey,
-            org.intracer.wmua.UploadWindow.MinDay, org.intracer.wmua.UploadWindow.MaxDay) and
+            UploadWindow.MinDay, UploadWindow.MaxDay) and
           refused(dated("contest"), EditRound.UploadNoContestPeriodKey) and (previews(r) must beEmpty)
       }
     }

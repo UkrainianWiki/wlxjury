@@ -1,6 +1,7 @@
 package views
 package site
 
+import controllers.PageStyle
 import controllers.{Style, Theme}
 import db.scalikejdbc.User
 import play.api.data.Form
@@ -131,7 +132,7 @@ class StyleViewSpec extends AppSpec {
     "win over the cookie on every shell" in {
       forall(Seq(Style.Spring, Style.Autumn)) { set =>
         implicit val request: RequestHeader = FakeRequest("GET", "/").withCookies(cookiesWith(Some("codex"), None): _*)
-          .withCSRFToken.addAttr(Style.Page, controllers.PageStyle.fixed(set))
+          .withCSRFToken.addAttr(Style.Page, PageStyle.fixed(set))
         val pages = Seq(
           contentAsString(views.html.main("gallery", juror, juror.getId)(Html(""))),
           contentAsString(views.html.mainAdmin("users")(Html(""))),
@@ -140,7 +141,7 @@ class StyleViewSpec extends AppSpec {
       }
       val codexPage = {
         implicit val codex: RequestHeader = FakeRequest("GET", "/").withCookies(cookiesWith(Some("autumn"), None): _*)
-          .withCSRFToken.addAttr(Style.Page, controllers.PageStyle.fixed(Style.Codex))
+          .withCSRFToken.addAttr(Style.Page, PageStyle.fixed(Style.Codex))
         contentAsString(views.html.mainAdmin("users")(Html("")))
       }
       htmlTag(codexPage) must not(contain("data-wlx-style"))

@@ -10,6 +10,9 @@ import services.imports.{ImageImportHandler, ImportParams, ImportState}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import testkit.TestData
 
+import java.sql.Timestamp
+import java.time.{Duration, Instant}
+
 /** Committed rows for the health report's specs (the service reads with `autoSession`): run after
   * `SharedTestDb.truncateAll()`.
   */
@@ -18,8 +21,8 @@ object HealthFixtures {
   /** A day after imports began recording countries (ContestHealth.Settings.countriesRecordedSince):
     * an import then records them, whenever the specs run.
     */
-  val AfterCountriesRecorded: java.time.Instant =
-    ContestHealth.Settings().countriesRecordedSince.plus(java.time.Duration.ofDays(1))
+  val AfterCountriesRecorded: Instant =
+    ContestHealth.Settings().countriesRecordedSince.plus(Duration.ofDays(1))
 
   val WleCountries = "Category:Images from Wiki Loves Earth 2020 in "
   val NepalCategory = "Category:Images from Wiki Loves Monuments 2026 in Nepal"
@@ -61,7 +64,7 @@ object HealthFixtures {
     */
   def importJob(contest: ContestJury, source: String, state: ImportState, status: String = JobStatus.Done,
       createdBy: Option[Long] = None, error: Option[String] = None, daysAgo: Int = 0,
-      at: Option[java.time.Instant] = None): Long =
+      at: Option[Instant] = None): Long =
     DB.localTx { implicit s =>
       val params = ImportParams(contest.getId, ImageImportHandler.Mode.Import, source, contest.categoryId)
       val id = JobJdbc.insert(
@@ -71,7 +74,7 @@ object HealthFixtures {
         None)
       JobJdbc.update(id, status, Json.toJsObject(state), Progress(), error)
       if (daysAgo > 0) sql"UPDATE job SET created_at = NOW(3) - INTERVAL $daysAgo DAY WHERE id = $id".update()
-      at.foreach(t => sql"UPDATE job SET created_at = ${java.sql.Timestamp.from(t)} WHERE id = $id".update())
+      at.foreach(t => sql"UPDATE job SET created_at = ${Timestamp.from(t)} WHERE id = $id".update())
       id
     }
 

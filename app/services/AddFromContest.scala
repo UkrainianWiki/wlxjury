@@ -1,9 +1,12 @@
 package services
 
+import controllers.Secured
+import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.{ContestJuryJdbc, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.i18n.Messages
+import scalikejdbc.sqls
 
 import scala.util.control.NonFatal
 
@@ -52,7 +55,7 @@ object AddFromContest {
       case Some(ids) =>
         val others = ids.filterNot(_ == contestId)
         if (others.isEmpty) Nil
-        else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, others))
+        else ContestJuryJdbc.findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.id, others))
     }
     all.filterNot(c => c.id.contains(contestId) || c.retired).sortBy(c => (-c.year, -c.id.getOrElse(0L)))
   }
@@ -77,7 +80,7 @@ object AddFromContest {
 
   /** Of the accounts `ids`, those with a live invitation into `contestId` (sent or not). */
   private def invitedInto(contestId: Long, ids: Seq[Long]): Set[Long] =
-    db.scalikejdbc.AccountTokenJdbc.liveInvitationsOf(ids).collect {
+    AccountTokenJdbc.liveInvitationsOf(ids).collect {
       case (id, tokens) if tokens.exists(_.contestId.contains(contestId)) => id
     }.toSet
 
@@ -195,7 +198,7 @@ object AddFromContest {
     }
     val comment = UserService.fromContestComment(source.getId)
     val cId = contest.getId
-    lazy val reference = controllers.Secured.newReference()
+    lazy val reference = Secured.newReference()
     var failed = false
 
     def logFailure(id: Long, e: Throwable, step: String): Unit = {
@@ -273,7 +276,7 @@ object AddFromContest {
                 val needLink = !wikimediaSignIn && UserService.isPlaceholder(account)
                 done.copy(needLink = needLink,
                   rootLink = needLink &&
-                    ShareLinkService.refusal(actor, account, db.scalikejdbc.AccountTokenJdbc.Invitation,
+                    ShareLinkService.refusal(actor, account, AccountTokenJdbc.Invitation,
                       contest.id).nonEmpty)
               }
             } catch {

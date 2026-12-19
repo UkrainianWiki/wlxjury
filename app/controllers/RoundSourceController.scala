@@ -3,8 +3,11 @@ package controllers
 import db.scalikejdbc.{PoolTxRunner, Round, RoundImageJdbc, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.scaladsl.Source
+import org.intracer.wmua.Image
+import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
 import services.distribution.RoundSourceSnapshot
+import services.distribution.RoundStartBlock
 
 import javax.inject.Inject
 import scala.concurrent.Future
@@ -23,7 +26,7 @@ import scala.concurrent.Future
   * see "Not eligible".
   */
 class RoundSourceController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext)
-    extends Secured(cc) with play.api.i18n.I18nSupport {
+    extends Secured(cc) with I18nSupport {
 
   import RoundSourceController.{showsCoi, visibleList, visibleRound}
 
@@ -76,8 +79,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
       // its files being searched (a fill or a re-apply running): the export would hold the files of before, or none;
       // refused until the search ends (the maintainer, 2026-12-02; the review page offers no link then)
       case Some((round, user))
-          if services.distribution.RoundStartBlock.of(round).contains(
-            services.distribution.RoundStartBlock.Selecting) =>
+          if RoundStartBlock.of(round).contains(
+            RoundStartBlock.Selecting) =>
         Conflict(views.html.errorPage(Some(user), "error.title", RoundSourceController.EntriesSearchingKey)(
           request2Messages(request), request))
       case Some((round, _)) =>
@@ -164,7 +167,7 @@ object RoundSourceController {
       .filter(_ => image.width > 0 && image.height > 0)
       .map(u =>
         Global.resizeTo(
-          org.intracer.wmua.Image(file.pageId, file.title, Some(u), width = image.width,
+          Image(file.pageId, file.title, Some(u), width = image.width,
             height = image.height),
           120))
   }

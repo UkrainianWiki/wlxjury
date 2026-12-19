@@ -3,15 +3,24 @@ package site.assets
 
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
+import modules.{BlockingExecutionContext, StyleCookieFilter}
+import org.apache.pekko.stream.Materializer
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.specs2.mock.Mockito
 import play.api.Application
+import play.api.libs.streams.Accumulator
+import play.api.mvc.{ControllerComponents, EssentialAction, Results}
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.AccountTokenService
+import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
+import testkit.TestPasswords
 
 import scala.concurrent.Future
 
@@ -24,7 +33,7 @@ import scala.concurrent.Future
   * value). The signed-out pages show the cookie's set, Codex with none; an invitation its contest's.
   * The rules without the router: [[PageStyleSpec]].
   */
-class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
+class StyleSpec extends AppDbSpec with Mockito {
 
   private val email = "tina@example.com"
   private val otherEmail = "omar@example.com"
@@ -43,7 +52,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     TestData.insertContest(Some(20), "Wiki Loves Earth", 2025, "Ukraine")
     TestData.insertContest(Some(30), "Photo contest", 2025, "Ukraine")
     TestData.insertContest(Some(40), "Photo contest", 2026, "Ukraine")
-    val hash = Some(testkit.TestPasswords.secretHash)
+    val hash = Some(TestPasswords.secretHash)
     val root = TestData.createAccountIn(User(rootEmail, rootEmail, password = hash, isRoot = true))
     val series = SeriesJdbc.create("Nature photos", Some("wle"), Some("Ukraine"), None, root.getId)
     sql"UPDATE contest_jury SET series_id = $series WHERE id = 40".update.apply()
@@ -195,10 +204,10 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
       testDbApp { implicit app =>
         // the app's filter around a signed-in page GET's action whose result says Cache-Control: public: as the
         // session cookie, no style cookie, else a shared cache would hand one user's look to others
-        val filter = app.injector.instanceOf[modules.StyleCookieFilter]
-        def pageWith(headers: (String, String)*) = play.api.mvc.EssentialAction(_ =>
-          play.api.libs.streams.Accumulator.done(
-            play.api.mvc.Results.Ok("page").withHeaders(headers: _*).addAttr(Style.Shown, Style.Autumn: Style)))
+        val filter = app.injector.instanceOf[StyleCookieFilter]
+        def pageWith(headers: (String, String)*) = EssentialAction(_ =>
+          Accumulator.done(
+            Results.Ok("page").withHeaders(headers: _*).addAttr(Style.Shown, Style.Autumn: Style)))
         def run(headers: (String, String)*): Future[Result] =
           filter(pageWith(headers: _*))(FakeRequest(GET, "/x")).run()(app.materializer)
         styleCookie(run(CACHE_CONTROL -> "public, max-age=60")) must beNone
@@ -323,10 +332,10 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
   }
 
   /** The page, parsed. */
-  private def doc(result: Future[Result]): org.jsoup.nodes.Document = org.jsoup.Jsoup.parse(contentAsString(result))
+  private def doc(result: Future[Result]): Document = Jsoup.parse(contentAsString(result))
 
   /** The Colours items of the navbar's Appearance menu: each one's value, text and whether it is marked current. */
-  private def menuItems(d: org.jsoup.nodes.Document): Seq[(String, String, Boolean)] = {
+  private def menuItems(d: Document): Seq[(String, String, Boolean)] = {
     import scala.jdk.CollectionConverters._
     d.select("form#style-switch button[name=style]").asScala.toSeq.map { b =>
       (b.attr("value"), b.text, b.hasClass("active") && b.attr("aria-current") == "true")
@@ -430,7 +439,7 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         .get
 
     /** The Colours radios of a profile page: each one's value, label and whether it is checked. */
-    def radios(d: org.jsoup.nodes.Document): Seq[(String, String, Boolean)] = {
+    def radios(d: Document): Seq[(String, String, Boolean)] = {
       import scala.jdk.CollectionConverters._
       d.select("input[name=style]").asScala.toSeq.map { input =>
         (input.attr("value"), d.select(s"label[for=${input.id}]").text, input.hasAttr("checked"))
@@ -515,11 +524,11 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         val admin =
           TestData.createAccount(
             User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
-        implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
+        implicit val mat: Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
-        val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
-          new services.UserService(mock[services.SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+        val controller = new UserController(app.injector.instanceOf[ControllerComponents],
+          new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
+          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")

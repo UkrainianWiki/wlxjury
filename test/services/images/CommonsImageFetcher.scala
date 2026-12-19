@@ -4,6 +4,7 @@ package images
 import org.intracer.wmua.Image
 import org.scalawiki.MwBot
 import org.scalawiki.dto.Namespace
+import services.imports.AnonymousBots
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext}
@@ -17,7 +18,7 @@ trait CommonsImageFetcher {
   /** Fetch up to `limit` eligible images from a Commons category via scalawiki. */
   def fetchImagesFromCommons(category: String, limit: Int): Seq[Image] = {
     // anonymous: tests never log in (scalawiki's default reads SCALAWIKI_LOGIN)
-    val bot = services.imports.AnonymousBots.bot("commons.wikimedia.org")
+    val bot = AnonymousBots.bot("commons.wikimedia.org")
     val pages = Await.result(
       bot
         .page(category)

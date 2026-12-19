@@ -10,6 +10,8 @@ import scalikejdbc.interpolation.SQLSyntax.distinct
 import scalikejdbc.orm.CRUDMapper
 import scalikejdbc.orm.logging.LoggerProvider
 
+import java.time.ZonedDateTime
+
 object ImageJdbc extends CRUDMapper[Image]
     with ImageRepo
     with LoggerProvider {
@@ -710,7 +712,7 @@ object ImageJdbc extends CRUDMapper[Image]
   }
 
   /** A stored file, with when it was marked deleted on Commons (V63), if it was. */
-  final case class StoredFile(image: Image, deletedAt: Option[java.time.ZonedDateTime])
+  final case class StoredFile(image: Image, deletedAt: Option[ZonedDateTime])
 
   /** The files a contest files page lists ([[controllers.GalleryController.contestFiles]]),
     * each in its order: a category's files, all in page id order or only those deleted on

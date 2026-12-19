@@ -3,6 +3,7 @@ package gallery.comments
 
 import db.scalikejdbc._
 import org.intracer.wmua._
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -124,7 +125,7 @@ class CommentAuthorizationSpec extends AppDbSpec {
         forall(Seq(f.organizer, f.admin, f.root)) { viewer =>
           val page = comment(app, viewer, f)
           status(page) === FORBIDDEN
-          val doc = org.jsoup.Jsoup.parse(contentAsString(page))
+          val doc = Jsoup.parse(contentAsString(page))
           doc.text must contain("This round is stopped")
           doc.text must contain("Your comment was not saved")
           // no account to switch or admin to ask: the way back to the file

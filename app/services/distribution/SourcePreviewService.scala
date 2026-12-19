@@ -5,6 +5,7 @@ import play.api.Logging
 import play.api.libs.json.Json
 import scalikejdbc.DBSession
 import services.RoundService
+import services.SettingsHash
 import services.jobs.{Job, JobJdbc, JobScheduler, NewJob, Progress}
 
 import javax.inject.Inject
@@ -69,7 +70,7 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
     val currentSource = DistributionSource.currentSource(roundId)
     val baseMode = currentSource.map(_._2).orElse(RoundSourceSnapshot.legacyMode(fresh))
     val base = SourcePreview.Base(currentSource.map(_._1), baseMode,
-      services.SettingsHash.of(RoundService.canonicalSettings(fresh, previous(fresh), baseMode)))
+      SettingsHash.of(RoundService.canonicalSettings(fresh, previous(fresh), baseMode)))
     jobs.enqueue(NewJob(
       kind = SourcePreview.Kind,
       contestId = Some(fresh.contestId),
@@ -86,7 +87,7 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
         "uploadWindow" -> SourcePreview.windowJson(evaluated.uploadWindow),
         // the canonical settings: the rated previous rounds' rules and the rejected-by mode are read from here
         "settings" -> settings,
-        "settingsHash" -> services.SettingsHash.of(settings),
+        "settingsHash" -> SettingsHash.of(settings),
         "base" -> Json.toJson(base),
         // the round's own filters and conflict-of-interest choice when previewed: the page's settings diff, which
         // must still say what the preview proposed once the round changed (an apply of it, a later edit)

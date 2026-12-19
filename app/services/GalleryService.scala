@@ -1,7 +1,9 @@
 package services
 
 import controllers.RateDistribution
+import db.scalikejdbc.RoundUser
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round, User}
+import play.api.Logger
 import scalikejdbc.DBSession
 import services.distribution.RoundFreezes
 
@@ -79,7 +81,7 @@ class GalleryService {
       case Some(round)                                                           =>
         // only the round's own jurors learn its state: to anyone else it stays a denial
         if (!User.isRoundJuror(round.getId, user.getId)) Some(Refusal.Denied)
-        else GalleryService.jurorRoundState(round, db.scalikejdbc.RoundUser.isStopped(round.getId, user.getId))
+        else GalleryService.jurorRoundState(round, RoundUser.isStopped(round.getId, user.getId))
           .orElse(Some(Refusal.Denied))
     }
   }
@@ -218,7 +220,7 @@ object GalleryService {
   }
 
   /** The logger of a juror's refused gallery or large view (production: INFO). */
-  val accessLogger: play.api.Logger = play.api.Logger("round.access")
+  val accessLogger: Logger = Logger("round.access")
 
   /** The `round.access` line of a juror refused a round's gallery or large view for its state:
     * ids only, read by the support tools (H17).

@@ -3,15 +3,20 @@ package distribution
 package source
 
 import db.scalikejdbc._
+import org.intracer.wmua.UploadWindow
 import org.intracer.wmua.{ContestJury, Image}
 import org.scalawiki.dto.Page
 import scalikejdbc._
+import services.imports.CommonsSource
 import services.imports.{FakeCommonsSource, FakeFile}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+
+import java.time.{Instant, LocalDate, ZoneId}
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A changed file list previewed on a distributed round (R2b PR 2, docs/plans/2026-11-30-round-source-preview.md
   * §3 "List version, V120" and §8's list part): the preview writes a proposed version that is never the round's
@@ -24,7 +29,7 @@ class SourcePreviewListSpec extends DbSpec {
   import SourcePreview.Category
 
   /** A first upload inside the May 2026 window. */
-  private val InMay = java.time.Instant.parse("2026-05-10T12:00:00Z")
+  private val InMay = Instant.parse("2026-05-10T12:00:00Z")
 
   /** Files 1-4 small (0.8 Mpx), 5 and up large (6 Mpx); file 12 by the contest's board member. */
   private def image(i: Long): Image =
@@ -40,13 +45,13 @@ class SourcePreviewListSpec extends DbSpec {
             // file 12 by the board member, as its page says
             text = Option.when(i == 12)("{{Information|author=[[User:Board_member|Board member]]}}"),
             // Commons answers file 100's first upload only (V118): 101's stays not checked
-            firstUpload = Option.when(i == 100)(services.imports.CommonsSource.FirstUpload(Some(InMay), Some("Uploader"))))),
+            firstUpload = Option.when(i == 100)(CommonsSource.FirstUpload(Some(InMay), Some("Uploader"))))),
         maxIdsPerRequest = maxIds) {
     @volatile var down = false
 
     /** Run before each lookup of titles (the n-th, from 1). */
     @volatile var beforeLookup: Int => Unit = _ => ()
-    private val lookups = new java.util.concurrent.atomic.AtomicInteger
+    private val lookups = new AtomicInteger
     override def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page] = {
       beforeLookup(lookups.incrementAndGet())
       if (down) throw new RuntimeException("Commons is down") else super.filesByTitles(titles, info, text)
@@ -255,8 +260,8 @@ class SourcePreviewListSpec extends DbSpec {
         sql1(sql"UPDATE images SET first_upload_ms = ${InMay.toEpochMilli}, first_upload_checked = TRUE")
         // file 5, in the round, not checked either: not one an apply could add
         sql1(sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id = 5")
-        val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
-          java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+        val may = UploadWindow.of(UploadWindow.Custom,
+          LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
         DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
         // 100 answered, in the window; 101 not answered
         val job = listPreview(r, titles(5, 100, 101))

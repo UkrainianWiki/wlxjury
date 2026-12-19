@@ -1,6 +1,7 @@
 package services.series
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, SeriesJdbc}
+import db.scalikejdbc.{Series, User}
 import org.intracer.wmua.ContestJury
 import play.api.Configuration
 import play.api.libs.json.{Json, OFormat}
@@ -218,9 +219,9 @@ object ReuseReport {
       if (deleted) Some("deleted")
       else if (root) Some("protected")
       else targetRole match {
-        case Some(role) if role == db.scalikejdbc.User.JURY_ROLE => Some("already")
-        case Some(_)                                             => Some("conflict")
-        case None                                                => None
+        case Some(role) if role == User.JURY_ROLE => Some("already")
+        case Some(_)                              => Some("conflict")
+        case None                                 => None
       }
   }
 
@@ -293,7 +294,7 @@ object ReuseReport {
   /** Every contest and series, as the report compares a cluster's identity with them (the scan
     * reads them once per step; a harness over a copy before V109 passes its own).
     */
-  final case class Catalog(contests: Seq[ContestJury], series: Seq[db.scalikejdbc.Series])
+  final case class Catalog(contests: Seq[ContestJury], series: Seq[Series])
 
   object Catalog {
     def load()(implicit session: DBSession): Catalog = Catalog(ContestJuryJdbc.findAll(), SeriesJdbc.findAll())
@@ -564,7 +565,7 @@ object ReuseReport {
     * with that type, place and year (the host aside).
     */
   private def targetOf(host: ContestJury, identity: ContestIdentity, contests: Seq[ContestJury],
-      series: Seq[db.scalikejdbc.Series]): Option[Target] =
+      series: Seq[Series]): Option[Target] =
     for {
       kind <- identity.kind
       code <- SeriesIdentity.typedCode(kind)

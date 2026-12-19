@@ -4,9 +4,11 @@ package round.edit.steps
 import db.scalikejdbc.{Round, RoundChanges}
 import flow.models.AsBuilt
 import flow.{Availability, Button, Phase, RoundActions, RoundFacts, Viewer}
+import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
+import services.distribution.RoundRebalanceHandler
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundQuorum}
 import services.jobs.{Job, JobStatus}
 
@@ -291,7 +293,7 @@ class RoundRulesPageModelSpec extends Specification {
     }
 
     "read the retired flag from the contest the page read" in {
-      val contest = org.intracer.wmua.ContestJury(Some(ContestId), "WLM", 2026, "Ukraine", None)
+      val contest = ContestJury(Some(ContestId), "WLM", 2026, "Ukraine", None)
       val r = roundIn(Phase.Stopped)
       (retired(Some(contest), r) must beFalse) and (retired(Some(contest.copy(retired = true)), r) must beTrue)
     }
@@ -335,7 +337,7 @@ class RoundRulesPageModelSpec extends Specification {
         edit(givenOut).copy(halfApplied = Some(job(kind, JobStatus.Failed, None))), contestRetired = false,
         reading(Phase.Stopped)).halfApplied
       (half(RoundMembershipHandler.Kind) must beSome(RoundMembershipHandler.HalfAppliedKey)) and
-        (half(services.distribution.RoundRebalanceHandler.Kind) must beSome(RoundQuorum.HalfAppliedKey))
+        (half(RoundRebalanceHandler.Kind) must beSome(RoundQuorum.HalfAppliedKey))
     }
 
     "count one who administers by a real row: a round not given out, a retired contest, a source edit read; not a given-out round otherwise" in {

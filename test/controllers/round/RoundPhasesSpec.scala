@@ -13,6 +13,7 @@ import services.distribution.{
   RoundRebalanceHandler,
   RoundStartBlock
 }
+import services.jobs.JobStatus
 import testkit.{DbSpec, RoundPhaseFixtures}
 
 /** A round's phase (`flow.Phase`) from what the Rounds page reads of it: the round of each phase is in it, a round
@@ -73,7 +74,7 @@ class RoundPhasesSpec extends DbSpec with RoundPhaseFixtures {
         (failed.phase === Phase.Unfinished) and
         (failed.latestJob.map(_.kind) must beSome(RoundRebalanceHandler.Kind)) and
         (failed.latestDistribution.map(j => j.kind -> j.status) must
-          beSome(RoundDistributionHandler.Kind -> services.jobs.JobStatus.Failed)) and
+          beSome(RoundDistributionHandler.Kind -> JobStatus.Failed)) and
         (RoundStartBlock.of(reapply, failed.latestDistribution) === Some(RoundStartBlock.ReapplyFailed)) and
         // the two forms with what the caller read: the same reading
         (rounds.map(r => RoundPhases.readingWith(r, count(r))) === rounds.map(r => alone(r.getId))) and

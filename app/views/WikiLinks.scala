@@ -1,5 +1,7 @@
 package views
 
+import db.scalikejdbc.CoiMembers
+import play.api.i18n.Messages
 import play.twirl.api.{Html, HtmlFormat}
 
 import java.net.URLEncoder
@@ -30,7 +32,7 @@ object WikiLinks {
     * and every non-ASCII character percent-encoded).
     */
   def commonsUserUrl(name: String): String =
-    "https://commons.wikimedia.org/wiki/User:" + encodedUserName(db.scalikejdbc.CoiMembers.normalize(name))
+    "https://commons.wikimedia.org/wiki/User:" + encodedUserName(CoiMembers.normalize(name))
 
   private val Link = """\[\[([^\[\]|]+)(?:\|([^\[\]]*))?\]\]""".r
 
@@ -42,10 +44,10 @@ object WikiLinks {
     * (snippets/externalMark: Wikipedia's W and " (opens in a new tab)" for screen readers): the
     * pages' links.
     */
-  def marked(wikiText: Option[String], host: String)(implicit messages: play.api.i18n.Messages): Html =
+  def marked(wikiText: Option[String], host: String)(implicit messages: Messages): Html =
     marked(wikiText.getOrElse(""), host)
 
-  def marked(wikiText: String, host: String)(implicit messages: play.api.i18n.Messages): Html =
+  def marked(wikiText: String, host: String)(implicit messages: Messages): Html =
     render(wikiText, host, (label, url) => ExternalLinks.withMark(label, views.html.snippets.externalMark(url).body))
 
   private def render(wikiText: String, host: String, mark: (String, String) => String): Html = {

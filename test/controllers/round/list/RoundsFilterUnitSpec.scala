@@ -1,6 +1,7 @@
 package controllers
 package round.list
 
+import db.scalikejdbc.Rates
 import db.scalikejdbc.Round
 import org.specs2.mutable.Specification
 
@@ -10,7 +11,7 @@ import org.specs2.mutable.Specification
   */
 class RoundsFilterUnitSpec extends Specification {
 
-  private def round(id: Long, active: Boolean, rates: db.scalikejdbc.Rates = Round.binaryRound,
+  private def round(id: Long, active: Boolean, rates: Rates = Round.binaryRound,
       criteria: Boolean = false) =
     Round(Some(id), id, Some(s"R$id"), contestId = 1, rates = rates, active = active, hasCriteria = criteria)
 

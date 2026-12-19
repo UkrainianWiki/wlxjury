@@ -4,6 +4,7 @@ package site
 import controllers.Secured
 import db.scalikejdbc.User
 import org.jsoup.Jsoup
+import org.jsoup.select.Elements
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -46,8 +47,8 @@ class AccountMenuViewSpec extends AppDbSpec with AccountTestSupport {
 
         val ofJuror = menu(juror, Some(10))
         val ofAdmin = menu(admin, Some(10))
-        def shows(m: org.jsoup.select.Elements, texts: String*) = texts.filterNot(m.text.contains) must beEmpty
-        def hides(m: org.jsoup.select.Elements, texts: String*) = texts.filter(m.text.contains) must beEmpty
+        def shows(m: Elements, texts: String*) = texts.filterNot(m.text.contains) must beEmpty
+        def hides(m: Elements, texts: String*) = texts.filter(m.text.contains) must beEmpty
 
         (ofJuror.size === 1) and
           (ofJuror.select(".dropdown-item, a, button").size === 0) and

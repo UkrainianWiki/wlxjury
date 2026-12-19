@@ -2,7 +2,9 @@ package services
 
 import db.scalikejdbc._
 import play.api.Configuration
+import scalikejdbc.DBSession
 import services.distribution.{RoundConflictsHandler, RoundConflictsService}
+import services.jobs.{Job, JobError}
 import services.jobs.{JobJdbc, JobScheduler, JobStatus}
 
 /** Disqualifying and requalifying a round's conflicts of interest in a spec as the app does it since part 1 of
@@ -47,7 +49,7 @@ object TestConflicts {
       (before, after) => (before -- after).toSeq.sorted)
 
   private def run(roundId: Long, by: User,
-      queue: (Round, scalikejdbc.DBSession) => Either[services.jobs.JobError, services.jobs.Job])(
+      queue: (Round, DBSession) => Either[JobError, Job])(
       files: (Set[Long], Set[Long]) => Seq[Long]): Either[String, Seq[Long]] =
     Round.findById(roundId) match {
       case None        => Left("error.round.not.found")

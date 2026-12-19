@@ -5,6 +5,7 @@ import scalikejdbc._
 import testkit.{DbSpec, LogCapture}
 
 import java.sql.SQLException
+import java.sql.SQLTransactionRollbackException
 import scala.util.Try
 
 /** The production transaction runner ([[PoolTxRunner]], db practices §5.1): what it commits, what it
@@ -25,7 +26,7 @@ class TxRunnerSpec extends DbSpec {
 
   private def deadlock = new SQLException("Deadlock found when trying to get lock", "40001", DbErrors.DeadlockErrorCode)
   private def lockWaitTimeout =
-    new java.sql.SQLTransactionRollbackException("Lock wait timeout exceeded", "40001",
+    new SQLTransactionRollbackException("Lock wait timeout exceeded", "40001",
       DbErrors.LockWaitTimeoutErrorCode)
 
   "write" should {

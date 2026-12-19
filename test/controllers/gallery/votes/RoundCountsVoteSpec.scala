@@ -13,6 +13,7 @@ import services.counts.RoundCountsRecompute
 import testkit.AppDbSpec
 import testkit.TestData
 
+import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.Future
 
 /** Votes through the app's routes keep round_image's counts right (P2a, V89): the gallery's
@@ -181,17 +182,17 @@ class RoundCountsVoteSpec extends AppDbSpec {
         val f = fixture(Round.binaryRound)
         val Seq(j1, _) = f.jurors
         val r = f.round.getId
-        val ready = new java.util.concurrent.CountDownLatch(1)
-        val go = new java.util.concurrent.CountDownLatch(1)
-        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val ready = new CountDownLatch(1)
+        val go = new CountDownLatch(1)
+        val pool = Executors.newSingleThreadExecutor()
         // an import's step, say: the round for update for longer than Round.VoteGateWaitSeconds
         val holder = pool.submit(new Runnable {
           def run(): Unit = DB.localTx { implicit s =>
-            RoundWrites.lock(Seq(r)); ready.countDown(); go.await(60, java.util.concurrent.TimeUnit.SECONDS); ()
+            RoundWrites.lock(Seq(r)); ready.countDown(); go.await(60, TimeUnit.SECONDS); ()
           }
         })
         try {
-          ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+          ready.await(30, TimeUnit.SECONDS) must beTrue
           // both at once: each waits out the gate beside the other
           val t0 = System.nanoTime()
           val tile = gallery(app, f, j1, 1L, 1)
@@ -201,7 +202,7 @@ class RoundCountsVoteSpec extends AppDbSpec {
           val (viewStatus, viewTo, viewFlash) =
             (status(view), redirectLocation(view), flash(view).get(LargeViewController.VoteBusy))
           go.countDown()
-          holder.get(30, java.util.concurrent.TimeUnit.SECONDS)
+          holder.get(30, TimeUnit.SECONDS)
           (tileStatus === CONFLICT) and (tileBody must contain("round_paused")) and
             (tileMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 3000L)) and
             // the same file's large view (page 2), saying the vote wasn't saved

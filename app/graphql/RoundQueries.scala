@@ -7,6 +7,7 @@ import org.intracer.wmua.{CommentJdbc, Image, ImageWithRating, Vote}
 import play.api.libs.json.{JsArray, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
 import services.{GalleryService, RoundService}
 
+import java.math.BigInteger
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Base64
 import scala.util.Try
@@ -313,8 +314,8 @@ object ImageCursor {
     case Some(s: String)               => JsString(s)
     case Some(b: java.lang.Boolean)    => JsNumber(if (b) 1 else 0)
     case Some(n: java.math.BigDecimal) => JsNumber(BigDecimal(n))
-    case Some(n: java.math.BigInteger) => JsNumber(BigDecimal(n))
-    case Some(n: java.lang.Number)     => JsNumber(BigDecimal(n.toString))
+    case Some(n: BigInteger)           => JsNumber(BigDecimal(n))
+    case Some(n: Number)               => JsNumber(BigDecimal(n.toString))
     case Some(other)                   => throw new IllegalStateException(s"cursor value of ${other.getClass.getName}")
   }
 

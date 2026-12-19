@@ -2,9 +2,12 @@ package services.imports
 
 import org.intracer.wmua.Image
 import org.scalawiki.dto.{Namespace, Page}
+import play.api.libs.json.JsObject
 import play.api.libs.json.Json
 
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import scala.concurrent.duration.FiniteDuration
 
 /** A file on the fake Commons: its image info, its page text, its categories and the users
   * of its versions, the newest first (the last is its original uploader); `firstUpload`: its oldest
@@ -51,7 +54,7 @@ class FakeCommonsSource(
   /** Fails the n-th call of [[listFiles]] (from 1), once. */
   @volatile var failListCall: Int = 0
 
-  def listFiles(source: ImportSource, cursor: play.api.libs.json.JsObject, limit: Int): FilePage = {
+  def listFiles(source: ImportSource, cursor: JsObject, limit: Int): FilePage = {
     val n = listCalls.incrementAndGet()
     if (n == failListCall) {
       failListCall = 0
@@ -70,7 +73,7 @@ class FakeCommonsSource(
   }
 
   /** As [[listFiles]], with each file's title (a listed id Commons has no file of: `File:Gone <id>.jpg`). */
-  def listFileTitles(source: ImportSource, cursor: play.api.libs.json.JsObject, limit: Int): FileTitlePage = {
+  def listFileTitles(source: ImportSource, cursor: JsObject, limit: Int): FileTitlePage = {
     listCalls.incrementAndGet()
     val from = (cursor \ "offset").asOpt[Int].getOrElse(0)
     val next = from + limit
@@ -119,12 +122,12 @@ class FakeCommonsSource(
   @volatile var probeFailure: Option[Throwable] = None
 
   /** The names [[probeName]] was asked about, in order. */
-  val probed = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+  val probed = new ConcurrentLinkedQueue[String]()
 
   /** Fails [[probeName]]'s count of a page's files (its second request), as a timeout does. */
   @volatile var pageCountFailure: Option[Throwable] = None
 
-  def probeName(name: String, timeout: scala.concurrent.duration.FiniteDuration,
+  def probeName(name: String, timeout: FiniteDuration,
       countPageFiles: Boolean = true): NameProbe = {
     probed.add(name)
     probeFailure.foreach(e => throw e)

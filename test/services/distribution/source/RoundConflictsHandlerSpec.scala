@@ -18,6 +18,7 @@ import testkit.TestData
 import testkit.TestData.addContestFiles
 
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
 import scala.collection.mutable
 
 /** The `round_conflicts` job (docs/plans/2026-12-06-disqualify-open-round.md, part 1, task 2): a stopped round's
@@ -294,7 +295,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val f = new Fixture(conflicts = 1200)
       val r = f.r
       val before = votes(sqls"vote", r)
-      val jobId = new java.util.concurrent.atomic.AtomicLong()
+      val jobId = new AtomicLong()
       f.handler.afterWindows(1) = () => f.scheduler.cancel(jobId.get, by = Some(f.admin.getId)): Unit
       val queued = DB.localTx(implicit s =>
         f.scheduler.enqueue(RoundConflictsHandler.newJob(f.round, Action.Disqualify,
@@ -327,7 +328,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       // deleted on Commons while disqualified, the round stopped: c1 (first window), c5 (third)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(c1, c5)))
       f.handler.windows.set(0)
-      val started = new java.util.concurrent.atomic.AtomicReference[Round.StartStop]()
+      val started = new AtomicReference[Round.StartStop]()
       // after the first window: a Start, saved for the job's end (F11); c1, requalified `in` while the round was not
       // open, has its votes moved aside at once
       f.handler.afterWindows(1) = () => started.set(Round.setActiveOutcome(r, active = true, by = Some(f.admin.getId)))
@@ -534,7 +535,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     "end on Cancel after its last window, before verify: the round released, every file done, no end entry finished [final review Y5]" in {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r
-      val jobId = new java.util.concurrent.atomic.AtomicLong()
+      val jobId = new AtomicLong()
       f.handler.afterWindows(2) = () => f.scheduler.cancel(jobId.get, by = Some(f.admin.getId)): Unit
       val queued = DB.localTx(implicit s =>
         f.scheduler.enqueue(RoundConflictsHandler.newJob(f.round, Action.Disqualify,
@@ -669,7 +670,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       // after the first window: the round as its jurors meet it (the paused page's rule, a vote's gate)
       val seen = mutable.Buffer.empty[(Boolean, Boolean, Either[Round.VoteGate, Int])]
       f.handler.afterWindows(1) = () =>
-        seen += ((Round.isPaused(r), new services.GalleryService().pausedFor(juror, f.round),
+        seen += ((Round.isPaused(r), new GalleryService().pausedFor(juror, f.round),
           VoteJdbc.rateIfOpen(other, juror.getId, r, 1, PageRates)))
       val job = f.run(Action.Disqualify, f.conflictIds)
       val otherAfter = votes(sqls"vote", r).filter(_._2 == other)
@@ -758,7 +759,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val f = new Fixture(conflicts = 6, window = 2)
       val r = f.r
       TestData.addRoundUsers(f.round, Seq(RoundUser(r, f.admin.getId, "jury", active = true)))
-      val started = new java.util.concurrent.atomic.AtomicReference[Round.StartStop]()
+      val started = new AtomicReference[Round.StartStop]()
       f.handler.afterWindows(1) = () => started.set(Round.setActiveOutcome(r, active = true, by = Some(f.admin.getId)))
       val job = f.run(Action.Disqualify, f.conflictIds)
       (job.failure.map(_.key) must beNone) and (job.status === JobStatus.Done) and
@@ -1004,7 +1005,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val f = new Fixture(conflicts = 4, window = 2)
       val r = f.r
       newFiles(f)
-      val jobId = new java.util.concurrent.atomic.AtomicLong()
+      val jobId = new AtomicLong()
       f.handler.afterWindows(1) = () => f.scheduler.cancel(jobId.get, by = Some(f.admin.getId)): Unit
       val queued = DB.localTx(implicit s =>
         f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,

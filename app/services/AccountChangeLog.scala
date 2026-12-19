@@ -12,6 +12,7 @@ import db.scalikejdbc.{
 }
 import org.intracer.wmua.ContestJury
 import scalikejdbc.DBSession
+import scalikejdbc.sqls
 
 /** The account change log (V96, the maintainer's decision of 2026-11-12): what an admin or root
   * changed in another person's account, written in the transaction of the change where there is
@@ -76,7 +77,7 @@ object AccountChangeLog {
     val users = PoolTxRunner.read(implicit s => User.findByIds(ids)).flatMap(u => u.id.map(_ -> u)).toMap
     val sources = changes.flatMap(_.comment).flatMap(UserService.fromContestId).distinct
     val contests = if (sources.isEmpty) Map.empty[Long, ContestJury]
-    else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, sources))
+    else ContestJuryJdbc.findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.id, sources))
       .flatMap(c => c.id.map(_ -> c)).toMap
     changes.map { c =>
       val from = c.comment.flatMap(UserService.fromContestId).map(id => id -> contests.get(id))

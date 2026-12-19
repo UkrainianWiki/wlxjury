@@ -6,12 +6,15 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
+import services.imports.CommonsSource
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile, ImportSource}
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+
+import java.time.Instant
 
 /** "Add files": a pasted list of files added to a round by its distribution job, whatever
   * the round's filters: the stored files by title, the others from Commons.
@@ -103,8 +106,8 @@ class RoundFileListSpec extends DbSpec {
 
     "store the first uploads of added files, without locking the other rounds a stored one is in" in {
       val (contest, jurors) = setUp()
-      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
-      val upload = Some(services.imports.CommonsSource.FirstUpload(Some(at), Some("Uploader")))
+      val at = Instant.parse("2020-05-01T12:00:00Z")
+      val upload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader")))
       // 100 on Commons only; 3 stored, as Commons has it, and in a round of another contest
       val commons =
         new FakeCommonsSource(Seq(FakeFile(onCommons, firstUpload = upload), FakeFile(image(3), firstUpload = upload)))

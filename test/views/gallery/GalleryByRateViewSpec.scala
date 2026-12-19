@@ -4,9 +4,13 @@ package gallery
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
 import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
+import org.jsoup.nodes.{Document, Element}
+import play.api.i18n.Messages
+import play.api.mvc.Request
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import play.twirl.api.Html
 import testkit.AppSpec
 
 import scala.jdk.CollectionConverters._
@@ -37,8 +41,8 @@ class GalleryByRateViewSpec extends AppSpec {
 
   private implicit val request: RequestHeader = FakeRequest("GET", "/byrate/round/1/user/1/page/1").withCSRFToken
   private implicit val flash: Flash = Flash()
-  private implicit val messages: play.api.i18n.Messages =
-    LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
+  private implicit val messages: Messages =
+    LargeViewRenders.messages(request.asInstanceOf[Request[_]])
 
   private val list = RoundList(round, juror.getId, view = GalleryView.ByRate)
 
@@ -106,7 +110,7 @@ class GalleryByRateViewSpec extends AppSpec {
       val doc = Jsoup.parse(html)
       doc.select("li.gallerybox .rank-line .rate-stars").size === 0
       Option(doc.selectFirst("li.gallerybox div.rank-line > .wlx-tile-foot > .wlx-tile-chips"))
-        .getOrElse(new org.jsoup.nodes.Element("div"))
+        .getOrElse(new Element("div"))
     }
 
     def file(rates: Int*) = ImageWithRating(Image(pageId = 301L, title = "File:Binary.jpg"),
@@ -181,14 +185,14 @@ class GalleryByRateViewSpec extends AppSpec {
       Jsoup.parse(contentAsString(views.html.galleryByRate(juror, list, files, Pager(1, files.size), Nil, None,
         new RateDistribution(Map.empty), commentCounts = counts)(Flash(), en, request)))
 
-    def row(doc: org.jsoup.nodes.Document, pageId: Long) =
+    def row(doc: Document, pageId: Long) =
       Option(doc.selectFirst(s"li.gallerybox[id=$pageId] div.rank-line > .wlx-tile-foot > .wlx-tile-chips"))
 
-    def chipsOf(doc: org.jsoup.nodes.Document, pageId: Long) =
+    def chipsOf(doc: Document, pageId: Long) =
       row(doc, pageId).map(_.children.asScala.map(_.outerHtml).toSeq)
 
     /** A snippet's chip as jsoup writes it, as [[chipsOf]] reads the page's. */
-    def chip(html: play.twirl.api.Html) = Jsoup.parseBodyFragment(html.body).body.child(0).outerHtml
+    def chip(html: Html) = Jsoup.parseBodyFragment(html.body).body.child(0).outerHtml
 
     "link a file's comment chip to its large view at the comments, keeping the list's filter and order" in {
       val doc = page(allList, Seq(grouped(301L, 2, 1), grouped(302L, 0, 1)), Map(301L -> 3))

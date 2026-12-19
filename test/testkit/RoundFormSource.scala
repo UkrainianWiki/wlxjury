@@ -1,6 +1,7 @@
 package testkit
 
 import controllers.{RoundEditState, RoundRulesPage}
+import db.scalikejdbc.Round
 
 /** A new round's form needs its File source (R1, the review of 2026-11-29: never saved without one). The
   * specs written before it post new-round forms without the choice: this adds the one their fields
@@ -37,7 +38,7 @@ object RulesSection {
   def withSection(body: Seq[(String, String)]): Seq[(String, String)] = {
     val keys = body.map(_._1).toSet
     val stored = body.collectFirst { case ("id", v) => v.trim }.flatMap(_.toLongOption)
-      .flatMap(db.scalikejdbc.Round.findById(_)).filter(RoundEditState.givenOut)
+      .flatMap(Round.findById(_)).filter(RoundEditState.givenOut)
     if (stored.isEmpty || keys(RoundRulesPage.SectionField)) body
     else {
       // the box posted other than stored: the conflicts' own form

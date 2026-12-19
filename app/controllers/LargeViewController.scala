@@ -2,11 +2,14 @@ package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, MonumentJdbc, PoolTxRunner, Round, RoundCriterion, RoundUser, User, VoteJdbc}
 import modules.RequestTiming
+import modules.VoteExecutionContext
 import org.intracer.wmua._
 import play.api.Configuration
 import play.api.i18n.I18nSupport
+import play.api.mvc.Results
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import services.GalleryService
+import services.imports.StoredAuthors
 import services.regions.RegionScheme
 
 import javax.inject.Inject
@@ -14,7 +17,7 @@ import javax.inject.Inject
 class LargeViewController @Inject() (
     cc: ControllerComponents,
     galleryService: GalleryService,
-    votes: modules.VoteExecutionContext,
+    votes: VoteExecutionContext,
     config: Configuration = Configuration.empty
 ) extends Secured(cc)
     with I18nSupport {
@@ -309,7 +312,7 @@ class LargeViewController @Inject() (
           Json.toJson(
             hood.files.map { file =>
               val image =
-                if (showAuthor) file.image.copy(author = services.imports.StoredAuthors.shown(file.image.author))
+                if (showAuthor) file.image.copy(author = StoredAuthors.shown(file.image.author))
                 else file.image.copy(author = None, description = None)
               file.copy(image = image, votes = file.votes.map(_.copy(createdAt = None)))
             }
@@ -341,13 +344,13 @@ object LargeViewController {
 
   /** A vote refused for the round's new rating: the same file's large view in the list, saying so. */
   private def ratingChanged(list: RoundList, pageId: Long): Result =
-    play.api.mvc.Results.Redirect(list.largeUrl(pageId)).flashing(VoteRatingChanged -> "1")
+    Results.Redirect(list.largeUrl(pageId)).flashing(VoteRatingChanged -> "1")
 
   /** A vote refused for a form that named no rating: the same file's large view in the list, saying the page was out
     * of date ([[VoteOutdated]]).
     */
   private def outdated(list: RoundList, pageId: Long): Result =
-    play.api.mvc.Results.Redirect(list.largeUrl(pageId)).flashing(VoteOutdated -> "1")
+    Results.Redirect(list.largeUrl(pageId)).flashing(VoteOutdated -> "1")
 
   /** The vote form's field naming the rating its page showed: the round's rates id, compared under the vote's gate
     * ([[db.scalikejdbc.Round.voteGate]]).

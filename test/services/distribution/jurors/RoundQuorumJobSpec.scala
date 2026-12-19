@@ -7,6 +7,7 @@ import org.intracer.wmua.{AverageRule, ContestJury, CriteriaRate}
 import org.specs2.specification.AfterEach
 import play.api.Configuration
 import scalikejdbc._
+import services.counts.RoundCountsRecompute
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
@@ -15,8 +16,11 @@ import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.{CountDownLatch, Executors}
 import scala.collection.mutable
 import scala.concurrent.duration._
+import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.util.Try
 
 /** Changing a running or a stopped round's jurors per file (a `round_rebalance` job of action `quorum`, R5,
   * docs/plans/2026-11-30-round-quorum.md §6): the trim (rated rows never go, departed jurors' rows first), the fill
@@ -152,8 +156,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     */
   private def clean(r: Long) = {
     val consistent = !RoundCounts.isClean(r) || RoundCounts.drift(r).isEmpty
-    new services.counts.RoundCountsRecompute(
-      services.counts.RoundCountsRecompute.Settings(background = false, window = 50))
+    new RoundCountsRecompute(
+      RoundCountsRecompute.Settings(background = false, window = 50))
       .untilClean()
     (consistent must beTrue) and (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
       (RoundImageInvariants.violations(r) must beEmpty)
@@ -326,30 +330,30 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val (round, js, admin) = setUp(4, 2, jurors = 2)
       val r = round.getId
       val Seq(a, b) = js
-      val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
-      implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+      val pool = Executors.newFixedThreadPool(3)
+      implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
       try {
         val h = new Hooks(chunkRows = 2)
         // in a trim step, the round held for update and frozen: b's vote on file 3 waits, then finds it paused
-        @volatile var duringTrim: Option[scala.concurrent.Future[Either[Round.VoteGate, Int]]] = None
-        h.onLock = Some(_ => duringTrim = Some(scala.concurrent.Future(VoteJdbc.rateIfOpen(3L, b.getId, r, 1, PageRates))))
+        @volatile var duringTrim: Option[Future[Either[Round.VoteGate, Int]]] = None
+        h.onLock = Some(_ => duringTrim = Some(Future(VoteJdbc.rateIfOpen(3L, b.getId, r, 1, PageRates))))
         val (service, _) = inline(h)
         // a's vote on file 1, past its gate (the round share-locked) when the change is confirmed
-        val ready = new java.util.concurrent.CountDownLatch(1)
-        val go = new java.util.concurrent.CountDownLatch(1)
-        val voting = scala.concurrent.Future(DB.localTx { tx =>
+        val ready = new CountDownLatch(1)
+        val go = new CountDownLatch(1)
+        val voting = Future(DB.localTx { tx =>
           Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
           ready.countDown()
           go.await(30, java.util.concurrent.TimeUnit.SECONDS)
           TestData.rateVote(1L, a.getId, r, 1)(tx)
         })
         ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
-        val changing = scala.concurrent.Future(queued(change(service, round, 1, admin)))
+        val changing = Future(queued(change(service, round, 1, admin)))
         (LockWaits.lockWait(changing) === "LOCK WAIT") and {
           go.countDown()
-          val voted = scala.concurrent.Await.result(voting, 30.seconds)
-          val job = scala.concurrent.Await.result(changing, 60.seconds)
-          val refused = duringTrim.map(scala.concurrent.Await.result(_, 30.seconds))
+          val voted = Await.result(voting, 30.seconds)
+          val job = Await.result(changing, 60.seconds)
+          val refused = duringTrim.map(Await.result(_, 30.seconds))
           (voted === 1) and (job.status === JobStatus.Done) and (refused must beSome(Left(Round.VoteGate.Paused))) and
             // a's vote, cast before the change, kept: b's open row of file 1 went
             (rows(r, 1L) === Seq(a.getId -> 1)) and (perPage(r).values.toSet === Set(1)) and clean(r)
@@ -611,10 +615,10 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
             FROM job WHERE id = ${job.id}""".updateAndReturnGeneratedKey()
       val addRetry = scheduler.retry(oldAdd).left.toOption.map(_.messageKey)
       val again = refusedKey(change(service, fresh, 2, admin))
-      val distribute = scala.util.Try(RoundJobGate.requireNotHalfApplied(fresh)).failed.toOption.collect {
+      val distribute = Try(RoundJobGate.requireNotHalfApplied(fresh)).failed.toOption.collect {
         case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key
       }
-      val newFiles = scala.util.Try(roundService.distributeNewFiles(r)).failed.toOption.collect {
+      val newFiles = Try(roundService.distributeNewFiles(r)).failed.toOption.collect {
         case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key
       }
       DB.localTx { implicit s => Round.setStatus(r, Round.Status.Finalized) }
@@ -654,7 +658,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
             FROM job WHERE id = ${job.id}""".update()
       val newer =
         JobJdbc.latestBySubjects(RoundRebalanceHandler.Kind, RoundDistributionHandler.SubjectType, Seq(r)).get(r)
-      val newFiles = scala.util.Try(roundService.distributeNewFiles(r)).failed.toOption.collect {
+      val newFiles = Try(roundService.distributeNewFiles(r)).failed.toOption.collect {
         case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key
       }
       (job.status === JobStatus.Failed) and (newer.map(_.id) must beSome(be_>(job.id))) and

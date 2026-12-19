@@ -1,8 +1,11 @@
 package controllers
 
+import db.scalikejdbc.AccountJoinJdbc
 import db.scalikejdbc.User
+import play.api.Logger
 import play.api.i18n.{I18nSupport, Lang}
 import play.api.mvc._
+import services.AccountNotices
 
 /** Where a sign-in leads, for the password ([[LoginController]]) and the Google and Wikimedia
   * sign-ins ([[OAuthController]]): one session model (S2/S3) for both.
@@ -56,7 +59,7 @@ trait LoginResults { this: Secured with I18nSupport =>
       contestId: Option[Long] = None)(implicit request: RequestHeader): Result =
     // an account an account join retires (J-2) signs in no more while the join runs: its sessions
     // ended with the join's first step, and its votes would stay behind on it
-    if (user.id.exists(id => db.scalikejdbc.AccountJoinJdbc.retiring(Seq(id)).nonEmpty)) {
+    if (user.id.exists(id => AccountJoinJdbc.retiring(Seq(id)).nonEmpty)) {
       LoginResults.accountLogger.info(s"sign_in_refused accountId=${user.getId} reason=account_join")
       noStore(Forbidden(views.html.errorPage(None, "error.title", "account.join.signin.refused")(
         messagesApi.preferred(request), request)))
@@ -72,10 +75,10 @@ trait LoginResults { this: Secured with I18nSupport =>
     // adds from other admins' search the owner hasn't dismissed in this browser: a bar on every
     // page leads to them (services.AccountNotices)
     val notices = Secured.orOnFailure("account_notices_unavailable", user, "-", false)(
-      services.AccountNotices.pendingFor(request, user).nonEmpty)
+      AccountNotices.pendingFor(request, user).nonEmpty)
     val sessionData = Secured.signedInSession(user, login, keep) ++
       inContest.contestId.map(id => Secured.CurrentContestId -> id.toString) ++
-      Option.when(notices)(services.AccountNotices.SessionKey -> "1")
+      Option.when(notices)(AccountNotices.SessionKey -> "1")
     // always a redirect (303), never a page in answer to the sign-in's POST: reloading such a
     // page posted the form again, and its own forms (Sign out, a contest switch) failed CSRF,
     // since this session has no token until a GET renders one. The start page (index) runs
@@ -92,5 +95,5 @@ trait LoginResults { this: Secured with I18nSupport =>
 }
 
 object LoginResults {
-  private[controllers] val accountLogger = play.api.Logger("security.account")
+  private[controllers] val accountLogger = Logger("security.account")
 }

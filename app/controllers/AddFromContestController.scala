@@ -5,6 +5,9 @@ import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
+import play.api.mvc.{Request, RequestHeader}
+import services.LinkHost
+import services.oauth.OAuthSettings
 import services.{AddFromContest, UserService}
 
 import javax.inject.Inject
@@ -18,12 +21,12 @@ import javax.inject.Inject
   * add is a form POST with the CSRF token.
   */
 class AddFromContestController @Inject() (cc: ControllerComponents, userService: UserService,
-    blocking: BlockingExecutionContext, oauthSettings: services.oauth.OAuthSettings)
+    blocking: BlockingExecutionContext, oauthSettings: OAuthSettings)
     extends Secured(cc)
     with I18nSupport {
 
-  private implicit def linkHostOf(implicit request: play.api.mvc.RequestHeader): services.LinkHost =
-    services.LinkHost.of(request)
+  private implicit def linkHostOf(implicit request: RequestHeader): LinkHost =
+    LinkHost.of(request)
 
   /** The page: the contests to pick from and, with `from`, its members (only those of `role`, one
     * of [[AddFromContest.RoleFilters]], if given).
@@ -78,7 +81,7 @@ class AddFromContestController @Inject() (cc: ControllerComponents, userService:
     }
 
   private def added(user: User, source: ContestJury, contest: ContestJury, picks: Seq[(Long, String)],
-      sendInvitation: Boolean)(implicit request: play.api.mvc.Request[_]): Result =
+      sendInvitation: Boolean)(implicit request: Request[_]): Result =
     try {
       val outcome = AddFromContest.add(userService, user, source, contest, picks, sendInvitation,
         oauthSettings.wikimediaConfigured)

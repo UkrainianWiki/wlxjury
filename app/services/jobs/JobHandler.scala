@@ -1,5 +1,6 @@
 package services.jobs
 
+import db.scalikejdbc.User
 import play.api.libs.json.JsObject
 import scalikejdbc.DBSession
 
@@ -104,7 +105,7 @@ trait JobHandler {
     * also see, cancel and retry this job: [[controllers.JobController]] asks it after its own rule.
     * An account join asks for its performer's rule over both accounts.
     */
-  def mayManage(job: Job, user: db.scalikejdbc.User): Boolean = true
+  def mayManage(job: Job, user: User): Boolean = true
 
   /** A failed job is queued again (Retry): redo what [[onFailed]] undid. Returns its new
     * state; it resumes from it.

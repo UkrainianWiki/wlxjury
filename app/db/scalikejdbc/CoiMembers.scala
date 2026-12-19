@@ -1,7 +1,10 @@
 package db.scalikejdbc
 
 import org.intracer.wmua.LoginText
+import play.api.i18n.Messages
 import scalikejdbc._
+
+import java.util.Locale
 
 /** The people whose files are conflicts of interest in a contest: its members in
   * [[User.COI_ROLES]] (admins, organizers, jurors, the board, auditors and staff) and every
@@ -22,16 +25,16 @@ object CoiMembers {
     def describe: String = s"$account — $role"
 
     /** The account and the role's name in the user's language (`role.*`), for the pages. */
-    def label(implicit messages: play.api.i18n.Messages): String = s"$account — $roleName"
+    def label(implicit messages: Messages): String = s"$account — $roleName"
 
-    def roleName(implicit messages: play.api.i18n.Messages): String = messages("role." + role)
+    def roleName(implicit messages: Messages): String = messages("role." + role)
   }
 
   /** A stored conflict-of-interest detail ([[Member.describe]]: "account — role code") with the
     * role named in the user's language, as [[Member.label]]; any other text as it is (a role that
     * is not a conflict-of-interest one, or a detail written otherwise).
     */
-  def detailLabel(detail: String)(implicit messages: play.api.i18n.Messages): String = {
+  def detailLabel(detail: String)(implicit messages: Messages): String = {
     val at = detail.lastIndexOf(" — ")
     val role = if (at < 0) "" else detail.substring(at + 3)
     if (User.COI_ROLES.contains(role) || role == User.ROOT_ROLE || role == SeriesAdminRole)
@@ -182,7 +185,7 @@ object CoiMembers {
         .groupMapReduce(_._1.userId)(identity) { case ((m, a), (_, b)) => (m, a + b) }
         .values.toSeq
         .map { case (m, n) => RoundPerson(m, n) }
-        .sortBy(p => (p.member.account.toLowerCase(java.util.Locale.ROOT), p.member.userId))
+        .sortBy(p => (p.member.account.toLowerCase(Locale.ROOT), p.member.userId))
 
   /** A page of [[roundFiles]]: `limit` of the round's conflicts of interest after the first `offset`, in page order,
     * with their status in the round (`in` or `deleted`). The exact match is the database's (`BINARY … IN`, as

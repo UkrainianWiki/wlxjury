@@ -3,12 +3,18 @@ package account.own
 
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
+import org.intracer.wmua.ContestJury
 import play.api.Application
+import play.api.Configuration
+import play.api.i18n.Messages
+import play.api.mvc.ControllerComponents
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import services.{AccountNotices, LinkHost, UserService}
 import services.{AccountTokenService, ApiTokenService, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
@@ -16,6 +22,7 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
+import java.sql.SQLException
 import scala.concurrent.Future
 
 /** Security batch S2: no sign-up; accounts come from an organizer's invitation, whose link sets
@@ -46,10 +53,10 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
       app: Application
   ): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    val config = app.configuration ++ play.api.Configuration("oauth.google.clientId" -> "google-client",
+    val config = app.configuration ++ Configuration("oauth.google.clientId" -> "google-client",
       "oauth.google.clientSecret" -> "google-secret", "oauth.google.hosts" -> hosts)
-    val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
-      userServiceWith(mail, config), app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+    val controller = new UserController(app.injector.instanceOf[ControllerComponents],
+      userServiceWith(mail, config), app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
     call(controller.saveUser(),
       FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))
         .withFormUrlEncodedBody("contest" -> contestId.toString, "id" -> "0", "sendInvitation" -> "true",
@@ -523,7 +530,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
         def form(role: String) = Seq("id" -> member.getId.toString, "fullname" -> member.fullname,
           "email" -> member.email, "roles" -> role)
-        def notices = services.AccountNotices.pending(member.getId, 0L).map(n => (n.role, n.changedFrom))
+        def notices = AccountNotices.pending(member.getId, 0L).map(n => (n.role, n.changedFrom))
 
         notices must beEmpty
         status(save(mail, admin, 10, form("jury"): _*)) === SEE_OTHER
@@ -740,17 +747,17 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         val admin = adminContest().admin
-        val failing = new services.UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
+        val failing = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
           override protected def mailInBackground(send: => Unit): Unit = send
-          override def addToContest(creator: User, formUser: User, contestOpt: Option[org.intracer.wmua.ContestJury],
+          override def addToContest(creator: User, formUser: User, contestOpt: Option[ContestJury],
               sendInvitation: Boolean)(
-              implicit messages: play.api.i18n.Messages, linkHost: services.LinkHost): services.UserService.Added =
+              implicit messages: Messages, linkHost: LinkHost): UserService.Added =
             if (formUser.email == "broken@example.com")
-              throw new java.sql.SQLException("Duplicate entry 'broken@example.com' for key 'email'")
+              throw new SQLException("Duplicate entry 'broken@example.com' for key 'email'")
             else super.addToContest(creator, formUser, contestOpt, sendInvitation)
         }
-        val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], failing,
-          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+        val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,
+          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
         val (result, entries) = accountLogWithThrowables {
           val r = call(controller.importUsers(Some(10L)),
             FakeRequest(POST, "/admin/importusers?contestId=10").signedInAs(admin, Some(10L))

@@ -3,8 +3,10 @@ package gallery.votes
 
 import db.scalikejdbc._
 import flow.Phase
+import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -31,7 +33,7 @@ private[votes] object VoteRatingGuardFixture extends TestDb with RoundPhaseFixtu
 
   def stored(r: Round): Round = Round.findById(r.getId).get
 
-  def rows(r: Round, juror: User): Seq[org.intracer.wmua.Vote] =
+  def rows(r: Round, juror: User): Seq[Vote] =
     VoteJdbc.byRound(r.getId).filter(_.juryId == juror.getId)
 
   def rateOf(r: Round, juror: User, pageId: Long): Option[Int] =
@@ -91,7 +93,7 @@ private[votes] object VoteRatingGuardFixture extends TestDb with RoundPhaseFixtu
   def gallery(app: Application, c: RoundPhaseFixtures#PhaseContest, viewer: User, r: Round, juror: User): Document =
     get(app, c, viewer, s"/gallery/round/${r.getId}/user/${juror.getId}/page/1")
 
-  def notice(page: Document): Option[org.jsoup.nodes.Element] = Option(page.getElementById("rating-changed-notice"))
+  def notice(page: Document): Option[Element] = Option(page.getElementById("rating-changed-notice"))
 
   def today: String = LocalDate.now(ZoneOffset.UTC).toString
 

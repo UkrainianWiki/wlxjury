@@ -5,6 +5,7 @@ import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
+import services.jobs.Job
 import services.jobs.{JobJdbc, JobScheduler}
 import services.{AccountJoin, AccountJoinHandler}
 
@@ -104,7 +105,7 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       }
     }
 
-  private def mayManage(user: User, job: services.jobs.Job): Boolean = {
+  private def mayManage(user: User, job: Job): Boolean = {
     // a real Admin row, or a live series grant that reaches the contest (CA17), never a merged role
     val inJobContest = job.contestId.fold(user)(Secured.inContestReal(user, _))
     contestPermission(User.ADMIN_ROLES, job.contestId, accountReach = true)(inJobContest) &&
@@ -146,7 +147,7 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
   private def page(user: User, contest: Option[ContestJury], accounts: Seq[User], kept: Option[Long],
       shown: Map[Long, AccountJoin.Preview], message: Option[String])(implicit request: Request[AnyContent]): Result = {
     val contestId = contest.flatMap(_.id)
-    val verified = accounts.map(_.getId).filter(db.scalikejdbc.AccountJoinJdbc.ownerVerifiedEmail(_)).toSet
+    val verified = accounts.map(_.getId).filter(AccountJoinJdbc.ownerVerifiedEmail(_)).toSet
     val keepable = if (verified.isEmpty) accounts.map(_.getId).toSet else verified
     val previews = kept.filter(keepable).flatMap(k => accounts.find(_.id.contains(k))).toSeq.flatMap { k =>
       accounts.filterNot(_.id == k.id).map(j => shown.getOrElse(j.getId, AccountJoin.preview(user, k, j, contestId)))

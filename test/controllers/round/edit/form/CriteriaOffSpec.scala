@@ -2,6 +2,7 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc._
+import org.intracer.wmua.Vote
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -11,6 +12,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.CriteriaSwitch
 import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addContestFiles
@@ -28,7 +30,7 @@ import scala.jdk.CollectionConverters._
 class CriteriaOffSpec extends AppDbSpec with AfterAll {
 
   /** Production's default: criteria off (the tests' config turns them on). */
-  private val off: Map[String, String] = Map(services.CriteriaSwitch.Key -> "false")
+  private val off: Map[String, String] = Map(CriteriaSwitch.Key -> "false")
 
   /** The app with criteria off, that the examples share (testing practices §2.6). */
   private val offApp = new OwnDbApp(off)
@@ -383,7 +385,7 @@ class CriteriaOffSpec extends AppDbSpec with AfterAll {
         TestData.insertRound(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
           active = true, criterionIds = Seq(1L, 4L)))
       TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-      TestData.insertVotes(for (j <- jurors; image <- images) yield org.intracer.wmua.Vote(image, j, round, rate = 0))
+      TestData.insertVotes(for (j <- jurors; image <- images) yield Vote(image, j, round, rate = 0))
       roundDao.findById(round.getId).get
     }
 

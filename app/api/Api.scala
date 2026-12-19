@@ -1,14 +1,17 @@
 package api
 
+import controllers.Secured
 import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User}
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
 import play.api.http.HttpConfiguration
 import play.api.i18n.MessagesApi
+import play.api.i18n.{Lang, Messages}
 import play.api.mvc.{PlayBodyParsers, RequestHeader}
 import play.api.routing.Router.Routes
 import play.api.{Configuration, Logging}
+import scalikejdbc.DB
 import services.ContestService
 import services.diagnostics.{ContestHealth, RecentActivity}
 import services.series.{ReuseReport, ReuseScanHandler}
@@ -55,7 +58,7 @@ class Api @Inject() (
   private def blocking[T](f: => T): Future[T] = Future(f)(blockingDispatcher)
 
   /** The contest pages' permission (`ContestController`). */
-  private val rootOnly = controllers.Secured.RolePermission(Set(User.ROOT_ROLE))
+  private val rootOnly = Secured.RolePermission(Set(User.ROOT_ROLE))
 
   private val failureOutput: EndpointOutput[ApiFailure] =
     statusCode
@@ -131,14 +134,14 @@ class Api @Inject() (
   private val healthSettings = ContestHealth.Settings(configuration)
 
   /** The diagnostics' texts: English, whatever the JVM's locale, beside their message keys. */
-  private def english: play.api.i18n.Messages = messagesApi.preferred(Seq(play.api.i18n.Lang("en")))
+  private def english: Messages = messagesApi.preferred(Seq(Lang("en")))
 
   /** The health page's permission (`ContestHealthController`, DG2): root, or an admin of the
     * contest as an active member of it. A retired contest's membership opens nothing, so root
     * alone reads a retired contest's report, as the page.
     */
   private def contestAdmins(contestId: Long): User => Boolean =
-    controllers.Secured.ContestPermission(User.ADMIN_ROLES, Some(contestId))
+    Secured.ContestPermission(User.ADMIN_ROLES, Some(contestId))
 
   private val contestHealth = securedContest("contestHealth", contestAdmins).get
     .in("health")
@@ -182,7 +185,7 @@ class Api @Inject() (
       "shows them: root only. Ids and counts; it only reads (root starts a scan on that page).")
     .serverLogicSuccess(_ =>
       _ =>
-        blocking(scalikejdbc.DB.readOnly { implicit s =>
+        blocking(DB.readOnly { implicit s =>
           DiagnosticsJson.reuse(ReuseScanHandler.latest(), ReuseScanHandler.latestDone())
         }))
 
@@ -195,7 +198,7 @@ class Api @Inject() (
     .serverLogic(_ =>
       id =>
         blocking(contestService.getContest(id).toRight(ApiFailure.NotFound).map { contest =>
-          DiagnosticsJson.reuseContest(scalikejdbc.DB.readOnly(implicit s =>
+          DiagnosticsJson.reuseContest(DB.readOnly(implicit s =>
             ReuseReport.report(contest, ReuseScanHandler.latestEras(), reuseSettings)))
         }))
 
@@ -269,10 +272,10 @@ class Api @Inject() (
           response = (status, _, _) => failure(ApiFailure.undecodable(status)))
       )
       .exceptionHandler(ExceptionHandler.pure[Future] { ctx =>
-        val reference = controllers.Secured.newReference()
+        val reference = Secured.newReference()
         logger.error(
           s"api_error ref=$reference method=${ctx.request.method} " +
-            s"path=${controllers.Secured.logValue(ctx.request.pathSegments.mkString("/", "/", ""))}",
+            s"path=${Secured.logValue(ctx.request.pathSegments.mkString("/", "/", ""))}",
           ctx.e
         )
         Some(failure(ApiFailure.serverError(reference)))

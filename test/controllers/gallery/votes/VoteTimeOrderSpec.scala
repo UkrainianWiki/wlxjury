@@ -4,6 +4,7 @@ package gallery.votes
 import db.scalikejdbc._
 import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.specs2.matcher.ThrownExpectations
 import play.api.Application
 import play.api.mvc.Result
@@ -13,6 +14,7 @@ import scalikejdbc._
 import testkit.AppDbSpec
 import testkit.TestData
 
+import java.util.regex.Pattern
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -230,7 +232,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val asOrganizer = large(organizer, f.juror.getId, 8L, "?sort=latest-vote")
         val all = large(organizer, 0L, 1L, "")
         (own must beMatching(
-          s"""(?s).*Voted\\s*<time class="wlx-vote-time" datetime="${java.util.regex.Pattern.quote(iso(5))}">.*""")) and
+          s"""(?s).*Voted\\s*<time class="wlx-vote-time" datetime="${Pattern.quote(iso(5))}">.*""")) and
           (ownUntimed must contain(
             """<span class="wlx-vote-time-none text-body-secondary">Time not recorded</span>""")) and
           (ownUnrated must not(contain("wlx-large-vote-time"))) and
@@ -251,12 +253,12 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         }
 
         /** The side bar's vote block: its mark's class and words, its time, if any. */
-        def block(doc: org.jsoup.nodes.Document) =
+        def block(doc: Document) =
           Option(doc.selectFirst(".large-side .wlx-large-viewed-vote")).map { b =>
             val mark = b.selectFirst(".wlx-viewed-vote-mark")
             (mark.className, mark.text, Option(b.selectFirst(".wlx-large-vote-time")).map(_.text))
           }
-        def controls(doc: org.jsoup.nodes.Document) = doc.select(".large-side [data-vote-url]").size
+        def controls(doc: Document) = doc.select(".large-side [data-vote-url]").size
         val yes = large(organizer, f.juror.getId, 8L)
         val no = large(organizer, f.juror.getId, 5L)
         val untimed = large(organizer, f.juror.getId, 4L)

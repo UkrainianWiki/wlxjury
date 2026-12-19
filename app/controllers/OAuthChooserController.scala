@@ -8,6 +8,7 @@ import play.api.mvc._
 import services.oauth.{ExternalProfile, IdentityLinker, OAuthProviders}
 import services.{AccountTokenService, LinkHost, PasswordHasher, UserService}
 
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import scala.concurrent.Future
 import scala.util.control.NonFatal
@@ -209,7 +210,7 @@ object OAuthChooserController {
     * [[ValidMillis]].
     */
   private[controllers] object Failures {
-    private val byFlow = new java.util.concurrent.ConcurrentHashMap[String, (Int, Long)]()
+    private val byFlow = new ConcurrentHashMap[String, (Int, Long)]()
 
     def count(flow: String): Int = {
       val now = System.currentTimeMillis

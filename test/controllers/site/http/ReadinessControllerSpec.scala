@@ -3,11 +3,13 @@ package site.http
 
 import com.typesafe.config.ConfigFactory
 import modules.BlockingExecutionContext
+import modules.CommonsLoginStartupCheck
 import org.apache.pekko.actor.ActorSystem
 import org.intracer.wmua.JuryTestHelpers
 import org.scalawiki.MwBot
 import org.specs2.mock.Mockito
 import org.specs2.specification.AfterAll
+import play.api.inject.DefaultApplicationLifecycle
 import play.api.libs.json.{JsObject, JsString, Json}
 import play.api.mvc.request.RemoteConnection
 import play.api.test.FakeRequest
@@ -17,6 +19,8 @@ import services.imports.CommonsLogin
 import testkit.AppSpec
 
 import java.time.Instant
+import java.util.concurrent.Executors
+import scala.concurrent.ExecutionContext
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future, Promise}
 
@@ -156,10 +160,10 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
       val login = new CommonsLogin(mw, credentials)
       // on another pool: the spec's blocking pool has one thread, which readiness needs
       val checkEc =
-        scala.concurrent.ExecutionContext.fromExecutorService(java.util.concurrent.Executors.newSingleThreadExecutor())
+        ExecutionContext.fromExecutorService(Executors.newSingleThreadExecutor())
       try {
         val started = System.nanoTime()
-        val done = modules.CommonsLoginStartupCheck.start(() => login.ensure())(checkEc)
+        val done = CommonsLoginStartupCheck.start(() => login.ensure())(checkEc)
         (System.nanoTime() - started).nanos must be_<(1.second)
         done.isCompleted must beFalse
         val result = ready(login)
@@ -177,9 +181,9 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
       val mw = mockBot()
       val answer = Promise[String]()
       mw.post(CommonsLogin.UserInfoParams) returns answer.future
-      val lifecycle = new play.api.inject.DefaultApplicationLifecycle
+      val lifecycle = new DefaultApplicationLifecycle
       val started = System.nanoTime()
-      val startup = new modules.CommonsLoginStartupCheck(new CommonsLogin(mw, credentials), lifecycle)
+      val startup = new CommonsLoginStartupCheck(new CommonsLogin(mw, credentials), lifecycle)
       (System.nanoTime() - started).nanos must be_<(1.second)
       startup.done.isCompleted must beFalse
       // the spec's one-thread blocking pool is free: readiness answers while the check hangs
@@ -189,8 +193,8 @@ class ReadinessControllerSpec extends AppSpec with Mockito with JuryTestHelpers 
       ok
     }
     "answer anonymous when the start-up check fails" in {
-      val ec = scala.concurrent.ExecutionContext.global
-      Await.result(modules.CommonsLoginStartupCheck.start(() => throw new IllegalStateException("boom"))(ec),
+      val ec = ExecutionContext.global
+      Await.result(CommonsLoginStartupCheck.start(() => throw new IllegalStateException("boom"))(ec),
         5.seconds) mustEqual
         CommonsLogin.Status.Anonymous
     }

@@ -1,5 +1,7 @@
 package services.series
 
+import api.DiagnosticsJson
+import com.zaxxer.hikari.{HikariConfig, HikariDataSource}
 import org.intracer.wmua.ContestJury
 import play.api.libs.json.Json
 import scalikejdbc._
@@ -26,7 +28,7 @@ object ReuseCopyHarness {
   def main(args: Array[String]): Unit = {
     val out = Paths.get(args.headOption.getOrElse("target/reuse-copy"))
     Files.createDirectories(out)
-    val config = new com.zaxxer.hikari.HikariConfig()
+    val config = new HikariConfig()
     config.setJdbcUrl(sys.env("WLXJURY_COPY_URL"))
     config.setUsername(sys.env("WLXJURY_COPY_USER"))
     config.setPassword(sys.env("WLXJURY_COPY_PASSWORD"))
@@ -34,7 +36,7 @@ object ReuseCopyHarness {
     config.setReadOnly(true)
     // every connection READ ONLY on the server before its first use: any write fails
     config.setConnectionInitSql("SET SESSION TRANSACTION READ ONLY")
-    val dataSource = new com.zaxxer.hikari.HikariDataSource(config)
+    val dataSource = new HikariDataSource(config)
     ConnectionPool.singleton(new DataSourceConnectionPool(dataSource,
       closer = new DataSourceCloser {
         def close(): Unit = dataSource.close()
@@ -67,7 +69,7 @@ object ReuseCopyHarness {
           val summary = ReuseReport.summary(report)
           if (summary.verdict != ReuseReport.Verdict.Clean)
             Files.write(out.resolve(s"contest-${c.getId}.json"),
-              Json.prettyPrint(Json.toJson(api.DiagnosticsJson.reuseContest(report))).getBytes(UTF_8))
+              Json.prettyPrint(Json.toJson(DiagnosticsJson.reuseContest(report))).getBytes(UTF_8))
           Json.obj("ms" -> ms, "summary" -> Json.toJson(summary))
         }
         Files.write(out.resolve("summaries.json"),

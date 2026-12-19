@@ -2,6 +2,8 @@ package db.scalikejdbc
 
 import scalikejdbc._
 
+import java.sql.SQLIntegrityConstraintViolationException
+
 /** The `account_join_request` table (V106, the account join plan): a user's request to join two
   * accounts and its outcome (J-2, J-3), or a performer's "Keep separate" on a pair the duplicates
   * report lists (J-1, [[services.DuplicateAccounts]]). A pair is stored ordered, the lower id
@@ -53,7 +55,7 @@ object AccountJoinRequestJdbc {
       } catch {
         // only the pair's unique key (ER_DUP_ENTRY, 1062): a row written meanwhile; any other
         // integrity error (a foreign key, a CHECK) is a bug and propagates
-        case e: java.sql.SQLIntegrityConstraintViolationException if e.getErrorCode == 1062 => false
+        case e: SQLIntegrityConstraintViolationException if e.getErrorCode == 1062 => false
       }
     }
   }

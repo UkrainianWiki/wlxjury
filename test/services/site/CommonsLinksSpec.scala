@@ -3,6 +3,8 @@ package site
 
 import org.specs2.mutable.Specification
 import play.api.Configuration
+import play.api.inject.bind
+import play.api.inject.guice.GuiceInjectorBuilder
 
 class CommonsLinksSpec extends Specification {
 
@@ -26,8 +28,8 @@ class CommonsLinksSpec extends Specification {
     }
 
     "be injected with the configured page" in {
-      val injector = new play.api.inject.guice.GuiceInjectorBuilder()
-        .bindings(play.api.inject.bind[Configuration].toInstance(
+      val injector = new GuiceInjectorBuilder()
+        .bindings(bind[Configuration].toInstance(
           Configuration("wlxjury.commons.enableEmailPreload" -> "Commons:Other page/Text")))
         .injector()
       injector.instanceOf[CommonsLinks].enableEmailUrl("Juror_A") must contain("&preload=Commons%3AOther_page%2FText&")

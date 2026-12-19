@@ -2,17 +2,24 @@ package security
 package output
 
 import com.typesafe.config.ConfigFactory
+import controllers.{Secured, SessionLifetime}
+import org.apache.pekko.stream.Materializer
 import play.api.Application
+import play.api.inject.bind
 import play.api.mvc.Result
+import play.api.routing.Router
 import play.api.test.FakeRequest
+import play.api.test.{Helpers, TestServer}
 import testkit.AppDbSpec
 import testkit.LogCapture
 
 import java.io.File
+import java.net.{ServerSocket, Socket, URI}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import scala.concurrent.duration.Duration
 import scala.concurrent.{Await, Future}
+import scala.io.Source
 import scala.jdk.CollectionConverters._
 
 /** G6 (security batch S7, P4, P17): real responses through the router and the release's filters
@@ -59,7 +66,7 @@ class SecurityHeadersSpec extends AppDbSpec {
     redirectLocation(result) match {
       case Some(location) if hops > 0 && status(result) / 100 == 3 =>
         secured(result)
-        val next = new java.net.URI("http://localhost" + path).resolve(location)
+        val next = new URI("http://localhost" + path).resolve(location)
         next.getHost must_== "localhost"
         follow(app, next.getRawPath + Option(next.getRawQuery).fold("")("?" + _), hops - 1)
       case _ => (path, result)
@@ -169,7 +176,7 @@ class SecurityHeadersSpec extends AppDbSpec {
     "carry the headers: Swagger UI's page, its scripts, styles and image (P17)" in {
       ProductionFilters.withSharedApp { app =>
         // Tapir streams the files
-        implicit val materializer: org.apache.pekko.stream.Materializer = app.materializer
+        implicit val materializer: Materializer = app.materializer
         val (path, page) = follow(app, "/api/docs")
         status(page) === OK
         contentType(page) must beSome("text/html")
@@ -186,7 +193,7 @@ class SecurityHeadersSpec extends AppDbSpec {
         urls must not(beEmpty)
         forall(urls)(_ must not(beMatching("""(?i)^(https?:|//|data:|javascript:).*""")))
 
-        val base = new java.net.URI("http://localhost" + path)
+        val base = new URI("http://localhost" + path)
         forall(urls) { url =>
           val resolved = base.resolve(url)
           val result = file(app, resolved.getRawPath)
@@ -236,10 +243,10 @@ class SecurityHeadersSpec extends AppDbSpec {
     "get its 400 before any session work, with an old or an expired session cookie" in {
       ProductionFilters.withSharedApp { app =>
         // a session from before S3 (its upgrade reads the database) and one past its absolute limit
-        val old = Seq(controllers.Secured.UserName -> "juror@example.com")
-        val expired = Seq(controllers.Secured.UserName -> "juror@example.com", controllers.Secured.AccountId -> "1",
-          controllers.Secured.AuthVersion -> "0", controllers.SessionLifetime.IssuedAt -> "1",
-          controllers.SessionLifetime.LastSeen -> "1")
+        val old = Seq(Secured.UserName -> "juror@example.com")
+        val expired = Seq(Secured.UserName -> "juror@example.com", Secured.AccountId -> "1",
+          Secured.AuthVersion -> "0", SessionLifetime.IssuedAt -> "1",
+          SessionLifetime.LastSeen -> "1")
         val (results, lines) = LogCapture.lines("security.auth") {
           Seq(old, expired).map { session =>
             val result = route(app,
@@ -268,11 +275,11 @@ class SecurityHeadersSpec extends AppDbSpec {
   "a response Play's server makes outside the filters" should {
     "carry the headers: a server error" in {
       import play.api.routing.sird.{GET => Get, _}
-      val action = play.api.test.Helpers.stubControllerComponents().actionBuilder { _ =>
+      val action = Helpers.stubControllerComponents().actionBuilder { _ =>
         throw new IllegalStateException("a failure the error handler answers")
       }
-      val boom = play.api.routing.Router.from { case Get(p"/boom") => action }
-      ProductionFilters.withAppWith(Map.empty, play.api.inject.bind[play.api.routing.Router].toInstance(boom)) { app =>
+      val boom = Router.from { case Get(p"/boom") => action }
+      ProductionFilters.withAppWith(Map.empty, bind[Router].toInstance(boom)) { app =>
         served(app) { port =>
           val (code, headers) = raw(port, "GET /boom HTTP/1.1")
           code === INTERNAL_SERVER_ERROR
@@ -296,11 +303,11 @@ class SecurityHeadersSpec extends AppDbSpec {
   /** `body` with `app` served by Play's server (Netty) on a free port. */
   private def served[T](app: Application)(body: Int => T): T = {
     val port = {
-      val s = new java.net.ServerSocket(0);
+      val s = new ServerSocket(0);
       try s.getLocalPort
       finally s.close()
     }
-    val server = play.api.test.TestServer(port, app)
+    val server = TestServer(port, app)
     server.start()
     try body(port)
     finally server.stop()
@@ -308,7 +315,7 @@ class SecurityHeadersSpec extends AppDbSpec {
 
   /** The status and headers (names in lower case) of `requestLine` sent as raw HTTP/1.1. */
   private def raw(port: Int, requestLine: String): (Int, Map[String, String]) = {
-    val socket = new java.net.Socket("localhost", port)
+    val socket = new Socket("localhost", port)
     try {
       socket.setSoTimeout(30000)
       val out = socket.getOutputStream
@@ -317,7 +324,7 @@ class SecurityHeadersSpec extends AppDbSpec {
         "Connection: close" + crlf + crlf).getBytes(UTF_8))
       out.flush()
       val lines =
-        scala.io.Source.fromInputStream(socket.getInputStream, "UTF-8").getLines().takeWhile(_.nonEmpty).toList
+        Source.fromInputStream(socket.getInputStream, "UTF-8").getLines().takeWhile(_.nonEmpty).toList
       val code = lines.head.split(" ")(1).toInt
       val headers = lines.tail.map { l =>
         val i = l.indexOf(':')

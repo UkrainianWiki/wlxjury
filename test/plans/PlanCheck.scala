@@ -4,6 +4,9 @@ import plans.StatementCapture.Shape
 import play.api.libs.json._
 import scalikejdbc._
 
+import scala.util.Using
+import scala.util.matching.Regex
+
 /** EXPLAIN of captured statements, rebound to the corner, and the rules (plan §4.3).
   *
   * **Rebinding** (§4.1): a `?` or an inlined number compared (`=`, `IN`) with `jury_id`,
@@ -88,7 +91,7 @@ object PlanCheck {
     }
     val text = literal.replaceAllIn(sql,
       m =>
-        scala.util.matching.Regex.quoteReplacement(
+        Regex.quoteReplacement(
           ids.of(m.group(2)).fold(m.matched)(v => s"${m.group(1)}${m.group(3)}$v")
         ))
     (text, bound)
@@ -193,7 +196,7 @@ object PlanCheck {
   def rules(resource: String = RulesResource): Rules = Json.parse(resourceBytes(resource)).as[Rules]
 
   def resourceBytes(resource: String): Array[Byte] =
-    scala.util.Using.resource(Option(getClass.getResourceAsStream(resource)).getOrElse(
+    Using.resource(Option(getClass.getResourceAsStream(resource)).getOrElse(
       throw new IllegalStateException(s"$resource is not on the classpath")
     ))(_.readAllBytes())
 }

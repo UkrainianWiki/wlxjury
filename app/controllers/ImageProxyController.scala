@@ -2,6 +2,7 @@ package controllers
 
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner}
 import org.intracer.wmua.Image
+import play.api.Logger
 import play.api.mvc._
 import services.LocalImageCacheService
 import services.imports.FileCheck
@@ -9,8 +10,10 @@ import services.imports.FileCheck
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.{Inject, Singleton}
+import scala.concurrent.blocking
 import scala.concurrent.duration._
 import scala.concurrent.{ExecutionContext, Future}
+import scala.util.Success
 import scala.util.Try
 
 /** Thumbnails, for signed-in users only: only they see the galleries.
@@ -32,7 +35,7 @@ class ImageProxyController(
 
   import ImageProxyController._
 
-  private val logger = play.api.Logger(getClass)
+  private val logger = Logger(getClass)
 
   // Hard cap matching the largest Wikimedia thumbnail step ($wgThumbnailSteps max = 3840).
   private val MaxAllowedPx = 3840
@@ -68,14 +71,14 @@ class ImageProxyController(
     val at = now()
     if (viewers.size >= MaxViewers) viewers.clear()
     def ttl(allowed: Future[Boolean]) =
-      if (allowed.value.contains(scala.util.Success(false))) RefusedTtl else ViewerTtl
+      if (allowed.value.contains(Success(false))) RefusedTtl else ViewerTtl
     var started: Option[(Future[Boolean], Long)] = None
     val (allowed, _) = viewers.compute(
       user,
       (_, last) =>
         if (last != null && at - last._2 < ttl(last._1).toMillis) last
         else {
-          val entry = (Future(scala.concurrent.blocking(viewerMayView(user))), at)
+          val entry = (Future(blocking(viewerMayView(user))), at)
           started = Some(entry)
           entry
         }
@@ -105,7 +108,7 @@ class ImageProxyController(
 
       case Some((filename, px)) =>
         // Wrap the blocking JDBC call so it doesn't starve the Play dispatcher
-        Future(scala.concurrent.blocking(
+        Future(blocking(
           // Also under a former name: a page rendered before a rename still links it
           Try(PoolTxRunner.read(implicit s => ImageJdbc.findForThumbnail(filename)))
             .recover { case ex =>

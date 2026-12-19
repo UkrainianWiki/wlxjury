@@ -3,6 +3,7 @@ package gallery
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image, Vote}
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
@@ -49,7 +50,7 @@ class GalleryOrderSpec extends AppDbSpec {
 
   /** A Votes menu item's link and count, by its name (the icons before it aside). */
   private def votesItem(page: String, name: String): Option[(String, Int)] =
-    NavMenus.votes(org.jsoup.Jsoup.parse(page)).find(_.name == name).flatMap(i => i.href.zip(i.count))
+    NavMenus.votes(Jsoup.parse(page)).find(_.name == name).flatMap(i => i.href.zip(i.count))
 
   private def gallery(f: Fixture, query: String = "") =
     s"/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/1$query"
@@ -133,12 +134,12 @@ class GalleryOrderSpec extends AppDbSpec {
         votesItem(html, "Unrated") === Some((s"$base?filter=unrated&sort=file", 19))
         votesItem(html, "Rated") === Some((s"$base?filter=rated&sort=file", 1))
         // the unrated choice is the page's, on the Votes button without the unrated suffix (D1)
-        NavMenus.current(org.jsoup.Jsoup.parse(html), "votes-menu").flatMap(_.href) === Some(
+        NavMenus.current(Jsoup.parse(html), "votes-menu").flatMap(_.href) === Some(
           s"$base?filter=unrated&sort=file")
-        NavMenus.button(org.jsoup.Jsoup.parse(html), "votes-menu") === Some("Votes: Unrated 19")
+        NavMenus.button(Jsoup.parse(html), "votes-menu") === Some("Votes: Unrated 19")
         // on all files the button adds how many are left to rate in this list
-        NavMenus.button(org.jsoup.Jsoup.parse(page(gallery(f), f)), "votes-menu") === Some("Votes: All 20 · 19 unrated")
-        NavMenus.button(org.jsoup.Jsoup.parse(page(gallery(f, "?filter=rated"), f)), "votes-menu") === Some(
+        NavMenus.button(Jsoup.parse(page(gallery(f), f)), "votes-menu") === Some("Votes: All 20 · 19 unrated")
+        NavMenus.button(Jsoup.parse(page(gallery(f, "?filter=rated"), f)), "votes-menu") === Some(
           "Votes: Rated 1")
         // no choice of order on the unrated tab, where every file has the same (no) rate; the
         // all files tab has it
@@ -158,7 +159,7 @@ class GalleryOrderSpec extends AppDbSpec {
         // the plain "In file order" in the menu's place, not a menu: the unrated tab's (the
         // selected and rejected have a menu of file order and by vote time, VoteTimeOrderSpec)
         def fixedOrder(h: String) = {
-          val label = org.jsoup.Jsoup.parse(h).select("nav span.gallery-order-fixed")
+          val label = Jsoup.parse(h).select("nav span.gallery-order-fixed")
           label.size == 1 && label.text == "In file order" &&
             !label.parents.eachAttr("class").toString.contains("dropdown") &&
             (0 until label.parents.size).forall(i => !Set("a", "button").contains(label.parents.get(i).tagName))
@@ -177,16 +178,16 @@ class GalleryOrderSpec extends AppDbSpec {
 
         (hasRateOrder(all) must beTrue) and
           (tiles(all).take(3) === selectedFirst.toList) and
-          (NavMenus.votes(org.jsoup.Jsoup.parse(all)).find(_.name == "Selected").map(i => (i.href, i.count)) ===
+          (NavMenus.votes(Jsoup.parse(all)).find(_.name == "Selected").map(i => (i.href, i.count)) ===
             Some((Some(selectedLink), Some(3)))) and
           // the selected tinted on the button, no unrated suffix there
-          (org.jsoup.Jsoup.parse(selected).select("#votes-menu.vote-selected").size === 1) and
-          (NavMenus.button(org.jsoup.Jsoup.parse(selected), "votes-menu") === Some("Votes: Selected 3")) and
+          (Jsoup.parse(selected).select("#votes-menu.vote-selected").size === 1) and
+          (NavMenus.button(Jsoup.parse(selected), "votes-menu") === Some("Votes: Selected 3")) and
           (hasRateOrder(selected) must beFalse) and
           (fixedOrder(selected) must beFalse) and (fixedOrder(all) must beFalse) and
           // the Votes menu's current item keeps the order chosen for the other tabs; the order
           // menu's current item is file order (a tab of one rate has no by rate)
-          (NavMenus.current(org.jsoup.Jsoup.parse(selected), "votes-menu").flatMap(_.href) === Some(selectedLink)) and
+          (NavMenus.current(Jsoup.parse(selected), "votes-menu").flatMap(_.href) === Some(selectedLink)) and
           (selected must contain(
             """<a class="dropdown-item active" aria-current="page" href="""" + base + "?filter=selected&sort=file\">")) and
           (fixedOrder(html("?filter=rejected&sort=rate")) must beFalse) and
@@ -236,9 +237,9 @@ class GalleryOrderSpec extends AppDbSpec {
 
         votesItem(html, "All") === Some((s"$base?sort=file", 20))
         votesItem(html, "Unrated") === Some((s"$base?filter=unrated&sort=file", 18))
-        NavMenus.votes(org.jsoup.Jsoup.parse(html)).flatMap(_.href).drop(2) ===
+        NavMenus.votes(Jsoup.parse(html)).flatMap(_.href).drop(2) ===
           Seq(s"$base?filter=selected&sort=file", s"$base?filter=rejected&sort=file")
-        NavMenus.votes(org.jsoup.Jsoup.parse(html)).map(i => (i.name, i.count)) ===
+        NavMenus.votes(Jsoup.parse(html)).map(i => (i.name, i.count)) ===
           Seq("All" -> Some(20), "Unrated" -> Some(18), "Selected" -> Some(1), "Rejected" -> Some(1))
       }
     }
@@ -253,7 +254,7 @@ class GalleryOrderSpec extends AppDbSpec {
         TestData.rateVote(f.pageIds(0), f.juror.getId, f.round.getId, 5)
         def base(r: Round) = s"/gallery/round/${r.getId}/user/${f.juror.getId}/page/1"
         // the Votes menu's current choice: its name
-        def activeTabs(html: String) = NavMenus.current(org.jsoup.Jsoup.parse(html), "votes-menu").map(_.name).toList
+        def activeTabs(html: String) = NavMenus.current(Jsoup.parse(html), "votes-menu").map(_.name).toList
         // the round menu's link to the round
         def menuLink(html: String, r: Round) =
           s"""href="(${base(r)}[^"]*)"""".r.findAllMatchIn(html).map(_.group(1)).toList

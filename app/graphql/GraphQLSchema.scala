@@ -1,6 +1,7 @@
 package graphql
 
 import api.ApiAuth
+import controllers.{Global, Secured}
 import controllers.{ListOrder, VoteFilter}
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
 import org.intracer.wmua.{ContestJury, Vote}
@@ -127,7 +128,7 @@ object GraphQLSchema {
       if (ctx.callerIsRoot) ContestJuryJdbc.findAll()
       else {
         val real = ctx.user.userContests.filter(m => m.opens && m.roles.exists(User.ACCESS_ROLES)).map(_.contestId)
-        controllers.Secured.contestsByIds((real ++ ctx.seriesContestIds).distinct).filterNot(_.retired)
+        Secured.contestsByIds((real ++ ctx.seriesContestIds).distinct).filterNot(_.retired)
       }
     contests
       .flatMap(c => ctx.asMemberOf(c.getId).map(ContestView(c, _)))
@@ -280,13 +281,13 @@ object GraphQLSchema {
       Field("selectedFiles", OptionType(IntType),
         Some("A yes/no round's files with at least one yes vote; null in a rated round and while the caller sees " +
           "only their own votes."),
-        resolve = _.value.totalByRate(org.intracer.wmua.Vote.Selected)),
+        resolve = _.value.totalByRate(Vote.Selected)),
       Field("unratedFiles", OptionType(IntType),
         Some("A yes/no round's files with at least one vote still to come; null as for selectedFiles."),
-        resolve = _.value.totalByRate(org.intracer.wmua.Vote.Unrated)),
+        resolve = _.value.totalByRate(Vote.Unrated)),
       Field("rejectedFiles", OptionType(IntType),
         Some("A yes/no round's files with at least one no vote; null as for selectedFiles."),
-        resolve = _.value.totalByRate(org.intracer.wmua.Vote.Rejected)),
+        resolve = _.value.totalByRate(Vote.Rejected)),
       Field("deletedFiles", IntType, Some("The round's files deleted on Commons."), resolve = _.value.stat.deletedFiles),
       Field("deletedFilesCounted", IntType, Some("Of those, the files still in its galleries and results."),
         resolve = _.value.stat.deletedCounted),
@@ -356,11 +357,11 @@ object GraphQLSchema {
     )
   )
 
-  val LargeImageType: ObjectType[GraphQLContext, controllers.Global.LargeImage] = ObjectType(
+  val LargeImageType: ObjectType[GraphQLContext, Global.LargeImage] = ObjectType(
     "LargeImage",
     "A file as the large view loads it: from Wikimedia at its sizes for a Commons file, with this server's " +
       "thumbnail as the fallback.",
-    fields[GraphQLContext, controllers.Global.LargeImage](
+    fields[GraphQLContext, Global.LargeImage](
       Field("src", StringType, resolve = _.value.src),
       Field("srcset", StringType, resolve = _.value.srcset),
       Field("sizes", OptionType(StringType), Some("The sizes attribute, where known."), resolve = _.value.sizes),
@@ -401,7 +402,7 @@ object GraphQLSchema {
         resolve = c =>
           RoundQueries.thumbnail(c.value.image, c.arg(ThumbnailSizeArg).getOrElse(RoundQueries.Thumbs.Gallery))),
       Field("largeImage", LargeImageType, Some("The file as the large view loads it."),
-        resolve = c => controllers.Global.largeImage(c.value.image)),
+        resolve = c => Global.largeImage(c.value.image)),
       Field("vote", OptionType(VoteType),
         Some("The vote of the list's juror on it: the caller's own, or the juror's whose list an organizer views."),
         resolve = _.value.vote)

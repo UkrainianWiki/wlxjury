@@ -9,12 +9,15 @@ import services.distribution.RoundDistributionHandler
 import testkit.DbSpec
 import testkit.TestData
 
+import java.sql.DriverManager
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
 import scala.util.Random
+import scala.util.Try
 
 /** The recompute against juror votes (P2a, V89; docs/plans/2026-11-02-round-images-two-step.md
   * §16): a window waits for a vote that has marked its file, then reads it; a vote waits for a
@@ -267,7 +270,7 @@ class RoundCountsLockSpec extends DbSpec {
         val (r, Seq(j1)) = setUp(1)
         TestData.rateVote(1L, j1.getId, r, 1)
         val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-        val dump = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
+        val dump = DriverManager.getConnection(url, "root", SharedTestDb.password)
         try {
           dump.createStatement().execute("LOCK TABLES round READ")
           val started = System.nanoTime()
@@ -282,7 +285,7 @@ class RoundCountsLockSpec extends DbSpec {
           // lock allows: it counts the marks at once instead of finding the round busy
           (tookMs must beLessThan(5000L)) and (held.busy === 0) and (kept must beEmpty) and
             (free.busy === 0) and (entries(r) must beEmpty) and (RoundCounts.of(r, 1L) === Some(Counts(1, 1, 1, 0, 1)))
-        } finally { scala.util.Try(dump.createStatement().execute("UNLOCK TABLES")); dump.close() }
+        } finally { Try(dump.createStatement().execute("UNLOCK TABLES")); dump.close() }
       }
   }
 
@@ -320,7 +323,7 @@ class RoundCountsLockSpec extends DbSpec {
             }
           }
           // each vote's time, cast as the gallery casts it (rateIfOpen / rateCriterionIfOpen: the round shared first)
-          val slowest = new java.util.concurrent.atomic.AtomicLong()
+          val slowest = new AtomicLong()
           val voters = jurors.zip(criteriaVotes).zipWithIndex.map { case ((j, criteriaVote), i) =>
             Future {
               val rnd = new Random(1000 + i)

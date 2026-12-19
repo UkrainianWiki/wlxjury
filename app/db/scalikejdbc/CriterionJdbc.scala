@@ -3,6 +3,9 @@ package db.scalikejdbc
 import org.intracer.wmua.Criterion
 import scalikejdbc._
 
+import java.sql.SQLIntegrityConstraintViolationException
+import java.util.UUID
+
 /** The global criteria catalogue (table `criterion`, V83). Entries are added, never changed
   * or removed by the app: rounds of every contest and their rates refer to them.
   */
@@ -46,14 +49,14 @@ object CriterionJdbc {
     else
       try {
         // a key unique until the id is known
-        val pending = s"criterion.pending.${java.util.UUID.randomUUID()}"
+        val pending = s"criterion.pending.${UUID.randomUUID()}"
         val id = sql"""INSERT INTO criterion (message_key, fallback_name, created_by)
                        VALUES ($pending, $fallbackName, $createdBy)""".updateAndReturnGeneratedKey()
         val key = Criterion.customKey(id)
         sql"UPDATE criterion SET message_key = $key WHERE id = $id".update()
         Right(Criterion(id, key, fallbackName))
       } catch {
-        case e: java.sql.SQLIntegrityConstraintViolationException
+        case e: SQLIntegrityConstraintViolationException
             if Option(e.getMessage).exists(_.contains("criterion_fallback_name_uidx")) =>
           Left(AddRefusal.Exists)
       }

@@ -2,6 +2,7 @@ package db.scalikejdbc
 
 import scalikejdbc._
 
+import java.math.RoundingMode
 import java.time.{Instant, ZoneId, ZonedDateTime}
 
 /** Reading a TIMESTAMP column as the instant it stores, whatever the JVM's and the database
@@ -35,7 +36,7 @@ object DbTime {
 
   /** An instant from seconds since the epoch, as `UNIX_TIMESTAMP` gives them. */
   def fromEpochSeconds(seconds: java.math.BigDecimal): Instant =
-    Instant.ofEpochMilli(seconds.movePointRight(3).setScale(0, java.math.RoundingMode.HALF_UP).longValueExact())
+    Instant.ofEpochMilli(seconds.movePointRight(3).setScale(0, RoundingMode.HALF_UP).longValueExact())
 
   /** The instant of `column`, selected with [[epoch]]. */
   def instant(rs: WrappedResultSet, column: String): Instant = fromEpochSeconds(rs.bigDecimal(label(column)))

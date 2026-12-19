@@ -1,9 +1,11 @@
 package views
 package gallery
 
+import org.jsoup.Jsoup
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContentAsEmpty, Request}
+import play.twirl.api.Html
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
@@ -29,7 +31,7 @@ class ChipFixturesSpec extends Specification {
   private def render(): String = {
     implicit val req: Request[AnyContentAsEmpty.type] = LargeViewRenders.request("/gallery/round/2/user/7/page/1")
     implicit val msgs: Messages = LargeViewRenders.realMessages
-    def sample(id: String, html: play.twirl.api.Html) = s"""<div id="server-$id">${html.body.trim}</div>"""
+    def sample(id: String, html: Html) = s"""<div id="server-$id">${html.body.trim}</div>"""
     Seq(
       s"""<div id="holder" ${html.voteTexts(5).body.trim}>""",
       html.snippets.chipTemplates().body,
@@ -75,7 +77,7 @@ class ChipFixturesSpec extends Specification {
     }
 
     "have each chip's template, as the gallery page has them" in {
-      val doc = org.jsoup.Jsoup.parse(render())
+      val doc = Jsoup.parse(render())
       Seq("vote", "tally", "comments-link", "comments").map(n => doc.select(s"template#wlx-chip-$n-template").size) ===
         Seq(1, 1, 1, 1)
     }

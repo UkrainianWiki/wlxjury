@@ -10,8 +10,11 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.DB
+import scalikejdbc.SQL
+import services.distribution.RoundSourceSnapshot
 import testkit.AppDbSpec
 import testkit.TestData
+import views.{ExternalLinksCheck, HelpLinks, HelpLinksCheck}
 
 import scala.jdk.CollectionConverters._
 
@@ -65,10 +68,10 @@ class HelpLinksPageSpec extends AppDbSpec {
     */
   private def linksRight(doc: Document, ownNewTabs: Set[Element] = Set.empty) = {
     val links = doc.select("a.help-link").asScala.toSeq
-    (links.filterNot(a => views.HelpLinks.url(a.attr("data-help-topic")).contains(a.attr("href"))).map(
+    (links.filterNot(a => HelpLinks.url(a.attr("data-help-topic")).contains(a.attr("href"))).map(
       _.outerHtml) must beEmpty) and
-      (links.filterNot(views.ExternalLinksCheck.marked).map(_.outerHtml) must beEmpty) and
-      (views.ExternalLinksCheck.problems(doc, ownNewTabs) must beEmpty)
+      (links.filterNot(ExternalLinksCheck.marked).map(_.outerHtml) must beEmpty) and
+      (ExternalLinksCheck.problems(doc, ownNewTabs) must beEmpty)
   }
 
   "the round form" should {
@@ -143,7 +146,7 @@ class HelpLinksPageSpec extends AppDbSpec {
         // the page's help under the round's header (design D, step 3)
         (doc.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic") === "jurors-and-voting") and
           // a line of words carrying it, as the other two pages have under the menu
-          (views.HelpLinksCheck.visibleText(doc.selectFirst("#round-tab-help")) ===
+          (HelpLinksCheck.visibleText(doc.selectFirst("#round-tab-help")) ===
             "Who judges this round, how they vote and what they are told") and
           // the header's own help is the menu's, after the round's name ("the round's header" below)
           (doc.select("#round-header a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq(
@@ -207,7 +210,7 @@ class HelpLinksPageSpec extends AppDbSpec {
         (wrong must beEmpty).toResult and
           // the state line's words are the state's only (the specs that read them, RoundSetupStepsSpec …)
           (settingUp.map(_._2.selectFirst("#round-header-state").select("a").size).distinct === Seq(0)).toResult and
-          (views.HelpLinks.url("round-menu").getOrElse("") must endWith(
+          (HelpLinks.url("round-menu").getOrElse("") must endWith(
             "/docs/user/rounds.md#a-round-menu")).toResult and
           links
       }
@@ -227,7 +230,7 @@ class HelpLinksPageSpec extends AppDbSpec {
           // the round's actions row beside the jurors per file, nor in the round's header, nor in the table's N column
           (Seq(org, admin).map(_.select("#round-header + #round-tab-help a.help-link").attr("data-help-topic")) ===
             Seq("statistics", "statistics")) and
-          (Seq(org, admin).map(d => views.HelpLinksCheck.visibleText(d.selectFirst("#round-tab-help"))) ===
+          (Seq(org, admin).map(d => HelpLinksCheck.visibleText(d.selectFirst("#round-tab-help"))) ===
             Seq.fill(2)("The votes of each juror and the totals")) and
           (Seq(org, admin).map(_.select("#nav-page-help").size) === Seq(0, 0)) and
           (admin.select("#round-quorum-line").size === 1) and
@@ -292,9 +295,9 @@ class HelpLinksPageSpec extends AppDbSpec {
         val help = fileList.select("a.help-link").asScala.toSeq
         (topics(byRate) === Seq("by-rate")) and (topics(fileList) === Seq("file-list-results")) and
           linksRight(byRate) and
-          (help.filterNot(a => views.HelpLinks.url(a.attr("data-help-topic")).contains(a.attr("href"))).map(
+          (help.filterNot(a => HelpLinks.url(a.attr("data-help-topic")).contains(a.attr("href"))).map(
             _.outerHtml) must beEmpty) and
-          (help.filterNot(views.ExternalLinksCheck.marked).map(_.outerHtml) must beEmpty)
+          (help.filterNot(ExternalLinksCheck.marked).map(_.outerHtml) must beEmpty)
       }
     }
   }
@@ -307,7 +310,7 @@ class HelpLinksPageSpec extends AppDbSpec {
         // stopped, with a disqualified file: Requalify's reason, and its help, as the old page offered them
         TestData.setRoundActive(f.round.getId, active = false)
         DB.autoCommit { implicit s =>
-          scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) " +
+          SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) " +
             s"WHERE round_id = ${f.round.getId} AND page_id = 1")
             .update.apply()
         }
@@ -333,7 +336,7 @@ class HelpLinksPageSpec extends AppDbSpec {
         }
         val list = version("list")
         val listTab = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/files?tab=lines&version=$list")
-        val category = version(services.distribution.RoundSourceSnapshot.CommonsCategory)
+        val category = version(RoundSourceSnapshot.CommonsCategory)
         val categoryTab = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/files?tab=lines&version=$category")
         (listTab.select("h2#round-source-title a.help-link").attr("data-help-topic") === "file-list-lines") and
           linksRight(listTab) and

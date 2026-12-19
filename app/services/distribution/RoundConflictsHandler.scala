@@ -585,7 +585,7 @@ object RoundConflictsHandler {
       session: DBSession): Option[JobError] = {
     val n = round.number.toString
     if (run.distributing) Some(JobError(SetupKey, Seq(n)))
-    else if (services.jobs.JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).exists(j =>
+    else if (JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).exists(j =>
         !self.contains(j.id)))
       Some(JobError(BusyKey, Seq(n)))
     else RoundJobGate.refusal(round).orElse(

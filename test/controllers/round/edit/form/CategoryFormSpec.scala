@@ -5,7 +5,9 @@ import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.{CategoryBoxes, CategoryCombine, CategoryOperation, CategoryRule}
 import org.jsoup.Jsoup
 import play.api.data.Form
+import play.api.i18n.Messages
 import play.api.test.Helpers
+import services.imports.WikiTitle
 import testkit.AppSpec
 
 /** The round form's category filter: two boxes, "Only files in category" (`source`) and the second
@@ -14,7 +16,7 @@ import testkit.AppSpec
   * clients posting an operation (`categoryClause`) or neither are bound as before.
   */
 class CategoryFormSpec extends AppSpec {
-  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: Messages = Helpers.stubMessages()
   private val base = Map(
     "number" -> "0", "name" -> "Categories", "contest" -> "1", "roles" -> "jury",
     "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
@@ -197,7 +199,7 @@ class CategoryFormSpec extends AppSpec {
     }
 
     "tie the choice's errors to its group: ids, aria-describedby and aria-invalid, none without an error (CodeRabbit #170)" in {
-      def group(form: Form[EditRound]) = org.jsoup.Jsoup.parse(categoryHtml(form)).getElementById("category-combine")
+      def group(form: Form[EditRound]) = Jsoup.parse(categoryHtml(form)).getElementById("category-combine")
       val invalid = group(bind("categoryCombine" -> "xor", "source" -> "A"))
       val valid = group(bind("categoryCombine" -> "and", "source" -> "A", "excludeCategory" -> "B"))
       val described = invalid.attr("aria-describedby").split(" ").toSeq.filter(_.nonEmpty)
@@ -241,7 +243,7 @@ class CategoryFormSpec extends AppSpec {
     "give a field error, never an exception, for a title that cannot be one" in {
       val bound = bind("categoryCombine" -> "minus", "source" -> "[[[Category:A#B]]]")
       (bound.hasErrors must beTrue) and
-        (bound.errors("source").map(_.message) === Seq(services.imports.WikiTitle.InvalidKey)) and
+        (bound.errors("source").map(_.message) === Seq(WikiTitle.InvalidKey)) and
         (categoryHtml(bound) must contain("[[[Category:A#B]]]"))
     }
 

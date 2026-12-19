@@ -1,5 +1,6 @@
 package db
 
+import com.dimafeng.testcontainers.Container
 import org.testcontainers.DockerClientFactory
 
 import java.util.concurrent.atomic.AtomicBoolean
@@ -35,7 +36,7 @@ object TestDocker {
     * passed from an object's initializer (as `GatlingTestFixture` starts its container)
     * would wait there for that initializer to end, which waits for it.
     */
-  def start(what: String, container: com.dimafeng.testcontainers.Container): Unit = {
+  def start(what: String, container: Container): Unit = {
     require()
     // settled by the start ending or by giving up on it, whichever comes first; the other
     // finds it settled and stops the container

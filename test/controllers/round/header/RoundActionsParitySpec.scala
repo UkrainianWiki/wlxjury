@@ -7,6 +7,7 @@ import flow.{Availability, Phase, RoundActions, RoundFacts, Viewer}
 import scalikejdbc._
 import services.distribution._
 import services.jobs.JobJdbc
+import services.jobs.JobScheduler
 import services.{RoundLineage, RoundService, TestRoundServices}
 import testkit.TestData
 import testkit.{DbSpec, RoundPhaseFixtures}
@@ -99,14 +100,14 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
     * nothing queued).
     */
   private def refusal(c: Case): Availability = {
-    val service = new services.distribution.RoundConflictsService(
-      new services.jobs.JobScheduler(Nil,
-        services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline)))
+    val service = new RoundConflictsService(
+      new JobScheduler(Nil,
+        JobScheduler.Settings(mode = JobScheduler.Mode.Inline)))
     DB.localTx { implicit s =>
       val answer = service.queueIn(c.session, Round.findById(c.round.getId).get,
-        services.distribution.RoundConflictsHandler.Action.Disqualify,
-        services.distribution.RoundConflictsService.Selection.Pages(Nil),
-        None, services.distribution.RoundConflictsHandler.Source.Tab)
+        RoundConflictsHandler.Action.Disqualify,
+        RoundConflictsService.Selection.Pages(Nil),
+        None, RoundConflictsHandler.Source.Tab)
       s.connection.rollback()
       answer
     } match {
@@ -347,9 +348,9 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       val half = roundIn(c, Phase.Stopped)
       halfApplied(c, half)
       val all = casesOf(c, c.jurors.head, off ++ on :+ (Phase.Stopped -> Round.findById(half.getId).get))
-      val service = new services.distribution.RoundConflictsService(
-        new services.jobs.JobScheduler(Nil,
-          services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline)))
+      val service = new RoundConflictsService(
+        new JobScheduler(Nil,
+          JobScheduler.Settings(mode = JobScheduler.Mode.Inline)))
       def save(cs: Case): Availability = acting(cs) {
         val stored = Round.findById(cs.round.getId).get
         if (!RoundEditState.givenOut(stored)) Hidden
@@ -366,8 +367,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
             outcome match {
               case Left(e) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
                 Refused("coi.remove.distributing")
-              case Left(e) if services.distribution.RoundConflictsService.FlagUnset(e.key) => Refused(e.key)
-              case _                                                                       => Offered
+              case Left(e) if RoundConflictsService.FlagUnset(e.key) => Refused(e.key)
+              case _                                                 => Offered
             }
         }
       }
@@ -406,8 +407,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       // top-up's require: no spec refuses it; File rules shows that tick only where a round has them)
       // the save's own service on a scheduler that never runs a job: what it queues stays queued until taken out below
       val service = new RoundService(Round,
-        new services.jobs.JobScheduler(Seq(TestRoundServices.handler()),
-          services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Background)),
+        new JobScheduler(Seq(TestRoundServices.handler()),
+          JobScheduler.Settings(mode = JobScheduler.Mode.Background)),
         TestRoundServices.handler())
       def lastId(table: SQLSyntax): Long =
         DB.readOnly(implicit s => sql"SELECT COALESCE(MAX(id), 0) FROM $table".map(_.long(1)).single().get)

@@ -1,12 +1,14 @@
 package views
 package round
 
+import controllers.{EditRound, Pager}
 import controllers.{GalleryView, ListOrder, RoundList, VoteFilter}
 import db.scalikejdbc.Round
 import org.intracer.wmua.{AverageRule, BinaryOrder}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.mutable.Specification
+import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.test.Helpers
 import services.CutPicker
@@ -24,7 +26,7 @@ import scala.jdk.CollectionConverters._
   * ([[RoundList.cutAt]]).
   */
 class CutPickerViewSpec extends Specification {
-  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: Messages = Helpers.stubMessages()
 
   private val prev = Round(Some(1), 1, Some("Rated"), 1, rates = Round.ratesById(10))
 
@@ -42,7 +44,7 @@ class CutPickerViewSpec extends Specification {
     IndexedSeq(Seq(3.0, 0.0), Seq(2.0, 1.0), Seq(2.0, 1.0), Seq(1.0, 2.0)), IndexedSeq.fill(4)(0.0))
 
   private def form(topImages: Option[Int], rate: Option[BigDecimal] = None) =
-    controllers.EditRound.editRoundForm.fill(controllers.EditRound(
+    EditRound.editRoundForm.fill(EditRound(
       new Round(id = None, number = 2, contestId = 1, previous = Some("1"), topImages = topImages, prevMinAvgRate = rate),
       Seq(1L), None))
 
@@ -217,7 +219,7 @@ class CutPickerViewSpec extends Specification {
           // the page the rating view puts file N on, by its own page size
           val size = RoundList(prev, 0, view = GalleryView.ByRate).pageSize
           forall(Seq(size, size + 1, 3 * size + 2, 1000)) { n =>
-            CutPicker.viewUrl(7, None, n) must contain(s"/page/${controllers.Pager.pageOf(n - 1, size)}?")
+            CutPicker.viewUrl(7, None, n) must contain(s"/page/${Pager.pageOf(n - 1, size)}?")
           } and (CutPicker.viewUrl(7, None, size + 1) must contain("/page/2?"))
         }
     }

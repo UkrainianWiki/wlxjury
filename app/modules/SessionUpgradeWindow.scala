@@ -1,6 +1,7 @@
 package modules
 
 import SessionUpgradeWindow._
+import controllers.SessionLifetime
 import db.scalikejdbc.SessionUpgradeWindowJdbc
 import play.api.Logger
 
@@ -19,7 +20,7 @@ import scala.util.control.NonFatal
   */
 class SessionUpgradeWindow(
     secondsLeft: () => Option[Long] = () => SessionUpgradeWindowJdbc.secondsLeft(),
-    now: () => Long = () => controllers.SessionLifetime.nowSeconds()
+    now: () => Long = () => SessionLifetime.nowSeconds()
 ) {
 
   private val logger = Logger("security.auth")

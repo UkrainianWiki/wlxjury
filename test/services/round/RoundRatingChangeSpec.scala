@@ -1,10 +1,12 @@
 package services
 package round
 
+import controllers.EditRound
 import controllers.RoundController
 import db.scalikejdbc._
 import flow.Phase
 import org.intracer.wmua.AverageRule
+import org.intracer.wmua.{CriteriaRate, Criterion, Vote}
 import play.api.libs.json.JsObject
 import scalikejdbc._
 import services.RoundService.{RatingChange, RatingSaved}
@@ -29,7 +31,7 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
   private val Rated10 = Round.ratesById(10)
 
   private def stored(r: Round): Round = Round.findById(r.getId).get
-  private def votes(r: Round): Seq[org.intracer.wmua.Vote] = VoteJdbc.byRound(r.getId)
+  private def votes(r: Round): Seq[Vote] = VoteJdbc.byRound(r.getId)
 
   /** The round's entries of the Rating section's path, the newest first. */
   private def ratingEntries(r: Round): Seq[JsObject] =
@@ -144,9 +146,9 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
       val round = rated(roundIn(c, Phase.Stopped), Rated10, criteria(2))
       val binary = roundIn(c, Phase.Stopped)
       (save(c, round, RatingChange(worstMark = Some(true))) === RatingSaved.Refused(
-        controllers.EditRound.WorstMarkRatedOnly, Nil)) and
+        EditRound.WorstMarkRatedOnly, Nil)) and
         (save(c, binary, RatingChange(criteria = Some(criteria(2)))) === RatingSaved.Refused(
-          org.intracer.wmua.Criterion.RatedOnly, Nil)) and
+          Criterion.RatedOnly, Nil)) and
         (stored(round).worstMark must beFalse) and (RoundCriterion.idsOf(binary.getId) must beEmpty)
     }
 
@@ -335,7 +337,7 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
     DB.readOnly(implicit s => RoundRatingChanges.latest(r.getId, r.contestId)).map(ch => ch.from -> ch.to)
 
   private def rateOf(
-      row: org.intracer.wmua.Vote): Option[Int] = VoteJdbc.findBy(row.pageId, row.juryId, row.roundId).map(_.rate)
+      row: Vote): Option[Int] = VoteJdbc.findBy(row.pageId, row.juryId, row.roundId).map(_.rate)
 
   "a vote's check of the rating its page showed (task 8b), under its gate" should {
 
@@ -370,10 +372,10 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
       val row = votes(round).head
       val criterion = criteria(2).head
       save(c, round, RatingChange(rates = Some(Rated5), criteria = Some(criteria(2)))) === RatingSaved.Saved(true)
-      def marks = org.intracer.wmua.CriteriaRate.getRates(row.getId).map(_.rate)
-      (org.intracer.wmua.CriteriaRate.rateCriterionIfOpen(round.getId, row.getId, criterion, 7, shown(Rated10)) ===
+      def marks = CriteriaRate.getRates(row.getId).map(_.rate)
+      (CriteriaRate.rateCriterionIfOpen(round.getId, row.getId, criterion, 7, shown(Rated10)) ===
         Left(Round.VoteGate.RatingChanged)) and (marks must beEmpty) and
-        (org.intracer.wmua.CriteriaRate.rateCriterionIfOpen(round.getId, row.getId, criterion, 3,
+        (CriteriaRate.rateCriterionIfOpen(round.getId, row.getId, criterion, 3,
           shown(Rated5)) === Right(Some(2))) and
         (marks === Seq(3))
     }

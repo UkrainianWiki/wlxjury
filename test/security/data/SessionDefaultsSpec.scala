@@ -3,6 +3,8 @@ package data
 
 import org.specs2.mutable.Specification
 
+import scala.util.matching.Regex
+
 /** db practices §5.2 (the explicit-sessions plan, `docs/plans/2026-12-16-explicit-db-sessions.md`
   * §3.4): an auto session (`AutoSession`, an object's `autoSession`, `ReadOnlyAutoSession`, the
   * named ones, qualified or not) borrows a connection of its own for each call, outside the
@@ -233,7 +235,7 @@ class SessionDefaultsSpec extends Specification {
 
   private def userInheritedWriter(aliases: Set[String]) = inheritedWriter("User", aliases, InheritedWriter)
 
-  private def aliasesIn(sources: Seq[SourceScan.Source], alias: scala.util.matching.Regex = UserAlias): Set[String] =
+  private def aliasesIn(sources: Seq[SourceScan.Source], alias: Regex = UserAlias): Set[String] =
     sources.flatMap(s => alias.findAllMatchIn(s.text).map(_.group(1))).toSet
 
   /** Inside the mapper's file, the inherited writers called bare, and the declarations they may be in. */
@@ -243,7 +245,7 @@ class SessionDefaultsSpec extends Specification {
   private val SessionParameter = """implicit\s+session\s*:\s*DBSession\s*\)""".r
 
   /** The bare inherited writers in `text` not in a method that takes the caller's session, by line. */
-  private def bareWithoutSession(source: SourceScan.Source, bare: scala.util.matching.Regex = BareInheritedWriter)
+  private def bareWithoutSession(source: SourceScan.Source, bare: Regex = BareInheritedWriter)
       : Seq[Int] =
     bare.findAllMatchIn(source.text).toList.filterNot { m =>
       Def.findAllMatchIn(source.text.substring(0, m.start)).toList.lastOption

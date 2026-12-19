@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.ApiTokenService
 import testkit.LogCapture
 import testkit.TestData
+import testkit.TestPasswords
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -38,7 +39,7 @@ private[graphql] object GraphQLApiFixture extends TestDb {
     createContests(10, 20, 30)
     DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 30".update.apply())
     def account(email: String, root: Boolean = false) =
-      TestData.createAccount(User(email, email, password = Some(testkit.TestPasswords.secretHash), isRoot = root))
+      TestData.createAccount(User(email, email, password = Some(TestPasswords.secretHash), isRoot = root))
     account(rootEmail, root = true)
     val admin = account(adminEmail)
     TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)

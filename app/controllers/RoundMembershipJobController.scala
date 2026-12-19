@@ -11,6 +11,7 @@ import services.distribution.{
   RoundRebalanceHandler
 }
 import services.jobs.JobJdbc
+import views.RoundLabel
 
 import javax.inject.Inject
 
@@ -50,7 +51,7 @@ class RoundMembershipJobController @Inject() (cc: ControllerComponents, service:
                 else RoundQuorum.AbandonedKey))
             case RoundMembershipService.Refused(key, args) =>
               val messages = messagesApi.preferred(request)
-              back.flashing("error" -> messages(key, views.RoundLabel.relabel(key, args, round.toSeq)(messages): _*))
+              back.flashing("error" -> messages(key, RoundLabel.relabel(key, args, round.toSeq)(messages): _*))
           }
       }
     }

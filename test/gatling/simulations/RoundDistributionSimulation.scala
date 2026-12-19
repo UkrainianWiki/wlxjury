@@ -5,7 +5,9 @@ import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 import scalikejdbc._
 
+import java.util.UUID
 import scala.concurrent.duration._
+import scala.util.Try
 
 /** Round creation and image distribution, the heaviest thing the app does in memory and
   * in database writes. In a real contest organizers do this before voting starts.
@@ -76,7 +78,7 @@ class RoundDistributionSimulation extends Simulation {
       "distribution" -> cfg.jurorsPerImage.toString, "rates" -> "1",
       "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
       // the new-round form's one-time token (ignored when saving an existing round)
-      "submitToken" -> java.util.UUID.randomUUID().toString
+      "submitToken" -> UUID.randomUUID().toString
     ) ++ extra ++ jurorParams ++ Seq[(String, Any)]("sourceControlsShown" -> "true",
       // the File source (R1): the previous rounds' when given, else all contest files
       "sourceMode" -> (if (extra.exists(_._1.startsWith("previousRound"))) "previous" else "all"))
@@ -89,7 +91,7 @@ class RoundDistributionSimulation extends Simulation {
 
   /** None on the code before background jobs (no job table): the submit itself distributed. */
   private def latestJobId(roundId: Long): Option[Long] =
-    scala.util.Try(sql"""SELECT MAX(id) FROM job WHERE kind = 'round_distribution' AND subject_type = 'round'
+    Try(sql"""SELECT MAX(id) FROM job WHERE kind = 'round_distribution' AND subject_type = 'round'
           AND subject_id = $roundId""".map(_.longOpt(1)).single().flatten).toOption.flatten
 
   private val activeStatuses = Set("queued", "running")

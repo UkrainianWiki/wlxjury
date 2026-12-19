@@ -3,7 +3,9 @@ package site
 
 import org.specs2.mutable.Specification
 
+import java.io.IOException
 import java.io.{PrintWriter, StringWriter}
+import java.sql.SQLException
 
 /** R220-1: what an exception logged through [[LogSafe]] shows: classes and stacks, never a
   * message, of the exception, its causes and suppressed exceptions; a cycle of causes ends.
@@ -18,8 +20,8 @@ class LogSafeSpec extends Specification {
 
   "an exception without its messages" should {
     "keep the classes and stacks of the exception and its causes, not a message in the chain" in {
-      val root = new java.io.IOException("connection to secret@example.com reset")
-      val e = new java.sql.SQLException("Duplicate entry 'person@example.com'", new IllegalStateException("x", root))
+      val root = new IOException("connection to secret@example.com reset")
+      val e = new SQLException("Duplicate entry 'person@example.com'", new IllegalStateException("x", root))
       val text = printed(LogSafe.withoutMessages(e))
       (text must contain("java.lang.Exception: java.sql.SQLException (message not logged)")) and
         (text must contain("Caused by: java.lang.Exception: java.lang.IllegalStateException (message not logged)")) and
@@ -32,7 +34,7 @@ class LogSafeSpec extends Specification {
     "keep a suppressed exception's class, not its message" in {
       val e = new RuntimeException("first: person@example.com")
       e.addSuppressed(
-        new java.sql.SQLException("closing: person@example.com", new java.io.IOException("io: other@example.com")))
+        new SQLException("closing: person@example.com", new IOException("io: other@example.com")))
       val text = printed(LogSafe.withoutMessages(e))
       (text must contain("Suppressed: java.lang.Exception: java.sql.SQLException (message not logged)")) and
         (text must contain("java.io.IOException (message not logged)")) and

@@ -4,6 +4,8 @@ import db.scalikejdbc.{LockWaits, MonumentJdbc}
 import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.Monument
 import org.specs2.mutable.Specification
+import play.api.libs.json.Json
+import scalikejdbc.{DB, SQL}
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.DbSpec
@@ -63,7 +65,7 @@ class MonumentListImportSpec extends DbSpec {
       val services = new TestImportServices(new FakeCommonsSource(Nil), lists = wlmLists())
       val wlm = contest("Wiki Loves Monuments")
       // the contest's import holds the second of the two keys: the lists' job, queued first, goes again
-      val importing = scalikejdbc.DB.localTx(implicit s => JobJdbc.insert(importOf(services, wlm), None))
+      val importing = DB.localTx(implicit s => JobJdbc.insert(importOf(services, wlm), None))
       services.imageService.updateMonuments(wlm, "Category:X").map(_.left.map(_.id)) === Seq(Left(importing))
       jobs(MonumentListImportHandler.Kind) === 0
       jobs(ImageImportHandler.Kind) === 1
@@ -71,7 +73,7 @@ class MonumentListImportSpec extends DbSpec {
 
       // another year's update of the same lists as well: both are named, nothing is queued
       val otherYear = contest("Wiki Loves Monuments", 2024)
-      val updating = scalikejdbc.DB.localTx(implicit s =>
+      val updating = DB.localTx(implicit s =>
         JobJdbc.insert(services.monumentLists.newJob(otherYear, None).get, None))
       services.imageService.updateMonuments(wlm, "Category:X").map(_.left.map(_.id)) === Seq(Left(updating),
         Left(importing))
@@ -91,7 +93,7 @@ class MonumentListImportSpec extends DbSpec {
         val go = new CountDownLatch(1)
         // another request's "Import files": its job inserted, not yet committed, so nothing read before
         // the update's own inserts can see it
-        val importing = Future(scalikejdbc.DB.localTx { implicit s =>
+        val importing = Future(DB.localTx { implicit s =>
           val id = JobJdbc.insert(importOf(services, wlm), None)
           ready.countDown()
           go.await(30, TimeUnit.SECONDS)
@@ -179,8 +181,8 @@ class MonumentListImportSpec extends DbSpec {
       Seq("01-101-0001", "01-101-0002", "01-101-0003", "01-101-0004", "01-101-0005", "01-101-0006").map(wikidata) ===
         Seq(Some("Q42"), Some("Q7"), None, None, None, None)
       // the column as stored: only the normalized item
-      scalikejdbc.DB.readOnly { implicit s =>
-        scalikejdbc.SQL("SELECT id, wikidata FROM monument WHERE wikidata IS NOT NULL ORDER BY id")
+      DB.readOnly { implicit s =>
+        SQL("SELECT id, wikidata FROM monument WHERE wikidata IS NOT NULL ORDER BY id")
           .map(rs => rs.string(1) -> rs.string(2)).list()
       } === List("01-101-0001" -> "Q42", "01-101-0002" -> "Q7")
 
@@ -258,7 +260,7 @@ class MonumentListImportSpec extends DbSpec {
       sources must contain(ListSource("Template:WLM Німецька спадщина", Some("WLM-рядок"), Some("94")))
       sources.head === ListSource("Template:ВЛП-рядок")
       // a job created before the prefix was stored reads as before: no home lists
-      play.api.libs.json.Json.obj("page" -> "Template:WLM Болгарська спадщина", "listTemplate" -> "WLM-рядок")
+      Json.obj("page" -> "Template:WLM Болгарська спадщина", "listTemplate" -> "WLM-рядок")
         .as[ListSource].idPrefix must beNone
     }
 

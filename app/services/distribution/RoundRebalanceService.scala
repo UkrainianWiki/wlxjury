@@ -3,6 +3,7 @@ package services.distribution
 import db.scalikejdbc._
 import play.api.libs.json.Json
 import scalikejdbc._
+import services.RoundLineage
 import services.jobs._
 
 import javax.inject.Inject
@@ -400,7 +401,7 @@ object RoundRebalanceService {
     * round's own pages list ([[services.RoundLineage.links]]).
     */
   def createdFrom(round: Round): Seq[Round] =
-    services.RoundLineage.links(round, Round.findByContest(round.contestId)).next
+    RoundLineage.links(round, Round.findByContest(round.contestId)).next
 
   /** Resumes or pauses a juror of the round (the round stat table's Pause/Resume), under the round's
     * lock: refused while a job holds the round's key (a distribution, or a juror being added), as

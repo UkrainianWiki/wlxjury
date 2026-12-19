@@ -2,8 +2,10 @@ package controllers
 package round.source
 
 import db.scalikejdbc._
+import org.apache.pekko.util.ByteString
 import org.intracer.wmua.Image
 import play.api.Application
+import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -103,7 +105,7 @@ private[source] object RoundSourcePreviews extends TestDb {
   val Boundary = "----wlxSourceEditBoundary"
 
   /** A multipart body as a browser sends the source edit page: its fields, then the CSV file (if any). */
-  def multipart(fields: Seq[(String, String)], file: Option[Array[Byte]]): org.apache.pekko.util.ByteString = {
+  def multipart(fields: Seq[(String, String)], file: Option[Array[Byte]]): ByteString = {
     import org.apache.pekko.util.ByteString
     val parts = fields.map { case (k, v) =>
       ByteString(s"--$Boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n") ++ ByteString(v,
@@ -138,8 +140,8 @@ private[source] object RoundSourcePreviews extends TestDb {
 
   /** [[dated]] with May 2026. */
   val may: Seq[(String, String)] = dated("custom", "2026-05-01", "2026-05-31")
-  def messages(app: Application): play.api.i18n.Messages =
-    app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+  def messages(app: Application): Messages =
+    app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
   /** [[RoundSourcePreviewReadSpec]]'s fixture: [[setUp]]'s, and an admin of contest 10 who is also an admin of the
     * retired contest 30 (`dual-admin`).

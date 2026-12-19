@@ -9,6 +9,7 @@ import services.distribution.RoundDistributionHandler
 import services.jobs._
 import testkit.DbSpec
 import testkit.TestData.addContestFiles
+import views.RoundChangeText
 
 /** The end of a distribution to the round's jurors in the round's settings log (RoundChanges): a distribution whose
   * start the log has (the jurors form's Distribute, "Distribute new files") gets exactly one line when its job ends
@@ -98,7 +99,7 @@ class RoundJobChangesSpec extends DbSpec {
           RoundChanges.Path.DistributionEnd -> admin.getId)) and
         (ended(logged(1)) === Json.obj("outcome" -> "finished", "files" -> 8, "jurors" -> 3)) and
         ((logged(1).detail \ "job").asOpt[Long] must beSome(job.id)) and
-        (views.RoundChangeText.headKey(logged(1)) === "round.change.distribution.finished")
+        (RoundChangeText.headKey(logged(1)) === "round.change.distribution.finished")
     }
 
     "write one end when its job fails: the reference of its error, by who pressed Distribute; a Retry is the same " +
@@ -120,7 +121,7 @@ class RoundJobChangesSpec extends DbSpec {
             RoundChanges.Path.DistributionEnd -> admin.getId)) and
           (ended(atFailure(1)) === Json.obj("outcome" -> "failed",
             "reference" -> failed.failure.flatMap(_.reference).get)) and
-          (views.RoundChangeText.headKey(atFailure(1)) === "round.change.distribution.failed") and
+          (RoundChangeText.headKey(atFailure(1)) === "round.change.distribution.failed") and
           (retried.map(_.status) must beRight(JobStatus.Done)) and
           (logged.map(e => (path(e), outcome(e, default = ""))) === Seq(RoundChanges.Path.Jurors -> "",
             RoundChanges.Path.DistributionEnd -> "failed", RoundChanges.Path.DistributionEnd -> "finished"))
@@ -140,7 +141,7 @@ class RoundJobChangesSpec extends DbSpec {
         (logged.map(e => (path(e), e.actorId)) === Seq(RoundChanges.Path.Jurors -> admin.getId,
           RoundChanges.Path.DistributionEnd -> other.getId)) and
         (ended(logged(1)) === Json.obj("outcome" -> "cancelled")) and
-        (views.RoundChangeText.headKey(logged(1)) === "round.change.distribution.cancelled")
+        (RoundChangeText.headKey(logged(1)) === "round.change.distribution.cancelled")
     }
 
     "leave the files out of its end after a Retry that counted them again (a failed count check)" in {
@@ -188,7 +189,7 @@ class RoundJobChangesSpec extends DbSpec {
         (logged.map(e => (path(e), e.actorId)) === Seq(RoundChanges.Path.NewFiles -> admin.getId,
           RoundChanges.Path.DistributionEnd -> admin.getId)) and
         ((logged.head.detail \ "newFiles").asOpt[JsObject] must beSome(Json.obj("files" -> true))) and
-        (views.RoundChangeText.headKey(logged.head) === "round.change.new.files") and
+        (RoundChangeText.headKey(logged.head) === "round.change.new.files") and
         (ended(logged(1)) === Json.obj("outcome" -> "finished", "files" -> 2, "jurors" -> 3))
     }
 

@@ -14,6 +14,7 @@ import play.twirl.api.Html
 import views.html.bs
 import views.html.bs.Layout
 
+import java.io.File
 import scala.jdk.CollectionConverters._
 
 /** The Bootstrap 5 form helpers in views/bs, rendered with a plain Messages: labels tied to
@@ -165,7 +166,7 @@ class BsFormHelpersSpec extends Specification {
       )
       foreach(Seq("en", "fr", "ru", "uk")) { lang =>
         val path = s"conf/messages.$lang"
-        val file = Messages.parse(Messages.UrlMessageSource(new java.io.File(path).toURI.toURL), path)
+        val file = Messages.parse(Messages.UrlMessageSource(new File(path).toURI.toURL), path)
           .fold(e => throw e, identity)
         file.keySet must contain(allOf("12", "32", "80"))
         // named as the spec's own, which it shadows

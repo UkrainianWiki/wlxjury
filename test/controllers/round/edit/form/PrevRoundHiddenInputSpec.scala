@@ -2,12 +2,13 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc.{Round, User}
+import play.api.i18n.Messages
 import play.api.test.Helpers
 import testkit.AppSpec
 
 class PrevRoundHiddenInputSpec extends AppSpec {
 
-  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: Messages = Helpers.stubMessages()
 
   private def round(id: Long) =
     new Round(id = Some(id), number = id, name = Some(s"R$id"), contestId = 619,

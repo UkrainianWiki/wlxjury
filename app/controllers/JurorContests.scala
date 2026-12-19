@@ -1,10 +1,15 @@
 package controllers
 
+import db.scalikejdbc.Series
 import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, SeriesJdbc, User, UserContest}
 import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import play.api.mvc.{RequestHeader, Result, Results}
 import scalikejdbc.sqls
+import services.GalleryService
+
+import java.time.Year
+import java.util.Locale
 
 /** A juror's contests: a person may keep a juror membership of a past year's contest, where no
   * round is open to them any more. Such a contest is left out of the contest switcher, and the
@@ -44,11 +49,11 @@ object JurorContests {
     * is a series admin of, "Series: <name> (Series admin)", linking to its series page; its
     * contests are never listed flat. A session's only (Secured.withSeries); one query.
     */
-  def seriesEntries(user: User): Seq[db.scalikejdbc.Series] =
+  def seriesEntries(user: User): Seq[Series] =
     if (user.seriesGranted.isEmpty) Nil
     else PoolTxRunner.read(implicit s => SeriesJdbc.findByIds(user.seriesGranted)).filter(
       _.live)
-      .sortBy(_.name.toLowerCase(java.util.Locale.ROOT))
+      .sortBy(_.name.toLowerCase(Locale.ROOT))
 
   /** The contest the session is in through a series grant only (no real membership opens it), with
     * the derived role there: the menu's button names it.
@@ -74,11 +79,11 @@ object JurorContests {
     * in no series or a retired one under "Other contests". Without a live series among them, one
     * group without a heading (as before series). One query for the series' names.
     */
-  def switcherGroups(user: User, thisYear: Int = java.time.Year.now().getValue): Seq[MenuGroup] =
+  def switcherGroups(user: User, thisYear: Int = Year.now().getValue): Seq[MenuGroup] =
     groups(switcherEntries(user),
       ids => PoolTxRunner.read(implicit s => SeriesJdbc.findByIds(ids)), thisYear)
 
-  def groups(entries: Seq[(UserContest, ContestJury)], seriesOf: Seq[Long] => Seq[db.scalikejdbc.Series],
+  def groups(entries: Seq[(UserContest, ContestJury)], seriesOf: Seq[Long] => Seq[Series],
       thisYear: Int): Seq[MenuGroup] =
     if (entries.isEmpty) Nil
     else {
@@ -90,7 +95,7 @@ object JurorContests {
         val (recent, earlier) = inSeries.partition(_._2.year >= thisYear - 1)
         val bySeries = recent.groupBy(_._2.seriesId.get).toSeq
           .map { case (id, es) => MenuGroup(Some(SeriesHeading(live(id).name)), es.sorted(newestFirst)) }
-          .sortBy(_.heading.collect { case SeriesHeading(n) => n.toLowerCase(java.util.Locale.ROOT) })
+          .sortBy(_.heading.collect { case SeriesHeading(n) => n.toLowerCase(Locale.ROOT) })
         bySeries ++
           Option.when(earlier.nonEmpty)(MenuGroup(Some(EarlierYears), earlier.sorted(newestFirst))) ++
           Option.when(other.nonEmpty)(MenuGroup(Some(OtherContests), other.sorted(newestFirst)))
@@ -127,5 +132,5 @@ object JurorContests {
   def noRoundPage(user: User)(implicit messages: Messages, request: RequestHeader): Result =
     Results.Ok(views.html.noRoundYet(user,
       switcherEntries(user).filterNot(e => user.contestId.contains(e._1.contestId)),
-      services.GalleryService.closedRounds(user).map { case (round, state) => round -> state.reason }))
+      GalleryService.closedRounds(user).map { case (round, state) => round -> state.reason }))
 }

@@ -11,6 +11,7 @@ import testkit.DbSpec
 import testkit.TestData
 
 import java.time.ZonedDateTime
+import scala.concurrent.duration.{Duration, DurationInt}
 
 /** round_image's counts (V89, P2a; docs/plans/2026-11-02-round-images-two-step.md §16): the
   * marks a juror's vote and a bulk writer leave, and the background recompute that brings the
@@ -248,7 +249,7 @@ class RoundCountsSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val (r, _) = round((1L to 9L).map(_ -> Seq(1)).toMap)
       val slow = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false, window = 2,
-        budget = scala.concurrent.duration.Duration.Zero))
+        budget = Duration.Zero))
       val firstTick = slow.runOnce()
       val dirtyAfterFirst = RoundCounts.isClean(r)
       var ticks = 1
@@ -256,7 +257,7 @@ class RoundCountsSpec extends DbSpec {
       // a zero budget still starts nothing: every tick runs no window
       (firstTick.windows === 0) and (dirtyAfterFirst must beFalse) and
         (new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false, window = 2,
-          budget = scala.concurrent.duration.DurationInt(1).minute))
+          budget = DurationInt(1).minute))
           .runOnce().roundsRecounted === 1) and
         (RoundCounts.drift(r) must beEmpty)
     }

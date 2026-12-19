@@ -2,6 +2,7 @@ package views
 
 import play.api.libs.json.Json
 
+import java.nio.charset.StandardCharsets
 import scala.util.Try
 
 /** Links to the user guides. They aren't served by the tool: the only public copy is GitHub's view
@@ -29,7 +30,7 @@ object Guide {
   /** The build's version, the release tag (`26.11.17.1`), or [[Fallback]] for a snapshot. */
   lazy val version: String = Try {
     val stream = getClass.getClassLoader.getResourceAsStream("wlxjury-build.json")
-    try new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+    try new String(stream.readAllBytes(), StandardCharsets.UTF_8)
     finally stream.close()
   }.toOption.flatMap(versionOf).getOrElse(Fallback)
 

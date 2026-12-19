@@ -1,6 +1,8 @@
 package services
 
 import controllers.Greeting
+import controllers.routes
+import db.scalikejdbc.AccountJoinJdbc
 import db.scalikejdbc.{
   AccountChangeJdbc,
   AccountTokenJdbc,
@@ -10,13 +12,21 @@ import db.scalikejdbc.{
   UserContestJdbc,
   UserIdentityJdbc
 }
+import modules.AllowedHosts
 import org.intracer.wmua.{ContestJury, LoginText}
+import play.api.data.validation.{Constraints, Valid}
 import play.api.i18n.Messages
+import play.api.mvc.RequestHeader
 import play.api.{Configuration, Logger}
 import scalikejdbc.DBSession
+import services.oauth.{OAuthProviders, OAuthSettings}
 
+import java.net.URI
+import java.util.Locale
 import javax.inject.Inject
 import scala.collection.immutable.ListMap
+import scala.concurrent.{ExecutionContext, Future, blocking}
+import scala.util.Try
 import scala.util.control.NonFatal
 
 class UserService @Inject() (val sendMail: SMTPOrWikiMail,
@@ -248,7 +258,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       val subject = messages("account.added.notice.subject", contest.name)
       val body = messages("account.added.notice.body", contest.fullName, messages("role." + role),
         messages(outcomeKey), AccountNotices.byText(creator.fullname),
-        linkUrl(controllers.routes.LoginController.index.url))
+        linkUrl(routes.LoginController.index.url))
       try {
         sendMail.sendMail(systemSender, account, subject, body)
         SearchNotice.Sent
@@ -308,7 +318,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
               if (goneIf.nonEmpty && row.isEmpty) throw new AccountNotFound
               // an account an account join holds (J-2, kept or retiring) joins no contest meanwhile:
               // read under its row lock, which the join's start takes too
-              if (row.nonEmpty && db.scalikejdbc.AccountJoinJdbc.joining(Seq(account.getId)).nonEmpty)
+              if (row.nonEmpty && AccountJoinJdbc.joining(Seq(account.getId)).nonEmpty)
                 throw new InJoinRefused
               // a series admin of the contest's series is made a Juror there by root only (contest
               // series plan §3.3, the role writes): read under the account's row lock
@@ -394,12 +404,12 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     * [[services.oauth.OAuthSettings.providersFor]].
     */
   private def offeredProviders(implicit linkHost: LinkHost): Set[String] = {
-    val host = linkHost.host.orElse(scala.util.Try(
-      new java.net.URI(configuration.get[String]("wlxjury.host")).getAuthority).toOption.flatMap(Option(_)))
+    val host = linkHost.host.orElse(Try(
+      new URI(configuration.get[String]("wlxjury.host")).getAuthority).toOption.flatMap(Option(_)))
     host.fold(Set.empty[String])(h => oauthSettings.providersFor(h).toSet)
   }
 
-  private lazy val oauthSettings = new services.oauth.OAuthSettings(configuration)
+  private lazy val oauthSettings = new OAuthSettings(configuration)
 
   /** `invited`, or [[Mail.Retired]] if [[invite]] found the account retired (A-4) under its row
     * lock, after the join's transaction committed: nothing was created, and the page says so
@@ -537,7 +547,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     AccountTokenService.logCreated(tokenId, account.getId, AccountTokenJdbc.Invitation, contestId, role, creator.id,
       unsent = !mail)
     val sent = mail && {
-      val link = linkUrl(controllers.routes.LoginController.invitation(token).url)
+      val link = linkUrl(routes.LoginController.invitation(token).url)
       val (subject, body) = invitationText(creator, account, contestOpt, link)
       mailLink(from.getOrElse(creator), account, subject, body, AccountTokenJdbc.Invitation, tokenId)
     }
@@ -603,7 +613,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     tx.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.PasswordReset)))
     val (tokenId, token) = tx.autoCommit(implicit s =>
       AccountTokenService.create(account.getId, AccountTokenJdbc.PasswordReset, account.emailLo, createdBy = root.id))
-    val link = linkUrl(controllers.routes.LoginController.invitation(token).url)
+    val link = linkUrl(routes.LoginController.invitation(token).url)
     val days = AccountTokenService.PasswordResetValidSeconds / 86400
     val sent = mailLink(root, account, messages("password.link.subject"), messages("password.link.body", link, days),
       AccountTokenJdbc.PasswordReset, tokenId)
@@ -657,7 +667,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       tx.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.EmailChange)))
       val (tokenId, token) = tx.autoCommit(implicit s =>
         AccountTokenService.create(account.getId, AccountTokenJdbc.EmailChange, email, createdBy = actor.id))
-      val link = linkUrl(controllers.routes.LoginController.emailConfirmPage(token).url)
+      val link = linkUrl(routes.LoginController.emailConfirmPage(token).url)
       val hours = AccountTokenService.EmailChangeValidSeconds / 3600
       val subject = messages("email.change.subject")
       // what it is about (the maintainer, 2026-11-12): the account, the site, asked from its profile
@@ -748,7 +758,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
   /** The site's name in mails: the host of `wlxjury.host`. */
   def siteName: String = {
     val configured = configuration.get[String]("wlxjury.host")
-    scala.util.Try(new java.net.URI(configured).getHost).toOption.flatMap(Option(_)).getOrElse(configured)
+    Try(new URI(configured).getHost).toOption.flatMap(Option(_)).getOrElse(configured)
   }
 
   /** The tool's own sender, for mail no person sends (the old address's notice):
@@ -757,12 +767,12 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     */
   def systemSender: User = {
     def address(v: String) = Some(v.trim).filter(a =>
-      play.api.data.validation.Constraints.emailAddress()(a) ==
-        play.api.data.validation.Valid)
+      Constraints.emailAddress()(a) ==
+        Valid)
     val email = configuration.getOptional[String]("wlxjury.mail.from").flatMap(address)
       .orElse(configuration.getOptional[String]("play.mailer.user").flatMap(address))
       .getOrElse {
-        val host = scala.util.Try(new java.net.URI(configuration.get[String]("wlxjury.host")).getHost).toOption
+        val host = Try(new URI(configuration.get[String]("wlxjury.host")).getHost).toOption
           .flatMap(Option(_)).getOrElse("localhost")
         s"no-reply@$host"
       }
@@ -771,7 +781,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
 
   /** Runs `send` after the request's answer (the mail server's time not in it). */
   protected def mailInBackground(send: => Unit): Unit =
-    scala.concurrent.Future(scala.concurrent.blocking(send))(scala.concurrent.ExecutionContext.global)
+    Future(blocking(send))(ExecutionContext.global)
 
   /** The invitation's subject and text: the contest's greeting, if it uses one, with a fixed
     * text in place of `{{Password}}` and the link in a paragraph of the app's own after it; else
@@ -801,7 +811,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     * mail has it: a shared link's ([[ShareLinkService]]), shown once to its creator.
     */
   def invitationUrl(token: String)(implicit linkHost: LinkHost): String =
-    linkUrl(controllers.routes.LoginController.invitation(token).url)
+    linkUrl(routes.LoginController.invitation(token).url)
 
   /** The link's full URL (user decision): on the host the request came to, so that a juror of
     * jury.wlm.org.ua gets a link there, but only if that host is one of the configured
@@ -811,11 +821,11 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     */
   private[services] def linkUrl(path: String)(implicit linkHost: LinkHost): String = {
     val configured = configuration.get[String]("wlxjury.host").stripSuffix("/")
-    val scheme = scala.util.Try(new java.net.URI(configured).getScheme).toOption.flatMap(Option(_)).getOrElse("https")
-    val named = configuration.getOptional[String](modules.AllowedHosts.Key)
-      .flatMap(v => scala.util.Try(modules.AllowedHosts.parse(v)).toOption).getOrElse(Nil)
-      .filter(h => !h.startsWith(".") && !h.contains(":")).map(_.toLowerCase(java.util.Locale.ROOT))
-    linkHost.host.map(_.toLowerCase(java.util.Locale.ROOT)).filter(named.contains)
+    val scheme = Try(new URI(configured).getScheme).toOption.flatMap(Option(_)).getOrElse("https")
+    val named = configuration.getOptional[String](AllowedHosts.Key)
+      .flatMap(v => Try(AllowedHosts.parse(v)).toOption).getOrElse(Nil)
+      .filter(h => !h.startsWith(".") && !h.contains(":")).map(_.toLowerCase(Locale.ROOT))
+    linkHost.host.map(_.toLowerCase(Locale.ROOT)).filter(named.contains)
       .fold(configured)(host => s"$scheme://$host") + path
   }
 
@@ -892,7 +902,7 @@ final case class LinkHost(host: Option[String])
 
 object LinkHost {
   val None: LinkHost = LinkHost(scala.None)
-  def of(request: play.api.mvc.RequestHeader): LinkHost = LinkHost(Some(request.host))
+  def of(request: RequestHeader): LinkHost = LinkHost(Some(request.host))
 }
 
 object UserService {
@@ -1019,7 +1029,7 @@ object UserService {
     */
   def isPlaceholder(account: User): Boolean =
     !account.isRoot && account.password.isEmpty && account.emailLo.isEmpty && !account.wikiAccountVerified &&
-      !db.scalikejdbc.UserIdentityJdbc.hasProvider(account.getId, services.oauth.OAuthProviders.Wikimedia)
+      !UserIdentityJdbc.hasProvider(account.getId, OAuthProviders.Wikimedia)
 
   /** An account an account join holds (J-2): no membership or invitation meanwhile. */
   case class InJoin(user: User) extends Added

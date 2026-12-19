@@ -1,5 +1,6 @@
 package org.intracer.wmua
 
+import services.imports.WikiTitle
 sealed abstract class CategoryOperation(
     val value: String,
     val requiresFirst: Boolean = true,
@@ -52,7 +53,7 @@ object CategoryRule {
   import CategoryOperation._
 
   def fromStored(first: Option[String], second: Option[String], clause: Option[String]): CategoryRule = {
-    def clean(value: Option[String]) = value.map(services.imports.WikiTitle.normalize).filter(_.nonEmpty)
+    def clean(value: Option[String]) = value.map(WikiTitle.normalize).filter(_.nonEmpty)
     val a = clean(first)
     val b = clean(second)
     clause match {

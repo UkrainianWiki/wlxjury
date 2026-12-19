@@ -2,7 +2,9 @@ package security
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
+import java.util.regex.Matcher
 import scala.jdk.CollectionConverters._
+import scala.util.matching.Regex
 
 /** The sources the guard specs (docs/security/secure-coding.md §21, G*) scan: a file's
   * path, with `/`, and its text. Twirl comments (`@* *@`) are dropped, and so are Scala/JS
@@ -35,8 +37,8 @@ object SourceScan {
   def stripComments(text: String): String = {
     def blank(s: String) = s.map(c => if (c == '\n') '\n' else ' ')
     val noBlocks =
-      """(?s)@\*.*?\*@|/\*.*?\*/""".r.replaceAllIn(text, m => java.util.regex.Matcher.quoteReplacement(blank(m.matched)))
-    """(?m)(?<![:"'\\])//.*$""".r.replaceAllIn(noBlocks, m => java.util.regex.Matcher.quoteReplacement(blank(m.matched)))
+      """(?s)@\*.*?\*@|/\*.*?\*/""".r.replaceAllIn(text, m => Matcher.quoteReplacement(blank(m.matched)))
+    """(?m)(?<![:"'\\])//.*$""".r.replaceAllIn(noBlocks, m => Matcher.quoteReplacement(blank(m.matched)))
   }
 
   /** The text of the call starting at `from` (after its opening parenthesis), up to its closing
@@ -57,7 +59,7 @@ object SourceScan {
   }
 
   /** The files (path relative to the project) where `pattern` matches, and their lines. */
-  def hits(sources: Seq[Source], pattern: scala.util.matching.Regex): Map[String, Seq[Int]] =
+  def hits(sources: Seq[Source], pattern: Regex): Map[String, Seq[Int]] =
     sources
       .map(s => s.path -> pattern.findAllMatchIn(s.text).map(m => s.lineOf(m.start)).toList)
       .filter(_._2.nonEmpty)

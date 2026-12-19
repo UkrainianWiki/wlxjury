@@ -1,21 +1,30 @@
 package controllers
 package round.source
 
+import db.scalikejdbc.DbTime
 import db.scalikejdbc.{Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
+import play.api.i18n.Messages
 import play.api.i18n.{Lang, MessagesApi}
+import play.api.libs.json.JsObject
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.RoundService
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.imports.{FakeCommonsSource, FakeFile}
+import services.imports.{FileTitlePage, ImportSource}
+import services.jobs.JobStatus
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp}
+import views.RoundLabel
 
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import scala.jdk.CollectionConverters._
 
 /** The round form's "Commons category (all its files)" (R6b, V122): offered and labelled apart from "Category within
@@ -35,9 +44,9 @@ class CommonsCategorySourceSpec extends AppDbSpec {
 
     /** The category Intake with no file on Commons now (a newer reading of it fails). */
     @volatile var intakeEmptied = false
-    override def listFileTitles(source: services.imports.ImportSource, cursor: play.api.libs.json.JsObject,
-        limit: Int): services.imports.FileTitlePage =
-      if (intakeEmptied && source.title == Intake) services.imports.FileTitlePage(Nil, None)
+    override def listFileTitles(source: ImportSource, cursor: JsObject,
+        limit: Int): FileTitlePage =
+      if (intakeEmptied && source.title == Intake) FileTitlePage(Nil, None)
       else super.listFileTitles(source, cursor, limit)
     override def categoryFileCount(category: String): Option[Long] =
       if (intakeEmptied && category == Intake) Some(0L) else super.categoryFileCount(category)
@@ -93,7 +102,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
             messages("round.source.summary.commons_category", 2, 0, 0)) and
           (browse.select("h2#round-source-title").text must startWith(
             messages("round.source.page.title.commons_category",
-              views.RoundLabel.of(round)(messages)))) and
+              RoundLabel.of(round)(messages)))) and
           (browse.select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq === Seq("found",
             "found")) and
           (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
@@ -172,8 +181,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         // the database's clock around the reading (DbTime: whatever the JVM's and the session's zones)
         def dbNow = DB.readOnly(implicit s =>
           sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs =>
-            db.scalikejdbc.DbTime.fromEpochSeconds(rs.bigDecimal(1))).single().get)
-        val from = dbNow.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+            DbTime.fromEpochSeconds(rs.bigDecimal(1))).single().get)
+        val from = dbNow.truncatedTo(ChronoUnit.MINUTES)
         status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
         val to = dbNow
         val round = Round.findByContest(contest.getId).head
@@ -187,17 +196,17 @@ class CommonsCategorySourceSpec extends AppDbSpec {
           (contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${r.getId}")) \ "note").asOpt[String]
         val Time = """.*(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC).*""".r
         val read = note(round)
-        val at = read.collect { case Time(t) => java.time.Instant.from(RoundController.ReadAtFormat.parse(t)) }
+        val at = read.collect { case Time(t) => Instant.from(RoundController.ReadAtFormat.parse(t)) }
         (read must beSome(messages(RoundController.CategoryReadCountKey,
           at.map(RoundController.ReadAtFormat.format).getOrElse("?")))) and
-          (at must beSome[java.time.Instant].which(t => !t.isBefore(from) && !t.isAfter(to))) and
+          (at must beSome[Instant].which(t => !t.isBefore(from) && !t.isAfter(to))) and
           (note(empty) must beSome(messages(RoundController.CategoryReadCountKey + ".failed")))
       }
     }
 
     "render both choices of the refusals' category count, through the job's message (review of G3)" in {
       app { implicit app =>
-        implicit val messages: play.api.i18n.Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        implicit val messages: Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         import services.jobs.JobError
         val max = RoundSourceSnapshot.MaxLines.toString
         (JobError(RoundDistributionHandler.CategoryEmptyKey, Seq("Category:A", "1")).message ===
@@ -220,7 +229,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         val saved = postAs(app, Some(admin.email), fields(contest.getId, Empty))
         status(saved) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        val job = services.RoundService.latestFillJob(round).get
+        val job = RoundService.latestFillJob(round).get
         val reason = messages("round.source.summary.commons_category.failed",
           messages(RoundDistributionHandler.CategoryEmptyKey, Empty, 1L))
         val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
@@ -243,12 +252,12 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         val round = Round.findByContest(contest.getId).head
         val read = DistributionSource.currentList(round.getId).get
         // the files its fill left out, as a fill records them
-        val fill = services.RoundService.latestFillJob(round).get
+        val fill = RoundService.latestFillJob(round).get
         DB.autoCommit(implicit s => sql"""UPDATE job SET state = JSON_SET(state, '$$.pruned',
           JSON_OBJECT('leftOut', 1, 'leftOutTitles', JSON_ARRAY('File:Left.jpg'))) WHERE id = ${fill.id}""".update())
         // a newer reading fails: the category empty on Commons now
         commons.intakeEmptied = true
-        app.injector.instanceOf[services.RoundService].distributeNewFiles(round.getId, Some(admin.getId))
+        app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, Some(admin.getId))
         val review = Jsoup.parse(contentAsString(getAs(app, admin, redirectLocation(saved).get)))
         // the lines tab, without a version: the version the round shows, the last one read
         val lines = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines")))
@@ -274,12 +283,12 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         val round = Round.findByContest(contest.getId).head
         val first = DistributionSource.currentList(round.getId).get
         // a newer reading, read too: the first one is an older version now
-        app.injector.instanceOf[services.RoundService].distributeNewFiles(round.getId, Some(admin.getId))
+        app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, Some(admin.getId))
         val page =
           Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files?tab=lines&version=$first")))
         (DistributionSource.currentList(round.getId).get must be_>(first)) and
           (page.select("h2#round-source-title").text must startWith(messages("round.source.page.title.commons_category",
-            views.RoundLabel.of(round)(messages))))
+            RoundLabel.of(round)(messages))))
       }
     }
 
@@ -293,15 +302,15 @@ class CommonsCategorySourceSpec extends AppDbSpec {
           DB.autoCommit(implicit s => sql"UPDATE job SET status = $status WHERE id = $jobId".update())
         status(postAs(app, Some(admin.email), fields(contest.getId, Empty))) must_== SEE_OTHER
         val empty = Round.findByContest(contest.getId).head
-        val emptyFill = services.RoundService.latestFillJob(empty).get
-        setStatus(emptyFill.id, services.jobs.JobStatus.Running)
+        val emptyFill = RoundService.latestFillJob(empty).get
+        setStatus(emptyFill.id, JobStatus.Running)
         val reading = note(empty)
-        setStatus(emptyFill.id, services.jobs.JobStatus.Cancelled)
+        setStatus(emptyFill.id, JobStatus.Cancelled)
         val unread = note(empty)
         // a version read whose fill didn't end done (failed after its listing): read, at a time not known
         status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
         val read = Round.findByContest(contest.getId).maxBy(_.getId)
-        setStatus(services.RoundService.latestFillJob(read).get.id, services.jobs.JobStatus.Failed)
+        setStatus(RoundService.latestFillJob(read).get.id, JobStatus.Failed)
         (reading must beSome(messages(RoundController.CategoryReadCountKey + ".reading"))) and
           (unread must beSome(messages(RoundController.CategoryReadCountKey + ".unread"))) and
           (note(read) must beSome(messages(RoundController.CategoryReadCountKey + ".untimed")))

@@ -3,10 +3,13 @@ package controllers
 import db.scalikejdbc.{AuthorStats, ContestJuryJdbc, Round, RoundCriterion, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
+import org.intracer.wmua.Formatter
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction}
 import scalikejdbc.DBSession
 import services.imports.StoredAuthors
+import services.{GalleryService, RoundLineage}
+import views.RoundTabs
 
 import java.text.Collator
 import java.util.Locale
@@ -44,14 +47,14 @@ class AuthorsController @Inject() (
           // a round's authors with all the jurors' votes: not for a juror of the round (the
           // conflict-of-interest rule); the contest's authors (no round) show no votes
           case (Some(_), Some(Some(r)))
-              if !services.GalleryService.othersVotesVisible(Secured.inContest(user, r.contestId), r) =>
+              if !GalleryService.othersVotesVisible(Secured.inContest(user, r.contestId), r) =>
             onUnAuthorized(user, request,
               Secured.Denial.round(r, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
-                .copy(reason = Some(services.GalleryService.OtherUsersVotesReason)))
+                .copy(reason = Some(GalleryService.OtherUsersVotesReason)))
           case (Some(c), r) =>
-            val lineage = services.RoundLineage.of(rounds, c)
+            val lineage = RoundLineage.of(rounds, c)
             val requested = RoundsFilter.fromRequest(request)
-            val visible = services.GalleryService.othersVotesVisibleIn(Secured.inContest(user, c.getId), rounds)
+            val visible = GalleryService.othersVotesVisibleIn(Secured.inContest(user, c.getId), rounds)
             val visibleTracks = visible.flatMap(lineage.keys.get)
             val filter = RoundsFilter.Default.withTrack(requested.track.filter(visibleTracks)).withOrder(requested.order)
               .withGroup(requested.group).withLineage(lineage)
@@ -77,7 +80,7 @@ final case class AuthorsPage(
     sort: AuthorsPage.Sort,
     criteriaCount: Int = 1,
     // the contest's tracks and the round tabs' track, order and grouping choices
-    lineage: Option[services.RoundLineage.Lineage] = None,
+    lineage: Option[RoundLineage.Lineage] = None,
     filter: RoundsFilter = RoundsFilter.Default,
     allowedRounds: Option[Set[Long]] = None
 ) {
@@ -125,7 +128,7 @@ final case class AuthorsPage(
     for (avg <- row.average; r <- round) yield r.copy(criteriaCount = criteriaCount).perCriterion(avg) / r.starUnits
 
   /** A row's average in stars with two decimals ([[stars]]), [[AuthorsPage.NoValue]] without one. */
-  def average(row: AuthorStats.Row): String = stars(row).fold(NoValue)(s => org.intracer.wmua.Formatter.fmt.format(s))
+  def average(row: AuthorStats.Row): String = stars(row).fold(NoValue)(s => Formatter.fmt.format(s))
 
   /** The list with another order: its URL. */
   def sortUrl(column: Column): String =
@@ -147,9 +150,9 @@ final case class AuthorsPage(
   /** The round tabs (snippets/roundTabs, as the round statistics'): grouped by track as chosen, else
     * where the contest shows tracks.
     */
-  def tabs: views.RoundTabs = {
+  def tabs: RoundTabs = {
     val listed = filter.sort(visibleRounds.filter(r => filter.matches(r) || round.exists(_.id == r.id)))
-    views.RoundTabs("authors-rounds", listed, round.flatMap(_.id), r => roundUrl(Some(r)),
+    RoundTabs("authors-rounds", listed, round.flatMap(_.id), r => roundUrl(Some(r)),
       lineage, filter.grouped(lineage), outside = r => !filter.matches(r))
   }
 }

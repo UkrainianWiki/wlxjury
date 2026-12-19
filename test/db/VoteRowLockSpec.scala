@@ -3,6 +3,8 @@ package db
 import org.specs2.mutable.Specification
 import security.SourceScan
 
+import java.util.regex.Pattern
+
 /** docs/db/practices.md 7.3 (h4 of docs/plans/2026-11-03-write-path-simplification.md): a
   * single vote row is locked or written by its primary key. A locking read, `UPDATE` or
   * `DELETE` of `vote` or `vote_aside` that finds the row by the unique secondary key
@@ -94,7 +96,7 @@ object VoteRowLockSpec {
     */
   private def byVoteId(sql: String): Boolean = {
     val names = VoteAlias.findAllMatchIn(sql).flatMap(m => Seq(m.group(1)) ++ Option(m.group(2))).toSet
-    val qualified = names.map(java.util.regex.Pattern.quote).mkString("|")
+    val qualified = names.map(Pattern.quote).mkString("|")
     ("""(?i)(?<![\w.])(?:(?:""" + qualified + """)\.)?id""" + Bound).r.findFirstIn(sql).isDefined
   }
   // a one-row upsert: INSERT … ON DUPLICATE KEY / INSERT IGNORE / REPLACE with VALUES, naming

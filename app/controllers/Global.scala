@@ -2,6 +2,7 @@ package controllers
 
 import org.intracer.wmua._
 import org.scalawiki.MwBot
+import services.imports.{AnonymousBots, CommonsFileCheck}
 
 import java.net.URLEncoder
 
@@ -50,7 +51,7 @@ object Global {
     * has started (scripts, specs): created by `AnonymousBots`, so scalawiki doesn't log
     * it in as `SCALAWIKI_LOGIN` / `SCALAWIKI_PASSWORD` from the environment.
     */
-  lazy val commons: MwBot = services.imports.AnonymousBots.bot(COMMONS_WIKIMEDIA_ORG)
+  lazy val commons: MwBot = AnonymousBots.bot(COMMONS_WIKIMEDIA_ORG)
 
   /** A thumbnail's url: on this server, through the image proxy ([[ImageProxyController]]). */
   val thumbUrl: (Image, Int, Int) => String = legacyThumbUlr
@@ -140,7 +141,7 @@ object Global {
     * through this server.
     */
   def largeImage(image: Image): LargeImage =
-    if (image.width <= 0 || !image.url.exists(services.imports.CommonsFileCheck.isCommonsUrl))
+    if (image.width <= 0 || !image.url.exists(CommonsFileCheck.isCommonsUrl))
       LargeImage(resizeTo(image, largeSizeX, largeSizeY), srcSet(image, largeSizeX, largeSizeY), None, None)
     else {
       val px = image.resizeTo(largeSizeX, largeSizeY)
@@ -193,7 +194,7 @@ object Global {
     legacyThumbUrl(info, px)
 
   private[controllers] def legacyThumbUrl(info: Image, px: Int): String = {
-    val url = services.imports.CommonsFileCheck.withoutQuery(info.url.getOrElse(""))
+    val url = CommonsFileCheck.withoutQuery(info.url.getOrElse(""))
     val urlName = url.substring(url.lastIndexOf("/") + 1)
 
     url.replaceFirst(

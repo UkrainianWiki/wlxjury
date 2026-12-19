@@ -3,6 +3,7 @@ package testkit
 import ch.qos.logback.classic.spi.{ILoggingEvent, ThrowableProxyUtil}
 import ch.qos.logback.classic.{Level, Logger}
 import ch.qos.logback.core.read.ListAppender
+import org.slf4j.LoggerFactory
 import scalikejdbc.GlobalSettings
 
 import scala.jdk.CollectionConverters._
@@ -95,7 +96,7 @@ object LogCapture {
 
   private object SqlSettings
 
-  private def logger(name: String): Logger = org.slf4j.LoggerFactory.getLogger(name).asInstanceOf[Logger]
+  private def logger(name: String): Logger = LoggerFactory.getLogger(name).asInstanceOf[Logger]
 
   /** `f` with the loggers lowered to these levels where they are above them (a logger already at the level or below
     * keeps its own: an outer capture's lower level stays), restored after (in reverse order), also when `f` throws.

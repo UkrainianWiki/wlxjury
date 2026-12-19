@@ -2,8 +2,10 @@ package db.scalikejdbc
 
 import scalikejdbc._
 
+import java.lang.ref.WeakReference
 import java.sql.Connection
 import scala.collection.mutable
+import scala.util.Try
 
 /** The one rule for structural writes to a round's votes and membership
   * (docs/plans/2026-11-03-write-path-simplification.md, W2): every write of `vote`,
@@ -39,12 +41,12 @@ object RoundWrites {
     val files: mutable.Set[Long] = mutable.Set.empty
   }
 
-  private val held = new ThreadLocal[List[(java.lang.ref.WeakReference[Connection], Held)]] {
-    override def initialValue(): List[(java.lang.ref.WeakReference[Connection], Held)] = Nil
+  private val held = new ThreadLocal[List[(WeakReference[Connection], Held)]] {
+    override def initialValue(): List[(WeakReference[Connection], Held)] = Nil
   }
 
   private def open(c: Connection): Boolean =
-    c != null && scala.util.Try(!c.isClosed).getOrElse(false)
+    c != null && Try(!c.isClosed).getOrElse(false)
 
   /** The session's transaction's connection: none for an auto session, or for a session in
     * auto-commit mode (`DB.autoCommit`), whose `FOR UPDATE` lock ends with its statement.
@@ -55,7 +57,7 @@ object RoundWrites {
       case s => Option(s.connection).filterNot(autoCommit)
     }
 
-  private def autoCommit(c: Connection): Boolean = scala.util.Try(c.getAutoCommit).getOrElse(true)
+  private def autoCommit(c: Connection): Boolean = Try(c.getAutoCommit).getOrElse(true)
 
   /** Whether `session` is a session of its own connection in auto-commit mode (`DB.autoCommit`),
     * not an auto session: a transaction of its own is needed for a structural write.
@@ -71,7 +73,7 @@ object RoundWrites {
       val live = held.get.filter { case (ref, _) => open(ref.get) }
       live.collectFirst { case (ref, h) if ref.get eq c => h }.getOrElse {
         val h = new Held
-        held.set((new java.lang.ref.WeakReference(c), h) :: live)
+        held.set((new WeakReference(c), h) :: live)
         h
       }
     }

@@ -3,6 +3,7 @@ package account.members
 
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{Round, RoundUser, User, UserContest, UserContestJdbc}
+import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
 import org.specs2.mock.Mockito
@@ -16,6 +17,7 @@ import testkit.AppDbSpec
 import testkit.Fixtures.adminContest
 import testkit.TestData
 
+import java.time.ZonedDateTime
 import scala.concurrent.Future
 
 /** One account per email, in several contests with a role in each. */
@@ -28,7 +30,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mailer),
-      app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
 
   private def messages(implicit app: Application) =
     MessagesImpl(Lang("en"), Helpers.stubMessagesApi(Map("en" -> Map("password.existing" -> "EXISTING"))))
@@ -38,7 +40,7 @@ class MultiContestUserSpec extends AppDbSpec with Mockito {
     val created = TestData.createAccount(
       // verified: an organizer's add joins it directly (an unverified one is invited, AccountInvitationSpec)
       User(email, email, None, Set(firstRole), Some("hash"), Some(firstContest),
-        emailVerifiedAt = Some(java.time.ZonedDateTime.now))
+        emailVerifiedAt = Some(ZonedDateTime.now))
     )
     memberships.tail.foreach { case (contest, role) => TestData.addMembership(created.getId, contest, role) }
     created

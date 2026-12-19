@@ -1,5 +1,6 @@
 package services.distribution
 
+import controllers.Secured
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.{DistributeImages, FilterReason}
 import org.intracer.wmua.{
@@ -12,16 +13,20 @@ import org.intracer.wmua.{
   UploadWindow,
   Vote
 }
+import org.scalawiki.dto.MwException
 import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc._
 import services.imports.{CommonsSource, FirstUploadIntake, ImageText, ImportSource}
+import services.imports.{FirstUploadBackfillHandler, WikiTitle}
 import services.jobs._
 import services.regions.ContestKind
 import services.{ImageService, RoundLineage}
+import services.{RoundService, TopNCandidates}
 
 import javax.inject.{Inject, Singleton}
 import scala.collection.concurrent.TrieMap
+import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
 import scala.util.control.NonFatal
 
@@ -483,7 +488,7 @@ class RoundDistributionHandler @Inject() (
       val categories = RoundSourceSnapshot.intakeCategories(round)
       // a name that is no title on Commons (the form's check, `WikiTitle.isLegalCategory`): refused before asking,
       // by its own key
-      categories.find(c => !services.imports.WikiTitle.isLegalCategory(c)).map(invalid =>
+      categories.find(c => !WikiTitle.isLegalCategory(c)).map(invalid =>
         IntakeChunk(sourceId, categories, Nil, over = false,
           failure = Some(JobError(CategoryInvalidKey,
             Seq(invalid))))
@@ -530,10 +535,10 @@ class RoundDistributionHandler @Inject() (
       case NonFatal(e) =>
         val failure = e match {
           // the admin's name to correct, not Commons failing (CommonsSource.listPage refuses an illegal title)
-          case mw: org.scalawiki.dto.MwException if mw.code == "invalidtitle" =>
+          case mw: MwException if mw.code == "invalidtitle" =>
             JobError(CategoryInvalidKey, Seq(asking.getOrElse(categories.mkString(", "))))
           case _ =>
-            val reference = controllers.Secured.newReference()
+            val reference = Secured.newReference()
             logger.error(s"commons_category_unread roundId=${round.getId} sourceId=$sourceId ref=$reference", e)
             JobError(CategoryUnavailableKey, Seq(categories.mkString(", ")), Some(reference))
         }
@@ -916,7 +921,7 @@ class RoundDistributionHandler @Inject() (
     val sourceVersion = DistributionSource.currentSource(roundId)
     val params = Json.obj("roundId" -> roundId, "completingCreation" -> false, "mode" -> Mode.Fill,
       "distributeAfter" -> true, "skipDq" -> true, SourceEditFollowUpParam -> true,
-      "settings" -> services.RoundService.distributionSettings(round, previous)) ++
+      "settings" -> RoundService.distributionSettings(round, previous)) ++
       // a list's version, or a Commons category's (R6b): the fill reads its files
       sourceVersion.collect { case (id, mode) if RoundSourceSnapshot.Checked(mode) => Json.obj("sourceId" -> id) }
         .getOrElse(Json.obj()) ++
@@ -1526,7 +1531,7 @@ class RoundDistributionHandler @Inject() (
           // files up again (as root's backfill fails); a partial failure goes on, its files left unknown
           case Some(chunk) if chunk.uploads.allFailed =>
             StepResult.Failed(
-              JobError(services.imports.FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference),
+              JobError(FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference),
               Json.toJsObject(st), progress(st))
           case Some(chunk) =>
             // the round first (round, then images), as the resolve step
@@ -1739,13 +1744,13 @@ class RoundDistributionHandler @Inject() (
   private def alsoToContest(link: Boolean, contestId: Long, pageIds: Seq[Long], ctx: StepContext,
       st: DistributionState)(implicit session: DBSession): DistributionState =
     if (pageIds.isEmpty || !link) st
-    else services.ImageService.linkToContest(contestId, pageIds) match {
-      case services.ImageService.ContestLink.Linked(category, n, switched, from, copied) =>
+    else ImageService.linkToContest(contestId, pageIds) match {
+      case ImageService.ContestLink.Linked(category, n, switched, from, copied) =>
         if (n > 0 || switched) ctx.afterCommit(RegionCountCache.invalidateCategory(category))
         val p = st.passes
         st.copy(passes = p.copy(toContest = p.toContest + n, toContestSwitched = p.toContestSwitched || switched,
           toContestCopied = p.toContestCopied + copied, toContestFrom = p.toContestFrom.orElse(from)))
-      case services.ImageService.ContestLink.Shared =>
+      case ImageService.ContestLink.Shared =>
         st.copy(passes = st.passes.copy(toContestShared = true))
     }
 
@@ -1778,7 +1783,7 @@ class RoundDistributionHandler @Inject() (
     val (linked, more) =
       if (!alsoToContestOn(round)) (st, false)
       else {
-        val category = db.scalikejdbc.ContestJuryJdbc.findById(round.contestId).flatMap(_.categoryId)
+        val category = ContestJuryJdbc.findById(round.contestId).flatMap(_.categoryId)
         val chunk = RoundImageJdbc.inOutsideCategory(roundId, category, after = st.cursor, limit = linkChunk)
         val done = alsoToContest(link = true, round.contestId, chunk, ctx, st)
         // a shared category takes none: no further chunk would either
@@ -1966,7 +1971,7 @@ class RoundDistributionHandler @Inject() (
     category.map(_.trim).filter(_.nonEmpty).fold[Iterable[Long]](Nil) { name =>
       def fresh(at: Long, now: Long) = now - at < RoundDistributionHandler.CategoryIdsTtlNanos
       categoryIdsCache.get(name).filter { case (at, _) => fresh(at, System.nanoTime()) } match {
-        case Some((_, ids)) => scala.collection.immutable.ArraySeq.unsafeWrapArray(ids)
+        case Some((_, ids)) => ArraySeq.unsafeWrapArray(ids)
         case None           =>
           val ids =
             try distributeImages.categoryFileIds(Some(name)).iterator.toArray.distinct.sorted
@@ -1983,7 +1988,7 @@ class RoundDistributionHandler @Inject() (
             // a category larger than the whole cap is used, not kept
             if (ids.length <= RoundDistributionHandler.CategoryIdsMaxTotal) categoryIdsCache.put(name, (read, ids))
           }
-          scala.collection.immutable.ArraySeq.unsafeWrapArray(ids)
+          ArraySeq.unsafeWrapArray(ids)
       }
     }
 
@@ -2045,7 +2050,7 @@ object RoundDistributionHandler {
         exhausted = read.sizeIs < wanted
       }
       val keys = read.map(key).toIndexedSeq
-      services.TopNCandidates.Result(keys, keys.map(_ => 0.0), services.TopNCandidates.Window.main, Nil).refusal(n)
+      TopNCandidates.Result(keys, keys.map(_ => 0.0), TopNCandidates.Window.main, Nil).refusal(n)
         .map(msg => JobError(msg.key, msg.args.map(_.toString)))
     }
   }
@@ -2105,7 +2110,7 @@ object RoundDistributionHandler {
       (if (topNChecked && round.topImages.isDefined) Json.obj(TopNCheckedParam -> true) else Json.obj()) ++
       // for the record: the job reads the round, whose settings don't change once created; but prevAverageRule(s) and
       // prevRejectedMode, which the job reads from here (RoundDistributionHandler.context)
-      Json.obj("settings" -> services.RoundService.distributionSettings(round, previous)) ++
+      Json.obj("settings" -> RoundService.distributionSettings(round, previous)) ++
       sourceId.fold(Json.obj())(id => Json.obj("sourceId" -> id)) ++
       sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) } ++
       (if (titles.isEmpty) Json.obj()

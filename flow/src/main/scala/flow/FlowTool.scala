@@ -1,5 +1,7 @@
 package flow
 
+import flow.models.{AsBuilt, DesignD}
+
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Paths}
 
@@ -18,8 +20,8 @@ object FlowTool {
 
   /** The models, by the names of their reports. */
   val models: Seq[(String, FlowModel)] = Seq(
-    "round-pages" -> flow.models.AsBuilt.model,
-    "round-pages.variant-d" -> flow.models.DesignD.model
+    "round-pages" -> AsBuilt.model,
+    "round-pages.variant-d" -> DesignD.model
   )
 
   private val Expected = Paths.get("flow/src/test/resources/flow")

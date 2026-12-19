@@ -9,7 +9,9 @@ import org.apache.pekko.util.ByteString
 import org.intracer.wmua.ImageWithRating.Ranks
 import org.intracer.wmua.{BinaryOrder, CommentJdbc, CriteriaRate, CriteriaResults, ImageWithRating}
 import play.api.http.{HttpEntity, Status}
+import play.api.i18n.Messages
 import play.api.mvc.{ResponseHeader, Result}
+import views.CommentRound
 
 import java.io.{StringWriter, Writer}
 import scala.concurrent.{ExecutionContext, Future}
@@ -146,7 +148,7 @@ object Csv {
     * breaks and quotes are kept, quoted.
     */
   def commentRows(list: RoundList, chunk: Int = Chunk)(implicit ec: ExecutionContext,
-      messages: play.api.i18n.Messages): Source[Seq[String], NotUsed] = {
+      messages: Messages): Source[Seq[String], NotUsed] = {
     val pageIds = PoolTxRunner.read(implicit s => list.query.pageKeys(Nil).map(_._1))
     // a comment's round by its label, "a deleted round" if it no longer exists (views.CommentRound), never its id:
     // after the ids' read, as `Round.findByContest` reads in its object's own session until the rounds' area is done
@@ -168,7 +170,7 @@ object Csv {
             comment <- comments.getOrElse(pageId, Nil)
           } yield Seq(image.title, pageId.toString, Global.commonsPageUrl(image), comment.username,
             comment.createdInstant.fold(comment.createdAt)(_.toString),
-            views.CommentRound.of(rounds, comment.roundId).badge, comment.body)
+            CommentRound.of(rounds, comment.roundId).badge, comment.body)
         }
   }
 

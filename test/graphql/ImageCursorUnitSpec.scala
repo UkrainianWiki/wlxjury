@@ -6,6 +6,7 @@ import org.intracer.wmua.BinaryOrder
 import org.specs2.mutable.Specification
 import play.api.libs.json.{JsArray, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
 
+import java.math.BigInteger
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.Base64
 
@@ -38,13 +39,13 @@ class ImageCursorUnitSpec extends Specification {
     columns.map(_._1).map {
       case "s.monument_id" => monument
       case "s.page_id"     => Some(java.lang.Long.valueOf(pageId))
-      case _               => Some(java.lang.Integer.valueOf(1))
+      case _               => Some(Integer.valueOf(1))
     }
 
   /** The values as decoded: whole numbers as longs. */
   private def asDecoded(values: Seq[Option[Any]]): Seq[Option[Any]] = values.map(_.map {
-    case n: java.lang.Integer => java.lang.Long.valueOf(n.longValue)
-    case other                => other
+    case n: Integer => java.lang.Long.valueOf(n.longValue)
+    case other      => other
   })
 
   /** A cursor of a JSON value, as a client could send one. */
@@ -83,7 +84,7 @@ class ImageCursorUnitSpec extends Specification {
 
     "name its round, order, filter and juror, and the place, in base64url JSON without padding" in {
       val cursor = ImageCursor.encode(RoundId, ListOrder.ByRate, VoteFilter.Rate(1), JurorId,
-        Seq(Some(java.lang.Integer.valueOf(-1)), None, Some(java.lang.Long.valueOf(42))), 42)
+        Seq(Some(Integer.valueOf(-1)), None, Some(java.lang.Long.valueOf(42))), 42)
       (cursor must beMatching("[A-Za-z0-9_-]+")) and
         (jsonOf(cursor) === Json.obj("r" -> RoundId, "o" -> "rate", "f" -> "selected", "u" -> JurorId,
           "k" -> Json.arr(-1, JsNull, 42), "p" -> 42))
@@ -91,7 +92,7 @@ class ImageCursorUnitSpec extends Specification {
 
     "keep a vote time to the millisecond, a flag as 1 or 0, and refuse a value of no column's type" in {
       val time = new java.math.BigDecimal("1734520000.123")
-      val big = java.math.BigInteger.valueOf(Long.MaxValue).add(java.math.BigInteger.ONE)
+      val big = BigInteger.valueOf(Long.MaxValue).add(BigInteger.ONE)
       val k = jsonOf(ImageCursor.encode(RoundId, ListOrder.FileOrder, VoteFilter.All, JurorId,
         Seq(Some(time), Some(java.lang.Boolean.TRUE), Some(java.lang.Boolean.FALSE), Some(big), Some(null)), 42)) \ "k"
       (k.as[JsArray] === Json.arr(JsNumber(BigDecimal("1734520000.123")), 1, 0, JsNumber(BigDecimal(big)), JsNull)) and

@@ -13,6 +13,7 @@ import scalikejdbc._
 import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
+import java.util.regex.Pattern
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -70,7 +71,7 @@ class RoundLabelPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** Each occurrence of `name` not right after the opening quote: the name said bare, or in parentheses. */
   private def unquoted(text: String, name: String): Seq[String] =
-    s"(?<!“)${java.util.regex.Pattern.quote(name)}".r.findAllMatchIn(text)
+    s"(?<!“)${Pattern.quote(name)}".r.findAllMatchIn(text)
       .map(m => text.substring((m.start - 40).max(0), (m.end + 5).min(text.length))).toSeq
 
   /** The page's own sentences about its round: its notices, alerts, and a refused action's reason in its place. */

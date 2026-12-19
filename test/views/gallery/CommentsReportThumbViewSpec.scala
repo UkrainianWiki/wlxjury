@@ -4,6 +4,9 @@ package gallery
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
 import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import play.api.i18n.Messages
+import play.api.mvc.Request
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -20,8 +23,8 @@ class CommentsReportThumbViewSpec extends AppSpec {
 
   private implicit val request: RequestHeader = FakeRequest("GET", "/comments/round/1/user/1/page/1").withCSRFToken
   private implicit val flash: Flash = Flash()
-  private implicit val messages: play.api.i18n.Messages =
-    LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
+  private implicit val messages: Messages =
+    LargeViewRenders.messages(request.asInstanceOf[Request[_]])
 
   private def file(pageId: Long, title: String, url: String) =
     ImageWithRating(Image(pageId = pageId, title = title, url = Some(url), width = 1920, height = 1080),
@@ -37,7 +40,7 @@ class CommentsReportThumbViewSpec extends AppSpec {
         new RateDistribution(Map.empty), Map.empty, Map.empty, commentTotal = 0)))
       val image = doc.selectFirst("article[id=401] a[aria-hidden=true]")
       val video = doc.selectFirst("article[id=402] a[aria-hidden=true]")
-      def thumb(link: org.jsoup.nodes.Element) = {
+      def thumb(link: Element) = {
         val imgs = link.select("img")
         (imgs.size must_== 1) and (imgs.first.hasAttr("alt") must beTrue) and (imgs.first.attr("alt") must_== "")
       }

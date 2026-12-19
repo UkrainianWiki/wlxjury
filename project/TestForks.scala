@@ -1,5 +1,8 @@
 package wlxjury.build
 
+import java.util.{Arrays, Locale}
+import scala.util.Try
+
 /** The test suite's forks: how many test JVMs `sbt test` runs at once, and which specs each one
   * runs (build.sbt, `Test / testGrouping`; testing practices §8.5).
   *
@@ -112,14 +115,14 @@ object TestForks {
     */
   def plan(property: Option[String], recycle: Option[String], cores: Int, admittedGb: Option[String] = None,
       admittedAlone: Option[String] = None): Either[String, Plan] = {
-    val mode = recycle.map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(_.nonEmpty) match {
+    val mode = recycle.map(_.trim.toLowerCase(Locale.ROOT)).filter(_.nonEmpty) match {
       case None | Some("auto") => Right(None)
       case Some("on")          => Right(Some(true))
       case Some("off")         => Right(Some(false))
       case Some(other)         => Left(s"-D$RecycleProperty=$other: on, off or auto")
     }
     val alone = admittedAlone.map(_.trim).contains("yes")
-    val admitted = admittedGb.flatMap(gb => scala.util.Try(gb.trim.toDouble).toOption)
+    val admitted = admittedGb.flatMap(gb => Try(gb.trim.toDouble).toOption)
       .filter(gb => gb > 0 && !gb.isInfinite)
     val byCores = math.max(1, math.min(DefaultMax, cores / 4))
     val byDefault =
@@ -129,7 +132,7 @@ object TestForks {
     mode.flatMap { forced =>
       property.map(_.trim) match {
         case Some(value) =>
-          scala.util.Try(value.toInt).toOption.filter(_ >= 1)
+          Try(value.toInt).toOption.filter(_ >= 1)
             .toRight(s"-D$Property=$value: a whole number of forks of at least 1")
             .map(n => if (forced.contains(true)) recycled(n) else Plan(n, n))
         case None =>
@@ -178,7 +181,7 @@ object TestForks {
       .map { case (line, number) =>
         line.split("\t") match {
           case Array(seconds, spec) if spec.trim.nonEmpty =>
-            scala.util.Try(seconds.trim.toDouble).toOption.filter(_ >= 0)
+            Try(seconds.trim.toDouble).toOption.filter(_ >= 0)
               .map(s => spec.trim -> s).toRight(s"$DurationsFile:$number: not <seconds>\\t<spec>: $line")
           case _ => Left(s"$DurationsFile:$number: not <seconds>\\t<spec>: $line")
         }
@@ -193,7 +196,7 @@ object TestForks {
     if (durations.isEmpty) 1.0
     else {
       val sorted = durations.values.toArray
-      java.util.Arrays.sort(sorted)
+      Arrays.sort(sorted)
       sorted(sorted.length / 2)
     }
 
@@ -249,7 +252,7 @@ object TestForks {
   def reportDuration(head: String): Option[(String, Double)] =
     for {
       name <- SuiteName.findFirstMatchIn(head).map(_.group(1))
-      seconds <- SuiteTime.findFirstMatchIn(head).flatMap(m => scala.util.Try(m.group(1).toDouble).toOption)
+      seconds <- SuiteTime.findFirstMatchIn(head).flatMap(m => Try(m.group(1).toDouble).toOption)
     } yield name -> seconds
 
   /** The durations file's text: a header, then `<seconds>\t<spec>` sorted by spec, to a tenth. */
@@ -259,7 +262,7 @@ object TestForks {
       "# (build.sbt, Test / testGrouping; testing practices §8.5). Written by `sbt testDurations` after",
       "# a full run; a spec not here by name takes the time of its class name here, else the median."
     ) ++ durations.toSeq.sortBy(_._1).map { case (spec, s) =>
-      String.format(java.util.Locale.ROOT, "%.1f\t%s", Double.box(s), spec)
+      String.format(Locale.ROOT, "%.1f\t%s", Double.box(s), spec)
     })
       .mkString("", "\n", "\n")
 }

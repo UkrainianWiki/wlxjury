@@ -6,6 +6,7 @@ import org.intracer.wmua._
 import org.jsoup.Jsoup
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
 import testkit.AppDbSpec
 import testkit.TestData
 
@@ -73,7 +74,7 @@ class RoundsFilterSpec extends AppDbSpec {
         val f = build()
         val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE)))
         // frozen once with no job holding it, as a job's first step leaves it: left frozen
-        scalikejdbc.DB.localTx { implicit s => Round.lock(Seq(f.fin.getId)); Round.freeze(Seq(f.fin.getId)) }
+        DB.localTx { implicit s => Round.lock(Seq(f.fin.getId)); Round.freeze(Seq(f.fin.getId)) }
         val doc = page(app, root, rounds(f, "&type=binary&order=newest"))
         val form = doc.selectFirst(s".round-left-frozen[data-round=${f.fin.getId}] form")
         val fields = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toList

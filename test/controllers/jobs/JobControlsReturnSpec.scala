@@ -16,6 +16,7 @@ import services.jobs.{JobJdbc, JobStatus}
 import testkit.AppDbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
+import testkit.TestPasswords
 
 import scala.concurrent.Future
 
@@ -34,7 +35,7 @@ class JobControlsReturnSpec extends AppDbSpec {
     val imgs = createFiles(1L to 4L, 3000, 2000)(i => s"14-101-$i")
     addToContestCategory(contestId, imgs)
     def member(email: String, role: String) =
-      TestData.createAccount(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), Some(contestId)))
+      TestData.createAccount(User(email, email, None, Set(role), Some(TestPasswords.secretHash), Some(contestId)))
     val juror = member("juror@example.com", "jury")
     member("admin@example.com", "admin")
     TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), contestId, active = true),

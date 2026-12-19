@@ -1,10 +1,15 @@
 package services.series
 
+import controllers.SeriesController
 import db.scalikejdbc.{AccountChangeJdbc, CoiMembers, ContestJuryJdbc, SeriesAdminJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, SeriesGrant}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
+import services.AccountTokenService
 import testkit.DbSpec
 import testkit.TestData
+
+import java.time.{Instant, Year}
 
 /** Series admins (contest series plan §3.3, §6; CY-2): who may be granted and by whom (CA19, CA22),
   * root-only re-grant and revoke, the chained revoke along `granted_by` on a three-level chain,
@@ -14,9 +19,9 @@ import testkit.TestData
   */
 class SeriesAdminsSpec extends DbSpec {
 
-  private val thisYear = java.time.Year.now().getValue
+  private val thisYear = Year.now().getValue
 
-  private def root: User = testkit.TestData.createRoot()
+  private def root: User = TestData.createRoot()
 
   private def member(name: String, contest: ContestJury, role: String = "organizer", wiki: Option[String] = None)
       : User =
@@ -318,16 +323,16 @@ class SeriesAdminsSpec extends DbSpec {
       val (sid, Seq(c26)) = seriesWith(r, thisYear)
       val a = member("a", c26)
       SeriesAdmins.grant(r, sid, a.getId, None, None) must beRight
-      val (_, token) = TestData.createLink(a.getId, db.scalikejdbc.AccountTokenJdbc.PasswordReset,
+      val (_, token) = TestData.createLink(a.getId, AccountTokenJdbc.PasswordReset,
         a.email, c26.id, createdBy = r.id, shared = true)
       ContestSeries.retireSeries(sid, r.getId, None) must beRight
       ContestSeries.unretireSeries(sid, r.getId, None) must beRight // the grant waits
       val before = SeriesAdminJdbc.accountChangedWhileWaiting(grantIdOf(a, sid))
-      val accepted = services.AccountTokenService.acceptPasswordLink(token, "new-hash")
+      val accepted = AccountTokenService.acceptPasswordLink(token, "new-hash")
       (before must beFalse) and (accepted must beRight) and
         (AccountChangeJdbc.findByUser(a.getId, None, 10).filter(_.field == AccountChangeJdbc.Password)
           .map(e => (e.actorId, e.newValue)) === Seq(
-          (a.getId, Some(db.scalikejdbc.AccountTokenJdbc.PasswordReset)))) and
+          (a.getId, Some(AccountTokenJdbc.PasswordReset)))) and
         (SeriesAdmins.confirm(r, grantIdOf(a, sid)) === Left("series.admin.refused.account.changed")) and
         (SeriesAdminJdbc.liveBySeries(sid) must beEmpty)
     }
@@ -396,10 +401,10 @@ class SeriesAdminsSpec extends DbSpec {
 
     "show every grant once in root's tree, a granted_by cycle's too (L1)" in {
       def g(id: Long, user: Long, by: Long) =
-        db.scalikejdbc.SeriesGrant(id, 1L, user, 2025, by, java.time.Instant.EPOCH, None, None, revokedByRoot = false,
+        SeriesGrant(id, 1L, user, 2025, by, Instant.EPOCH, None, None, revokedByRoot = false,
           None)
       // A (user 10, by root 1) added B (11), B added C (12); a join of A into C left B and C adding each other
-      val tree = controllers.SeriesController.grantTree(Seq(g(1, 11, 12), g(2, 12, 11), g(3, 13, 1)))
+      val tree = SeriesController.grantTree(Seq(g(1, 11, 12), g(2, 12, 11), g(3, 13, 1)))
       (tree.map(_._1.id).sorted === Seq(1L, 2L, 3L)) and (tree.count(_._2 == 0) === 2)
     }
   }
