@@ -232,11 +232,11 @@ remoteCacheOffSettings
 lazy val fullNames: Option[String] =
   sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).map {
     case level @ ("warn" | "error") => level
-    case other =>
+    case other                      =>
       throw new MessageOnlyException(s"-Dwlxjury.full-names=$other: want warn or error (workflow practices §5.6)")
   }
 def fullNamesWart(p: Project): Project = fullNames match {
-  case None => p.disablePlugins(WartRemover)
+  case None        => p.disablePlugins(WartRemover)
   case Some(level) =>
     val wart = Wart.custom("warts.NoQualifiedName")
     p.settings(

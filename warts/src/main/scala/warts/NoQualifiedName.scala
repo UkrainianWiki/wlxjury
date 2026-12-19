@@ -45,7 +45,7 @@ object NoQualifiedName extends WartTraverser {
       else
         t match {
           case Select(qual, name) => names(qual, root) :+ name.decoded
-          case _ => Nil
+          case _                  => Nil
         }
 
     def isTopLevelPackage(s: Symbol): Boolean =
@@ -66,7 +66,7 @@ object NoQualifiedName extends WartTraverser {
     def fullName(t: Tree): Boolean = written(t) && {
       val root = writtenRoot(t)
       (root ne t) && isTopLevelPackage(root.symbol) && !fromRootPackage(root) &&
-      !names(t, root).startsWith(TwirlPrefix)
+        !names(t, root).startsWith(TwirlPrefix)
     }
 
     // A traverser checks one compilation unit. Synthetic members (a case class's `copy`, accessors) can carry
@@ -75,13 +75,13 @@ object NoQualifiedName extends WartTraverser {
 
     val traverser = new Traverser {
       override def traverse(tree: Tree): Unit = tree match {
-        case _: Import => ()
-        case PackageDef(_, stats) => stats.foreach(traverse)
+        case _: Import                                               => ()
+        case PackageDef(_, stats)                                    => stats.foreach(traverse)
         case t if t.hasAttachment[analyzer.MacroExpansionAttachment] =>
           // the code as written: the macro's call, not the trees it generated (the call carries the attachment too)
           t.attachments.get[analyzer.MacroExpansionAttachment] match {
             case Some(a) if a.expandee ne t => traverse(a.expandee)
-            case _ => super.traverse(t)
+            case _                          => super.traverse(t)
           }
         case t @ (_: Select | _: Ident) if fullName(t) =>
           if (reported.add((t.pos.start, t.pos.end)))
