@@ -1,14 +1,19 @@
 package services.diagnostics
 
+import db.scalikejdbc.MediaType
 import db.scalikejdbc.{CountryFilesCache, ImageJdbc, Round, RoundImageJdbc, RoundUser, User}
 import org.intracer.wmua.ContestJury
 import play.api.Configuration
+import play.api.i18n.Messages
 import scalikejdbc._
+import services.AccountSearch
 import services.distribution.{RoundDistributionHandler, RoundFreezes}
 import services.imports.{ContestCountries, ImageImportHandler, ImportParams, ImportState, SourceName}
 import services.jobs.{Job, JobError, JobJdbc, JobStatus}
 
+import java.time.format.DateTimeFormatter
 import java.time.{Duration, Instant}
+import java.time.{LocalDate, ZoneOffset}
 
 /** A contest's health report (support diagnostics plan §3.3, §5; D-1a): what its data shows now,
   * and the checks the Nepal case needed, each pass, info, warn or fail with its hints. It reads
@@ -48,7 +53,7 @@ object ContestHealth {
       * passed as one; the others (ids, round numbers) as text, never grouped ("12,345"), as
       * [[JobError.message]] passes a job error's.
       */
-    def message(implicit messages: play.api.i18n.Messages): String = {
+    def message(implicit messages: Messages): String = {
       val numeric = JobError.numericArgs(key)
       messages(key, args.zipWithIndex.map { case (a, i) => if (numeric(i)) a else a.toString }: _*)
     }
@@ -98,7 +103,7 @@ object ContestHealth {
         double("noCountryShare", d.noCountryShare),
         int("noCountryMin", d.noCountryMin), int("importsShown", d.importsShown),
         config.getOptional[String]("diagnostics.health.countriesRecordedSince")
-          .map(day => java.time.LocalDate.parse(day).atStartOfDay(java.time.ZoneOffset.UTC).toInstant)
+          .map(day => LocalDate.parse(day).atStartOfDay(ZoneOffset.UTC).toInstant)
           .getOrElse(d.countriesRecordedSince))
     }
   }
@@ -236,7 +241,7 @@ object ContestHealth {
       opt("monuments", round.monuments),
       opt("minMpx", round.minMpx),
       opt("minImageSize", round.minImageSize),
-      opt("mediaType", round.mediaType.filterNot(_ == db.scalikejdbc.MediaType.All)),
+      opt("mediaType", round.mediaType.filterNot(_ == MediaType.All)),
       opt("specialNomination", round.specialNomination),
       opt("excludeRounds", Option.when(round.excludeRounds.nonEmpty)(round.excludeRounds.mkString(", ")))
     ).flatten
@@ -476,14 +481,14 @@ object ContestHealth {
         User.findByIds(distinct.filterNot(members.contains)).flatMap(u => u.id.map(_ -> u)).toMap
       else Map.empty[Long, User]
       distinct.map { id =>
-        id -> members.get(id).map(u => Creator(Some(services.AccountSearch.maskEmailsIn(u.fullname)), member = true))
-          .orElse(others.get(id).map(u => Creator(Some(services.AccountSearch.maskEmailsIn(u.fullname)), member = false)))
+        id -> members.get(id).map(u => Creator(Some(AccountSearch.maskEmailsIn(u.fullname)), member = true))
+          .orElse(others.get(id).map(u => Creator(Some(AccountSearch.maskEmailsIn(u.fullname)), member = false)))
           .getOrElse(Creator(None, member = false))
       }.toMap
     }
 
-  private val TimeFormat = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
-    .withZone(java.time.ZoneOffset.UTC)
+  private val TimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
+    .withZone(ZoneOffset.UTC)
 
   /** A job's time as the page shows it, in UTC (the logs' zone). */
   def time(at: Instant): String = TimeFormat.format(at)

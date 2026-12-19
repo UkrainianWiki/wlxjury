@@ -6,13 +6,19 @@ import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
+import play.api.libs.json.{JsObject, Json}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource, RulesSection}
+import views.{ExternalLinksCheck, Guide}
 
+import java.net.URLDecoder
+import java.nio.file.{Files, Paths}
+import java.sql.Timestamp
+import java.util.UUID
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -77,7 +83,7 @@ class RoundTrackSpec extends AppDbSpec {
           (Seq("number" -> round.fold("0")(_.number.toString), "name" -> round.flatMap(_.name).getOrElse("New"),
             "contest" -> contestId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "",
             "minSize" -> "", "mediaType" -> "all") ++ round.map("id" -> _.getId.toString) ++
-            Option.when(round.isEmpty)("submitToken" -> java.util.UUID.randomUUID().toString))
+            Option.when(round.isEmpty)("submitToken" -> UUID.randomUUID().toString))
             .filterNot(f => extra.exists(_._1 == f._1)) ++ extra): _*)
         .withCSRFToken)
       .get
@@ -108,33 +114,33 @@ class RoundTrackSpec extends AppDbSpec {
   /** The build identity's version, as the test classpath has it (build.sbt's `version`). */
   private lazy val buildVersion: String = {
     val stream = getClass.getClassLoader.getResourceAsStream("wlxjury-build.json")
-    try (play.api.libs.json.Json.parse(stream) \ "version").as[String]
+    try (Json.parse(stream) \ "version").as[String]
     finally stream.close()
   }
 
   "the admin guide's link (views.Guide)" should {
 
     "point at the guide as of a version tag" in {
-      (views.Guide.admin("a-tracks", "26.11.17.1") ===
+      (Guide.admin("a-tracks", "26.11.17.1") ===
         "https://github.com/UkrainianWiki/wlxjury/blob/26.11.17.1/docs/user/admin-guide.md#a-tracks") and
-        (views.Guide.versionOf(
+        (Guide.versionOf(
           """{"buildId":"26.11.17.1-02474aa68d91","version":"26.11.17.1","schemaVersion":"115"}""") ===
           Some("26.11.17.1")) and
-        (views.Guide.versionOf("{}") must beNone) and (views.Guide.versionOf("not json") must beNone)
+        (Guide.versionOf("{}") must beNone) and (Guide.versionOf("not json") must beNone)
     }
 
     "point a snapshot's link at master, whose tag doesn't exist" in {
       val snapshot =
-        views.Guide.versionOf("""{"buildId":"26.11.18-SNAPSHOT-0123456789ab","version":"26.11.18-SNAPSHOT"}""")
+        Guide.versionOf("""{"buildId":"26.11.18-SNAPSHOT-0123456789ab","version":"26.11.18-SNAPSHOT"}""")
       (snapshot must beNone) and
-        (views.Guide.admin("a-tracks", snapshot.getOrElse(views.Guide.Fallback)) ===
+        (Guide.admin("a-tracks", snapshot.getOrElse(Guide.Fallback)) ===
           "https://github.com/UkrainianWiki/wlxjury/blob/master/docs/user/admin-guide.md#a-tracks")
     }
 
     "take the build's version when it is a release's, else master" in {
       val release = buildVersion.matches("""\d+(\.\d+)+""")
       (buildVersion must not(beEmpty)) and
-        (views.Guide.version === (if (release) buildVersion else "master"))
+        (Guide.version === (if (release) buildVersion else "master"))
     }
   }
 
@@ -393,14 +399,14 @@ class RoundTrackSpec extends AppDbSpec {
             "Rounds with the same label share a track. Type Main on the main competition's first round.") and
           // and the guide's Tracks section at this version, in a new tab, an anchor the guide has (HelpLinks)
           (doc.select("#trackLabel_field a[data-help-topic=tracks]").attr("href") ===
-            s"https://github.com/UkrainianWiki/wlxjury/blob/${views.Guide.version}/docs/user/tracks.md#a-track-label") and
+            s"https://github.com/UkrainianWiki/wlxjury/blob/${Guide.version}/docs/user/tracks.md#a-track-label") and
           (doc.select("#trackLabel_field a[data-help-topic=tracks]").attr("target") === "_blank") and
           (doc.select("#trackLabel_field a[data-help-topic=tracks]").text must startWith("More about tracks")) and
-          (views.ExternalLinksCheck.newTab(
+          (ExternalLinksCheck.newTab(
             doc.selectFirst("#trackLabel_field a[data-help-topic=tracks]")) must beTrue) and
-          (views.ExternalLinksCheck.marked(
+          (ExternalLinksCheck.marked(
             doc.selectFirst("#trackLabel_field a[data-help-topic=tracks]")) must beTrue) and
-          (new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("docs/user/tracks.md")), "UTF-8") must
+          (new String(Files.readAllBytes(Paths.get("docs/user/tracks.md")), "UTF-8") must
             contain("<a id=\"a-tracks\"></a>")) and
           // a new round: its automatic track comes once saved
           (page(app, f.admin, s"/admin/rounds/new?contestId=${f.contest.getId}").getElementById("trackLabel")
@@ -416,7 +422,7 @@ class RoundTrackSpec extends AppDbSpec {
     "be saved on an existing round, open or stopped, keeping created_at; Main in any case or language" in {
       testDbApp { app =>
         val f = fixture()
-        val created = java.sql.Timestamp.valueOf("2020-01-02 03:04:05")
+        val created = Timestamp.valueOf("2020-01-02 03:04:05")
         DB.autoCommit(implicit s => sql"UPDATE round SET created_at = $created".update())
         def createdAt(r: Round) = DB.readOnly(implicit s =>
           sql"SELECT created_at FROM round WHERE id = ${r.getId}".map(_.timestamp(1)).single())
@@ -534,7 +540,7 @@ class RoundTrackSpec extends AppDbSpec {
         .filter(c => ContestChangeJdbc.RoundSettingKinds.contains(c.kind)).reverse
 
     def changed(c: ContestChange): Map[String, (String, String)] =
-      (c.detail \ "changed").as[play.api.libs.json.JsObject].fields.map { case (k, v) =>
+      (c.detail \ "changed").as[JsObject].fields.map { case (k, v) =>
         k -> ((v \ "from").get.toString, (v \ "to").get.toString)
       }.toMap
 
@@ -613,7 +619,7 @@ class RoundTrackSpec extends AppDbSpec {
         val chipsByTrack = chipColours(doc, "tbody tr.round-row")
         val swatches = doc.select("#rounds-track-menu .dropdown-item").asScala.toSeq.flatMap { a =>
           Option(a.selectFirst(".wlx-track-swatch")).map(s =>
-            java.net.URLDecoder.decode(a.attr("href").replaceAll(".*[?&]track=([^&]*).*", "$1"), "UTF-8") -> colour(s))
+            URLDecoder.decode(a.attr("href").replaceAll(".*[?&]track=([^&]*).*", "$1"), "UTF-8") -> colour(s))
         }.toMap
         // Quality and Quantity share a hash token: Quality (first by name) keeps it, Quantity takes
         // the next free one, after Film's and Харків's, which keep theirs

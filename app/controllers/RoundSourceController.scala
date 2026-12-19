@@ -3,6 +3,8 @@ package controllers
 import db.scalikejdbc.{Round, RoundImageJdbc, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.scaladsl.Source
+import org.intracer.wmua.Image
+import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
 import services.distribution.{RoundSourceSnapshot, RoundStartBlock}
 
@@ -23,7 +25,7 @@ import scala.concurrent.Future
   * see "Not eligible".
   */
 class RoundSourceController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext, tx: TxRunner)
-    extends Secured(cc) with play.api.i18n.I18nSupport {
+    extends Secured(cc) with I18nSupport {
 
   import RoundSourceController.{showsCoi, visibleList, visibleRound}
 
@@ -163,7 +165,7 @@ object RoundSourceController {
       .filter(_ => image.width > 0 && image.height > 0)
       .map(u =>
         Global.resizeTo(
-          org.intracer.wmua.Image(file.pageId, file.title, Some(u), width = image.width,
+          Image(file.pageId, file.title, Some(u), width = image.width,
             height = image.height),
           120))
   }

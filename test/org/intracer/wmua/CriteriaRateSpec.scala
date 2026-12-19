@@ -7,6 +7,7 @@ import testkit.DbSpec
 import testkit.TestData
 
 import java.sql.SQLException
+import java.sql.SQLTransactionRollbackException
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -49,8 +50,8 @@ class CriteriaRateSpec extends DbSpec {
     }
     // the file's row in the round (round_image, V84), as the app's writers keep it
     DB.localTx { implicit s =>
-      db.scalikejdbc.RoundWrites.lock(Seq(round.getId))
-      db.scalikejdbc.RoundImageJdbc.sync(round.getId, Seq(pageId))
+      RoundWrites.lock(Seq(round.getId))
+      RoundImageJdbc.sync(round.getId, Seq(pageId))
     }
     addRates(id, rates)
     id
@@ -333,7 +334,7 @@ class CriteriaRateSpec extends DbSpec {
 
     "be retried when it is a deadlock's victim (3 attempts in all, WriteTx), and only then" in {
       def deadlock = new SQLException("Deadlock found when trying to get lock", "40001", 1213)
-      def lockWaitTimeout = new java.sql.SQLTransactionRollbackException("Lock wait timeout exceeded", "40001", 1205)
+      def lockWaitTimeout = new SQLTransactionRollbackException("Lock wait timeout exceeded", "40001", 1205)
       var calls = 0
       DbErrors.retryOnDeadlock { calls += 1; if (calls == 1) throw deadlock else "voted" } === "voted"
       calls === 2

@@ -1,13 +1,17 @@
 package testkit
 
+import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import controllers.{LoginController, UserController}
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
+import modules.{BlockingExecutionContext, SignInExecutionContext}
 import play.api.Application
+import play.api.Configuration
 import play.api.i18n.{Lang, MessagesApi, MessagesImpl}
 import play.api.mvc.ControllerComponents
 import services.{SMTPOrWikiMail, UserService}
 
+import java.time.ZonedDateTime
 import scala.collection.mutable.ArrayBuffer
 
 /** A mailer that keeps what it is given (or fails, with `failing`): specs read the links in
@@ -51,7 +55,7 @@ trait AccountTestSupport {
   def userService(mail: RecordingMail)(implicit app: Application): UserService =
     userServiceWith(mail, app.configuration)
 
-  def userServiceWith(mail: RecordingMail, configuration: play.api.Configuration): UserService =
+  def userServiceWith(mail: RecordingMail, configuration: Configuration): UserService =
     new UserService(mail, configuration, tx = PoolTxRunner) {
       override protected def mailInBackground(send: => Unit): Unit = send
     }
@@ -61,11 +65,11 @@ trait AccountTestSupport {
     */
   def userController(mail: RecordingMail)(implicit app: Application): UserController =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
-      app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner) with OfflineWikiAccounts
+      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner) with OfflineWikiAccounts
 
   def loginController(mail: RecordingMail)(implicit app: Application) =
     new LoginController(userService(mail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[modules.SignInExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], tx = PoolTxRunner)
 
   /** A valid hash of `password`, made once per JVM ([[TestPasswords]]): not for a spec of hashing itself. */
   def hash(password: String): String = TestPasswords.hash(password)
@@ -76,7 +80,7 @@ trait AccountTestSupport {
     TestData.createAccount(User(email, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), password.map(hash),
       contestId,
       wikiAccount = wikiAccount, isRoot = root,
-      emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None))
+      emailVerifiedAt = if (verified) Some(ZonedDateTime.now) else None))
 
   /** A person: an account with the name and email, a member of the contest with the role if a contest is given, a
     * password, the email verified unless `verified` is false, a wiki account (verified only if `wikiVerified`), or
@@ -87,8 +91,8 @@ trait AccountTestSupport {
       root: Boolean = false): User =
     TestData.createAccount(User(name, email, None, if (root) Set(User.ROOT_ROLE) else Set(role), password.map(hash),
       contestId,
-      wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(java.time.ZonedDateTime.now) else None,
-      wikiAccountVerifiedAt = if (wikiVerified) Some(java.time.ZonedDateTime.now) else None))
+      wikiAccount = wiki, isRoot = root, emailVerifiedAt = if (verified) Some(ZonedDateTime.now) else None,
+      wikiAccountVerifiedAt = if (wikiVerified) Some(ZonedDateTime.now) else None))
 
   /** The lines a `security.account` logger wrote while `f` ran. */
   def accountLog[T](f: => T): (T, Seq[String]) = {
@@ -103,6 +107,6 @@ trait AccountTestSupport {
     val (result, events) = LogCapture.events("security.account")(f)
     (result,
       events.map(e =>
-        e.getFormattedMessage -> Option(e.getThrowableProxy).map(ch.qos.logback.classic.spi.ThrowableProxyUtil.asString)))
+        e.getFormattedMessage -> Option(e.getThrowableProxy).map(ThrowableProxyUtil.asString)))
   }
 }

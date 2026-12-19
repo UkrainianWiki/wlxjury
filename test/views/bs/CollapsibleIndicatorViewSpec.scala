@@ -8,6 +8,7 @@ import org.jsoup.nodes.{Document, Element}
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
 import play.api.test.Helpers
+import play.twirl.api.Html
 
 import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters._
@@ -25,7 +26,7 @@ class CollapsibleIndicatorViewSpec extends Specification {
 
   private def card(open: Boolean): Document = Jsoup.parseBodyFragment(
     views.html.snippets.collapsible("round.filters", "headingX", "collapseX", open, helpTopic = Some("choose-files"))(
-      play.twirl.api.Html("<p>body</p>")).body)
+      Html("<p>body</p>")).body)
 
   private val base = Map(
     "number" -> "0", "name" -> "Categories", "contest" -> "1", "roles" -> "jury",

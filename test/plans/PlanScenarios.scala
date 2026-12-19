@@ -5,6 +5,8 @@ import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc, MonumentJdbc, Round, R
 import org.intracer.wmua.{CommentJdbc, Image}
 import plans.PlanSeed.{Corner, CornerFiles, Images}
 import plans.StatementCapture.within
+import scalikejdbc.{AutoSession, DB, DBSession}
+import services.imports.DeletedFiles
 import services.{GalleryService, TestRoundServices}
 import testkit.TestData
 
@@ -15,7 +17,7 @@ import testkit.TestData
 object PlanScenarios {
 
   /** The auto session of the fixture's reads and writes outside a transaction (the test bases' `s`). */
-  private implicit val s: scalikejdbc.DBSession = scalikejdbc.AutoSession
+  private implicit val s: DBSession = AutoSession
 
   private val gallery = new GalleryService
 
@@ -206,8 +208,8 @@ object PlanScenarios {
     */
   val MoveByRound: Seq[String] = Seq(MoveAsideInRound, MoveBackInRound, MoveArchive)
 
-  private def rolledBack(name: String)(move: scalikejdbc.DBSession => Any): String = {
-    within(name)(scalikejdbc.DB.localTx { implicit s => move(s); s.connection.rollback() })
+  private def rolledBack(name: String)(move: DBSession => Any): String = {
+    within(name)(DB.localTx { implicit s => move(s); s.connection.rollback() })
     name
   }
 
@@ -224,12 +226,12 @@ object PlanScenarios {
         RoundWrites.lock(Seq(m.a)); ImageJdbc.moveVotesAsideInRound(m.a, m.aside)
       },
       rolledBack(MoveBackInRound) { implicit s => RoundWrites.lock(Seq(m.a)); ImageJdbc.moveVotesBackInRound(m.a, m.back) },
-      rolledBack(MoveArchive)(s => services.imports.DeletedFiles.markDeleted(m.archive)(s)))
+      rolledBack(MoveArchive)(s => DeletedFiles.markDeleted(m.archive)(s)))
   }
 
   /** The restore of 1,100 deleted files ([[PlanSeed.movesRestore]]: by file, in every round), rolled back. */
   def voteMoveRestore(m: PlanSeed.Moves): Seq[String] =
-    Seq(rolledBack(MoveRestore)(s => services.imports.DeletedFiles.restore(m.restore)(s)))
+    Seq(rolledBack(MoveRestore)(s => DeletedFiles.restore(m.restore)(s)))
 
   val HandlerLocks = "handler locks: a round's files and votes by their ids"
 

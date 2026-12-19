@@ -2,9 +2,11 @@ package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundImageJdbc, User}
 import flow.RoundFacts
+import org.intracer.wmua.ContestJury
 import scalikejdbc.{AutoSession, DBSession}
 import services.RoundService
 import services.distribution._
+import services.jobs.Job
 import services.jobs.JobJdbc
 
 /** What `flow.RoundActions` asks for beside a round's phase and the viewer (`flow.RoundFacts`), each read from the
@@ -24,12 +26,12 @@ object RoundActionFacts {
     * fact. Every other fact keeps its default: the header's answers are [[read]]'s for those three
     * (`RoundHeaderDbSpec` holds them so), for one statement instead of about twenty.
     */
-  def forHeader(round: Round, latestJob: Option[services.jobs.Job])(implicit session: DBSession): RoundFacts =
+  def forHeader(round: Round, latestJob: Option[Job])(implicit session: DBSession): RoundFacts =
     ContestJuryJdbc.findById(round.contestId).fold(RoundFacts(abandonable = latestJob.exists(RoundJobGate.abandonOffered)))(
       forHeader(_, latestJob))
 
   /** [[forHeader]], with the round's contest as the page read it already: no statement. */
-  def forHeader(contest: org.intracer.wmua.ContestJury, latestJob: Option[services.jobs.Job]): RoundFacts =
+  def forHeader(contest: ContestJury, latestJob: Option[Job]): RoundFacts =
     RoundFacts(contestRetired = contest.retired, abandonable = latestJob.exists(RoundJobGate.abandonOffered))
 
   /** `facts` (the header's, [[forHeader]]) with what Disqualify and Requalify look at in
@@ -53,7 +55,7 @@ object RoundActionFacts {
   /** [[read]], with the round's latest job ([[RoundStartBlock.latestJobs]]) and its latest distribution job as the
     * caller read them already ([[RoundPhases.reading]]): not read again.
     */
-  def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job], distribution: Option[services.jobs.Job])(
+  def read(sessionUser: User, round: Round, latestJob: Option[Job], distribution: Option[Job])(
       implicit session: DBSession): RoundFacts = {
     val id = round.getId
     val takers = RoundQuorum.eligibleJurors(round).nonEmpty

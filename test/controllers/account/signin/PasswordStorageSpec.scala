@@ -4,6 +4,8 @@ package account.signin
 import ch.qos.logback.classic.Level
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.User
+import db.scalikejdbc.{AccountTokenJdbc, LegacyPasswordRetirementJdbc, UserIdentity, UserIdentityJdbc}
+import modules.{BlockingExecutionContext, LegacyPasswordRetirement, SignInExecutionContext}
 import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
 import play.api.Application
@@ -12,12 +14,15 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import services.AccountTokenService
 import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.TestData
 import testkit.{AppDbSpec, LogCapture}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
+import java.sql.SQLTransientException
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.Future
 
 /** Passwords are stored as bcrypt hashes (the tests' cost, 4); a legacy SHA-1 hash signs in
@@ -36,11 +41,11 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
 
   private def loginController(implicit app: Application) =
     new LoginController(userService, app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[modules.SignInExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], tx = PoolTxRunner)
 
   private def userController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
-      app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
 
   private def signIn(login: String, password: String)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
@@ -73,7 +78,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
   private def acceptLink(user: User, password: String)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     val (_, token) =
-      TestData.createLink(user.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, user.email)
+      TestData.createLink(user.getId, AccountTokenJdbc.Invitation, user.email)
     call(loginController.acceptInvitation(),
       FakeRequest(POST, "/invitation").withFormUrlEncodedBody(
         "token" -> token, "password" -> password, "repeat.password" -> password).withCSRFToken)
@@ -134,13 +139,13 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     finally set("3 MONTH")
   }
 
-  private def retireNow(): Int = new modules.LegacyPasswordRetirement().runOnce()
+  private def retireNow(): Int = new LegacyPasswordRetirement().runOnce()
 
   "a legacy SHA-1 hash, during its grace period (P8)" should {
     "still sign in, and not be replaced by the retirement" in {
       testDbApp { implicit app =>
         val user = root(hash = legacy("strong"))
-        db.scalikejdbc.LegacyPasswordRetirementJdbc.over() must beFalse
+        LegacyPasswordRetirementJdbc.over() must beFalse
         retireNow() === 0
         stored(user.getId) === Some(legacy("strong"))
         signedIn(signIn(user.email, "strong")) must beTrue
@@ -172,7 +177,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
           DB.autoCommit(implicit s =>
             sql"RENAME TABLE legacy_password_retirement TO legacy_password_retirement_saved".update.apply())
           try {
-            db.scalikejdbc.LegacyPasswordRetirementJdbc.over() must beFalse
+            LegacyPasswordRetirementJdbc.over() must beFalse
             retireNow() === 0
             stored(user.getId) === Some(legacy("strong"))
             signedIn(signIn(user.email, "strong")) must beTrue
@@ -187,7 +192,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
   "the retirement task" should {
     "say once that the grace period's table or row is gone, and retire nothing" in {
       var calls = 0
-      val task = new modules.LegacyPasswordRetirement(() => { calls += 1; 5 }, () => None)
+      val task = new LegacyPasswordRetirement(() => { calls += 1; 5 }, () => None)
       val (results, log) = LogCapture.lines("security.password", Level.INFO)(Seq(task.runOnce(), task.runOnce()))
       results === Seq(0, 0)
       calls === 0
@@ -195,9 +200,9 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     }
 
     "report the hashes replaced before a chunk failed" in {
-      val task = new modules.LegacyPasswordRetirement(
+      val task = new LegacyPasswordRetirement(
         () =>
-          throw new db.scalikejdbc.LegacyPasswordRetirementJdbc.RetireFailed(500, new java.sql.SQLTransientException("x")),
+          throw new LegacyPasswordRetirementJdbc.RetireFailed(500, new SQLTransientException("x")),
         () => Some(-1L))
       val (replaced, log) = LogCapture.lines("security.password", Level.INFO)(task.runOnce())
       replaced === 500
@@ -232,7 +237,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
           log === Seq("legacy_passwords_retired count=2")
           stored(user.getId) === Some(PasswordHasher.RetiredLegacy)
           stored(upper.getId) === Some(PasswordHasher.RetiredLegacy)
-          db.scalikejdbc.LegacyPasswordRetirementJdbc.retiredAccounts() === Seq(user.getId, upper.getId).sorted
+          LegacyPasswordRetirementJdbc.retiredAccounts() === Seq(user.getId, upper.getId).sorted
           stored(current.getId) === currentHash
           stored(invited.getId) === None
 
@@ -243,7 +248,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
 
           // again: nothing left to replace
           retireNow() === 0
-          db.scalikejdbc.LegacyPasswordRetirementJdbc.retiredAccounts() must haveSize(2)
+          LegacyPasswordRetirementJdbc.retiredAccounts() must haveSize(2)
         }
       }
     }
@@ -265,7 +270,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         withGraceEnd(-1) {
           retireNow() === 1
           val (_, token) =
-            TestData.createLink(user.getId, db.scalikejdbc.AccountTokenJdbc.PasswordReset, user.email)
+            TestData.createLink(user.getId, AccountTokenJdbc.PasswordReset, user.email)
           val accepted = call(loginController.acceptInvitation(),
             FakeRequest(POST, "/invitation").withFormUrlEncodedBody(
               "token" -> token, "password" -> "new password", "repeat.password" -> "new password").withCSRFToken)
@@ -321,14 +326,14 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
   private def withEveryTurnTaken[A](body: => A): A = {
     val hasher = PasswordHasher.default
     val permits = hasher.settings.maxConcurrent
-    val holding = new java.util.concurrent.CountDownLatch(permits)
-    val release = new java.util.concurrent.CountDownLatch(1)
+    val holding = new CountDownLatch(permits)
+    val release = new CountDownLatch(1)
     val holders = (1 to permits).map { _ =>
       val t = new Thread(() => hasher.withPermit(hasher.deadline())({ holding.countDown(); release.await() }))
       t.start(); t
     }
     try {
-      require(holding.await(10, java.util.concurrent.TimeUnit.SECONDS), "not every turn was taken")
+      require(holding.await(10, TimeUnit.SECONDS), "not every turn was taken")
       body
     } finally {
       release.countDown()
@@ -340,7 +345,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "an invitation's acceptance get 503 and change nothing" in {
       testDbApp { implicit app =>
         val invitee = TestData.createAccount(User("Late", "late@example.com"))
-        val (_, token) = TestData.createLink(invitee.getId, db.scalikejdbc.AccountTokenJdbc.Invitation,
+        val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation,
           invitee.email)
         withEveryTurnTaken {
           val request = FakeRequest(POST, "/invitation").withFormUrlEncodedBody(
@@ -352,7 +357,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
           signedIn(result) must beFalse
         }
         stored(invitee.getId) must beNone
-        services.AccountTokenService.check(token, db.scalikejdbc.AccountTokenJdbc.SetsPassword) must beRight
+        AccountTokenService.check(token, AccountTokenJdbc.SetsPassword) must beRight
       }
     }
 
@@ -399,7 +404,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         val user = root()
         DB.autoCommit(implicit s =>
-          db.scalikejdbc.UserIdentityJdbc.create(db.scalikejdbc.UserIdentity("google", "busy-subject", user.getId)))
+          UserIdentityJdbc.create(UserIdentity("google", "busy-subject", user.getId)))
         val before = stored(user.getId)
         val result = withEveryTurnTaken {
           val r = saveProfile(user, "new-password")

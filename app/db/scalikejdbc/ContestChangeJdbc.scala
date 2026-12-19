@@ -4,6 +4,7 @@ import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 
 import java.time.Instant
+import scala.util.Try
 
 /** One entry of the contest change log (table `contest_change`, V109; CA8): what root did to a
   * contest or a series.
@@ -97,7 +98,7 @@ object ContestChangeJdbc {
       actorId = rs.long("actor_id"),
       kind = rs.string("kind"),
       batchId = rs.longOpt("batch_id"),
-      detail = rs.stringOpt("detail").flatMap(d => scala.util.Try(Json.parse(d).as[JsObject]).toOption).getOrElse(
+      detail = rs.stringOpt("detail").flatMap(d => Try(Json.parse(d).as[JsObject]).toOption).getOrElse(
         Json.obj()),
       comment = rs.stringOpt("comment"),
       createdAt = DbTime.instant(rs, "created_at")

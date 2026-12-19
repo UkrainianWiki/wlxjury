@@ -3,6 +3,7 @@ package round.edit.form
 
 import db.scalikejdbc.{Round, User}
 import org.jsoup.Jsoup
+import play.api.i18n.Messages
 import play.api.test.Helpers
 import testkit.AppSpec
 
@@ -12,7 +13,7 @@ import scala.jdk.CollectionConverters._
   * the reachable choices (CutPickerFormSpec). The legacy 0 still binds as no filter.
   */
 class MinJurorsChoiceSpec extends AppSpec {
-  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: Messages = Helpers.stubMessages()
 
   private val base = Map(
     "number" -> "0", "name" -> "Final", "contest" -> "1", "roles" -> "jury",

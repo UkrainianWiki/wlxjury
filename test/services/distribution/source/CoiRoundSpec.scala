@@ -7,12 +7,15 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile}
+import services.jobs.NewJob
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.addContestFiles
+
+import scala.collection.mutable.ListBuffer
 
 /** A round that leaves out conflicts of interest ([[Round.excludeCoi]]): its distribution
   * leaves out the files of the contest's members in [[User.COI_ROLES]] and of root users,
@@ -212,9 +215,9 @@ class CoiRoundSpec extends DbSpec {
 
     // as the app does them since part 1 of docs/plans/2026-12-06-disqualify-open-round.md: a round_conflicts job
     def disqualify(roundId: Long, by: User, only: Option[Set[Long]] = None, excludeCoi: Boolean = false) =
-      services.TestConflicts.disqualify(roundId, by, only, excludeCoi)
+      TestConflicts.disqualify(roundId, by, only, excludeCoi)
 
-    def requalify(roundId: Long, pageIds: Seq[Long], by: User) = services.TestConflicts.requalify(roundId, pageIds, by)
+    def requalify(roundId: Long, pageIds: Seq[Long], by: User) = TestConflicts.requalify(roundId, pageIds, by)
 
     "disqualify the files, keeping their votes and criteria rates aside, and nothing else" in {
       val (contest, jurors, _) = setUp()
@@ -419,7 +422,7 @@ class CoiRoundSpec extends DbSpec {
       stop(r)
       // 1: in -> dq -> in
       disqualify(r, admin, only = Some(Set(2L)))
-      services.TestConflicts.requalify(r, Seq(2L), admin, RoundConflicts.RequalifyReason.ConflictEnded) === Right(Seq(2L))
+      TestConflicts.requalify(r, Seq(2L), admin, RoundConflicts.RequalifyReason.ConflictEnded) === Right(Seq(2L))
       statuses(r).get(2L) === Some("in")
       // 2: deleted on Commons while the round is open, then stopped: deleted -> dq -> deleted
       Round.setActiveGuarded(r, active = true) must beTrue
@@ -504,7 +507,7 @@ class CoiRoundSpec extends DbSpec {
 
     /** `f`'s result and the statements it ran (their SQL and bound values), on any connection. */
     def statementsOf[T](f: => T): (T, Seq[(String, Seq[Any])]) = {
-      val seen = scala.collection.mutable.ListBuffer.empty[(String, Seq[Any])]
+      val seen = ListBuffer.empty[(String, Seq[Any])]
       val previous = GlobalSettings.queryCompletionListener
       GlobalSettings.queryCompletionListener = (sql, params, ms) => {
         seen.synchronized(seen += (sql -> params.toSeq)); previous(sql, params, ms)
@@ -737,7 +740,7 @@ class CoiRoundSpec extends DbSpec {
         sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = $r".update()(AutoSession)
         DB.autoCommit { implicit s =>
           JobJdbc.insert(
-            services.jobs.NewJob(RoundDistributionHandler.Kind, Some(contest.getId),
+            NewJob(RoundDistributionHandler.Kind, Some(contest.getId),
               Some(RoundDistributionHandler.SubjectType), round.id, Some(RoundDistributionHandler.dedupeKey(r))),
             owner = None)
         }

@@ -3,6 +3,7 @@ package contest
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.JsObject
 import play.api.test.CSRFTokenHelper._
@@ -169,10 +170,10 @@ class ContestFilesPageSpec extends AppDbSpec {
 
         // the alt as the browser decodes it is html (the text panels insert it with .html());
         // its text, which the thumbnail's alt gets (unitegallery.js htmlToText), is the title
-        val alt = org.jsoup.Jsoup.parse(page).select("#gallery img[data-pageId=3]").attr("alt")
+        val alt = Jsoup.parse(page).select("#gallery img[data-pageId=3]").attr("alt")
         alt === "File:St Andrew&#x27;s &amp; &lt;i&gt;b&lt;/i&gt;.jpg"
-        org.jsoup.Jsoup.parseBodyFragment(alt).body.text === "File:St Andrew's & <i>b</i>.jpg"
-        org.jsoup.Jsoup.parseBodyFragment(alt).select("i").size === 0
+        Jsoup.parseBodyFragment(alt).body.text === "File:St Andrew's & <i>b</i>.jpg"
+        Jsoup.parseBodyFragment(alt).select("i").size === 0
       }
     }
 
@@ -189,10 +190,10 @@ class ContestFilesPageSpec extends AppDbSpec {
 
         // the attribute as the browser decodes it is html: unitegallery's text panels insert it
         // with .html() (docs/vendor/unitegallery.md §3; register N8)
-        val description = org.jsoup.Jsoup.parse(page).select("#gallery img[data-pageId=3]").attr("data-description")
+        val description = Jsoup.parse(page).select("#gallery img[data-pageId=3]").attr("data-description")
         description must startWith(
           "<b>File:A &amp; &lt;i&gt;b&lt;/i&gt;.jpg</b><br>Board &lt;i&gt;x&lt;/i&gt; &amp; y — ")
-        val shown = org.jsoup.Jsoup.parseBodyFragment(description)
+        val shown = Jsoup.parseBodyFragment(description)
         shown.select("i").size === 0
         shown.select("b").text === "File:A & <i>b</i>.jpg"
         shown.body.text must startWith("File:A & <i>b</i>.jpg Board <i>x</i> & y — ")

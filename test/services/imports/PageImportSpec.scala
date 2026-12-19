@@ -2,12 +2,15 @@ package services.imports
 
 import db.scalikejdbc.ImageJdbc
 import db.scalikejdbc.ImageJdbc.FileList
+import db.scalikejdbc.{FirstUploadJdbc, HeldRoundLock, Round}
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.DbSpec
 import testkit.TestData
+
+import java.time.Instant
 
 /** Importing the files of a WLx contest's winners page ([[ImportSource.PageFiles]]) or a
   * list: each with its country, of the contest's country category it is in
@@ -60,14 +63,14 @@ class PageImportSpec extends DbSpec {
 
     "import files when the first-upload lookup fails, leaving them unchecked and counted" in {
       val c = contest()
-      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val at = Instant.parse("2020-05-01T12:00:00Z")
       val commons =
         new FakeCommonsSource(files.take(1).map(_.copy(firstUpload = Some(CommonsSource.FirstUpload(Some(at), None)))))
       commons.failFirstUploadBatches = Set(1)
       val job = new TestImportServices(commons).imageService.importFiles(c, winners, "").toOption.flatMap(j =>
         JobJdbc.findById(j.id))
       (job.map(_.status) must beSome(JobStatus.Done)) and
-        (members(c).keySet === Set(1L)) and (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)) must beEmpty) and
+        (members(c).keySet === Set(1L)) and (FirstUploadJdbc.find(Seq(1L)) must beEmpty) and
         (job.map(ImageImportHandler.stateOf(_).firstUploadsUnchecked) must beSome(1L))
     }
 
@@ -79,19 +82,19 @@ class PageImportSpec extends DbSpec {
       }
       val result = new TestImportServices(commons).imageService.importFiles(c, winners, "")
       (JobJdbc.findById(result.toOption.get.id).map(_.status) must beSome(JobStatus.Done)) and
-        (members(c).keySet === Set(1L)) and (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)) must beEmpty)
+        (members(c).keySet === Set(1L)) and (FirstUploadJdbc.find(Seq(1L)) must beEmpty)
     }
 
     "store the first uploads Commons answered, and leave a file it answered no history for unchecked" in {
       val c = contest()
-      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val at = Instant.parse("2020-05-01T12:00:00Z")
       val commons =
         new FakeCommonsSource(Seq(files.head.copy(firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader")))),
           files(1)))
       val job = new TestImportServices(commons).imageService.importFiles(c, winners, "").toOption.flatMap(j =>
         JobJdbc.findById(j.id))
-      (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L, 2L)) ===
-        Map(1L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader")))) and
+      (FirstUploadJdbc.find(Seq(1L, 2L)) ===
+        Map(1L -> FirstUploadJdbc.Checked(Some(at), Some("Uploader")))) and
         (members(c).keySet === Set(1L, 2L)) and
         (job.map(ImageImportHandler.stateOf(_).firstUploadsUnchecked) must beSome(1L))
     }
@@ -101,20 +104,20 @@ class PageImportSpec extends DbSpec {
       val other = TestData.insertContest(Some(2), "Wiki Loves Earth", 2025, "Nepal")
       // file 1 stored as Commons has it (an import changes nothing of it), in a round of the other contest
       TestData.insertImages(Seq(files.head.image))
-      val round = TestData.insertRound(db.scalikejdbc.Round(None, 1, Some("R"), other.getId, active = true))
+      val round = TestData.insertRound(Round(None, 1, Some("R"), other.getId, active = true))
       DB.autoCommit(implicit s =>
         sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${round.getId}, 1, 'in')".update())
-      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val at = Instant.parse("2020-05-01T12:00:00Z")
       val commons =
         new FakeCommonsSource(Seq(files.head.copy(firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))))
       // another transaction holds that round for update while the import runs
-      val imported = db.scalikejdbc.HeldRoundLock.whileHeld(round.getId) {
+      val imported = HeldRoundLock.whileHeld(round.getId) {
         new TestImportServices(commons).imageService.importFiles(c, winners, "")
       }
       (imported.toOption.flatMap(_.toOption).flatMap(j => JobJdbc.findById(j.id)).map(_.status) must beSome(
         JobStatus.Done)) and
-        (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)).get(1L) must
-          beSome(db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
+        (FirstUploadJdbc.find(Seq(1L)).get(1L) must
+          beSome(FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
     }
 
     "import the files of the contest's countries, with them, page by page" in {

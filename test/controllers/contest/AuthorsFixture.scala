@@ -12,6 +12,7 @@ import play.api.test.Helpers._
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.TestData
+import views.WikiLinks
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -96,7 +97,7 @@ private[contest] object AuthorsFixture {
     Jsoup.parse(page).select("#authors-table th").asScala.map(_.text).toSeq
 
   def petroLink(f: Fixture): (String, String, String) =
-    (Petro, filesUrl(f, Some(Petro)), views.WikiLinks.commonsUserUrl(Petro))
+    (Petro, filesUrl(f, Some(Petro)), WikiLinks.commonsUserUrl(Petro))
 
   /** The authors list's rows: author -> its cells' texts from the files' count on. */
   def rows(page: String): Seq[(String, Seq[String])] =

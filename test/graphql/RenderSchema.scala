@@ -1,5 +1,8 @@
 package graphql
 
+import sangria.introspection.introspectionQuery
+import sangria.renderer.QueryRenderer
+
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
 
@@ -11,7 +14,7 @@ object RenderSchema {
 
   /** The standard introspection query (GraphiQL's, codegen's), as text. */
   lazy val IntrospectionQuery: String =
-    sangria.renderer.QueryRenderer.renderPretty(sangria.introspection.introspectionQuery)
+    QueryRenderer.renderPretty(introspectionQuery)
 
   def main(args: Array[String]): Unit = {
     Files.write(Paths.get(GraphQLSchema.SdlPath), GraphQLSchema.sdl.getBytes(UTF_8))

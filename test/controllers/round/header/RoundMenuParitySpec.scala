@@ -3,18 +3,22 @@ package round.header
 
 import db.scalikejdbc._
 import flow.{MenuTab, Phase, RoundMenuRule}
+import flow.{TabState, Viewer}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.FakeRequest
+import services.RoundLineage
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.{PageLoads, ReadOnlyFixtureSpec, RoundPhaseFixtures}
+import views.RoundLabel
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import scala.collection.mutable
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -100,7 +104,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
   }
 
   /** The state `RoundMenuRule` gives `who` for `tab` of `r` in `phase` (None: no menu). */
-  private def stateOf(who: Who, r: Round, phase: Phase, tab: MenuTab): Option[flow.TabState] =
+  private def stateOf(who: Who, r: Round, phase: Phase, tab: MenuTab): Option[TabState] =
     sessionUser(who).flatMap(RoundViewers.of(_, r)).flatMap(RoundMenuRule.of(phase, _)).flatMap(_.find(_._1 == tab)).map(
       _._2)
 
@@ -130,7 +134,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
   private def ofRound(page: Page, r: Round, doc: Document, who: Who): Boolean = page match {
     case Rules =>
       val administers = sessionUser(who).flatMap(RoundViewers.of(_, r)).exists(v =>
-        v == flow.Viewer.Admin || v == flow.Viewer.Root)
+        v == Viewer.Admin || v == Viewer.Root)
       // the one form, or (given out, task B5 of the frame-and-file-rules plan) its sections' own forms naming the round
       if (administers)
         (doc.select("form#round-form").size == 1 && Option(doc.getElementById("id")).exists(
@@ -201,7 +205,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
                 val got = answer(result)
                 val opened = got == "200" && ofRound(pageOf(url), r, Jsoup.parse(contentAsString(result)), who)
                 Seq("open" -> Option.when(!opened)(s"$where: ${tab.id} is a link to $url, which answers $got"))
-              case Some(t) if stateOf(who, r, phase, tab).exists(_.isInstanceOf[flow.TabState.Text]) =>
+              case Some(t) if stateOf(who, r, phase, tab).exists(_.isInstanceOf[TabState.Text]) =>
                 // text, not this viewer's (question B8: an organizer's step 3 while the round is set up): its page
                 // refuses them as today (the header shows it as text with its reason: views.round.RoundHeaderViewSpec)
                 val key = t.notYetKey.getOrElse("")
@@ -235,7 +239,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
         val problems = seen.flatMap(_._4.flatMap(_._2))
         val links = a.all.map(w => w.name -> count(w, "open")).toMap
         val notYet = Phase.all.count(p =>
-          RoundMenuRule.of(p, flow.Viewer.Admin).exists(_.exists(_._2.isInstanceOf[flow.TabState.NotYet])))
+          RoundMenuRule.of(p, Viewer.Admin).exists(_.exists(_._2.isInstanceOf[TabState.NotYet])))
         // not by seeing nothing: those who administer the round follow every tab of every phase but the three "not yet";
         // organizers three tabs in every phase, and their step 3 as text in the four phases of the setup (refused at its
         // address); nobody else a link, and every hidden tab tried
@@ -283,7 +287,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
               val doc = Jsoup.parse(contentAsString(result))
               val viewer = sessionUser(who).flatMap(RoundViewers.of(_, r))
               val rule = viewer.flatMap(RoundMenuRule.of(phase, _)).toSeq.flatten.collect {
-                case (tab, state) if state != flow.TabState.Hidden => s"round-header-tab-${tab.id}"
+                case (tab, state) if state != TabState.Hidden => s"round-header-tab-${tab.id}"
               }
               val tabs = doc.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
               val marked = doc.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq
@@ -321,7 +325,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
           case Phase.Ready                    => MenuTab.Jurors
           case _                              => MenuTab.Statistics
         }
-        val opened = scala.collection.mutable.Map.empty[(String, String), String]
+        val opened = mutable.Map.empty[(String, String), String]
         def follow(who: Who, url: String): String = opened.getOrElseUpdate(who.name -> url, {
             val result = get(app, who, url)
             val got = answer(result)
@@ -361,7 +365,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
             Option.when(row.attr("data-phase") != phase.id)(s"$where: the row says ${row.attr("data-phase")}"),
             Option.when(shown != expected)(s"$where: the menu $shown, the frame's tabs $expected"),
             Option.when(button.size != 1 || button.attr(
-              "aria-label") != s"Tabs of round ${views.RoundLabel.of(r)(messages)}")(
+              "aria-label") != s"Tabs of round ${RoundLabel.of(r)(messages)}")(
               s"$where: the menu's button ${button.outerHtml.take(300)}"),
             Option.when(nameUrl.isEmpty || name.map(_.attr("href")) != nameUrl)(
               s"$where: the name leads to ${name.map(_.attr("href"))}, expected $nameUrl"),
@@ -398,7 +402,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
           case Some(h) if h.startsWith("/roundstat?contestId=")      => "the current round"
           case Some(h)                                               => s"other: $h"
         }
-        val mayStat = scala.collection.mutable.Map.empty[(Long, String), Boolean]
+        val mayStat = mutable.Map.empty[(Long, String), Boolean]
         val seen = for {
           phase <- Phase.all
           r = f.rounds(phase)
@@ -448,7 +452,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
         val (c, a) = (f.c, f.a)
         val r = f.rounds(Phase.Open)
         // the whole filter: the round's own track (one the contest has: the bar of rounds drops any other), and the grouping
-        val track = services.RoundLineage.of(Round.findByContest(c.id), c.contest).keys(r.getId)
+        val track = RoundLineage.of(Round.findByContest(c.id), c.contest).keys(r.getId)
         val query =
           Map("status" -> "active", "type" -> "binary", "track" -> track, "order" -> "newest", "group" -> "none")
         val filter = RoundsFilter.of(query.get)

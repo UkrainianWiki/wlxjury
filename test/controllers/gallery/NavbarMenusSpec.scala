@@ -3,6 +3,7 @@ package gallery
 
 import db.scalikejdbc._
 import org.jsoup.nodes.Document
+import scalikejdbc.{DB, SQL}
 import testkit.AppDbSpec
 import testkit.TestData
 
@@ -29,8 +30,8 @@ class NavbarMenusSpec extends AppDbSpec {
         val open = (status(get(app, f.orgJuror, gallery(f.round, 0))) === FORBIDDEN) and
           (status(get(app, f.orgJuror, gallery(f.round, f.quiet.getId))) === FORBIDDEN) and
           (status(get(app, f.organizer, gallery(f.round, 0))) === OK)
-        scalikejdbc.DB.autoCommit(implicit s =>
-          scalikejdbc.SQL(s"UPDATE round SET active = 0 WHERE id = ${f.round.getId}").update())
+        DB.autoCommit(implicit s =>
+          SQL(s"UPDATE round SET active = 0 WHERE id = ${f.round.getId}").update())
         open and (status(get(app, f.orgJuror, gallery(f.round, 0))) === OK) and
           (page(app, f.orgJuror, gallery(f.round, 0)).select("#juror-menu").size === 1)
       }

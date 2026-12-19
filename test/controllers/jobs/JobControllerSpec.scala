@@ -1,18 +1,26 @@
 package controllers
 package jobs
 
+import db.scalikejdbc.Round
 import db.scalikejdbc.{PoolTxRunner, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.i18n.MessagesApi
+import play.api.libs.json.{JsNull, JsObject, JsString}
 import play.api.mvc.ControllerComponents
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
+import services.TestRoundServices
+import services.distribution.RoundDistributionHandler
+import services.imports.ImageImportHandler
 import services.jobs._
 import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
+
+import java.sql.SQLException
 
 /** A failed job's status (N9): its JSON and the status line show a message key's text and a
   * logged reference, never the exception's text, which goes only to the log.
@@ -24,13 +32,13 @@ class JobControllerSpec extends AppDbSpec {
   /** A job kind whose step crashes with a driver-like message. */
   private object Crashing extends JobHandler {
     val kind = "crashing"
-    def step(job: Job, ctx: StepContext): StepResult = throw new java.sql.SQLException(Secret)
+    def step(job: Job, ctx: StepContext): StepResult = throw new SQLException(Secret)
   }
 
   private def setup(app: Application) = {
     val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-    val scheduler = services.TestRoundServices.inlineScheduler(Crashing)
+    val scheduler = TestRoundServices.inlineScheduler(Crashing)
     val controller = new JobController(
       app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem),
       PoolTxRunner)
@@ -49,7 +57,7 @@ class JobControllerSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val (contest, admin, scheduler, controller) = setup(app)
         val (failed, logged) = LogCapture.events(classOf[JobScheduler].getName) {
-          val job = scalikejdbc.DB.localTx { implicit s =>
+          val job = DB.localTx { implicit s =>
             scheduler.enqueue(NewJob(Crashing.kind, contestId = contest.id)).toOption.get
           }
           scheduler.started(job.id)
@@ -81,7 +89,7 @@ class JobControllerSpec extends AppDbSpec {
 
     "not show an older row's stored exception text" in {
       val legacy = JobError.decode(Secret)
-      val json = services.jobs.JobError.decode("""{"key":"not.ours","args":["x"]}""")
+      val json = JobError.decode("""{"key":"not.ours","args":["x"]}""")
       (legacy === JobError(JobError.UnknownKey)) and (json === JobError(JobError.UnknownKey)) and
         (JobError.decode(JobError.crashed("ab12cd34").encode) === JobError.crashed("ab12cd34"))
     }
@@ -95,25 +103,25 @@ class JobControllerSpec extends AppDbSpec {
         import scalikejdbc._
         val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
         val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-        val round = TestData.insertRound(db.scalikejdbc.Round(None, 3, Some("Final"), contest.getId))
-        def job(kind: String, subject: Option[Long], params: play.api.libs.json.JsObject): Long = DB.localTx {
+        val round = TestData.insertRound(Round(None, 3, Some("Final"), contest.getId))
+        def job(kind: String, subject: Option[Long], params: JsObject): Long = DB.localTx {
           implicit s =>
             sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state, created_by)
                 VALUES ($kind, ${contest.id}, ${subject.map(_ => "round")}, $subject, ${JobStatus.Failed},
                   ${Json.stringify(params)}, '{}', ${admin.getId})""".updateAndReturnGeneratedKey()
         }
-        val imported = job(services.imports.ImageImportHandler.Kind, None,
+        val imported = job(ImageImportHandler.Kind, None,
           Json.obj("contestId" -> contest.getId,
-            "mode" -> services.imports.ImageImportHandler.Mode.Import, "source" -> "Category:WLE 2024 images"))
+            "mode" -> ImageImportHandler.Mode.Import, "source" -> "Category:WLE 2024 images"))
         val distributed =
-          job(services.distribution.RoundDistributionHandler.Kind, round.id, Json.obj("roundId" -> round.getId))
+          job(RoundDistributionHandler.Kind, round.id, Json.obj("roundId" -> round.getId))
         def title(id: Long) = {
           val result = route(app, statusRequest(id, admin)).get
           (status(result), (contentAsJson(result) \ "title").toOption)
         }
         (title(imported) === (OK,
-          Some(play.api.libs.json.JsString("Importing files from Category:WLE 2024 images")))) and
-          (title(distributed) === (OK, Some(play.api.libs.json.JsNull)))
+          Some(JsString("Importing files from Category:WLE 2024 images")))) and
+          (title(distributed) === (OK, Some(JsNull)))
       }
     }
   }

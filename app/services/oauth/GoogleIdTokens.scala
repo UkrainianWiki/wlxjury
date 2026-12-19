@@ -9,6 +9,7 @@ import com.nimbusds.openid.connect.sdk.Nonce
 import com.nimbusds.openid.connect.sdk.claims.IDTokenClaimsSet
 import com.nimbusds.openid.connect.sdk.validators.IDTokenValidator
 
+import java.lang.{Boolean => JBoolean}
 import scala.annotation.tailrec
 import scala.util.{Failure, Success, Try}
 
@@ -63,8 +64,8 @@ object GoogleIdTokens {
     Some(issuer.getValue).filter(_ == "https://accounts.google.com").map(_ => new Issuer("accounts.google.com"))
 
   private def isTrue(claim: Any): Boolean = claim match {
-    case b: java.lang.Boolean => b.booleanValue
-    case s: String            => s.equalsIgnoreCase("true")
-    case _                    => false
+    case b: JBoolean => b.booleanValue
+    case s: String   => s.equalsIgnoreCase("true")
+    case _           => false
   }
 }

@@ -4,10 +4,13 @@ package round.edit
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{Round, RoundLimits}
 import modules.BlockingExecutionContext
+import org.intracer.wmua.AverageRule
 import org.intracer.wmua.cmd.DistributeImages
 import org.specs2.mock.Mockito.mock
 import play.api.test.Helpers
+import services.CriteriaSwitch
 import services.RoundService
+import services.distribution.RoundConflictsService
 import testkit.AppSpec
 
 import java.time.ZonedDateTime
@@ -28,7 +31,7 @@ class RoundControllerSpec extends AppSpec {
         createdAt = ZonedDateTime.now,
         deletedAt = None,
         active = true,
-        averageRule = org.intracer.wmua.AverageRule.Sum,
+        averageRule = AverageRule.Sum,
         minMpx = Some(4),
         previous = Some("20"),
         prevSelectedBy = None,
@@ -50,8 +53,8 @@ class RoundControllerSpec extends AppSpec {
         mock[RoundService],
         mock[BlockingExecutionContext],
         mock[FormFileParser],
-        services.CriteriaSwitch.of(enabled = true),
-        mock[services.distribution.RoundConflictsService], tx = PoolTxRunner
+        CriteriaSwitch.of(enabled = true),
+        mock[RoundConflictsService], tx = PoolTxRunner
       )
 
       val editRound = EditRound(round, Nil, None, newImages = true)

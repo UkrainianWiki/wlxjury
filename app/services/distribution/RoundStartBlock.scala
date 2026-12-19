@@ -2,6 +2,7 @@ package services.distribution
 
 import db.scalikejdbc.{Round, User}
 import scalikejdbc.DBSession
+import services.RoundService
 import services.jobs.{Job, JobJdbc, JobStatus}
 
 /** Why a round can't be started yet: the Rounds page shows its state in place of Start, and
@@ -151,7 +152,7 @@ object RoundStartBlock {
     * pass: not review first, as that path takes it too (it would need jurors).
     */
   def reviewFirst(latestJob: Option[Job]): Boolean =
-    !services.RoundService.creationIntent(latestJob.filter(_.kind == RoundDistributionHandler.Kind))
+    !RoundService.creationIntent(latestJob.filter(_.kind == RoundDistributionHandler.Kind))
 
   /** "Find the matching files again" (issue #194): a round whose setup was cancelled or didn't finish
     * ([[Cancelled]], [[Incomplete]]), meant to be held in review after its fill ([[reviewFirst]]), with

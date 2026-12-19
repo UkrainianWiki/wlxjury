@@ -1,5 +1,6 @@
 package modules
 
+import db.Migrations
 import play.api.inject.{Binding, Module}
 import play.api.{Configuration, Environment}
 
@@ -15,7 +16,7 @@ import javax.inject.{Inject, Singleton}
   */
 @Singleton
 class DatabaseMigrations @Inject() (configuration: Configuration, environment: Environment) {
-  db.Migrations.onStart(configuration, environment.mode)
+  Migrations.onStart(configuration, environment.mode)
 }
 
 class DatabaseMigrationsModule extends Module {

@@ -4,10 +4,12 @@ import db.scalikejdbc.{Round, RoundConflicts, User}
 import modules.BlockingExecutionContext
 import play.api.data.Form
 import play.api.data.Forms.{boolean, longNumber, optional, seq, text, tuple}
+import play.api.i18n.I18nSupport
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import services.distribution.{RoundConflictsHandler, RoundConflictsService}
 import services.jobs.{Job, JobError}
+import views.RoundLabel
 
 import javax.inject.Inject
 
@@ -35,7 +37,7 @@ class RoundConflictsController @Inject() (
     blocking: BlockingExecutionContext,
     conflicts: RoundConflictsService
 ) extends Secured(cc)
-    with play.api.i18n.I18nSupport {
+    with I18nSupport {
 
   /** Who may disqualify and requalify: the round's contest's admins, and root. */
   private def mayEdit(user: User, round: Round): Boolean =
@@ -105,9 +107,9 @@ class RoundConflictsController @Inject() (
       request: Request[AnyContent]): Result =
     queued match {
       case Right(job) => back(round).flashing(
-          "success" -> (messages(queuedKey, RoundConflictsHandler.askedOf(job), views.RoundLabel.of(round)(messages)) +
+          "success" -> (messages(queuedKey, RoundConflictsHandler.askedOf(job), RoundLabel.of(round)(messages)) +
             RoundConflictsService.pausedNote(round)(messages)))
-      case Left(error) => back(round).flashing("error" -> views.RoundLabel.message(error, Seq(round))(messages))
+      case Left(error) => back(round).flashing("error" -> RoundLabel.message(error, Seq(round))(messages))
     }
 
   /** The round, checked in its own contest by `allowed` (root needs no membership): `f` with

@@ -7,6 +7,7 @@ import com.nimbusds.openid.connect.sdk.Nonce
 import org.intracer.wmua.LoginText
 
 import java.net.URI
+import java.util.concurrent.Semaphore
 import javax.inject.{Inject, Singleton}
 
 /** Who the provider says signed in. `subject` is stable; the rest is as of this sign-in. */
@@ -80,7 +81,7 @@ class OAuthProviders(val all: Seq[OAuthProvider], maxConcurrent: Int) {
 
   def get(id: String): Option[OAuthProvider] = all.find(_.id == id)
 
-  private val turns = new java.util.concurrent.Semaphore(maxConcurrent)
+  private val turns = new Semaphore(maxConcurrent)
 
   /** `f` in one of the turns; None at once if all are taken. */
   def withTurn[A](f: => A): Option[A] =

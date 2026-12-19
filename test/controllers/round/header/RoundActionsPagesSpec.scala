@@ -3,15 +3,22 @@ package round.header
 
 import db.scalikejdbc._
 import flow.models.AsBuilt
+import flow.{Availability, MenuTab}
 import flow.{Button, PageId, Phase, Viewer}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
+import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.{DB, SQL}
+import services.distribution.RoundRebalanceHandler
 import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import views.RoundLabel
 
+import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** The model of today's round pages (`flow.models.AsBuilt`) against the pages: for a round of every phase and an
@@ -96,8 +103,8 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         TestData.createAccount(
           User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
             wikiAccount = Some("Board member")))
-        scalikejdbc.DB.autoCommit(implicit s =>
-          scalikejdbc.SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}").update.apply())
+        DB.autoCommit(implicit s =>
+          SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}").update.apply())
         val seen = for {
           phase <- Phase.all
           // rated: the Rating section's file score is a rated round's (a yes/no round's section has the vote type only)
@@ -189,8 +196,8 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** `r` with its file `pageId`, if it has it, disqualified (left out by a change of its files): Requalify's table. */
   private def withDisqualified(r: Round, pageId: Long): Round = {
-    scalikejdbc.DB.autoCommit(implicit s =>
-      scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', " +
+    DB.autoCommit(implicit s =>
+      SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', " +
         s"dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = ${r.getId} AND page_id = $pageId")
         .update.apply())
     roundDao.findById(r.getId).get
@@ -198,7 +205,7 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** `r` made a 1-5 rating, as stored. */
   private def rated(r: Round): Round = {
-    scalikejdbc.DB.localTx(implicit s => Round.updateRates(r.getId, Round.ratesById(5)))
+    DB.localTx(implicit s => Round.updateRates(r.getId, Round.ratesById(5)))
     roundDao.findById(r.getId).get
   }
 
@@ -208,7 +215,7 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        job(c, round, services.distribution.RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
+        job(c, round, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
         val doc = get(app, c.admin.email, s"/roundstat/${round.getId}")
         (RoundPhases.read(roundDao.findById(round.getId).get) === Phase.Open) and
           (doc.map(pauseForms(_).size) must beSome(0)) and
@@ -225,7 +232,7 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         import scalikejdbc._
         val c = phaseContest()
-        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val rounds =
           (Phase.givenOut ++ Phase.held).toSeq.sortBy(Phase.all.indexOf(_)).map(phase => phase -> roundIn(c, phase))
         DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
@@ -235,7 +242,7 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
             "review" -> s"/admin/rounds/${round.getId}/files", "jurors" -> s"/admin/rounds/${round.getId}/jurors")
         } yield {
           val stored = roundDao.findById(round.getId).get
-          val label = views.RoundLabel.of(stored)(messages)
+          val label = RoundLabel.of(stored)(messages)
           val doc = get(app, c.root.email, path)
           val place = doc.flatMap(d => Option(d.getElementById("round-header-start-stop")))
           val forms = doc.toSeq.flatMap(_.select("""#round-header form[action^="/admin/setround"]""").asScala)
@@ -274,7 +281,7 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         // a Start of a round not given out (a crafted POST: its header shows none), from the form
         val refused = press(Seq("currentId" -> ready.getId.toString, "parentId" -> c.id.toString, "setActive" -> "true",
           "from" -> "rules", "status" -> "active", "type" -> "rated"))
-        def landed(result: scala.concurrent.Future[play.api.mvc.Result]) = Jsoup.parse(contentAsString(route(app,
+        def landed(result: Future[Result]) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, redirectLocation(result).get).withSession(Secured.UserName -> c.admin.email)
             .withFlash(flash(result).data.toSeq: _*).withCSRFToken)
           .get))
@@ -306,13 +313,13 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
           lines = listVersion(c, round)
           job = previewJob(c, round)
           (path, here, from, tab) <- Seq(
-            (s"/roundstat/$id", flow.MenuTab.Statistics, "stat", None),
-            (formPath(c, round), flow.MenuTab.Rules, "rules", None),
-            (s"/admin/rounds/$id/files", flow.MenuTab.Files, "review", Some("in")),
-            (s"/admin/rounds/$id/files?tab=dq", flow.MenuTab.Files, "review", Some("dq")),
-            (s"/admin/rounds/$id/files?tab=lines&version=$lines", flow.MenuTab.Files, "review", Some("lines")),
-            (s"/admin/rounds/$id/jurors", flow.MenuTab.Jurors, "jurors", None),
-            (s"/admin/rounds/$id/source/preview/$job", flow.MenuTab.Files, "", None))
+            (s"/roundstat/$id", MenuTab.Statistics, "stat", None),
+            (formPath(c, round), MenuTab.Rules, "rules", None),
+            (s"/admin/rounds/$id/files", MenuTab.Files, "review", Some("in")),
+            (s"/admin/rounds/$id/files?tab=dq", MenuTab.Files, "review", Some("dq")),
+            (s"/admin/rounds/$id/files?tab=lines&version=$lines", MenuTab.Files, "review", Some("lines")),
+            (s"/admin/rounds/$id/jurors", MenuTab.Jurors, "jurors", None),
+            (s"/admin/rounds/$id/source/preview/$job", MenuTab.Files, "", None))
           account <- Seq(c.root, series, c.adminJuror)
         } yield {
           val result =
@@ -334,13 +341,13 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
         // not by comparing nothing: root's release and abandon offered, the series admin's Start or Stop
         (seen.flatMap(_._3) must beEmpty) and
           (seen.exists { case (a, h, _) =>
-            a == c.root && h.exists(_.release == flow.Availability.Offered)
+            a == c.root && h.exists(_.release == Availability.Offered)
           } must beTrue) and
           (seen.exists { case (a, h, _) =>
-            a == c.root && h.exists(_.abandon == flow.Availability.Offered)
+            a == c.root && h.exists(_.abandon == Availability.Offered)
           } must beTrue) and
           (seen.exists { case (a, h, _) =>
-            a == series && h.exists(_.startStop == flow.Availability.Offered)
+            a == series && h.exists(_.startStop == Availability.Offered)
           } must beTrue)
       }
     }

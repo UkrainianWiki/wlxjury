@@ -2,11 +2,14 @@ package modules
 
 import com.google.inject.{AbstractModule, Provides, Singleton}
 import controllers.KOATUU
+import db.scalikejdbc.SqlLogging
 import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round, TxRunner}
 import db.{ImageRepo, RoundRepo}
 import org.scalawiki.MwBot
 import play.api.inject.ApplicationLifecycle
 import play.api.{Configuration, Environment, Logging}
+import services.CriteriaSwitch
+import services.PasswordHasher
 import services.imports.{
   AnonymousBots,
   CommonsFileCheck,
@@ -45,22 +48,22 @@ class AppModule(environment: Environment, configuration: Configuration)
     // eager: checks the Commons login once in the background, for /health/ready's "commons"
     bind(classOf[CommonsLoginStartupCheck]).asEagerSingleton()
     // eager: a misspelt or mistyped rounds.criteria setting fails the start (services.CriteriaSwitch)
-    bind(classOf[services.CriteriaSwitch]).asEagerSingleton()
+    bind(classOf[CriteriaSwitch]).asEagerSingleton()
 
     KOATUU.load()
 
     // slow and failed statements logged without their bound values
-    db.scalikejdbc.SqlLogging.install(
-      configuration.getOptional[Long](db.scalikejdbc.SqlLogging.SlowMillisKey)
-        .getOrElse(db.scalikejdbc.SqlLogging.DefaultSlowMillis))
+    SqlLogging.install(
+      configuration.getOptional[Long](SqlLogging.SlowMillisKey)
+        .getOrElse(SqlLogging.DefaultSlowMillis))
 
     // an invalid jobs.* setting (jobs.statusPollInterval's bounds) fails the start before the migrations run, not
     // only when the scheduler is made (JobSchedulerProvider reads the same settings again)
     JobScheduler.Settings.from(configuration)
 
     // an invalid bcrypt.* setting fails the start, not the first sign-in
-    services.PasswordHasher.Settings.from(configuration.underlying)
-    services.PasswordHasher.default
+    PasswordHasher.Settings.from(configuration.underlying)
+    PasswordHasher.default
   }
 
   /** The Commons bot. `MwBot.fromHost` keeps one per host, so the session [[CommonsLogin]]

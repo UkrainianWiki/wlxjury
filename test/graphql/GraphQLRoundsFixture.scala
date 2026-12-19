@@ -2,6 +2,7 @@ package graphql
 
 import ch.qos.logback.classic.Level
 import controllers.{ListOrder, RoundList, Secured, VoteFilter}
+import db.scalikejdbc.Rates
 import db.scalikejdbc.{Round, RoundUser, TestDb, User, UserContestJdbc}
 import org.intracer.wmua.{Image, Vote}
 import org.specs2.matcher.MustThrownMatchers
@@ -13,6 +14,7 @@ import play.api.test.Helpers._
 import scalikejdbc._
 import testkit.LogCapture
 import testkit.TestData
+import testkit.TestPasswords
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -40,7 +42,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
   case class Fixture(binary: Long, rated: Long, distributing: Long, other20: Long)
 
   def account(email: String, root: Boolean = false): User =
-    TestData.createAccount(User(email, email, password = Some(testkit.TestPasswords.secretHash), isRoot = root))
+    TestData.createAccount(User(email, email, password = Some(TestPasswords.secretHash), isRoot = root))
 
   def userId(email: String): Long = User.findByEmail(email).head.getId
 
@@ -62,7 +64,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     TestData.addMembership(outsider.getId, 20, User.JURY_ROLE)
     TestData.addMembership(account(inactiveEmail).getId, 10, User.NO_ROLE)
 
-    def round(contest: Long, number: Long, jurors: Seq[User], rates: db.scalikejdbc.Rates = Round.binaryRound,
+    def round(contest: Long, number: Long, jurors: Seq[User], rates: Rates = Round.binaryRound,
         distributing: Boolean = false) = {
       val r = TestData.insertRound(Round(None, number, Some(s"round $number of $contest"), contest, rates = rates,
         active = !distributing, distributing = distributing))

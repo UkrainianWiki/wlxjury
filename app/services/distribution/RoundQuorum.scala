@@ -3,6 +3,7 @@ package services.distribution
 import db.scalikejdbc._
 import play.api.libs.json._
 import scalikejdbc._
+import services.RoundLineage
 import services.jobs.{JobError, JobJdbc}
 
 /** The resume cursor of a `round_rebalance` job that changes the round's jurors per file (`params.action =
@@ -469,7 +470,7 @@ object RoundQuorum {
       .map(n => RoundQuorum.plan(buckets(round.getId, eligible), round.distribution, n, eligible.size))
     val jury = RoundRebalanceService.juryOf(round).jurors
     Preview(round, to, jury.size, eligible, plan, refused, RoundRebalanceService.signature(jury), asideFiles(round.getId),
-      services.RoundLineage.links(round, Round.findByContest(round.contestId)).next, resumable.size)
+      RoundLineage.links(round, Round.findByContest(round.contestId)).next, resumable.size)
   }
 
   /** Whether the round's jurors per file are changed on "Jurors and voting" (the round form says so in their place):

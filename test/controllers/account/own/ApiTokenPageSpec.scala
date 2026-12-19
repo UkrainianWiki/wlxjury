@@ -11,7 +11,9 @@ import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.LogCapture
 import testkit.TestData
+import testkit.TestPasswords
 
+import java.time.temporal.ChronoUnit
 import scala.concurrent.Future
 
 /** The own profile's personal API tokens (UserController.createApiToken / revokeApiToken,
@@ -29,7 +31,7 @@ class ApiTokenPageSpec extends AppDbSpec {
   private def setUp(tinaRoot: Boolean = true): Unit = {
     createContests(10)
     for (e <- Seq(email, otherEmail)) {
-      val user = TestData.createAccount(User(e, e, password = Some(testkit.TestPasswords.secretHash),
+      val user = TestData.createAccount(User(e, e, password = Some(TestPasswords.secretHash),
         isRoot = tinaRoot && e == email))
       TestData.addMembership(user.getId, 10, User.JURY_ROLE)
     }
@@ -242,7 +244,7 @@ class ApiTokenPageSpec extends AppDbSpec {
         status(post(app, "/users/tokens", sessionToken, Seq("name" -> "month", "expiry" -> "30"))) === OK
         val byName = ApiTokenJdbc.findByUser(userId(email)).map(t => t.name -> t).toMap
         byName("forever").expiresAt must beNone
-        byName("month").expiresAt.map(java.time.temporal.ChronoUnit.DAYS.between(byName("month").createdAt, _)) === Some(
+        byName("month").expiresAt.map(ChronoUnit.DAYS.between(byName("month").createdAt, _)) === Some(
           30L)
       }
     }
@@ -319,7 +321,7 @@ class ApiTokenPageSpec extends AppDbSpec {
 
         // root editing Omar's account sees no tokens card, Omar's or theirs
         TestData.createAccount(
-          User("root@example.com", "root@example.com", password = Some(testkit.TestPasswords.secretHash), isRoot = true))
+          User("root@example.com", "root@example.com", password = Some(TestPasswords.secretHash), isRoot = true))
         val asRoot = route(app,
           FakeRequest(GET, s"/users/edit/${userId(otherEmail)}")
             .withSession(Secured.UserName -> "root@example.com"))
@@ -335,7 +337,7 @@ class ApiTokenPageSpec extends AppDbSpec {
         setUp()
         // a juror (Omar), a contest admin and an organizer of contest 10
         for ((e, role) <- Seq("adam@example.com" -> User.ADMIN_ROLE, "olga@example.com" -> "organizer")) {
-          val user = TestData.createAccount(User(e, e, password = Some(testkit.TestPasswords.secretHash)))
+          val user = TestData.createAccount(User(e, e, password = Some(TestPasswords.secretHash)))
           TestData.addMembership(user.getId, 10, role)
         }
         val tokensNote = "API tokens are not affected" // sessions.help.tokens
@@ -361,8 +363,8 @@ class ApiTokenPageSpec extends AppDbSpec {
 
     def setUpWithRoot(): Unit = {
       setUp(tinaRoot = false)
-      TestData.createAccount(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
-      val admin = TestData.createAccount(User(adminEmail, adminEmail, password = Some(testkit.TestPasswords.secretHash)))
+      TestData.createAccount(User(rootEmail, rootEmail, password = Some(TestPasswords.secretHash), isRoot = true))
+      val admin = TestData.createAccount(User(adminEmail, adminEmail, password = Some(TestPasswords.secretHash)))
       TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
     }
 

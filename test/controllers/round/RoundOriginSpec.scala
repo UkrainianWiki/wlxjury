@@ -7,11 +7,13 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.specs2.mutable.Specification
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
 import testkit.TestData
+import views.RoundLabel
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -229,8 +231,8 @@ class RoundOriginSpec extends AppDbSpec {
         val f = fixture()
         val doc = page(app, f.admin, form(f))
         val added = page(app, f.admin, addRound(f))
-        val label = views.RoundLabel.of(f.stars)(
-          app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val label = RoundLabel.of(f.stars)(
+          app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         )
         (doc.select("h1").asScala.map(_.text).toSeq === Seq(s"Round $label")) and
           (doc.title === s"File rules: round $label") and

@@ -13,9 +13,12 @@ import controllers.round.header.RoundFrameFixture.{
   url
 }
 import org.jsoup.nodes.Element
+import scalikejdbc.{DB, SQL}
 import testkit.AppDbSpec
 
 import java.nio.charset.StandardCharsets
+import java.nio.file.Paths
+import java.nio.file.{Files => NioFiles}
 import scala.jdk.CollectionConverters._
 
 /** The round's four tabs as one page (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A, tasks A1 and
@@ -99,7 +102,7 @@ class RoundFrameSpec extends AppDbSpec {
     }
 
     "mark the current tab by its underline and aria-current, not by a bolder weight, which would change its width [task A2]" in {
-      val css = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("public/stylesheets/main.css")),
+      val css = new String(NioFiles.readAllBytes(Paths.get("public/stylesheets/main.css")),
         StandardCharsets.UTF_8)
       val rule = "\\.wlx-setup-current\\s*\\{([^}]*)\\}".r.findAllMatchIn(css).map(_.group(1)).toSeq
       (rule must not(beEmpty)) and (rule.exists(_.contains("font-weight")) must beFalse)
@@ -110,8 +113,8 @@ class RoundFrameSpec extends AppDbSpec {
         val t = three()
         val id = t.open.getId
         // a contest of monuments: its files by region, Matching files' place menu (the region menu)
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL("UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ?").bind(
+        DB.autoCommit { implicit s =>
+          SQL("UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ?").bind(
             t.c.id).update.apply()
         }
         def files(tab: String) = page(app, t.c.admin, s"/admin/rounds/$id/files?tab=$tab")
@@ -148,10 +151,10 @@ class RoundFrameSpec extends AppDbSpec {
       testDbApp { app =>
         val t = three()
         // two tracks: the open and the stopped round on Quality, the one held in review on Main
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL("UPDATE round SET track = 'Quality' WHERE id IN (?, ?)").bind(t.open.getId,
+        DB.autoCommit { implicit s =>
+          SQL("UPDATE round SET track = 'Quality' WHERE id IN (?, ?)").bind(t.open.getId,
             t.stopped.getId).update.apply()
-          scalikejdbc.SQL("UPDATE round SET track = 'Main' WHERE id = ?").bind(t.ready.getId).update.apply()
+          SQL("UPDATE round SET track = 'Main' WHERE id = ?").bind(t.ready.getId).update.apply()
         }
         val seen = for (tab <- AdminTabs) yield {
           val u = url(tab, t.open)
@@ -171,7 +174,7 @@ class RoundFrameSpec extends AppDbSpec {
     }
 
     "mark the current step in forced colours too, where its number's filled background is dropped: underlined, as the other tabs [F5]" in {
-      val css = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("public/stylesheets/main.css")),
+      val css = new String(NioFiles.readAllBytes(Paths.get("public/stylesheets/main.css")),
         StandardCharsets.UTF_8)
       val start = css.indexOf("@media (forced-colors: active)")
       val block = if (start < 0) "" else css.substring(start, css.indexOf("\n}", start))

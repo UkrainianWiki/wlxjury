@@ -1,6 +1,7 @@
 package controllers
 
 import db.scalikejdbc.{Rates, Round}
+import play.api.data.Form
 import play.api.data.FormError
 import play.api.data.format.Formatter
 
@@ -117,7 +118,7 @@ object RatingChoice {
   /** An older client's posted form (a valid `rates`, no `voteType`) with the two controls' fields added, so a refused
     * save shows its rating in them.
     */
-  def withLegacyFields[T](form: play.api.data.Form[T]): play.api.data.Form[T] =
+  def withLegacyFields[T](form: Form[T]): Form[T] =
     if (form.data.contains(VoteTypeField)) form
     else form.data.get(LegacyField).flatMap(_.trim.toIntOption).filter(Round.ratesById.contains)
       .fold(form)(id => form.copy(data = form.data ++ fields(id)))

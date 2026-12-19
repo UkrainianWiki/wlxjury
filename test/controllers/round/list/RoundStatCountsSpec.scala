@@ -3,6 +3,7 @@ package round.list
 
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
+import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -12,7 +13,9 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.CriteriaSwitch
 import services.RoundService
+import services.distribution.RoundConflictsService
 import services.imports.DeletedFiles
 import testkit.AppDbSpec
 import testkit.LogCapture
@@ -301,7 +304,7 @@ class RoundStatCountsSpec extends AppDbSpec {
 
     "run on the blocking pool" in {
       testDbApp { app =>
-        implicit val materializer: org.apache.pekko.stream.Materializer = app.materializer
+        implicit val materializer: Materializer = app.materializer
         val f = fixture()
         val threads = new ConcurrentLinkedQueue[String]()
         val blocking = new BlockingExecutionContext(app.actorSystem) {
@@ -310,8 +313,8 @@ class RoundStatCountsSpec extends AppDbSpec {
         }
         val controller = new RoundController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[ContestController], app.injector.instanceOf[RoundService], blocking,
-          app.injector.instanceOf[FormFileParser], app.injector.instanceOf[services.CriteriaSwitch],
-          app.injector.instanceOf[services.distribution.RoundConflictsService], tx = PoolTxRunner)
+          app.injector.instanceOf[FormFileParser], app.injector.instanceOf[CriteriaSwitch],
+          app.injector.instanceOf[RoundConflictsService], tx = PoolTxRunner)
         val result = controller.roundStatCounts(f.round.getId)
           .apply(request(s"/roundstat/${f.round.getId}/counts", Some(f.organizer), script = true)).run()
         (status(result) === OK) and ((contentAsJson(result) \ "conflicts").as[Int] === 2) and

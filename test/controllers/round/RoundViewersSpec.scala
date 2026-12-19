@@ -4,6 +4,8 @@ package round
 import db.scalikejdbc._
 import flow.{Phase, RoundFacts, Viewer}
 import scalikejdbc._
+import services.GalleryService
+import services.distribution.RoundDistributionHandler
 import services.distribution.{RoundMembershipHandler, RoundReassign, RoundRebalanceHandler}
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.TestData
@@ -132,14 +134,14 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
       TestData.addRoundUsers(r,
         Seq(RoundUser(r.getId, c.root.getId, "jury", active = true),
           RoundUser(r.getId, c.organizer.getId, "jury", active = true)))
-      def ownOnly(u: User) = !services.GalleryService.othersVotesVisible(Secured.inContest(sessionOf(u, c.id), c.id), r)
+      def ownOnly(u: User) = !GalleryService.othersVotesVisible(Secured.inContest(sessionOf(u, c.id), c.id), r)
       (facts(c, c.adminJuror, r).copy(realAdmin = true) must_== facts(c, c.admin, r)) and
         (Seq(c.adminJuror, c.root, c.organizer, c.admin).map(ownOnly) must_== Seq(true, true, true, false))
     }
     "keep the own-votes rule only while the round is open, also while a job holds it open" in {
       val c = phaseContest()
       def ownOnly(r: Round) =
-        !services.GalleryService.othersVotesVisible(Secured.inContest(sessionOf(c.adminJuror, c.id), c.id), r)
+        !GalleryService.othersVotesVisible(Secured.inContest(sessionOf(c.adminJuror, c.id), c.id), r)
       Seq(Phase.Stopped, Phase.HeldStopped, Phase.HeldOpen).map(p => ownOnly(roundIn(c, p))) must_== Seq(false, false,
         true)
     }
@@ -187,8 +189,8 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
       (cancelled.hasJurors, cancelled.reviewFirst) must_== ((false, true))
       facts(c, c.admin, roundIn(c, Phase.Unfinished)).reapplyCancelled must beFalse
       val r = roundIn(c, Phase.Ready)
-      job(c, r, services.distribution.RoundDistributionHandler.Kind, Some("cancelled"),
-        "mode" -> services.distribution.RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)
+      job(c, r, RoundDistributionHandler.Kind, Some("cancelled"),
+        "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)
       facts(c, c.admin, r).reapplyCancelled must beTrue
       facts(c, c.admin, r).hasVotes must beFalse
     }

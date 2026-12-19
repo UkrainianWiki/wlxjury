@@ -7,6 +7,8 @@ import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData.addContestFiles
 
+import scala.collection.mutable.Buffer
+
 /** A new round's number is the number of its contest's rounds plus one (`RoundService.insert`,
   * `Round.countByContest`), whoever their jurors are.
   *
@@ -33,7 +35,7 @@ class RoundNumberSpec extends DbSpec {
 
   /** The statements `body` runs, as ScalikeJDBC reports them. */
   private def statements[T](body: => T): (T, Seq[String]) = {
-    val seen = scala.collection.mutable.Buffer.empty[String]
+    val seen = Buffer.empty[String]
     val previous = GlobalSettings.queryCompletionListener
     GlobalSettings.queryCompletionListener =
       (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }

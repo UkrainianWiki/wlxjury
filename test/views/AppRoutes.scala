@@ -1,5 +1,10 @@
 package views
 
+import play.api.routing.Router
+import router.Routes
+
+import java.util.regex.Pattern
+
 /** The app's routes as conf/routes defines them, matched without a Play app: the generated
   * router's `documentation` (method, path pattern, controller method), read from a
   * `router.Routes` built with no controllers (only its documentation is used, which needs
@@ -13,11 +18,11 @@ object AppRoutes {
       val sb = new StringBuilder("^")
       var last = 0
       param.findAllMatchIn(pattern).foreach { m =>
-        sb.append(java.util.regex.Pattern.quote(pattern.substring(last, m.start)))
+        sb.append(Pattern.quote(pattern.substring(last, m.start)))
         sb.append("(").append(m.group(1)).append(")")
         last = m.end
       }
-      sb.append(java.util.regex.Pattern.quote(pattern.substring(last))).append("$")
+      sb.append(Pattern.quote(pattern.substring(last))).append("$")
       sb.toString.r
     }
 
@@ -29,7 +34,7 @@ object AppRoutes {
   }
 
   lazy val all: Seq[RouteDoc] = {
-    val ctor = classOf[router.Routes].getConstructors.maxBy(_.getParameterCount)
+    val ctor = classOf[Routes].getConstructors.maxBy(_.getParameterCount)
     val types = ctor.getParameterTypes
     require(types.last == classOf[String],
       s"router.Routes' last constructor parameter is not its prefix: ${types.toSeq}")
@@ -41,10 +46,10 @@ object AppRoutes {
     }
     val args = types.indices.map { i =>
       if (i == types.length - 1) "/"
-      else if (classOf[play.api.routing.Router].isAssignableFrom(types(i))) included(types(i))
+      else if (classOf[Router].isAssignableFrom(types(i))) included(types(i))
       else null
     }.toArray[AnyRef]
-    val routes = ctor.newInstance(args: _*).asInstanceOf[router.Routes]
+    val routes = ctor.newInstance(args: _*).asInstanceOf[Routes]
     routes.documentation.map { case (m, p, c) => RouteDoc(m, p, c) }
   }
 

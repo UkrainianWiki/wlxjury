@@ -1,10 +1,12 @@
 package services.jobs
 
 import org.specs2.specification.AfterEach
+import play.api.Configuration
 import play.api.libs.json.{JsObject, JsValue, Json}
 import scalikejdbc._
 import testkit.DbSpec
 
+import java.sql.{SQLException, SQLTransactionRollbackException}
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{ConcurrentHashMap, CopyOnWriteArrayList, CountDownLatch, TimeUnit}
 import scala.collection.mutable
@@ -385,8 +387,8 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
     }
 
     "read jobs.maxAttempts, 5 by default" in {
-      JobScheduler.Settings.from(play.api.Configuration()).maxAttempts === 5
-      JobScheduler.Settings.from(play.api.Configuration("jobs.maxAttempts" -> 2)).maxAttempts === 2
+      JobScheduler.Settings.from(Configuration()).maxAttempts === 5
+      JobScheduler.Settings.from(Configuration("jobs.maxAttempts" -> 2)).maxAttempts === 2
     }
 
     "hand its running jobs back to the queue when stopped, for the next instance to resume" in {
@@ -583,9 +585,9 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
 
   "isTransient" should {
     "recognize deadlocks and lock wait timeouts, also as causes" in {
-      JobScheduler.isTransient(new java.sql.SQLTransactionRollbackException("x")) must beTrue
+      JobScheduler.isTransient(new SQLTransactionRollbackException("x")) must beTrue
       JobScheduler.isTransient(
-        new RuntimeException(new java.sql.SQLException("Lock wait timeout exceeded"))) must beTrue
+        new RuntimeException(new SQLException("Lock wait timeout exceeded"))) must beTrue
       JobScheduler.isTransient(new RuntimeException("Duplicate entry")) must beFalse
     }
   }

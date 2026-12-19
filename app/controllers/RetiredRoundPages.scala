@@ -1,8 +1,12 @@
 package controllers
 
+import db.scalikejdbc.RoundImageJdbc
 import db.scalikejdbc.{Round, User}
 import modules.BlockingExecutionContext
+import play.api.Logger
+import play.api.i18n.I18nSupport
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
+import services.distribution.RoundSourceSnapshot
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -44,7 +48,7 @@ class RetiredRoundPages @Inject() (
     cc: ControllerComponents,
     blocking: BlockingExecutionContext
 ) extends Secured(cc)
-    with play.api.i18n.I18nSupport {
+    with I18nSupport {
 
   import RetiredRoundPages._
   import RoundJurorsPage.Section
@@ -126,7 +130,7 @@ class RetiredRoundPages @Inject() (
           else {
             used(Conflicts)
             Redirect(RoundsFilter.fromRequest(request).addTo(
-              routes.RoundReviewController.files(round.getId, db.scalikejdbc.RoundImageJdbc.Status.Dq).url))
+              routes.RoundReviewController.files(round.getId, RoundImageJdbc.Status.Dq).url))
           }
       }
     }
@@ -149,8 +153,8 @@ class RetiredRoundPages @Inject() (
             messagesApi.preferred(request), request))
         case Some((round, _, _)) =>
           used(SourceLines)
-          val shown = services.distribution.RoundSourceSnapshot.Show.Values.find(_ == show)
-            .getOrElse(services.distribution.RoundSourceSnapshot.Show.All)
+          val shown = RoundSourceSnapshot.Show.Values.find(_ == show)
+            .getOrElse(RoundSourceSnapshot.Show.All)
           Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.files(round.getId,
             RoundReviewController.LinesTab, page, version = Some(id), show = shown).url))
       }
@@ -297,7 +301,7 @@ class RetiredRoundPages @Inject() (
 object RetiredRoundPages {
 
   /** The log of their use: one INFO line per redirect, `retired_round_page name=…`. */
-  val Log: play.api.Logger = play.api.Logger("round.retired")
+  val Log: Logger = Logger("round.retired")
 
   /** The fixed names of the retired addresses, as their log lines name them. */
   val AddJuror = "add-juror"
@@ -339,5 +343,5 @@ object RetiredRoundPages {
     */
   def movedTo(request: RequestHeader, status: Option[String])(at: String => String): String =
     RoundsFilter.fromRequest(request).addTo(
-      at(status.filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)))
+      at(status.filter(RoundReviewController.Tabs.contains).getOrElse(RoundImageJdbc.Status.In)))
 }

@@ -3,6 +3,7 @@ package services.imports
 import db.scalikejdbc.ImageJdbc
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
+import services.ImageService
 import services.TestImportServices
 import testkit.DbSpec
 import testkit.TestData
@@ -102,7 +103,7 @@ class FileAuthorSpec extends DbSpec {
       TestData.insertImages(Seq(shared))
       // in the contest's own category, not yet its files' one (not TestData.addToContestCategory): the import makes it so
       TestData.addToCategory(
-        TestData.findOrInsertCategory(services.ImageService.ownCategory(c.getId)), Seq(shared))
+        TestData.findOrInsertCategory(ImageService.ownCategory(c.getId)), Seq(shared))
       importFiles(c, new FakeCommonsSource(Seq(file(1, info("[[User:Example|Example]]")))))
       val stored = ImageJdbc.findById(1L).get
       stored.monumentId === Some("12-345-0001")
@@ -117,7 +118,7 @@ class FileAuthorSpec extends DbSpec {
       TestData.insertImages(shared)
       // in the other contest's own category, its source left as given (not TestData.addToContestCategory)
       TestData.addToCategory(
-        TestData.findOrInsertCategory(services.ImageService.ownCategory(other.getId)), shared)
+        TestData.findOrInsertCategory(ImageService.ownCategory(other.getId)), shared)
 
       // file 2 comes back without its text: it keeps what is stored
       importFiles(contest(), new FakeCommonsSource(Seq(file(1, info("[[User:Example|Example]]")), FakeFile(image(2)))))

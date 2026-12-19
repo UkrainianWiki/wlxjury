@@ -4,6 +4,9 @@ import controllers.{GalleryController, GalleryView, RoundList, Secured, VoteFilt
 import db.scalikejdbc.Round
 import db.scalikejdbc.rewrite.ImageDbNew.regionOf
 import modules.BlockingExecutionContext
+import modules.VoteExecutionContext
+import org.apache.pekko.stream.Materializer
+import org.apache.pekko.util.Timeout
 import play.api.Configuration
 import play.api.libs.json.JsObject
 import play.api.mvc.ControllerComponents
@@ -15,6 +18,7 @@ import services.GalleryService
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{Callable, Executors}
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
@@ -107,15 +111,15 @@ object RegionCountPairedBenchmark {
     require(cases.forall(allCases.contains), s"bench.cases: one or more of ${allCases.mkString(",")}")
     val f = GatlingTestFixture
     val app = f.application
-    implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
-    implicit val timeout: org.apache.pekko.util.Timeout =
-      org.apache.pekko.util.Timeout(prop("requestTimeoutSeconds", "120").toInt.seconds)
+    implicit val mat: Materializer = app.materializer
+    implicit val timeout: Timeout =
+      Timeout(prop("requestTimeoutSeconds", "120").toInt.seconds)
     // the statements timed and checked, each in its own auto session, as the app read them before
     implicit val session: DBSession = AutoSession
     val injector = app.injector
     def controller(mode: String) = new GalleryController(injector.instanceOf[GalleryService],
       injector.instanceOf[ControllerComponents], injector.instanceOf[BlockingExecutionContext],
-      injector.instanceOf[modules.VoteExecutionContext],
+      injector.instanceOf[VoteExecutionContext],
       Configuration("gallery.regionCounts" -> mode))
     val off = controller("off")
     val on = controller("all")
@@ -266,7 +270,7 @@ object RegionCountPairedBenchmark {
             val in = all(step(g)._1); run(kind, false, in); run(kind, true, in)
           }
           for (block <- 1 to blocks) {
-            val next = new java.util.concurrent.atomic.AtomicInteger
+            val next = new AtomicInteger
             val start = (block - 1) * sampleCount
             val tasks = (0 until workers).map { _ =>
               new Callable[Seq[Pair]] {

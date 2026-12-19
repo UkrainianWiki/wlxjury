@@ -6,18 +6,25 @@ import flow.Phase
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.libs.json.Json
+import play.api.mvc.AnyContentAsEmpty
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.distribution.RoundSourceSnapshot
+import services.imports.ContestCountries
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures}
+import views.RoundLabel
 
+import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -37,7 +44,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
   // ---------------------------------------------------------------------------------------------------------------
   // Requests as the viewers of a phase contest ([[viewers]]).
 
-  private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
+  private def signed(who: Who, base: FakeRequest[AnyContentAsEmpty.type]) =
     who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
 
   private def get(app: Application, who: Who, path: String): Future[Result] =
@@ -79,7 +86,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
           VALUES ($id, ${i + 1}, ${l.submitted}, ${l.outcome}, ${l.pageId})""".update()
         for (p <- l.pageId; d <- l.disposition) {
           val info =
-            Json.stringify(Json.toJson(Image(p, l.submitted))(services.distribution.RoundSourceSnapshot.imageFormat))
+            Json.stringify(Json.toJson(Image(p, l.submitted))(RoundSourceSnapshot.imageFormat))
           sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition, reason)
             VALUES ($id, $p, ${l.submitted}, $info, $d, ${l.reason})""".update()
         }
@@ -102,7 +109,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def statements(app: Application, who: Who, path: String): Seq[String] = {
     status(get(app, who, path)) // the first request warms what is cached
-    val seen = scala.collection.mutable.ListBuffer.empty[String]
+    val seen = ListBuffer.empty[String]
     val previous = GlobalSettings.queryCompletionListener
     GlobalSettings.queryCompletionListener = (sql, params, ms) => {
       seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
@@ -128,14 +135,14 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val v = version(c, round, five(c))
         val res = get(app, a.admin, tab(r))
         val d = Jsoup.parse(contentAsString(res))
-        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         def count(show: String) = d.select(s"#round-source-tab-$show").text
         def statuses = d.select("#round-source-lines tbody tr").asScala.map(tr =>
           tr.select("td").get(1).text -> tr.select("td").get(2).text).toMap
         (status(res) === OK) and (header(CACHE_CONTROL, res) must beSome("no-store")) and
           (d.select("#round-source-title").first.tagName === "h2") and
           (d.select("#round-source-title").text must startWith(
-            m("round.source.page.title", views.RoundLabel.of(round)(m)))) and
+            m("round.source.page.title", RoundLabel.of(round)(m)))) and
           (count("all") must endWith("5")) and (count("eligible") must endWith("1")) and
           (count("ineligible") must endWith("2")) and
           (count("notfound") must endWith("1")) and (count("skipped") must endWith("1")) and
@@ -174,11 +181,11 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val a = viewers(c)
         val round = roundIn(c, Phase.Ready)
         val r = round.getId
-        version(c, round, five(c).take(2), mode = services.distribution.RoundSourceSnapshot.CommonsCategory)
-        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        version(c, round, five(c).take(2), mode = RoundSourceSnapshot.CommonsCategory)
+        val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val d = doc(app, a.admin, tab(r))
         (d.select("#round-source-title").text must startWith(
-          m("round.source.page.title.commons_category", views.RoundLabel.of(round)(m)))) and
+          m("round.source.page.title.commons_category", RoundLabel.of(round)(m)))) and
           (rows(d).size === 2)
       }
     }
@@ -295,7 +302,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         // a contest of many countries, its file 1 in Armenia: the place menu's countries
         val c = phaseContest("WLE", "international")
         val admin = Who("admin", Some(c.admin), Some(c.id))
-        val prefix = services.imports.ContestCountries.prefixes(c.contest).head
+        val prefix = ContestCountries.prefixes(c.contest).head
         DB.autoCommit(implicit s => CategoryLinkJdbc.addCountries(Seq((c.id * 1000 + 1) -> (prefix + "Armenia"))))
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
@@ -409,7 +416,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
           Set(User.ORG_COM_ROLES.head), Some("hash"), c.contest.id))
         TestData.addRoundUsers(round, Seq(RoundUser(r, orgJuror.getId, "jury", active = true)))
         val judging = Seq(Who("organizer-juror", Some(orgJuror), Some(c.id)))
-        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val previewWords = Seq("round.source.preview.tab.voted", "round.source.preview.tab.unvoted",
           "round.source.preview.counts.after.kept", "round.source.preview.counts.after.disqualified").map(m(_))
         def jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job".map(_.long(1)).single().getOrElse(0L))
@@ -490,7 +497,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val firstDoc = Jsoup.parse(contentAsString(first))
         // a Commons category not read yet: no line to show; the first tab as it was
         val unread = roundIn(c, Phase.Ready)
-        version(c, unread, Nil, mode = services.distribution.RoundSourceSnapshot.CommonsCategory)
+        version(c, unread, Nil, mode = RoundSourceSnapshot.CommonsCategory)
         (d.select("#round-source-pending").text must contain("2")) and (rows(d).size === 3) and
           (status(first) === OK) and (firstDoc.select("#gallery img[data-pageId]").size === 8) and
           (readsLines(statements(app, a.admin, files(r))) must beFalse) and
@@ -538,7 +545,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val toTab = d.select("#round-files-lines a[href], #round-review-tabs a[href]").asScala.map(_.attr("href")).toSeq
           .filter(_.contains("tab=lines"))
         val forms = d.select("#round-header form").asScala.toSeq
-        def hidden(f: org.jsoup.nodes.Element, name: String) =
+        def hidden(f: Element, name: String) =
           Option(f.selectFirst(s"input[type=hidden][name=$name]")).map(_.attr("value"))
         (d.select("#round-source-tab-eligible").attr(
           "href") === s"${files(r)}?tab=lines&version=$older&show=eligible&$qs") and

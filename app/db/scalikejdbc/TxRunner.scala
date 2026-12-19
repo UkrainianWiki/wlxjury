@@ -2,6 +2,8 @@ package db.scalikejdbc
 
 import scalikejdbc._
 
+import scala.util.Random
+
 /** Where a transaction or a session starts (db practices §5.1; the explicit-sessions plan,
   * `docs/plans/2026-12-16-explicit-db-sessions.md` §3.1): services and controllers take their
   * sessions from it and pass them on to the DAOs. Bound by Guice ([[modules.AppModule]], to
@@ -88,7 +90,7 @@ object TxRunner {
       catch {
         case e: Throwable if attempt < Attempts && DbErrors.isDeadlock(e) =>
           attempt += 1
-          Thread.sleep(5L * attempt + scala.util.Random.nextInt(10))
+          Thread.sleep(5L * attempt + Random.nextInt(10))
       }
     result.get
   }

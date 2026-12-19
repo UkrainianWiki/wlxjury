@@ -6,6 +6,7 @@ import scalikejdbc.{AutoSession, DBSession}
 import services.RoundService
 import services.distribution.{RoundJobGate, RoundJobHold, RoundQuorum, SourcePreview}
 import services.jobs.{Job, JobError}
+import views.RoundLabel
 
 /** Whether one of a round's settings can change now, and if not, why ([[RoundEditState]]). */
 sealed trait SettingLock {
@@ -46,7 +47,7 @@ object SettingLock {
     override def hashCode: Int = (key, args).##
     override def reason: Option[(String, Seq[String])] = Some(key -> args)
     override def text(implicit messages: Messages): String =
-      messages(key, views.RoundLabel.relabel(key, args, rounds): _*)
+      messages(key, RoundLabel.relabel(key, args, rounds): _*)
   }
 }
 
@@ -328,8 +329,8 @@ object RoundEditState {
     */
   def refusalArgs(key: String, args: Seq[Any], rounds: Seq[Round] = Nil)(implicit messages: Messages): Seq[Any] =
     if (key == RoundController.RatesLockedKey && args.nonEmpty)
-      Seq(messages(args.head.toString, views.RoundLabel.relabel(args.head.toString, args.tail, rounds): _*))
-    else views.RoundLabel.relabel(key, args, rounds)
+      Seq(messages(args.head.toString, RoundLabel.relabel(args.head.toString, args.tail, rounds): _*))
+    else RoundLabel.relabel(key, args, rounds)
 
   /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, RatesLockedVotedKey, RatesLockedTakenKey, RatesLockedJobKey,
@@ -355,7 +356,7 @@ object RoundEditState {
     RoundEditState(
       stored = Some(stored),
       isNew = false,
-      reapply = services.RoundService.reapplyable(stored),
+      reapply = RoundService.reapplyable(stored),
       takenFrom = RoundController.takenFrom(id, rounds),
       startedCriteria = Option.when(stored.isRated && RoundCriterion.started(id, criteriaRates = true))(
         criterionIds.value),

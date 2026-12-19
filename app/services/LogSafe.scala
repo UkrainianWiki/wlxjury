@@ -1,5 +1,6 @@
 package services
 
+import java.lang.{Boolean => JBoolean}
 import java.util.{Collections, IdentityHashMap}
 
 /** Exceptions for a log line without their messages (R220-1): a message can carry an email, a
@@ -16,7 +17,7 @@ object LogSafe {
     * and stacks.
     */
   def withoutMessages(e: Throwable): Throwable = {
-    val seen = Collections.newSetFromMap(new IdentityHashMap[Throwable, java.lang.Boolean]())
+    val seen = Collections.newSetFromMap(new IdentityHashMap[Throwable, JBoolean]())
     def copy(t: Throwable): Throwable = {
       seen.add(t)
       val cause = Option(t.getCause).filterNot(seen.contains).filter(_ => seen.size < MaxExceptions).map(copy).orNull
@@ -30,7 +31,7 @@ object LogSafe {
 
   /** The class names of `e`'s causes, the nearest first, up to a cycle. */
   def causeClasses(e: Throwable): Seq[String] = {
-    val seen = Collections.newSetFromMap(new IdentityHashMap[Throwable, java.lang.Boolean]())
+    val seen = Collections.newSetFromMap(new IdentityHashMap[Throwable, JBoolean]())
     seen.add(e)
     Iterator.iterate(e.getCause)(_.getCause).takeWhile(c => c != null && seen.add(c)).take(MaxExceptions)
       .map(_.getClass.getName).toSeq

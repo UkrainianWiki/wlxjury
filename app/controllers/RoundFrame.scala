@@ -3,6 +3,7 @@ package controllers
 import db.scalikejdbc.{Round, User}
 import flow.MenuTab
 import services.RoundLineage.Lineage
+import views.RoundTabs
 
 /** What a round's four tabs, File rules, Matching files, Jurors and voting and Statistics, show the same on each, so
   * that they read as one page (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A): the bar of rounds,
@@ -20,7 +21,7 @@ import services.RoundLineage.Lineage
   */
 final case class RoundFrame(
     header: RoundHeader,
-    rounds: Option[views.RoundTabs],
+    rounds: Option[RoundTabs],
     bar: Option[RoundsFilterBar],
     help: Option[RoundFrame.Help],
     width: RoundFrame.Width)
@@ -82,10 +83,10 @@ object RoundFrame {
     * `filter`: with the contest's lineage ([[RoundsFilter.withLineage]]), for its tracks.
     */
   def bar(tab: MenuTab, round: Round, visible: Seq[Round], lineage: Option[Lineage],
-      filter: RoundsFilter): (views.RoundTabs, RoundsFilterBar) = {
+      filter: RoundsFilter): (RoundTabs, RoundsFilterBar) = {
     val listed = filter.sort(visible.filter(r => filter.matches(r) || r.id == round.id))
     val outside = !filter.matches(round)
-    val tabs = views.RoundTabs("round-stat-rounds", listed, round.id, r => tabUrl(tab, r, filter), lineage,
+    val tabs = RoundTabs("round-stat-rounds", listed, round.id, r => tabUrl(tab, r, filter), lineage,
       filter.grouped(lineage), outside = _ => outside)
     val menus = RoundsFilterBar(filter, f => tabUrl(tab, f.statRound(round, visible), f), visible, lineage, tabs = true)
     (tabs, menus)

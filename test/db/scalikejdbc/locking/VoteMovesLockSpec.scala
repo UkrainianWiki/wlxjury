@@ -3,9 +3,11 @@ package locking
 
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
+import services.imports.DeletedFiles
 import testkit.DbSpec
 import testkit.TestData
 
+import java.sql.{Connection, DriverManager}
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -75,9 +77,9 @@ class VoteMovesLockSpec extends DbSpec {
   }
 
   /** A connection as root on the pool's server ([[LockWaits]] reads the same way). */
-  private def asRoot[A](body: java.sql.Connection => A): A = {
+  private def asRoot[A](body: Connection => A): A = {
     val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
+    val root = DriverManager.getConnection(url, "root", SharedTestDb.password)
     try body(root)
     finally root.close()
   }
@@ -95,7 +97,7 @@ class VoteMovesLockSpec extends DbSpec {
     * leaves the index entries `body`'s deletes mark, as it does in production for as long as any older read is open.
     */
   private def beforePurge[A](body: => A): A = asRoot { c =>
-    c.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ)
+    c.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ)
     c.setAutoCommit(false)
     val statement = c.createStatement()
     try { statement.executeQuery("SELECT COUNT(*) FROM vote").close(); body }
@@ -207,7 +209,7 @@ class VoteMovesLockSpec extends DbSpec {
         val (a, b) = setUpMany(1300)
         val other = rowId(sqls"vote", b, 1250L)
         val (waited, locked) =
-          beside(s => services.imports.DeletedFiles.markDeleted(1L to 1200L)(s))(lockRow(sqls"vote", other))
+          beside(s => DeletedFiles.markDeleted(1L to 1200L)(s))(lockRow(sqls"vote", other))
         // the open round's votes of the 1,200 files aside, the others and the stopped round's as they were
         (waited must startWith(NotBlocked)) and (locked must beSome(other)) and
           (count(sqls"vote_aside", b) === 1200) and (count(sqls"vote", b) === 100) and
@@ -216,10 +218,10 @@ class VoteMovesLockSpec extends DbSpec {
 
     "as their restore: not lock another round's rows aside" in withPool { implicit ec =>
       val (a, b) = setUpMany(1300)
-      DB.localTx { implicit s => services.imports.DeletedFiles.markDeleted(1L to 1200L); aside(a, 1250L) }
+      DB.localTx { implicit s => DeletedFiles.markDeleted(1L to 1200L); aside(a, 1250L) }
       val other = rowId(sqls"vote_aside", a, 1250L)
       val (waited, locked) =
-        beside(s => services.imports.DeletedFiles.restore(1L to 1200L)(s))(lockRow(sqls"vote_aside", other))
+        beside(s => DeletedFiles.restore(1L to 1200L)(s))(lockRow(sqls"vote_aside", other))
       // every vote back in the open round, the other round's row aside as it was
       (waited must startWith(NotBlocked)) and (locked must beSome(other)) and
         (count(sqls"vote", b) === 1300) and (count(sqls"vote_aside", b) === 0) and

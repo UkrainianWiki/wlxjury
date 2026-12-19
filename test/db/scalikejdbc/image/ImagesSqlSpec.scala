@@ -5,6 +5,8 @@ import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import munit.FunSuite
 import scalikejdbc._
 
+import scala.collection.immutable.SortedSet
+
 class ImagesSqlSpec extends FunSuite with AutoRollbackMunitDb {
 
   private val imageFields =
@@ -248,7 +250,7 @@ class ImagesSqlSpec extends FunSuite with AutoRollbackMunitDb {
 
   dbTest("multi-region list includes monument JOIN and adm0 IN clause") { implicit session =>
     check(
-      SelectionQuery(regions = scala.collection.immutable.SortedSet("07", "08")),
+      SelectionQuery(regions = SortedSet("07", "08")),
       s"""select  $allFields from vote s
           STRAIGHT_JOIN images i
           on i.page_id = s.page_id

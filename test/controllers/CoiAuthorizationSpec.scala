@@ -1,13 +1,18 @@
 package controllers
 
 import db.scalikejdbc._
+import modules.BlockingExecutionContext
+import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.Image
+import org.jsoup.Jsoup
 import org.specs2.mock.Mockito
 import play.api.Application
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.distribution.RoundDistributionHandler
+import services.jobs.{JobJdbc, JobStatus, NewJob}
 import services.{SMTPOrWikiMail, UserService}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
@@ -173,7 +178,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
     "show the round's own count, and ask before disqualifying them, on an open round too, saying it is paused meanwhile; also to the admin who judges it (the maintainer, 2026-12-10) [part 3]" in {
       testDbApp { app =>
         val round = setUp()
-        def form(email: String) = org.jsoup.Jsoup.parse(contentAsString(page(app, email,
+        def form(email: String) = Jsoup.parse(contentAsString(page(app, email,
           s"/admin/rounds/${round.getId}/rules")))
           .select("input[name=excludeCoi]")
         val open = form("admin@example.com")
@@ -215,14 +220,14 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         status(result) // the save done before its job is read
         val jobs = DB.readOnly(implicit s =>
           sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
-            .map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+            .map(_.long(1)).list()).flatMap(JobJdbc.findById(_))
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (flash(result).get("success") must beSome(
             contain("Round “R”: 2 files are being disqualified as conflicts of interest"))) and
           (flash(result).get("success") must beSome(contain("Round “R” is paused for its jurors meanwhile."))) and
           (flash(result).get("coiRound") must beNone) and
           (jobs.map(j => ((j.params \ "source").as[String], j.status)) === Seq(
-            ("form", services.jobs.JobStatus.Done))) and
+            ("form", JobStatus.Done))) and
           (Round.findById(r).map(x => (x.active, x.freezeCount)) must beSome((true, 0))) and
           (RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)) and
           (VoteJdbc.byRound(r).map(_.pageId).toSet === Set(3L)) and
@@ -265,12 +270,12 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
           contain("Round “R”: 2 files are being disqualified as conflicts of interest"))
         // one round_conflicts job of the round's conflicts, from the form, by the admin (run inline here), then its effect
         val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
-          AND subject_id = ${round.getId}""".map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+          AND subject_id = ${round.getId}""".map(_.long(1)).list()).flatMap(JobJdbc.findById(_))
         jobs.map(j =>
           ((j.params \ "action").as[String], (j.params \ "source").as[String], (j.params \ "asked").as[Long])) ===
           Seq(("disqualify", "form", 2L))
         jobs.map(_.createdBy) === Seq(User.findByEmail("admin@example.com").head.id)
-        jobs.map(_.status) === Seq(services.jobs.JobStatus.Done)
+        jobs.map(_.status) === Seq(JobStatus.Done)
         VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(3L)
         RoundImageJdbc.disqualified(round.getId).map(_.pageId) === Seq(1L, 2L)
         DB.readOnly(implicit s =>
@@ -321,15 +326,15 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val clean = TestData.insertRound(Round(None, 2, Some("R2"), contestId, active = false))
         TestData.insertVote(3L, 0, juror.getId, clean.getId)
         DB.autoCommit { implicit s =>
-          services.jobs.JobJdbc.insert(
-            services.jobs.NewJob(services.distribution.RoundDistributionHandler.Kind,
-              Some(contestId), Some(services.distribution.RoundDistributionHandler.SubjectType), clean.id,
-              Some(services.distribution.RoundDistributionHandler.dedupeKey(clean.getId))),
+          JobJdbc.insert(
+            NewJob(RoundDistributionHandler.Kind,
+              Some(contestId), Some(RoundDistributionHandler.SubjectType), clean.id,
+              Some(RoundDistributionHandler.dedupeKey(clean.getId))),
             owner = None)
         }
         val result = save(app, "admin@example.com", saveRound(clean, excludeCoi = true))
         (status(result) === BAD_REQUEST) and
-          (org.jsoup.Jsoup.parse(contentAsString(result)).select("#round-rules-coi .wlx-rules-reason").text must contain(
+          (Jsoup.parse(contentAsString(result)).select("#round-rules-coi .wlx-rules-reason").text must contain(
             "distributed")) and
           (roundDao.findById(clean.getId).get.excludeCoi must beFalse)
       }
@@ -373,14 +378,14 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
 
     "add the board, auditors and staff by wiki account, two without emails, and greet none of them" in {
       testDbApp { implicit app =>
-        implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
+        implicit val mat: Materializer = app.materializer
         createContests(contestId)
         TestData.setGreeting(contestId, Greeting(Some("Hello {{RecipientName}}"), use = true))
         val admin = member("admin@example.com", "admin", contestId)
         val mail = mock[SMTPOrWikiMail]
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mail, app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[modules.BlockingExecutionContext],
+          app.injector.instanceOf[BlockingExecutionContext],
           tx = PoolTxRunner)
 
         val result = call(controller.importUsers(Some(contestId)),
@@ -400,12 +405,12 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
 
     "refuse a role that is not offered" in {
       testDbApp { implicit app =>
-        implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
+        implicit val mat: Materializer = app.materializer
         createContests(contestId)
         val admin = member("admin@example.com", "admin", contestId)
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> contestId.toString)

@@ -1,5 +1,6 @@
 package org.intracer.wmua
 
+import db.scalikejdbc.CoiMembers
 import db.scalikejdbc.User
 import org.specs2.mutable.Specification
 
@@ -50,8 +51,8 @@ class LoginTextSpec extends Specification {
     }
 
     "drop pasted spaces after a User: prefix or an underscore (CoiMembers.normalize)" in {
-      db.scalikejdbc.CoiMembers.normalize(s"${Nbsp}User:${Nbsp}foo bar") === "Foo bar"
-      db.scalikejdbc.CoiMembers.normalize("_ foo") === "Foo"
+      CoiMembers.normalize(s"${Nbsp}User:${Nbsp}foo bar") === "Foo bar"
+      CoiMembers.normalize("_ foo") === "Foo"
       User.normalizeWikiAccount(s"User: ${Nbsp}foo_bar\t") === Right(Some("Foo bar"))
     }
 

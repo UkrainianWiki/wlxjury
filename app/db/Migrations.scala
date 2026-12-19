@@ -1,8 +1,13 @@
 package db
 
+import db.scalikejdbc.VoteMoveIndexes
 import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.output.MigrateResult
+import play.api.Logger
 import play.api.{Configuration, Mode}
+
+import java.sql.DriverManager
+import scala.util.{Failure, Success, Try, Using}
 
 /** The one place that configures and runs Flyway: the app at start
   * ([[modules.DatabaseMigrations]], so also the Gatling fixture's and the specs' Play apps), the
@@ -120,7 +125,7 @@ object Migrations {
       errorIfMoveIndexMissing(url, user, password)
     }
 
-  private val logger = play.api.Logger(getClass)
+  private val logger = Logger(getClass)
 
   /** The juror gallery index's names (V82's, V85's with rate descending) and its columns since
     * V99, in order.
@@ -137,10 +142,10 @@ object Migrations {
   final case class GalleryIndexState(leftAscending: Boolean, withoutVotedAt: Boolean)
 
   def galleryIndexState(url: String, user: String, password: String): GalleryIndexState =
-    scala.util.Using.resource(java.sql.DriverManager.getConnection(url, user, password)) { c =>
-      scala.util.Using.resource(c.createStatement()) { st =>
+    Using.resource(DriverManager.getConnection(url, user, password)) { c =>
+      Using.resource(c.createStatement()) { st =>
         val names = GalleryIndexes.map(n => s"'$n'").mkString(", ")
-        scala.util.Using.resource(st.executeQuery(
+        Using.resource(st.executeQuery(
           s"""SELECT VERSION(),
                 (SELECT COUNT(*) FROM information_schema.STATISTICS
                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'vote' AND COLUMN_NAME = 'rate'
@@ -166,29 +171,29 @@ object Migrations {
 
   /** The indexes the vote moves name in their statements that the schema lacks ([[scalikejdbc.VoteMoveIndexes]]). */
   def moveIndexesMissing(url: String, user: String, password: String): Seq[String] =
-    scala.util.Using.resource(java.sql.DriverManager.getConnection(url, user, password))(
-      db.scalikejdbc.VoteMoveIndexes.missing)
+    Using.resource(DriverManager.getConnection(url, user, password))(
+      VoteMoveIndexes.missing)
 
   /** At start: an ERROR line naming a missing index of the vote moves (their statements fail without it). The start
     * goes on; `/health/ready` answers 503 until the index is there (`ReadinessCheck.missingMoveIndexes`).
     */
   private def errorIfMoveIndexMissing(url: String, user: String, password: String): Unit =
-    scala.util.Try(moveIndexesMissing(url, user, password)) match {
-      case scala.util.Success(missing) =>
-        if (missing.nonEmpty) logger.error(db.scalikejdbc.VoteMoveIndexes.missingText(missing))
-      case scala.util.Failure(e) => logger.warn(s"Could not check the vote moves' indexes: ${e.getClass.getSimpleName}")
+    Try(moveIndexesMissing(url, user, password)) match {
+      case Success(missing) =>
+        if (missing.nonEmpty) logger.error(VoteMoveIndexes.missingText(missing))
+      case Failure(e) => logger.warn(s"Could not check the vote moves' indexes: ${e.getClass.getSimpleName}")
     }
 
   /** The start's backstop for V99's re-run: a WARN, never a failed start. */
   private def warnIfGalleryIndexOutdated(url: String, user: String, password: String): Unit =
-    scala.util.Try(galleryIndexState(url, user, password)) match {
-      case scala.util.Success(state) =>
+    Try(galleryIndexState(url, user, password)) match {
+      case Success(state) =>
         val problems = Seq(
           state.leftAscending -> "has rate ascending on a server with descending index keys",
           state.withoutVotedAt -> "lacks voted_at as its last column").collect { case (true, p) => p }
         if (problems.nonEmpty)
           logger.warn(s"vote's gallery index ${problems.mkString(" and ")}: run V99 again " +
             "(docs/deployment.md, \"MariaDB 10.11: the vote gallery index (V85, V99)\")")
-      case scala.util.Failure(e) => logger.warn(s"Could not check vote's gallery index: ${e.getClass.getSimpleName}")
+      case Failure(e) => logger.warn(s"Could not check vote's gallery index: ${e.getClass.getSimpleName}")
     }
 }

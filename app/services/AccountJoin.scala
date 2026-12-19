@@ -6,6 +6,7 @@ import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.libs.json.Json
 import scalikejdbc._
+import services.jobs.JobStatus
 import services.jobs.{Job, JobJdbc, JobScheduler, NewJob, Progress}
 
 import java.util.Locale
@@ -158,7 +159,7 @@ object AccountJoin {
       else Some(UserContestJdbc.findByUser(fresh.getId).filter(m => m.opens && m.role == User.ADMIN_ROLE)
         .map(_.contestId).toSet ++
         // and the contests the actor's live series grants reach (CA17)
-        db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(fresh.getId))
+        SeriesAdminJdbc.seriesAccountContests(fresh.getId))
     }
 
   /** The contests each account is a member of, worked in ([[User.contestsWorkedInBy]]), or has a
@@ -305,7 +306,7 @@ object AccountJoin {
     */
   def abandon(root: User, jobId: Long): Either[AbandonRefused, Job] = {
     val result = WriteTx.write { implicit session =>
-      services.jobs.JobJdbc.lock(jobId) match {
+      JobJdbc.lock(jobId) match {
         case Some(job) if job.kind != AccountJoinJdbc.Kind => Left(AbandonRefused("error.not.found"))
         case Some(job) if !job.isFailed                    => Left(AbandonRefused("account.join.abandon.not.failed"))
         case Some(job) if !AccountJoinHandler.stateOf(job).roundStepDone =>
@@ -323,8 +324,8 @@ object AccountJoin {
               comment = Some(s"abandoned join #${p.joinedId}"))
           }
           val st = before.copy(abandonedBy = root.id, memberships = merged.size)
-          services.jobs.JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled, Json.toJsObject(st),
-            services.jobs.JobScheduler.progressOf(job), job.error)
+          JobJdbc.update(job.id, JobStatus.Cancelled, Json.toJsObject(st),
+            JobScheduler.progressOf(job), job.error)
           AccountChangeJdbc.create(p.keptId, root.getId, p.contestId, AccountChangeJdbc.AccountJoined,
             comment = Some(s"abandoned #${p.joinedId}"))
           AccountChangeJdbc.create(p.joinedId, root.getId, p.contestId, AccountChangeJdbc.AccountJoined,

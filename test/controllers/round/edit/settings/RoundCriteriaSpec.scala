@@ -4,11 +4,13 @@ package round.edit.settings
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Criterion}
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.imports.DeletedFiles
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles, member}
@@ -222,7 +224,7 @@ class RoundCriteriaSpec extends AppDbSpec {
           s"$newUrl&id=${saved.getId}")))
         // a given-out round's criteria and their catalogue: on Jurors and voting, its Rating section (part 3)
         val rating = Jsoup.parse(contentAsString(jurorsPage(app, "admin@example.com", contest.getId, saved)))
-        def pageLinks(doc: org.jsoup.nodes.Document) =
+        def pageLinks(doc: Document) =
           doc.select("#round-form a[href], #round-rating-save a[href]").asScala.filterNot(
             _.attr("href").startsWith("#")).toSeq
         // the round's own pages (Cancel, its review page, jurors per file, the source edit): the form's draft keeps its
@@ -414,15 +416,15 @@ class RoundCriteriaSpec extends AppDbSpec {
       Jsoup.parse(contentAsString(jurorsPage(app, "admin@example.com", a.getId, round)))
 
     /** Each criteria select's offered values, by position. */
-    def offered(doc: org.jsoup.nodes.Document): Seq[Seq[String]] =
+    def offered(doc: Document): Seq[Seq[String]] =
       doc.select("select[name^=criteria]").asScala.toSeq.map(_.select("option").asScala.toSeq.map(_.attr("value")))
 
     /** The read-only criteria of a started round (its help line there): the listed names. */
-    def locked(doc: org.jsoup.nodes.Document): Option[Seq[String]] =
+    def locked(doc: Document): Option[Seq[String]] =
       Option.when(doc.select("#round-criteria-locked").size == 1)(
         doc.select("#round-criteria-list li").asScala.toSeq.map(_.text))
 
-    def noSelects(doc: org.jsoup.nodes.Document) =
+    def noSelects(doc: Document) =
       doc.select("select[name^=criteria], input[name=criteriaShown]").size === 0
 
     /** A first vote: a juror's file rated (a round without criteria) or a criterion rated. */
@@ -574,7 +576,7 @@ class RoundCriteriaSpec extends AppDbSpec {
         val round = setActive(created(app, a, jurors, Seq(6L, 7L)), active = false)
         val vote = VoteJdbc.byRound(round.getId).filter(_.juryId == jurors.head.getId).minBy(_.pageId)
         CriteriaRate.updateRate(vote.getId, 6L, 3) must beTrue
-        DB.localTx(implicit s => services.imports.DeletedFiles.markDeleted(Seq(vote.pageId)))
+        DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(vote.pageId)))
         RoundCriterion.hasVote(round.getId, criteriaRates = true) must beTrue
         locked(editPage(app, a, round)).map(_.size) must beSome(2)
       }

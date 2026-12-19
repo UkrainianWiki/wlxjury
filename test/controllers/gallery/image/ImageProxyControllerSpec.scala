@@ -2,15 +2,18 @@ package controllers
 package gallery.image
 
 import db.scalikejdbc.User
+import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.Image
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
+import services.LocalImageCacheService
 import testkit.AppDbSpec
 import testkit.TestData
 
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayOutputStream, File}
 import java.nio.file.Files
+import java.util.Comparator
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
 
@@ -29,7 +32,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
   private def deleteDir(dir: File): Unit =
     if (dir.exists()) {
       Files.walk(dir.toPath)
-        .sorted(java.util.Comparator.reverseOrder())
+        .sorted(Comparator.reverseOrder())
         .forEach(p => Files.deleteIfExists(p))
     }
 
@@ -120,11 +123,11 @@ class ImageProxyControllerSpec extends AppDbSpec {
 
       try {
         testDbApp { implicit app =>
-          implicit val materializer: org.apache.pekko.stream.Materializer = app.materializer
+          implicit val materializer: Materializer = app.materializer
           TestData.insertImages(Seq(image))
 
           // the registry's startup scan, a background Future over a single-file dir, has found the file
-          val cache = app.injector.instanceOf[services.LocalImageCacheService]
+          val cache = app.injector.instanceOf[LocalImageCacheService]
           eventually(250, 20.millis)(cache.fileIfCached(image, 333) must beSome)
 
           // Request uses underscore (standard Wikimedia URL encoding)

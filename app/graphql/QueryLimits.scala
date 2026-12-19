@@ -2,6 +2,8 @@ package graphql
 
 import sangria.ast
 
+import scala.collection.mutable
+
 /** The limits a query document is checked against before Sangria validates or runs it (plan §4.7),
   * read from `wlxjury.graphql` ([[GraphQLSettings]]). The complexity budget, which multiplies list
   * fields by their page size, is Sangria's reducer at execution ([[GraphQLController]]); these are
@@ -83,7 +85,7 @@ object QueryLimits {
 
     final class Stop(val key: String) extends RuntimeException(key, null, false, false)
 
-    val reached = scala.collection.mutable.Set.empty[String]
+    val reached = mutable.Set.empty[String]
 
     def walk(selections: Vector[ast.Selection], depth: Int, intro: Option[(Int, Int)], visiting: Set[String]): Unit =
       selections.foreach { selection =>

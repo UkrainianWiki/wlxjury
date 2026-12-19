@@ -5,18 +5,22 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image, UploadWindow}
 import org.jsoup.Jsoup
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import services.TopNCandidates
 import services.distribution.SourcePreview
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.jobs.Job
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
+import java.time.{Instant, LocalDate, ZoneId}
 import scala.concurrent.Future
 
 /** The cut of a top N, or the threshold, of a round given out whose source preview sets upload dates while files it
@@ -27,11 +31,11 @@ import scala.concurrent.Future
   */
 class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
 
-  private val kyiv = java.time.ZoneId.of("Europe/Kyiv")
+  private val kyiv = ZoneId.of("Europe/Kyiv")
   private val may =
-    UploadWindow.of(UploadWindow.Custom, java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), kyiv)
-  private val inMay = java.time.Instant.parse("2026-05-10T12:00:00Z")
-  private val inJune = java.time.Instant.parse("2026-06-10T12:00:00Z")
+    UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), kyiv)
+  private val inMay = Instant.parse("2026-05-10T12:00:00Z")
+  private val inJune = Instant.parse("2026-06-10T12:00:00Z")
 
   private def image(i: Long) = Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"80-361-000$i"))
 
@@ -56,7 +60,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** Commons giving `answers` their first upload (None: no answer for the file). */
-  private def commons(answers: Map[Long, java.time.Instant]) = new FakeCommonsSource((1L to 8L).map { i =>
+  private def commons(answers: Map[Long, Instant]) = new FakeCommonsSource((1L to 8L).map { i =>
     FakeFile(image(i), firstUpload = answers.get(i).map(at => CommonsSource.FirstUpload(Some(at), Some("Uploader"))))
   })
 
@@ -71,13 +75,13 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
         .withSession(Secured.UserName -> "admin@example.com").withCSRFToken)
       .get
 
-  private def latest(r: Long): Option[services.jobs.Job] = DB.readOnly(implicit s =>
+  private def latest(r: Long): Option[Job] = DB.readOnly(implicit s =>
     sql"SELECT id FROM job WHERE kind = ${SourcePreview.Kind} AND subject_id = $r ORDER BY id DESC LIMIT 1"
       .map(_.long(1)).single()).flatMap(JobJdbc.findById(_))
   private def page(app: Application, r: Long, job: Long) =
     Jsoup.parse(contentAsString(get(app, s"/admin/rounds/$r/source/preview/$job")))
   private def messages(app: Application) =
-    app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+    app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
   /** Which files' fields of a round from `prev` with the window May (the round's own here), and the cut as posted. */
   private def body(contest: ContestJury, r: Long, prev: Round, cut: (String, String)*): Seq[(String, String)] =
@@ -121,14 +125,14 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
         // Commons dates every file in June: no file of the previous round in May
         val none = testDbAppFaking(Fakes.commons(commons((1L to 8L).map(_ -> inJune).toMap))) { app =>
           val (contest, prev, jurors) = setUp()
-          refused(app, topFour(contest, prev, jurors), contest, prev, 4, services.TopNCandidates.NoCandidatesKey)
+          refused(app, topFour(contest, prev, jurors), contest, prev, 4, TopNCandidates.NoCandidatesKey)
         }
         // only files 1-3 in May: fewer than 4
         val above = testDbAppFaking(
           Fakes.commons(commons((1L to 8L).map(i => i -> (if (i <= 3) inMay else inJune)).toMap))) {
           app =>
             val (contest, prev, jurors) = setUp()
-            refused(app, topFour(contest, prev, jurors), contest, prev, 4, services.TopNCandidates.AboveAllKey, "4", "3")
+            refused(app, topFour(contest, prev, jurors), contest, prev, 4, TopNCandidates.AboveAllKey, "4", "3")
         }
         // file 4 (8) not checked when posted, dated in May by the lookup: a top 3 falls inside the tie of 8 (places 2-4)
         val tie = testDbAppFaking(Fakes.commons(commons(Map(4L -> inMay)))) { app =>
@@ -139,7 +143,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
               rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(3),
               uploadWindow = Some(may)),
             jurors.take(1).map(_.getId)).getId
-          refused(app, r, contest, prev, 3, services.TopNCandidates.InTieKey, "3", "2", "4", "1", "4")
+          refused(app, r, contest, prev, 3, TopNCandidates.InTieKey, "3", "2", "4", "1", "4")
         }
         none and above and tie
       }
@@ -155,7 +159,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
         val box = shown.select("#round-source-preview-cut-refused")
         val link = box.select("a#round-source-preview-edit-cut")
         (job.status === JobStatus.Failed) and
-          (box.text must contain(messages(app)(services.TopNCandidates.NoCandidatesKey))) and
+          (box.text must contain(messages(app)(TopNCandidates.NoCandidatesKey))) and
           (link.attr("href") must startWith(s"/admin/rounds/$r/rules")) and
           (link.attr("href") must contain("status=active")) and
           (link.attr("href") must endWith("#round-rules-files")) and

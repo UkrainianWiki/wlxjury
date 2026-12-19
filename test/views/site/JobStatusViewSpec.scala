@@ -2,6 +2,7 @@ package views
 package site
 
 import org.jsoup.Jsoup
+import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.mvc.Request
 import play.api.test.CSRFTokenHelper._
@@ -9,8 +10,10 @@ import play.api.test.FakeRequest
 import services.jobs.{Job, JobError, JobStatus}
 import testkit.AppSpec
 
+import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
 import java.time.Instant
+import java.util.regex.Pattern
 import scala.jdk.CollectionConverters._
 
 /** A background job's status (snippets/jobStatus) as first rendered: a label given by the page
@@ -21,7 +24,7 @@ class JobStatusViewSpec extends AppSpec {
 
   private implicit val request: Request[_] = FakeRequest("GET", "/admin/import").withCSRFToken
   // stub messages: a key renders as itself
-  private implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request)
+  private implicit val messages: Messages = LargeViewRenders.messages(request)
 
   private val title = "Updating the monument ids of the files from Category:Images from WLM 2025"
 
@@ -40,7 +43,7 @@ class JobStatusViewSpec extends AppSpec {
   private def partialCalls: Seq[(Path, String)] = {
     val files = Files.walk(Paths.get("app/views")).iterator().asScala.filter(_.toString.endsWith(".scala.html")).toList
     files.flatMap { f =>
-      val text = new String(Files.readAllBytes(f), java.nio.charset.StandardCharsets.UTF_8)
+      val text = new String(Files.readAllBytes(f), StandardCharsets.UTF_8)
       """@snippets\.jobStatus\(""".r.findAllMatchIn(text).map { m =>
         var depth = 1; var i = m.end
         while (depth > 0 && i < text.length) {
@@ -58,7 +61,7 @@ class JobStatusViewSpec extends AppSpec {
       (el.attr("data-labelled") must_== "true") and
         (el.select(".job-status-label").text must_== title) and
         (el.select(".job-status-text").text must_== "1,034 / 38,248 files (2%)…") and
-        (el.text.split(java.util.regex.Pattern.quote(title), -1).length - 1 must_== 1) and
+        (el.text.split(Pattern.quote(title), -1).length - 1 must_== 1) and
         (el.text must not(contain(title + ":")))
     }
 

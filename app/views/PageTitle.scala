@@ -1,5 +1,8 @@
 package views
 
+import controllers.RoundsFilter
+import db.scalikejdbc.Round
+
 import scala.language.implicitConversions
 
 /** A page's title for `main` and `mainAdmin`: the message key of the page's name, which the navbar's Pages button
@@ -10,8 +13,8 @@ import scala.language.implicitConversions
   * menu opens (navbar.scala.html `pageRound`), and `filter`, the header's Rounds page filter, which that link carries
   * where the page has no bar of rounds (a preview); in the title because `main` has no parameter to spare (Twirl's 22).
   */
-final case class PageTitle(name: String, browser: Option[String] = None, round: Option[db.scalikejdbc.Round] = None,
-    filter: controllers.RoundsFilter = controllers.RoundsFilter.Default)
+final case class PageTitle(name: String, browser: Option[String] = None, round: Option[Round] = None,
+    filter: RoundsFilter = RoundsFilter.Default)
 
 object PageTitle {
 

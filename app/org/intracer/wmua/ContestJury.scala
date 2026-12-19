@@ -2,6 +2,8 @@ package org.intracer.wmua
 
 import controllers.Greeting
 
+import java.time.{LocalDate, ZoneId}
+
 case class ContestJury(id: Option[Long],
     name: String,
     year: Int,
@@ -20,15 +22,15 @@ case class ContestJury(id: Option[Long],
     /** contest_jury.upload_first_day and upload_last_day (V121): the eligible upload
       * period, both or neither; None: none (every contest before V121).
       */
-    uploadFirstDay: Option[java.time.LocalDate] = None,
-    uploadLastDay: Option[java.time.LocalDate] = None,
+    uploadFirstDay: Option[LocalDate] = None,
+    uploadLastDay: Option[LocalDate] = None,
     /** contest_jury.timezone (V121): the IANA timezone its days are read in. */
     timezone: String = UploadWindow.DefaultZone) extends HasId {
   // def localName = Messages("wiki.loves.earth." + country, year)(messages)
   def fullName = s"$name $year in $country"
 
   /** The contest's timezone; if this Java doesn't know the stored one, [[UploadWindow.FallbackZone]] (never throws). */
-  def zone: java.time.ZoneId = UploadWindow.zoneOf(timezone).getOrElse(UploadWindow.FallbackZone)
+  def zone: ZoneId = UploadWindow.zoneOf(timezone).getOrElse(UploadWindow.FallbackZone)
 
   /** Its upload period as a round's window ([[UploadWindow.Contest]]), if it has one. */
   def uploadWindow: Option[UploadWindow] =

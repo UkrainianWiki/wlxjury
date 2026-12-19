@@ -1,6 +1,8 @@
 package services.distribution
 
 import db.scalikejdbc._
+import org.intracer.wmua.Vote
+import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.jobs.{JobJdbc, JobStatus}
@@ -8,6 +10,8 @@ import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A round held in review (P3; P3-5 of docs/plans/2026-11-16-round-editing.md): jurors optional until
   * Distribute, which picks them (refused with none, more per file than jurors, a change after a
@@ -244,12 +248,12 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
     * extra row written by someone else after its first insert (its count check then fails once).
     */
   private class HookedHandler(chunkRows: Int) extends RoundDistributionHandler(
-        new org.intracer.wmua.cmd.DistributeImages(ImageJdbc), TestRoundServices.config(chunkRows),
+        new DistributeImages(ImageJdbc), TestRoundServices.config(chunkRows),
         TestRoundServices.emptyCommons) {
     @volatile var voteBy: Option[Long] = None
     @volatile var failAt: Option[Int] = None
     @volatile var extraRow: Option[Long] = None
-    private val inserts = new java.util.concurrent.atomic.AtomicInteger()
+    private val inserts = new AtomicInteger()
     override protected def beforePrune(round: Round, pageIds: Seq[Long])(implicit s: DBSession): Unit =
       for (juror <- voteBy; page <- pageIds.headOption) {
         voteBy = None
@@ -259,7 +263,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       failAt.foreach { n =>
         if (inserts.incrementAndGet() == n) throw new RuntimeException(s"simulated failure at insert $n")
       }
-    override protected def afterInsert(round: Round, rows: Seq[org.intracer.wmua.Vote])(
+    override protected def afterInsert(round: Round, rows: Seq[Vote])(
         implicit s: DBSession): Unit =
       extraRow.foreach { page =>
         extraRow = None

@@ -5,6 +5,7 @@ import org.intracer.wmua.Vote
 import testkit.RollbackDbSpec
 import testkit.TestData
 
+import java.sql.SQLException
 import java.time.ZonedDateTime
 
 class SelectionSpec extends RollbackDbSpec {
@@ -54,7 +55,7 @@ class SelectionSpec extends RollbackDbSpec {
     }
 
     "reject a vote row whose image doesn't exist" in new AutoRollbackDb {
-      TestData.insertVote(pageId = 404, rate = 0, juryId = 10, roundId = 1) must throwA[java.sql.SQLException].like {
+      TestData.insertVote(pageId = 404, rate = 0, juryId = 10, roundId = 1) must throwA[SQLException].like {
         case e => e.getMessage must contain("vote_page_id_fk")
       }
     }

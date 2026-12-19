@@ -14,6 +14,7 @@ import scalikejdbc.{AutoSession, DBSession}
 import testkit.TestData
 import testkit.{RoundFormSource, RoundPhaseFixtures}
 
+import java.util.UUID
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -64,7 +65,7 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
   def newRound(contest: ContestJury, prev: Round, extra: (String, String)*): Seq[(String, String)] = {
     val base = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
       "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
-      "submitToken" -> java.util.UUID.randomUUID().toString, "previousRound[0]" -> prev.getId.toString)
+      "submitToken" -> UUID.randomUUID().toString, "previousRound[0]" -> prev.getId.toString)
     base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
   }
 

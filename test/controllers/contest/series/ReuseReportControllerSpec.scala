@@ -1,17 +1,23 @@
 package controllers
 package contest.series
 
+import db.scalikejdbc.SharedTestDb
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.Application
+import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.jobs.JobStatus
+import services.jobs.{JobJdbc, Progress}
+import services.series.ReuseScanState
 import services.series.{ReuseReport, ReuseScanHandler}
+import testkit.CsrfTestApp
 import testkit.TestData
 import testkit.TestData.createRoot
 import testkit.{AppDbSpec, LogCapture}
@@ -57,7 +63,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
 
     "refuse everyone but root, queuing nothing; signed out, the login page" in {
       testDbApp { implicit app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val (contest, _) = reused()
         val gets = Seq("/admin/contests/reuse", s"/admin/contests/${contest.getId}/reuse")
         val signedOut = gets.map(p => send(GET, p, None))
@@ -81,7 +87,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
 
     "scan every contest for root, show the totals and the contests reported, and a contest's clusters" in {
       testDbApp { implicit app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val (contest, r2021) = reused()
         // contests of their own years: the eras' file ids (S1) lie near theirs
         val clean = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Ukraine", None, 5001L to 5005L)
@@ -145,9 +151,9 @@ class ReuseReportControllerSpec extends AppDbSpec {
         // results stay what the page, the eras and the proposals read
         val finished = ReuseScanHandler.latestDone().get
         val pending = DB.localTx(implicit s =>
-          services.jobs.JobJdbc.insert(
+          JobJdbc.insert(
             ReuseScanHandler.newJob(root)
-              .copy(state = play.api.libs.json.Json.toJsObject(services.series.ReuseScanState(phase = "scan", total = 4))),
+              .copy(state = Json.toJsObject(ReuseScanState(phase = "scan", total = 4))),
             None))
         ReuseScanHandler.latest().map(_.id) must beSome(pending)
         ReuseScanHandler.latestEras().years.map(_.year) === Seq(2020, 2021, 2025)
@@ -162,13 +168,13 @@ class ReuseReportControllerSpec extends AppDbSpec {
 
     "disable Scan every contest, with the reason beside it, while a scan is queued or running, and only then" in {
       testDbApp { implicit app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val root = createRoot()
         def page() = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
         def setStatus(job: Long, status: String): Unit = DB.localTx(implicit s =>
-          services.jobs.JobJdbc.update(job, status,
-            play.api.libs.json.Json.toJsObject(services.series.ReuseScanState()), services.jobs.Progress(), None))
-        def usable(doc: org.jsoup.nodes.Document) = {
+          JobJdbc.update(job, status,
+            Json.toJsObject(ReuseScanState()), Progress(), None))
+        def usable(doc: Document) = {
           doc.select("#reuse-scan-button").size === 1
           val button = doc.select("#reuse-scan-button").first
           // autocomplete off: a reload never restores a disabled state the server did not render (Firefox)
@@ -182,7 +188,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
         idle.select("form[data-submit-once] #reuse-scan-button").size === 1
         idle.select("script[src*=javascripts/submit-once]").size === 1
 
-        val pending = DB.localTx(implicit s => services.jobs.JobJdbc.insert(ReuseScanHandler.newJob(root), None))
+        val pending = DB.localTx(implicit s => JobJdbc.insert(ReuseScanHandler.newJob(root), None))
         forall(Seq(JobStatus.Queued, JobStatus.Running)) { held =>
           setStatus(pending, held)
           val doc = page()
@@ -216,10 +222,10 @@ class ReuseReportControllerSpec extends AppDbSpec {
     }
 
     "refuse the scan without the CSRF token" in {
-      testkit.CsrfTestApp.withCsrfApp { app =>
+      CsrfTestApp.withCsrfApp { app =>
         implicit val a: Application = app
         val root = createRoot()
-        val sessionToken = testkit.CsrfTestApp.token(app)
+        val sessionToken = CsrfTestApp.token(app)
         val refused = route(app,
           FakeRequest(POST, "/admin/contests/reuse/scan")
             .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
@@ -232,7 +238,7 @@ class ReuseReportControllerSpec extends AppDbSpec {
 
     "link to the report from the series pages" in {
       testDbApp { implicit app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val (contest, _) = reused()
         val root = createRoot()
         Jsoup.parse(contentAsString(send(GET, "/admin/series", Some(root)))).select("#series-reuse-link").attr(

@@ -9,6 +9,8 @@ import services.distribution.RoundMembershipHandler
 import services.jobs.JobStatus
 import testkit.{DbSpec, RoundPhaseFixtures}
 
+import scala.collection.mutable.ListBuffer
+
 /** The header of a round's pages on the database, without the Play app: its buttons against `flow.RoundActions` with
   * the full facts, its tabs' addresses, the statements `RoundHeader.load` runs and the round form's header
   * (`RoundController.formHeader`). The examples that render the header or send a request stay in [[RoundHeaderSpec]].
@@ -102,7 +104,7 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
       val held = stored(roundIn(c, Phase.HeldOpen))
       val user = builderUser(c.admin, c.id)
       def statements(r: Round): Seq[String] = {
-        val seen = scala.collection.mutable.ListBuffer.empty[String]
+        val seen = ListBuffer.empty[String]
         val previous = GlobalSettings.queryCompletionListener
         GlobalSettings.queryCompletionListener = (sql, params, ms) => {
           seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
@@ -126,7 +128,7 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
       val open = stored(roundIn(c, Phase.Open))
       val ready = stored(roundIn(c, Phase.Ready))
       def statements(run: => Any): Set[String] = {
-        val seen = scala.collection.mutable.ListBuffer.empty[String]
+        val seen = ListBuffer.empty[String]
         val previous = GlobalSettings.queryCompletionListener
         GlobalSettings.queryCompletionListener = (sql, params, ms) => {
           seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
@@ -164,7 +166,7 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
       val open = stored(roundIn(c, Phase.Open))
       val user = builderUser(c.admin, c.id)
       def statements(run: => Any): Seq[String] = {
-        val seen = scala.collection.mutable.ListBuffer.empty[String]
+        val seen = ListBuffer.empty[String]
         val previous = GlobalSettings.queryCompletionListener
         GlobalSettings.queryCompletionListener = (sql, params, ms) => {
           seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)

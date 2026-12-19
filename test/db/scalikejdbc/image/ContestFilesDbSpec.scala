@@ -2,6 +2,7 @@ package db.scalikejdbc
 package image
 
 import db.scalikejdbc.ImageJdbc.FileList
+import org.intracer.wmua.ContestJury
 import org.intracer.wmua.Image
 import scalikejdbc._
 import testkit.RollbackDbSpec
@@ -162,7 +163,7 @@ class ContestFilesDbSpec extends RollbackDbSpec {
 
     "be listed, counted by region and placed, in a region or all" in new AutoRollbackDb {
       categoryFixture()
-      implicit val contest: org.intracer.wmua.ContestJury = createContests(10).head
+      implicit val contest: ContestJury = createContests(10).head
       val juror = TestData.createAccountIn(contestUser(1))
       val roundId = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = false)).getId
       // 2 and 3 voted on, 3's votes moved aside; 5 not in the round; 4 not deleted

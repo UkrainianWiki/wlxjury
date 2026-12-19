@@ -15,13 +15,16 @@ import services.imports.{CommonsFileCheck, FileCheck}
 
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.{ByteArrayInputStream, File}
+import java.net.URLDecoder
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, StandardCopyOption}
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicReference}
 import javax.imageio.ImageIO
 import javax.inject.{Inject, Singleton}
+import scala.concurrent.blocking
 import scala.concurrent.duration._
 import scala.concurrent.{ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
@@ -51,8 +54,8 @@ final class ThumbnailNotFound(val url: String) extends Exception(s"Not found: $u
 
 object CacheProgress {
   implicit val writes: Writes[CacheProgress] = Json.writes[CacheProgress]
-  implicit val reads: play.api.libs.json.Reads[CacheProgress] =
-    play.api.libs.json.Json.reads[CacheProgress]
+  implicit val reads: Reads[CacheProgress] =
+    Json.reads[CacheProgress]
 }
 
 /** @param fileCheck asks Commons about a file whose thumbnail can't be downloaded */
@@ -133,7 +136,7 @@ class LocalImageCacheService(
           None
       }
       val requestedImg = imgOpt.getOrElse(scale(sourceImg, requestedPx))
-      val baos = new java.io.ByteArrayOutputStream()
+      val baos = new ByteArrayOutputStream()
       ImageIO.write(requestedImg, "JPEG", baos)
       baos.toByteArray
     }
@@ -233,7 +236,7 @@ class LocalImageCacheService(
     * directory at a time, after [[initRegistry]], not delaying it. Interrupted, it runs
     * again at the next start.
     */
-  private[services] def cleanUpUnusedSizes(): Future[Unit] = Future(scala.concurrent.blocking {
+  private[services] def cleanUpUnusedSizes(): Future[Unit] = Future(blocking {
     val root = new File(localPath)
     val marker = new File(root, SizesMarker)
     val done = Try(new String(Files.readAllBytes(marker.toPath), UTF_8).trim).toOption.contains(cachedSizes)
@@ -311,7 +314,7 @@ class LocalImageCacheService(
     Option(roundProgressMap.get(roundId)).getOrElse(CacheProgress(0, 0, 0, running = false))
 
   def startDownload(contestId: Long): Unit = {
-    val shouldStart = new java.util.concurrent.atomic.AtomicBoolean(false)
+    val shouldStart = new AtomicBoolean(false)
     progressMap.compute(contestId,
       (_, prev) => {
         val cur = Option(prev).getOrElse(CacheProgress(0, 0, 0, running = false))
@@ -327,7 +330,7 @@ class LocalImageCacheService(
   }
 
   def startDownloadForRound(contestId: Long, roundId: Long): Unit = {
-    val shouldStart = new java.util.concurrent.atomic.AtomicBoolean(false)
+    val shouldStart = new AtomicBoolean(false)
     roundProgressMap.compute(roundId,
       (_, prev) => {
         val cur = Option(prev).getOrElse(CacheProgress(0, 0, 0, running = false))
@@ -531,7 +534,7 @@ class LocalImageCacheService(
       .replaceFirst("https?://[^/]+", "")
     // Use replace("+", "%2B") before URLDecoder so literal '+' in path segments is not
     // mistakenly decoded as a space (URLDecoder follows query-param rules, not path rules).
-    val decoded = java.net.URLDecoder.decode(path.replace("+", "%2B"), "UTF-8")
+    val decoded = URLDecoder.decode(path.replace("+", "%2B"), "UTF-8")
     new File(localPath + decoded)
   }
 
@@ -630,7 +633,7 @@ class LocalImageCacheService(
   private[services] def retryDelay(respHeaders: Seq[HttpHeader], attempt: Int): FiniteDuration = {
     val retryAfterSeconds = respHeaders
       .find(_.name.toLowerCase == "retry-after")
-      .flatMap(h => scala.util.Try(h.value.trim.toInt).toOption)
+      .flatMap(h => Try(h.value.trim.toInt).toOption)
 
     val baseSeconds = retryAfterSeconds.getOrElse {
       math.min(math.pow(2, attempt).toInt, 300) // cap at 5 min

@@ -1,6 +1,8 @@
 package services.imports
 
+import controllers.Secured
 import org.scalawiki.MwBot
+import org.scalawiki.dto.Image
 import org.scalawiki.dto.cmd.Action
 import org.scalawiki.dto.cmd.query.list.ListArgs
 import org.scalawiki.dto.cmd.query.prop.iiprop.{IiProp, IiPropArgs, Timestamp => IiTimestamp, User => IiUser}
@@ -21,11 +23,15 @@ import org.scalawiki.dto.{MwException, Namespace, Page}
 import play.api.Logging
 import play.api.libs.json.{JsObject, Json}
 
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.Instant
+import java.util.concurrent.TimeoutException
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.Await
 import scala.concurrent.duration._
 import scala.util.control.NonFatal
+import scala.util.matching.Regex
 
 /** Where a contest's files come from: the "source" field of the files page. */
 sealed trait ImportSource {
@@ -96,7 +102,7 @@ object SourceName {
   /** The title's page on Commons, for the admin to look at. */
   def commonsUrl(title: String): String =
     "https://commons.wikimedia.org/wiki/" +
-      java.net.URLEncoder.encode(title.trim.replace(' ', '_'), java.nio.charset.StandardCharsets.UTF_8).replace("+",
+      URLEncoder.encode(title.trim.replace(' ', '_'), StandardCharsets.UTF_8).replace("+",
         "%20")
 }
 
@@ -276,7 +282,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
       case other                    => WikiTitle.isLegal(other.title)
     }
     if (!legal)
-      throw MwException("invalidtitle", s"Not a title: ${controllers.Secured.logValue(source.title)}")
+      throw MwException("invalidtitle", s"Not a title: ${Secured.logValue(source.title)}")
     val (module, generatorTitle, pageTitle) = source match {
       case ImportSource.Category(t)  => ("categorymembers", Some(t), None)
       case ImportSource.Template(t)  => ("embeddedin", Some(t), None)
@@ -328,7 +334,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
       catch {
         case e: MwException if e.code == TooManyValues && values.size > CommonsLogin.Limit =>
           login.invalidate()
-          logger.warn(s"${bot.host}: ${values.size} values refused (${controllers.Secured.logValue(String.valueOf(e.info))}); fetching ${CommonsLogin.Limit} per request")
+          logger.warn(s"${bot.host}: ${values.size} values refused (${Secured.logValue(String.valueOf(e.info))}); fetching ${CommonsLogin.Limit} per request")
           values.grouped(CommonsLogin.Limit).flatMap(request).toSeq
       }
 
@@ -370,7 +376,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
           } yield id -> CommonsSource.FirstUpload(oldest.date.map(_.toInstant), oldest.uploader.flatMap(_.login))).toMap)
       } catch {
         case NonFatal(e) =>
-          val reference = controllers.Secured.newReference()
+          val reference = Secured.newReference()
           // the API error's code only, never its text or the request: no titles, no user names. A
           // parse failure comes as an MwException whose "code" is the parser's message (with the body)
           val code = e match {
@@ -379,7 +385,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
             case other => other.getClass.getSimpleName
           }
           logger.warn(
-            s"first_upload_lookup_failed files=${ids.size} code=${controllers.Secured.logValue(code)} ref=$reference")
+            s"first_upload_lookup_failed files=${ids.size} code=${Secured.logValue(code)} ref=$reference")
           Left(reference)
       }
     }
@@ -396,7 +402,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
       .grouped(CommonsSource.AuthorBatch)
       .flatMap(ts => api.run(Query(TitlesParam(ts.map("Template:" + _)), Prop(Revisions(RvProp(RvContent))))))
       // a redirect's text links to its target, which is the user's page all the same
-      .flatMap(page => page.text.flatMap(org.scalawiki.dto.Image.userIn).map(page.title.stripPrefix("Template:") -> _))
+      .flatMap(page => page.text.flatMap(Image.userIn).map(page.title.stripPrefix("Template:") -> _))
       .toMap
 
   def categoryFileCount(category: String): Option[Long] =
@@ -411,7 +417,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
       val deadline = timeout.fromNow
       def query(params: (String, String)*): JsObject = {
         val left = deadline.timeLeft
-        if (left <= Duration.Zero) throw new java.util.concurrent.TimeoutException(s"name check over $timeout")
+        if (left <= Duration.Zero) throw new TimeoutException(s"name check over $timeout")
         val body = Await.result(
           bot.post((params ++ Seq("action" -> "query", "format" -> "json",
             "formatversion" -> "2", "utf8" -> "")).toMap),
@@ -459,5 +465,5 @@ object MwCommonsSource {
   val TooManyValues = "toomanyvalues"
 
   /** What an API error code looks like (`maxlag`, `internal_api_error_DBQueryError`): logged as is. */
-  val ApiCode: scala.util.matching.Regex = "[A-Za-z0-9_-]{1,64}".r
+  val ApiCode: Regex = "[A-Za-z0-9_-]{1,64}".r
 }

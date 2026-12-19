@@ -1,6 +1,7 @@
 package controllers
 package round.source
 
+import db.scalikejdbc.{FirstUploadJdbc, HeldRoundLock}
 import db.scalikejdbc.{Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
 import org.apache.pekko.util.ByteString
 import org.intracer.wmua.Image
@@ -22,6 +23,8 @@ import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp}
 
+import java.net.URLEncoder
+import java.time.Instant
 import scala.jdk.CollectionConverters._
 
 /** A round whose files come from a pasted list (R1; the maintainer's decisions of 2026-11-29): saved
@@ -78,8 +81,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
     }
 
     "record the first uploads Commons answered, on the files and in the list's version, the others unchecked [R3]" in {
-      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
-      val small = java.time.Instant.parse("2019-03-04T05:06:07Z")
+      val at = Instant.parse("2020-05-01T12:00:00Z")
+      val small = Instant.parse("2019-03-04T05:06:07Z")
       val files = Seq(
         FakeFile(Image(101L, "File:One.jpg", None, None, 2000, 1500),
           firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader")))),
@@ -102,8 +105,8 @@ class RoundSourceCheckSpec extends AppDbSpec {
             .map(rs => (rs.long(1), rs.string(2), rs.longOpt(3), rs.stringOpt(4), rs.boolean(5))).list())
         (version === Seq((101L, "eligible", Some(at.toEpochMilli), Some("Uploader"), true),
           (102L, "eligible", None, None, false), (103L, "ineligible", Some(small.toEpochMilli), None, true))) and
-          (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L, 102L, 103L)) ===
-            Map(101L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader")))) and
+          (FirstUploadJdbc.find(Seq(101L, 102L, 103L)) ===
+            Map(101L -> FirstUploadJdbc.Checked(Some(at), Some("Uploader")))) and
           (inRound(round.getId) === Set(101L, 102L))
       }
     }
@@ -111,7 +114,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
     "record a listed stored file's first upload without locking the rounds it is in, another contest's too [R3]" in {
       import scala.concurrent.Await
       import scala.concurrent.duration._
-      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val at = Instant.parse("2020-05-01T12:00:00Z")
       val image = Image(101L, "File:One.jpg", None, None, 2000, 1500)
       val commons =
         new FakeCommonsSource(Seq(FakeFile(image, firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))))
@@ -123,14 +126,14 @@ class RoundSourceCheckSpec extends AppDbSpec {
         DB.autoCommit(implicit s =>
           sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 101, 'in')".update())
         // another transaction holds that round for update while the list's fill runs
-        val saved = db.scalikejdbc.HeldRoundLock.whileHeld(otherRound.getId) {
+        val saved = HeldRoundLock.whileHeld(otherRound.getId) {
           Await.result(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, image.title)),
             2.minutes).header.status
         }
         val round = Round.findByContest(contest.getId).headOption
         (saved must beSuccessfulTry(SEE_OTHER)) and (round.map(r => inRound(r.getId)) === Some(Set(101L))) and
-          (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L)) ===
-            Map(101L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
+          (FirstUploadJdbc.find(Seq(101L)) ===
+            Map(101L -> FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
       }
     }
 
@@ -671,7 +674,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
 
   /** A browser's urlencoded form post, its fields in order, with the session's CSRF token. */
   private def browserPost(app: Application, user: User, path: String, token: String, fields: Seq[(String, String)]) = {
-    def enc(text: String) = java.net.URLEncoder.encode(text, "UTF-8")
+    def enc(text: String) = URLEncoder.encode(text, "UTF-8")
     val body = ByteString(fields.map { case (k, v) => s"${enc(k)}=${enc(v)}" }.mkString("&"))
     route(app,
       FakeRequest(POST, path)

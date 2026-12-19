@@ -1,8 +1,11 @@
 package services
 package round
 
+import com.typesafe.config.ConfigFactory
 import org.specs2.mutable.Specification
 import play.api.Configuration
+
+import java.io.File
 
 /** `rounds.criteria.enabled` (CriteriaSwitch): off when absent, as production's conf/application.conf sets it; a
   * misspelt key under `rounds.criteria` or a value that is not true or false (as HOCON reads it) fails the start instead of silently leaving
@@ -10,7 +13,7 @@ import play.api.Configuration
   */
 class CriteriaSwitchSpec extends Specification {
 
-  private def hocon(text: String): Configuration = Configuration(com.typesafe.config.ConfigFactory.parseString(text))
+  private def hocon(text: String): Configuration = Configuration(ConfigFactory.parseString(text))
 
   "the criteria switch" should {
 
@@ -38,7 +41,7 @@ class CriteriaSwitchSpec extends Specification {
 
     "be off in the application's own configuration" in {
       CriteriaSwitch.read(
-        Configuration(com.typesafe.config.ConfigFactory.parseFile(new java.io.File("conf/application.conf"))
+        Configuration(ConfigFactory.parseFile(new File("conf/application.conf"))
           .withOnlyPath("rounds").resolve())) must beFalse
     }
   }

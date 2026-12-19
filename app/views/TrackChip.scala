@@ -5,6 +5,8 @@ import play.api.i18n.Messages
 import services.RoundLineage
 import services.RoundLineage.{Kind, Lineage, Track}
 
+import scala.annotation.tailrec
+
 /** A round's track as the pages show it (round lineage slice A, §8.1): the Track chip after a
   * round's name on the Rounds page, the round statistics and the galleries' round menu, and the
   * Track menu's items. The chip's text carries the meaning; its colour is one of a few
@@ -67,7 +69,7 @@ object TrackChip {
     val longest = all.map(n => n.codePointCount(0, n.length)).maxOption.getOrElse(0)
     def same(t: Map[String, String]) = t.groupBy(_._2).values.find(_.sizeIs > 1).map(_.keys.toSeq.sorted)
     // each name its whole at worst: the names differ, so that always ends a clash
-    @scala.annotation.tailrec
+    @tailrec
     def settle(t: Map[String, String], left: Int): Map[String, String] = same(t) match {
       case None                 => t
       case Some(_) if left <= 0 => all.map(n => n -> n).toMap

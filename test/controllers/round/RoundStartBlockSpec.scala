@@ -1,6 +1,7 @@
 package controllers
 package round
 
+import db.scalikejdbc.ImageJdbc
 import db.scalikejdbc.{Round, RoundImageJdbc, RoundUser, User, WriteTx}
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
@@ -9,6 +10,7 @@ import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.{AutoSession, DB, SQL}
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
 import testkit.AppDbSpec
@@ -55,23 +57,23 @@ class RoundStartBlockSpec extends AppDbSpec {
   /** A job of `round` ended with `status` (failed, cancelled). */
   private def endedJob(f: Fixture, round: Round, status: String): Long = {
     val id = job(f, round, "mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)
-    scalikejdbc.DB.autoCommit { implicit s =>
-      scalikejdbc.SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update.apply()
+    DB.autoCommit { implicit s =>
+      SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update.apply()
     }
     id
   }
 
   /** A queued round_distribution job of `round` (never run here). */
-  private def job(f: Fixture, round: Round, params: (String, play.api.libs.json.Json.JsValueWrapper)*): Long =
+  private def job(f: Fixture, round: Round, params: (String, Json.JsValueWrapper)*): Long =
     JobJdbc.insert(
       NewJob(RoundDistributionHandler.Kind, contestId = Some(f.contestId),
         subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = round.id,
         dedupeKey = Some(RoundDistributionHandler.dedupeKey(round.getId)), params = Json.obj(params: _*)),
-      owner = None)(scalikejdbc.AutoSession)
+      owner = None)(AutoSession)
 
   /** `round`'s files matched: `in` it, as its fill leaves them (two of the contest's files). */
   private def matched(round: Round): Unit = {
-    if (db.scalikejdbc.ImageJdbc.findById(1L).isEmpty)
+    if (ImageJdbc.findById(1L).isEmpty)
       TestData.insertImages(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, None)))
     WriteTx.write { implicit s =>
       Round.lock(Seq(round.getId))
@@ -295,8 +297,8 @@ class RoundStartBlockSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val stopped = TestData.insertRound(Round(None, 2, Some("Stopped"), contestId = f.contestId, active = false))
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL("UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ?").bind(f.contestId).update.apply()
+        DB.autoCommit { implicit s =>
+          SQL("UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ?").bind(f.contestId).update.apply()
         }
         val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         val result = setRound(app, root, stopped, active = true)
@@ -320,17 +322,17 @@ class RoundStartBlockSpec extends AppDbSpec {
 
     /** A job of `round` queued from its review (a re-apply of its filters, or its distribute), ended with `status`. */
     def endedReviewJob(f: Fixture, round: Round, status: String,
-        params: (String, play.api.libs.json.Json.JsValueWrapper)*) = {
+        params: (String, Json.JsValueWrapper)*) = {
       val id = job(f, round, params: _*)
-      scalikejdbc.DB.autoCommit { implicit s =>
-        scalikejdbc.SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update.apply()
+      DB.autoCommit { implicit s =>
+        SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update.apply()
       }
     }
     def unchanged(round: Round) = {
       val now = Round.findById(round.getId).get
       (now.active must beFalse) and (now.distributing must beTrue) and (now.status === round.status)
     }
-    val reapply = Seq[(String, play.api.libs.json.Json.JsValueWrapper)]("mode" -> RoundDistributionHandler.Mode.Fill,
+    val reapply = Seq[(String, Json.JsValueWrapper)]("mode" -> RoundDistributionHandler.Mode.Fill,
       "distributeAfter" -> false, "fromReview" -> true, "reapply" -> true)
 
     "show a failed or cancelled re-apply at step 2 with Next: file rules, a failed or cancelled distribute at step 3 with Distribute (CodeRabbit #192)" in {

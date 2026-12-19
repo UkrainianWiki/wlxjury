@@ -4,10 +4,13 @@ import db.scalikejdbc.{Round, User}
 import modules.BlockingExecutionContext
 import play.api.data.Form
 import play.api.data.Forms.{nonEmptyText, number, tuple}
+import play.api.i18n.I18nSupport
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
+import services.CriteriaSwitch
 import services.RoundService
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
+import views.RoundLabel
 
 import javax.inject.Inject
 
@@ -28,10 +31,10 @@ class RoundQuorumController @Inject() (
     cc: ControllerComponents,
     rebalance: RoundRebalanceService,
     roundsService: RoundService,
-    criteriaSwitch: services.CriteriaSwitch,
+    criteriaSwitch: CriteriaSwitch,
     blocking: BlockingExecutionContext
 ) extends Secured(cc)
-    with play.api.i18n.I18nSupport {
+    with I18nSupport {
 
   import RoundJurorsController.{sharesChanged, sharesWillChange}
   import RoundJurorsPage.{Choice, Notice, Section}
@@ -60,16 +63,16 @@ class RoundQuorumController @Inject() (
                 val text =
                   if (job.isDone) {
                     val st = RoundRebalanceHandler.quorumStateOf(job)
-                    messages("round.quorum.done", views.RoundLabel.of(round)(messages), to, st.added, st.removed) +
+                    messages("round.quorum.done", RoundLabel.of(round)(messages), to, st.added, st.removed) +
                       sharesChanged(st.added + st.removed > 0)(messages)
-                  } else messages("round.quorum.queued", views.RoundLabel.of(round)(messages), to) + sharesWillChange(
+                  } else messages("round.quorum.queued", RoundLabel.of(round)(messages), to) + sharesWillChange(
                     messages)
                 Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.PerFile))
                   .flashing(RoundJurorsPage.succeeded(Section.PerFile.anchor, text): _*)
               case JuryChanged => again(messages(RoundQuorum.StaleKey))
               case Busy(_)     =>
-                again(JobError(RoundQuorum.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
-              case Refused(error) => again(views.RoundLabel.message(error, Seq(round))(messages))
+                again(JobError(RoundQuorum.BusyKey, Seq(RoundLabel.of(round)(messages))).message(messages))
+              case Refused(error) => again(RoundLabel.message(error, Seq(round))(messages))
               case AddedToReview  => again(messages("error.invalid"))
             }
           }

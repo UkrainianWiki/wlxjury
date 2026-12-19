@@ -1,6 +1,8 @@
 package gatling.setup
 
 import java.io.File
+import java.io.PrintWriter
+import scala.collection.mutable.ArrayBuffer
 import scala.io.Source
 import scala.sys.process._
 import scala.util.Try
@@ -282,7 +284,7 @@ object GatlingCompare {
     val baselineStats = runPass("baseline")
 
     // ── Passes 1–N: cumulative index restoration ──
-    val indexPasses = scala.collection.mutable.ArrayBuffer.empty[(String, Map[String, SimStats])]
+    val indexPasses = ArrayBuffer.empty[(String, Map[String, SimStats])]
 
     for (i <- indexMigrations.indices) {
       val (_, label) = indexMigrations(i)
@@ -305,7 +307,7 @@ object GatlingCompare {
     println(fullReport)
 
     reportOut.getParentFile.mkdirs()
-    val pw = new java.io.PrintWriter(reportOut)
+    val pw = new PrintWriter(reportOut)
     try pw.print(fullReport)
     finally pw.close()
     println(s"Report written to ${reportOut.getPath}")

@@ -5,6 +5,9 @@ import db.scalikejdbc.{ContestChange, ContestChangeJdbc, Round, RoundChanges}
 import org.specs2.mutable.Specification
 import play.api.i18n.{Lang, Messages}
 import play.api.libs.json._
+import play.api.test.Helpers
+
+import java.time.Instant
 
 /** Two values of a round's settings entry that read the same although they differ get hashes that tell
   * them apart (CodeRabbit on #178): a list whose texts were cut on writing keeps the whole list's hash,
@@ -14,13 +17,13 @@ import play.api.libs.json._
   */
 class RoundChangeHashSpec extends Specification {
 
-  private implicit val messages: Messages = play.api.test.Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
+  private implicit val messages: Messages = Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
 
   private val round = Round(Some(7), 2, Some("R"), contestId = 1)
 
   private def entry(field: String, from: JsValue, to: JsValue): ContestChange =
     ContestChange(1, Some(1), None, 1, ContestChangeJdbc.RoundChanged, None,
-      RoundChanges.detail(round, RoundChanges.Path.Edit, Seq((field, from, to))), None, java.time.Instant.now)
+      RoundChanges.detail(round, RoundChanges.Path.Edit, Seq((field, from, to))), None, Instant.now)
 
   private def changed(c: ContestChange, field: String): JsObject = (c.detail \ "changed" \ field).as[JsObject]
 

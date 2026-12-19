@@ -1,6 +1,7 @@
 package gatling.setup
 
 import db.scalikejdbc.Round
+import services.TestRoundServices
 
 /** A top N the round form's save takes (the cut picker, regional winners plan §10.4): never one inside
   * a tie of the source round's ranking, which the save refuses. The simulations post a configured N
@@ -13,7 +14,7 @@ object TopNValid {
     */
   def atLeast(contestId: Long, from: Long, n: Int): Int = {
     val round = Round(None, 0, None, contestId, previous = Some(from.toString))
-    services.TestRoundServices.roundService().cutPicker(round, None).map(_.result)
+    TestRoundServices.roundService().cutPicker(round, None).map(_.result)
       .filter(_.m > 0)
       .fold(n)(r => (n to r.m).find(r.isValid).getOrElse(r.m))
   }

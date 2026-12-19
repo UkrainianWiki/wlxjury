@@ -2,6 +2,9 @@ package views
 package gallery
 
 import controllers.{Pager, RateDistribution, RoundList}
+import org.jsoup.Jsoup
+import play.api.i18n.Messages
+import play.api.mvc.Request
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -16,8 +19,8 @@ class GalleryDescriptionViewSpec extends AppSpec {
 
   private implicit val request: RequestHeader = FakeRequest("GET", "/gallery/round/1/user/1/page/1").withCSRFToken
   private implicit val flash: Flash = Flash()
-  private implicit val messages: play.api.i18n.Messages =
-    LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
+  private implicit val messages: Messages =
+    LargeViewRenders.messages(request.asInstanceOf[Request[_]])
 
   "a gallery tile's description" should {
     "hold the title as escaped HTML, so markup in it is text" in {
@@ -26,9 +29,9 @@ class GalleryDescriptionViewSpec extends AppSpec {
       }
       val html = contentAsString(views.html.gallery(juror, RoundList(LargeViewRenders.ratedRound, juror.getId),
         files, Pager(1, 1), Nil, None, new RateDistribution(Map.empty)))
-      val description = org.jsoup.Jsoup.parse(html).select("[data-description]").first().attr("data-description")
+      val description = Jsoup.parse(html).select("[data-description]").first().attr("data-description")
       description === "<b>File:A &amp; &lt;i&gt;b&lt;/i&gt;.jpg</b>"
-      org.jsoup.Jsoup.parse(description).select("i").size === 0
+      Jsoup.parse(description).select("i").size === 0
     }
   }
 
@@ -40,8 +43,8 @@ class GalleryDescriptionViewSpec extends AppSpec {
       val html = contentAsString(views.html.gallery(juror, RoundList(LargeViewRenders.ratedRound, juror.getId),
         files, Pager(1, 1), Nil, None, new RateDistribution(Map.empty)))
       // what unitegallery inserts with `.html()`: the attribute as the browser decodes it
-      val caption = org.jsoup.Jsoup.parse(html).select("#gallery img").first().attr("alt")
-      val link = org.jsoup.Jsoup.parseBodyFragment(caption).select("a")
+      val caption = Jsoup.parse(html).select("#gallery img").first().attr("alt")
+      val link = Jsoup.parseBodyFragment(caption).select("a")
       (caption must contain(">File:A &amp; &lt;i&gt;b&lt;/i&gt;.jpg</a>")) and
         (link.size === 1) and (link.select("i").size === 0) and
         (link.text === "File:A & <i>b</i>.jpg") and
@@ -54,12 +57,12 @@ class GalleryDescriptionViewSpec extends AppSpec {
       }
       val html = contentAsString(views.html.gallery(juror, RoundList(LargeViewRenders.ratedRound, juror.getId),
         files, Pager(1, 1), Nil, None, new RateDistribution(Map.empty)))
-      val caption = org.jsoup.Jsoup.parse(html).select("#gallery img").first().attr("alt")
-      val link = org.jsoup.Jsoup.parseBodyFragment(caption).select("a")
+      val caption = Jsoup.parse(html).select("#gallery img").first().attr("alt")
+      val link = Jsoup.parseBodyFragment(caption).select("a")
       // the thumbnail's alt is this text (unitegallery.js htmlToText; javascript-test/unitegallery-alt.test.js)
       (link.size === 1) and (link.text === "File:St Andrew's.jpg") and
         (link.attr("href") === "https://commons.wikimedia.org/wiki/File%3ASt_Andrew%27s.jpg") and
-        (org.jsoup.Jsoup.parseBodyFragment(caption).body.text === "File:St Andrew's.jpg")
+        (Jsoup.parseBodyFragment(caption).body.text === "File:St Andrew's.jpg")
     }
   }
 }

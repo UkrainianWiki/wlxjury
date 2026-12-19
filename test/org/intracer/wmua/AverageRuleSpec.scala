@@ -4,6 +4,10 @@ import db.scalikejdbc.Round
 import org.intracer.wmua.ImageWithRating.RankKey
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
+import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
+import views.LargeViewRenders
+
+import java.io.File
 
 /** What each score rule (V90, [[AverageRule]]) makes of one file in every view: the by-rate
   * gallery's and the file list's text ([[ImageWithRating.rateText]]), the CSV's
@@ -15,7 +19,7 @@ import play.api.i18n.Messages
   */
 class AverageRuleSpec extends Specification {
 
-  private implicit val messages: Messages = views.LargeViewRenders.realMessages
+  private implicit val messages: Messages = LargeViewRenders.realMessages
 
   private val image = Image(1, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))
 
@@ -170,10 +174,10 @@ class AverageRuleSpec extends Specification {
     }
     "read in each language with the parenthesised part alone" in {
       forall(Seq("uk", "ru", "fr")) { lang =>
-        val source = play.api.i18n.Messages.UrlMessageSource(new java.io.File(s"conf/messages.$lang").toURI.toURL)
-        val msgs = play.api.i18n.Messages.parse(source, s"messages.$lang").fold(e => throw e, identity)
-        val m: Messages = play.api.i18n.MessagesImpl(play.api.i18n.Lang(lang),
-          new play.api.i18n.DefaultMessagesApi(Map(lang -> msgs)))
+        val source = Messages.UrlMessageSource(new File(s"conf/messages.$lang").toURI.toURL)
+        val msgs = Messages.parse(source, s"messages.$lang").fold(e => throw e, identity)
+        val m: Messages = MessagesImpl(Lang(lang),
+          new DefaultMessagesApi(Map(lang -> msgs)))
         (rows.rateDetail(round(AverageRule.Rated))(m) must startWith("(15 / 2")) and
           (rows.criteriaRateDetail(round(AverageRule.Rated, criteria = 2))(m) must startWith("(Σ 7"))
       }

@@ -5,6 +5,7 @@ import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.BinaryOrder
 import org.specs2.mutable.Specification
 import play.api.mvc.Cookie
+import play.api.mvc.RequestHeader
 import play.api.test.FakeRequest
 
 /** [[RoundList]]'s URLs and how a request names a list, without a database. */
@@ -199,7 +200,7 @@ class RoundListSpec extends Specification {
 
     "be remembered when the juror's own gallery names another" in {
       def remembered(uri: String, cookie: Option[String], viewer: User = juror) = {
-        implicit val req: play.api.mvc.RequestHeader = request(uri, cookie)
+        implicit val req: RequestHeader = request(uri, cookie)
         RoundList.remembered(RoundList.of(round, viewer, 3, "all", GalleryView.Gallery), viewer, secure = false).map(
           _.value)
       }
@@ -293,7 +294,7 @@ class RoundListSpec extends Specification {
     }
 
     "be remembered in the juror's own gallery, and their default when the URL names none" in {
-      implicit val req: play.api.mvc.RequestHeader = request("/?sort=oldest-vote", Some("rate"))
+      implicit val req: RequestHeader = request("/?sort=oldest-vote", Some("rate"))
       (RoundList.remembered(RoundList.of(round, juror, 3, "all", GalleryView.Gallery), juror, secure = false)
         .map(_.value) === Some("oldest-vote")) and
         (parse("/", sortCookie = Some("latest-vote")).order === ListOrder.LatestVote) and

@@ -1,8 +1,14 @@
 package db.scalikejdbc
 
 import com.dimafeng.testcontainers.MariaDBContainer
+import db.{Migrations, TestDbAddress, TestDocker}
+import org.intracer.wmua.Criterion
 import org.testcontainers.utility.DockerImageName
+import scalikejdbc.SQL
 import scalikejdbc.{ConnectionPool, DB}
+
+import java.util.{Map => JMap}
+import scala.util.Try
 
 object SharedTestDb {
 
@@ -63,7 +69,7 @@ object SharedTestDb {
     val missing = keptTables.keySet -- tables.map(_._1)
     require(missing.isEmpty, s"kept tables not in the schema: ${missing.mkString(", ")}")
     tables.collect { case (t, true) => SQL(s"ALTER TABLE `$t` AUTO_INCREMENT = $FirstId").execute.apply() }
-    val criterion = Cleaned("criterion", Some(s"id > ${org.intracer.wmua.Criterion.Shipped.size}"))
+    val criterion = Cleaned("criterion", Some(s"id > ${Criterion.Shipped.size}"))
     val cleaned =
       tables.collect { case (t, ai) if !keptTables.contains(t) => Cleaned(t, autoIncrement = ai) } :+ criterion
     val kept = keptTables.keys.toSeq.map(t =>
@@ -162,7 +168,7 @@ object SharedTestDb {
     */
   lazy val initialized: Boolean = started.get
 
-  private lazy val started: scala.util.Try[Boolean] = scala.util.Try(start())
+  private lazy val started: Try[Boolean] = Try(start())
 
   @volatile private var _started = false
 
@@ -191,7 +197,7 @@ object SharedTestDb {
     * (the pool's), sql_mode, character set and time zone are as before.
     */
   private[db] def forTests(container: MariaDBContainer): MariaDBContainer = {
-    container.container.withTmpFs(java.util.Map.of("/var/lib/mysql", "rw,size=1g"))
+    container.container.withTmpFs(JMap.of("/var/lib/mysql", "rw,size=1g"))
     container.container.withEnv("MALLOC_ARENA_MAX", "2")
     container.container.withCommand(
       "--innodb-flush-method=fsync",
@@ -223,7 +229,7 @@ object SharedTestDb {
   lazy val serverVersion: (Int, Int) = {
     require(initialized)
     val version = DB.readOnly { implicit s =>
-      scalikejdbc.SQL("SELECT VERSION()").map(_.string(1)).single.apply().getOrElse("")
+      SQL("SELECT VERSION()").map(_.string(1)).single.apply().getOrElse("")
     }
     version.split("[.-]").take(2).map(_.toInt) match { case Array(major, minor) => (major, minor) }
   }
@@ -246,11 +252,11 @@ object SharedTestDb {
       dbUsername = "WLXJURY_DB_USER",
       dbPassword = "WLXJURY_DB_PASSWORD"
     ))
-    db.TestDocker.start("the test database", container)
+    TestDocker.start("the test database", container)
     // a failure after the start (Flyway, the pool) stops the container: `started` keeps the
     // failure, so no later spec starts another
     try configure(container)
-    catch { case e: Throwable => scala.util.Try(container.stop()); throw e }
+    catch { case e: Throwable => Try(container.stop()); throw e }
   }
 
   @volatile private var _container: MariaDBContainer = _
@@ -261,7 +267,7 @@ object SharedTestDb {
   private def configure(container: MariaDBContainer): Boolean = {
     _container = container
     // the container's own address where the host reaches it, else the mapped port
-    _url = db.TestDbAddress.jdbcUrl("the test database", container)
+    _url = TestDbAddress.jdbcUrl("the test database", container)
     _user = container.username
     _password = container.password
     _driverClassName = container.driverClassName
@@ -270,7 +276,7 @@ object SharedTestDb {
     registerPools()
 
     MariaDbProfile.status("start", _url, container.password)
-    db.Migrations.migrate(_url, container.username, container.password)
+    Migrations.migrate(_url, container.username, container.password)
     MariaDbProfile.status("migrated", _url, container.password)
     _schema = readSchema()
 
@@ -278,7 +284,7 @@ object SharedTestDb {
       MariaDbProfile.finish(_url, container.password)
       // a Play DataSourceConnectionPool left as the default throws on close (ScalikeJDBC's
       // DefaultDataSourceCloser; a HikariTestPool closes): stop the container anyway
-      scala.util.Try(ConnectionPool.closeAll())
+      Try(ConnectionPool.closeAll())
       container.stop()
     }))
 

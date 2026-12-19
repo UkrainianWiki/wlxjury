@@ -1,6 +1,8 @@
 package services
 
+import db.scalikejdbc.DbTime
 import db.scalikejdbc.{AccountChangeJdbc, User}
+import play.api.i18n.Messages
 import play.api.mvc.{Cookie, RequestHeader, Result}
 import scalikejdbc._
 
@@ -54,7 +56,7 @@ object AccountNotices {
   /** The account's notices after `seenUpTo` (a change id), the newest first. */
   def pending(accountId: Long, seenUpTo: Long)(implicit session: DBSession): Seq[Notice] =
     sql"""SELECT ac.id, ac.contest_id, c.name, c.year, c.country, ac.field, ac.new_value, a.fullname,
-                 ${db.scalikejdbc.DbTime.epoch("ac.created_at")}, ac.comment, s.name, s.year, s.country, ac.old_value
+                 ${DbTime.epoch("ac.created_at")}, ac.comment, s.name, s.year, s.country, ac.old_value
           FROM account_change ac
           LEFT JOIN contest_jury c ON c.id = ac.contest_id
           LEFT JOIN users a ON a.id = ac.actor_id
@@ -80,7 +82,7 @@ object AccountNotices {
         Notice(rs.long(1), rs.longOpt(2), name.getOrElse(rs.longOpt(2).fold("")(_.toString)),
           (if (removed) rs.stringOpt(14) else rs.stringOpt(7)).getOrElse(User.NO_ROLE),
           rs.stringOpt(8).getOrElse(""), invited = rs.string(6) == AccountChangeJdbc.Invitation,
-          db.scalikejdbc.DbTime.instant(rs, "ac.created_at"), from,
+          DbTime.instant(rs, "ac.created_at"), from,
           changedFrom = rs.stringOpt(14).filter(old => !removed && isPromotion(Some(old), rs.stringOpt(7))),
           removed = removed)
       }.list.apply()
@@ -126,7 +128,7 @@ object AccountNotices {
   val NeedsPasswordFromRootKey = "account.added.notice.password.root"
 
   /** Who added the account, for a notice: the admin's name, or "an admin of the contest". */
-  def byText(byName: String)(implicit messages: play.api.i18n.Messages): String =
+  def byText(byName: String)(implicit messages: Messages): String =
     if (byName.trim.isEmpty) messages("account.added.notice.by.unnamed")
     else messages("account.added.notice.by", byName.trim)
 }

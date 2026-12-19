@@ -3,6 +3,7 @@ package account.members.passwords
 
 import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountTokenJdbc, PoolTxRunner, User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
+import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -11,11 +12,13 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
+import java.time.Year
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -175,19 +178,19 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
     "list a series admin's contest's links as an admin's, never one made in another contest of the series" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val thisYear = java.time.Year.now().getValue
+        val thisYear = Year.now().getValue
         val root = verifiedRoot()
         val seriesId =
-          services.series.ContestSeries.createSeriesTx("Series", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx("Series", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
         val Seq(last, now) = Seq(thisYear - 1, thisYear).map { y =>
           val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
-          services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
+          ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
           c
         }
         // a series admin with no real row in either contest: a derived Admin role in both
         val seriesAdmin = account("series.admin@example.com", now.id, "organizer", verified = true)
-        services.series.SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
+        SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
         TestData.removeMembership(seriesAdmin.getId, now.getId)
         // made in this contest: listed; made in last year's contest of the series, for a member of
         // both: not listed in this year's table (it is that contest's), though it is in the series
@@ -199,7 +202,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
         TestData.createLink(both.getId, AccountTokenJdbc.PasswordReset, both.email, last.id,
           createdBy = root.id, shared = true)
 
-        def page(contest: org.intracer.wmua.ContestJury) = {
+        def page(contest: ContestJury) = {
           val r = route(app,
             FakeRequest(GET, s"/admin/users?contestId=${contest.getId}")
               .withSession(Secured.UserName -> seriesAdmin.email, Secured.CurrentContestId -> contest.getId.toString)

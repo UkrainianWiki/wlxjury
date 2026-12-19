@@ -2,15 +2,18 @@ package controllers
 package round
 
 import db.scalikejdbc.{Round, RoundUser, User, VoteJdbc}
+import org.intracer.wmua.CommentJdbc
 import org.intracer.wmua.Image
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.{AutoSession, DB, SQL}
 import testkit.TestData
 import testkit.{AppDbSpec, LogCapture}
 
 import scala.concurrent.Future
+import scala.util.Try
 
 /** A juror's gallery and large view of a round not open to them (support diagnostics plan, D-0b,
   * DG7): a 200 page with the round's state and the juror's open rounds, never a 403, and one INFO
@@ -63,7 +66,7 @@ class RoundStatePageSpec extends AppDbSpec {
       NewJob(RoundDistributionHandler.Kind, contestId = Some(f.contestId), subjectType = Some("round"),
         subjectId = f.open.id, params = Json.obj("completingCreation" -> completingCreation),
         state = Json.obj("frozen" -> Seq(round.getId))),
-      owner = None)(scalikejdbc.AutoSession)
+      owner = None)(AutoSession)
   }
 
   private def galleryUrl(round: Round, user: User) = s"/gallery/round/${round.getId}/user/${user.getId}/page/1"
@@ -119,12 +122,12 @@ class RoundStatePageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         // the previous round of a distribution: frozen while open, no rebalance job pausing it
         val f = fixture(c => Round(None, 2, Some("Previous one"), contestId = c, active = true))
-        scalikejdbc.DB.localTx(implicit s => Round.freeze(Seq(f.round.getId)))
+        DB.localTx(implicit s => Round.freeze(Seq(f.round.getId)))
         statePages(app, f, "round_preparing", "Round “Previous one” is closed while a later round reads its votes")
         val page = contentAsString(get(app, galleryUrl(f.round, f.juror), f.juror))
         page must contain(s"""id="round-state-reload" href="${galleryUrl(f.round, f.juror)}"""")
         // a stopped round offers no Reload
-        scalikejdbc.DB.localTx(implicit s => Round.release(Seq(f.round.getId), close = true))
+        DB.localTx(implicit s => Round.release(Seq(f.round.getId), close = true))
         contentAsString(get(app, galleryUrl(f.round, f.juror), f.juror)) must not(contain("round-state-reload"))
       }
     }
@@ -132,12 +135,12 @@ class RoundStatePageSpec extends AppDbSpec {
     "tell a frozen round's closing by a creation from one given back by Distribute new files" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Previous one"), contestId = c, active = true))
-        scalikejdbc.DB.localTx(implicit s => Round.freeze(Seq(f.round.getId)))
+        DB.localTx(implicit s => Round.freeze(Seq(f.round.getId)))
         // "Distribute new files" into a later round: it gives the round back as it was
         val reopening = holdingJob(f, f.round, completingCreation = false)
         statePages(app, f, "round_preparing", "Round “Previous one” is closed while a later round reads its votes")
         // a creation: it closes the round at its end; no Reload, no promise
-        scalikejdbc.DB.autoCommit { implicit s =>
+        DB.autoCommit { implicit s =>
           import scalikejdbc._
           sql"UPDATE job SET status = 'done' WHERE id = $reopening".update()
         }
@@ -150,7 +153,7 @@ class RoundStatePageSpec extends AppDbSpec {
     "show round_stopped for a frozen round root stopped meanwhile" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Previous one"), contestId = c, active = true))
-        scalikejdbc.DB.localTx(implicit s => Round.freeze(Seq(f.round.getId)))
+        DB.localTx(implicit s => Round.freeze(Seq(f.round.getId)))
         Round.setActiveGuarded(f.round.getId, active = false)
         statePages(app, f, "round_stopped", "Round “Previous one” is stopped")
       }
@@ -159,7 +162,7 @@ class RoundStatePageSpec extends AppDbSpec {
     "answer a comment on a frozen round with the state, the comment not saved, Reload to its large view" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Previous one"), contestId = c, active = true))
-        scalikejdbc.DB.localTx(implicit s => Round.freeze(Seq(f.round.getId)))
+        DB.localTx(implicit s => Round.freeze(Seq(f.round.getId)))
         val (page, logs) = LogCapture("round.access", "security.authz") {
           val r = comment(app, f, f.juror)
           (status(r), contentAsString(r))
@@ -171,7 +174,7 @@ class RoundStatePageSpec extends AppDbSpec {
           s"(?s).*id=\"round-state-reload\" href=\"/large/round/${f.round.getId}/user/${f.juror.getId}/[^\"]*pageid/$pageId.*")
         logs("round.access") must haveSize(1)
         logs("security.authz") must beEmpty
-        org.intracer.wmua.CommentJdbc.findAll() must beEmpty
+        CommentJdbc.findAll() must beEmpty
         // a gallery's state page has no such line
         contentAsString(get(app, galleryUrl(f.round, f.juror), f.juror)) must not(contain("round-state-comment-lost"))
       }
@@ -213,7 +216,7 @@ class RoundStatePageSpec extends AppDbSpec {
         result._2 must contain("""data-reason="round_stopped"""")
         logs("round.access") must haveSize(1)
         logs("security.authz") must beEmpty
-        org.intracer.wmua.CommentJdbc.findAll() must beEmpty
+        CommentJdbc.findAll() must beEmpty
       }
     }
 
@@ -257,7 +260,7 @@ class RoundStatePageSpec extends AppDbSpec {
         }
         logs("round.access") must beEmpty
         logs("security.authz") must haveSize(8)
-        org.intracer.wmua.CommentJdbc.findAll() must beEmpty
+        CommentJdbc.findAll() must beEmpty
         // a juror of the contest who is not one of the round: the generic reason, as before
         logs("security.authz").head must contain(s"accountId=${stranger.getId}")
       }
@@ -290,8 +293,8 @@ class RoundStatePageSpec extends AppDbSpec {
     "refuse NULL in round_user.active, and show a stopped juror as stopped while refusing their vote" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Old one"), contestId = c, active = true))
-        scala.util.Try(scalikejdbc.DB.autoCommit(implicit s =>
-          scalikejdbc.SQL(
+        Try(DB.autoCommit(implicit s =>
+          SQL(
             "UPDATE round_user SET active = NULL WHERE round_id = ? AND user_id = ?")
             .bind(f.round.getId, f.juror.getId).update.apply())) must beAFailedTry
         TestData.setRoundUserActive(f.round.getId, f.juror.getId, active = false)

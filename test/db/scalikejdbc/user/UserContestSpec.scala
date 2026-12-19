@@ -1,11 +1,14 @@
 package db.scalikejdbc
 package user
 
+import db.RoleAllowlistMigration
 import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import scalikejdbc._
 import testkit.RollbackDbSpec
 import testkit.TestData
+
+import scala.util.Try
 
 class UserContestSpec extends RollbackDbSpec {
 
@@ -107,7 +110,7 @@ class UserContestSpec extends RollbackDbSpec {
     */
   "the role constraint" should {
     "exist" in {
-      db.RoleAllowlistMigration.constraintExists() must beTrue
+      RoleAllowlistMigration.constraintExists() must beTrue
     }
 
     "hold every one of User.ContestRoles" in new AutoRollbackDb {
@@ -123,12 +126,12 @@ class UserContestSpec extends RollbackDbSpec {
       createContests(11L)
       val user = insertUser("Ivo", "ivo@example.com")
       val refused = UserContestSpec.badRoles.filter { role =>
-        scala.util.Try(sql"INSERT INTO user_contest (user_id, contest_id, role) VALUES ($user, 11, $role)".update.apply())
+        Try(sql"INSERT INTO user_contest (user_id, contest_id, role) VALUES ($user, 11, $role)".update.apply())
           .isFailure
       }
       sql"INSERT INTO user_contest (user_id, contest_id, role) VALUES ($user, 11, 'jury')".update.apply()
       val refusedUpdates = UserContestSpec.badRoles.filter { role =>
-        scala.util.Try(sql"UPDATE user_contest SET role = $role WHERE user_id = $user".update.apply()).isFailure
+        Try(sql"UPDATE user_contest SET role = $role WHERE user_id = $user".update.apply()).isFailure
       }
       (refused === UserContestSpec.badRoles) and (refusedUpdates === UserContestSpec.badRoles) and
         (sql"SELECT role FROM user_contest WHERE user_id = $user".map(_.string(1)).list() === List("jury"))

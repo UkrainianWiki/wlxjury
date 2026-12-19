@@ -1,9 +1,13 @@
 package views
 package large
 
+import controllers.{GalleryView, RoundList}
+import db.scalikejdbc.User
+import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import org.specs2.mutable.Specification
+import play.api.i18n.Messages
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
@@ -106,11 +110,11 @@ class LargeViewSideSpec extends Specification {
   "the jurors' votes in a binary round" should {
 
     "show a check for a selection, a cross for a rejection and a dot for a vote yet to come" in {
-      implicit val msgs: play.api.i18n.Messages = messages(request("/"))
-      val list = controllers.RoundList(binaryRound, 0, view = controllers.GalleryView.ByRate)
+      implicit val msgs: Messages = messages(request("/"))
+      val list = RoundList(binaryRound, 0, view = GalleryView.ByRate)
       val votes = Seq(1 -> 1, 2 -> -1, 3 -> 0).map { case (id, rate) =>
-        (org.intracer.wmua.Vote(101L, id.toLong, binaryRound.getId, rate),
-          db.scalikejdbc.User(s"Juror $id", s"j$id@example.org", id = Some(id.toLong)))
+        (Vote(101L, id.toLong, binaryRound.getId, rate),
+          User(s"Juror $id", s"j$id@example.org", id = Some(id.toLong)))
       }
       val items = Jsoup.parse(views.html.large.juryStat(votes, list).body).select(".large-line li").asScala
       items.map(li =>
@@ -120,11 +124,11 @@ class LargeViewSideSpec extends Specification {
     }
 
     "leave the rank numbers the room they need: three digits from a hundred jurors (main.css)" in {
-      implicit val msgs: play.api.i18n.Messages = messages(request("/"))
-      val list = controllers.RoundList(binaryRound, 0, view = controllers.GalleryView.ByRate)
+      implicit val msgs: Messages = messages(request("/"))
+      val list = RoundList(binaryRound, 0, view = GalleryView.ByRate)
       def votes(n: Int) = (1 to n).map { id =>
-        (org.intracer.wmua.Vote(101L, id.toLong, binaryRound.getId, 1),
-          db.scalikejdbc.User(s"Juror $id", s"j$id@example.org", id = Some(id.toLong)))
+        (Vote(101L, id.toLong, binaryRound.getId, 1),
+          User(s"Juror $id", s"j$id@example.org", id = Some(id.toLong)))
       }
       def ol(n: Int) = Jsoup.parse(views.html.large.juryStat(votes(n), list).body).selectFirst(".large-line > ol")
       (ol(99).hasClass("wlx-ranks-3") must beFalse) and (ol(100).hasClass("wlx-ranks-3") must beTrue)

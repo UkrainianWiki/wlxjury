@@ -14,6 +14,7 @@ import testkit.TestData._
 import scala.collection.concurrent.TrieMap
 import scala.collection.mutable
 import scala.concurrent.duration._
+import scala.util.Try
 
 /** The hold of a round by a job of its own of the pausing kinds ([[RoundRebalanceHandler.PausingKinds]]: a juror's add
   * or reassign, a change of the jurors per file, an apply of a change of its files, a disqualify or requalify of its
@@ -274,7 +275,7 @@ class RoundHoldSpec extends DbSpec with AfterEach {
           val startStop = RoundRebalanceService.setJurorActive(f.r, f.juror.getId, active = false)
           val next = Round(None, 0, Some("Next"), f.contest.getId, distribution = 0, active = true,
             previous = Some(f.r.toString))
-          val created = scala.util.Try(rounds.createNewRound(next, Seq(f.juror.getId)))
+          val created = Try(rounds.createNewRound(next, Seq(f.juror.getId)))
           val newFiles = rounds.distributeNewFiles(f.r)
           (job.status aka kind must_== JobStatus.Queued) and (startStop aka kind must beFalse) and
             (jurorActive(f) aka kind must beSome(true)) and

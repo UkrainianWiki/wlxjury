@@ -8,6 +8,8 @@ import play.api.test.FakeRequest
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp, LogCapture}
 
+import java.net.URI
+import java.time.ZonedDateTime
 import scala.concurrent.Future
 
 /** A sign-in always answers with a redirect (303) to the start page, or to its `returnTo`, never
@@ -119,7 +121,7 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
       CsrfTestApp.withCsrfApp { implicit app =>
         createContests(10, 20)
         val first = TestData.createAccount(User("Juror One", email, None, Set("jury"), Some(hash("secret")), Some(10L),
-          emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
+          emailVerifiedAt = Some(ZonedDateTime.now)))
         val second = account("other@example.com", Some(20), "jury", password = Some("other-secret"), verified = true)
         val signedIn = signIn(app)
         // a stale sign-in tab on a shared computer: another person's credentials, with that
@@ -167,7 +169,7 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         account(email, Some(10), "jury", verified = true)
         val page = route(app, FakeRequest(GET, "/auth/signed-in").withHeaders(ACCEPT -> "text/html")).get
-        val location = redirectLocation(page).map(java.net.URI.create)
+        val location = redirectLocation(page).map(URI.create)
         val signedIn = signIn(app, "returnTo" -> "/auth/signed-in")
         (status(page) === SEE_OTHER) and
           (location.map(_.getPath) must beSome("/auth")) and

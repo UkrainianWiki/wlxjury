@@ -3,6 +3,8 @@ package site.assets
 
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{SharedTestDb, User, UserContestJdbc}
+import modules.BlockingExecutionContext
+import org.apache.pekko.stream.Materializer
 import org.specs2.mock.Mockito
 import play.api.Application
 import play.api.mvc.{ControllerComponents, Cookie, Result}
@@ -13,6 +15,7 @@ import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
+import testkit.TestPasswords
 
 import scala.concurrent.Future
 
@@ -34,12 +37,12 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
   private def setUp(): Unit = {
     createContests(10, 20)
     val tina =
-      TestData.createAccount(User(email, email, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
+      TestData.createAccount(User(email, email, None, Set("jury"), Some(TestPasswords.secretHash), Some(10L)))
     TestData.addMembership(tina.getId, 20, "organizer")
     TestData.createAccount(
-      User(otherEmail, otherEmail, None, Set("jury"), Some(testkit.TestPasswords.secretHash), Some(10L)))
-    TestData.createAccount(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
-    TestData.createAccount(User(loneEmail, loneEmail, password = Some(testkit.TestPasswords.secretHash)))
+      User(otherEmail, otherEmail, None, Set("jury"), Some(TestPasswords.secretHash), Some(10L)))
+    TestData.createAccount(User(rootEmail, rootEmail, password = Some(TestPasswords.secretHash), isRoot = true))
+    TestData.createAccount(User(loneEmail, loneEmail, password = Some(TestPasswords.secretHash)))
   }
 
   private def themeOf(userEmail: String): Option[String] = User.findByEmail(userEmail).head.theme
@@ -313,11 +316,11 @@ class ThemeSwitchSpec extends AppDbSpec with Mockito {
         val admin =
           TestData.createAccount(
             User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
-        implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
+        implicit val mat: Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
           new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
-          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")

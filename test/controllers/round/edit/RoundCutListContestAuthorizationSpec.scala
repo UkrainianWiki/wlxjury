@@ -10,8 +10,10 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
 import services.series.ContestSeries
+import services.series.SeriesAdmins
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
+import testkit.TestPasswords
 import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
 
 import java.time.Year
@@ -82,7 +84,7 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
   private def switchedTo(result: Future[Result], to: Long): Boolean =
     session(result).get(Secured.CurrentContestId).contains(to.toString)
 
-  private val hash = testkit.TestPasswords.secretHash
+  private val hash = TestPasswords.secretHash
 
   private def account(email: String, role: String, contest: Long): User =
     TestData.createAccount(User(email, email, None, Set(role), Some(hash), Some(contest)))
@@ -145,12 +147,12 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         TestData.addMembership(inactive.getId, b.id, User.ADMIN_ROLE) must beTrue
         val root = User.findById(a.root.getId).get
         val seriesId =
-          services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
         val nepal = TestData.insertContest(None, "Wiki Loves Monuments", Year.now().getValue, "Nepal")
         ContestSeries.setSeries(nepal.getId, Some(seriesId), root.getId, None) must beRight
         val series = account("series@example.com", "organizer", nepal.getId)
-        services.series.SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
+        SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
         TestData.removeMembership(series.getId, nepal.getId)
 
         val bodies = Seq("new round" -> newRound(a, prev), "re-apply" -> reapply)

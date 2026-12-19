@@ -1,19 +1,29 @@
 package controllers
 
 import db.scalikejdbc.PoolTxRunner
+import db.scalikejdbc.Rates
 import db.scalikejdbc.{ImageJdbc, LegacyJuryOrgView, Round, RoundCriterion, RoundUser, User, UserContestJdbc, VoteJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
+import org.intracer.wmua.CriteriaRate
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{CommentJdbc, Image}
+import org.jsoup.Jsoup
 import org.specs2.mock.Mockito.mock
 import play.api.Application
 import play.api.mvc.ControllerComponents
+import play.api.mvc.{AnyContentAsEmpty, AnyContentAsFormUrlEncoded, Request, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
+import scalikejdbc.DB
+import services.distribution.{RoundConflictsService, RoundDistributionHandler}
+import services.jobs.{JobJdbc, JobStatus, NewJob}
+import services.{CriteriaSwitch, TestRoundServices}
 import services.{GalleryService, RoundService}
 import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, LogCapture, RoundFormSource, TestBlocking}
+
+import scala.concurrent.Future
 
 class MutationAuthorizationSpec extends AppDbSpec {
 
@@ -34,11 +44,11 @@ class MutationAuthorizationSpec extends AppDbSpec {
     new RoundController(
       app.injector.instanceOf[ControllerComponents],
       mock[ContestController],
-      services.TestRoundServices.roundService(),
+      TestRoundServices.roundService(),
       new BlockingExecutionContext(app.actorSystem),
       app.injector.instanceOf[FormFileParser],
-      app.injector.instanceOf[services.CriteriaSwitch],
-      app.injector.instanceOf[services.distribution.RoundConflictsService], tx = PoolTxRunner
+      app.injector.instanceOf[CriteriaSwitch],
+      app.injector.instanceOf[RoundConflictsService], tx = PoolTxRunner
     )
 
   // "Jurors and voting", the round's jury page, a GET of the same builder the round form's Jurors panel's table had
@@ -70,11 +80,11 @@ class MutationAuthorizationSpec extends AppDbSpec {
     * id), which every vote names (a form without it is refused before the gate), sent with the request's body
     * ([[Helpers.call]]: an action applied to a request header alone gets an empty body).
     */
-  private def voteForm[A](request: play.api.mvc.Request[A], round: Round) =
+  private def voteForm[A](request: Request[A], round: Round) =
     request.withBody(
-      play.api.mvc.AnyContentAsFormUrlEncoded(Map(LargeViewController.RatesField -> Seq(round.rates.id.toString))))
+      AnyContentAsFormUrlEncoded(Map(LargeViewController.RatesField -> Seq(round.rates.id.toString))))
 
-  private def expectUnauthorized(result: scala.concurrent.Future[play.api.mvc.Result]) = {
+  private def expectUnauthorized(result: Future[Result]) = {
     status(result) mustEqual FORBIDDEN
   }
 
@@ -148,7 +158,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
     /** A round of the juror's contest, of `rates` (half stars if `half`), the juror's selection
       * of the file there rated `rate`.
       */
-    def roundOf(juror: User, rates: db.scalikejdbc.Rates, half: Boolean = false, active: Boolean = true,
+    def roundOf(juror: User, rates: Rates, half: Boolean = false, active: Boolean = true,
         rate: Int = 0): Round = {
       val round = TestData.insertRound(
         Round(None, 1, contestId = juror.contestId.get, rates = rates, halfStar = half, active = active))
@@ -238,7 +248,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
     /** [[roundOf]] with criteria 1 and 2, the juror's vote's rates of them 3 and 4. */
     def criteriaRoundOf(juror: User): Round = {
       val round = roundOf(juror, Round.ratesById(10), rate = 7)
-      scalikejdbc.DB.autoCommit { implicit s =>
+      DB.autoCommit { implicit s =>
         import scalikejdbc._
         RoundCriterion.insert(round.getId, Seq(1L, 2L))
         val id = VoteJdbc.findBy(pageId, juror.getId, round.getId).get.getId
@@ -249,7 +259,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
     def criteriaOf(round: Round, juror: User, file: Long = pageId): Map[Long, Int] =
       VoteJdbc.findBy(file, juror.getId, round.getId).toSeq
-        .flatMap(s => org.intracer.wmua.CriteriaRate.getRates(s.getId)).map(c => c.criterionId -> c.rate).toMap
+        .flatMap(s => CriteriaRate.getRates(s.getId)).map(c => c.criterionId -> c.rate).toMap
 
     "check a criterion's rate as the file's" in {
       testDbApp { app =>
@@ -303,7 +313,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, other.getId, "jury", active = true)))
         TestData.insertImages(Seq(image(1011L, "UA-1011")))
         val othersVote = TestData.insertVote(1011L, 5, other.getId, round.getId)
-        scalikejdbc.DB.autoCommit { implicit s =>
+        DB.autoCommit { implicit s =>
           import scalikejdbc._
           sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${othersVote.getId}, 1, 5)".update()
         }
@@ -550,7 +560,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val round = criteriaRoundOf(juror)
         TestData.setRoundUserActive(round.getId, juror.getId, active = false)
         val selection = VoteJdbc.findBy(pageId, juror.getId, round.getId).get
-        org.intracer.wmua.CriteriaRate.updateRate(selection.getId, 1, 10) must beFalse
+        CriteriaRate.updateRate(selection.getId, 1, 10) must beFalse
         criteriaOf(round, juror) === Map(1L -> 3, 2L -> 4)
         stored(round, juror) === Some(7)
       }
@@ -574,7 +584,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val juror = setUp()
         val round = roundOf(juror, Round.ratesById(5), rate = 2)
-        scalikejdbc.DB.autoCommit { implicit s =>
+        DB.autoCommit { implicit s =>
           import scalikejdbc._
           sql"DELETE FROM round_user WHERE round_id = ${round.getId}".update()
         }
@@ -637,10 +647,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val home = TestData.insertContest(None, "WLE", 2024, "Ukraine")
         val foreign = TestData.insertContest(None, "WLM", 2024, "Poland")
         val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = home.id))
-        val scheduler = services.TestRoundServices.inlineScheduler(services.TestRoundServices.handler())
-        val job = scalikejdbc.DB.localTx { implicit s =>
-          scheduler.enqueue(services.jobs.NewJob(
-            services.distribution.RoundDistributionHandler.Kind, contestId = foreign.id,
+        val scheduler = TestRoundServices.inlineScheduler(TestRoundServices.handler())
+        val job = DB.localTx { implicit s =>
+          scheduler.enqueue(NewJob(
+            RoundDistributionHandler.Kind, contestId = foreign.id,
             subjectType = Some("round"),
             subjectId = Some(1L)))
             .toOption.get
@@ -654,7 +664,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
           .apply(sessionRequest(GET, s"/admin/jobs/${job.id}", admin.email)).run()) === NOT_FOUND
         status(controller.cancel(job.id)
           .apply(sessionRequest(POST, s"/admin/jobs/${job.id}/cancel", admin.email)).run()) === NOT_FOUND
-        services.jobs.JobJdbc.findById(job.id).map(_.status) === Some(services.jobs.JobStatus.Running)
+        JobJdbc.findById(job.id).map(_.status) === Some(JobStatus.Running)
 
         val own = TestData.createAccount(User("Own", "own@example.com", None, Set("admin"), contestId = foreign.id))
         val ok = controller.status(job.id).apply(sessionRequest(GET, s"/admin/jobs/${job.id}", own.email)).run()
@@ -675,10 +685,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val home = TestData.insertContest(None, "WLE", 2024, "Ukraine")
         val foreign = TestData.insertContest(None, "WLM", 2024, "Poland")
         val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = home.id))
-        val scheduler = services.TestRoundServices.inlineScheduler(services.TestRoundServices.handler())
-        val job = scalikejdbc.DB.localTx { implicit s =>
-          scheduler.enqueue(services.jobs.NewJob(
-            services.distribution.RoundDistributionHandler.Kind, contestId = foreign.id,
+        val scheduler = TestRoundServices.inlineScheduler(TestRoundServices.handler())
+        val job = DB.localTx { implicit s =>
+          scheduler.enqueue(NewJob(
+            RoundDistributionHandler.Kind, contestId = foreign.id,
             subjectType = Some("round"),
             subjectId = Some(1L)))
             .toOption.get
@@ -694,7 +704,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
             val cancelled =
               controller.cancel(id).apply(sessionRequest(POST, s"/admin/jobs/$id/cancel", admin.email)).run()
             // the page names no id; only its forms' CSRF tokens differ between requests
-            def body(result: scala.concurrent.Future[play.api.mvc.Result]) =
+            def body(result: Future[Result]) =
               contentAsString(result).replaceAll("name=\"csrfToken\" value=\"[^\"]*\"", "csrfToken")
             (status(polled), body(polled), status(cancelled), body(cancelled))
           }
@@ -707,7 +717,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         logged.size === 2
         forall(logged)(_ must contain(s"resource=\"job:${job.id}\""))
         forall(logged)(_ must contain(s"targetContestId=${foreign.getId}"))
-        services.jobs.JobJdbc.findById(job.id).map(_.status) === Some(services.jobs.JobStatus.Running)
+        JobJdbc.findById(job.id).map(_.status) === Some(JobStatus.Running)
       }
     }
 
@@ -716,10 +726,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
         val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-        val scheduler = services.TestRoundServices.inlineScheduler(services.TestRoundServices.handler())
-        val job = scalikejdbc.DB.localTx { implicit s =>
-          scheduler.enqueue(services.jobs.NewJob(
-            services.distribution.RoundDistributionHandler.Kind, contestId = contest.id,
+        val scheduler = TestRoundServices.inlineScheduler(TestRoundServices.handler())
+        val job = DB.localTx { implicit s =>
+          scheduler.enqueue(NewJob(
+            RoundDistributionHandler.Kind, contestId = contest.id,
             subjectType = Some("round"),
             subjectId = Some(1L)))
             .toOption.get
@@ -754,10 +764,10 @@ class MutationAuthorizationSpec extends AppDbSpec {
       val bOnly = TestData.createAccount(User("B only", "bonly@example.com", None, Set("admin"), contestId = b.id))
       val former = TestData.createAccount(User("Former", "former@example.com", None, Set(User.NO_ROLE), contestId = a.id))
       TestData.addMembership(former.getId, b.getId, "admin")
-      val scheduler = services.TestRoundServices.inlineScheduler(services.TestRoundServices.handler())
-      val job = scalikejdbc.DB.localTx { implicit s =>
-        scheduler.enqueue(services.jobs.NewJob(
-          services.distribution.RoundDistributionHandler.Kind, contestId = a.id,
+      val scheduler = TestRoundServices.inlineScheduler(TestRoundServices.handler())
+      val job = DB.localTx { implicit s =>
+        scheduler.enqueue(NewJob(
+          RoundDistributionHandler.Kind, contestId = a.id,
           subjectType = Some("round"),
           subjectId = Some(1L)))
           .toOption.get
@@ -823,7 +833,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
             .apply(inContest(GET, s"/admin/rounds/${round.getId}/jurors", admin.email, b.getId)).run()) ===
             FORBIDDEN
         }
-        services.jobs.JobJdbc.findById(job.id).map(_.status) === Some(services.jobs.JobStatus.Running)
+        JobJdbc.findById(job.id).map(_.status) === Some(JobStatus.Running)
       }
     }
   }
@@ -901,7 +911,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         val images = app.injector.instanceOf[ImageController]
         val contestUrl = s"/contest/${a.getId}/images/cache/status"
         val roundUrl = s"/contest/${a.getId}/round/${round.getId}/images/cache/status"
-        def statuses(request: String => FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) = Seq(
+        def statuses(request: String => FakeRequest[AnyContentAsEmpty.type]) = Seq(
           images.imageCacheStatus(a.getId).apply(request(contestUrl)).run(),
           images.roundImageCacheStatus(a.getId, round.getId).apply(request(roundUrl)).run()
         )
@@ -1123,7 +1133,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
         def pauseButtons(user: User) = {
           val page = roundStat(app, open, user.email)
           status(page) === OK
-          val doc = org.jsoup.Jsoup.parse(contentAsString(page))
+          val doc = Jsoup.parse(contentAsString(page))
           (doc.select("form[id^=set-active-form-]").size, doc.select("thead th").text)
         }
 

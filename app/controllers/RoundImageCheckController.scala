@@ -6,6 +6,7 @@ import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request,
 import scalikejdbc.DB
 import services.distribution.RoundImageCheckHandler
 import services.jobs.{Job, JobScheduler, NewJob}
+import views.ImageCheckSummary
 
 import javax.inject.Inject
 
@@ -55,10 +56,10 @@ class RoundImageCheckController @Inject() (
       case Right(queued) =>
         jobs.started(queued.id)
         back.flashing(
-          "success" -> messages(views.ImageCheckSummary.key("round.images.check.queued", all), queued.id.toString))
+          "success" -> messages(ImageCheckSummary.key("round.images.check.queued", all), queued.id.toString))
       case Left(active: Job) =>
         back.flashing(
-          "error" -> messages(views.ImageCheckSummary.key("round.images.check.running", all), active.id.toString))
+          "error" -> messages(ImageCheckSummary.key("round.images.check.running", all), active.id.toString))
     }
   }
 }

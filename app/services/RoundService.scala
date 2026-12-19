@@ -1,6 +1,7 @@
 package services
 
 import controllers.RoundStat
+import controllers.{EditRound, RoundController}
 import db.RoundRepo
 import db.scalikejdbc.Round.RoundStatRow
 import db.scalikejdbc.{
@@ -18,15 +19,21 @@ import db.scalikejdbc.{
   VoteJdbc,
   WriteTx
 }
+import db.scalikejdbc.{CriterionJdbc, Rates, RoundCriterion}
 import org.intracer.wmua.cmd.DistributeImages
+import org.intracer.wmua.{AverageRule, Criterion, RejectedMode}
 import play.api.Logging
 import play.api.i18n.Messages
 import play.api.libs.json.{JsNull, JsObject, JsString, JsValue, Json}
 import scalikejdbc._
 import scalikejdbc.{DB, DBSession}
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundJobGate, RoundSourceSnapshot}
+import services.jobs.JobHandler
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, NewJob, Progress}
+import views.JobTitleText
 
+import java.sql.SQLIntegrityConstraintViolationException
+import java.time.LocalDate
 import javax.inject.Inject
 import scala.util.Try
 
@@ -43,10 +50,10 @@ class RoundService @Inject() (
     * when there (views.JobTitleText).
     */
   def jobTitle(job: Job, rounds: Seq[Round] = Nil)(implicit messages: Messages): String =
-    views.JobTitleText(jobs.title(job), rounds)
+    JobTitleText(jobs.title(job), rounds)
 
   /** The handler of a job's kind (its `mayManage`, for a page that shows the job's Cancel and Retry). */
-  def jobHandler(kind: String): Option[services.jobs.JobHandler] = jobs.handler(kind)
+  def jobHandler(kind: String): Option[JobHandler] = jobs.handler(kind)
 
   /** Creates the round and distributes its images, waiting for the distribution (scripts,
     * the API, tests): [[submit]], then the job's end.
@@ -230,7 +237,7 @@ class RoundService @Inject() (
       })
     catch {
       // the unique index round_submit_token_uidx (rounds_submit_token_uidx before V82)
-      case e: java.sql.SQLIntegrityConstraintViolationException
+      case e: SQLIntegrityConstraintViolationException
           if submitToken.isDefined && Option(e.getMessage).exists(_.contains("submit_token_uidx")) =>
         Left(submitToken.flatMap(submitted(_, round.contestId)).getOrElse(throw e))
     }
@@ -282,7 +289,7 @@ class RoundService @Inject() (
     // checks for its active job under the round's lock (RoundConflictsService.queueIn). And the rounds
     // it leaves out and those leaving it out (V95), in one id order: two such rounds queued at once
     // take turns here, so the second sees the first's job (checked below)
-    val excluders = services.RoundLineage.excluders(round, Round.findByContest(round.contestId)).flatMap(_.id)
+    val excluders = RoundLineage.excluders(round, Round.findByContest(round.contestId)).flatMap(_.id)
     Round.lock(round.previousIds ++ round.excludeRounds ++ excluders :+ round.getId)
     // read under that lock: in review still, with no job (checked next)
     if (requireInReview && !Round.findById(round.getId).exists(_.inReview)) throw NotInReviewRefused
@@ -295,7 +302,7 @@ class RoundService @Inject() (
     // nor while a change of its files or tasks is half applied, read again under the round's lock: a source edit or a
     // quorum change records its failure under that lock (its onFailed), so one failing after the caller's own check
     // is seen here (review of #261)
-    services.distribution.RoundJobGate.requireNotHalfApplied(round)
+    RoundJobGate.requireNotHalfApplied(round)
     underLocks(session)
     // under those locks: no round it leaves out, nor one leaving it out, being distributed now
     // (refused, rolling back; the round form shows the message). The job checks again as it runs.
@@ -532,8 +539,8 @@ class RoundService @Inject() (
       distribution: Option[Int] = None,
       confirmPrevChanged: Boolean = false,
       shownJury: Option[String] = None,
-      rates: Option[db.scalikejdbc.Rates] = None,
-      averageRule: Option[org.intracer.wmua.AverageRule] = None,
+      rates: Option[Rates] = None,
+      averageRule: Option[AverageRule] = None,
       criteria: Option[Seq[Long]] = None,
       worstMark: Option[Boolean] = None,
       shownRating: Option[String] = None,
@@ -571,7 +578,7 @@ class RoundService @Inject() (
                       s).isEmpty
                     val jurorCount = reviewJury(fresh, chosen, perFile, confirmPrevChanged, shownJury)(s)
                     val current = dao.findById(roundId).getOrElse(throw NotInReviewRefused)
-                    val oldCriteria = db.scalikejdbc.RoundCriterion.idsOf(roundId)(s)
+                    val oldCriteria = RoundCriterion.idsOf(roundId)(s)
                     if (shownRating.exists(_ != RoundService.ratingSignature(current, oldCriteria)))
                       throw ReviewRefused(RoundService.RatingChangedKey, Nil)
                     // the vote type and highest rate, the criteria and the worst mark: RatingEdit's rule, as the
@@ -584,20 +591,20 @@ class RoundService @Inject() (
                     // its key and arguments, which the page translates into round.rates.locked
                     // (RoundEditState.refusalText). The criteria's own lock (RoundCriterion.updateIn) follows
                     if (edit.ruleApplies) RoundService.ratingChangeRefusal(current)(s).foreach(e =>
-                      throw ReviewRefused(controllers.RoundController.RatesLockedKey, e.key +: e.args))
+                      throw ReviewRefused(RoundController.RatesLockedKey, e.key +: e.args))
                     if (edit.criteriaChanged) {
-                      org.intracer.wmua.Criterion.validationError(edit.criteria, edit.rated,
-                        ids => db.scalikejdbc.CriterionJdbc.existing(ids)(s)).foreach(key =>
-                        throw ReviewRefused(key, Seq("1", org.intracer.wmua.Criterion.MaxPerRound.toString)))
-                      db.scalikejdbc.RoundCriterion.updateIn(roundId, edit.criteria)(s).left.foreach(r =>
+                      Criterion.validationError(edit.criteria, edit.rated,
+                        ids => CriterionJdbc.existing(ids)(s)).foreach(key =>
+                        throw ReviewRefused(key, Seq("1", Criterion.MaxPerRound.toString)))
+                      RoundCriterion.updateIn(roundId, edit.criteria)(s).left.foreach(r =>
                         throw ReviewRefused(r.messageKey, Nil))
                     }
-                    if (edit.worstMarkRefused) throw ReviewRefused(controllers.EditRound.WorstMarkRatedOnly, Nil)
+                    if (edit.worstMarkRefused) throw ReviewRefused(EditRound.WorstMarkRatedOnly, Nil)
                     if (edit.ratingChanged) Round.updateRates(roundId, edit.rates)(s)
                     // its score rule, read by a round taking its files (decision Q2): refused while a change to that
                     // round is half applied (a plain read: those rounds aren't in this distribution's locks)
                     if (averageRule.exists(_ != current.averageRule))
-                      services.distribution.RoundJobGate.scoreRuleRefusal(current,
+                      RoundJobGate.scoreRuleRefusal(current,
                         Round.findByContestIn(current.contestId)(s))(s)
                         .foreach(e => throw ReviewRefused(e.key, e.args))
                     if (averageRule.isDefined || edit.worstMark != current.worstMark)
@@ -866,7 +873,7 @@ class RoundService @Inject() (
       val prev = ranking.prevRounds.map { p =>
         if (!p.hasCriteria) p
         else {
-          val ids = db.scalikejdbc.RoundCriterion.idsOf(p.getId)
+          val ids = RoundCriterion.idsOf(p.getId)
           p.copy(criterionIds = ids, criteriaCount = ids.size.max(1))
         }
       }
@@ -932,7 +939,7 @@ object RoundService {
     * being set up ([[RoundService.distributeReviewed]], the setup steps plan D2).
     */
   final case class Details(directions: Option[String], coordinatorNote: Option[String],
-      deadline: Option[java.time.LocalDate])
+      deadline: Option[LocalDate])
 
   /** "Also add these files to the contest's files" (R6a, the maintainer's decision of 2026-11-30), each
     * unticked by default: `list`, the round's stored setting (V123, the workflow review's Q7a: every search for its
@@ -945,14 +952,14 @@ object RoundService {
     /** The change log's entry of the extra files' choice (R6a), if it applies: extra files given. The round's setting
       * is a setting of its own ([[RoundChanges.AlsoToContestField]]).
       */
-    def logged(extras: Boolean): Seq[(String, play.api.libs.json.JsValue, play.api.libs.json.JsValue)] =
+    def logged(extras: Boolean): Seq[(String, JsValue, JsValue)] =
       if (this.extras && extras) Seq(RoundChanges.action(RoundChanges.ToContestFields(1))) else Nil
   }
 
   object ToContest {
 
     /** The change log's entry of a queued job's extra files' choice, as its params have it. */
-    def logged(job: Job): Seq[(String, play.api.libs.json.JsValue, play.api.libs.json.JsValue)] =
+    def logged(job: Job): Seq[(String, JsValue, JsValue)] =
       ToContest(extras = (job.params \ RoundDistributionHandler.ExtrasToContestParam).asOpt[Boolean].contains(true))
         .logged(extras = true)
   }
@@ -1000,7 +1007,7 @@ object RoundService {
     val topOrder = round.topImages.filter(_ => binaryPrevious).map(_ => round.topOrderParam)
     // "only" whatever the sources, as the job applies it (the form refuses a filter without one)
     val rejectedBy = round.rejectedByFilter.filter(_ =>
-      rejectingPrevious || (previous.nonEmpty && round.prevRejectedMode == org.intracer.wmua.RejectedMode.Only))
+      rejectingPrevious || (previous.nonEmpty && round.prevRejectedMode == RejectedMode.Only))
     Json.obj(
       "previous" -> round.previous,
       "distribution" -> round.distribution,
@@ -1237,7 +1244,7 @@ object RoundService {
       case Some(number) => refused(RatingTakenKey, number.toString)
       case None if JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).isDefined => refused(RatingJobKey)
       case None if !round.distributing                                                         =>
-        if (services.distribution.RoundJobGate.halfApplied(id).isDefined) refused(RatingHalfAppliedKey)
+        if (RoundJobGate.halfApplied(id).isDefined) refused(RatingHalfAppliedKey)
         else if (round.freezeCount > 0) refused(RatingFrozenKey)
         else None
       case None if round.inReview || failedListCreation(round) => None
@@ -1256,8 +1263,8 @@ object RoundService {
     *                    save (`round.rating.stale`), so that a stale page reverts nothing; None: not checked
     */
   final case class RatingChange(
-      rates: Option[db.scalikejdbc.Rates] = None,
-      averageRule: Option[org.intracer.wmua.AverageRule] = None,
+      rates: Option[Rates] = None,
+      averageRule: Option[AverageRule] = None,
       worstMark: Option[Boolean] = None,
       criteria: Option[Seq[Long]] = None,
       shown: Option[String] = None
@@ -1349,15 +1356,15 @@ object RoundService {
     // the rule (the rating or the criteria changed), read again under the lock: a vote cast since the page was shown
     // refuses it here
     if (edit.ruleApplies) ratingChangeRefusal(fresh).foreach(e =>
-      refuse(controllers.RoundController.RatesLockedKey, e.key +: e.args: _*))
+      refuse(RoundController.RatesLockedKey, e.key +: e.args: _*))
     if (edit.criteriaChanged) {
       // other criteria posted for a yes/no or comments-only round (the round form's error.criteria.rated.only)
-      if (edit.criteriaRatedOnly) refuse(org.intracer.wmua.Criterion.RatedOnly)
-      org.intracer.wmua.Criterion.validationError(edit.criteria, edit.rated,
-        ids => db.scalikejdbc.CriterionJdbc.existing(ids)).foreach(key =>
-        refuse(key, org.intracer.wmua.Criterion.MinPerRound.toString, org.intracer.wmua.Criterion.MaxPerRound.toString))
+      if (edit.criteriaRatedOnly) refuse(Criterion.RatedOnly)
+      Criterion.validationError(edit.criteria, edit.rated,
+        ids => CriterionJdbc.existing(ids)).foreach(key =>
+        refuse(key, Criterion.MinPerRound.toString, Criterion.MaxPerRound.toString))
     }
-    if (edit.worstMarkRefused) refuse(controllers.EditRound.WorstMarkRatedOnly)
+    if (edit.worstMarkRefused) refuse(EditRound.WorstMarkRatedOnly)
     val averageRule = change.averageRule.getOrElse(fresh.averageRule)
     if (averageRule != fresh.averageRule)
       distribution.RoundJobGate.scoreRuleRefusal(fresh, Round.findByContestIn(fresh.contestId)).foreach(e =>
@@ -1432,7 +1439,7 @@ object RoundService {
     * them ([[RoundDistributionHandler.prevFingerprint]]). False without previous rounds, or for a
     * fill from before the fingerprint was recorded.
     */
-  def prevChanged(round: Round)(implicit session: DBSession = scalikejdbc.AutoSession): Boolean =
+  def prevChanged(round: Round)(implicit session: DBSession = AutoSession): Boolean =
     round.inReview && round.previousIds.nonEmpty &&
       latestFill(round).flatMap(j => RoundDistributionHandler.stateOf(j).prevFingerprint).exists(recorded =>
         !RoundDistributionHandler.prevFingerprint(round.previousIds).contains(recorded))

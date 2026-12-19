@@ -1,5 +1,6 @@
 package services.imports
 
+import controllers.Secured
 import org.scalawiki.MwBot
 import org.scalawiki.dto.cmd.Action
 import org.scalawiki.dto.cmd.query.{PageIdsParam, Query}
@@ -84,7 +85,7 @@ class MwApi(bot: MwBot, retryDelay: FiniteDuration = MwApi.RetryDelay) extends L
           attempt += 1
           // the exception's text and the request (titles) are the wiki's and the users': quoted
           logger.warn(s"${bot.host} request failed, retry $attempt of $Retries: " +
-            s"error=${controllers.Secured.logValue(String.valueOf(e.getMessage))} request=${controllers.Secured.logValue(what)}")
+            s"error=${Secured.logValue(String.valueOf(e.getMessage))} request=${Secured.logValue(what)}")
           Thread.sleep(retryDelay.toMillis * (1L << (attempt - 1)))
       }
     }

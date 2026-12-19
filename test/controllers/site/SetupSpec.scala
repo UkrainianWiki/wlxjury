@@ -4,9 +4,12 @@ package site
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{SharedTestDb, User}
 import play.api.Application
+import play.api.Configuration
+import play.api.mvc.SessionCookieBaker
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.PasswordHasher
+import services.UserService
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
 
 import java.util.concurrent.{Callable, Executors}
@@ -55,10 +58,10 @@ class SetupSpec extends AppDbSpec with AccountTestSupport {
         status(created) === SEE_OTHER
         // kept signed in (no checkbox here): modules.SessionLifetimeFilter sends the session as its own
         // persistent cookie, so it is read from the cookie, not session(created)
-        val baker = app.injector.instanceOf[play.api.mvc.SessionCookieBaker]
+        val baker = app.injector.instanceOf[SessionCookieBaker]
         val createdSession = baker.decodeFromCookie(cookies(created).get(baker.COOKIE_NAME))
         createdSession.get(Secured.UserName) === Some("root@example.com")
-        createdSession.get(controllers.SessionLifetime.Keep) === Some("1")
+        createdSession.get(SessionLifetime.Keep) === Some("1")
         val root = User.findByEmail("root@example.com").head
         root.isRoot must beTrue
         root.emailVerified must beTrue
@@ -116,7 +119,7 @@ class SetupSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a short token from the configuration" in {
       def tokenOf(value: String) =
-        new services.UserService(new RecordingMail, play.api.Configuration("wlxjury.setup.token" -> value),
+        new UserService(new RecordingMail, Configuration("wlxjury.setup.token" -> value),
           tx = PoolTxRunner).setupToken
       (tokenOf(SetupToken) must beSome(SetupToken)) and (tokenOf("short") must beNone) and
         (tokenOf(" " * 40) must beNone)

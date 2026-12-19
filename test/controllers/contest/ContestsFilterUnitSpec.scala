@@ -7,6 +7,7 @@ import org.specs2.mutable.Specification
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import java.time.{Year => JYear}
 import java.util.Locale
 
 /** [[ContestsFilter]] and [[ContestsFilterBar]] without a database or an app: parsing the params
@@ -231,7 +232,7 @@ class ContestsFilterUnitSpec extends Specification {
   "ContestsFilterBar's list" should {
 
     "be the latest year of the contests by default, not the calendar's, oldest first" in {
-      java.time.Year.now.getValue must be_>(2025)
+      JYear.now.getValue must be_>(2025)
       val b = bar(Default)
       b.latestYear === Some(2025)
       b.year === Some(2025)

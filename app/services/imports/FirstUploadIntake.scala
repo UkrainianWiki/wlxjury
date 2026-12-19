@@ -1,5 +1,6 @@
 package services.imports
 
+import controllers.Secured
 import db.scalikejdbc.{FirstUploadJdbc, ImageJdbc, PoolTxRunner}
 import play.api.Logging
 import scalikejdbc.DBSession
@@ -26,7 +27,7 @@ object FirstUploadIntake extends Logging {
       try source.firstUploads(pending)
       catch {
         case NonFatal(e) =>
-          val reference = controllers.Secured.newReference()
+          val reference = Secured.newReference()
           logger.warn(
             s"first_upload_lookup_failed files=${pending.size} error=${e.getClass.getSimpleName} ref=$reference")
           val batches = pending.grouped(CommonsSource.AuthorBatch).size

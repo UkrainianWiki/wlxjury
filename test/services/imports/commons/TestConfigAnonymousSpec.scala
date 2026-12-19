@@ -7,6 +7,7 @@ import org.specs2.mutable.Specification
 import play.api.{Configuration, Environment, Mode}
 
 import java.io.File
+import scala.io.Source
 import scala.jdk.CollectionConverters._
 
 /** Tests and CI use Wikimedia anonymously: the test config takes no Commons account from the
@@ -71,7 +72,7 @@ class TestConfigAnonymousSpec extends Specification {
     }
 
     "not read Commons or scalawiki credentials from the environment" in {
-      val settings = scala.io.Source.fromFile(testConfig, "UTF-8").getLines().toSeq
+      val settings = Source.fromFile(testConfig, "UTF-8").getLines().toSeq
         .filterNot(_.trim.startsWith("#"))
       settings.filter(_.matches(".*\\$\\{\\??(COMMONS|SCALAWIKI)_[A-Z]+\\}.*")) must beEmpty
     }
@@ -90,7 +91,7 @@ class TestConfigAnonymousSpec extends Specification {
       val files = yamlFiles(new File(".github/workflows")) ++ yamlFiles(new File(".github/actions"))
       val lines = for {
         file <- files
-        (line, number) <- scala.io.Source.fromFile(file, "UTF-8").getLines().toSeq.zipWithIndex
+        (line, number) <- Source.fromFile(file, "UTF-8").getLines().toSeq.zipWithIndex
         code = line.replaceFirst("\\s#.*$", "").replaceFirst("^\\s*#.*$", "")
         if passesCredentials(code) && !allowed(file.getPath, code)
       } yield s"${file.getPath}:${number + 1}: $line"
@@ -123,7 +124,7 @@ class TestConfigAnonymousSpec extends Specification {
     }
 
     "give the private-strings list only to the steps that run the checker with a list" in {
-      val lines = scala.io.Source.fromFile(PrivateStringsWorkflow, "UTF-8").getLines().toSeq
+      val lines = Source.fromFile(PrivateStringsWorkflow, "UTF-8").getLines().toSeq
       val withSecret = lines.filter(_.contains("secrets."))
       val checkerSteps = lines.filter(l => l.contains("check-private-strings.py") && l.contains("--require-patterns"))
       (checkerSteps must haveSize(3)) and

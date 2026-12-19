@@ -2,6 +2,7 @@ package controllers
 package site
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, User, UserContestJdbc}
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -105,7 +106,7 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
       testDbApp { implicit app =>
         import scala.jdk.CollectionConverters._
         val (ann, _) = fixture()
-        val d = org.jsoup.Jsoup.parse(contentAsString(get("/admin/greeting", ann, Some(10))))
+        val d = Jsoup.parse(contentAsString(get("/admin/greeting", ann, Some(10))))
         val ids = d.select("[id]").asScala.toSeq.map(_.id)
         val label = d.select("label[for]").asScala.find(_.text.contains("Greeting template"))
         (ids.diff(ids.distinct) must beEmpty) and

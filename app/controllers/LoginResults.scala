@@ -1,6 +1,7 @@
 package controllers
 
 import db.scalikejdbc.{AccountJoinJdbc, TxRunner, User}
+import play.api.Logger
 import play.api.i18n.{I18nSupport, Lang}
 import play.api.mvc._
 import scalikejdbc.DBSession
@@ -104,5 +105,5 @@ trait LoginResults { this: Secured with I18nSupport =>
 }
 
 object LoginResults {
-  private[controllers] val accountLogger = play.api.Logger("security.account")
+  private[controllers] val accountLogger = Logger("security.account")
 }

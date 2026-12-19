@@ -8,13 +8,16 @@ import play.api.Application
 import play.api.mvc.{EssentialAction, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import security.SourceScan
 import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures}
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
+import java.util.regex.Pattern
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import scala.util.matching.Regex
 
 /** The retired addresses of a round's pages as one set (design D; [[RetiredRoundPages]]): the block "RETIRED ROUND
   * PAGES" of `conf/routes` routes exactly the class's actions, each a GET preceded by the comment of the release that
@@ -63,8 +66,8 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
     *    parameter (followed by a slash if another parameter follows); for a path that ends in its parameter, the
     *    parameter's expression with no further string concatenated after it.
     */
-  private def written(path: String): Seq[scala.util.matching.Regex] = {
-    def quote(t: String) = java.util.regex.Pattern.quote(t)
+  private def written(path: String): Seq[Regex] = {
+    def quote(t: String) = Pattern.quote(t)
     val segments = path.split("/").toSeq
     val param = """[^/\s"'`]++"""
     val end = """(?![\w/-])"""
@@ -121,8 +124,8 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "be linked by no template or script: no reverse route of RetiredRoundPages in app/, no retired address written as text in app/ or a script" in {
       val sources =
-        security.SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
-      val scripts = security.SourceScan.files("public/javascripts", ".js")
+        SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
+      val scripts = SourceScan.files("public/javascripts", ".js")
       val patterns = retiredPaths.flatMap(written)
       val texts = for {
         source <- sources ++ scripts
@@ -166,11 +169,11 @@ class RetiredRoundPagesSpec extends AppDbSpec with RoundPhaseFixtures {
           "routes." + target.stripPrefix("@").stripPrefix("controllers.").takeWhile(_ != '(') + "("
       }
       val sources =
-        security.SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
+        SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
       val misused = for {
         source <- sources
         route <- sharing
-        at <- java.util.regex.Pattern.quote(route).r.findAllMatchIn(source.text).toSeq
+        at <- Pattern.quote(route).r.findAllMatchIn(source.text).toSeq
         line = source.text.linesIterator.drop(source.lineOf(at.start) - 1).next()
         before = line.substring(0, math.max(0, line.indexOf(route)))
         if !usedAsForm(source.path, before, line)

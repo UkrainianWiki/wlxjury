@@ -226,14 +226,15 @@ remoteCachePush(Test)
 remoteCacheOffSettings
 
 // The full-names wart (workflow practices §5.6): warts.NoQualifiedName, a WartRemover wart built by the subproject
-// warts/ and run by the compiler on both projects' main code, tests and Gatling simulations. Off until the code is
-// rewritten: -Dwlxjury.full-names=warn reports each hit as a warning, =error as a compile error. Off, WartRemover is
-// left out of the projects altogether, so the compile and its options (the remote cache key) are as without it.
+// warts/ and run by the compiler on both projects' main code, tests and Gatling simulations. Each hit is a compile
+// error by default (=error); -Dwlxjury.full-names=warn makes it a warning, and =off, for a one-off local run, leaves
+// WartRemover out of the projects altogether (the compile and its options, the remote cache key, as without it).
 lazy val fullNames: Option[String] =
-  sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).map {
-    case level @ ("warn" | "error") => level
+  sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).getOrElse("error") match {
+    case "off"                      => None
+    case level @ ("warn" | "error") => Some(level)
     case other                      =>
-      throw new MessageOnlyException(s"-Dwlxjury.full-names=$other: want warn or error (workflow practices §5.6)")
+      throw new MessageOnlyException(s"-Dwlxjury.full-names=$other: want error, warn or off (workflow practices §5.6)")
   }
 def fullNamesWart(p: Project): Project = fullNames match {
   case None        => p.disablePlugins(WartRemover)
@@ -483,9 +484,11 @@ PlayKeys.includeDocumentationInBinary := false
 // (dependencies practices §1.2b; the test helpers take db.scalikejdbc.SessionOrAuto instead).
 scalaVersion := "2.13.18"
 
-// Keep source decoding and forked JVM defaults deterministic across machines.
+// Keep source decoding and forked JVM defaults deterministic across machines. Spelled as Play spells it in root's
+// options (`-encoding utf8`): sbt-wartremover makes the options distinct, which would drop the second `-encoding`
+// of two different spellings and leave its `utf8` an orphan, which Scaladoc (`sbt dist`) reads as a source file.
 ThisBuild / scalacOptions += "-encoding"
-ThisBuild / scalacOptions += "UTF-8"
+ThisBuild / scalacOptions += "utf8"
 ThisBuild / javacOptions += "-encoding"
 ThisBuild / javacOptions += "UTF-8"
 // Java 17 is the baseline (the user, 2026-11-04; production runs OpenJDK 17): class files and the

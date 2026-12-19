@@ -1,5 +1,8 @@
 package org.intracer.wmua
 
+import play.api.Logger
+
+import java.time.ZoneOffset
 import java.time.{Instant, LocalDate, ZoneId}
 import scala.util.Try
 
@@ -59,7 +62,7 @@ object UploadWindow {
   /** A new contest's timezone (V121's default). */
   val DefaultZone = "Europe/Kyiv"
 
-  private val logger = play.api.Logger(getClass)
+  private val logger = Logger(getClass)
 
   /** The zone of a contest whose stored timezone this Java doesn't know: [[DefaultZone]]; on a Java whose
     * time zone data predates `Europe/Kyiv` (2022b) its older name `Europe/Kiev`, the same zone; else UTC.
@@ -70,7 +73,7 @@ object UploadWindow {
       val older = zoneOf("Europe/Kiev")
       logger.warn(s"upload_zone_fallback zone=$DefaultZone unknown to this Java's time zone data; " +
         s"using ${older.fold("UTC")(_.getId)}")
-      older.getOrElse(java.time.ZoneOffset.UTC)
+      older.getOrElse(ZoneOffset.UTC)
     }
 
   /** The earliest and latest days of a period: a typo such as year 20026 is refused. */

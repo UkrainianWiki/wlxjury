@@ -6,6 +6,7 @@ import org.specs2.mutable.Specification
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters._
+import scala.util.matching.Regex
 
 /** The templates hold no script code, so that the content security policy can do without
   * 'unsafe-inline' (98a8a79e:docs/plans/2026-11-01-open-followups.md, section 5 and 2.4): every
@@ -68,7 +69,7 @@ class NoInlineScriptsSpec extends Specification {
   /** The inline handlers and javascript: URLs in `text`'s markup, its scripts' bodies left out. */
   private def inlineCode(text: String): Seq[String] = {
     val markup =
-      Script.replaceAllIn(text, m => scala.util.matching.Regex.quoteReplacement(s"<script${m.group(1)}></script>"))
+      Script.replaceAllIn(text, m => Regex.quoteReplacement(s"<script${m.group(1)}></script>"))
     (Handler.findAllIn(markup) ++ JsUrl.findAllIn(markup)).toSeq
   }
 

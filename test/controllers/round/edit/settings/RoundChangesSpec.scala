@@ -4,11 +4,14 @@ package round.edit.settings
 import db.scalikejdbc._
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
+import org.jsoup.select.Elements
 import play.api.Application
+import play.api.libs.json.{JsBoolean, JsNumber, Json}
 import play.api.libs.json.{JsNull, JsObject, JsString, JsValue}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
 import testkit.TestData
 import testkit.TestData.member
 import testkit.{AppDbSpec, RoundFormSource}
@@ -126,8 +129,8 @@ class RoundChangesSpec extends AppDbSpec {
         val logged = entries(fresh.getId)
         (code === SEE_OTHER) and (rating === SEE_OTHER) and (logged.size === 2) and
           (changed(logged.head) === Map(
-            "excludeCoi" -> (play.api.libs.json.JsBoolean(false), play.api.libs.json.JsBoolean(true)))) and
-          (changed(logged(1)) === Map("criteria" -> (JsNull, play.api.libs.json.Json.toJson(criteria.map(_.fallbackName)))))
+            "excludeCoi" -> (JsBoolean(false), JsBoolean(true)))) and
+          (changed(logged(1)) === Map("criteria" -> (JsNull, Json.toJson(criteria.map(_.fallbackName)))))
       }
     }
 
@@ -161,8 +164,8 @@ class RoundChangesSpec extends AppDbSpec {
           ((logged.head.detail \ "path").as[String] === "create") and (logged.head.actorId === adminId) and
           (values.get("name") === Some(JsNull -> JsString("Next"))) and
           (values.get("rates") === Some(JsNull -> JsString("1-5 rating"))) and
-          (values.get("minMpx") === Some(JsNull -> play.api.libs.json.JsNumber(2))) and
-          (values.get("previous") === Some(JsNull -> play.api.libs.json.Json.arr(round.getId))) and
+          (values.get("minMpx") === Some(JsNull -> JsNumber(2))) and
+          (values.get("previous") === Some(JsNull -> Json.arr(round.getId))) and
           (values.keySet must not(contain("active"))) and (values.keySet must not(contain("status"))) and
           (values.keySet must not(contain("excludeCoi")))
       }
@@ -196,9 +199,9 @@ class RoundChangesSpec extends AppDbSpec {
           val orgJ = member("orgj@example.com", "organizer", contestId)
           TestData.addRoundUsers(round, Seq(RoundUser(round.getId, orgJ.getId, "jury", active = true)))
           val admin = User.findByEmail("admin@example.com").head
-          def entry(path: String, comment: String) = scalikejdbc.DB.localTx { implicit s =>
+          def entry(path: String, comment: String) = DB.localTx { implicit s =>
             ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundFiltersReapplied,
-              detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> path),
+              detail = Json.obj("round" -> round.getId, "number" -> 1, "path" -> path),
               comment = Some(comment))
           }
           entry(RoundChanges.Path.Reapply, "Not shown")
@@ -220,9 +223,9 @@ class RoundChangesSpec extends AppDbSpec {
       testDbApp { app =>
         val round = setUp()
         val admin = User.findByEmail("admin@example.com").head
-        scalikejdbc.DB.localTx { implicit s =>
+        DB.localTx { implicit s =>
           ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundFiltersReapplied,
-            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1,
+            detail = Json.obj("round" -> round.getId, "number" -> 1,
               "path" -> RoundChanges.Path.SourceEditOutOfDate, "outOfDate" -> Seq("round.source.preview.stale.votes")),
             comment = Some("Late"))
         }
@@ -249,10 +252,10 @@ class RoundChangesSpec extends AppDbSpec {
             TestData.createAccount(User("Jane Juror", "jane@example.com", None, Set("jury"), None, Some(contestId)))
           val wiki = TestData.createAccount(
             User("", "wiki@example.com", None, Set("jury"), None, Some(contestId), wikiAccount = Some("WikiJuror")))
-          def entry(jury: play.api.libs.json.JsObject) = scalikejdbc.DB.localTx { implicit s =>
+          def entry(jury: JsObject) = DB.localTx { implicit s =>
             ContestChangeJdbc.create(Some(contestId), None, actor.getId, ContestChangeJdbc.RoundChanged,
-              detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1,
-                "path" -> RoundChanges.Path.JurorAdd, "changed" -> play.api.libs.json.Json.obj(), "jury" -> jury))
+              detail = Json.obj("round" -> round.getId, "number" -> 1,
+                "path" -> RoundChanges.Path.JurorAdd, "changed" -> Json.obj(), "jury" -> jury))
           }
           import play.api.libs.json.Json.obj
           entry(obj("juror" -> wiki.getId, "donors" -> Seq(jane.getId)))
@@ -260,7 +263,7 @@ class RoundChangesSpec extends AppDbSpec {
           def stat(email: String, lang: Option[String] = None) =
             Jsoup.parse(contentAsString(page(app, email, s"/roundstat/${round.getId}", lang))).select(
               "#round-setting-changes")
-          def lines(changes: org.jsoup.select.Elements) = changes.select("li.round-setting-change").eachText().asScala
+          def lines(changes: Elements) = changes.select("li.round-setting-change").eachText().asScala
             .map(_.replaceFirst("^.* UTC — ", "")).toSeq.reverse
           val expected = Seq("Round “<b>x</b>”: juror added by <b>Ann</b>: WikiJuror; Files taken from: Jane Juror",
             "Round “<b>x</b>”: juror added by <b>Ann</b>: #999999")
@@ -268,7 +271,7 @@ class RoundChangesSpec extends AppDbSpec {
           def changeLog(lang: Option[String] = None) =
             Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series", lang)))
               .select("tr.contest-change[data-kind=round_changed]")
-          def log(rows: org.jsoup.select.Elements) = rows.asScala.map(row =>
+          def log(rows: Elements) = rows.asScala.map(row =>
             (row.select("td").get(1).text, row.select("td").get(3).text, row.select("td").last.text)).toSeq.reverse
           val (admin, ukStat, rows, ukRows) = (stat("admin@example.com"), stat("admin@example.com", Some("uk")),
             changeLog(), changeLog(Some("uk")))
@@ -310,14 +313,14 @@ class RoundChangesSpec extends AppDbSpec {
       testDbApp { app =>
         val round = setUp()
         val admin = User.findByEmail("admin@example.com").head
-        scalikejdbc.DB.localTx { implicit s =>
+        DB.localTx { implicit s =>
           ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundJurorStopped,
-            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1))
+            detail = Json.obj("round" -> round.getId, "number" -> 1))
           (1 to 25).foreach(i =>
             ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
-              detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> "edit",
-                "changed" -> play.api.libs.json.Json.obj(
-                  "name" -> play.api.libs.json.Json.obj("from" -> s"N$i", "to" -> s"N${i + 1}")))))
+              detail = Json.obj("round" -> round.getId, "number" -> 1, "path" -> "edit",
+                "changed" -> Json.obj(
+                  "name" -> Json.obj("from" -> s"N$i", "to" -> s"N${i + 1}")))))
         }
         val doc = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
         (doc.select("#round-juror-changes li.round-juror-change").size === 1) and

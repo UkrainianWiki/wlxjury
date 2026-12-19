@@ -1,19 +1,30 @@
 package db.stress
 
+import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.AppenderBase
 import db.scalikejdbc._
+import org.intracer.wmua.Vote
+import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
+import org.slf4j.Logger.ROOT_LOGGER_NAME
 import org.slf4j.LoggerFactory
+import play.api.Configuration
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
+import services.counts.RoundCountsRecompute
+import services.distribution.{DistributionState, RoundConflictsHandler}
 import services.distribution.{RoundDistributionHandler, RoundImageCheckHandler}
+import services.imports.CommonsSource
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile}
 import services.jobs.{Job, JobError, JobJdbc}
+import services.jobs.{JobScheduler, NewJob, StepContext, StepResult}
 import services.{RoundService, TestRoundServices}
 import testkit.TestData
 
 import java.io.{File, PrintWriter}
+import java.lang.{Double => JDouble, Long => JLong}
+import java.sql.Timestamp
 import java.sql.{Connection, DriverManager}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -23,6 +34,7 @@ import javax.sql.DataSource
 import scala.collection.mutable
 import scala.jdk.CollectionConverters._
 import scala.util.Random
+import scala.util.Try
 import scala.util.control.NonFatal
 
 /** The write paths of `vote`, `vote_aside`, `criteria_rate`, `round_image`, `round_criterion`
@@ -137,7 +149,7 @@ object WritePathStress {
             minimumIdle = 0, maximumPoolSize = settings.maxSize, isolation = None))
     override def borrow(): Connection = current.borrow()
     override def dataSource: DataSource = current.dataSource
-    override def close(): Unit = pools.values().asScala.foreach(p => scala.util.Try(p.close()))
+    override def close(): Unit = pools.values().asScala.foreach(p => Try(p.close()))
   }
 
   @volatile private var routing: Option[RoutingPool] = None
@@ -202,13 +214,13 @@ object WritePathStress {
     val lockWaits = new AtomicLong
     val failures = new AtomicLong
     val retries = new AtomicLong
-    val latencies = new ConcurrentLinkedQueue[java.lang.Double]()
+    val latencies = new ConcurrentLinkedQueue[JDouble]()
     val samples = new ConcurrentLinkedQueue[String]()
     def sample(s: String): Unit = if (samples.size < 5) samples.add(s.take(400))
   }
 
   /** `round_conflicts` jobs the conflicts path ran to Done (the report's own line: its `ok` counts pairs). */
-  private val coiJobsDone = new java.util.concurrent.atomic.AtomicLong
+  private val coiJobsDone = new AtomicLong
 
   // ── a distribute's end check ───────────────────────────────────────────────
 
@@ -268,31 +280,31 @@ object WritePathStress {
     *  - a window of a distribute's pass ("assign") must leave no file it went over without votes: else `passSkips`;
     *  - the step that fails the end check records the files left and which of them have no mark (`endChecks`).
     */
-  private final class WatchedDistribution(config: play.api.Configuration, commons: services.imports.CommonsSource)
-      extends RoundDistributionHandler(new org.intracer.wmua.cmd.DistributeImages(ImageJdbc), config, commons) {
+  private final class WatchedDistribution(config: Configuration, commons: CommonsSource)
+      extends RoundDistributionHandler(new DistributeImages(ImageJdbc), config, commons) {
     import RoundDistributionHandler.{Phase, stateOf}
     val endChecks = new ConcurrentHashMap[Long, EndCheck]()
     val passSkips = new ConcurrentLinkedQueue[String]()
 
-    override protected def afterInsert(round: Round, rows: Seq[org.intracer.wmua.Vote])(
+    override protected def afterInsert(round: Round, rows: Seq[Vote])(
         implicit session: DBSession): Unit =
       Stripped.given(round.getId, rows.map(_.pageId).distinct)
 
-    override def step(job: Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
+    override def step(job: Job, ctx: StepContext): StepResult = {
       val before = stateOf(job)
       val result = super.step(job, ctx)
       implicit val session: DBSession = ctx.session
       val roundId = RoundDistributionHandler.roundIdOf(job)
       result match {
-        case services.jobs.StepResult.Continue(state, _) if before.phase == Phase.Assign =>
-          val after = state.as[services.distribution.DistributionState]
+        case StepResult.Continue(state, _) if before.phase == Phase.Assign =>
+          val after = state.as[DistributionState]
           if (after.phase == Phase.Assign && after.cursor > before.cursor) {
             val skipped = RoundImageJdbc.undistributedWindow(roundId, before.cursor, 50).filter(_ <= after.cursor)
             if (skipped.nonEmpty)
               passSkips.add(
                 s"job ${job.id} round $roundId, pages ${before.cursor + 1}..${after.cursor}: ${skipped.mkString(", ")}")
           }
-        case services.jobs.StepResult.Failed(error, _, _) if error.key == JobError.DistributeLeftKey =>
+        case StepResult.Failed(error, _, _) if error.key == JobError.DistributeLeftKey =>
           val left = RoundImageJdbc.undistributedWindow(roundId, 0L, 1000000)
           endChecks.put(job.id, EndCheck(roundId, left.size, Stripped.unmarked(roundId, left)))
         case _ => ()
@@ -326,10 +338,10 @@ object WritePathStress {
       s"${(job.state \ "phase").asOpt[String].getOrElse("?")}: ${job.failure.fold("?")(_.describe)}"
 
   /** Of them, those on the open round (part 3 of docs/plans/2026-12-06-disqualify-open-round.md: held open, reopened). */
-  private val coiOpenJobsDone = new java.util.concurrent.atomic.AtomicLong
+  private val coiOpenJobsDone = new AtomicLong
 
   /** The gated votes on the open conflicts round answered `round_paused` (the job held it). */
-  private val coiOpenVotesPaused = new java.util.concurrent.atomic.AtomicLong
+  private val coiOpenVotesPaused = new AtomicLong
 
   /** The conflicts job with each run's hold recorded: the server's time (`NOW(3)`) in the step that froze the round and
     * in the step that released it, both before their commits. A gated vote waits for the freeze's commit and is taken
@@ -340,16 +352,16 @@ object WritePathStress {
     * gate itself is `CoiDisqualifyLockSpec`'s.
     */
   private final class TimedConflicts()
-      extends services.distribution.RoundConflictsHandler(play.api.Configuration.empty) {
-    val held = new ConcurrentHashMap[Long, (java.sql.Timestamp, java.sql.Timestamp)]()
-    override def step(job: services.jobs.Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
+      extends RoundConflictsHandler(Configuration.empty) {
+    val held = new ConcurrentHashMap[Long, (Timestamp, Timestamp)]()
+    override def step(job: Job, ctx: StepContext): StepResult = {
       val result = super.step(job, ctx)
       def now = { implicit val s: DBSession = ctx.session; sql"SELECT NOW(3)".map(_.timestamp(1)).single().get }
-      val phase = services.distribution.RoundConflictsHandler.stateOf(job).phase
+      val phase = RoundConflictsHandler.stateOf(job).phase
       result match {
-        case _: services.jobs.StepResult.Continue if phase == services.distribution.RoundConflictsHandler.Phase.Pause =>
+        case _: StepResult.Continue if phase == RoundConflictsHandler.Phase.Pause =>
           held.put(job.id, (now, held.getOrDefault(job.id, (null, null))._2))
-        case _: services.jobs.StepResult.Done | _: services.jobs.StepResult.Failed =>
+        case _: StepResult.Done | _: StepResult.Failed =>
           Option(held.get(job.id)).foreach { case (from, _) => held.put(job.id, (from, now)) }
         case _ => ()
       }
@@ -373,7 +385,7 @@ object WritePathStress {
       target: Long,
       images: IndexedSeq[Image],
       service: RoundService,
-      scheduler: services.jobs.JobScheduler,
+      scheduler: JobScheduler,
       commonsFiles: Seq[FakeFile],
       // a stopped round of the conflicts paths: disqualify and requalify run there as jobs
       coiRound: Long,
@@ -411,8 +423,8 @@ object WritePathStress {
     val commonsFiles = images.map(i => FakeFile(i.copy(width = 641)))
     val handler = new WatchedDistribution(TestRoundServices.config(chunkRows), new FakeCommonsSource(commonsFiles))
     val conflicts = new TimedConflicts()
-    val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler(), conflicts),
-      services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline))
+    val scheduler = new JobScheduler(Seq(handler, new RoundImageCheckHandler(), conflicts),
+      JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
     val service = new RoundService(Round, scheduler, handler, PoolTxRunner)
     val ids = jurors.map(_.getId)
     def round(n: Long, r: Round) = service.createNewRound(r, ids).getId
@@ -462,9 +474,9 @@ object WritePathStress {
     }
   }
 
-  private val deletedPool = ConcurrentHashMap.newKeySet[java.lang.Long]()
+  private val deletedPool = ConcurrentHashMap.newKeySet[JLong]()
 
-  private def paths(f: Fixture, recompute: services.counts.RoundCountsRecompute): Seq[Path] = {
+  private def paths(f: Fixture, recompute: RoundCountsRecompute): Seq[Path] = {
     val caches = (f.all :+ f.coiOpen).map(r => r -> new VoteCache(r)).toMap
     def page(rnd: Random): Long = f.images(rnd.nextInt(f.images.size)).pageId
     def pages(rnd: Random, n: Int): Seq[Long] = Seq.fill(n)(page(rnd)).distinct
@@ -473,7 +485,7 @@ object WritePathStress {
       val i = f.images((pageId - 1).toInt)
       i.copy(monumentId = Some(monument(rnd, pageId)), width = if (rnd.nextBoolean()) 640 else 641)
     }
-    def runJob(newJob: services.jobs.NewJob): Boolean = {
+    def runJob(newJob: NewJob): Boolean = {
       DB.localTx(implicit s => f.scheduler.enqueue(newJob)) match {
         case Right(job) =>
           f.scheduler.started(job.id)
@@ -560,7 +572,7 @@ object WritePathStress {
           val expected = Set("coi.action.busy", "coi.disqualify.frozen", "coi.disqualify.stale", "coi.requalify.stale")
           val open = rnd.nextBoolean()
           val roundId = if (open) f.coiOpen else f.coiRound
-          def finished(queued: Either[services.jobs.JobError, services.jobs.Job]): Option[services.jobs.Job] =
+          def finished(queued: Either[JobError, Job]): Option[Job] =
             queued match {
               case Right(job) =>
                 val done = f.scheduler.await(job.id)
@@ -718,7 +730,7 @@ object WritePathStress {
     clockWarnings.clear()
     val f = seedFixture()
     val recompute =
-      new services.counts.RoundCountsRecompute(services.counts.RoundCountsRecompute.Settings(background = false))
+      new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
     val ps = paths(f, recompute)
     root(c =>
       ps.foreach { p =>
@@ -802,8 +814,8 @@ object WritePathStress {
     val finalRecount = {
       val previous = tag.get
       tag.set("harness")
-      try new services.counts.RoundCountsRecompute(
-          services.counts.RoundCountsRecompute.Settings(background = false)).untilClean()
+      try new RoundCountsRecompute(
+          RoundCountsRecompute.Settings(background = false)).untilClean()
       finally tag.set(previous)
     }
     // the failed jobs: the distributes that failed their end check with every file left stripped by a removal, as
@@ -979,7 +991,7 @@ object WritePathStress {
       outDir.mkdirs()
       GlobalSettings.loggingSQLAndTime = LoggingSQLAndTimeSettings(enabled = false)
       val rootLogger =
-        LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[ch.qos.logback.classic.Logger]
+        LoggerFactory.getLogger(ROOT_LOGGER_NAME).asInstanceOf[Logger]
       StepRetries.setContext(rootLogger.getLoggerContext)
       StepRetries.start()
       rootLogger.addAppender(StepRetries)
@@ -1046,7 +1058,7 @@ object DeadlockLog {
     * it named the other side.
     */
   def attribute(deadlocks: Seq[Deadlock], seen: Map[String, Long]): Seq[Deadlock] = {
-    val left = scala.collection.mutable.Map(seen.toSeq: _*)
+    val left = mutable.Map(seen.toSeq: _*)
     deadlocks.map { d =>
       d.paths.distinct.filter(p => left.getOrElse(p, 0L) > 0) match {
         case Seq(one) => left(one) = left(one) - 1; d.copy(victim = one)

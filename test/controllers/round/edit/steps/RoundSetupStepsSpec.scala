@@ -6,15 +6,22 @@ import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.{DB, SQL}
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
+import services.distribution.RoundStartBlock
+import services.jobs.{Job, JobJdbc, NewJob}
 import testkit.TestData
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+import views.{HelpLinksCheck, Plural}
 
+import java.time.Instant
+import java.util.UUID
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -62,9 +69,9 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A re-apply of `r`'s filters running (its files being matched again), never run here. */
   private def matching(contest: ContestJury, r: Round): Long =
-    scalikejdbc.DB.autoCommit { implicit s =>
-      services.jobs.JobJdbc.insert(
-        services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+    DB.autoCommit { implicit s =>
+      JobJdbc.insert(
+        NewJob(RoundDistributionHandler.Kind, contest.id,
           Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
           params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
         owner = Some("spec"))
@@ -72,13 +79,13 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A distribution job of `r` with `params`, ended with `status` (failed, cancelled), never run here. */
   private def endedJob(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*): Long =
-    scalikejdbc.DB.autoCommit { implicit s =>
-      val id = services.jobs.JobJdbc.insert(
-        services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+    DB.autoCommit { implicit s =>
+      val id = JobJdbc.insert(
+        NewJob(RoundDistributionHandler.Kind, contest.id,
           Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
           params = Json.obj(params: _*)),
         owner = None)
-      scalikejdbc.SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
+      SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
       id
     }
 
@@ -98,7 +105,7 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
   private def newRound(contest: ContestJury, extra: (String, String)*): Seq[(String, String)] = {
     val base = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString, "roles" -> "jury",
       "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
-      "submitToken" -> java.util.UUID.randomUUID().toString)
+      "submitToken" -> UUID.randomUUID().toString)
     base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
   }
 
@@ -110,7 +117,7 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
   /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
-  private def text(e: Element): String = views.HelpLinksCheck.visibleText(e)
+  private def text(e: Element): String = HelpLinksCheck.visibleText(e)
 
   /** "created" or "ready" as a word: a round being set up is neither until it opens to jurors. */
   private val CreatedOrReady = "(?i).*\\b(created|ready)\\b.*"
@@ -339,9 +346,9 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "have no setup step: a job that opens it when done, a creation failed, cancelled or unfinished" in {
       val round = Round(Some(1L), 1, Some("R"), 1L, distributing = true, status = Some(Round.Status.Draft))
-      def job(status: String, params: (String, play.api.libs.json.Json.JsValueWrapper)*) =
-        services.jobs.Job(1L, RoundDistributionHandler.Kind, Some(1L), Some("round"), Some(1L), None, status,
-          Json.obj(params: _*), Json.obj(), None, None, None, None, 0, None, None, java.time.Instant.now(), None, None,
+      def job(status: String, params: (String, Json.JsValueWrapper)*) =
+        Job(1L, RoundDistributionHandler.Kind, Some(1L), Some("round"), Some(1L), None, status,
+          Json.obj(params: _*), Json.obj(), None, None, None, None, 0, None, None, Instant.now(), None, None,
           None, None)
       val fill: (String, Json.JsValueWrapper) = "mode" -> RoundDistributionHandler.Mode.Fill
       // a creation's fill that queues the distribute ("Distribute new files" reinstating an old creation, its Retry)
@@ -350,14 +357,14 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
       val onePass = job("running")
       val cancelled = round.copy(status = Some(Round.Status.Cancelled))
       (RoundNextStep.of(round, Some(opensItself), 5) must beNone) and
-        (services.distribution.RoundStartBlock.of(round, Some(opensItself)) must
-          beSome(services.distribution.RoundStartBlock.Distributing: services.distribution.RoundStartBlock)) and
+        (RoundStartBlock.of(round, Some(opensItself)) must
+          beSome(RoundStartBlock.Distributing: RoundStartBlock)) and
         (RoundNextStep.of(round, Some(onePass), 5) must beNone) and
         // a held fill running: matching, as the Rounds page's "selecting"
         (RoundNextStep.of(round, Some(job("running", fill, "distributeAfter" -> false)), 0).map(_.state) must
           beSome(RoundNextStep.Matching: RoundNextStep.State)) and
-        (services.distribution.RoundStartBlock.of(round, Some(job("running", fill, "distributeAfter" -> false))) must
-          beSome(services.distribution.RoundStartBlock.Selecting: services.distribution.RoundStartBlock)) and
+        (RoundStartBlock.of(round, Some(job("running", fill, "distributeAfter" -> false))) must
+          beSome(RoundStartBlock.Selecting: RoundStartBlock)) and
         // no job running: failed, cancelled, unfinished (no job at all)
         (RoundNextStep.of(round, Some(job("failed", fill)), 5) must beNone) and
         (RoundNextStep.of(cancelled, Some(job("cancelled", fill)), 5) must beNone) and
@@ -369,9 +376,9 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         val contest = setUp()
         val round = TestData.insertRound(Round(None, 1, Some("Legacy"), contest.getId, active = false,
           distributing = true, status = Some(Round.Status.Draft)))
-        scalikejdbc.DB.autoCommit { implicit s =>
-          services.jobs.JobJdbc.insert(
-            services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+        DB.autoCommit { implicit s =>
+          JobJdbc.insert(
+            NewJob(RoundDistributionHandler.Kind, contest.id,
               Some(RoundDistributionHandler.SubjectType), round.id, Some(RoundDistributionHandler.dedupeKey(round.getId)),
               params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)),
             owner = Some("spec"))
@@ -460,9 +467,9 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         endedJob(contest, failed, "failed", "mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)
         val unfinished = draft("Unfinished")
         val opensItself = draft("Opens itself")
-        scalikejdbc.DB.autoCommit { implicit s =>
-          services.jobs.JobJdbc.insert(
-            services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+        DB.autoCommit { implicit s =>
+          JobJdbc.insert(
+            NewJob(RoundDistributionHandler.Kind, contest.id,
               Some(RoundDistributionHandler.SubjectType), opensItself.id,
               Some(RoundDistributionHandler.dedupeKey(opensItself.getId)),
               params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)),
@@ -494,9 +501,9 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         def draft(name: String) = TestData.insertRound(Round(None, 0, Some(name), contest.getId, active = false,
           distributing = true, status = Some(Round.Status.Draft)))
         val searching = draft("Searching")
-        scalikejdbc.DB.autoCommit { implicit s =>
-          services.jobs.JobJdbc.insert(
-            services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+        DB.autoCommit { implicit s =>
+          JobJdbc.insert(
+            NewJob(RoundDistributionHandler.Kind, contest.id,
               Some(RoundDistributionHandler.SubjectType), searching.id,
               Some(RoundDistributionHandler.dedupeKey(searching.getId)),
               params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)),
@@ -519,10 +526,10 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "say N by its plural form, true also when N exceeds the contest's files" in {
       testDbApp { implicit app =>
-        val api = app.injector.instanceOf[play.api.i18n.MessagesApi]
+        val api = app.injector.instanceOf[MessagesApi]
         def heading(lang: String, n: Int, m: Long) = {
-          val messages = api.preferred(Seq(play.api.i18n.Lang(lang)))
-          messages(s"round.review.match.${views.Plural.form(n, lang)}", n, m)
+          val messages = api.preferred(Seq(Lang(lang)))
+          messages(s"round.review.match.${Plural.form(n, lang)}", n, m)
         }
         (heading("en", 1, 40) === "1 file matches (the contest has 40)") and
           (heading("en", 45, 40) === "45 files match (the contest has 40)") and

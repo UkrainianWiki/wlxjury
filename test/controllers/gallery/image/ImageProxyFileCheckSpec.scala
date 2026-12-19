@@ -12,6 +12,8 @@ import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.DbSpec
 import testkit.TestData
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicLong}
 import scala.concurrent.duration._
 
 /** A thumbnail request for a stored file that Wikimedia doesn't have asks Commons
@@ -70,12 +72,12 @@ class ImageProxyFileCheckSpec
     }
 
     "look the user up once for the thumbnails a gallery asks for at once" in {
-      val lookups = new java.util.concurrent.atomic.AtomicInteger()
-      val asked = new java.util.concurrent.CountDownLatch(1)
+      val lookups = new AtomicInteger()
+      val asked = new CountDownLatch(1)
       val proxy = new ImageProxyController(stubControllerComponents(), new LocalImageCacheService(thumbsConfig(), system),
         () => System.currentTimeMillis(),
         { _ =>
-          lookups.incrementAndGet(); asked.await(10, java.util.concurrent.TimeUnit.SECONDS); true
+          lookups.incrementAndGet(); asked.await(10, SECONDS); true
         })
 
       // the lookup still under way when all 20 have asked; let go whatever fails
@@ -87,8 +89,8 @@ class ImageProxyFileCheckSpec
     }
 
     "look a refused user up again sooner than an allowed one, as they may have just been added" in {
-      val clock = new java.util.concurrent.atomic.AtomicLong(0L)
-      val allowed = new java.util.concurrent.atomic.AtomicBoolean(false)
+      val clock = new AtomicLong(0L)
+      val allowed = new AtomicBoolean(false)
       val proxy = new ImageProxyController(stubControllerComponents(), new LocalImageCacheService(thumbsConfig(), system),
         () => clock.get, _ => allowed.get)
       val missing = "x/xx/Missing.jpg/250px-Missing.jpg"
