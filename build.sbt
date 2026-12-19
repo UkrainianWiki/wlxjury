@@ -212,7 +212,9 @@ def remoteCacheKey(config: Configuration, upstream: Def.Initialize[Task[Seq[Stri
       s"jdk $jdk ${sys.props("java.version")}",
       s"sbt ${sbtVersion.value}",
       s"scala ${scalaVersion.value}",
-      s"scalac ${(config / scalacOptions).value.mkString(" ")}",
+      // SemanticDB's options name the checkout (its sourceroot and targetroot): written from the root, so that
+      // worktrees share entries.
+      s"scalac ${(config / scalacOptions).value.map(_.replace(root.toString, "<root>")).mkString(" ")}",
       s"javac ${(config / javacOptions).value.mkString(" ")}"
     ) ++ upstream.value.map("after " + _) ++ files("source", (config / unmanagedSources).value) ++
       files("generated", (config / managedSources).value) ++ files("resource",
@@ -283,6 +285,8 @@ lazy val root =
       // gatling-sbt's Gatling configuration extends Test but has only test tasks, so its compile was Test's: it gets
       // a compile of its own here, and Test's sources exclude the simulations.
       inConfig(Gatling)(Defaults.configSettings),
+      // SemanticDB and Scalafix for the simulations too (sbt and sbt-scalafix set them up for Compile and Test only).
+      inConfig(Gatling)(sbt.plugins.SemanticdbPlugin.configurationSettings ++ scalafixConfigSettings(Gatling)),
       Gatling / scalaSource := (Test / sourceDirectory).value / "gatling" / "simulations",
       Gatling / unmanagedSourceDirectories := Seq((Gatling / scalaSource).value),
       Gatling / unmanagedResourceDirectories := Nil,
@@ -442,6 +446,13 @@ ThisBuild / javacOptions += "UTF-8"
 // JDK API are 17's whatever JDK builds, so a newer local JDK can't slip in a newer API.
 ThisBuild / scalacOptions += "-release:17"
 ThisBuild / javacOptions ++= Seq("--release", "17")
+
+// Scalafix (`sbt "scalafixAll --check"`, .scalafix.conf; workflow practices §5.6): its rule NoQualifiedName reads
+// SemanticDB, so both projects compile with scalameta's SemanticDB plugin, at the version Scalafix was built
+// against (dependencies practices §2.1b). The .semanticdb files stay out of the packaged jars (sbt's default).
+ThisBuild / semanticdbEnabled := true
+ThisBuild / semanticdbVersion := scalafixSemanticdb.revision
+
 ThisBuild / javaOptions += "-Dfile.encoding=UTF-8"
 Universal / javaOptions += "-Dfile.encoding=UTF-8"
 

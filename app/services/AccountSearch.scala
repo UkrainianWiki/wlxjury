@@ -1,6 +1,6 @@
 package services
 
-import db.scalikejdbc.{ContestJuryJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, User, UserContestJdbc}
 import org.intracer.wmua.{ContestJury, LoginText}
 import play.api.Logger
 
@@ -74,7 +74,7 @@ object AccountSearch {
     if (isRoot(actor)) None
     else Some((actor.userContests.filter(m => m.opens && m.roles.contains(User.ADMIN_ROLE)).map(_.contestId) ++
       // and the contests the actor's live series grants reach (CA17)
-      db.scalikejdbc.PoolTxRunner.read(implicit s =>
+      PoolTxRunner.read(implicit s =>
         db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(actor.getId))).distinct)
 
   /** `accounts` as `actor` may see them ([[Found]], the search's rule), with their membership of

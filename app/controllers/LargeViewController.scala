@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, MonumentJdbc, Round, RoundCriterion, RoundUser, User, VoteJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, MonumentJdbc, PoolTxRunner, Round, RoundCriterion, RoundUser, User, VoteJdbc}
 import modules.RequestTiming
 import org.intracer.wmua._
 import play.api.Configuration
@@ -261,7 +261,7 @@ class LargeViewController @Inject() (
     lazy val monumentLine = list.monumentLine(hood.file)
 
     val comments = LargeViewController.visibleComments(list,
-      db.scalikejdbc.PoolTxRunner.read(implicit s => CommentJdbc.findBySubjectAndContest(pageId, round.contestId)))
+      PoolTxRunner.read(implicit s => CommentJdbc.findBySubjectAndContest(pageId, round.contestId)))
     // the other rounds the comments were written in, for their badges (views.CommentRound), where the
     // viewer is shown them (LargeViewController.showsCommentRounds)
     lazy val otherRounds =
@@ -271,7 +271,7 @@ class LargeViewController @Inject() (
       if (otherRounds.isEmpty) Map.empty[Long, Round]
       else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
     // the comments of the files the strip shows, for their badges (one grouped query)
-    lazy val commentCounts = db.scalikejdbc.PoolTxRunner.read(implicit s =>
+    lazy val commentCounts = PoolTxRunner.read(implicit s =>
       CommentJdbc.countsByRoom(round.contestId, hood.following.map(_.pageId), list.hiddenCommentRounds))
 
     render {

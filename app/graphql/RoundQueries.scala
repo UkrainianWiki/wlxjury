@@ -2,7 +2,7 @@ package graphql
 
 import controllers.{Global, ListOrder, RoundList, RoundStat, Secured, VoteFilter}
 import db.scalikejdbc.rewrite.ImageDbNew.{Keyset, Limit}
-import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
+import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundUser, User}
 import org.intracer.wmua.{CommentJdbc, Image, ImageWithRating, Vote}
 import play.api.libs.json.{JsArray, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
 import services.{GalleryService, RoundService}
@@ -93,7 +93,7 @@ object RoundQueries {
 
     /** The comments report's totals for the round's files (one statement, read if asked). */
     lazy val comments: CommentJdbc.RoundCounts =
-      db.scalikejdbc.PoolTxRunner.read(implicit s => CommentJdbc.roundCounts(stat.round.contestId, stat.round.getId))
+      PoolTxRunner.read(implicit s => CommentJdbc.roundCounts(stat.round.contestId, stat.round.getId))
 
     /** Open, but none of its jurors can vote in it (DG10): the statistics page's notice. */
     lazy val noActiveJuror: Boolean = RoundUser.openWithoutActiveJuror(Seq(stat.round)).nonEmpty

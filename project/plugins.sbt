@@ -28,3 +28,8 @@ addSbtPlugin("io.gatling" % "gatling-sbt" % "4.2.4")
 // own version is `version` in .scalafmt.conf, fetched by the plugin. 2.6.x needs sbt 1.12.9 or later
 // (dependencies practices §2.1a).
 addSbtPlugin("org.scalameta" % "sbt-scalafmt" % "2.6.2")
+
+// Scalafix (`sbt "scalafixAll --check"`; workflow practices §5.6, dependencies practices §2.1b): the
+// local rule scalafix-rules/NoQualifiedName.scala, which reads SemanticDB. 0.14.10, released 2026-11-08;
+// its SemanticDB plugin (`scalafixSemanticdb`, scalameta 4.17.4, released 2026-09-11) has a 2.13.18 build.
+addSbtPlugin("ch.epfl.scala" % "sbt-scalafix" % "0.14.10")

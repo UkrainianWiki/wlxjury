@@ -253,7 +253,7 @@ class GalleryController @Inject() (
 
     // the page's files' comments in the contest, for their badges (one grouped query)
     def commentCounts(files: Seq[ImageWithRating]): Map[Long, Int] =
-      db.scalikejdbc.PoolTxRunner.read(implicit s =>
+      PoolTxRunner.read(implicit s =>
         CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds))
 
     lazy val jurors =
@@ -291,7 +291,7 @@ class GalleryController @Inject() (
         val shown = files // read first: the files' reads keep their own connection until the files' area is done
         // the page's comments and the filtered author's name, in one read
         // (the filter by author's name, from their comments in the contest: [[CommentJdbc.authorName]])
-        val (comments, commenter) = db.scalikejdbc.PoolTxRunner.read { implicit s =>
+        val (comments, commenter) = PoolTxRunner.read { implicit s =>
           (list.commentsOf(shown), list.commentsBy.map(id => id -> CommentJdbc.authorName(round.contestId, id)))
         }
         val otherRounds =
