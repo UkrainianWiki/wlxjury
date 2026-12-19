@@ -81,7 +81,9 @@ literal as written, before its widening, so it is typed as an `Int` again. The s
 widening of constants", a 2.13.18 regression found through a macro); its fix,
 [scala/scala#11416](https://github.com/scala/scala/pull/11416), was closed unmerged and the issue
 closed as not planned (2026-11-27). The review of #498 reproduced the failure on 2.13.19-M1, so
-no release fixes it. Reporting the varargs case upstream is the maintainer's call.
+no release fixes it. This bug is reported as
+[scala/bug#13211](https://github.com/scala/bug/issues/13211) (2026-12-19), with the repro and the
+shapes below.
 
 *Failing on 2.13.18* (each a `ClassCastException`, fine on 2.13.17; checked 2026-12-18), the
 literal being one `Int` (or a `final val K = 10` constant) or one `Char`:
@@ -124,6 +126,13 @@ python3 scripts/varargs-widening.py target/checks/<that run's log>
 The option change makes the run (and the next ordinary compile) a full recompile. On 2.13.18
 (#498, 2026-12-18): 53 lifted varargs besides the control, none of them mismatched (none in
 `app/`), and the control reported.
+
+**On each Scala 2.13 update** (a new 2.13.x, or a milestone tried), read scala/bug#13211's status
+and the release notes, and run the typer scan above on the new version. Relax the rule (allow a
+default after numeric or generic varargs again) only when a release fixes #13211 and the scan on
+that release reports the control as built right (`Seq.apply[Long](10L)`, so the script then exits
+2 as blind: the expected outcome, recorded with the update) and nothing else; until then the rule
+stands, whatever the scan finds in our code.
 
 2.13.19 is a milestone only (2.13.19-M1). 2.13.18 fixed two known regressions of 2.13.17, and
 neither affected this build:
