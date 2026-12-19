@@ -132,7 +132,7 @@ object JurorContests {
     * a user who is a juror in the current contest, or has no current membership: an organizer
     * or admin stays in their contest.
     */
-  def firstOpenRound(user: User): Option[Round] =
+  def firstOpenRound(user: User)(implicit session: DBSession): Option[Round] =
     Round.activeRounds(user).headOption.orElse {
       val current = user.contestRoles
       if (current.nonEmpty && !current.subsetOf(User.JURY_ROLES)) None
@@ -151,11 +151,18 @@ object JurorContests {
     * and why (stopped, being prepared, their voting stopped: [[services.GalleryService.closedRounds]],
     * one query), headed "Your rounds are closed now" instead of "No round configured yet".
     */
-  def noRoundPage(user: User)(implicit messages: Messages, request: RequestHeader): Result = {
-    // the switcher's entries and the closed rounds with their states in one read
-    val (entries, closed) = PoolTxRunner.read(implicit s => (switcherEntries(user), GalleryService.closedRounds(user)))
-    Results.Ok(views.html.noRoundYet(user,
-      entries.filterNot(e => user.contestId.contains(e._1.contestId)),
-      closed.map { case (round, state) => round -> state.reason }))
+  def noRoundPage(user: User)(implicit messages: Messages, request: RequestHeader): Result =
+    PoolTxRunner.read(implicit s => noRoundPageOf(user))()
+
+  /** [[noRoundPage]] read in the caller's read (the switcher's entries and the closed rounds with their states), drawn
+    * by the function returned, after it.
+    */
+  def noRoundPageOf(user: User)(implicit messages: Messages, request: RequestHeader, session: DBSession)
+      : () => Result = {
+    val (entries, closed) = (switcherEntries(user), GalleryService.closedRounds(user))
+    () =>
+      Results.Ok(views.html.noRoundYet(user,
+        entries.filterNot(e => user.contestId.contains(e._1.contestId)),
+        closed.map { case (round, state) => round -> state.reason }))
   }
 }

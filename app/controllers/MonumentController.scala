@@ -46,11 +46,11 @@ class MonumentController @Inject() (
     */
   def byId(id: String, contest: Option[Long], round: Option[Long]): EssentialAction =
     withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { user => implicit request =>
-      // the round asked for (Round's finder) and the user's rounds of its contest (GalleryService.viewerRounds:
-      // Round's provider) before the read; then the monument and its files where the user may see them, in one read
-      val asked = round.flatMap(Round.findById).filter(r => contest.forall(_ == r.contestId))
-        .map(r => r -> galleryService.viewerRounds(Secured.inContest(user, r.contestId), r))
+      // one read: the round asked for and the user's rounds of its contest (GalleryService.viewerRounds), then the
+      // monument and its files where the user may see them
       tx.read { implicit s =>
+        val asked = round.flatMap(Round.findById(_)).filter(r => contest.forall(_ == r.contestId))
+          .map(r => r -> galleryService.viewerRounds(Secured.inContest(user, r.contestId), r))
         MonumentJdbc.find(id).map(m =>
           MonumentPage(m, MonumentController.context(user, m.id, contest, asked, galleryService)))
       }.fold(NotFound(views.html.errorPage(Some(user), "error.title", "error.monument.not.found"))) { page =>
@@ -75,7 +75,7 @@ object MonumentController {
     *     it links; a juror browses within their round only (the maintainer's decision of
     *     2026-11-14), so their contest count is None, not shown;
     *   - the round (`asked`: the round, of the contest if one is given, with the user's rounds of its contest,
-    *     [[GalleryService.viewerRounds]], read before the caller's read): only one of that contest the user may view
+    *     [[GalleryService.viewerRounds]], read in the caller's read before this): only one of that contest the user may view
     *     ([[GalleryService.mayViewRound]]:
     *     a juror's own active rounds). Its files of the monument: those any juror has for those
     *     who see the round's organizer views ([[User.canViewOrgInfo]]), else only the user's own

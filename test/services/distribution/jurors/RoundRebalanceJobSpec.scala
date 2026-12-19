@@ -109,7 +109,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
     sql"SELECT page_id, added_how, added_by_job_id FROM round_image WHERE round_id = $roundId ORDER BY page_id"
       .map(rs => (rs.long(1), rs.string(2), rs.longOpt(3))).list()
 
-  private def signature(round: Round)(implicit s: RoundRebalanceService) = s.preview(round, 0L).signature
+  private def signature(round: Round)(implicit s: RoundRebalanceService) = s.preview(round, 0L)(this.s).signature
 
   private def queued(outcome: RoundRebalanceService.Outcome): Job = outcome match {
     case RoundRebalanceService.Queued(job) => job

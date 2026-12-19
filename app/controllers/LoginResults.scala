@@ -28,16 +28,19 @@ trait LoginResults { this: Secured with I18nSupport =>
       case u if u.hasAnyRole(User.JURY_ROLES) =>
         // an open round of the current contest, else of the juror's latest other contest with
         // one (last year's membership has none): the session goes on in that contest
-        JurorContests
-          .firstOpenRound(u)
-          .fold {
-            // a state, not an error: the juror waits for a round
-            JurorContests.noRoundPage(u)
-          } { round =>
-            val inRound = Secured.inContest(u, round.contestId)
-            // all the juror's files, in their order
-            Secured.switchingContest(u, inRound)(Redirect(RoundList.landing(round, inRound).pageUrl(1)))
-          }
+        // one read: the round, else the "no round" page's facts
+        tx.read { implicit s =>
+          JurorContests
+            .firstOpenRound(u)
+            .fold {
+              // a state, not an error: the juror waits for a round
+              JurorContests.noRoundPageOf(u)
+            } { round =>
+              val inRound = Secured.inContest(u, round.contestId)
+              // all the juror's files, in their order
+              () => Secured.switchingContest(u, inRound)(Redirect(RoundList.landing(round, inRound).pageUrl(1)))
+            }
+        }()
       case u if u.hasRole(User.ROOT_ROLE) =>
         Redirect(routes.ContestController.list())
       case u if u.hasAnyRole(User.ADMIN_ROLES) =>

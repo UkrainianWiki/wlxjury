@@ -155,7 +155,7 @@ class HandlerLocksSpec extends DbSpec {
 
   /** The juror's unrated files of the round given to the others (with every file to every juror: removed). */
   private def reassign(s: RoundRebalanceService, round: Round, from: User, others: Seq[User], admin: User): Job =
-    queued(s.reassign(round, from.getId, admin, s.preview(round, 0L).signature, others.map(_.getId)))
+    queued(s.reassign(round, from.getId, admin, s.preview(round, 0L)(this.s).signature, others.map(_.getId)))
 
   private def rows(round: Long, juror: Long): Int =
     sql"SELECT COUNT(*) FROM vote WHERE round_id = $round AND jury_id = $juror".map(_.int(1)).single().get
@@ -266,7 +266,7 @@ class HandlerLocksSpec extends DbSpec {
       val (round, js, _, admin) = own(1000, perFile = 2, jurors = 2)
       val o = other()
       val s = service(plain)
-      val preview = RoundQuorum.preview(round, Some(1))
+      val preview = RoundQuorum.preview(round, Some(1))(this.s)
       val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
         queued(s.quorum(round, 2, 1, admin, preview.signature, preview.plan.fold("-")(_.outcome)))
       )
@@ -283,7 +283,7 @@ class HandlerLocksSpec extends DbSpec {
       val h = new Held(chunkRows = 300)
       val s = service(h)
       val (waited, job, marked) =
-        beside(h.ready, h.go)(queued(s.add(round, outside.getId, admin, s.preview(round, 0L).signature)))(
+        beside(h.ready, h.go)(queued(s.add(round, outside.getId, admin, s.preview(round, 0L)(this.s).signature)))(
           DB.localTx(implicit s =>
             sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = ${o.freeFile}".update())
         )

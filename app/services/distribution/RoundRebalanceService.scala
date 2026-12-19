@@ -29,38 +29,37 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
     * round's active jurors (D1: the stopped ones listed unticked). Plain reads (the POST checks
     * again under the round's lock).
     */
-  def preview(round: Round, jurorId: Long, donors: Option[Seq[Long]] = None): Preview = DB.readOnly {
-    implicit session =>
-      val juror = User.findById(jurorId).filter(_ => eligibleJuror(round.contestId, jurorId).isDefined)
-      val busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId))
-      val run = RoundRun(round.active, round.distributing, round.freezeCount,
-        activeBeforeFreeze = false)
-      val j = jury(round)
-      val ticked = donors.getOrElse(j.jurors.filter(_.active).map(_.user.getId)).distinct.filterNot(_ == jurorId)
-      // in the POST's order: busy, a half-applied source edit or quorum change (RoundJobGate), then the add's own
-      val refused = busy.map(j => JobError(BusyKey, Seq(round.number.toString)))
-        .orElse(RoundJobGate.refusal(round))
-        .orElse(alreadyJuror(round, jurorId))
-        .orElse(
-          if (round.inReview) reviewRefusal(round, jurorId) else refusal(round, run, jurorId, ticked, frozenByUs = false))
-      // the donors' files the receiver could take (not those of pages they hold), and the receiver's own
-      val unrated =
-        unratedCounts(round.getId, j.jurors.map(_.user.getId).filterNot(_ == jurorId), receiver = Some(jurorId)) ++
-          unratedCounts(round.getId, Seq(jurorId))
-      // the share (N > 0): the files waiting for a juror first, the rest from the donors, as the job's "stop"
-      val split =
-        if (refused.isDefined || round.distribution == 0 || round.inReview) None
-        else Some(addSplit(unrated.getOrElse(jurorId, 0L), ticked.map(d => d -> unrated.getOrElse(d, 0L)),
-          RoundReassign.waitingForCount(round.getId, round.distribution, jurorId)))
-      val files =
-        if (refused.isDefined || round.inReview) 0L
-        else if (round.distribution == 0) toGiveCount(round.getId, jurorId)
-        else split.fold(0L)(_.total)
-      Preview(round, juror, refused, files, j, signature(j.jurors), ticked, unrated,
-        split.fold(Map.empty[Long, Long])(_.fromDonors),
-        restart = j.jurors.exists(r => r.user.id.contains(jurorId) && !r.active),
-        waiting = split.fold(0L)(_.waiting), waitingLeft = split.fold(0L)(_.waitingLeft),
-        fairShare = split.fold(0L)(_.share))
+  def preview(round: Round, jurorId: Long, donors: Option[Seq[Long]] = None)(implicit session: DBSession): Preview = {
+    val juror = User.findById(jurorId).filter(_ => eligibleJuror(round.contestId, jurorId).isDefined)
+    val busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId))
+    val run = RoundRun(round.active, round.distributing, round.freezeCount,
+      activeBeforeFreeze = false)
+    val j = jury(round)
+    val ticked = donors.getOrElse(j.jurors.filter(_.active).map(_.user.getId)).distinct.filterNot(_ == jurorId)
+    // in the POST's order: busy, a half-applied source edit or quorum change (RoundJobGate), then the add's own
+    val refused = busy.map(j => JobError(BusyKey, Seq(round.number.toString)))
+      .orElse(RoundJobGate.refusal(round))
+      .orElse(alreadyJuror(round, jurorId))
+      .orElse(
+        if (round.inReview) reviewRefusal(round, jurorId) else refusal(round, run, jurorId, ticked, frozenByUs = false))
+    // the donors' files the receiver could take (not those of pages they hold), and the receiver's own
+    val unrated =
+      unratedCounts(round.getId, j.jurors.map(_.user.getId).filterNot(_ == jurorId), receiver = Some(jurorId)) ++
+        unratedCounts(round.getId, Seq(jurorId))
+    // the share (N > 0): the files waiting for a juror first, the rest from the donors, as the job's "stop"
+    val split =
+      if (refused.isDefined || round.distribution == 0 || round.inReview) None
+      else Some(addSplit(unrated.getOrElse(jurorId, 0L), ticked.map(d => d -> unrated.getOrElse(d, 0L)),
+        RoundReassign.waitingForCount(round.getId, round.distribution, jurorId)))
+    val files =
+      if (refused.isDefined || round.inReview) 0L
+      else if (round.distribution == 0) toGiveCount(round.getId, jurorId)
+      else split.fold(0L)(_.total)
+    Preview(round, juror, refused, files, j, signature(j.jurors), ticked, unrated,
+      split.fold(Map.empty[Long, Long])(_.fromDonors),
+      restart = j.jurors.exists(r => r.user.id.contains(jurorId) && !r.active),
+      waiting = split.fold(0L)(_.waiting), waitingLeft = split.fold(0L)(_.waitingLeft),
+      fairShare = split.fold(0L)(_.share))
   }
 
   /** Queues the add of `jurorId` by `by`, if the round's jury is still `shownJury` (the page's
@@ -163,50 +162,50 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
     * ([[RoundReassign.allocate]], by vote id), from plain reads (the POST checks again under the
     * round's lock).
     */
-  def reassignPreview(round: Round, from: Long, receivers: Option[Seq[Long]] = None): ReassignPreview = DB.readOnly {
-    implicit session =>
-      val j = jury(round)
-      val others = j.jurors.filterNot(_.user.id.contains(from))
-      // by default the active jurors (D1) who may receive: an active jury membership of the contest
-      val ticked =
-        receivers.getOrElse(others.filter(o => o.active && eligibleJuror(round.contestId, o.user.getId).isDefined)
-          .map(_.user.getId))
-          .distinct.filterNot(_ == from).sorted
-      val busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId))
-      val run = RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false)
-      val refused = busy.map(_ => JobError(BusyKey, Seq(round.number.toString)))
-        .orElse(RoundJobGate.refusal(round))
-        .orElse(reassignRefusal(round, run, from, ticked, frozenByUs = false, fromName = Some(nameOf(j, from))))
-      val files = RoundReassign.jurorFiles(round.getId, from)
-      val shares = round.distribution > 0
-      val to = if (shares) ticked else Nil
-      val unrated = unratedCounts(round.getId, others.map(_.user.getId))
-      val (given, waiting, asideGiven) =
-        if (!shares) (Map.empty[Long, Long], 0L, 0L)
-        else {
-          val pages = RoundReassign.unratedRows(round.getId, from, 0L, Int.MaxValue).map(_._2)
-          val quota = RoundReassign.fillQuotas(pages.size.toLong, to.map(r => r -> unrated.getOrElse(r, 0L)))
-          val (choices, left) =
-            RoundReassign.allocate(pages, RoundReassign.takenOrOwn(round.getId, pages, to), to, quota)
-          val asidePages =
-            sql"""SELECT v.page_id FROM vote_aside v WHERE v.round_id = ${round.getId} AND v.jury_id = $from
+  def reassignPreview(round: Round, from: Long, receivers: Option[Seq[Long]] = None)(implicit
+      session: DBSession): ReassignPreview = {
+    val j = jury(round)
+    val others = j.jurors.filterNot(_.user.id.contains(from))
+    // by default the active jurors (D1) who may receive: an active jury membership of the contest
+    val ticked =
+      receivers.getOrElse(others.filter(o => o.active && eligibleJuror(round.contestId, o.user.getId).isDefined)
+        .map(_.user.getId))
+        .distinct.filterNot(_ == from).sorted
+    val busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId))
+    val run = RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false)
+    val refused = busy.map(_ => JobError(BusyKey, Seq(round.number.toString)))
+      .orElse(RoundJobGate.refusal(round))
+      .orElse(reassignRefusal(round, run, from, ticked, frozenByUs = false, fromName = Some(nameOf(j, from))))
+    val files = RoundReassign.jurorFiles(round.getId, from)
+    val shares = round.distribution > 0
+    val to = if (shares) ticked else Nil
+    val unrated = unratedCounts(round.getId, others.map(_.user.getId))
+    val (given, waiting, asideGiven) =
+      if (!shares) (Map.empty[Long, Long], 0L, 0L)
+      else {
+        val pages = RoundReassign.unratedRows(round.getId, from, 0L, Int.MaxValue).map(_._2)
+        val quota = RoundReassign.fillQuotas(pages.size.toLong, to.map(r => r -> unrated.getOrElse(r, 0L)))
+        val (choices, left) =
+          RoundReassign.allocate(pages, RoundReassign.takenOrOwn(round.getId, pages, to), to, quota)
+        val asidePages =
+          sql"""SELECT v.page_id FROM vote_aside v WHERE v.round_id = ${round.getId} AND v.jury_id = $from
                                  AND ${RoundReassign.unrated(sqls"v")} ORDER BY v.id""".map(_.long(1)).list()
-          val (asideChoices, _) =
-            RoundReassign.allocate(asidePages, RoundReassign.takenOrOwn(round.getId, asidePages, to), to,
-              left)
-          (choices.flatMap(_._2).groupMapReduce(identity)(_ => 1L)(_ + _), choices.count(_._2.isEmpty).toLong,
-            asideChoices.count(_._2.isDefined).toLong)
-        }
-      // every file to every juror: the juror's unrated rows of files no other active juror has stay with them (Q6)
-      val kept = if (shares) 0L else RoundReassign.keptRows(round.getId, from, RoundReassign.otherActive(round, from))
-      ReassignPreview(round, j.jurors.find(_.user.id.contains(from)), refused, files, j, signature(j.jurors), ticked,
-        unrated, given, waiting, asideGiven,
-        restarted = ticked.filter(r => others.exists(o => o.user.id.contains(r) && !o.active)),
-        noMembership = others.map(_.user.getId).filter(id => eligibleJuror(round.contestId, id).isEmpty).toSet,
-        tooFewReceivers = !RoundReassign.enoughReceivers(from,
-          RoundReassign.possibleReceivers(round.getId, round.contestId),
-          round.distribution),
-        kept = kept)
+        val (asideChoices, _) =
+          RoundReassign.allocate(asidePages, RoundReassign.takenOrOwn(round.getId, asidePages, to), to,
+            left)
+        (choices.flatMap(_._2).groupMapReduce(identity)(_ => 1L)(_ + _), choices.count(_._2.isEmpty).toLong,
+          asideChoices.count(_._2.isDefined).toLong)
+      }
+    // every file to every juror: the juror's unrated rows of files no other active juror has stay with them (Q6)
+    val kept = if (shares) 0L else RoundReassign.keptRows(round.getId, from, RoundReassign.otherActive(round, from))
+    ReassignPreview(round, j.jurors.find(_.user.id.contains(from)), refused, files, j, signature(j.jurors), ticked,
+      unrated, given, waiting, asideGiven,
+      restarted = ticked.filter(r => others.exists(o => o.user.id.contains(r) && !o.active)),
+      noMembership = others.map(_.user.getId).filter(id => eligibleJuror(round.contestId, id).isEmpty).toSet,
+      tooFewReceivers = !RoundReassign.enoughReceivers(from,
+        RoundReassign.possibleReceivers(round.getId, round.contestId),
+        round.distribution),
+      kept = kept)
   }
 
   /** Queues the reassign of `from`'s unrated files by `by` to `receivers`, if the round's jury is still
@@ -400,7 +399,7 @@ object RoundRebalanceService {
     * its creation): the add page says so. One read of the contest's rounds; the same rounds as the
     * round's own pages list ([[services.RoundLineage.links]]).
     */
-  def createdFrom(round: Round): Seq[Round] =
+  def createdFrom(round: Round)(implicit session: DBSession): Seq[Round] =
     RoundLineage.links(round, Round.findByContest(round.contestId)).next
 
   /** Resumes or pauses a juror of the round (the round stat table's Pause/Resume), under the round's

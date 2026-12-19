@@ -1,12 +1,11 @@
 package controllers
 package round.edit
 
-import controllers.RoundEditState.OnDemand
 import controllers.SettingLock.{Editable, Elsewhere, Locked}
 import db.scalikejdbc.Round
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
-import services.distribution.{RoundJobGate, RoundJobHold}
+import services.distribution.RoundJobGate
 import services.jobs.{Job, JobError, JobStatus}
 
 import java.time.Instant
@@ -53,7 +52,7 @@ class RoundEditStateSpec extends Specification {
 
     "lock its rating type when a later round takes its files" in {
       val s = saved(inReview).copy(reapply = true, takenFrom = true,
-        ratingRefusal = OnDemand.now(Some(JobError(RoundEditState.RatesLockedTakenKey, Seq("3")))))
+        ratingRefusal = Some(JobError(RoundEditState.RatesLockedTakenKey, Seq("3"))))
       (s.filters must_== Editable) and (s.ratesEditable must beFalse) and
         (s.rates must_== Locked(RoundEditState.RatesLockedTakenKey, Seq("3"))) and
         (s.unratedRound must beTrue) // a yes/no round whose rating can't change: no criteria, no worst mark
@@ -67,7 +66,7 @@ class RoundEditStateSpec extends Specification {
   "a round not being set up" should {
     "lock its filters (and with them its upload dates), its rating by the rule's reason, when not distributed" in {
       // e.g. in review with a job running (RoundService.reapplyable false), or a draft
-      val s = saved(inReview).copy(ratingRefusal = OnDemand.now(Some(JobError(RoundEditState.RatesLockedSetupKey))))
+      val s = saved(inReview).copy(ratingRefusal = Some(JobError(RoundEditState.RatesLockedSetupKey)))
       (s.filters must_== Locked(RoundEditState.FiltersLockedKey)) and
         (s.rates must_== Locked(RoundEditState.RatesLockedSetupKey)) and (s.distributed must beFalse)
     }
@@ -86,19 +85,8 @@ class RoundEditStateSpec extends Specification {
     }
 
     "lock a given-out round's rating with the rule's reason, for an admin who judges it open too (the maintainer, 2026-12-10)" in {
-      val voted = OnDemand.now(Some(JobError(RoundEditState.RatesLockedVotedKey)))
+      val voted = Some(JobError(RoundEditState.RatesLockedVotedKey))
       saved(open).copy(ratingRefusal = voted).rates must_== Locked(RoundEditState.RatesLockedVotedKey)
-    }
-
-    "read the rule once, and not for a new round" in {
-      var reads = 0
-      val counted = OnDemand { reads += 1; Option(JobError(RoundEditState.RatesLockedJobKey)) }
-      val created = RoundEditState.NewRound.copy(ratingRefusal = counted).rates
-      val readsForNew = reads
-      val state = saved(inReview).copy(ratingRefusal = counted)
-      val locked = state.rates
-      (created must_== Editable) and (readsForNew === 0) and
-        (locked must_== Locked(RoundEditState.RatesLockedJobKey)) and (state.voteType must_== locked) and (reads === 1)
     }
 
     "keep the details, the worst mark and the file score on the form" in {
@@ -137,8 +125,8 @@ class RoundEditStateSpec extends Specification {
         RoundEditState.RatesLockedSetupKey -> "criteria.locked.setup"
       )
       forall(reasons) { case (rule, criteria) =>
-        val s = saved(rated).copy(ratingRefusal = OnDemand.now(Some(JobError(rule, Seq("3")))),
-          criterionIds = OnDemand.now(Seq(3L, 4L)))
+        val s = saved(rated).copy(ratingRefusal = Some(JobError(rule, Seq("3"))),
+          criterionIds = Seq(3L, 4L))
         (s.criteria must_== Locked(criteria, Seq("3"))) and (s.lockedCriteria must beSome(Seq(3L, 4L)))
       }
     }
@@ -148,9 +136,9 @@ class RoundEditStateSpec extends Specification {
     }
 
     "with criteria turned off: locked with why, a round's own listed, none offered to a round without them" in {
-      val own = saved(rated).copy(criteriaOff = true, criterionIds = RoundEditState.OnDemand.now(Seq(3L, 4L)))
+      val own = saved(rated).copy(criteriaOff = true, criterionIds = Seq(3L, 4L))
       val started = saved(rated.copy(active = true)).copy(criteriaOff = true, startedCriteria = Some(Seq(3L)),
-        criterionIds = RoundEditState.OnDemand.now(Seq(3L)))
+        criterionIds = Seq(3L))
       val without = saved(rated).copy(criteriaOff = true)
       val fresh = RoundEditState(criteriaOff = true)
       (own.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (own.lockedCriteria must beSome(Seq(3L, 4L))) and
@@ -163,7 +151,7 @@ class RoundEditStateSpec extends Specification {
     "with criteria turned off: hold a rated round with criteria at Rating, the rating's own lock first" in {
       val setUp = rated.copy(distributing = true)
       def state(r: Round, ids: Seq[Long], off: Boolean, reapply: Boolean = true) =
-        saved(r).copy(reapply = reapply, criteriaOff = off, criterionIds = RoundEditState.OnDemand.now(ids))
+        saved(r).copy(reapply = reapply, criteriaOff = off, criterionIds = ids)
       (state(setUp, Seq(3L), off = true).voteType must_== Locked(RoundEditState.VoteTypeCriteriaKey)) and
         (state(setUp, Seq(3L), off = true).rates must_== Editable) and
         (state(setUp, Nil, off = true).voteType must_== Editable) and
@@ -215,7 +203,7 @@ class RoundEditStateSpec extends Specification {
   "the file score" should {
     "be locked by the save's refusal while a change to a round taking its files is half applied" in {
       val refusal = JobError(RoundJobGate.ScoreRuleKey, Seq("2", "3"))
-      saved(rated).copy(scoreRuleRefusal = OnDemand.now(Some(refusal))).scoreRule must_==
+      saved(rated).copy(scoreRuleRefusal = Some(refusal)).scoreRule must_==
         Locked(RoundEditState.ScoreRuleLockedKey, Seq("2", "3"))
     }
   }
@@ -227,9 +215,9 @@ class RoundEditStateSpec extends Specification {
     }
 
     "be locked, as the save refuses it, for a round with criteria, started or not" in {
-      val notStarted = saved(rated).copy(criterionIds = OnDemand.now(Seq(3L)))
+      val notStarted = saved(rated).copy(criterionIds = Seq(3L))
       val started =
-        saved(rated.copy(active = true)).copy(criterionIds = OnDemand.now(Seq(3L)), startedCriteria = Some(Seq(3L)))
+        saved(rated.copy(active = true)).copy(criterionIds = Seq(3L), startedCriteria = Some(Seq(3L)))
       (notStarted.worstMark must_== Locked(RoundEditState.WorstMarkKey)) and
         (started.worstMark must_== Locked(RoundEditState.WorstMarkKey)) and
         (RoundEditState.WorstMarkKey === EditRound.WorstMarkRatedOnly)
@@ -239,24 +227,6 @@ class RoundEditStateSpec extends Specification {
       (saved(binary).worstMark must_== Locked(RoundEditState.WorstMarkKey)) and
         (saved(inReview).copy(reapply = true).worstMark must_== Locked(RoundEditState.WorstMarkKey)) and
         (saved(binary.copy(rates = Round.commentsOnlyRound)).worstMark must_== Locked(RoundEditState.WorstMarkKey))
-    }
-  }
-
-  "the facts read on demand (the criteria, the score rule's refusal, the job holding the round)" should {
-    "not be read for the round form's locks, and be read once when asked for" in {
-      var reads = 0
-      def counted[A](a: A): OnDemand[A] = OnDemand { reads += 1; a }
-      val hold = RoundJobHold(job(kind = "round_rebalance", status = JobStatus.Running), open = true)
-      val s = saved(rated.copy(active = true)).copy(criterionIds = counted(Seq.empty[Long]),
-        scoreRuleRefusal = counted(Option.empty[JobError]), hold = counted(Option(hold)))
-      // what the round form reads
-      val formLocks = Seq(s.filters, s.rates, s.criteria, s.excludeCoi, s.jurorsPerFile, s.details)
-      val formFacts = (s.unratedRound, s.lockedCriteria, s.coiHeld, s.distributed)
-      val byForm = reads
-      val asked = (s.hold.value, s.hold.value, s.scoreRule, s.worstMark)
-      (formLocks.size === 6) and (formFacts._1 must beFalse) and (byForm === 0) and (asked._1 must beSome(
-        hold)) and (asked._3 must_== Editable) and (asked._4 must_== Editable) and
-        (reads === 3)
     }
   }
 

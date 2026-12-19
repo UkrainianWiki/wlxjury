@@ -3,7 +3,7 @@ package controllers
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundImageJdbc, User}
 import flow.RoundFacts
 import org.intracer.wmua.ContestJury
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import services.RoundService
 import services.distribution._
 import services.jobs.Job
@@ -46,7 +46,7 @@ object RoundActionFacts {
       busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined,
       halfApplied = RoundJobGate.halfApplied(round.getId).map(RoundJobGate.keyOf))
 
-  def read(sessionUser: User, round: Round)(implicit session: DBSession = AutoSession): RoundFacts = {
+  def read(sessionUser: User, round: Round)(implicit session: DBSession): RoundFacts = {
     val byKind = RoundStartBlock.latestByKind(round.id.toSeq)
     read(sessionUser, round, RoundStartBlock.latestOf(byKind).get(round.getId),
       byKind.get(RoundDistributionHandler.Kind).flatMap(_.get(round.getId)))
@@ -64,7 +64,7 @@ object RoundActionFacts {
       legacy = !RoundRebalanceHandler.hasRoundUsers(id),
       busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).isDefined,
       halfApplied = RoundJobGate.halfApplied(id).map(RoundJobGate.keyOf),
-      realAdmin = Secured.realAdminOf(sessionUser, Some(round.contestId)),
+      realAdmin = Secured.realAdminIn(sessionUser, Some(round.contestId)),
       hasJurors = User.findRoundJurors(id).nonEmpty,
       reviewFirst = RoundStartBlock.reviewFirst(distribution),
       reapplyCancelled = RoundStartBlock.of(round, distribution).contains(RoundStartBlock.ReapplyCancelled),

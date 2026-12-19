@@ -41,20 +41,27 @@ class LargeViewController @Inject() (
   /** A round's file in the large view; never cached, as it shows votes ([[noStore]]). */
   def large(asUserId: Long, pageId: Long, region: String = "all", roundId: Long): EssentialAction =
     noStore(withAuth(rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
-      val maybeRound =
-        if (roundId == 0) JurorContests.firstOpenRound(sessionUser)
-        else Round.findById(roundId)
-      // a round of another of the user's contests opens in that contest
-      val user = maybeRound.fold(sessionUser)(r => Secured.inContest(sessionUser, r.contestId))
-      Secured.switchingContest(sessionUser, user)(show(pageId, user, asUserId, region, roundId, maybeRound))
+      // one read: the round (the user's first open one for round 0), then the view's ([[show]]); the page drawn after
+      tx.read { implicit s =>
+        val maybeRound =
+          if (roundId == 0) JurorContests.firstOpenRound(sessionUser)
+          else Round.findById(roundId)
+        // a round of another of the user's contests opens in that contest
+        val user = maybeRound.fold(sessionUser)(r => Secured.inContest(sessionUser, r.contestId))
+        val shown = show(pageId, user, asUserId, region, roundId, maybeRound)
+        () => Secured.switchingContest(sessionUser, user)(shown())
+      }()
     })
 
   def largeCurrentUser(pageId: Long, region: String = "all"): EssentialAction =
     noStore(withAuth(rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
-      // as round 0 in [[large]]: the juror's open round, in another of their contests if need be
-      val maybeRound = JurorContests.firstOpenRound(sessionUser)
-      val user = maybeRound.fold(sessionUser)(r => Secured.inContest(sessionUser, r.contestId))
-      Secured.switchingContest(sessionUser, user)(show(pageId, user, user.getId, region, 0, maybeRound))
+      // as round 0 in [[large]]: the juror's open round, in another of their contests if need be; one read
+      tx.read { implicit s =>
+        val maybeRound = JurorContests.firstOpenRound(sessionUser)
+        val user = maybeRound.fold(sessionUser)(r => Secured.inContest(sessionUser, r.contestId))
+        val shown = show(pageId, user, user.getId, region, 0, maybeRound)
+        () => Secured.switchingContest(sessionUser, user)(shown())
+      }()
     })
 
   /** A vote in the large view, going on in its list ([[RoundList.voteUrl]]): to the file after
@@ -145,7 +152,8 @@ class LargeViewController @Inject() (
                 Redirect(list.largeUrl(pageId)).flashing(LargeViewController.VoteBusy -> "1")
               // the round's rating changed since the page, read under the round's lock: as the check above
               else if (gated == Left(Round.VoteGate.RatingChanged)) LargeViewController.ratingChanged(list, pageId)
-              else if (gated.isLeft || (voted.isEmpty && RoundUser.isStopped(roundId, user.getId)))
+              // (whether the juror is stopped: a read of its own, it must follow the vote's transaction)
+              else if (gated.isLeft || (voted.isEmpty && tx.read(implicit s => RoundUser.isStopped(roundId, user.getId))))
                 Redirect(list.pageUrl(1))
               // a file not the juror's in the round (disqualified, reassigned or removed since the page was loaded, or
               // never theirs: the same answer, nothing revealed): a 404 saying what the gallery's vote says, with the way
@@ -173,7 +181,9 @@ class LargeViewController @Inject() (
 
   /** The large view of a round's file, by the round gallery's rules: the round must exist
     * ([[GalleryController.listGeneric]]'s pages if not), the user may view it
-    * ([[GalleryService.mayViewRound]]) and with `asUserId`'s votes ([[GalleryService.viewAs]]).
+    * ([[GalleryService.mayViewRound]]) and with `asUserId`'s votes ([[GalleryService.viewAs]]). Read in the action's
+    * read (`session`): the viewer's checks first, the file's page once they allow it; drawn by the function returned,
+    * after the read.
     */
   def show(
       pageId: Long,
@@ -182,23 +192,24 @@ class LargeViewController @Inject() (
       region: String,
       roundId: Long,
       maybeRound: Option[Round]
-  )(implicit request: Request[Any]): Result =
+  )(implicit request: Request[Any], session: DBSession): () => Result =
     maybeRound match {
       case None =>
-        // no such round, or no active one: a page saying so, not a server error
-        render {
-          case Accepts.Html() =>
-            if (roundId == 0) JurorContests.noRoundPage(user)
-            else NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found"))
-          case Accepts.Json() =>
-            NotFound(Json.obj("error" -> (if (roundId == 0) "no_round" else "round_not_found")))
-        }
+        // no such round, or no active one: a page saying so, not a server error (the "no round" page's facts read
+        // here, for the page whatever the format asked)
+        val noRound = Option.when(roundId == 0)(JurorContests.noRoundPageOf(user))
+        () =>
+          render {
+            case Accepts.Html() =>
+              noRound.fold(NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")))(_())
+            case Accepts.Json() =>
+              NotFound(Json.obj("error" -> (if (roundId == 0) "no_round" else "round_not_found")))
+          }
       case Some(round) =>
-        // before the read, Round's provider: the rounds listed beside it (GalleryService.viewerRounds)
+        // the rounds listed beside it, the viewer's checks, in their order (the refusal, the pause, whose votes they
+        // may view), and once they allow it the file in its list with what its page shows
         val rounds = galleryService.viewerRounds(user, round)
-        // one read: the viewer's checks, in their order (the refusal, the pause, whose votes they may view), and once
-        // they allow it the file in its list with what its page shows; the page is drawn after the read
-        val page: () => Result = tx.read { implicit s =>
+        locally {
           val refusal = galleryService.refusal(user, Some(round), round.contestId, rounds)
           lazy val paused = galleryService.pausedFor(user, round)
           lazy val viewAs = galleryService.viewAs(user, round, asUserId)
@@ -242,12 +253,10 @@ class LargeViewController @Inject() (
                 showFile(_, user, list))
           }
         }
-        page()
     }
 
   /** The large view of the file (`hood`), read in the action's read (`session`): what its page shows read now, the
-    * page drawn by the function returned, after the read, with what is read outside it (the other rounds of its
-    * comments: Round's provider).
+    * page drawn by the function returned, after the read.
     */
   private def showFile(hood: Neighbourhood, user: User, viewed: RoundList)(
       implicit
@@ -298,16 +307,17 @@ class LargeViewController @Inject() (
     val commentCounts = CommentJdbc.countsByRoom(round.contestId, hood.following.map(_.pageId),
       list.hiddenCommentRounds)
 
+    // the other rounds the comments were written in, for their badges (views.CommentRound), where the
+    // viewer is shown them (LargeViewController.showsCommentRounds)
+    val otherRounds =
+      if (!LargeViewController.showsCommentRounds(user, round)) Nil
+      else comments.map(_.roundId).filter(_ != round.getId).distinct
+    val commentRounds =
+      if (otherRounds.isEmpty) Map.empty[Long, Round]
+      else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
+
     () => {
       val jurorCriteria = JurorCriteria(roundCriteria, fileRates)
-      // the other rounds the comments were written in, for their badges (views.CommentRound), where the
-      // viewer is shown them (LargeViewController.showsCommentRounds): Round's provider, after the read
-      lazy val otherRounds =
-        if (!LargeViewController.showsCommentRounds(user, round)) Nil
-        else comments.map(_.roundId).filter(_ != round.getId).distinct
-      lazy val commentRounds =
-        if (otherRounds.isEmpty) Map.empty[Long, Round]
-        else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
 
       render {
         case Accepts.Html() =>

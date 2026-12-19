@@ -432,7 +432,7 @@ class RoundSourcePreviewController @Inject() (
       again: Again): Result =
     refusedForm(user, stored,
       form.withGlobalError(key,
-        RoundLabel.relabel(key, args, RoundController.labelRounds(stored))(messagesApi.preferred(request)): _*),
+        RoundLabel.relabel(key, args, RoundController.labelRoundsAfter(stored))(messagesApi.preferred(request)): _*),
       None)
 
   /** The form again with its errors, 400, logged as `form_refused`; for "Preview again" of a list preview, that
@@ -476,16 +476,21 @@ class RoundSourcePreviewController @Inject() (
         // the upload-date rule as posted (design D, step 5, part 3: Which files' fields), its window computed now in the
         // contest's timezone, as a re-apply computes it (EditRound.uploadWindowOf: the contest's dates as they are now);
         // a form without the choice (an older page, "Preview again" of a preview from before it was kept): the round's own
-        val window =
-          if (edit.uploadShown) EditRound.uploadWindowOf(edit.uploadChoice, ContestJuryJdbc.findById(stored.contestId))
-          else Right(stored.uploadWindow)
+        // the checks' read, before the cut's ranking (which reads in its own and may ask Commons): the contest's dates
+        // and the posted previous rounds
+        val (window, previous) = tx.read { implicit s =>
+          val window =
+            if (edit.uploadShown) EditRound.uploadWindowOf(edit.uploadChoice, ContestJuryJdbc.findById(stored.contestId))
+            else Right(stored.uploadWindow)
+          val ids = edit.round.previousIds
+          (window, if (ids.isEmpty) Nil else Round.findByIds(stored.contestId, ids))
+        }
         val posted = edit.round.copy(uploadWindow = window.toOption.flatten)
         val roundId = stored.getId
         lazy val listNotChosen = !edit.sourceMode.contains("list") && edit.sourceFileList.exists { list =>
           list.trim.nonEmpty && !RoundSourceSnapshot.inputOf(roundId).exists(RoundSourceSnapshot.sameLines(_, list))
         }
         val unreadable = FileTitles.unreadable(edit.fileList.getOrElse(""))
-        val previous = if (posted.previousIds.isEmpty) Nil else Round.findByIds(stored.contestId, posted.previousIds)
         // a list (R2b PR 2): its text, written as the preview's proposed version (V120) with its job
         val list = edit.sourceFileList.filter(_ => edit.sourceMode.contains("list"))
         edit.sourceMode match {
@@ -508,22 +513,29 @@ class RoundSourcePreviewController @Inject() (
               val (cutRound, _) = RoundController.checkCut(roundsService, posted, Some(roundId), preview = true)
               val canonical = RoundService.withFilters(stored, cutRound).copy(uploadWindow = posted.uploadWindow)
                 .withFixedCategories.withCanonicalCategoryRule
-              val prevRounds = RoundDistributionHandler.previousRounds(canonical)
-              if (canonical.previousIds.exists(_ >= roundId))
-                refused(user, stored, bound, RoundService.PreviousSelfKey,
-                  RoundLabel.of(stored)(messagesApi.preferred(request)))
-              else {
-                val configured = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
-                if (!RoundService.validSource(Some(mode), list, configured, user.id))
-                  refused(user, stored, bound, RoundService.SourceRefusedKey)
+              val toContest = toContestPosted(edit, mode, bound)
+              // a read of its own after the cut's ranking, which may ask Commons: the checks in their order, the previous
+              // rounds (checked), whether they are the round itself or later, the source, then the rounds it leaves out,
+              // checked as a re-apply's queueing checks them, and the "Yes, add them" the box needs. Left: a refusal's key
+              val checked: Either[String, (Round, Option[String])] = tx.read { implicit s =>
+                val prevRounds = RoundDistributionHandler.previousRounds(canonical)
+                if (canonical.previousIds.exists(_ >= roundId)) Left(RoundService.PreviousSelfKey)
                 else {
-                  val toContest = toContestPosted(edit, mode, bound)
-                  // a read of its own after the cut's ranking, which may ask Commons: the rounds it leaves out,
-                  // checked as a re-apply's queueing checks them, and the "Yes, add them" the box needs
-                  val unconfirmed = tx.read { implicit s =>
+                  val configured = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
+                  if (!RoundService.validSource(Some(mode), list, configured, user.id))
+                    Left(RoundService.SourceRefusedKey)
+                  else {
                     RoundDistributionHandler.excludedRounds(configured)
-                    toContestUnconfirmed(stored, edit, toContest)
+                    Right(configured -> toContestUnconfirmed(stored, edit, toContest))
                   }
+                }
+              }
+              checked match {
+                case Left(RoundService.PreviousSelfKey) =>
+                  refused(user, stored, bound, RoundService.PreviousSelfKey,
+                    RoundLabel.of(stored)(messagesApi.preferred(request)))
+                case Left(key)                        => refused(user, stored, bound, key)
+                case Right((configured, unconfirmed)) =>
                   unconfirmed match {
                     case Some(field) =>
                       refusedForm(user, stored, bound.withError(field, RoundController.ToContestConfirmKey), None)
@@ -543,7 +555,6 @@ class RoundSourcePreviewController @Inject() (
                         case SourcePreviewService.NotEditable => refused(user, stored, bound, NotDistributedKey)
                       }
                   }
-                }
               }
             } catch {
               case RoundController.TopNRefused(picker, msg) =>
@@ -607,8 +618,13 @@ class RoundSourcePreviewController @Inject() (
         listed.size, SourcePreview.PageSize)
     val ids = if (job.isDone) listed.slice(pager.offset, pager.offset + SourcePreview.PageSize) else Nil
     val removals = SourcePreview.Category.RemovalTabs.contains(tab)
-    // the page's read
-    val read = tx.read { implicit s =>
+    // the page's read: the round's header (design D, step 3, part 2: a page of the tab that opened it, its origin:
+    // Matching files from the review page, else File rules, that tab marked; no button, as no origin names this page;
+    // for the user the action's builder passes) and the contest's rounds, then what the preview shows
+    val (header, rounds, read) = tx.read { implicit s =>
+      val header = RoundHeader.load(round, sessionUser, RoundHeader.tabOf(RoundOrigin.of(request)), None,
+        RoundOrigin.filterOf(request))
+      val rounds = Round.findByContest(round.contestId)
       // the apply of this preview: the round's latest `round_membership` job of this preview (by its params, so that
       // a later action of that kind, PR B's, never hides it)
       val applyJob = JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind,
@@ -642,25 +658,25 @@ class RoundSourcePreviewController @Inject() (
         RoundMembershipHandler.stateOf(a).votedAfter.ids.take(RoundSourcePreviewController.VotedAfterShown))
         .getOrElse(Nil)
       val found = ImageJdbc.findByPageIds(ids ++ votedAfter)
-      PreviewRead(
-        applyJob = applyJob,
-        applyOutOfDate = applyOutOfDate,
-        followUp = followUp,
-        offered = mayApply && job.isDone && changeable && !applyHolds && halfApplied.isEmpty,
-        stale = stale,
-        halfApplied = halfApplied,
-        proposedVersion = proposedVersion,
-        files = ids.flatMap(found.get),
-        // each file's open tasks and cast votes over every juror: cast or not, never a vote's value, so also to an
-        // admin or root who judges the open round (the maintainer's decision of 2026-12-10)
-        tasks = if (removals) VoteJdbc.taskCounts(roundId, ids) else Map.empty,
-        addedHow = if (removals) RoundImageJdbc.addedHowOf(roundId, ids) else Map.empty,
-        votedAfter = votedAfter.flatMap(found.get)
-      )
+      (header, rounds,
+        PreviewRead(
+          applyJob = applyJob,
+          applyOutOfDate = applyOutOfDate,
+          followUp = followUp,
+          offered = mayApply && job.isDone && changeable && !applyHolds && halfApplied.isEmpty,
+          stale = stale,
+          halfApplied = halfApplied,
+          proposedVersion = proposedVersion,
+          files = ids.flatMap(found.get),
+          // each file's open tasks and cast votes over every juror: cast or not, never a vote's value, so also to an
+          // admin or root who judges the open round (the maintainer's decision of 2026-12-10)
+          tasks = if (removals) VoteJdbc.taskCounts(roundId, ids) else Map.empty,
+          addedHow = if (removals) RoundImageJdbc.addedHowOf(roundId, ids) else Map.empty,
+          votedAfter = votedAfter.flatMap(found.get)
+        ))
     }
     import read.{applyJob, applyOutOfDate, followUp, offered, stale, halfApplied}
     val again = Option.when(offered && stale.nonEmpty)(againFields(round, job, read.proposedVersion)).flatten
-    val rounds = Round.findByContest(round.contestId)
     val nothing = changesNothing(job, round, read.proposedVersion)
     val base = SourcePreview.baseOf(job)
     val current = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
@@ -668,11 +684,7 @@ class RoundSourcePreviewController @Inject() (
     val proposedList = read.proposedVersion.flatMap(RoundSourceSnapshot.summaryOf(_))
     PreviewView(
       round = round,
-      // the round's header (design D, step 3, part 2): a page of the tab that opened it (its origin: Matching files
-      // from the review page, else File rules), that tab marked; no button, as no origin names this page; for the user
-      // the action's builder passes
-      header = RoundHeader.load(round, sessionUser, RoundHeader.tabOf(RoundOrigin.of(request)), None,
-        RoundOrigin.filterOf(request)),
+      header = header,
       job = job,
       jobTitle = JobTitleText(jobs.title(job), Seq(round)),
       mayManage = mayApply,
@@ -829,7 +841,12 @@ object RoundSourcePreviewController {
     * reach, nor an organizer), also one who judges the open round (the maintainer's decision of 2026-12-10: a
     * preview's voted and unvoted files are voting activity, not how anyone voted).
     */
-  def mayEditSource(sessionUser: User, round: Round): Boolean = realAdmin(sessionUser, round)
+  def mayEditSource(sessionUser: User, round: Round): Boolean = mayEditSourceIn(sessionUser, round.contestId)
+
+  /** [[mayEditSource]] of the rounds of the contest `contestId`, before a round is read: [[Secured.realAdminOf]] the
+    * contest, its admins by a real Admin row or account reach, and root.
+    */
+  def mayEditSourceIn(sessionUser: User, contestId: Long): Boolean = Secured.realAdminOf(sessionUser, Some(contestId))
 
   /** Whether `sessionUser` may open the round's preview pages, its review page's line linking them and the lines tab's
     * "Back to the preview" (the caller checks the review page's roles): who edits its source ([[mayEditSource]]), or
@@ -838,10 +855,6 @@ object RoundSourcePreviewController {
     */
   def mayOpenPreview(sessionUser: User, round: Round): Boolean =
     mayEditSource(sessionUser, round) || othersVotesSeen(Secured.inContest(sessionUser, round.contestId), round)
-
-  /** [[Secured.realAdminOf]] the round's contest: its admins by a real Admin row or account reach, and root. */
-  private def realAdmin(sessionUser: User, round: Round): Boolean =
-    Secured.realAdminOf(sessionUser, Some(round.contestId))
 
   /** Whether `user` (in the round's contest) sees other jurors' votes in the round
     * ([[services.GalleryService.othersVotesVisible]]): of those who don't edit its source, who may open a preview's page
@@ -876,7 +889,8 @@ object RoundSourcePreviewController {
     */
   def sourceEditState(sessionUser: User, round: Round): Option[SourceEditState] =
     if (!editsSource(sessionUser, round)) None
-    // a read of its own: the round form's state reads in the auto session (RoundEditState.load)
+    // a read of its own, for one asking it alone (the specs' oracle): the pages read it in their reads
+    // (sourceEditStateIn, RoundEditState.load's `sourceNote`)
     else PoolTxRunner.read(implicit s => sourceEditStateIn(round, edits = true))
 
   /** Whether `sessionUser` may edit the round's source now, but for its contest being retired: [[sourceEditState]]'s

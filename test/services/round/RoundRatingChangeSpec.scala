@@ -41,7 +41,7 @@ class RoundRatingChangeSpec extends DbSpec with RoundPhaseFixtures {
   /** The settings the section saves, and whether the round is open, as stored. */
   private def settings(r: Round): (Int, AverageRule, Boolean, Seq[Long], Boolean, Option[String]) = {
     val s = stored(r)
-    (s.rates.id, s.averageRule, s.worstMark, RoundCriterion.idsOf(r.getId), s.active, s.status)
+    (s.rates.id, s.averageRule, s.worstMark, RoundCriterion.idsOf(r.getId)(this.s), s.active, s.status)
   }
 
   private def rated(r: Round, rates: Rates = Rated5, criteria: Seq[Long] = Nil, worstMark: Boolean = false): Round = {

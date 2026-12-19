@@ -456,7 +456,7 @@ object RoundQuorum {
   /** The page's figures for `to` (None: the form only, refused only for a job, a change half applied or no juror who
     * can take files, [[noneActive]]), from plain reads.
     */
-  def preview(round: Round, to: Option[Int]): Preview = DB.readOnly { implicit session =>
+  def preview(round: Round, to: Option[Int])(implicit session: DBSession): Preview = {
     val eligible = eligibleJurors(round)
     val run =
       RoundRebalanceHandler.RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false)

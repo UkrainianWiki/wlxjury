@@ -307,8 +307,10 @@ would hide a pool misconfiguration from `/ready`.
 
 **5.2 `AutoSession` defaults are for reads.** A DAO method defaulting to `AutoSession` runs
 each call on its own autocommit connection. Inside a transaction pass the session; writers
-take `(implicit session: DBSession)` without a default, and so do the readers of an area the
-explicit-sessions plan's `readers-no-default` has done (the series, contests, comments, files, distribution and jobs, the accounts and the votes so far).
+take `(implicit session: DBSession)` without a default, and so do the readers: the explicit-sessions plan's
+`readers-no-default` has done every area (the series, contests, comments, files, distribution and jobs, the accounts,
+the votes and the rounds), so no app method defaults to one and no object provides one (`SessionDefaultsSpec`'s
+allowances are empty); the ORM's inherited finders (`findById`, `findAll`, `where`, …) keep the library's default.
 **One read per action** (the maintainer, 2026-12-19): each controller action, job step or service entry point opens one
 read on the injected `TxRunner` (`PoolTxRunner` only in an object or a job that can't inject one), does all its reads
 in it and renders after it (its templates' own reads, the navbar's, then take their connection once this one is back);

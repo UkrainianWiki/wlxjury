@@ -4,7 +4,7 @@ import db.scalikejdbc.{Round, User}
 import flow.RoundFacts
 import flow.{Availability, MenuTab, Phase, RoundActions, RoundMenuRule, TabState, Viewer}
 import play.api.i18n.Messages
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import services.distribution.{RoundJobHold, RoundStartBlock}
 import services.jobs.Job
 import views.{PageTitle, RoundLabel}
@@ -309,7 +309,7 @@ object RoundHeader {
     * [[of]], the user the action's builder passes.
     */
   def load(round: Round, user: User, here: MenuTab, origin: Option[RoundOrigin], filter: RoundsFilter)(implicit
-      session: DBSession = AutoSession): Option[RoundHeader] =
+      session: DBSession): Option[RoundHeader] =
     RoundViewers.of(user, round).flatMap(viewer =>
       loadFor(round, viewer, RoundPhases.reading(round), here, origin, filter))
 

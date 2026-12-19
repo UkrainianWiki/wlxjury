@@ -1,12 +1,11 @@
 package controllers
 
-import db.scalikejdbc.{Round, User}
+import db.scalikejdbc.{PoolTxRunner, Round, User}
 import modules.BlockingExecutionContext
 import play.api.data.Form
 import play.api.data.Forms.{boolean, longNumber, nonEmptyText, seq, tuple}
 import play.api.i18n.{I18nSupport, Messages}
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
-import scalikejdbc.AutoSession
 import services.CriteriaSwitch
 import services.RoundService
 import services.distribution.{RoundFreezes, RoundRebalanceHandler, RoundRebalanceService}
@@ -97,7 +96,8 @@ class RoundJurorsController @Inject() (
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (user, round) =>
         val messages = messagesApi.preferred(request)
-        def isJuror(juror: Long) = RoundRebalanceHandler.isRoundJuror(round.getId, juror)(AutoSession)
+        // the posted juror's check, after the form's binding, before the reassign's transaction (a read of its own)
+        def isJuror(juror: Long) = PoolTxRunner.read(implicit s => RoundRebalanceHandler.isRoundJuror(round.getId, juror))
         def again(status: Status, choice: Option[Choice], text: String): Result =
           page(status, user, sessionUser, round, choice, Notice(Section.Reassign, text))
         reassignForm.bindFromRequest().fold(
@@ -147,7 +147,8 @@ class RoundJurorsController @Inject() (
     */
   def releaseFreeze(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
-      Round.findById(id) match {
+      // the round, before the release's transaction (a read of its own)
+      PoolTxRunner.read(implicit s => Round.findById(id)) match {
         case None        => NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found"))
         case Some(round) =>
           val messages = messagesApi.preferred(request)
@@ -168,6 +169,7 @@ class RoundJurorsController @Inject() (
     */
   private def page(status: Status, user: User, sessionUser: User, round: Round, choice: Option[Choice], notice: Notice)(
       implicit request: Request[AnyContent]): Result =
+    // a read of its own, on a refusal's path: after the form's binding, or the change's transaction
     RoundReviewController.jurorsPage(user, sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled, choice,
       Some(notice))(request, messagesApi.preferred(request))
       .fold[Result](NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found")(
@@ -184,7 +186,8 @@ class RoundJurorsController @Inject() (
   private def withAdminRound(user: User, id: Long)(f: (User, Round) => Result)(implicit
       request: Request[AnyContent]
   ): Result =
-    Round.findById(id) match {
+    // the POST's round, for its check, before the form is bound (a read of its own)
+    PoolTxRunner.read(implicit s => Round.findById(id)) match {
       case None =>
         NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request),
           request))

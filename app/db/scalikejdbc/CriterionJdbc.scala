@@ -15,14 +15,14 @@ object CriterionJdbc {
     Criterion(rs.long("id"), rs.string("message_key"), rs.string("fallback_name"))
 
   /** The catalogue, by id. */
-  def all()(implicit session: DBSession = AutoSession): Seq[Criterion] =
+  def all()(implicit session: DBSession): Seq[Criterion] =
     sql"SELECT id, message_key, fallback_name FROM criterion ORDER BY id".map(criterion).list()
 
-  def findById(id: Long)(implicit session: DBSession = AutoSession): Option[Criterion] =
+  def findById(id: Long)(implicit session: DBSession): Option[Criterion] =
     sql"SELECT id, message_key, fallback_name FROM criterion WHERE id = $id".map(criterion).single()
 
   /** Those of `ids` that are in the catalogue. */
-  def existing(ids: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] =
+  def existing(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
     if (ids.isEmpty) Set.empty
     else sql"SELECT id FROM criterion WHERE id IN (${ids.distinct})".map(_.long(1)).list().toSet
 
@@ -69,18 +69,18 @@ object CriterionJdbc {
 object RoundCriterion {
 
   /** The round's criteria, by position. */
-  def ofRound(roundId: Long)(implicit session: DBSession = AutoSession): Seq[Criterion] =
+  def ofRound(roundId: Long)(implicit session: DBSession): Seq[Criterion] =
     sql"""SELECT c.id, c.message_key, c.fallback_name FROM round_criterion rc
           JOIN criterion c ON c.id = rc.criterion_id
           WHERE rc.round_id = $roundId ORDER BY rc.position"""
       .map(rs => Criterion(rs.long(1), rs.string(2), rs.string(3))).list()
 
   /** The ids of the round's criteria, by position. */
-  def idsOf(roundId: Long)(implicit session: DBSession = AutoSession): Seq[Long] =
+  def idsOf(roundId: Long)(implicit session: DBSession): Seq[Long] =
     sql"SELECT criterion_id FROM round_criterion WHERE round_id = $roundId ORDER BY position"
       .map(_.long(1)).list()
 
-  def countOf(roundId: Long)(implicit session: DBSession = AutoSession): Int =
+  def countOf(roundId: Long)(implicit session: DBSession): Int =
     sql"SELECT COUNT(*) FROM round_criterion WHERE round_id = $roundId".map(_.int(1)).single().getOrElse(0)
 
   /** Inserts the round's criteria (a new round has none yet) and sets has_criteria, in the
@@ -114,14 +114,14 @@ object RoundCriterion {
     *
     * @param criteriaRates read its criterion rates too (a criteria round)
     */
-  def started(roundId: Long, criteriaRates: Boolean)(implicit session: DBSession = AutoSession): Boolean =
+  def started(roundId: Long, criteriaRates: Boolean)(implicit session: DBSession): Boolean =
     sql"SELECT 1 FROM round WHERE id = $roundId AND $runningCond".map(_.int(1)).single().isDefined ||
       hasVote(roundId, criteriaRates)
 
   /** Whether the round has a vote, read plainly: a rate other than 0, in vote or in vote_aside,
     * or, with `criteriaRates` (a criteria round), a criterion rate.
     */
-  def hasVote(roundId: Long, criteriaRates: Boolean)(implicit session: DBSession = AutoSession): Boolean =
+  def hasVote(roundId: Long, criteriaRates: Boolean)(implicit session: DBSession): Boolean =
     votedIn(roundId, criteriaRates, sqls"")
 
   /** Whether the round has a vote: a rate other than 0, or a criterion rate, in vote or in

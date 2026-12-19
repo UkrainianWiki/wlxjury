@@ -103,7 +103,7 @@ class DistributeImages @Inject() (imageRepo: ImageRepo) extends Logging {
 
   private def getFilteredImages(
       round: Round,
-      prevRounds: Seq[Round],
+      previousRounds: Seq[Round],
       includeRegionIds: Set[String] = Set.empty,
       excludeRegionIds: Set[String] = Set.empty,
       includeMonumentIds: Set[String] = Set.empty,
@@ -118,6 +118,9 @@ class DistributeImages @Inject() (imageRepo: ImageRepo) extends Logging {
       includeJurorId: Set[Long] = Set.empty,
       excludeJurorId: Set[Long] = Set.empty
   )(implicit session: DBSession): Seq[Image] = {
+    // a yes/no round scores its files by its jurors (Round.numberOfAssignedJurors): read here, in the caller's session,
+    // where not read with it
+    val prevRounds = previousRounds.map(p => if (p.isBinary && p.jurorCount.isEmpty) Round.withJurorCount(p) else p)
 
     require(
       Round.sameRateType(prevRounds),

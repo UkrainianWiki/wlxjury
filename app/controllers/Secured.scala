@@ -156,27 +156,31 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
       .filter(_.opens)
       .sortBy(membership => if (user.contestId.contains(membership.contestId)) 0 else 1)
 
-    memberships.iterator.flatMap { membership =>
-      val memberUser = user.inContest(membership)
-      if (memberUser.canViewContestFiles(membership.contestId))
-        Some(
-          Secured.AccessSuggestion(
-            routes.GalleryController.contestFiles(membership.contestId).url,
-            "access.denied.suggested.files",
-            Some(membership.contestId),
-            None,
-            Seq.empty
+    // the denial page's read, after any read of the refused action: the rounds of the memberships up to the first
+    // that gives a destination
+    PoolTxRunner.read { implicit s =>
+      memberships.iterator.flatMap { membership =>
+        val memberUser = user.inContest(membership)
+        if (memberUser.canViewContestFiles(membership.contestId))
+          Some(
+            Secured.AccessSuggestion(
+              routes.GalleryController.contestFiles(membership.contestId).url,
+              "access.denied.suggested.files",
+              Some(membership.contestId),
+              None,
+              Seq.empty
+            )
           )
-        )
-      else {
-        val rounds = Round.activeRounds(memberUser)
-        rounds.headOption.map { round =>
-          val url = RoundList.landing(round, memberUser).pageUrl(1)
-          Secured.AccessSuggestion(url, "access.denied.suggested.gallery", Some(membership.contestId), Some(round),
-            rounds)
+        else {
+          val rounds = Round.activeRounds(memberUser)
+          rounds.headOption.map { round =>
+            val url = RoundList.landing(round, memberUser).pageUrl(1)
+            Secured.AccessSuggestion(url, "access.denied.suggested.gallery", Some(membership.contestId), Some(round),
+              rounds)
+          }
         }
-      }
-    }.nextOption()
+      }.nextOption()
+    }
       // a series admin: their series page (contest series plan §3.3, "Menu and hints")
       .orElse(Secured.seriesLanding(user).map(id =>
         Secured.AccessSuggestion(routes.SeriesController.seriesHome(id).url, "access.denied.suggested.series", None,
@@ -525,18 +529,25 @@ object Secured {
     * rules (CA17).
     */
   private def reaches(user: User, contestId: Option[Long]): Boolean =
-    user.seriesGranted.nonEmpty && contestId.exists(c =>
-      // a read of its own: a permission is a function of the user, asked by the action's builder before the action's
-      // read, and this one reads the database, never the session (CA17); only for a series admin's account-reach check
-      user.isInContest(Some(c)) && PoolTxRunner.read(implicit s =>
-        SeriesAdminJdbc.seriesAccountContests(user.getId)).contains(c))
+    // a read of its own: a permission is a function of the user, asked by the action's builder before the action's
+    // read, and this one reads the database, never the session (CA17); only for a series admin's account-reach check
+    reachable(user, contestId).exists(c => PoolTxRunner.read(implicit s => reachedIn(user, c)))
+
+  /** The contest whose account reach [[reaches]] reads: the session user's with live grants, a contest they are in. */
+  private def reachable(user: User, contestId: Option[Long]): Option[Long] =
+    contestId.filter(c => user.seriesGranted.nonEmpty && user.isInContest(Some(c)))
+
+  /** Whether the user's live grants reach contest `c` for the account rules (CA17), read in the caller's session. */
+  private def reachedIn(user: User, c: Long)(implicit session: DBSession): Boolean =
+    SeriesAdminJdbc.seriesAccountContests(user.getId).contains(c)
 
   /** Root, or one of the roles in the round's contest; the round is loaded once. With `derived`, a
     * series grant's derived role there counts.
     */
   final case class RoundPermission(roles: Set[String], roundId: Long, derived: Boolean = false)
       extends DescribedPermission {
-    private lazy val round = Round.findById(roundId)
+    // a read of its own: a permission is asked by the action's builder, before the action's read
+    private lazy val round = PoolTxRunner.read(implicit s => Round.findById(roundId))
     def apply(user: User): Boolean = round.exists(r =>
       user.hasContestRole(roles, Some(r.contestId)) || derived && derivedRoleIn(user, roles, Some(r.contestId)))
     def denial: Denial = Denial(round.map(_.contestId), Some(s"round:$roundId"), roles)
@@ -552,7 +563,8 @@ object Secured {
     * a file not theirs is a 404.
     */
   final case class VotePermission(roundId: Long) extends DescribedPermission {
-    private lazy val round = Round.findById(roundId)
+    // a read of its own: a permission is asked by the action's builder, before the action's read
+    private lazy val round = PoolTxRunner.read(implicit s => Round.findById(roundId))
     def apply(user: User): Boolean = round.exists(user.mayVoteIn)
     def denial: Denial = Denial(round.map(_.contestId), Some(s"round:$roundId"), User.VoterRoles)
   }
@@ -608,6 +620,14 @@ object Secured {
     */
   def realAdminOf(user: User, contestId: Option[Long]): Boolean =
     ContestPermission(User.ADMIN_ROLES, contestId, accountReach = true)(contestId.fold(user)(inContestReal(user, _)))
+
+  /** [[realAdminOf]] in the caller's read (a page's facts, read in its read: `RoundActionFacts.read`): the same rule,
+    * the account reach read in `session`, not a read of its own.
+    */
+  def realAdminIn(user: User, contestId: Option[Long])(implicit session: DBSession): Boolean = {
+    val real = contestId.fold(user)(inContestReal(user, _))
+    real.hasContestRole(User.ADMIN_ROLES, contestId) || reachable(real, contestId).exists(reachedIn(real, _))
+  }
 
   /** What the permission requires, if it says; else nothing (`requiredRoles=unknown`). */
   def denialOf(permission: User => Boolean): Denial = permission match {
