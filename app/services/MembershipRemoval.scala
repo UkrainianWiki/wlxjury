@@ -98,7 +98,7 @@ object MembershipRemoval {
     * such account, retired, or neither a member of the contest nor invited into it (a 404).
     */
   def preview(actor: User, accountId: Long, contestId: Long)(implicit
-      session: DBSession = AutoSession): Option[Preview] =
+      session: DBSession): Option[Preview] =
     User.findById(accountId).filter(_.deletedAt.isEmpty).flatMap { account =>
       UserContestJdbc.find(accountId, contestId) match {
         case Some(membership) =>

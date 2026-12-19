@@ -1,7 +1,7 @@
 package modules
 
 import SessionUpgradeWindow._
-import db.scalikejdbc.SessionUpgradeWindowJdbc
+import db.scalikejdbc.{PoolTxRunner, SessionUpgradeWindowJdbc}
 import play.api.Logger
 
 import java.util.concurrent.atomic.AtomicReference
@@ -18,7 +18,7 @@ import scala.util.control.NonFatal
   * @param now         the app's clock, in epoch seconds
   */
 class SessionUpgradeWindow(
-    secondsLeft: () => Option[Long] = () => SessionUpgradeWindowJdbc.secondsLeft(),
+    secondsLeft: () => Option[Long] = () => PoolTxRunner.read(implicit s => SessionUpgradeWindowJdbc.secondsLeft()),
     now: () => Long = () => controllers.SessionLifetime.nowSeconds()
 ) {
 

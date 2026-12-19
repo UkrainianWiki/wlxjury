@@ -130,12 +130,16 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
         kept.flatten.exists(k => !distinct.contains(k)))
       BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
     else {
-      val contest = contestId.flatMap(ContestJuryJdbc.findById)
-      val accounts = tx.read(implicit s => User.findByIds(distinct)).filter(_.deletedAt.isEmpty).sortBy(_.getId)
+      // the contest, the accounts and the user's rule over them in one read
+      val (contest, accounts, allowed) = tx.read { implicit s =>
+        val contest = contestId.flatMap(ContestJuryJdbc.findById(_))
+        val accounts = User.findByIds(distinct).filter(_.deletedAt.isEmpty).sortBy(_.getId)
+        (contest, accounts, AccountJoin.mayPerform(user, accounts))
+      }
       if (contestId.nonEmpty && contest.isEmpty)
         NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
       else if (accounts.size != distinct.size) notFound(user)
-      else if (!AccountJoin.mayPerform(user, accounts)) denied(user, request, contestId, distinct)
+      else if (!allowed) denied(user, request, contestId, distinct)
       else f(contest, accounts, kept.flatten)
     }
   }
@@ -146,10 +150,14 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
   private def page(user: User, contest: Option[ContestJury], accounts: Seq[User], kept: Option[Long],
       shown: Map[Long, AccountJoin.Preview], message: Option[String])(implicit request: Request[AnyContent]): Result = {
     val contestId = contest.flatMap(_.id)
-    val verified = accounts.map(_.getId).filter(db.scalikejdbc.AccountJoinJdbc.ownerVerifiedEmail(_)).toSet
-    val keepable = if (verified.isEmpty) accounts.map(_.getId).toSet else verified
-    val previews = kept.filter(keepable).flatMap(k => accounts.find(_.id.contains(k))).toSeq.flatMap { k =>
-      accounts.filterNot(_.id == k.id).map(j => shown.getOrElse(j.getId, AccountJoin.preview(user, k, j, contestId)))
+    // the verified owners and the previews not computed yet in one read, then the page
+    val (verified, keepable, previews) = tx.read { implicit s =>
+      val verified = accounts.map(_.getId).filter(AccountJoinJdbc.ownerVerifiedEmail(_)).toSet
+      val keepable = if (verified.isEmpty) accounts.map(_.getId).toSet else verified
+      val previews = kept.filter(keepable).flatMap(k => accounts.find(_.id.contains(k))).toSeq.flatMap { k =>
+        accounts.filterNot(_.id == k.id).map(j => shown.getOrElse(j.getId, AccountJoin.preview(user, k, j, contestId)))
+      }
+      (verified, keepable, previews)
     }
     val result =
       Ok(views.html.accountJoin(user, contest, accounts, keepable, verified, kept.filter(keepable), previews, message))

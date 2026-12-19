@@ -1,7 +1,7 @@
 package modules
 
 import controllers.{Secured, SessionLifetime}
-import db.scalikejdbc.User
+import db.scalikejdbc.{PoolTxRunner, User}
 import org.apache.pekko.stream.Materializer
 import play.api.Logger
 import play.api.http.HeaderNames.CACHE_CONTROL
@@ -103,7 +103,7 @@ class SessionLifetimeFilter(
   private def upgraded(session: Session, at: Long, logged: Boolean): Option[Session] =
     for {
       name <- session.get(Secured.UserName)
-      user <- User.byUserName(Secured.normalizeUserName(name))
+      user <- PoolTxRunner.read(implicit s => User.byUserName(Secured.normalizeUserName(name)))
       if Secured.sessionMatches(user, session.get(Secured.AuthVersion), session.get(Secured.AccountId))
     } yield {
       if (logged) logger.info(s"session_upgraded accountId=${user.getId}")

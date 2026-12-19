@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, User}
+import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User}
 import modules.BlockingExecutionContext
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
@@ -15,17 +15,19 @@ import javax.inject.Inject
   * `security.authz`); signed out, the login page. Keep separate is a form POST with the CSRF token;
   * nothing is mailed.
   */
-class DuplicateAccountsController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext)
+class DuplicateAccountsController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext,
+    tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
 
   /** The contest's report: the groups with an account in it (a member, or worked in it). */
   def report(contestId: Long): EssentialAction =
     withAuthOn(blocking)(accountAdminPermission(Some(contestId))) { user => implicit request =>
-      ContestJuryJdbc.findById(contestId).fold[Result](
+      // the contest and its report in one read, then the page
+      tx.read(implicit s =>
+        ContestJuryJdbc.findById(contestId).map(_ -> DuplicateAccounts.report(user, Some(contestId)))).fold[Result](
         NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-      ) { contest =>
-        val report = DuplicateAccounts.report(user, Some(contestId))
+      ) { case (contest, report) =>
         // email addresses: never kept by a cache
         Ok(views.html.duplicateAccounts(user, Some(contest), report)).withHeaders(CACHE_CONTROL -> "no-store")
       }
@@ -34,7 +36,7 @@ class DuplicateAccountsController @Inject() (cc: ControllerComponents, blocking:
   /** Root's report of every group, across the contests and outside them. */
   def all(): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
-      val report = DuplicateAccounts.report(user, None)
+      val report = tx.read(implicit s => DuplicateAccounts.report(user, None))
       Ok(views.html.duplicateAccounts(user, None, report)).withHeaders(CACHE_CONTROL -> "no-store")
     }
 

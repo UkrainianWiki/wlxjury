@@ -14,6 +14,7 @@ import org.intracer.wmua.{ContestJury, LoginText}
 import play.api.i18n.Messages
 import play.api.{Configuration, Logger}
 import scalikejdbc.DBSession
+import services.oauth.OAuthProviders
 
 import javax.inject.Inject
 import scala.collection.immutable.ListMap
@@ -94,8 +95,11 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     }
     val person = formUser.copy(wikiAccount = wikiAccount)
     // resolved once: the membership, the invitations, the greeting and a new account all name it
-    // (root's add without a contest field goes to root's current contest, R225-2)
-    val contest = contestOpt.orElse(creator.contestId.flatMap(ContestJuryJdbc.findById))
+    // (root's add without a contest field goes to root's current contest, R225-2); read with the
+    // account the form names
+    val (contest, matched) = tx.read { implicit s =>
+      (contestOpt.orElse(creator.contestId.flatMap(ContestJuryJdbc.findById)), matchAccount(person))
+    }
     val contestId = contest.flatMap(_.id).orElse(creator.contestId)
     val role = person.contestRole.getOrElse(User.JURY_ROLE)
 
@@ -104,14 +108,16 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       val roles = if (creator.hasRole(User.ROOT_ROLE)) person.roles else Set(role)
       createAccount(creator, person.copy(contestId = contestId, roles = roles), contest, sendInvitation)
     }
-    matchAccount(person) match {
+    matched match {
       case Some((account, byEmail)) =>
         // an account retired between the match and its row lock (A-4) is none: a new account
         // (the retirement cleared its address, so the email no longer matches it)
         addExisting(creator, account, byEmail, contest, contestId, role, sendInvitation) match {
           // nothing added yet (A-3): the accounts the admin may pick from and confirm
           case Some(WikiAccountUnverified(a, _)) =>
-            WikiAccountUnverified(a, person.wikiAccount.fold(Seq.empty[User])(wikiMatches(creator, _)))
+            // a read of its own: after addExisting's transaction, which found the match unverified
+            WikiAccountUnverified(a,
+              tx.read(implicit s => person.wikiAccount.fold(Seq.empty[User])(wikiMatches(creator, _))))
           case Some(other) => other
           case None        => create()
         }
@@ -196,7 +202,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     * decision A2: any account, wherever it is): every non-deleted account with that wiki account,
     * by id; a root account only for root (L1, as the search).
     */
-  def wikiMatches(creator: User, name: String): Seq[User] = {
+  def wikiMatches(creator: User, name: String)(implicit session: DBSession): Seq[User] = {
     val creatorRoot = creator.isRoot || creator.hasRole(User.ROOT_ROLE)
     User.findByAccount(name).filter(a => a.deletedAt.isEmpty && (creatorRoot || !User.isProtectedTarget(a)))
   }
@@ -223,9 +229,12 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     if (!User.mayAssignRoles(creator, Set(role))) throw new RoleNotAssignable
     val name = User.normalizeWikiAccount(wikiAccount).fold(_ => throw new InvalidWikiAccount, identity)
       .getOrElse(throw new AccountNotFound)
-    val matches = wikiMatches(creator, name)
-    val account = matches.find(_.id.contains(accountId)).getOrElse(throw new AccountNotFound)
-    val placeholder = isPlaceholder(account)
+    // the matches and whether the account is a placeholder in one read, before the add's transactions
+    val (matches, account, placeholder) = tx.read { implicit s =>
+      val matches = wikiMatches(creator, name)
+      val account = matches.find(_.id.contains(accountId)).getOrElse(throw new AccountNotFound)
+      (matches, account, isPlaceholder(account))
+    }
     val added = addAccountToContest(creator, accountId, contest, role, sendInvitation, tellOwner,
       comment = WikiConfirmedComment)
     accountLogger.info(s"add_confirmed_unverified_wiki accountId=$accountId byAccountId=${creator.getId} " +
@@ -351,7 +360,8 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
                     // it joined: the role is given now; the invitation only sets a password (none mailed
                     // unless asked: the member's row offers to send it, or a link to share)
                     JoinedContest(member,
-                      if (invitationRefused(creator, member)) Mail.NotPossible
+                      // read after the join's transaction has committed
+                      if (tx.read(implicit s => invitationRefused(creator, member))) Mail.NotPossible
                       else if (sendInvitation)
                         retiredMeanwhile(
                           Mail.of(invite(creator, member, contest, None, comment = comment, from = mailFrom)))
@@ -366,7 +376,8 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
                 case None if byEmail && account.emailLo.isEmpty =>
                   // picked by id, an account with a password and no address: no invitation can reach it
                   NoEmailToInvite(account)
-                case None if byEmail && invitationRefused(creator, account) =>
+                // read after the join's transaction has committed
+                case None if byEmail && tx.read(implicit s => invitationRefused(creator, account)) =>
                   // an address an admin set, of an account this creator may not hand a password to
                   Invited(account, Mail.NotPossible)
                 case None if byEmail =>
@@ -472,12 +483,13 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
   private def mayBeGreeted(role: String): Boolean = !User.INACTIVE_ROLES.contains(role)
 
   /** The account a new user's email (or, without an email, wiki account) already has. */
-  def existingAccount(formUser: User): Option[User] = matchAccount(formUser).map(_._1)
+  def existingAccount(formUser: User)(implicit session: DBSession): Option[User] =
+    matchAccount(formUser).map(_._1)
 
   /** The account the email names (true), or, without an email, an account the wiki account
     * names (false).
     */
-  private def matchAccount(formUser: User): Option[(User, Boolean)] = {
+  private def matchAccount(formUser: User)(implicit session: DBSession): Option[(User, Boolean)] = {
     val email = LoginText.email(formUser.email)
     // a deleted (retired, A-4) row is none: the retirement clears its address, so none is found
     // anyway; kept for a row deleted otherwise (addExisting checks it again under the row lock)
@@ -508,7 +520,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     require(!account.isRoot, "a root account is never invited")
     require(account.emailLo.nonEmpty, "an invitation needs an email")
     // callers check it first and say so; a missed one fails rather than hand the account over
-    require(!invitationRefused(creator, account), "an invitation this creator may not send")
+    require(!tx.read(implicit s => invitationRefused(creator, account)), "an invitation this creator may not send")
     val contestId = contestOpt.flatMap(_.id)
     // the invitation and its log entry together (#294): the entry is never missing; mailed or
     // not is set once the mail is out (until then NULL, shown as "not known").
@@ -572,7 +584,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     * set, is the owner's: the invitation reaches them. An invitee who never signed in is not
     * concerned: nobody's account is taken.
     */
-  def invitationRefused(creator: User, account: User): Boolean =
+  def invitationRefused(creator: User, account: User)(implicit session: DBSession): Boolean =
     !(creator.isRoot || creator.hasRole(User.ROOT_ROLE)) && (
       // a protected account (a series admin: contest series plan §3.3) is invited by root only
       User.isProtectedTarget(account) ||
@@ -586,7 +598,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
   def reinvite(creator: User, account: User, contest: ContestJury)(implicit messages: Messages,
       linkHost: LinkHost = LinkHost.None): Boolean = {
     val pendingRole = contest.id.flatMap { cId =>
-      AccountTokenJdbc.findByUser(account.getId)
+      tx.read(implicit s => AccountTokenJdbc.findByUser(account.getId))
         .find(t => t.live && t.purpose == AccountTokenJdbc.Invitation && t.contestId.contains(cId) && t.role.isDefined)
         .flatMap(_.role)
     }
@@ -646,14 +658,18 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
   def requestEmailChange(actor: User, account: User, newEmail: String)(implicit messages: Messages,
       linkHost: LinkHost = LinkHost.None): Unit = {
     val email = LoginText.email(newEmail)
-    // one live link at a time, and a new one at most every EmailChangeInterval (L5)
-    if (AccountTokenJdbc.createdSince(account.getId, AccountTokenJdbc.EmailChange, EmailChangeIntervalSeconds))
+    // one live link at a time, and a new one at most every EmailChangeInterval (L5); whether another account has
+    // the address, read with it
+    val (throttled, taken) = tx.read { implicit s =>
+      (AccountTokenJdbc.createdSince(account.getId, AccountTokenJdbc.EmailChange, EmailChangeIntervalSeconds),
+        User.countByEmail(account.getId, email) > 0)
+    }
+    if (throttled)
       accountLogger.info(s"email_change_requested accountId=${account.getId} byAccountId=${actor.getId} throttled=true")
     else {
       // the same work whether the address is free or not; the mail goes out after the answer
       // (N7: neither the answer nor its timing tells whether another account has the address).
       // A link to a taken address is created but never sent, and could not be confirmed.
-      val taken = User.countByEmail(account.getId, email) > 0
       tx.autoCommit(implicit s => AccountTokenJdbc.revokeUnused(account.getId, Seq(AccountTokenJdbc.EmailChange)))
       val (tokenId, token) = tx.autoCommit(implicit s =>
         AccountTokenService.create(account.getId, AccountTokenJdbc.EmailChange, email, createdBy = actor.id))
@@ -1017,9 +1033,9 @@ object UserService {
     * (none linked, its wiki account never verified), not root. Nobody can sign in to it until
     * root (or an admin who may) shares a link, or Wikimedia sign-in is on.
     */
-  def isPlaceholder(account: User): Boolean =
+  def isPlaceholder(account: User)(implicit session: DBSession): Boolean =
     !account.isRoot && account.password.isEmpty && account.emailLo.isEmpty && !account.wikiAccountVerified &&
-      !db.scalikejdbc.UserIdentityJdbc.hasProvider(account.getId, services.oauth.OAuthProviders.Wikimedia)
+      !UserIdentityJdbc.hasProvider(account.getId, OAuthProviders.Wikimedia)
 
   /** An account an account join holds (J-2): no membership or invitation meanwhile. */
   case class InJoin(user: User) extends Added

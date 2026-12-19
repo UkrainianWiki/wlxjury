@@ -1,9 +1,9 @@
 package services
 
 import controllers.Secured
-import db.scalikejdbc.{ApiToken, ApiTokenJdbc, ApiTokenScope, PoolTxRunner, User, WriteTx}
+import db.scalikejdbc.{AccountJoinJdbc, ApiToken, ApiTokenJdbc, ApiTokenScope, PoolTxRunner, User, WriteTx}
 import play.api.Logging
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.{MessageDigest, SecureRandom}
@@ -31,7 +31,7 @@ object ApiTokenService extends Logging {
     */
   val MaxActive = 20
 
-  def activeCount(userId: Long): Int = ApiTokenJdbc.findByUser(userId).count(_.usable)
+  def activeCount(userId: Long)(implicit session: DBSession): Int = ApiTokenJdbc.findByUser(userId).count(_.usable)
 
   private val random = new SecureRandom()
 
@@ -76,24 +76,28 @@ object ApiTokenService extends Logging {
       logger.debug("api_token_refused reason=malformed")
       None
     } else
-      ApiTokenJdbc.findByHash(hash(token)) match {
-        case None => refused(info = true, "unknown", s"prefix=${Secured.logValue(displayPrefix(token))}")
-        case Some(found) if found.revoked => refused(info = false, "revoked", s"tokenId=${found.id}")
-        case Some(found) if found.expired => refused(info = false, "expired", s"tokenId=${found.id}")
-        // a scope this binary doesn't know (a newer release's, after a backout): never taken as full
-        case Some(found) if found.scope.isEmpty => refused(info = false, "unknown_scope", s"tokenId=${found.id}")
-        case Some(found)                        =>
-          User.findById(found.userId).filter(_.deletedAt.isEmpty) match {
-            case None => refused(info = false, "user_missing", s"tokenId=${found.id}")
-            // an account an account join retires (J-2): its tokens are revoked with the join's
-            // start, and a token that still exists (created before the start's lock) is refused as
-            // the session path refuses the account (LoginResults.signedIn, Secured)
-            case Some(user) if db.scalikejdbc.AccountJoinJdbc.retiring(user.id.toSeq).nonEmpty =>
-              refused(info = false, "account_retiring", s"tokenId=${found.id}")
-            case Some(user) =>
-              PoolTxRunner.autoCommit(implicit s => ApiTokenJdbc.touch(found.id))
-              Some(found -> Secured.inCurrentContest(user, None))
-          }
+      // the token, its account and the account's join in one read; its use recorded after it
+      PoolTxRunner.read { implicit s =>
+        ApiTokenJdbc.findByHash(hash(token)) match {
+          case None => refused(info = true, "unknown", s"prefix=${Secured.logValue(displayPrefix(token))}")
+          case Some(found) if found.revoked => refused(info = false, "revoked", s"tokenId=${found.id}")
+          case Some(found) if found.expired => refused(info = false, "expired", s"tokenId=${found.id}")
+          // a scope this binary doesn't know (a newer release's, after a backout): never taken as full
+          case Some(found) if found.scope.isEmpty => refused(info = false, "unknown_scope", s"tokenId=${found.id}")
+          case Some(found)                        =>
+            User.findById(found.userId).filter(_.deletedAt.isEmpty) match {
+              case None => refused(info = false, "user_missing", s"tokenId=${found.id}")
+              // an account an account join retires (J-2): its tokens are revoked with the join's
+              // start, and a token that still exists (created before the start's lock) is refused as
+              // the session path refuses the account (LoginResults.signedIn, Secured)
+              case Some(user) if AccountJoinJdbc.retiring(user.id.toSeq).nonEmpty =>
+                refused(info = false, "account_retiring", s"tokenId=${found.id}")
+              case Some(user) => Some(found -> user)
+            }
+        }
+      }.map { case (found, user) =>
+        PoolTxRunner.autoCommit(implicit s => ApiTokenJdbc.touch(found.id))
+        found -> Secured.inCurrentContest(user, None)
       }
 
   /** What [[createOnce]] did. */

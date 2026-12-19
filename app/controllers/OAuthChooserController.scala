@@ -1,10 +1,11 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User, UserContestJdbc}
 import modules.BlockingExecutionContext
 import play.api.Logger
 import play.api.i18n.I18nSupport
 import play.api.mvc._
+import scalikejdbc.DBSession
 import services.oauth.{ExternalProfile, IdentityLinker, OAuthProviders}
 import services.{AccountTokenService, LinkHost, PasswordHasher, UserService}
 
@@ -32,7 +33,8 @@ class OAuthChooserController @Inject() (
     blocking: BlockingExecutionContext,
     cc: ControllerComponents,
     val themeCookies: ThemeCookies,
-    userService: UserService
+    userService: UserService,
+    val tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
     with LoginResults {
@@ -46,10 +48,13 @@ class OAuthChooserController @Inject() (
   def page(flow: String): Action[AnyContent] = Action.async { implicit request =>
     Future {
       choice(request.session, flow).fold(refused("oauth.choose.expired")) { c =>
-        noStore(Ok(views.html.oauthChoose(flow,
+        // the accounts and their entries in one read, then the page
+        val entries = tx.read { implicit s =>
           c.options.flatMap { case (option, id) =>
             User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u)).map(u => entry(option, u))
-          })))
+          }
+        }
+        noStore(Ok(views.html.oauthChoose(flow, entries)))
       }
     }(blocking)
   }
@@ -65,14 +70,18 @@ class OAuthChooserController @Inject() (
       (for {
         c <- choice(request.session, flow)
         id <- c.options.collectFirst { case (o, id) if o == form.getOrElse("option", "") => id }
-        user <- User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u))
-      } yield (c, user)).fold(refused("oauth.choose.expired")) { case (c, user) =>
+        // the account, whether it has a login name of its own and may be chosen directly, in one read
+        (user, signable, direct) <- tx.read { implicit s =>
+          User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u))
+            .map(u => (u, OAuthController.loginName(u).nonEmpty, IdentityLinker.choosableDirectly(u)))
+        }
+      } yield (c, user, signable, direct)).fold(refused("oauth.choose.expired")) { case (c, user, signable, direct) =>
         form.getOrElse("proof", "") match {
           // F1: an account without a login name of its own can't be signed in to: nothing is linked
-          case _ if OAuthController.loginName(user).isEmpty =>
+          case _ if !signable =>
             back.flashing(OAuthController.FlashError -> "oauth.choose.ask.organizer")
-          case "direct" if IdentityLinker.choosableDirectly(user) => linkAndSignIn(c, user)
-          case "password" if passwordProof(user)                  =>
+          case "direct" if direct                => linkAndSignIn(c, user)
+          case "password" if passwordProof(user) =>
             if (Failures.count(flow) >= MaxPasswordFailures)
               back.flashing(OAuthController.FlashError -> "oauth.choose.too.many")
             else
@@ -174,7 +183,7 @@ class OAuthChooserController @Inject() (
     * one that needs a proof, its masked email and the proofs; none without a login name of its
     * own (F1: "ask your organizer").
     */
-  private def entry(option: String, user: User): Entry = {
+  private def entry(option: String, user: User)(implicit session: DBSession): Entry = {
     val signable = OAuthController.loginName(user).isDefined
     val direct = signable && IdentityLinker.choosableDirectly(user)
     val contests =
