@@ -9,10 +9,12 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
+import services.series.ContestSeries
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
 
+import java.time.Year
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -145,8 +147,8 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val seriesId =
           services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
-        val nepal = TestData.insertContest(None, "Wiki Loves Monuments", java.time.Year.now().getValue, "Nepal")
-        services.series.ContestSeries.setSeries(nepal.getId, Some(seriesId), root.getId, None) must beRight
+        val nepal = TestData.insertContest(None, "Wiki Loves Monuments", Year.now().getValue, "Nepal")
+        ContestSeries.setSeries(nepal.getId, Some(seriesId), root.getId, None) must beRight
         val series = account("series@example.com", "organizer", nepal.getId)
         services.series.SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
         TestData.removeMembership(series.getId, nepal.getId)

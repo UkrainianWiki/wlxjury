@@ -14,6 +14,7 @@ import db.scalikejdbc.{
   User,
   WriteTx
 }
+import flow.Availability
 import modules.BlockingExecutionContext
 import org.intracer.wmua.{CommentJdbc, ContestJury}
 import play.api.data.Form
@@ -175,7 +176,7 @@ class RoundReviewController @Inject() (
                           PoolTxRunner.read(implicit s =>
                             RoundConflicts.review(round, pages.coi, pages.dq,
                               Some(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)),
-                              withEnded = requalify == flow.Availability.Offered)),
+                              withEnded = requalify == Availability.Offered)),
                           disqualify, requalify, filter, conflictsJob,
                           conflictsJob.exists(j =>
                             JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))))

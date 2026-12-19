@@ -1,7 +1,7 @@
 package services.distribution
 
 import db.scalikejdbc.{PoolTxRunner, Round}
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import services.jobs.{Job, JobJdbc, JobStatus}
 
 /** Why a round can't be started yet: the Rounds page shows its state in place of Start, and

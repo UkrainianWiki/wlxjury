@@ -3,7 +3,7 @@ package services.distribution
 import db.scalikejdbc.{Round, RoundImageJdbc, VoteJdbc}
 import org.intracer.wmua.{BinaryOrder, RejectedMode}
 import play.api.libs.json._
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import services.jobs.{Job, JobJdbc}
 
 /** The preview of a source or filter change on a distributed round (R2b,

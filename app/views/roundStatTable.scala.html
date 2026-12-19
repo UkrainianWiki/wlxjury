@@ -2,6 +2,7 @@
 @import db.scalikejdbc.Round
 @import db.scalikejdbc.PoolTxRunner
 @import services.distribution.RoundReassign
+@import flow.Availability
 @(user: User, round: Round, stat: RoundStat, pause: flow.Availability, others: Boolean,
   here: controllers.RoundOrigin = controllers.RoundOrigin.Stat, jurorsAdd: flow.Availability = flow.Availability.Hidden,
   jurorsReassign: flow.Availability = flow.Availability.Hidden)(implicit flash: Flash, messages: Messages, req: RequestHeader)
@@ -42,7 +43,7 @@
    the button only for a juror with some and enough other jurors of the round to take them (RoundReassign.
    enoughReceivers; a round of one juror has none: the preview would only refuse); read once, by the `defining` around
    the rows (a definition like this one is evaluated at each use) *@
-@reassignableJurors = @{ if (jurorsReassign == flow.Availability.Offered) PoolTxRunner.read(implicit s => RoundReassign.reassignableJurors(round)) else Set.empty[Long] }
+@reassignableJurors = @{ if (jurorsReassign == Availability.Offered) PoolTxRunner.read(implicit s => RoundReassign.reassignableJurors(round)) else Set.empty[Long] }
 @* a paused juror's "Resume and give a fair share…", on "Jurors and voting" where flow.RoundActions offers the add
    (`jurorsAdd`) *@
 @addOffered = @{ jurorsAdd == flow.Availability.Offered }
