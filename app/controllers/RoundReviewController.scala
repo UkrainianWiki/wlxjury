@@ -138,7 +138,6 @@ class RoundReviewController @Inject() (
                       val mayManage =
                         (j: Job) => JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))
                       val sourceEditable = RoundSourcePreviewController.editsSource(sessionUser, round)
-                      val changeOpens = RoundSourcePreviewController.mayOpenPreview(user, round)
                       // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
                       // (its first page of the round's files in all places), not on every page or place of the list
                       val mainView =
@@ -205,8 +204,7 @@ class RoundReviewController @Inject() (
                               ImageJdbc.countByContest(view.contest)
                             else 0L,
                           sourceEdit = RoundSourcePreviewController.sourceEditStateIn(round, sourceEditable),
-                          sourceChange = Option.when(changeOpens)(RoundSourcePreviewController.latestChangeOf(round))
-                            .flatten,
+                          sourceChange = RoundSourcePreviewController.latestChangeOf(round),
                           // a round with a rule whose files' change can be previewed (as the preview's page asks it: given
                           // out, open or stopped, its contest not retired): its files whose first upload is not checked,
                           // kept by a change of its files (one statement, only for such a round)
@@ -228,6 +226,10 @@ class RoundReviewController @Inject() (
                               Seq(round.getId)).get(round.getId))
                         )
                       }
+                      // who may open the latest change's preview, asked after the page's read (it reads whether the viewer
+                      // sees other jurors' votes, which a round reopened meanwhile changes): its line only for them
+                      val sourceChange =
+                        read.sourceChange.filter(_ => RoundSourcePreviewController.mayOpenPreview(user, round))
                       val counts = read.counts
                       val pager = read.pager
                       val files = read.files
@@ -290,7 +292,7 @@ class RoundReviewController @Inject() (
                         // beside a distributed round's source, a half-applied change's note (R4), and
                         // its latest change of source and filters, linked
                         sourceEdit = read.sourceEdit,
-                        sourceChange = read.sourceChange,
+                        sourceChange = sourceChange,
                         // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
                         // checked files it left out (decided 2026-11-29: skip and report); a Commons category round's, of the
                         // version it shows while a newer reading isn't done (R6b, the maintainer's decision of 2026-11-30)

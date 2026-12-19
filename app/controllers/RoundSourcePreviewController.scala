@@ -170,26 +170,20 @@ class RoundSourcePreviewController @Inject() (
   def applyChange(id: Long, jobId: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (user, round) =>
-        // the action's read: the job, if it is a preview of the round, then its proposed list version and how the
-        // contest's files are linked
+        // the action's read: the job, if it is a preview of the round, then its proposed list version and whether
+        // "Also add" lacks its "Yes, add them" (the contest's files' link plan read only when that could matter)
         tx.read { implicit s =>
           JobJdbc.findById(jobId).filter(job => isPreviewOf(job, round)).map(job =>
-            (job, RoundSourceSnapshot.proposedOf(job.id), ImageService.linkPlan(round.contestId)))
+            (job, RoundSourceSnapshot.proposedOf(job.id), applyToContestUnconfirmed(job, round)))
         } match {
-          case None                                   => notFound(sessionUser)
-          case Some((job, proposedVersion, linkPlan)) =>
+          case None                                      => notFound(sessionUser)
+          case Some((job, proposedVersion, unconfirmed)) =>
             val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
             def field(name: String) = form.get(name).flatMap(_.headOption)
             val posted = ApplyForm(voted = field("voted").filter(_.nonEmpty), reason = field("reason").getOrElse(""))
-            // "Also add these files to the contest's files" (V123): the preview's, for a proposed File list or Commons
-            // category (None: kept); another source turns it off
-            val carried = SourcePreview.toContestOf(job)
-            val alsoToContest = if (toContestOffered(job)) carried.map(_.on) else Some(false)
+            val alsoToContest = applyAlsoToContest(job)
             val votedRemovals = SourcePreview.stateOf(job).diff.votedRemovals
             val reason = posted.reason.trim
-            // carried on without "Yes, add them" (Q9) for a round that has it off now, unless nothing would be added
-            def toContestUnconfirmed = alsoToContest.contains(true) && !round.alsoToContest &&
-              !carried.exists(_.confirmed) && linkPlan != ImageService.LinkPlan.Shared
             val fieldRefusal =
               if (reason.isEmpty || reason.length > RoundMembershipHandler.ReasonMaxLength)
                 Some(RoundMembershipHandler.ReasonKey -> "reason")
@@ -206,7 +200,7 @@ class RoundSourcePreviewController @Inject() (
                   Conflict)
               case Some((key, name)) =>
                 applyRefused(user, sessionUser, round, job, posted.refused(key, Nil, Some(name)), BadRequest)
-              case None if toContestUnconfirmed =>
+              case None if unconfirmed =>
                 applyRefused(user, sessionUser, round, job,
                   posted.refused(RoundController.ToContestConfirmKey, Nil, None),
                   Conflict)
@@ -287,6 +281,20 @@ class RoundSourcePreviewController @Inject() (
   private def againPreviewOf(stored: Round, id: Option[Long])(implicit session: DBSession): Option[Job] =
     id.flatMap(JobJdbc.findById(_))
       .filter(j => isPreviewOf(j, stored) && SourcePreview.sourceModeOf(j).contains("list"))
+
+  /** "Also add these files to the contest's files" (V123) as the apply saves it: the preview's, for a proposed File list
+    * or Commons category (None: kept); another source turns it off.
+    */
+  private def applyAlsoToContest(job: Job): Option[Boolean] =
+    if (toContestOffered(job)) SourcePreview.toContestOf(job).map(_.on) else Some(false)
+
+  /** The apply's "Also add" carried on without "Yes, add them" (Q9) for a round that has it off now, unless nothing
+    * would be added (the contest's files a shared category: [[ImageService.linkPlan]], read only when the rest holds).
+    */
+  private def applyToContestUnconfirmed(job: Job, round: Round)(implicit session: DBSession): Boolean =
+    applyAlsoToContest(job).contains(true) && !round.alsoToContest &&
+      !SourcePreview.toContestOf(job).exists(_.confirmed) &&
+      ImageService.linkPlan(round.contestId) != ImageService.LinkPlan.Shared
 
   private def isPreviewOf(job: Job, round: Round): Boolean =
     job.kind == SourcePreview.Kind && round.id.exists(job.subjectId.contains) && job.contestId.contains(round.contestId)
@@ -838,8 +846,8 @@ object RoundSourcePreviewController {
 
   /** The round's latest change of source and filters, as the review page links it: its latest apply (its preview),
     * with its latest done preview if that is newer than the apply's (F24: a change previewed since, not applied, is
-    * reached from there too); else its latest done preview. In the caller's read, for a viewer the caller found may
-    * open it ([[mayOpenPreview]], asked before the read).
+    * reached from there too); else its latest done preview. In the caller's read; the caller shows it only to a viewer
+    * who may open it ([[mayOpenPreview]], asked after the read).
     */
   def latestChangeOf(round: Round)(implicit session: DBSession): Option[SourceChange] = {
     val roundId = round.getId

@@ -340,7 +340,7 @@ class RoundController @Inject() (
           // their author among the active jurors lacks, which the top-up skips (the workflow review's Q6)
           stored.flatMap(r => RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
           // refused to wait for another round's job (Q7): that job's live progress at the top
-          RoundFormWait.of(form, rounds, waitKey),
+          RoundFormWait.of(form, contestId, waitKey),
           contest.map(c => ImageJdbc.countByContest(c)),
           ImageService.linkPlan(contestId),
           coiCounts(contestId, round.id))

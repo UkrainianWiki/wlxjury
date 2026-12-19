@@ -30,10 +30,10 @@ object RoundFormWait {
   /** The job a refused form of contest `contestId` waits for, if one of its errors is a wait: the
     * first of the posted rounds to leave out that is being distributed, with its latest
     * distribution job; else the first posted previous round with a juror add or reassign queued or
-    * running. None if the job can't be found (finished meanwhile: the next save may pass). `rounds`: the contest's
-    * rounds, read by the caller before its read (their object's own session would borrow a second connection in it).
+    * running. None if the job can't be found (finished meanwhile: the next save may pass). The posted rounds are read
+    * now, by their ids, in the caller's session (as they are, not as the page read them before; only the contest's).
     */
-  def of(form: Form[_], rounds: Seq[Round], waitKey: Option[String] = None)(implicit
+  def of(form: Form[_], contestId: Long, waitKey: Option[String] = None)(implicit
       session: DBSession): Option[RoundFormWait] = {
     // `waitKey`: a wait named apart from the form's errors (a saved edit's refused distribution,
     // whose error is "Could not distribute new files: ...")
@@ -43,7 +43,7 @@ object RoundFormWait {
       def ids(field: String): Seq[Long] =
         form.data.toSeq.sortBy(_._1).collect { case (k, v) if k == field || k.startsWith(field + "[") => v }
           .flatMap(_.trim.toLongOption).distinct
-      def roundOf(id: Long) = rounds.find(_.id.contains(id))
+      def roundOf(id: Long) = Round.findById(id).filter(_.contestId == contestId)
       def busy = Option.when(keys(RoundDistributionHandler.ExcludeRoundsBusy))(
         ids("excludeRounds").flatMap(roundOf).filter(RoundDistributionHandler.distributingNow(_))
           .flatMap(r => RoundService.latestJob(r).map(RoundFormWait(r, _, rebalancing = false))).headOption)
