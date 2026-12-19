@@ -1,6 +1,6 @@
 package services
 
-import db.scalikejdbc.{AccountToken, AccountTokenJdbc, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{AccountToken, AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentityJdbc}
 import play.api.Logger
 import scalikejdbc._
 
@@ -17,7 +17,11 @@ import scalikejdbc._
   *    ([[User.contestsWorkedIn]]) and live invitation is in a contest they are an admin of, and
   *    whose active roles (and the roles of its live invitations) are jury or organizer only.
   *    Never another admin, nor an account that is also in a contest this admin doesn't
-  *    administer: the link's holder sets the account's password.
+  *    administer: the link's holder sets the account's password. An invitation's link (never a
+  *    reset) may make a new admin, though: an account with the Admin role that nobody could sign
+  *    in to so far ([[neverSignedIn]]), or one that is no active admin yet (a juror, an organizer
+  *    or an invitee, with a password or not) whose Admin role waits for an invitation: no admin's
+  *    account in use is handed over;
   *  - nobody else.
   * Not for an account without an email while Wikimedia sign-in is offered: it signs in with its
   * wiki account there (a password would let the link's holder squat the wiki user's name).
@@ -32,7 +36,7 @@ object ShareLinkService {
 
   private val logger = Logger("security.account")
 
-  /** The active roles a contest admin may create a link for. */
+  /** The active roles a contest admin may create a link for (a new Admin's invitation: [[refusalOf]]). */
   val ShareableRoles: Set[String] = Set(User.JURY_ROLE, "organizer")
 
   /** Why no link is created; `forbidden` ones are authorization denials (403). */
@@ -55,6 +59,12 @@ object ShareLinkService {
   /** A reset by an admin for an account without an active membership of the contest. */
   case object NotActiveMember extends Refusal("share_link_reset_not_active_member", forbidden = true)
 
+  /** Whether nobody could ever sign in to the account: no password (a retired legacy one counts as
+    * one), no proven email or wiki account, and no Google or Wikimedia identity, linked or unlinked.
+    */
+  private def neverSignedIn(account: User, everLinked: => Boolean): Boolean =
+    account.password.isEmpty && !account.emailVerified && !account.wikiAccountVerified && !everLinked
+
   private def isRoot(user: User): Boolean = user.isRoot || user.hasRole(User.ROOT_ROLE)
 
   /** What the rule reads about an account: its memberships, live invitations and contests worked in. */
@@ -72,14 +82,20 @@ object ShareLinkService {
     UserContestJdbc.findByUser(actor.getId).filter(_.role == User.ADMIN_ROLE).map(_.contestId).toSet ++
       db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(actor.getId)
 
-  /** The rule itself, on what was read: `adminOf` is `actor`'s admin contests. */
+  /** The rule itself, on what was read: `adminOf` is `actor`'s admin contests, `everLinked` whether
+    * the account has, or had, an identity (read only for a new admin without a password).
+    */
   private def refusalOf(actor: User, adminOf: => Set[Long], account: User, ties: Ties, purpose: String,
-      contestId: Option[Long]): Option[Refusal] = {
+      contestId: Option[Long], everLinked: => Boolean): Option[Refusal] = {
     val Ties(memberships, invitations, workedIn) = ties
     lazy val admins = adminOf // read once, and not for root
     val member =contestId.exists(c => memberships.exists(_.contestId == c))
     val inContest = member || contestId.exists(c => invitations.exists(_.contestId.contains(c)))
     val invitation = purpose == AccountTokenJdbc.Invitation
+    // a role the actor may hand over by this link, held already or waiting for an invitation
+    def mayHold(role: String) = ShareableRoles.contains(role) ||
+      invitation && role == User.ADMIN_ROLE && neverSignedIn(account, everLinked)
+    def mayWait(role: String) = ShareableRoles.contains(role) || invitation && role == User.ADMIN_ROLE
     if (account.deletedAt.nonEmpty) Some(NotInContest)
     else if (invitation && !inContest) Some(NotInContest)
     else if (invitation && isRoot(account)) Some(TargetRoot)
@@ -89,8 +105,8 @@ object ShareLinkService {
     // a protected account (root, a series admin: contest series plan §3.3) is root's only
     else if (User.isProtectedTarget(account)) Some(TargetRoot)
     else if (!inContest) Some(NotInContest)
-    else if (memberships.exists(m => m.active && !ShareableRoles.contains(m.role)) ||
-      invitations.exists(_.role.exists(r => User.ACCESS_ROLES.contains(r) && !ShareableRoles.contains(r))))
+    else if (memberships.exists(m => m.active && !mayHold(m.role)) ||
+        invitations.exists(_.role.exists(r => User.ACCESS_ROLES.contains(r) && !mayWait(r))))
       Some(TargetRole)
     else if ((memberships.map(_.contestId) ++ workedIn ++ invitations.flatMap(_.contestId)).exists(c => !admins.contains(c)))
       Some(OtherContest)
@@ -107,7 +123,8 @@ object ShareLinkService {
   def refusal(actor: User, account: User, purpose: String, contestId: Option[Long])(implicit
       session: DBSession = AutoSession
   ): Option[Refusal] =
-    refusalOf(actor, adminContests(actor), account, tiesOf(account.getId), purpose, contestId)
+    refusalOf(actor, adminContests(actor), account, tiesOf(account.getId), purpose, contestId,
+      UserIdentityJdbc.everLinked(account.getId))
 
   /** The checks that are not about who asks: an invitation only for an account that needs one
     * (as a mailed one), no password for an account without an email where Wikimedia sign-in is
@@ -119,10 +136,11 @@ object ShareLinkService {
     else if (loginName(account).isEmpty) Some(NoLogin)
     else None
 
-  /** Why `actor` may not hand `account` a set-password link at all, in any contest: the rule's
-    * part about whose account it is (root, a role the actor may not share, a tie outside the
-    * actor's admin contests, the actor's own); None for root. For an invitation not tied to a
-    * contest yet ([[UserService.invitationRefused]]).
+  /** Why `actor` may not hand `account` a set-password link, in any contest, a new admin's
+    * invitation to share aside ([[refusalOf]] allows it; this, the mail's and the retirement's
+    * rule, stays stricter): the rule's part about whose account it is (root, a role the actor may
+    * not share, a tie outside the actor's admin contests, the actor's own); None for root. For an
+    * invitation not tied to a contest yet ([[UserService.invitationRefused]]).
     */
   def handOverRefusal(actor: User, account: User)(implicit session: DBSession = AutoSession): Option[Refusal] =
     if (isRoot(actor)) None
@@ -158,10 +176,11 @@ object ShareLinkService {
       val invitations = AccountTokenJdbc.liveInvitationsOf(ids)
       val workedIn = User.contestsWorkedInBy(ids)
       lazy val adminOf = adminContests(actor)
+      lazy val everLinked = UserIdentityJdbc.everLinkedOf(ids)
       accounts.filter { account =>
         val ties = Ties(memberships.getOrElse(account.getId, Nil), invitations.getOrElse(account.getId, Nil),
           workedIn.getOrElse(account.getId, Nil))
-        refusalOf(actor, adminOf, account, ties, purpose, contestId)
+        refusalOf(actor, adminOf, account, ties, purpose, contestId, everLinked.contains(account.getId))
           .orElse(needRefusal(account, purpose, wikimediaSignIn)).isEmpty
       }.map(_.getId).toSet
     }

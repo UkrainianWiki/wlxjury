@@ -480,8 +480,14 @@ production with the code that logs.
   root for any account; a contest admin only in the request's contest, for a member or pending
   invitee (for a reset, an active member) that is neither root nor themselves, holds only jury or
   organizer roles, and has every membership, past work and invitation in contests that admin
-  administers. Checked again under the account's row lock when the link is used or the password
-  set. Either way (`AccountTokenService.applyProof`) the email and wiki verifications are cleared,
+  administers. An invitation's link (never a reset or Set password) may also make a new Admin: an
+  account with the Admin role that nobody could ever sign in to (no password, not even a retired
+  one, no verified email or wiki account, no Google or Wikimedia identity ever linked), or one that
+  is no active admin yet (a juror, organizer or invitee) whose Admin role waits for an invitation.
+  An admin account in use stays root's. Mailing such a waiting invitation again keeps the stricter
+  rule where an admin set the account's address (`UserService.invitationRefused`). Checked again
+  under the account's row lock when the link is used or the password set. Either way
+  (`AccountTokenService.applyProof`) the email and wiki verifications are cleared,
   sessions end, API tokens are revoked, identities are unlinked, unused links are revoked and only
   roles the setter may give stay pending; never together with an email or role change in the same
   save.
@@ -551,6 +557,10 @@ production with the code that logs.
   pick in B, Admin included, without an invitation; and from B into C, and so on. The account
   change log (with the source contest), the `account_joined_unverified` log line and the owner's
   notice are what show it; the adding admin sees the person's address and can check it.
+- An admin who shares a new Admin's link can use it themselves, or add an address of their own as
+  Admin, and so hold a second admin account of their contests. They could already invite such an
+  address by mail. The account's email stays unverified, and the change log shows the add, the link
+  and its use.
 - After a wiki-account confirmation the role goes to whoever controls the matched account, who may
   not be the person the admin meant. The confirmation, the email rule, the owner's notice and the log
   are what stand between them.
