@@ -98,6 +98,11 @@ object UserIdentityJdbc extends JoinTable[UserIdentity] {
     sql"SELECT EXISTS(SELECT 1 FROM user_identity WHERE user_id = $userId)".map(_.boolean(1)).single.apply()
       .contains(true)
 
+  /** Those of the accounts that have, or had, an identity ([[everLinked]]), in one query. */
+  def everLinkedOf(userIds: Seq[Long])(implicit session: DBSession): Set[Long] =
+    if (userIds.isEmpty) Set.empty
+    else sql"SELECT DISTINCT user_id FROM user_identity WHERE user_id IN ($userIds)".map(_.long(1)).list().toSet
+
   /** Unlinks the identity, if it is the user's, leaving a tombstone; false if it is not. */
   def delete(userId: Long, provider: String, subject: String)(implicit session: DBSession): Boolean =
     sql"""UPDATE user_identity SET unlinked_at = NOW(3)
