@@ -4,6 +4,7 @@ import db.scalikejdbc.User
 import org.intracer.wmua.ContestJury
 
 import java.util.Locale
+import scala.collection.mutable
 
 /** The Type, Country, Year and Role menus of root's all-users page (the maintainer's decision of
   * 2026-11-19): which accounts are listed, by their contest memberships. Type, Country and Year
@@ -95,7 +96,7 @@ final case class UsersFilterBar(
   /** Each account with its active memberships, of the contests listed. */
   private val rows: Seq[(User, Seq[Membership])] = {
     val byId = contests.flatMap(c => c.id.map(_ -> c)).toMap
-    val places = scala.collection.mutable.Map.empty[Long, Country]
+    val places = mutable.Map.empty[Long, Country]
     users.map { u =>
       u -> u.userContests.filter(_.active).flatMap { uc =>
         byId.get(uc.contestId).map(c => Membership(c, places.getOrElseUpdate(uc.contestId, placeOf(c)), uc.roles))

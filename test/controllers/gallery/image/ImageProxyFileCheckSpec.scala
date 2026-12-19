@@ -77,7 +77,7 @@ class ImageProxyFileCheckSpec
       val proxy = new ImageProxyController(stubControllerComponents(), new LocalImageCacheService(thumbsConfig(), system),
         () => System.currentTimeMillis(),
         { _ =>
-          lookups.incrementAndGet(); asked.await(10, java.util.concurrent.TimeUnit.SECONDS); true
+          lookups.incrementAndGet(); asked.await(10, SECONDS); true
         })
 
       // the lookup still under way when all 20 have asked; let go whatever fails

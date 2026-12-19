@@ -14,6 +14,7 @@ import play.api.inject.bind
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import services.RoundService
 import services.imports.{FakeCommonsSource, FakeFile}
 import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
@@ -211,7 +212,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "show any other failure of the creation as a reference, not its text" in {
-      val failing = Mockito.mock(classOf[services.RoundService])
+      val failing = Mockito.mock(classOf[RoundService])
       import org.mockito.ArgumentMatchers.any
       Mockito.when(failing.submit(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
         .thenThrow(new IllegalStateException("Duplicate entry 'secret' for key 'round.name'"))

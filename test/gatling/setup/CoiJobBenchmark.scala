@@ -148,7 +148,7 @@ object CoiJobBenchmark {
       val round = Round.findById(roundId).get
       val votes = sql"SELECT COUNT(*) FROM vote WHERE round_id = $roundId".map(_.long(1)).single().get
       val version = sql"SELECT VERSION()".map(_.string(1)).single().get
-      val commit = try scala.sys.process.Process(Seq("git", "rev-parse", "--short", "HEAD")).!!.trim
+      val commit = try sys.process.Process(Seq("git", "rev-parse", "--short", "HEAD")).!!.trim
       catch { case _: Exception => "unknown" }
       say(
         s"CoiJobBenchmark $stamp at commit $commit: MariaDB $version, round $roundId (binary, open: ${round.active}), $votes vote rows; " +

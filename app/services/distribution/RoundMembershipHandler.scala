@@ -8,6 +8,7 @@ import services.RoundLineage
 import services.imports.FirstUploadBackfillHandler
 import services.jobs._
 
+import java.lang.{Long => JLong}
 import javax.inject.{Inject, Singleton}
 import scala.collection.concurrent.TrieMap
 import scala.collection.mutable.Buffer
@@ -109,7 +110,7 @@ final case class Removals(deltas: String = "", last: Long = 0L, count: Long = 0L
     if (ids.isEmpty) this
     else {
       require(ids.head > last && ids.zip(ids.tail).forall { case (a, b) => b > a }, "ids not ascending")
-      val parts = (last +: ids).zip(ids).map { case (a, b) => java.lang.Long.toString(b - a, 36) }
+      val parts = (last +: ids).zip(ids).map { case (a, b) => JLong.toString(b - a, 36) }
       Removals(if (deltas.isEmpty) parts.mkString(",") else deltas + "," + parts.mkString(","), ids.last,
         count + ids.size)
     }
@@ -117,7 +118,7 @@ final case class Removals(deltas: String = "", last: Long = 0L, count: Long = 0L
   /** Every id, ascending. */
   def ids: Seq[Long] =
     if (deltas.isEmpty) Nil
-    else deltas.split(',').iterator.map(java.lang.Long.parseLong(_, 36)).scanLeft(0L)(_ + _).drop(1).toSeq
+    else deltas.split(',').iterator.map(JLong.parseLong(_, 36)).scanLeft(0L)(_ + _).drop(1).toSeq
 
   /** Those of `pageIds` in the set. */
   def keep(pageIds: Seq[Long]): Seq[Long] = {

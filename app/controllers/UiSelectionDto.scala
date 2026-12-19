@@ -1,6 +1,7 @@
 package controllers
 
 import play.api.i18n.Messages
+import play.api.mvc.{Call => ApiCall}
 import play.mvc.Call
 import play.twirl.api.Html
 import play.twirl.api.HtmlFormat
@@ -74,7 +75,7 @@ object Test {
   }
 
   private val dto: UiSelectionDto[Int] = new UiSelectionDto[Int](
-    Int => play.api.mvc.Call("", ""),
+    Int => ApiCall("", ""),
     1,
     Seq.empty,
     Some(0 -> new SelectionItem("")))

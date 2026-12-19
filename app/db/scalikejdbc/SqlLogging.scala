@@ -48,11 +48,11 @@ object SqlLogging {
     GlobalSettings.taggedQueryFailureListener = failed
   }
 
-  private val completed: (String, scala.collection.Seq[Any], Long, scala.collection.Seq[String]) => Unit =
+  private val completed: (String, collection.Seq[Any], Long, collection.Seq[String]) => Unit =
     (statement, _, millis, _) =>
       if (millis >= slowMillis) logger.warn(s"Slow SQL statement ($millis ms): ${template(statement)}")
 
-  private val failed: (String, scala.collection.Seq[Any], Throwable, scala.collection.Seq[String]) => Unit =
+  private val failed: (String, collection.Seq[Any], Throwable, collection.Seq[String]) => Unit =
     (statement, _, e, tags) => {
       val line = s"SQL statement failed (${describe(e)}): ${template(statement)}"
       if (tags.contains(ExpectedFailureTag) && DbErrors.isLockWaitTimeout(e)) logger.debug(line)

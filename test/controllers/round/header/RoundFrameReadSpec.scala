@@ -29,6 +29,7 @@ import views.HelpLinksCheck
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Paths
+import java.nio.file.{Files => NioFiles}
 import scala.jdk.CollectionConverters._
 
 /** The round's four tabs as one page, read ([[RoundFrameSpec]]'s plan and tasks): the bar of rounds and its filter, the
@@ -286,7 +287,7 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] {
           .filter(l => media(l.attr("media"))).map(_.attr("href"))
         val everyMedium = links(m => m.isEmpty || m == "all")
         val codex =
-          new String(java.nio.file.Files.readAllBytes(Paths.get("public/stylesheets/codex-theme.css")),
+          new String(NioFiles.readAllBytes(Paths.get("public/stylesheets/codex-theme.css")),
             StandardCharsets.UTF_8)
         val start = codex.indexOf("@media print")
         val print = if (start < 0) "" else codex.substring(start)

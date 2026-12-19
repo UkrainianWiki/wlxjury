@@ -1,6 +1,7 @@
 package services.imports
 
 import org.intracer.wmua.Image
+import org.scalawiki.dto.{Image => CommonsImage}
 import org.scalawiki.dto.{Namespace, Page}
 import play.api.libs.json.JsObject
 import play.api.libs.json.Json
@@ -165,7 +166,7 @@ class FakeCommonsSource(
 
   def creditTemplateUsers(names: Seq[String]): Map[String, String] = {
     authorCalls.addAndGet(names.grouped(CommonsSource.AuthorBatch).size)
-    names.flatMap(n => templates.get(n).flatMap(org.scalawiki.dto.Image.userIn).map(n -> _)).toMap
+    names.flatMap(n => templates.get(n).flatMap(CommonsImage.userIn).map(n -> _)).toMap
   }
 
   /** Batches of [[firstUploads]] asked, over all its calls: one request each on the real Commons. */
@@ -200,7 +201,7 @@ class FakeCommonsSource(
         if (!info || noInfo.contains(i.pageId)) Nil
         else
           Seq(
-            org.scalawiki.dto.Image(
+            CommonsImage(
               title = i.title,
               url = i.url,
               pageUrl = i.pageUrl,

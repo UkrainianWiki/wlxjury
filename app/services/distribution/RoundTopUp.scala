@@ -5,6 +5,9 @@ import org.intracer.wmua.Vote
 import org.intracer.wmua.cmd.DistributeImages
 import scalikejdbc._
 
+import scala.annotation.tailrec
+import scala.collection.mutable
+
 /** Giving a round's files their missing jurors, window by window: the distribution's top-up tick ("Also give out
   * the waiting files", round-editing plan §7) and a quorum change's "fill" (docs/plans/2026-11-30-round-quorum.md
   * §2.3) share it. A file's taker is one of `jurors` with no row of it in `vote` or `vote_aside`, never its author
@@ -48,7 +51,7 @@ object RoundTopUp {
       // the least loaded first: with N > 0 only (with 0 every taker gets the file, so the order doesn't matter and the
       // round's grouped count of open work isn't read again for each of a large round's many small windows; review
       // of #261). With N > 0 a window gives up to `chunkRows` rows to files missing a few each: few windows
-      val load = scala.collection.mutable.Map.from(
+      val load = mutable.Map.from(
         if (perFile > 0) RoundRebalanceHandler.unratedCounts(roundId, ids) else Map.empty[Long, Long])
       val given = listed.flatMap { case (page, count) =>
         images.get(page).filterNot(_._3).map { case (monumentId, author, _) =>
@@ -89,7 +92,7 @@ object RoundTopUp {
       val ids = jurors.map(_.getId)
       val members = RoundQuorum.authors(jurors)
       val cond = if (perFile > 0) RoundReassign.waitingCond(roundId, perFile) else RoundQuorum.actedOn(roundId)
-      @scala.annotation.tailrec
+      @tailrec
       def from(cursor: Long, found: Long): Long = {
         val pages = sql"""SELECT ri.page_id, i.author FROM round_image ri JOIN images i ON i.page_id = ri.page_id
               WHERE $cond AND ri.page_id > $cursor AND EXISTS (SELECT 1 FROM users u WHERE u.id IN ($ids)
@@ -120,7 +123,7 @@ object RoundTopUp {
     else {
       val ids = jurors.map(_.getId)
       val members = RoundQuorum.authors(jurors)
-      @scala.annotation.tailrec
+      @tailrec
       def from(cursor: Long, acc: Vector[(Long, String)]): Vector[(Long, String)] = {
         val listed = sql"""SELECT ri.page_id, i.author,
                 (SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.page_id = ri.page_id)

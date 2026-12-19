@@ -901,7 +901,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
 final case class LinkHost(host: Option[String])
 
 object LinkHost {
-  val None: LinkHost = LinkHost(scala.None)
+  val None: LinkHost = LinkHost(_root_.scala.None)
   def of(request: RequestHeader): LinkHost = LinkHost(Some(request.host))
 }
 

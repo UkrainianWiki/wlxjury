@@ -12,6 +12,7 @@ import services.imports.{CommonsSource, FirstUploadIntake}
 import services.jobs.{JobError, JobJdbc}
 
 import java.time.Instant
+import scala.collection.mutable
 
 /** A round's explicit file source (V117, decided 2026-11-29: saved with the round, its list checked by
   * the round's fill job): each save writes a version, the round's latest is its source. A list version
@@ -377,14 +378,14 @@ object RoundSourceSnapshot {
     * (its hash cached by the string), and dropped when the request ends, so nothing outlives it.
     * Short lists are parsed each time.
     */
-  private val ParseMemo = new ThreadLocal[scala.collection.mutable.Map[String, Seq[(Int, String, String)]]]
+  private val ParseMemo = new ThreadLocal[mutable.Map[String, Seq[(Int, String, String)]]]
   private val MemoMinChars = 100000
 
   /** `f`, with the long lists it parses parsed once ([[parse]]); the memo dropped after, however `f` ends. */
   def withParseMemo[A](f: => A): A =
     if (ParseMemo.get != null) f
     else {
-      ParseMemo.set(scala.collection.mutable.Map.empty[String, Seq[(Int, String, String)]])
+      ParseMemo.set(mutable.Map.empty[String, Seq[(Int, String, String)]])
       try f
       finally ParseMemo.remove()
     }
@@ -399,7 +400,7 @@ object RoundSourceSnapshot {
     * a line that gives a page id is never a duplicate by its title, nor makes a later line one.
     */
   def savedOutcomes(raws: Seq[String]): Seq[String] = {
-    val seen = scala.collection.mutable.Set.empty[String]
+    val seen = mutable.Set.empty[String]
     raws.map { raw =>
       val byTitle = givenId(raw).isEmpty
       titleOf(raw) match {

@@ -382,10 +382,10 @@ class RoundMembershipHandlerSpec extends DbSpec {
           val voting = Future(DB.localTx { tx =>
             Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
             ready.countDown()
-            go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            go.await(30, SECONDS)
             TestData.rateVote(7, jurors.head.getId, r, 1)(tx)
           })
-          ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+          ready.await(30, SECONDS) must beTrue
           val applying = Future(started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")))
           (LockWaits.lockWait(applying) === "LOCK WAIT") and {
             go.countDown()

@@ -18,6 +18,7 @@ import testkit.AppDbSpec
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Paths
+import java.nio.file.{Files => NioFiles}
 import scala.jdk.CollectionConverters._
 
 /** The round's four tabs as one page (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, part A, tasks A1 and
@@ -101,7 +102,7 @@ class RoundFrameSpec extends AppDbSpec {
     }
 
     "mark the current tab by its underline and aria-current, not by a bolder weight, which would change its width [task A2]" in {
-      val css = new String(java.nio.file.Files.readAllBytes(Paths.get("public/stylesheets/main.css")),
+      val css = new String(NioFiles.readAllBytes(Paths.get("public/stylesheets/main.css")),
         StandardCharsets.UTF_8)
       val rule = "\\.wlx-setup-current\\s*\\{([^}]*)\\}".r.findAllMatchIn(css).map(_.group(1)).toSeq
       (rule must not(beEmpty)) and (rule.exists(_.contains("font-weight")) must beFalse)
@@ -173,7 +174,7 @@ class RoundFrameSpec extends AppDbSpec {
     }
 
     "mark the current step in forced colours too, where its number's filled background is dropped: underlined, as the other tabs [F5]" in {
-      val css = new String(java.nio.file.Files.readAllBytes(Paths.get("public/stylesheets/main.css")),
+      val css = new String(NioFiles.readAllBytes(Paths.get("public/stylesheets/main.css")),
         StandardCharsets.UTF_8)
       val start = css.indexOf("@media (forced-colors: active)")
       val block = if (start < 0) "" else css.substring(start, css.indexOf("\n}", start))

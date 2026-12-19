@@ -153,7 +153,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
     "mount exactly the CallerRoutes groups it takes, GraphQL's included" in {
       testDbApp { app =>
         val router = app.injector.instanceOf[ApiRouter]
-        (groupTypes must contain(classOf[graphql.GraphQLController])) and
+        (groupTypes must contain(classOf[GraphQLController])) and
           // a group built inside the router, not taken, fails here
           (router.callerRoutes.map(_.getClass).toSet === groupTypes.toSet)
       }

@@ -10,6 +10,7 @@ import services.diagnostics.ContestIdentity
 import services.imports.ContestCountries
 
 import java.util.Locale
+import scala.collection.mutable
 
 /** The reuse dry-run report (contest series plan §4.1–§4.3, CY-0): of one contest, its rounds in
   * clusters (connected under `previous`; `exclude_rounds` doesn't join), each cluster's signals,
@@ -617,7 +618,7 @@ object ReuseReport {
     */
   private[series] def clustersOf(rounds: Seq[RoundRow]): Seq[Seq[RoundRow]] = {
     val ids = rounds.map(_.id).toSet
-    val parent = scala.collection.mutable.Map(rounds.map(r => r.id -> r.id): _*)
+    val parent = mutable.Map(rounds.map(r => r.id -> r.id): _*)
     def find(x: Long): Long = { val p = parent(x); if (p == x) x else { val root = find(p); parent(x) = root; root } }
     for (r <- rounds; p <- r.previous if ids(p)) {
       val (a, b) = (find(r.id), find(p))

@@ -10,6 +10,7 @@ import services.regions.RegionScheme
 import java.text.Collator
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import scala.annotation.tailrec
 import scala.collection.mutable
 import scala.jdk.CollectionConverters._
 import scala.util.Try
@@ -432,7 +433,7 @@ object RoundLineage {
     // name): restore every member of a clash until none is left. Full names never clash (they differ,
     // in case too, after the grouping above), so each pass restores one name at least and it ends;
     // without a clash the first pass changes nothing.
-    @scala.annotation.tailrec
+    @tailrec
     def restore(named: Seq[(String, String)]): Seq[(String, String)] = {
       val still = clashing(named)
       if (still.isEmpty) named else restore(named.map { case (c, n) => c -> (if (still(c)) c else n) })

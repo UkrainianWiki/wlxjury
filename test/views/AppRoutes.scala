@@ -1,5 +1,6 @@
 package views
 
+import play.api.routing.Router
 import router.Routes
 
 import java.util.regex.Pattern
@@ -33,7 +34,7 @@ object AppRoutes {
   }
 
   lazy val all: Seq[RouteDoc] = {
-    val ctor = classOf[router.Routes].getConstructors.maxBy(_.getParameterCount)
+    val ctor = classOf[Routes].getConstructors.maxBy(_.getParameterCount)
     val types = ctor.getParameterTypes
     require(types.last == classOf[String],
       s"router.Routes' last constructor parameter is not its prefix: ${types.toSeq}")
@@ -45,7 +46,7 @@ object AppRoutes {
     }
     val args = types.indices.map { i =>
       if (i == types.length - 1) "/"
-      else if (classOf[play.api.routing.Router].isAssignableFrom(types(i))) included(types(i))
+      else if (classOf[Router].isAssignableFrom(types(i))) included(types(i))
       else null
     }.toArray[AnyRef]
     val routes = ctor.newInstance(args: _*).asInstanceOf[Routes]

@@ -1,11 +1,13 @@
 package db.stress
 
+import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.AppenderBase
 import db.scalikejdbc._
 import org.intracer.wmua.Vote
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
+import org.slf4j.Logger.ROOT_LOGGER_NAME
 import org.slf4j.LoggerFactory
 import play.api.Configuration
 import play.api.libs.json.{JsObject, Json}
@@ -21,6 +23,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.TestData
 
 import java.io.{File, PrintWriter}
+import java.lang.{Double => JDouble, Long => JLong}
 import java.sql.Timestamp
 import java.sql.{Connection, DriverManager}
 import java.time.LocalDateTime
@@ -211,7 +214,7 @@ object WritePathStress {
     val lockWaits = new AtomicLong
     val failures = new AtomicLong
     val retries = new AtomicLong
-    val latencies = new ConcurrentLinkedQueue[java.lang.Double]()
+    val latencies = new ConcurrentLinkedQueue[JDouble]()
     val samples = new ConcurrentLinkedQueue[String]()
     def sample(s: String): Unit = if (samples.size < 5) samples.add(s.take(400))
   }
@@ -471,7 +474,7 @@ object WritePathStress {
     }
   }
 
-  private val deletedPool = ConcurrentHashMap.newKeySet[java.lang.Long]()
+  private val deletedPool = ConcurrentHashMap.newKeySet[JLong]()
 
   private def paths(f: Fixture, recompute: RoundCountsRecompute): Seq[Path] = {
     val caches = (f.all :+ f.coiOpen).map(r => r -> new VoteCache(r)).toMap
@@ -988,7 +991,7 @@ object WritePathStress {
       outDir.mkdirs()
       GlobalSettings.loggingSQLAndTime = LoggingSQLAndTimeSettings(enabled = false)
       val rootLogger =
-        LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).asInstanceOf[ch.qos.logback.classic.Logger]
+        LoggerFactory.getLogger(ROOT_LOGGER_NAME).asInstanceOf[Logger]
       StepRetries.setContext(rootLogger.getLoggerContext)
       StepRetries.start()
       rootLogger.addAppender(StepRetries)
@@ -1055,7 +1058,7 @@ object DeadlockLog {
     * it named the other side.
     */
   def attribute(deadlocks: Seq[Deadlock], seen: Map[String, Long]): Seq[Deadlock] = {
-    val left = scala.collection.mutable.Map(seen.toSeq: _*)
+    val left = mutable.Map(seen.toSeq: _*)
     deadlocks.map { d =>
       d.paths.distinct.filter(p => left.getOrElse(p, 0L) > 0) match {
         case Seq(one) => left(one) = left(one) - 1; d.copy(victim = one)
