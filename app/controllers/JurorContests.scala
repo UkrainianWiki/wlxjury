@@ -1,11 +1,14 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, SeriesJdbc, User, UserContest}
+import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, Series, SeriesJdbc, User, UserContest}
 import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import play.api.mvc.{RequestHeader, Result, Results}
-import scalikejdbc.sqls
+import scalikejdbc.{DBSession, sqls}
 import services.GalleryService
+
+import java.time.Year
+import java.util.Locale
 
 /** A juror's contests: a person may keep a juror membership of a past year's contest, where no
   * round is open to them any more. Such a contest is left out of the contest switcher, and the
@@ -22,18 +25,15 @@ object JurorContests {
     * the user's active memberships, a juror-only one only if a round is open to them in it, the
     * current contest always. At most two queries, none for a user with one membership.
     */
-  def switcherEntries(user: User): Seq[(UserContest, ContestJury)] = {
+  def switcherEntries(user: User)(implicit session: DBSession): Seq[(UserContest, ContestJury)] = {
     val memberships = user.userContests.filter(_.opens)
-    // a series admin's menu also lists their series ([[seriesEntries]]): one real contest is then
-    // an entry too, to switch back to
-    val least = if (user.seriesGranted.nonEmpty) 1 else 2
-    if (memberships.size < least) Nil
+    if (memberships.size < leastEntries(user)) Nil
     else {
       val current = (m: UserContest) => user.contestId.contains(m.contestId)
       val toCheck = memberships.filter(m => jurorOnly(m) && !current(m)).map(_.contestId)
       val open = Round.contestsWithOpenRound(user.getId, toCheck)
       val listed = memberships.filter(m => current(m) || !jurorOnly(m) || open(m.contestId))
-      if (listed.size < least) Nil
+      if (listed.size < leastEntries(user)) Nil
       else {
         val contests = ContestJuryJdbc.findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.id, listed.map(_.contestId)))
         listed.flatMap(m => contests.find(_.id.contains(m.contestId)).map(m -> _))
@@ -41,23 +41,50 @@ object JurorContests {
     }
   }
 
+  /** Whether the switcher lists entries ([[switcherEntries]]): the user's active memberships, two or more, or one
+    * for a series admin, whose menu also lists their series ([[seriesEntries]]): one real contest is then an entry
+    * too, to switch back to.
+    */
+  private def hasEntries(user: User): Boolean = user.userContests.count(_.opens) >= leastEntries(user)
+
+  private def leastEntries(user: User): Int = if (user.seriesGranted.nonEmpty) 1 else 2
+
   /** The contest menu's series entries (contest series plan §3.3, §5.1): one per live series the user
     * is a series admin of, "Series: <name> (Series admin)", linking to its series page; its
     * contests are never listed flat. A session's only (Secured.withSeries); one query.
     */
-  def seriesEntries(user: User): Seq[db.scalikejdbc.Series] =
+  def seriesEntries(user: User)(implicit session: DBSession): Seq[Series] =
     if (user.seriesGranted.isEmpty) Nil
-    else PoolTxRunner.read(implicit s => SeriesJdbc.findByIds(user.seriesGranted)).filter(
-      _.live)
-      .sortBy(_.name.toLowerCase(java.util.Locale.ROOT))
+    else SeriesJdbc.findByIds(user.seriesGranted).filter(_.live).sortBy(_.name.toLowerCase(Locale.ROOT))
+
+  /** The series grant the session's contest is open through only (no real membership opens it). */
+  private def seriesContestOf(user: User) =
+    user.contestId.filterNot(c => user.userContests.exists(m => m.contestId == c && m.opens))
+      .flatMap(c => user.seriesContests.find(_.contestId == c))
 
   /** The contest the session is in through a series grant only (no real membership opens it), with
     * the derived role there: the menu's button names it.
     */
-  def seriesCurrent(user: User): Option[(ContestJury, String)] =
-    user.contestId.filterNot(c => user.userContests.exists(m => m.contestId == c && m.opens))
-      .flatMap(c => user.seriesContests.find(_.contestId == c))
-      .flatMap(sc => ContestJuryJdbc.findById(sc.contestId).map(_ -> sc.role))
+  def seriesCurrent(user: User)(implicit session: DBSession): Option[(ContestJury, String)] =
+    seriesContestOf(user).flatMap(sc => ContestJuryJdbc.findById(sc.contestId).map(_ -> sc.role))
+
+  /** The contest menu (logged.scala.html): its groups ([[switcherGroups]]), the series entries ([[seriesEntries]]) and
+    * the contest the session is in by a series only ([[seriesCurrent]]).
+    */
+  final case class Menu(groups: Seq[MenuGroup], seriesEntries: Seq[Series], seriesCurrent: Option[(ContestJury, String)])
+
+  object Menu {
+    val Empty: Menu = Menu(Nil, Nil, None)
+  }
+
+  /** The contest menu in one read, the navbar's own (after the page's read; templates' reads are their own, db
+    * practices §5.2); none for a user whose menu needs no query (one membership, no series grant).
+    */
+  def menu(user: User, thisYear: Int = Year.now().getValue): Menu =
+    if (!hasEntries(user) && user.seriesGranted.isEmpty && seriesContestOf(user).isEmpty) Menu.Empty
+    else PoolTxRunner.read { implicit s =>
+      Menu(switcherGroups(user, thisYear), seriesEntries(user), seriesCurrent(user))
+    }
 
   /** A heading of the contest menu and its entries: a series' (`Series: <name>`), "Earlier years"
     * or "Other contests"; no heading for a menu with no live series.
@@ -75,11 +102,10 @@ object JurorContests {
     * in no series or a retired one under "Other contests". Without a live series among them, one
     * group without a heading (as before series). One query for the series' names.
     */
-  def switcherGroups(user: User, thisYear: Int = java.time.Year.now().getValue): Seq[MenuGroup] =
-    groups(switcherEntries(user),
-      ids => PoolTxRunner.read(implicit s => SeriesJdbc.findByIds(ids)), thisYear)
+  def switcherGroups(user: User, thisYear: Int)(implicit session: DBSession): Seq[MenuGroup] =
+    groups(switcherEntries(user), SeriesJdbc.findByIds(_), thisYear)
 
-  def groups(entries: Seq[(UserContest, ContestJury)], seriesOf: Seq[Long] => Seq[db.scalikejdbc.Series],
+  def groups(entries: Seq[(UserContest, ContestJury)], seriesOf: Seq[Long] => Seq[Series],
       thisYear: Int): Seq[MenuGroup] =
     if (entries.isEmpty) Nil
     else {
@@ -91,7 +117,7 @@ object JurorContests {
         val (recent, earlier) = inSeries.partition(_._2.year >= thisYear - 1)
         val bySeries = recent.groupBy(_._2.seriesId.get).toSeq
           .map { case (id, es) => MenuGroup(Some(SeriesHeading(live(id).name)), es.sorted(newestFirst)) }
-          .sortBy(_.heading.collect { case SeriesHeading(n) => n.toLowerCase(java.util.Locale.ROOT) })
+          .sortBy(_.heading.collect { case SeriesHeading(n) => n.toLowerCase(Locale.ROOT) })
         bySeries ++
           Option.when(earlier.nonEmpty)(MenuGroup(Some(EarlierYears), earlier.sorted(newestFirst))) ++
           Option.when(other.nonEmpty)(MenuGroup(Some(OtherContests), other.sorted(newestFirst)))
@@ -125,11 +151,11 @@ object JurorContests {
     * and why (stopped, being prepared, their voting stopped: [[services.GalleryService.closedRounds]],
     * one query), headed "Your rounds are closed now" instead of "No round configured yet".
     */
-  def noRoundPage(user: User)(implicit messages: Messages, request: RequestHeader): Result =
+  def noRoundPage(user: User)(implicit messages: Messages, request: RequestHeader): Result = {
+    // the switcher's entries and the closed rounds with their states in one read
+    val (entries, closed) = PoolTxRunner.read(implicit s => (switcherEntries(user), GalleryService.closedRounds(user)))
     Results.Ok(views.html.noRoundYet(user,
-      switcherEntries(user).filterNot(e => user.contestId.contains(e._1.contestId)),
-      // the closed rounds and their states in one read
-      PoolTxRunner.read(implicit s => GalleryService.closedRounds(user)).map { case (round, state) =>
-        round -> state.reason
-      }))
+      entries.filterNot(e => user.contestId.contains(e._1.contestId)),
+      closed.map { case (round, state) => round -> state.reason }))
+  }
 }
