@@ -102,6 +102,12 @@ object Csv {
   def rateKeys(list: RoundList)(implicit session: DBSession): Seq[(Long, Seq[Long])] =
     list.query.pageKeys(list.rankKey.columns.map(_._1))
 
+  /** Whether the legend notes worst marks: a rated round's, given while its option was on (its option off now, and
+    * a vote below 0 in it), read in the action's read: [[rateRows]]'s `anyWorst`.
+    */
+  def worstGiven(round: Round)(implicit session: DBSession): Boolean =
+    round.isRated && !round.worstMark && VoteJdbc.hasRejected(round.getId)
+
   /** A list's files as [[exportRates]] has them, the header first with a BOM, streamed: the
     * list's page ids and rank keys read at once ([[rateKeys]], in the action's read), then their votes (and in a criteria round
     * their averages of `criteria`, the list juror's or all the jurors') a [[Chunk]] of files
@@ -109,14 +115,11 @@ object Csv {
     * come from that first read, so they follow the rows' order even if votes change
     * mid-export (a row's votes are those when its chunk is read).
     */
-  def rateRows(list: RoundList, pageKeys: Seq[(Long, Seq[Long])], jurors: Seq[User], criteria: Seq[(Long, String)] = Nil,
-      chunk: Int = Chunk)(implicit
+  def rateRows(list: RoundList, pageKeys: Seq[(Long, Seq[Long])], anyWorst: Boolean, jurors: Seq[User],
+      criteria: Seq[(Long, String)] = Nil, chunk: Int = Chunk)(implicit
       ec: ExecutionContext
   ): Source[Seq[String], NotUsed] = {
     val query = list.query
-    // a rated round's worst marks given while its option was on, for the legend: after the action's read, as
-    // `VoteJdbc.hasRejected` reads in its object's own session until the votes' area is done
-    val anyWorst = list.round.isRated && !list.round.worstMark && VoteJdbc.hasRejected(list.round.getId)
     val ranks = Ranks.of(pageKeys.map(_._2))
     val rankOf = pageKeys.map { case (pageId, values) => pageId -> ranks(values) }.toMap
     val juror = Option.when(list.asUserId != 0)(list.asUserId)

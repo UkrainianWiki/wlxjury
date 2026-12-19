@@ -480,7 +480,7 @@ class LargeImageSpec extends AppDbSpec {
     }
     def criteriaRates(pageId: Long, juror: User): Map[Long, Int] =
       VoteJdbc.findBy(pageId, juror.getId, round.getId).toSeq
-        .flatMap(s => CriteriaRate.getRates(s.getId)).map(c => c.criterionId -> c.rate).toMap
+        .flatMap(v => CriteriaRate.getRates(v.getId)).map(c => c.criterionId -> c.rate).toMap
     def viewRequest(roundId: Long, pageId: Long, lang: String = "uk") =
       FakeRequest(GET, s"/large/round/$roundId/user/${user.getId}/pageid/$pageId")
         .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString)

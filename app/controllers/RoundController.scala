@@ -2507,9 +2507,9 @@ object RoundController {
   object ScoreRuleWarning {
 
     /** The warning for round `roundId` of the contest's `rounds`, if a rated round with a vote of
-      * stars: with none (no vote, or worst marks only) every file scores 0 under every rule.
+      * stars: with none (no vote, or worst marks only) every file scores 0 under every rule. Read in the caller's read.
       */
-    def of(roundId: Long, rounds: Seq[Round]): Option[ScoreRuleWarning] =
+    def of(roundId: Long, rounds: Seq[Round])(implicit session: DBSession): Option[ScoreRuleWarning] =
       rounds.find(_.id.contains(roundId)).filter(_.isRated).filter(_ => VoteJdbc.hasStarVote(roundId)).map { round =>
         ScoreRuleWarning(round.averageRule, laterRounds(roundId, rounds))
       }

@@ -1,7 +1,7 @@
 package org.intracer.wmua
 
 import db.scalikejdbc.{Round, RoundCriterion}
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 
 /** A criteria round's per-criterion results of some of its files (C3): the round's criteria
   * in order, and each file's average of each one ([[CriteriaRate.averages]], in stored units:
@@ -29,7 +29,7 @@ object CriteriaResults {
     * the viewer may see them, [[services.GalleryService.viewAs]]). Two queries, none for a
     * round without criteria.
     */
-  def of(round: Round, pageIds: Seq[Long], asUserId: Long)(implicit session: DBSession = AutoSession): CriteriaResults =
+  def of(round: Round, pageIds: Seq[Long], asUserId: Long)(implicit session: DBSession): CriteriaResults =
     if (!round.hasCriteria) empty
     else {
       val criteria = RoundCriterion.ofRound(round.getId)

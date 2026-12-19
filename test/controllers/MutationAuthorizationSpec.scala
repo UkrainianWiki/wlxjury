@@ -257,7 +257,7 @@ class MutationAuthorizationSpec extends AppDbSpec {
 
     def criteriaOf(round: Round, juror: User, file: Long = pageId): Map[Long, Int] =
       VoteJdbc.findBy(file, juror.getId, round.getId).toSeq
-        .flatMap(s => CriteriaRate.getRates(s.getId)).map(c => c.criterionId -> c.rate).toMap
+        .flatMap(v => CriteriaRate.getRates(v.getId)).map(c => c.criterionId -> c.rate).toMap
 
     "check a criterion's rate as the file's" in {
       testDbApp { app =>

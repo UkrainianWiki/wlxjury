@@ -385,10 +385,11 @@ object RoundJurorsPage {
       val reassignOf = choice.collect { case Choice.Reassign(juror, _) => juror }
         .filter(RoundRebalanceHandler.isRoundJuror(round.getId, _)(AutoSession)).flatMap(User.findById)
       val addOffered = offered(AddJuror)
-      // the share and the jury in one read
-      val (share, jury) = PoolTxRunner.read { implicit s =>
+      // the share, the jury and the score rule's warning in one read
+      val (share, jury, scoreRuleWarning) = PoolTxRunner.read { implicit s =>
         (Share(RoundNextStep.inCount(round), round.distribution, User.distributionJurors(round.getId).size),
-          add.map(_.jury).orElse(Option.when(addOffered)(rebalance.jury(round))))
+          add.map(_.jury).orElse(Option.when(addOffered)(rebalance.jury(round))),
+          Option.when(round.isRated)(RoundController.ScoreRuleWarning.of(round.getId, rounds)).flatten)
       }
       RoundJurorsPage(
         round = round,
@@ -416,7 +417,7 @@ object RoundJurorsPage {
         quorum = Option.when(offered(Quorum))(RoundQuorum.preview(round, choice.collect { case Choice.PerFile(n) => n })),
         notice = notice,
         rating = ratingOf(round, criteria.map(_.id)),
-        scoreRuleWarning = Option.when(round.isRated)(RoundController.ScoreRuleWarning.of(round.getId, rounds)).flatten,
+        scoreRuleWarning = scoreRuleWarning,
         criteriaCatalogue = if (round.isRated) CriterionJdbc.all() else Nil
       )
     }

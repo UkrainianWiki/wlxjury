@@ -57,18 +57,19 @@ class ImageDiscussionController @Inject() (cc: ControllerComponents, galleryServ
             val user = Secured.inContest(sessionUser, targetRound.contestId)
             // the user's rounds before the read (Round's provider; a round in review needs none)
             val rounds = if (targetRound.distributing) Nil else galleryService.viewerRounds(user, targetRound)
-            // the round in review's check, the round's refusal and the way back in one read
-            val (inReview, refusal, back) = PoolTxRunner.read { implicit s =>
-              (targetRound.distributing && ImageDiscussionController.inReview(user, targetRound, pageId),
-                Option.unless(targetRound.distributing)(
-                  galleryService.refusal(user, Some(targetRound), targetRound.contestId, rounds)).flatten,
+            // one read: the round in review's check, the round's refusal, and once they allow it whether the file is in
+            // the user's view of the round (takesComment, the one condition of taking the comment, the files' large
+            // view's form's too), and the way back
+            val (refusal, takes, mayComment, back) = PoolTxRunner.read { implicit s =>
+              val inReview = targetRound.distributing && ImageDiscussionController.inReview(user, targetRound, pageId)
+              val refusal = Option.unless(targetRound.distributing)(
+                galleryService.refusal(user, Some(targetRound), targetRound.contestId, rounds)).flatten
+              val takes = ImageDiscussionController.takesComment(user, targetRound, pageId, inReview, refusal)
+              (refusal, takes,
+                takes || targetRound.distributing ||
+                  ImageDiscussionController.mayComment(user, targetRound, refusal, pageId),
                 returnUrl(user, targetRound, pageId, region, asUserId))
             }
-            // after the read (the file in the user's view: VoteJdbc's provider): the one condition of taking the comment,
-            // the files' large view's form's too
-            val takes = ImageDiscussionController.takesComment(user, targetRound, pageId, inReview, refusal)
-            val mayComment = takes || targetRound.distributing ||
-              ImageDiscussionController.mayComment(user, targetRound, refusal, pageId)
             // a refusal's round state, as the gallery tells it
             val state =
               if (mayComment) None
@@ -190,18 +191,18 @@ object ImageDiscussionController {
 
   /** Whether the user may comment on the file of a round given out, whatever the round's state: one of the commenters'
     * roles in the round's contest ([[CommenterRoles]]), may view the round (`refusal`, [[GalleryService.refusal]] with the
-    * user's rounds, has none: [[GalleryService.mayViewRound]]), and the file is in their view of it ([[inView]]). Reads
-    * the file in VoteJdbc's provider: after the caller's read, never inside it.
+    * user's rounds, has none: [[GalleryService.mayViewRound]]), and the file is in their view of it ([[inView]]), read
+    * in the caller's read only once the role and the refusal allow it.
     */
-  def mayComment(user: User, round: Round, refusal: Option[GalleryService.Refusal], pageId: Long): Boolean =
+  def mayComment(user: User, round: Round, refusal: Option[GalleryService.Refusal], pageId: Long)(implicit
+      session: DBSession): Boolean =
     Secured.ContestPermission(CommenterRoles, Some(round.contestId))(user) && refusal.isEmpty &&
       inView(user, round, pageId)
 
   /** Whether the file is in the user's view of a round given out (`VoteJdbc.inRound`: a file `in` the round for those who
-    * see its organiser info, else one of their own tasks). VoteJdbc's provider (no session parameter until the votes'
-    * area): read outside any read, where it would take a second connection.
+    * see its organiser info, else one of their own tasks), read in the caller's read.
     */
-  def inView(user: User, round: Round, pageId: Long): Boolean =
+  def inView(user: User, round: Round, pageId: Long)(implicit session: DBSession): Boolean =
     VoteJdbc.inRound(round.getId, pageId, Option.unless(user.canViewOrgInfo(round))(user.getId))
 
   /** Whether the user may comment on the file of a round in review ([[mayCommentInReview]]) and the file is one of the
@@ -214,10 +215,10 @@ object ImageDiscussionController {
     * a round in review from its staff on a file of the round (`inReview`, [[inReview]] read in the caller's read); a
     * round given out from those who may comment on the file ([[mayComment]], with the caller's `refusal`) while the
     * round is open. The one condition of the POST's accepting branches and of the files' large view's form
-    * (`RoundReviewController.file`). Called after the caller's read ([[inView]]).
+    * (`RoundReviewController.file`). Read in the caller's read, after its checks ([[inView]]).
     */
   def takesComment(user: User, round: Round, pageId: Long, inReview: Boolean,
-      refusal: => Option[GalleryService.Refusal]): Boolean =
+      refusal: Option[GalleryService.Refusal])(implicit session: DBSession): Boolean =
     if (round.distributing) inReview
     else round.active && mayComment(user, round, refusal, pageId)
 }
