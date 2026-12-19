@@ -89,6 +89,8 @@ class OAuthController @Inject() (
     // the unlink and the sessions' end commit together: an unlink without it couldn't be
     // repaired by a retry (the identity is no longer the user's, so a retry ends nothing)
     val (unlinked, version) = tx.localTx { implicit s =>
+      // the account's row first, as every writer of users and user_identity (db §7.1)
+      val _ = User.lockRow(user.getId)
       val unlinked = subject.exists(UserIdentityJdbc.delete(user.getId, provider, _))
       (unlinked, if (unlinked) User.endSessionsIn(user.getId) else None)
     }

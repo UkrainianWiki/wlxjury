@@ -1017,6 +1017,8 @@ class UserController @Inject() (cc: ControllerComponents,
     */
   private def unlinkIdentities(userId: Long, provider: Option[String], endSessions: Boolean = false): Option[Int] = {
     val (unlinked, version) = tx.localTx { implicit s =>
+      // the account's row first, as every writer of users and user_identity (db §7.1)
+      val _ = User.lockRow(userId)
       val unlinked = UserIdentityJdbc.deleteByUser(userId, provider)
       (unlinked, if (endSessions && unlinked > 0) User.endSessionsIn(userId) else None)
     }

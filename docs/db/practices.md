@@ -625,9 +625,14 @@ review's jurors, adding a juror and its "stop", a reassign and its "stop", a jur
 share mode (`User.lockLiveJurors`, every users row before any membership), before `images` and `vote`. A role change
 takes the account's `users` row for update, then, only away from a stored Admin role, the contest's Admin
 `user_contest` rows for update through `(contest_id, role)` (`UserContestJdbc.lockAdmins`, the last-admin guard), then
-writes the membership; it locks no round. Edit user's save: `users` → `user_contest`. A sign-in's link to the account
-chosen (`IdentityLinker.linkChosen`): `users` for update (the account read again under it, root and a held series grant
-checked on it) → `user_identity`. An invitation's acceptance:
+writes the membership; it locks no round. Edit user's save: `users` → `user_contest`. Every transaction that writes
+both `users` and `user_identity` takes the account's `users` row first (`User.lockRow`, or the join's and the
+invitation's own locks), then `user_identity`: a sign-in's link to the account chosen (`IdentityLinker.linkChosen`, the
+account read again under the lock, root and a held series grant checked on it), root's unlink of an account's
+identities with its password reset (`UserController.unlinkIdentities`) and one's own unlink (`OAuthController.unlink`),
+both of which end the account's sessions (`users`) after the unlink, an edit's change of the wiki account, an admin's
+change of the email (`UserService.changeEmailByAdmin`), a proof of the email (`AccountTokenService`) and a join's last
+step. Its reverse (the unlink's `user_identity` index locks, then `users`) deadlocked with a chooser's link. An invitation's acceptance:
 `users` → `account_token` (its links marked used) → `user_contest` (the Admin rows of every contest whose Admin
 membership its roles would lower, in contest id order, then the memberships written) → `account_token` (the unused
 links revoked). A role change and a round path on the same
