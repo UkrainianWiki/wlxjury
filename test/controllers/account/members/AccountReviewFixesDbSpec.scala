@@ -18,11 +18,11 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport {
   "H2: a session" should {
     "end when an admin changes the account's wiki account or email" in {
       val user = account("user@example.com", None, "no", wikiAccount = Some("Name"))
-      DB.autoCommit(implicit s => User.setWikiAccount(user.getId, Some("Name"))) // unchanged: nothing ends
+      User.setWikiAccount(user.getId, Some("Name")) // unchanged: nothing ends
       User.findById(user.getId).get.authVersion === 0
-      DB.autoCommit(implicit s => User.setWikiAccount(user.getId, Some("Other name")))
+      User.setWikiAccount(user.getId, Some("Other name"))
       User.findById(user.getId).get.authVersion === 1
-      DB.autoCommit(implicit s => User.setEmail(user.getId, "user2@example.com", verified = false))
+      User.setEmail(user.getId, "user2@example.com", verified = false)
       User.findById(user.getId).get.authVersion === 2
     }
   }
@@ -30,7 +30,7 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport {
   "L1: an API token" should {
     "not be created for a session an accepted link has ended" in {
       val user = account("user@example.com", None, "no", verified = true)
-      DB.autoCommit(implicit s => sql"UPDATE users SET auth_version = 5 WHERE id = ${user.getId}".update.apply())
+      sql"UPDATE users SET auth_version = 5 WHERE id = ${user.getId}".update.apply()
       ApiTokenService.createOnce(user, "stale", Some(30), "nonce-1") === ApiTokenService.CreateOutcome.SessionEnded
       ApiTokenService.createOnce(user.copy(authVersion = 5), "fresh", Some(30), "nonce-2") must
         beAnInstanceOf[ApiTokenService.CreateOutcome.Created]
@@ -43,7 +43,7 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport {
       val a = account("a@example.com", None, "no", verified = true, wikiAccount = Some("Foo_bar"))
       val b = account("b@example.com", None, "no", verified = true, wikiAccount = Some("Foo bar"))
       Secured.sessionUser("Foo_bar", None, None, None).flatMap(_.id) === a.id
-      DB.autoCommit(implicit s => User.setWikiAccount(a.getId, Some("Renamed")))
+      User.setWikiAccount(a.getId, Some("Renamed"))
       Secured.sessionUser("Foo_bar", None, None, None) must beNone
       Secured.sessionUser("Foo bar", None, None, None).flatMap(_.id) === b.id
     }
@@ -53,8 +53,8 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport {
         _.authVersion) must beSome(be_>(0))
       (1 to 1000).map(_ => User.newAuthVersion()).forall(v => v > 0 && v <= (1 << 30)) must beTrue
       val user = account("user@example.com", None, "no")
-      DB.autoCommit(implicit s => sql"UPDATE users SET auth_version = 2147483646 WHERE id = ${user.getId}".update.apply())
-      DB.autoCommit(implicit s => User.setEmail(user.getId, "moved@example.com", verified = false))
+      sql"UPDATE users SET auth_version = 2147483646 WHERE id = ${user.getId}".update.apply()
+      User.setEmail(user.getId, "moved@example.com", verified = false)
       User.findById(user.getId).map(_.authVersion) === Some(1)
     }
   }
@@ -71,7 +71,7 @@ class AccountReviewFixesDbSpec extends DbSpec with AccountTestSupport {
       val invitee = account("invitee@example.com", None, "no", password = Some("pw"))
       TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(10L), Some("jury"))
       AccountTokenJdbc.pendingInvitations(10).size === 1
-      DB.autoCommit(implicit s => User.setEmail(invitee.getId, "moved@example.com", verified = false))
+      User.setEmail(invitee.getId, "moved@example.com", verified = false)
       AccountTokenJdbc.pendingInvitations(10) must beEmpty
     }
   }

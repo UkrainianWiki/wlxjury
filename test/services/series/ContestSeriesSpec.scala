@@ -46,8 +46,7 @@ class ContestSeriesSpec extends DbSpec {
       ContestSeries.previous(reload(c26)).map(_.getId) must beSome(c25.getId)
       ContestSeries.previous(reload(c24)) must beNone
       // the database key holds by itself too
-      DB.autoCommit(implicit s =>
-        Try(sql"UPDATE contest_jury SET series_id = $sid WHERE id = ${dup.getId}".update()))
+      Try(sql"UPDATE contest_jury SET series_id = $sid WHERE id = ${dup.getId}".update())
         .isFailure must beTrue
       ContestChangeJdbc.findBySeries(sid, 10).map(_.kind).count(_ == ContestChangeJdbc.SeriesAssigned) === 3
       ContestChangeJdbc.findByContest(c26.getId, 10).map(_.actorId) === Seq(actor.getId)
@@ -136,27 +135,22 @@ class ContestSeriesSpec extends DbSpec {
       val c = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", None, Seq(1L))
       val open = HealthFixtures.round(c, 1, "Open")
       ContestSeries.retireContest(c.getId, actor.getId, None) === Left("contest.retire.live.round")
-      DB.autoCommit(implicit s =>
-        sql"UPDATE round SET active = 0, freeze_count = 1, active_before_freeze = 1 WHERE id = ${open.getId}".update())
+      sql"UPDATE round SET active = 0, freeze_count = 1, active_before_freeze = 1 WHERE id = ${open.getId}".update()
       ContestSeries.retireContest(c.getId, actor.getId, None) === Left("contest.retire.live.round")
       // a creation running, in review or failed: finish or cancel it
-      DB.autoCommit(implicit s =>
-        sql"UPDATE round SET freeze_count = 0, distributing = 1 WHERE id = ${open.getId}".update())
+      sql"UPDATE round SET freeze_count = 0, distributing = 1 WHERE id = ${open.getId}".update()
       ContestSeries.retireContest(c.getId, actor.getId, None) === Left("contest.retire.draft.round")
       // a cancelled creation doesn't keep it
-      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'cancelled' WHERE id = ${open.getId}".update())
+      sql"UPDATE round SET status = 'cancelled' WHERE id = ${open.getId}".update()
       ContestSeries.liveRoundRefusal(c.getId) must beNone
-      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'draft' WHERE id = ${open.getId}".update())
+      sql"UPDATE round SET status = 'draft' WHERE id = ${open.getId}".update()
       // a stopped round (V105's paused, not open) doesn't keep it
-      DB.autoCommit(implicit s =>
-        sql"UPDATE round SET distributing = 0, status = ${Round.Status.Paused} WHERE id = ${open.getId}".update())
+      sql"UPDATE round SET distributing = 0, status = ${Round.Status.Paused} WHERE id = ${open.getId}".update()
       // unless a job holds it frozen while stopped (a juror being added to it, D3 revised 2026-11-25):
       // the job would find its contest retired between its steps
-      DB.autoCommit(implicit s =>
-        sql"UPDATE round SET freeze_count = 1, active_before_freeze = 0 WHERE id = ${open.getId}".update())
+      sql"UPDATE round SET freeze_count = 1, active_before_freeze = 0 WHERE id = ${open.getId}".update()
       ContestSeries.retireContest(c.getId, actor.getId, None) === Left("contest.retire.busy.round")
-      DB.autoCommit(implicit s =>
-        sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = ${open.getId}".update())
+      sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = ${open.getId}".update()
       ContestSeries.retireContest(c.getId, actor.getId, None) === Right(())
       reload(c).retired must beTrue
     }
@@ -176,8 +170,7 @@ class ContestSeriesSpec extends DbSpec {
       inOld.userContests.find(_.contestId == old.getId).map(m => (m.active, m.opens)) must beSome((true, false))
       // only the retired contest: no contest at all
       UserContestJdbc.findByContest(live.getId).foreach(m =>
-        DB.autoCommit(implicit s =>
-          sql"DELETE FROM user_contest WHERE user_id = ${m.userId} AND contest_id = ${m.contestId}".update()))
+        sql"DELETE FROM user_contest WHERE user_id = ${m.userId} AND contest_id = ${m.contestId}".update())
       Secured.inCurrentContest(admin.copy(contestId = None), Some(old.getId.toString)).contestId must beNone
     }
 

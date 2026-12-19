@@ -89,10 +89,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
   /** Moves the pre-S3 upgrade window's end (V80) to `days` from now. */
   private def setWindow(days: Int): Unit =
-    DB.autoCommit { implicit s =>
-      SQL(s"UPDATE session_upgrade_window SET until_at = NOW(3) + INTERVAL $days DAY WHERE id = 1")
-        .update.apply()
-    }
+    SQL(s"UPDATE session_upgrade_window SET until_at = NOW(3) + INTERVAL $days DAY WHERE id = 1")
+      .update.apply()
 
   "sign out everywhere [J-06]" should {
 
@@ -425,7 +423,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
     "sign out a pre-S3 cookie once V80 is undone by dropping its table (R229-1)" in {
       // a fresh app reads the window afresh; the table is renamed away and back (other specs use it)
       def rename(from: String, to: String): Unit =
-        DB.autoCommit(implicit s => SQL(s"RENAME TABLE $from TO $to").execute.apply())
+        SQL(s"RENAME TABLE $from TO $to").execute.apply()
       ProductionFilters.withApp { implicit app =>
         createContests(10)
         val juror = contestMember("juror@example.com")

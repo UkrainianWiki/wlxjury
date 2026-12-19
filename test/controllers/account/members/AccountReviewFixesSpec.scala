@@ -82,7 +82,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val admin = adminContest().admin
         val old = account("victim@example.com", None, "no", password = Some("claimer"))
-        DB.autoCommit(implicit s => sql"DELETE FROM users WHERE id = ${old.getId}".update.apply())
+        sql"DELETE FROM users WHERE id = ${old.getId}".update.apply()
 
         status(add(new RecordingMail, admin, 10, "victim@example.com")) === SEE_OTHER
         val created = User.findByEmail("victim@example.com").head
@@ -103,10 +103,9 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
             "password" -> "pw-a").withCSRFToken)
         val cookie = session(signedIn)
         cookie.get(Secured.AccountId) === a.id.map(_.toString)
-        DB.autoCommit(implicit s => User.setEmail(a.getId, "a2@example.com", verified = true))
+        User.setEmail(a.getId, "a2@example.com", verified = true)
         val b = account("a@example.com", None, "no", root = true)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET auth_version = ${cookie.get(Secured.AuthVersion).get.toInt} WHERE id = ${b.getId}".update.apply())
+        sql"UPDATE users SET auth_version = ${cookie.get(Secured.AuthVersion).get.toInt} WHERE id = ${b.getId}".update.apply()
         Secured.sessionUser("a@example.com", None, cookie.get(Secured.AuthVersion),
           cookie.get(Secured.AccountId)) must beNone
         Secured.sessionUser("a@example.com", None, cookie.get(Secured.AuthVersion), None) must beSome // the id makes the difference

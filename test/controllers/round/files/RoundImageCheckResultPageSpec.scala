@@ -89,7 +89,7 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
       testDbApp { app =>
         setUp()
         val id = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Done, ImageCheckState())
-        DB.autoCommit(implicit s => sql"""UPDATE job SET state = '{"rounds": "many"}' WHERE id = $id""".update())
+        sql"""UPDATE job SET state = '{"rounds": "many"}' WHERE id = $id""".update()
         val text = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
         (text must not(contain("no mismatches"))) and (text must contain(s"""href="/admin/jobs/$id""""))
       }

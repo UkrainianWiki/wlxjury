@@ -23,10 +23,10 @@ import scala.jdk.CollectionConverters._
 class UserOrderSpec extends AppDbSpec with AccountTestSupport {
 
   private def setSort(userId: Long, sort: Int): Unit =
-    DB.autoCommit(implicit s => sql"UPDATE users SET sort = $sort WHERE id = $userId".update())
+    sql"UPDATE users SET sort = $sort WHERE id = $userId".update()
 
   private def storedSort(userId: Long): Option[Int] =
-    DB.readOnly(implicit s => sql"SELECT sort FROM users WHERE id = $userId".map(_.intOpt(1)).single().flatten)
+    sql"SELECT sort FROM users WHERE id = $userId".map(_.intOpt(1)).single().flatten
 
   /** Three jurors whose stored sort values are the reverse of their ids, and an admin. */
   private def fixture(): (User, Seq[User]) = {

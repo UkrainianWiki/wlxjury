@@ -52,7 +52,7 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** Every file's first upload recorded in May but `unchecked`'s, not checked yet. */
-  private def uploads(unchecked: Set[Long]): Unit = DB.autoCommit { implicit s =>
+  private def uploads(unchecked: Set[Long]): Unit = {
     sql"UPDATE images SET first_upload_ms = ${inMay.toEpochMilli}, first_upload_checked = TRUE".update()
     if (unchecked.nonEmpty)
       sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN ($unchecked)".update()
@@ -75,9 +75,9 @@ class RoundSourcePreviewCutSpec extends AppDbSpec with RoundPhaseFixtures {
         .withSession(Secured.UserName -> "admin@example.com").withCSRFToken)
       .get
 
-  private def latest(r: Long): Option[Job] = DB.readOnly(implicit s =>
+  private def latest(r: Long): Option[Job] =
     sql"SELECT id FROM job WHERE kind = ${SourcePreview.Kind} AND subject_id = $r ORDER BY id DESC LIMIT 1"
-      .map(_.long(1)).single()).flatMap(JobJdbc.findById(_))
+      .map(_.long(1)).single().flatMap(JobJdbc.findById(_))
   private def page(app: Application, r: Long, job: Long) =
     Jsoup.parse(contentAsString(get(app, s"/admin/rounds/$r/source/preview/$job")))
   private def messages(app: Application) =

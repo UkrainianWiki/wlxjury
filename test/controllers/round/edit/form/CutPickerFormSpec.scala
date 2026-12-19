@@ -8,7 +8,6 @@ import play.api.Application
 import play.api.i18n.{Lang, MessagesApi, MessagesImpl}
 import play.api.libs.json.JsObject
 import play.api.test.FakeRequest
-import scalikejdbc.DB
 import scalikejdbc.SQL
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
@@ -319,10 +318,8 @@ class CutPickerFormSpec extends AppDbSpec {
           Nil, None,
           review = true).round
         // a legacy round's both
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE round SET top_images = 5, prev_min_avg_rate = 7.5 WHERE id = ?").bind(
-            held.getId).update()
-        }
+        SQL("UPDATE round SET top_images = 5, prev_min_avg_rate = 7.5 WHERE id = ?").bind(
+          held.getId).update()
         val edit = Seq("id" -> held.getId.toString, "number" -> held.number.toString, "name" -> "Semi",
           "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "10",
           "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "reapply" -> "true",
@@ -365,9 +362,7 @@ class CutPickerFormSpec extends AppDbSpec {
             rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(4)),
           Nil, None,
           review = true).round
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE round SET top_images = 3 WHERE id = ?").bind(held.getId).update()
-        }
+        SQL("UPDATE round SET top_images = 3 WHERE id = ?").bind(held.getId).update()
         val edit = Seq("id" -> held.getId.toString, "number" -> held.number.toString, "name" -> "Semi",
           "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "10",
           "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "reapply" -> "true",
@@ -436,11 +431,8 @@ class CutPickerFormSpec extends AppDbSpec {
         val (contest, prev) = setUp()
         val body = newRound(contest, prev, "topImages" -> "4", "excludeCoi" -> "true")
         val clean = doc(preview(app, "admin@example.com", body: _*))
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE images SET author = 'Coiauthor' WHERE page_id = 1").update()
-        }
-        DB.autoCommit(implicit s =>
-          User.setWikiAccount(User.findByEmail("juror1@example.com").head.getId, Some("Coiauthor")))
+        SQL("UPDATE images SET author = 'Coiauthor' WHERE page_id = 1").update()
+        User.setWikiAccount(User.findByEmail("juror1@example.com").head.getId, Some("Coiauthor"))
         val conflicted = doc(preview(app, "admin@example.com", body: _*))
         (link(clean).size === 1) and (link(conflicted) === Nil) and (cuts(conflicted).nonEmpty must beTrue)
       }

@@ -42,9 +42,7 @@ class LocalImageCacheFileCheckSpec
       (progress.done, progress.renamed, progress.deleted, progress.errors, progress.running) === (5, 1, 1, 2, false)
       ImageJdbc.findById(1L).map(_.title) must beSome("File:New name.jpg")
       ImageJdbc.findById(5L).map(_.width) must beSome(8000)
-      DB.readOnly { implicit s =>
-        sql"SELECT page_id FROM images WHERE deleted_at IS NOT NULL".map(_.long(1)).list()
-      } === List(2L)
+      sql"SELECT page_id FROM images WHERE deleted_at IS NOT NULL".map(_.long(1)).list() === List(2L)
       // the four 404s, one at a time, and whether the absent one is missing; not the 500
       source.detailCalls.get === 5
     }

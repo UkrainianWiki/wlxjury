@@ -23,14 +23,13 @@ class RoundCreatedAtSpec extends DbSpec {
   private def pastRound(): Long = {
     val contest = createContests(10).head
     val id = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = true)).getId
-    DB.autoCommit(implicit s => sql"UPDATE round SET created_at = $Past WHERE id = $id".update())
+    sql"UPDATE round SET created_at = $Past WHERE id = $id".update()
     id
   }
 
   /** `created_at` back to [[Past]], "Leave out conflicts of interest" off: so the next write changes the flag. */
   private def reset(id: Long): Unit =
-    DB.autoCommit(implicit s =>
-      sql"UPDATE round SET created_at = $Past, exclude_coi = 0 WHERE id = $id".update())
+    sql"UPDATE round SET created_at = $Past, exclude_coi = 0 WHERE id = $id".update()
 
   /** An admin of the round's contest (the disqualify's `by`). */
   private def admin(id: Long): User =
@@ -49,7 +48,7 @@ class RoundCreatedAtSpec extends DbSpec {
         .map(_.string(1)).single()
       // proven by an UPDATE that doesn't set it, too
       val id = pastRound()
-      DB.autoCommit(implicit s => sql"UPDATE round SET name = 'moved' WHERE id = $id".update())
+      sql"UPDATE round SET name = 'moved' WHERE id = $id".update()
       (extra must beSome(contain("on update current_timestamp"))) and (createdAt(id) must not(beEqualTo(Past)))
     }
 
@@ -107,7 +106,7 @@ class RoundCreatedAtSpec extends DbSpec {
       val id = pastRound()
       TestData.setRoundActive(id, active = false)
       reset(id)
-      DB.autoCommit(implicit s => RoundCriterion.insert(id, Seq(1L, 2L)))
+      RoundCriterion.insert(id, Seq(1L, 2L))
       val set = (createdAt(id), Round.findById(id).map(_.hasCriteria))
       reset(id)
       val cleared = RoundCriterion.update(id, Nil)

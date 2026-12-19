@@ -42,25 +42,20 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
       seconds: JBigDecimal): Instant = Instant.ofEpochMilli(seconds.movePointRight(3).longValueExact())
 
   private def votedAt(pageId: Long, f: Fixture): Option[Instant] =
-    DB.readOnly { implicit s =>
-      sql"""SELECT UNIX_TIMESTAMP(voted_at) FROM vote
+    sql"""SELECT UNIX_TIMESTAMP(voted_at) FROM vote
             WHERE page_id = $pageId AND jury_id = ${f.juror.getId} AND round_id = ${f.round.getId}"""
-        .map(_.bigDecimalOpt(1).map(instant)).single().flatten
-    }
+      .map(_.bigDecimalOpt(1).map(instant)).single().flatten
 
-  private def setVotedAt(pageId: Long, f: Fixture, at: Option[String]): Unit =
-    DB.autoCommit { implicit s =>
-      val value = at.fold(sqls"NULL")(t => sqls"$t")
-      sql"UPDATE vote SET voted_at = $value WHERE page_id = $pageId AND jury_id = ${f.juror.getId}".update()
-    }
+  private def setVotedAt(pageId: Long, f: Fixture, at: Option[String]): Unit = {
+    val value = at.fold(sqls"NULL")(t => sqls"$t")
+    sql"UPDATE vote SET voted_at = $value WHERE page_id = $pageId AND jury_id = ${f.juror.getId}".update()
+  }
 
-  private def dbNow: Instant = DB.readOnly(implicit s =>
-    sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs => instant(rs.bigDecimal(1))).single().get)
+  private def dbNow: Instant = sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs => instant(rs.bigDecimal(1))).single().get
 
   private val old = "2026-01-02 03:04:05.678"
-  private def oldInstant: Instant = DB.readOnly { implicit s =>
+  private def oldInstant: Instant =
     sql"SELECT UNIX_TIMESTAMP(TIMESTAMP '2026-01-02 03:04:05.678')".map(rs => instant(rs.bigDecimal(1))).single().get
-  }
 
   "a juror's vote" should {
 
@@ -108,9 +103,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
     "change nothing for a juror stopped on the round" in {
       val f = fixture()
       TestData.insertVotes(Seq(Vote(1L, f.juror.getId, f.round.getId)))
-      DB.autoCommit { implicit s =>
-        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.round.getId} AND user_id = ${f.juror.getId}".update()
-      }
+      sql"UPDATE round_user SET active = FALSE WHERE round_id = ${f.round.getId} AND user_id = ${f.juror.getId}".update()
       (TestData.rateVote(1L, f.juror.getId, f.round.getId, 3) === 0) and (votedAt(1L, f) must beNone)
     }
   }
@@ -189,10 +182,8 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
         RoundWrites.lock(Seq(f.round.getId))
         ImageJdbc.moveVotesAsideInRound(f.round.getId, Seq(1L))
       }
-      val aside = DB.readOnly { implicit s =>
-        sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote_aside WHERE page_id = 1".map(
-          _.bigDecimalOpt(1).map(instant)).single().flatten
-      }
+      val aside = sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote_aside WHERE page_id = 1".map(
+        _.bigDecimalOpt(1).map(instant)).single().flatten
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(f.round.getId))
         ImageJdbc.moveVotesBackInRound(f.round.getId, Seq(1L))

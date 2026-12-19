@@ -21,12 +21,11 @@ import scala.collection.mutable.Buffer
   */
 class RoundStatusSpec extends DbSpec {
 
-  private def exec(statement: SQLSyntax): Unit = DB.autoCommit(implicit s => sql"$statement".update(): Unit)
+  private def exec(statement: SQLSyntax): Unit = sql"$statement".update(): Unit
 
-  private def stored(id: Long): (Option[String], Option[Long], Boolean) = DB.readOnly { implicit s =>
+  private def stored(id: Long): (Option[String], Option[Long], Boolean) =
     sql"SELECT status, status_changed_by, status_changed_at IS NOT NULL FROM round WHERE id = $id"
       .map(rs => (rs.stringOpt(1), rs.longOpt(2), rs.boolean(3))).single().get
-  }
 
   private def status(id: Long): Option[String] = stored(id)._1
 

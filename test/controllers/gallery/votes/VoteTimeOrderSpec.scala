@@ -341,7 +341,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
           (unrated.selectFirst("#rate-number").text === "–") and
           (unrated.select(".wlx-large-vote-time").size === 0) and {
             // a juror without a name: no empty line for it
-            DB.autoCommit { implicit s => sql"UPDATE users SET fullname = '' WHERE id = ${f.juror.getId}".update() }
+            sql"UPDATE users SET fullname = '' WHERE id = ${f.juror.getId}".update()
             large(8L).select(".wlx-viewed-juror").size === 0
           }
       }

@@ -126,14 +126,12 @@ class VoteMovesLockSpec extends DbSpec {
     } finally go.countDown()
   }
 
-  private def votes(table: SQLSyntax, round: Long, page: Long): Int = DB.readOnly { implicit s =>
+  private def votes(table: SQLSyntax, round: Long, page: Long): Int =
     sql"SELECT COUNT(*) FROM $table WHERE round_id = $round AND page_id = $page".map(_.int(1)).single().getOrElse(0)
-  }
 
-  private def voteId(round: Long, page: Long, juror: Long): Long = DB.readOnly { implicit s =>
+  private def voteId(round: Long, page: Long, juror: Long): Long =
     sql"SELECT id FROM vote WHERE round_id = $round AND page_id = $page AND jury_id = $juror".map(
       _.long(1)).single().get
-  }
 
   private def deleteVote(id: Long): Int = DB.localTx(implicit s => sql"DELETE FROM vote WHERE id = $id".update())
 
@@ -156,13 +154,11 @@ class VoteMovesLockSpec extends DbSpec {
   private def lockRow(table: SQLSyntax, id: Long): Option[Long] =
     DB.localTx(implicit s => sql"SELECT id FROM $table WHERE id = $id FOR UPDATE".map(_.long(1)).single())
 
-  private def rowId(table: SQLSyntax, round: Long, page: Long): Long = DB.readOnly { implicit s =>
+  private def rowId(table: SQLSyntax, round: Long, page: Long): Long =
     sql"SELECT id FROM $table WHERE round_id = $round AND page_id = $page".map(_.long(1)).single().get
-  }
 
-  private def count(table: SQLSyntax, round: Long): Int = DB.readOnly { implicit s =>
+  private def count(table: SQLSyntax, round: Long): Int =
     sql"SELECT COUNT(*) FROM $table WHERE round_id = $round".map(_.int(1)).single().getOrElse(0)
-  }
 
   "a move aside of a round's file (a disqualify's window, a source edit's removal), held open" should {
 

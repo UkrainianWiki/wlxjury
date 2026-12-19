@@ -255,7 +255,7 @@ class RoundStatCountsSpec extends AppDbSpec {
     "count the history only as far as the Disqualified tab lists it, and one more" in {
       testDbApp { app =>
         val f = fixture()
-        def events(n: Int): Unit = DB.autoCommit { implicit s =>
+        def events(n: Int): Unit = {
           val rows = SQLSyntax.createUnsafely(s"seq_1_to_$n") // MariaDB's sequence engine
           sql"""INSERT INTO round_image_event (round_id, page_id, action, code, prior_status, new_status, created_by)
                 SELECT ${f.empty.getId}, 1, 'disqualify', 'coi', 'in', 'dq', ${f.admin.getId} FROM $rows""".update()

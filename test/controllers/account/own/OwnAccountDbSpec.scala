@@ -15,7 +15,7 @@ class OwnAccountDbSpec extends DbSpec with AccountTestSupport {
     "ignore deleted accounts, trim the email, and refuse an ambiguous wiki account (P14, P18, N4)" in {
       val gone =
         account("gone@example.com", None, "no", password = Some("pw-gone"), verified = true, wikiAccount = Some("Gone"))
-      DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply())
+      sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply()
       User.login("gone@example.com", "pw-gone") must beNone
       User.login("Gone", "pw-gone") must beNone
 

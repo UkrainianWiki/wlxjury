@@ -523,17 +523,15 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, jurors) = setUp()
         val r = round.getId
-        DB.autoCommit { implicit s =>
-          sql"UPDATE users SET wiki_account = 'Juror One' WHERE id = ${jurors.head.getId}".update()
-          sql"UPDATE images SET author = 'Juror One' WHERE page_id IN (1, 6)".update()
-          sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = 1".update()
-        }
+        sql"UPDATE users SET wiki_account = 'Juror One' WHERE id = ${jurors.head.getId}".update()
+        sql"UPDATE images SET author = 'Juror One' WHERE page_id IN (1, 6)".update()
+        sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = 1".update()
         val done = post(app, "admin@example.com", "/admin/rounds/save",
           edit(round, "reapply" -> "true", "minMpx" -> "No", "excludeCoi" -> "true"): _*)
         val doneStatus = status(done)
         def row(p: Long) = RoundImageJdbc.find(r, p).map(x => x.status)
-        def code(p: Long) = DB.readOnly(implicit s =>
-          sql"SELECT dq_code FROM round_image WHERE round_id = $r AND page_id = $p".map(_.stringOpt(1)).single().flatten)
+        def code(p: Long) =
+          sql"SELECT dq_code FROM round_image WHERE round_id = $r AND page_id = $p".map(_.stringOpt(1)).single().flatten
         // a form shown again says why (its alert), for the failure's message
         val shownAgain = if (doneStatus == SEE_OTHER) ""
         else

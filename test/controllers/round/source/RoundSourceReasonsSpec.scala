@@ -79,7 +79,7 @@ class RoundSourceReasonsSpec extends AppDbSpec {
           val round = Round.findByContest(contest.getId).head
           val sourceId = DistributionSource.currentList(round.getId).get
           // as a version written before V124: no reason
-          DB.autoCommit(implicit s => sql"UPDATE round_source_file SET reason = NULL WHERE page_id = 104".update())
+          sql"UPDATE round_source_file SET reason = NULL WHERE page_id = 104".update()
           val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
           // Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before), the version named
           val link = s"/admin/rounds/${round.getId}/files?tab=lines&version=$sourceId"

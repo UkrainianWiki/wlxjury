@@ -55,7 +55,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
 
   /** The account's stored password is SQL NULL (not an empty string). */
   private def passwordIsNull(id: Long): Boolean =
-    DB.readOnly(implicit s => sql"SELECT password IS NULL FROM users WHERE id = $id".map(_.boolean(1)).single())
+    sql"SELECT password IS NULL FROM users WHERE id = $id".map(_.boolean(1)).single()
       .contains(true)
 
   private def created(email: String): User = User.findByEmail(email).head
@@ -72,9 +72,8 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
 
   /** The account's invitation entries in the account change log: whether each was mailed. */
   private def invitationEntries(userId: Long): Seq[Option[Boolean]] =
-    DB.readOnly(implicit s =>
-      sql"SELECT mail_sent FROM account_change WHERE user_id = $userId AND field = 'invitation' ORDER BY id"
-        .map(_.booleanOpt(1)).list())
+    sql"SELECT mail_sent FROM account_change WHERE user_id = $userId AND field = 'invitation' ORDER BY id"
+      .map(_.booleanOpt(1)).list()
 
   /** The import form's text area's content, as the page has it (HTML-escaped). */
   private def textarea(page: String): String =

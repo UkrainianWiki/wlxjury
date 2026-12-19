@@ -77,22 +77,21 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
     * round's others: its current source unless it is proposed or another is written after it.
     */
   private def version(c: PhaseContest, r: Round, lines: Seq[L], mode: String = "list", preview: Option[Long] = None)
-      : Long =
-    DB.autoCommit { implicit s =>
-      val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode, preview_job_id)
+      : Long = {
+    val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode, preview_job_id)
         VALUES (${r.getId}, ${c.id}, ${c.admin.getId}, $mode, $preview)""".updateAndReturnGeneratedKey()
-      lines.zipWithIndex.foreach { case (l, i) =>
-        sql"""INSERT INTO round_source_input (source_id, line_number, submitted, outcome, page_id)
+    lines.zipWithIndex.foreach { case (l, i) =>
+      sql"""INSERT INTO round_source_input (source_id, line_number, submitted, outcome, page_id)
           VALUES ($id, ${i + 1}, ${l.submitted}, ${l.outcome}, ${l.pageId})""".update()
-        for (p <- l.pageId; d <- l.disposition) {
-          val info =
-            Json.stringify(Json.toJson(Image(p, l.submitted))(RoundSourceSnapshot.imageFormat))
-          sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition, reason)
+      for (p <- l.pageId; d <- l.disposition) {
+        val info =
+          Json.stringify(Json.toJson(Image(p, l.submitted))(RoundSourceSnapshot.imageFormat))
+        sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition, reason)
             VALUES ($id, $p, ${l.submitted}, $info, $d, ${l.reason})""".update()
-        }
       }
-      id
     }
+    id
+  }
 
   /** Five lines, one of each sub-tab: eligible, not eligible for its size and as a conflict of interest, not found, and
     * an entries export's row not taken (skipped).
@@ -230,7 +229,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         version(c, round, five(c))
         val job = previewJob(c, round)
         // done: the round's latest change of source and filters, previewed, not applied
-        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update())
+        sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update()
         val proposed = version(c, round, five(c).take(1), preview = Some(job))
         val preview = s"/admin/rounds/$r/source/preview/$job"
         val onTab = doc(app, a.admin, tab(r, proposed))
@@ -303,7 +302,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest("WLE", "international")
         val admin = Who("admin", Some(c.admin), Some(c.id))
         val prefix = ContestCountries.prefixes(c.contest).head
-        DB.autoCommit(implicit s => CategoryLinkJdbc.addCountries(Seq((c.id * 1000 + 1) -> (prefix + "Armenia"))))
+        CategoryLinkJdbc.addCountries(Seq((c.id * 1000 + 1) -> (prefix + "Armenia")))
         val round = roundIn(c, Phase.Stopped)
         val r = round.getId
         version(c, round, five(c))
@@ -366,7 +365,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val current = version(c, round, five(c))
         val job = previewJob(c, round)
         // done: the round's latest change, which the head shows to those who see other jurors' votes (final fix W3)
-        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update())
+        sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update()
         val proposed = version(c, round, five(c).take(1), preview = Some(job))
         val seen = for {
           (kind, path) <- Seq("current" -> tab(r), "current named" -> tab(r, current), "older" -> tab(r, older),
@@ -409,7 +408,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         version(c, round, five(c))
         val job = previewJob(c, round)
         // done: the round's latest change, which the head shows to those who see other jurors' votes
-        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update())
+        sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update()
         val proposed = version(c, round, five(c).take(2), preview = Some(job))
         // an organizer who is a juror of the open round (the fixture's admin who is one is answered as the admin, 2026-12-10)
         val orgJuror = TestData.createAccount(User("organizer-juror@example.com", "organizer-juror@example.com", None,
@@ -419,7 +418,7 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val previewWords = Seq("round.source.preview.tab.voted", "round.source.preview.tab.unvoted",
           "round.source.preview.counts.after.kept", "round.source.preview.counts.after.disqualified").map(m(_))
-        def jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job".map(_.long(1)).single().getOrElse(0L))
+        def jobs = sql"SELECT COUNT(*) FROM job".map(_.long(1)).single().getOrElse(0L)
         val opened = judging.map { who =>
           val res = get(app, who, s"${tab(r, proposed)}&from=rules&$qs")
           (who, res, contentAsString(res))
@@ -473,8 +472,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         val otherRound = roundIn(c, Phase.Stopped)
         val ofOtherRound = version(c, otherRound, five(c))
         val ofOtherContest = version(a.other, roundIn(a.other, Phase.Stopped), five(a.other))
-        val all = DB.autoCommit(implicit s => sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
-          VALUES ($r, ${c.id}, ${c.admin.getId}, 'all')""".updateAndReturnGeneratedKey())
+        val all = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
+          VALUES ($r, ${c.id}, ${c.admin.getId}, 'all')""".updateAndReturnGeneratedKey()
         val versions = Seq(ofOtherRound, ofOtherContest, 987654321L, all)
         val seen = for (who <- Seq(a.admin, a.root, a.organizer); v <- versions) yield Option.when(
           answer(get(app, who, tab(r, v))) != "404"

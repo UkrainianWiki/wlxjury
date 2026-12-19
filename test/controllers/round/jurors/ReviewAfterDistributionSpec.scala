@@ -52,16 +52,15 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A distribution job of `r` with `params` and `status` (queued: never run here). */
   private def distributionJob(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*)
-      : Long =
-    DB.autoCommit { implicit s =>
-      val id = JobJdbc.insert(
-        NewJob(RoundDistributionHandler.Kind, contest.id,
-          Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
-          params = Json.obj(params: _*)),
-        owner = None)
-      SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
-      id
-    }
+      : Long = {
+    val id = JobJdbc.insert(
+      NewJob(RoundDistributionHandler.Kind, contest.id,
+        Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
+        params = Json.obj(params: _*)),
+      owner = None)
+    SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
+    id
+  }
 
   private val DistributeParams: Seq[(String, Json.JsValueWrapper)] =
     Seq("mode" -> RoundDistributionHandler.Mode.Distribute, "fromReview" -> true)

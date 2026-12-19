@@ -54,8 +54,7 @@ class CoiMembersSpec extends DbSpec {
       val rootJuror = user("rootjuror", Some("Rooty"), Some(10L -> "jury"), root = true)
       val deletedRoot = user("deletedroot", Some("Gone"), root = true)
       val deletedJuror = user("deletedjuror", Some("Gone juror"), Some(10L -> "jury"))
-      DB.autoCommit(implicit s =>
-        sql"UPDATE users SET deleted_at = NOW() WHERE id IN (${Seq(deletedRoot.getId, deletedJuror.getId)})".update())
+      sql"UPDATE users SET deleted_at = NOW() WHERE id IN (${Seq(deletedRoot.getId, deletedJuror.getId)})".update()
 
       CoiMembers.forContest(10) === Map("Rooty" -> CoiMembers.Member(rootJuror.getId, "Rooty", "jury"))
     }
@@ -94,7 +93,7 @@ class CoiMembersSpec extends DbSpec {
       val b = TestData.createAccount(User("", "", None, Set("staff"), Some("hash"), Some(10L), wikiAccount = Some("B")))
       User.findById(a.getId).map(_.email) === Some("")
       User.findById(b.getId).map(_.email) === Some("")
-      DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM users WHERE email IS NULL".map(_.int(1)).single()) === Some(2)
+      sql"SELECT COUNT(*) FROM users WHERE email IS NULL".map(_.int(1)).single() === Some(2)
     }
   }
 

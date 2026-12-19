@@ -70,8 +70,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val proposedLines = previews(open.getId).lastOption.flatMap { case (jobId, _) =>
           RoundSourceSnapshot.proposedOf(jobId)
         }.map { id =>
-          DB.readOnly(implicit s =>
-            sql"SELECT COUNT(*) FROM round_source_input WHERE source_id = $id".map(_.int(1)).single().get)
+          sql"SELECT COUNT(*) FROM round_source_input WHERE source_id = $id".map(_.int(1)).single().get
         }
         (status(form) === OK) and (contentAsString(form).length must be_<(long.length)) and
           (html.select("textarea[name=sourceFileList]").text must beEmpty) and
@@ -202,7 +201,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val (open, _, _) = setUp()
         val juror = User.findByEmail("juror@example.com").head
         // file 3 approved in the open round: it ranks first, the others tie at 0 below it
-        DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update())
+        sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update()
         val next = TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("Next"), contestId, active = true,
             previous = Some(open.getId.toString), topImages = Some(1),
@@ -214,8 +213,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           Round.updateFilters(next.getId, Round.findById(next.getId).get.copy(uploadWindow = Some(window))))
         // every file's first upload in the window, but file 5's, not checked yet
         val inside = Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
-        DB.autoCommit(implicit s =>
-          sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE WHERE page_id <> 5".update())
+        sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE WHERE page_id <> 5".update()
         val result = post(app, Some("admin@example.com"), submit(next.getId),
           "sourceMode" -> "previous", "sourceControlsShown" -> "true", "previousRound[0]" -> open.getId.toString,
           "topImages" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> MediaType.All,
@@ -300,8 +298,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           val job = previews(r).head._1
           val version = RoundSourceSnapshot.proposedOf(job).get
           Seq(judging, adminJudging).foreach(u =>
-            DB.autoCommit(implicit s =>
-              sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${u.getId}, $r, 'jury', TRUE)".update()))
+            sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${u.getId}, $r, 'jury', TRUE)".update())
           // Matching files' lines tab with the version (design D, step 4, part 3); its old address's answers (the 404s of
           // the old page) are RoundFilesLinesSpec's
           val browse = s"/admin/rounds/$r/files?tab=lines&version=$version"
@@ -403,7 +400,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     def day(s: String) = LocalDate.parse(s)
 
     /** Files 1-6 first uploaded in May 2026 but file 4 (in April) and file 5 (in June). */
-    def uploaded(): Unit = DB.autoCommit { implicit s =>
+    def uploaded(): Unit = {
       val at = (d: String) => Instant.parse(d).toEpochMilli
       sql"UPDATE images SET first_upload_ms = ${at("2026-05-10T12:00:00Z")}, first_upload_checked = TRUE".update()
       sql"UPDATE images SET first_upload_ms = ${at("2026-04-10T12:00:00Z")} WHERE page_id = 4".update()
@@ -582,7 +579,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     def topOneDated(app: Application): (Long, Future[Result]) = {
       val (open, _, _) = setUp()
       val juror = User.findByEmail("juror@example.com").head
-      DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update())
+      sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update()
       val next = TestRoundServices.roundService().createNewRound(
         Round(None, 0, Some("Next"), contestId, active = true,
           previous = Some(open.getId.toString), topImages = Some(1),
@@ -651,8 +648,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           val (open, _, _) = setUp()
           val r = open.getId
           val judging = member("organizer-juror@example.com", "organizer", contestId)
-          DB.autoCommit(implicit s =>
-            sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
+          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update()
           status(post(app, Some("admin@example.com"), submit(r), narrowed: _*))
           val job = previews(r).head._1
           val admin = get(app, Some("admin@example.com"), page(r, job))
@@ -673,8 +669,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val (open, _, _) = setUp()
         val r = open.getId
         val judging = member("admin-juror@example.com", "admin", contestId)
-        DB.autoCommit(implicit s =>
-          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
+        sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update()
         val who = Some("admin-juror@example.com")
         val form = offered(app, "admin-juror@example.com", r)
         val sent = status(post(app, who, submit(r), narrowed: _*))
@@ -773,8 +768,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           val job = previews(rNow).head._1
           val poll = status(as(now, s"/admin/jobs/$job"))
           val shown = status(as(now, page(rNow, job)))
-          DB.autoCommit(implicit s =>
-            sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${sa.getId}, $rNow, 'jury', TRUE)".update())
+          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${sa.getId}, $rNow, 'jury', TRUE)".update()
           val pollAsJuror = status(as(now, s"/admin/jobs/$job"))
           val shownAsJuror = status(as(now, page(rNow, job)))
           (juror.id must beSome) and (status(form) === OK) and

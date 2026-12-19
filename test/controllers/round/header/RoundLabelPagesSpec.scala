@@ -55,14 +55,13 @@ class RoundLabelPagesSpec extends AppDbSpec with RoundPhaseFixtures {
   /** What reads so and names no round by its number: Matching files' tab "In the round" and its count. */
   private val Accepted = Seq("""In the round \d+$""").map(_.r)
 
-  private def named(c: PhaseContest, name: Option[String]): Unit = DB.autoCommit { implicit s =>
+  private def named(c: PhaseContest, name: Option[String]): Unit =
     sql"UPDATE round SET name = $name WHERE contest_id = ${c.id}".update()
-  }
 
   /** The round at hand named [[Name]], every other round of its contest [[Other]]: a text that names a round by
     * another's label is caught where it says what the page's round is or does.
     */
-  private def namedAtHand(c: PhaseContest, round: Round): Unit = DB.autoCommit { implicit s =>
+  private def namedAtHand(c: PhaseContest, round: Round): Unit = {
     sql"UPDATE round SET name = $Other WHERE contest_id = ${c.id}".update()
     sql"UPDATE round SET name = $Name WHERE id = ${round.getId}".update()
   }

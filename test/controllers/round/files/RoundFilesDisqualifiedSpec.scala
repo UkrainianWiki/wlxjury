@@ -126,11 +126,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       TestData.createAccount(
         User(s"board-${c.id}@example.com", s"board-${c.id}@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
           c.contest.id, wikiAccount = Some("Board member")))
-    DB.autoCommit { implicit s =>
-      sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
-      rounds.foreach(r => sql"""UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq}, dq_code = 'source',
-        dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = ${r.getId} AND page_id = ${c.id * 1000 + 3}""".update())
-    }
+    sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
+    rounds.foreach(r => sql"""UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq}, dq_code = 'source',
+      dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = ${r.getId} AND page_id = ${c.id * 1000 + 3}""".update())
   }
 
   "the Disqualified tab of Matching files" should {
@@ -255,12 +253,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         status(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", "pageId[]" -> "2",
           mistaken)) === SEE_OTHER
         val admin = User.findByEmail("admin@example.com").head
-        DB.autoCommit { implicit s =>
-          sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 4".update()
-          sql"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3".update()
-          sql"""INSERT INTO round_image_event (round_id, page_id, action, code, prior_status, new_status, created_by)
-                VALUES ($r, 5, 'disqualify', 'coi', 'in', 'dq', ${admin.getId})""".update()
-        }
+        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 4".update()
+        sql"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3".update()
+        sql"""INSERT INTO round_image_event (round_id, page_id, action, code, prior_status, new_status, created_by)
+              VALUES ($r, 5, 'disqualify', 'coi', 'in', 'dq', ${admin.getId})""".update()
         val q = "status=active&type=rated"
         val d = doc(app, "admin@example.com", s"${tab(r)}&$q")
         def link(sel: String) = Option(d.selectFirst(sel)).map(_.attr("href"))
@@ -339,8 +335,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = 3".update())
+        sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = 3".update()
         val dqJson = get(app, "admin@example.com", s"${files(r)}/regions?tab=dq")
         val inJson = get(app, "admin@example.com", s"${files(r)}/regions?tab=in")
         val unknown = get(app, "admin@example.com", s"${files(r)}/regions?tab=nope")
@@ -396,10 +391,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val open = roundIn(c, Phase.Open)
         val o = open.getId
         val (inFile, dqFile, deletedFile) = (c.id * 1000 + 1, c.id * 1000 + 3, c.id * 1000 + 4)
-        DB.autoCommit { implicit s =>
-          sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $o AND page_id = $dqFile".update()
-          sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $o AND page_id = $deletedFile".update()
-        }
+        sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $o AND page_id = $dqFile".update()
+        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $o AND page_id = $deletedFile".update()
         def view(who: Who, path: String) = Jsoup.parse(contentAsString(getAs(app, who, path)))
         def form(d: Document) = Option(d.selectFirst("form#addComment")).map(_.attr("action"))
         def send(action: String) = route(app,
@@ -446,12 +439,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
             Phase.Ready)
         val rounds = phases.map(phase => phase -> roundIn(c, phase))
         val (inFile, deletedFile, dqFile) = (c.id * 1000 + 1, c.id * 1000 + 4, c.id * 1000 + 3)
-        DB.autoCommit { implicit s =>
-          rounds.foreach { case (_, r) =>
-            sql"UPDATE round_image SET status = 'deleted' WHERE round_id = ${r.getId} AND page_id = $deletedFile".update()
-            sql"""UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3)
+        rounds.foreach { case (_, r) =>
+          sql"UPDATE round_image SET status = 'deleted' WHERE round_id = ${r.getId} AND page_id = $deletedFile".update()
+          sql"""UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3)
                   WHERE round_id = ${r.getId} AND page_id = $dqFile""".update()
-          }
         }
         val staff = Seq(a.admin, a.root, a.organizer, a.adminJuror, a.seriesAdmin, a.seriesOrganizer)
         val files3 = Seq("in" -> inFile, "deleted" -> deletedFile, "dq" -> dqFile)
@@ -526,8 +517,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // the page shown with the forms, then the round frozen by a next round's distribution (an open round is taken
         // since part 3)
         val shown = doc(app, "admin@example.com", s"${tab(r)}&status=active&type=rated")
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round SET freeze_count = 1, active_before_freeze = 0 WHERE id = $r".update())
+        sql"UPDATE round SET freeze_count = 1, active_before_freeze = 0 WHERE id = $r".update()
         val started = post(app, Some("admin@example.com"), disqualify(r), (boardPerson +: filter): _*)
         val startedFlash = flash(started).get("error")
         val again = Jsoup.parse(contentAsString(route(app,
@@ -535,10 +525,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
             .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
             .withFlash("error" -> startedFlash.getOrElse("")).withCSRFToken)
           .get))
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = $r".update())
+        sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = $r".update()
         // file 1 no longer a conflict (its author changed since the page was shown): the person ticked, file 2 only
-        DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Someone else' WHERE page_id = 1".update())
+        sql"UPDATE images SET author = 'Someone else' WHERE page_id = 1".update()
         val first = post(app, Some("admin@example.com"), disqualify(r), (boardPerson +: filter): _*)
         val firstCode = status(first)
         // a double submit (or a second admin): the same form sent again, none of the person's files left
@@ -593,11 +582,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val admin = User.findByEmail("admin@example.com").head
-        DB.autoCommit { implicit s =>
-          (1 to RoundConflicts.HistoryLimit + 1).foreach(_ =>
-            sql"""INSERT INTO round_image_event (round_id, page_id, action,
+        (1 to RoundConflicts.HistoryLimit + 1).foreach(_ =>
+          sql"""INSERT INTO round_image_event (round_id, page_id, action,
             code, prior_status, new_status, created_by) VALUES ($r, 1, 'disqualify', 'coi', 'in', 'dq', ${admin.getId})""".update())
-        }
         val d = doc(app, "organizer@example.com", tab(r))
         (d.select("#coi-history tbody tr").size === RoundConflicts.HistoryLimit) and
           (d.select("#coi-history-limited").text === s"Only the latest ${RoundConflicts.HistoryLimit} are shown.")
@@ -888,10 +875,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        DB.autoCommit { implicit s =>
-          SQL(
-            s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
-        }
+        SQL(
+          s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
         val now = doc(app, "admin@example.com", tab(r)).select("tr[data-dq=3] td").last().text
         (now must not(contain("No longer"))) and (now must beOneOf("—") or startWith(
           "A conflict of interest: ")) and (now must not(contain("Not a conflict")))
@@ -902,10 +887,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        DB.autoCommit { implicit s =>
-          SQL(
-            s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
-        }
+        SQL(
+          s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
         def at(t: String) = doc(app, "admin@example.com", s"${files(r)}?tab=$t")
         forall(Seq("in", "deleted", "dq"))(t => at(t).select("#round-review-dq-why").size === 0) and
           (at("dq").select("tr[data-dq=3]").size === 1) and
@@ -1001,7 +984,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         val juror = idOf("juror@example.com")
         // file 1 an open task of the juror's (rate 0)
-        DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 0 WHERE round_id = $r AND page_id = 1".update())
+        sql"UPDATE vote SET rate = 0 WHERE round_id = $r AND page_id = 1".update()
         TestData.setRoundActive(r, active = true)
         def vote(p: Long) = route(app,
           FakeRequest(POST, s"/rate/round/$r/pageid/$p/select/1?rates=${round.rates.id}")
@@ -1059,9 +1042,9 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         TestData.setRoundActive(r, active = true)
         val back = sent(app, Some("admin@example.com"), requalify(r), both :+ mistaken: _*)
         val aside =
-          DB.readOnly(implicit s => sql"SELECT page_id FROM vote_aside WHERE round_id = $r".map(_.long(1)).list())
+          sql"SELECT page_id FROM vote_aside WHERE round_id = $r".map(_.long(1)).list()
         (redirectLocation(back) must beSome(tab(r))) and (flash(back).get("success") must beSome) and
-          (DB.readOnly(implicit s => RoundImageJdbc.statuses(r, Seq(1L, 2L))) === Map(
+          (RoundImageJdbc.statuses(r, Seq(1L, 2L)) === Map(
             1L -> RoundImageJdbc.Status.Deleted, 2L -> RoundImageJdbc.Status.In)) and
           (aside === Seq(1L)) and (voted(round) === Set(2L, 3L)) and (disqualified(round) must beEmpty) and
           (Round.findById(r).map(_.active) must beSome(true)) and (RoundImageInvariants.violations(r) must beEmpty)
@@ -1077,7 +1060,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // on the stopped round: offered, done
         val stopped = sent(app, Some("admin@example.com"), disqualify(r), boardPerson)
         // file 2's conflict ended since
-        DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Former member' WHERE page_id = 2".update())
+        sql"UPDATE images SET author = 'Former member' WHERE page_id = 2".update()
         TestData.setRoundActive(r, active = true)
         val d = doc(app, "admin@example.com", tab(r))
         // one after another, each sent once the one before answered (`sent`): its job runs inline within that answer, so
@@ -1090,12 +1073,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // its job, failed: its status, Cancel and Retry while the round is open, as for any admin (2026-12-10); Cancel and
         // Retry asked of a copy made done, so that they act on nothing
         val id = queuedJob(round, RoundConflictsHandler.Action.Requalify, held = false)
-        DB.autoCommit(implicit s =>
-          sql"""UPDATE job SET status = 'failed',
-          error = ${JobError(RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
+        sql"""UPDATE job SET status = 'failed',
+          error = ${JobError(RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update()
         val jobTab = doc(app, "admin@example.com", tab(r))
         val poll = status(get(app, "admin@example.com", s"/admin/jobs/$id"))
-        def setStatus(st: String) = DB.autoCommit(implicit s => sql"UPDATE job SET status = $st WHERE id = $id".update())
+        def setStatus(st: String) = sql"UPDATE job SET status = $st WHERE id = $id".update()
         setStatus(JobStatus.Done)
         val acts = (status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))),
           status(post(app, Some("admin@example.com"), s"/admin/jobs/$id/retry", "returnTo" -> tab(r))))
@@ -1144,9 +1126,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        def setState(status: String) = DB.autoCommit { implicit s =>
-          sql"UPDATE round SET distributing = TRUE, status = $status WHERE id = $r".update()
-        }
+        def setState(status: String) = sql"UPDATE round SET distributing = TRUE, status = $status WHERE id = $r".update()
         def pageOf() = {
           val html = contentAsString(get(app, "admin@example.com", tab(r)))
           (html, Jsoup.parse(html))
@@ -1273,7 +1253,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         status(post(app, Some("admin@example.com"), disqualify(r), boardPerson)) === SEE_OTHER
         def rows(d: Document) = d.select("tr[data-event]").asScala.toSeq.map(_.select("td").last().text)
         val named = rows(doc(app, "organizer@example.com", tab(r)))
-        DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${admin.getId}".update())
+        sql"UPDATE users SET deleted_at = NOW() WHERE id = ${admin.getId}".update()
         val deleted = doc(app, "organizer@example.com", tab(r))
         (named === Seq("admin@example.com", "admin@example.com")) and
           (rows(deleted) === Seq(s"#${admin.getId}", s"#${admin.getId}")) and
@@ -1424,8 +1404,8 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** The round's round_conflicts jobs, oldest first. */
   private def conflictJobs(r: Long): Seq[Job] =
-    DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = ${RoundConflictsHandler.Kind}
-      AND subject_id = $r ORDER BY id""".map(_.long(1)).list()).flatMap(JobJdbc.findById(_))
+    sql"""SELECT id FROM job WHERE kind = ${RoundConflictsHandler.Kind}
+      AND subject_id = $r ORDER BY id""".map(_.long(1)).list().flatMap(JobJdbc.findById(_))
 
   /** A round_conflicts job of `action` on files 1 and 2 of `round`, queued and never run (as a job a scheduler has not
     * taken yet), and the round frozen by it as its "pause" leaves it, unless `held` is false.
@@ -1434,11 +1414,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     val admin = User.findByEmail("admin@example.com").head
     val reason = Option.when(action == RoundConflictsHandler.Action.Requalify)(
       RoundConflicts.RequalifyReason.MistakenMatch)
-    val id = DB.autoCommit(implicit s =>
-      JobJdbc.insert(
-        RoundConflictsHandler.newJob(
-          round, action, Seq(1L, 2L), reason, RoundConflictsHandler.Source.Tab, admin.getId),
-        owner = None))
+    val id = JobJdbc.insert(
+      RoundConflictsHandler.newJob(
+        round, action, Seq(1L, 2L), reason, RoundConflictsHandler.Source.Tab, admin.getId),
+      owner = None)
     // held: as its "pause" leaves it, the round frozen and listed in its state (its Cancel releases it)
     if (held) DB.localTx { implicit s =>
       Round.lock(Seq(round.getId)); Round.freeze(Seq(round.getId))
@@ -1560,12 +1539,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val id = queuedJob(round, RoundConflictsHandler.Action.Requalify, held = false)
-        DB.autoCommit(implicit s =>
-          sql"""UPDATE job SET status = 'failed',
-          error = ${JobError(RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
+        sql"""UPDATE job SET status = 'failed',
+          error = ${JobError(RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update()
         val failed = doc(app, "admin@example.com", tab(r))
         val failedOrg = doc(app, "organizer@example.com", tab(r))
-        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', error = NULL WHERE id = $id".update())
+        sql"UPDATE job SET status = 'done', error = NULL WHERE id = $id".update()
         val done = doc(app, "admin@example.com", tab(r))
         (failed.select("#coi-job .job-status").attr("data-status") === "failed") and
           (failed.select("#coi-job form.job-retry").attr("style") must contain("inline")) and
@@ -1582,17 +1560,15 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val id = queuedJob(round, RoundConflictsHandler.Action.Disqualify, held = false)
-        DB.autoCommit(implicit s =>
-          sql"""UPDATE job SET status = 'failed', params = JSON_SET(params, '$$.then',
+        sql"""UPDATE job SET status = 'failed', params = JSON_SET(params, '$$.then',
           JSON_OBJECT('newFiles', true, 'titles', JSON_ARRAY(), 'topUpWaiting', false, 'extrasToContest', false)),
-          error = ${JobError(RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update())
+          error = ${JobError(RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update()
         val failed = doc(app, "admin@example.com", tab(r))
         val failedOrg = doc(app, "organizer@example.com", tab(r))
         // done, its follow-up refused at its end (a round leaving out this round's files was being filled by then)
         val state = """{"phase": "done", "started": true, "verified": true, "followUpRefused": {"key":
           "error.exclude.rounds.excluder.busy", "args": ["Excluding round"]}}"""
-        DB.autoCommit(implicit s =>
-          sql"UPDATE job SET status = 'done', error = NULL, state = $state WHERE id = $id".update())
+        sql"UPDATE job SET status = 'done', error = NULL, state = $state WHERE id = $id".update()
         val done = doc(app, "admin@example.com", tab(r))
         (failed.select("#coi-job .job-status").attr("data-status") === "failed") and
           (failed.select("#coi-job form.job-retry").size === 1) and
@@ -1607,13 +1583,11 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         val (round, _) = setUp()
         val r = round.getId
         val id = queuedJob(round, RoundConflictsHandler.Action.Disqualify, held = false)
-        DB.autoCommit { implicit s =>
-          sql"""UPDATE job SET status = 'failed',
-            error = ${JobError(RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update()
-          // a newer job of another pausing kind on the round, done
-          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
-            VALUES (${RoundRebalanceHandler.Kind}, $contestId, 'round', $r, 'done', '{"add": 1}', '{}')""".update()
-        }
+        sql"""UPDATE job SET status = 'failed',
+          error = ${JobError(RoundConflictsHandler.FrozenKey, Seq("1")).encode} WHERE id = $id""".update()
+        // a newer job of another pausing kind on the round, done
+        sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${RoundRebalanceHandler.Kind}, $contestId, 'round', $r, 'done', '{"add": 1}', '{}')""".update()
         val d = doc(app, "admin@example.com", tab(r))
         (d.select("#coi-job .job-status").attr("data-src") === s"/admin/jobs/$id") and
           (d.select("#coi-job form.job-retry").attr("style") must contain("inline"))
@@ -1728,15 +1702,13 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
       next = to + 1
       val seq = SQLSyntax.createUnsafely(s"seq_${from}_to_$to") // MariaDB's sequence engine
       val dq = status == RoundImageJdbc.Status.Dq
-      DB.autoCommit { implicit s =>
-        sql"""INSERT INTO images (page_id, title, width, height, author)
-              SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, $author FROM $seq""".update()
-        if (dq)
-          sql"""INSERT INTO round_image (round_id, page_id, status, added_how, dq_code, dq_detail, dq_at)
-                SELECT $r, seq, $status, 'legacy', 'coi', ${s"$author — board"}, NOW(3) FROM $seq""".update()
-        else
-          sql"INSERT INTO round_image (round_id, page_id, status, added_how) SELECT $r, seq, $status, 'legacy' FROM $seq".update()
-      }
+      sql"""INSERT INTO images (page_id, title, width, height, author)
+            SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, $author FROM $seq""".update()
+      if (dq)
+        sql"""INSERT INTO round_image (round_id, page_id, status, added_how, dq_code, dq_detail, dq_at)
+              SELECT $r, seq, $status, 'legacy', 'coi', ${s"$author — board"}, NOW(3) FROM $seq""".update()
+      else
+        sql"INSERT INTO round_image (round_id, page_id, status, added_how) SELECT $r, seq, $status, 'legacy' FROM $seq".update()
       from to to
     }
     Crowd(files(byBoard, "Board member", RoundImageJdbc.Status.In) ++ Seq(1L, 2L),
@@ -1806,12 +1778,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
         // another contest's admin with a wiki account and a file of theirs in this round (no conflict here), and a
         // member of this contest with a wiki account and no file in the round: neither adds a file
         val otherAdmin = idOf("other-admin@example.com")
-        DB.autoCommit(implicit s => User.setWikiAccount(otherAdmin, Some("Other admin")))
+        User.setWikiAccount(otherAdmin, Some("Other admin"))
         member("no-files@example.com", "jury", contestId, wikiAccount = Some("No files"))
-        DB.autoCommit { implicit s =>
-          sql"INSERT INTO images (page_id, title, width, height, author) VALUES (9001, 'File:Other admin.jpg', 640, 480, 'Other admin')".update()
-          sql"INSERT INTO round_image (round_id, page_id, status, added_how) VALUES ($r, 9001, 'in', 'legacy')".update()
-        }
+        sql"INSERT INTO images (page_id, title, width, height, author) VALUES (9001, 'File:Other admin.jpg', 640, 480, 'Other admin')".update()
+        sql"INSERT INTO round_image (round_id, page_id, status, added_how) VALUES ($r, 9001, 'in', 'legacy')".update()
         val two = sent(app, Some("admin@example.com"), disqualify(r), boardPerson,
           "person[]" -> idOf("juror-one@example.com").toString,
           // a person twice, another contest's admin, a negative id: the two people's files only
@@ -1963,11 +1933,10 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
           "UNIX_TIMESTAMP(dq_at) FROM round_image", "rd.dq_code = ?")
         val tabReads = fragments.flatMap(f => admin.find(_._1.replaceAll("\\s+", " ").contains(f)))
         val plans = tabReads.map { case (sql, params) =>
-          sql.replaceAll("\\s+", " ").take(120) -> DB.readOnly(implicit s =>
-            SQL("EXPLAIN " + sql).bind(params: _*)
-              .map(rs =>
-                (rs.string("table"), rs.string("type"), rs.stringOpt("key"), rs.stringOpt("ref"), rs.long("rows"),
-                  rs.stringOpt("Extra"))).list())
+          sql.replaceAll("\\s+", " ").take(120) -> SQL("EXPLAIN " + sql).bind(params: _*)
+            .map(rs =>
+              (rs.string("table"), rs.string("type"), rs.stringOpt("key"), rs.stringOpt("ref"), rs.long("rows"),
+                rs.stringOpt("Extra"))).list()
         }
         plans.foreach { case (sql, rows) => println(s"EXPLAIN $sql\n  " + rows.mkString("\n  ")) }
         (d.select("#coi-people tbody tr").size === 3) and

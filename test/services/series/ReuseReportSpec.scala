@@ -19,8 +19,7 @@ class ReuseReportSpec extends DbSpec {
 
   private val settings = ReuseReport.Settings()
   private def wle(year: Int) = s"Category:Images from Wiki Loves Earth $year in "
-  private def report(c: ContestJury, eras: Eras = Eras.empty) = DB.readOnly(implicit s =>
-    ReuseReport.report(c, eras, settings))
+  private def report(c: ContestJury, eras: Eras = Eras.empty) = ReuseReport.report(c, eras, settings)
   private def account(
       name: String) = TestData.createAccount(User(name, s"${name.replace(' ', '.')}${System.nanoTime()}@example.org"))
 
@@ -47,7 +46,7 @@ class ReuseReportSpec extends DbSpec {
     val admin = account("Nepal Admin")
     TestData.addMembership(juror.getId, c.getId, User.JURY_ROLE)
     TestData.addMembership(admin.getId, c.getId, User.ADMIN_ROLE)
-    DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deleted.getId}".update.apply())
+    sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deleted.getId}".update.apply()
     val p = Round.Status.Paused
     val o1 = round(c, 1, "Round 1 WLE 2020", status = p, files = 1L to 20L, jurors = Seq(juror))
     val o2 = round(c, 2, "Final 2020", status = p, previous = Seq(o1.getId), files = 1L to 5L, jurors = Seq(juror))
@@ -63,8 +62,7 @@ class ReuseReportSpec extends DbSpec {
     val mixed = round(c, 8, "WLE 2024 Filter", status = p, category = Some(wle(2024) + "Nepal"), files = 501L to 525L)
     val bhutan = round(c, 9, "WLE Bhutan 2026", category = Some(wle(2026) + "Bhutan"), files = 301L to 310L,
       jurors = Seq(deleted))
-    DB.autoCommit(implicit s =>
-      sql"UPDATE round SET status_changed_by = ${admin.getId} WHERE id = ${bhutan.getId}".update.apply())
+    sql"UPDATE round SET status_changed_by = ${admin.getId} WHERE id = ${bhutan.getId}".update.apply()
     Nepal466(c, Seq(o1, o2), Seq(y1, y2), fashion, philippines, bhutan, disagreeing, mixed, juror, deleted, admin)
   }
 
@@ -292,9 +290,7 @@ class ReuseReportSpec extends DbSpec {
       val c = contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, 1L to 30L)
       inCountries(wle(2020), "Nepal" -> (1L to 30L))
       val r = round(c, 1, "First", files = 1L to 30L)
-      def plan(q: SQLSyntax) = DB.readOnly { implicit s =>
-        sql"EXPLAIN $q".map(rs => (rs.string("table"), rs.stringOpt("key"))).list.apply()
-      }
+      def plan(q: SQLSyntax) = sql"EXPLAIN $q".map(rs => (rs.string("table"), rs.stringOpt("key"))).list.apply()
       plan(ReuseReport.categoryCountsQuery(Seq(r.getId), c.categoryId)) ===
         Seq("ri" -> Some("PRIMARY"), "cm" -> Some("FK_category_member_page_id"))
       val buckets = plan(ReuseReport.bucketsQuery(Seq(r.getId), Seq(1L), Seq(1L, 2L)))

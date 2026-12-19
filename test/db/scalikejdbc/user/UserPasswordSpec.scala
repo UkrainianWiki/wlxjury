@@ -74,8 +74,8 @@ class UserPasswordSpec extends DbSpec {
       // runs and when it fails
       val stored1 = "STORED-" + "y" * 20
       val (control, controlLines) = LogCapture.sql {
-        DB.autoCommit(implicit s => sql"UPDATE users SET password = $stored1 WHERE id = ${user.getId}".update.apply())
-        Try(DB.autoCommit(implicit s => sql"UPDATE users SET password = $marker WHERE id = ${user.getId}".update.apply()))
+        sql"UPDATE users SET password = $stored1 WHERE id = ${user.getId}".update.apply()
+        Try(sql"UPDATE users SET password = $marker WHERE id = ${user.getId}".update.apply())
       }
       control.isFailure must beTrue
       controlLines.exists(_.contains("STORED-")) must beTrue
@@ -104,7 +104,7 @@ class UserPasswordSpec extends DbSpec {
     }
 
     "be refused by User.create, which takes no hash: createWithHash, in a quiet session, does" in {
-      DB.autoCommit(implicit s => User.create(User("C", "c@example.com", password = Some("hash")))) must
+      User.create(User("C", "c@example.com", password = Some("hash"))) must
         throwAn[IllegalArgumentException]
       User.findByEmail("c@example.com") must beEmpty
     }
@@ -121,13 +121,11 @@ class UserPasswordSpec extends DbSpec {
       TestData.createAccount(User("None", "none@example.com"))
 
       // the queries in the B4 results (98a8a79e:docs/plans/2026-11-01-open-followups.md)
-      val neverMatch = DB.readOnly { implicit s =>
+      val neverMatch =
         SQL("""SELECT COUNT(*) FROM users WHERE password IS NOT NULL AND password NOT REGEXP BINARY '^([0-9a-f]{40}|\\$2[ab]\\$[0-9]{2}\\$[./A-Za-z0-9]{53})$'""")
           .map(_.long(1)).single.apply()
-      }
-      val legacyCount = DB.readOnly { implicit s =>
+      val legacyCount =
         SQL("""SELECT COUNT(*) FROM users WHERE password REGEXP BINARY '^[0-9a-f]{40}$'""").map(_.long(1)).single.apply()
-      }
       // uppercase hex, $2B$, $2y$, "hash" and ""
       neverMatch === Some(5L)
       legacyCount === Some(1L)

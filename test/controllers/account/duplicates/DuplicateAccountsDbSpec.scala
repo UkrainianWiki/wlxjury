@@ -24,14 +24,12 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       val b = person("B", "b@example.org", None, wiki = Some("shared"))
       groups(admin, Some(10)) must beEmpty
       val round10 = TestData.insertRound(Round(None, 1, Some("R1"), 10)).getId
-      DB.autoCommit(implicit s =>
-        sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${a.getId}, $round10, 'jury', FALSE)".update())
+      sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${a.getId}, $round10, 'jury', FALSE)".update()
       groups(admin, Some(10)) === Seq(idsOf(a, b))
       DuplicateAccounts.report(loaded(admin), Some(10)).groups.head.mayKeepSeparate must beTrue
       // b worked in contest 20 too, which this admin doesn't administer
       val round20 = TestData.insertRound(Round(None, 1, Some("R1"), 20)).getId
-      DB.autoCommit(implicit s =>
-        sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${b.getId}, $round20, 'jury', TRUE)".update())
+      sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${b.getId}, $round20, 'jury', TRUE)".update()
       DuplicateAccounts.report(loaded(admin), Some(10)).groups.head.mayKeepSeparate must beFalse
       DuplicateAccounts.keepSeparate(loaded(admin), Some(10), idsOf(a, b), None) === DuplicateAccounts.NotAllowed
       keptRows() must beEmpty
@@ -41,20 +39,16 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       val admin = adminContest(adminName = Some("Admin Ten")).admin
       val proved = person("Proved", "same@example.org", Some(10))
       val signIn = person("Sign-in", "other@example.org", Some(10), verified = false)
-      DB.autoCommit(implicit s =>
-        UserIdentityJdbc.create(UserIdentity("google", "g-1", signIn.getId, Some("same@example.org"), None)))
+      UserIdentityJdbc.create(UserIdentity("google", "g-1", signIn.getId, Some("same@example.org"), None))
       // unverified address, an unlinked sign-in, or the account's own: no group
       val unverified = person("Unverified", "unverified@example.org", Some(10), verified = false)
       val third = person("Third", "third@example.org", Some(10))
-      DB.autoCommit(implicit s =>
-        UserIdentityJdbc.create(UserIdentity("google", "g-2", third.getId, Some("unverified@example.org"), None)))
+      UserIdentityJdbc.create(UserIdentity("google", "g-2", third.getId, Some("unverified@example.org"), None))
       val unlinked = person("Unlinked", "unlinked@example.org", Some(10))
-      DB.autoCommit(implicit s =>
-        UserIdentityJdbc.create(UserIdentity("google", "g-3", unlinked.getId, Some("proved2@example.org"), None)))
+      UserIdentityJdbc.create(UserIdentity("google", "g-3", unlinked.getId, Some("proved2@example.org"), None))
       person("Proved Two", "proved2@example.org", Some(10))
-      DB.autoCommit(implicit s => sql"UPDATE user_identity SET unlinked_at = NOW(3) WHERE subject = 'g-3'".update())
-      DB.autoCommit(implicit s =>
-        UserIdentityJdbc.create(UserIdentity("wikimedia", "w-1", proved.getId, Some("same@example.org"), None)))
+      sql"UPDATE user_identity SET unlinked_at = NOW(3) WHERE subject = 'g-3'".update()
+      UserIdentityJdbc.create(UserIdentity("wikimedia", "w-1", proved.getId, Some("same@example.org"), None))
       unverified.getId must be_>(0L)
 
       // root's only, while that reading of the plan waits for the maintainer: no email group for
@@ -66,8 +60,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
         Seq((DuplicateAccounts.SameEmail, "same@example.org", idsOf(proved, signIn)))
       // kept apart from both holders of its address: the holders stay a group, the address in full
       val other = person("Other sign-in", "other2@example.org", Some(10), verified = false)
-      DB.autoCommit(implicit s =>
-        UserIdentityJdbc.create(UserIdentity("google", "g-4", other.getId, Some("same@example.org"), None)))
+      UserIdentityJdbc.create(UserIdentity("google", "g-4", other.getId, Some("same@example.org"), None))
       DuplicateAccounts.keepSeparate(root, None, idsOf(proved, signIn, other), Some(proved.getId)) ===
         DuplicateAccounts.KeptApart(2)
       DuplicateAccounts.report(root, None).groups.map(g => (g.shared, g.found.ids)) ===
@@ -110,11 +103,9 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       DuplicateAccounts.keepSeparate(loaded(admin), Some(10), report.groups.head.found.ids, None) must beLike {
         case DuplicateAccounts.KeptApart(n) => n must be_>(0)
       }
-      def plan(statement: SQLSyntax): List[(String, String, Option[String], Long)] = DB.readOnly { implicit s =>
-        sql"EXPLAIN $statement".map(rs =>
-          (rs.string("table"), rs.string("type"), rs.stringOpt("key"),
-            rs.longOpt("rows").getOrElse(0L))).list()
-      }
+      def plan(statement: SQLSyntax): List[(String, String, Option[String], Long)] = sql"EXPLAIN $statement".map(rs =>
+        (rs.string("table"), rs.string("type"), rs.stringOpt("key"),
+          rs.longOpt("rows").getOrElse(0L))).list()
       val wiki = plan(sqls"""SELECT id, wiki_account FROM users
         WHERE deleted_at IS NULL AND wiki_account IS NOT NULL AND TRIM(wiki_account) <> '' AND is_root = FALSE""")
       val email = plan(sqls"""SELECT a.email, a.id, b.id FROM users a

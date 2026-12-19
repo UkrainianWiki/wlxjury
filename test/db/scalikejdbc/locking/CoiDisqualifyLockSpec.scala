@@ -56,9 +56,8 @@ class CoiDisqualifyLockSpec extends DbSpec {
 
   private def key(round: Long) = RoundDistributionHandler.dedupeKey(round)
 
-  private def asideRate(round: Long, pageId: Long): Option[Int] = DB.readOnly { implicit s =>
+  private def asideRate(round: Long, pageId: Long): Option[Int] =
     sql"SELECT rate FROM vote_aside WHERE round_id = $round AND page_id = $pageId".map(_.int(1)).single()
-  }
 
   /** The conflicts job with its "pause" held open, in its transaction after its writes (the round locked and frozen),
     * while `hold` is set: until the spec lets it go.
@@ -263,12 +262,10 @@ class CoiDisqualifyLockSpec extends DbSpec {
 
     "wait for a distribution chunk whose job is active, then refuse, writing nothing" in withPool { implicit ec =>
       val (round, juror, admin) = setUp()
-      DB.autoCommit { implicit s =>
-        JobJdbc.insert(
-          NewJob(RoundDistributionHandler.Kind, Some(10L), Some(RoundDistributionHandler.SubjectType),
-            Some(round), Some(key(round))),
-          owner = None)
-      }
+      JobJdbc.insert(
+        NewJob(RoundDistributionHandler.Kind, Some(10L), Some(RoundDistributionHandler.SubjectType),
+          Some(round), Some(key(round))),
+        owner = None)
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       val chunk = Future(DB.localTx { implicit s =>

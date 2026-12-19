@@ -210,7 +210,7 @@ class UsersFilterSpec extends AppDbSpec {
         }
         account("Jo", Set(User.ROOT_ROLE), f.wleAm2025 -> "jury") // a root who is also a juror
         val kim = account("Kim", Set.empty, f.wleIntl2025 -> "jury")
-        DB.autoCommit { implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${kim.getId}".update.apply() }
+        sql"UPDATE users SET deleted_at = NOW() WHERE id = ${kim.getId}".update.apply()
 
         // by default every live account: Kim, deleted, isn't listed
         listed(app, f, "") === Everyone :+ "Jo"

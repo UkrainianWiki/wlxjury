@@ -21,9 +21,7 @@ class ApiTokenJdbcSpec extends DbSpec {
     TestData.createAccount(User(email, email, password = Some(TestPasswords.secretHash)))
 
   private def setColumn(id: Long, column: String, value: SQLSyntax): Unit =
-    DB.autoCommit { implicit s =>
-      SQL(s"UPDATE api_token SET $column = ${value.value} WHERE id = ?").bind(id).update.apply()
-    }
+    SQL(s"UPDATE api_token SET $column = ${value.value} WHERE id = ?").bind(id).update.apply()
 
   private def tokenId(token: String): Long = ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id
 
@@ -31,17 +29,15 @@ class ApiTokenJdbcSpec extends DbSpec {
     "be refused a second row with its hash" in {
       val user = newUser("alice@example.com")
       val token = TestData.createApiToken(user.getId, "cli", Some(90))
-      DB.autoCommit { implicit s =>
-        sql"INSERT INTO api_token (user_id, name, token_hash, prefix) VALUES (${user.getId}, 'copy', ${ApiTokenService.hash(token)}, 'x')"
-          .update.apply() must throwA[SQLException]
-      }
+      sql"INSERT INTO api_token (user_id, name, token_hash, prefix) VALUES (${user.getId}, 'copy', ${ApiTokenService.hash(token)}, 'x')"
+        .update.apply() must throwA[SQLException]
       ApiTokenJdbc.findByUser(user.getId).map(_.name) === Seq("cli")
     }
 
     "go with its user" in {
       val user = newUser("alice@example.com")
       TestData.createApiToken(user.getId, "cli", Some(90))
-      DB.autoCommit(implicit s => sql"DELETE FROM users WHERE id = ${user.getId}".update.apply())
+      sql"DELETE FROM users WHERE id = ${user.getId}".update.apply()
       ApiTokenJdbc.findByUser(user.getId) must beEmpty
     }
 
@@ -50,9 +46,7 @@ class ApiTokenJdbcSpec extends DbSpec {
       val token = TestData.createApiToken(user.getId, "laptop", Some(90))
       token must beMatching("wlxj_[A-Za-z0-9_-]{43}")
 
-      val row = DB.readOnly { implicit s =>
-        sql"SELECT * FROM api_token".map(_.toMap().values.map(String.valueOf).toSeq).list.apply()
-      }
+      val row = sql"SELECT * FROM api_token".map(_.toMap().values.map(String.valueOf).toSeq).list.apply()
       row must haveSize(1)
       row.head.exists(_.contains(token)) must beFalse
       row.head.exists(_.contains(token.drop(ApiTokenService.Prefix.length + 6))) must beFalse
@@ -107,7 +101,7 @@ class ApiTokenJdbcSpec extends DbSpec {
     "not let anyone in when revoked, expired, malformed, unknown or of a deleted user" in {
       val user = newUser("alice@example.com")
       val revoked = TestData.createApiToken(user.getId, "revoked", Some(90))
-      DB.autoCommit(implicit s => ApiTokenJdbc.revoke(tokenId(revoked), user.getId)) must beTrue
+      ApiTokenJdbc.revoke(tokenId(revoked), user.getId) must beTrue
       val expired = TestData.createApiToken(user.getId, "expired", Some(30))
       setColumn(tokenId(expired), "expires_at", sqls"NOW(3) - INTERVAL 1 SECOND")
       val unknown = ApiTokenService.generate()
@@ -122,9 +116,7 @@ class ApiTokenJdbcSpec extends DbSpec {
 
       val deletedUser = newUser("bob@example.com")
       val ofDeleted = TestData.createApiToken(deletedUser.getId, "cli", None)
-      DB.autoCommit { implicit s =>
-        sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deletedUser.getId}".update.apply()
-      }
+      sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deletedUser.getId}".update.apply()
       ApiTokenService.authenticate(ofDeleted) must beNone
 
       // none of the refused ones counted as a use
@@ -136,10 +128,10 @@ class ApiTokenJdbcSpec extends DbSpec {
       val bob = newUser("bob@example.com")
       val token = TestData.createApiToken(alice.getId, "cli", Some(90))
       val id = tokenId(token)
-      DB.autoCommit(implicit s => ApiTokenJdbc.revoke(id, bob.getId)) must beFalse
+      ApiTokenJdbc.revoke(id, bob.getId) must beFalse
       ApiTokenJdbc.find(id).get.revoked must beFalse
-      DB.autoCommit(implicit s => ApiTokenJdbc.revoke(id, alice.getId)) must beTrue
-      DB.autoCommit(implicit s => ApiTokenJdbc.revoke(id, alice.getId)) must beFalse
+      ApiTokenJdbc.revoke(id, alice.getId) must beTrue
+      ApiTokenJdbc.revoke(id, alice.getId) must beFalse
       ApiTokenJdbc.find(id).get.revoked must beTrue
     }
   }

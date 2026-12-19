@@ -282,7 +282,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
               WHERE round_id = $r AND page_id = $p3""".update()
         DeletedFiles.markDeleted(Seq(p2))
       }
-      val held = DB.readOnly(s => RoundQuorum.asideHeld(r, js.map(_.getId))(s))
+      val held = RoundQuorum.asideHeld(r, js.map(_.getId))
       val preview = plan(round, 2)
       val all = plan(round, 0)
       (asideRows(r).map(_._1).toSet === Set(p1, p2, p3)) and (held === Map(p1 -> 1)) and
@@ -760,9 +760,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val holder = rows(r, 1L).head._1
       val other = js.indexWhere(_.getId != holder) + 1
       sql"UPDATE images SET author = ${s"Juror $other"} WHERE page_id = 1".update()
-      val count = DB.readOnly { implicit s =>
-        Seq(1, 2, 10000).map(page => RoundTopUp.takeable(r, 2, js, page))
-      }
+      val count = Seq(1, 2, 10000).map(page => RoundTopUp.takeable(r, 2, js, page))
       count === Seq(3L, 3L, 3L)
     }
   }

@@ -115,10 +115,8 @@ class RoundInfoPageSpec extends AppDbSpec {
         val r = f.running.getId
         TestData.insertImages(
           (101L to 103L).map(id => Image(id, s"File:Info$id.jpg", None, None, 640, 480, None)))
-        DB.autoCommit { implicit s =>
-          SQL(
-            s"INSERT INTO round_image (round_id, page_id, status) VALUES ($r, 101, 'in'), ($r, 102, 'in'), ($r, 103, 'dq')").update.apply()
-        }
+        SQL(
+          s"INSERT INTO round_image (round_id, page_id, status) VALUES ($r, 101, 'in'), ($r, 102, 'in'), ($r, 103, 'dq')").update.apply()
         val doc = page(app, "organizer@example.com", info(f.running))
         val files = page(app, "organizer@example.com", s"/admin/rounds/$r/files")
         (doc.select("dd[data-field=fileCount]").size === 0) and

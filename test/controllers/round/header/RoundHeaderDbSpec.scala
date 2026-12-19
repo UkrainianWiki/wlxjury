@@ -43,9 +43,9 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
         ).flatten.map(p => s"$label, ${phase.id}, ${account.email}: $p")
         (h, problems)
       }
-      DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
+      sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update()
       val retired = compare("retired")
-      DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NULL WHERE id = ${c.id}".update())
+      sql"UPDATE contest_jury SET retired_at = NULL WHERE id = ${c.id}".update()
       // a change that failed after saving, on each round given out or held (where root may abandon one)
       rounds.filter { case (phase, _) => StartStopPhases(phase) }.foreach { case (_, r) => failedChange(c, stored(r)) }
       val failed = compare("failed change")

@@ -29,9 +29,8 @@ class RoundCountsSpec extends DbSpec {
   }
 
   private def entries(roundId: Long): Seq[Long] =
-    DB.readOnly(implicit s =>
-      sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
-        .map(_.long(1)).list())
+    sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
+      .map(_.long(1)).list()
 
   private def gen(roundId: Long): (Long, Long) = RoundCounts.state(roundId).map(s => s.gen -> s.genDone).get
 
@@ -87,8 +86,7 @@ class RoundCountsSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1)) = round(Map(1L -> Seq(0)))
       recompute.untilClean()
-      DB.autoCommit(implicit s =>
-        sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${j1.getId}, 'jury', 0)".update())
+      sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${j1.getId}, 'jury', 0)".update()
       (TestData.rateVote(1L, j1.getId, r, 1) === 0) and (TestData.rateVote(9L, j1.getId, r, 1) === 0) and
         (entries(r) must beEmpty)
     }
@@ -119,9 +117,8 @@ class RoundCountsSpec extends DbSpec {
       val r1 = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = created)).getId
       val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, createdAt = created)).getId
       images(1L, 2L)
-      def createdAt(r: Long) = DB.readOnly(implicit s =>
-        sql"SELECT created_at FROM round WHERE id = $r"
-          .map(_.timestamp(1).toInstant).single()).get
+      def createdAt(r: Long) = sql"SELECT created_at FROM round WHERE id = $r"
+        .map(_.timestamp(1).toInstant).single().get
       val at = createdAt(r1)
       TestData.insertVotes(Seq(1L, 2L).flatMap(p => jurors.map(j => Vote(p, j.getId, r1, 0))))
       val afterInsert = gen(r1)._1
@@ -173,7 +170,7 @@ class RoundCountsSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       val (r, _) = round(Map(1L -> Seq(1, 0), 2L -> Seq(0, 0)))
       recompute.untilClean()
-      DB.autoCommit(implicit s => sql"UPDATE round_image SET assigned = 9 WHERE round_id = $r AND page_id = 2".update())
+      sql"UPDATE round_image SET assigned = 9 WHERE round_id = $r AND page_id = 2".update()
       val reported = RoundImageInvariants.violations(r)
       DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
       val whileDirty = RoundImageInvariants.violations(r)
@@ -226,11 +223,11 @@ class RoundCountsSpec extends DbSpec {
     "wait for a round being distributed, keeping the files marked by votes for its end" in {
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1)) = round(Map(1L -> Seq(0), 2L -> Seq(0)))
-      DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 1 WHERE id = $r".update())
+      sql"UPDATE round SET distributing = 1 WHERE id = $r".update()
       TestData.rateVote(1L, j1.getId, r, 1)
       val summary = recompute.untilClean()
       val whileDistributing = (gen(r), counts(r, 1L), counts(r, 2L), entries(r))
-      DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 0 WHERE id = $r".update())
+      sql"UPDATE round SET distributing = 0 WHERE id = $r".update()
       recompute.untilClean()
       (summary.skipped === 2) and (whileDistributing === ((2L -> 0L, Counts.Zero, Counts.Zero, Seq(1L)))) and
         (counts(r, 2L) === Counts(1, 0, 0, 0, 0)) and (RoundCounts.isClean(r) must beTrue)
@@ -239,8 +236,7 @@ class RoundCountsSpec extends DbSpec {
     "drop the entries of a round that no longer exists, and recount an empty round" in {
       implicit val contest: ContestJury = createContests(10).head
       val empty = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
-      DB.autoCommit(implicit s =>
-        sql"INSERT INTO round_image_dirty (round_id, page_id) VALUES (999, 1), (999, 2)".update())
+      sql"INSERT INTO round_image_dirty (round_id, page_id) VALUES (999, 1), (999, 2)".update()
       recompute.untilClean()
       (entries(999L) must beEmpty) and (RoundCounts.isClean(empty) must beTrue) and (gen(empty) === (1L -> 1L))
     }

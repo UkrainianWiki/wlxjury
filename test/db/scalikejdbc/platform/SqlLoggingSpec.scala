@@ -43,9 +43,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
 
   "a slow statement" should {
     "be logged at WARN as its template, without the bound value" in {
-      val events = logged(DB.readOnly { implicit session =>
-        sql"SELECT id FROM users WHERE email = $Secret".map(_.long(1)).list.apply()
-      })
+      val events = logged(sql"SELECT id FROM users WHERE email = $Secret".map(_.long(1)).list.apply())
       val slow = events.filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.WARN)
       (slow.map(_.getFormattedMessage) must contain(contain("SELECT id FROM users WHERE email = ?"))) and
         (events.map(LogCapture.withException) must not(contain(contain(Secret))))
@@ -54,9 +52,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
 
   "a failed statement" should {
     "be logged at ERROR as its template and the exception's class, without the bound value" in {
-      val events = logged(DB.readOnly { implicit session =>
-        sql"SELECT no_such_column FROM users WHERE email = $Secret".map(_.long(1)).list.apply()
-      })
+      val events = logged(sql"SELECT no_such_column FROM users WHERE email = $Secret".map(_.long(1)).list.apply())
       val failed = events.filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.ERROR)
       (failed.map(_.getFormattedMessage) must contain(
         contain("(java.sql.") and contain("SQLState 42S22") and contain(
@@ -67,10 +63,8 @@ class SqlLoggingSpec extends RollbackDbSpec {
 
   "a statement tagged as expecting a lock failure" should {
     def lockedRow(tag: Boolean): Seq[ILoggingEvent] = {
-      DB.autoCommit { implicit session =>
-        sql"CREATE TABLE IF NOT EXISTS sql_logging_lock_t (id INT PRIMARY KEY)".execute.apply()
-        sql"INSERT IGNORE INTO sql_logging_lock_t (id) VALUES (1)".update.apply()
-      }
+      sql"CREATE TABLE IF NOT EXISTS sql_logging_lock_t (id INT PRIMARY KEY)".execute.apply()
+      sql"INSERT IGNORE INTO sql_logging_lock_t (id) VALUES (1)".update.apply()
       val url = DB.readOnly(implicit session => session.connection.getMetaData.getURL).takeWhile(_ != '?')
       val holder = DriverManager.getConnection(url, "root", SharedTestDb.password)
       try {
@@ -82,7 +76,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
         })
       } finally {
         holder.rollback(); holder.close()
-        DB.autoCommit(implicit session => sql"DROP TABLE IF EXISTS sql_logging_lock_t".execute.apply())
+        sql"DROP TABLE IF EXISTS sql_logging_lock_t".execute.apply()
       }
     }
     "not be logged at ERROR for a lock wait timeout, but the same statement untagged is" in {

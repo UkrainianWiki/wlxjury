@@ -101,8 +101,8 @@ class RoundListCsvSpec extends AppDbSpec {
           val savedMillis = (System.nanoTime() - started) / 1000000
           val round = Round.findByContest(contest.getId).head
           val sourceId = DistributionSource.currentList(round.getId).get
-          val counted = DB.readOnly(implicit s => sql"""SELECT COUNT(*), COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
-          FROM round_source_input WHERE source_id = $sourceId""".map(rs => rs.int(1) -> rs.int(2)).single().get)
+          val counted = sql"""SELECT COUNT(*), COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
+          FROM round_source_input WHERE source_id = $sourceId""".map(rs => rs.int(1) -> rs.int(2)).single().get
           val edit = Jsoup.parse(contentAsString(getAs(app, Some(admin),
             s"/admin/rounds/${round.getId}/rules")))
           // what a re-apply's retention costs: a 100,000-line version deleted with its lines and files (cascade)
@@ -302,8 +302,7 @@ class RoundListCsvSpec extends AppDbSpec {
           RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list",
             Some("File:Nope.jpg\tROUND_STATUS=dq"))
         }
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round_source_input SET outcome = 'missing' WHERE source_id = $version".update())
+        sql"UPDATE round_source_input SET outcome = 'missing' WHERE source_id = $version".update()
         val summary = RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId)
         (summary.map(s => s.notFound -> s.skipped) === Some(1 -> 0)) and
           (RoundSourceSnapshot.lineCount(version, RoundSourceSnapshot.Show.NotFoundLines) === 1) and
@@ -424,9 +423,8 @@ class RoundListCsvSpec extends AppDbSpec {
           listFields(contest.getId, "File:-minus.jpg\nFile:Two.jpg\nFile:Three.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
-        DB.autoCommit(implicit s =>
-          sql"""UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3)
-                WHERE round_id = ${round.getId} AND page_id = 3""".update())
+        sql"""UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3)
+                WHERE round_id = ${round.getId} AND page_id = 3""".update()
         val path = s"/admin/rounds/${round.getId}/entries"
         val exported = getAs(app, Some(organizer), path)
         val body = contentAsString(exported)(defaultAwaitTimeout, app.materializer)
@@ -508,21 +506,18 @@ class RoundListCsvSpec extends AppDbSpec {
           status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
           val listRound = Round.findByContest(contest.getId).filterNot(_.id == allRound.id).head
           val category = contestDao.findById(contest.getId).get.categoryId.get
-          val linked = DB.readOnly(implicit s => linkedIn(category, Seq(1L, 101L)))
+          val linked = linkedIn(category, Seq(1L, 101L))
           val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/files")))
-          val logged = DB.readOnly(implicit s =>
-            sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundCreated}
-          ORDER BY id DESC LIMIT 1""".map(_.string(1)).single().get)
+          val logged = sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundCreated}
+          ORDER BY id DESC LIMIT 1""".map(_.string(1)).single().get
           // the distribute its fill queues (its params without the choice, its passes its own): the latest job then
-          DB.autoCommit { implicit s =>
-            val id = JobJdbc.insert(
-              NewJob(RoundDistributionHandler.Kind, Some(contest.getId),
-                Some(RoundDistributionHandler.SubjectType), listRound.id,
-                params = Json.obj("roundId" -> listRound.getId,
-                  "mode" -> RoundDistributionHandler.Mode.Distribute)),
-              owner = None)
-            sql"UPDATE job SET status = 'done' WHERE id = $id".update()
-          }
+          val id = JobJdbc.insert(
+            NewJob(RoundDistributionHandler.Kind, Some(contest.getId),
+              Some(RoundDistributionHandler.SubjectType), listRound.id,
+              params = Json.obj("roundId" -> listRound.getId,
+                "mode" -> RoundDistributionHandler.Mode.Distribute)),
+            owner = None)
+          sql"UPDATE job SET status = 'done' WHERE id = $id".update()
           val afterDistribute =
             Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/files")))
           (before === 0L) and (inRound(listRound.getId) === Set(101L)) and (linked === Set(1L, 101L)) and
@@ -570,7 +565,7 @@ class RoundListCsvSpec extends AppDbSpec {
           val round = Round.findByContest(contest.getId).head
           val category = contestDao.findById(contest.getId).get.categoryId
           (inRound(round.getId) === Set(101L)) and (category === categoryBefore) and
-            (DB.readOnly(implicit s => linkedIn(category.get, Seq(101L))) must beEmpty)
+            (linkedIn(category.get, Seq(101L)) must beEmpty)
       }
     }
 
@@ -589,7 +584,7 @@ class RoundListCsvSpec extends AppDbSpec {
           val round = Round.findByContest(contest.getId).head
           val category = contestDao.findById(contest.getId).get.categoryId.get
           (inRound(round.getId) === Set(1L, 101L)) and
-            (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L)) and
+            (linkedIn(category, Seq(101L)) === Set(101L)) and
             // an extra files' choice is the add's, not the round's setting; what it added is logged (Q7b)
             (round.alsoToContest must beFalse) and (toContestEntries(round.getId) === Seq((Some(1L), None)))
       }
@@ -605,16 +600,15 @@ class RoundListCsvSpec extends AppDbSpec {
             .filterNot(_._1 == "sourceFileList")
           status(postAs(app, admin, all)) must_== SEE_OTHER
           val round = Round.findByContest(contest.getId).head
-          def logged = DB.readOnly(implicit s =>
-            sql"""SELECT COUNT(*) FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
-          AND detail LIKE '%extrasToContest%'""".map(_.int(1)).single().get)
+          def logged = sql"""SELECT COUNT(*) FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
+          AND detail LIKE '%extrasToContest%'""".map(_.int(1)).single().get
           val service = app.injector.instanceOf[RoundService]
           val before = logged
           service.distributeNewFiles(round.getId, admin.id, titles = Seq("File:Outside.jpg"), newFiles = false,
             extrasToContest = true)
           val category = contestDao.findById(contest.getId).get.categoryId.get
           (before === 0) and (logged === 1) and
-            (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
+            (linkedIn(category, Seq(101L)) === Set(101L))
       }
     }
 
@@ -627,7 +621,7 @@ class RoundListCsvSpec extends AppDbSpec {
           status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
           val round = Round.findByContest(contest.getId).head
           val category = contestDao.findById(contest.getId).get.categoryId.get
-          val unlinked = DB.readOnly(implicit s => linkedIn(category, Seq(101L)))
+          val unlinked = linkedIn(category, Seq(101L))
           // the round form shows it unticked; the re-apply posts the same list with the box ticked and confirmed
           val formBefore = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
           val reapply = listFields(contest.getId, "File:Outside.jpg").map {
@@ -637,11 +631,11 @@ class RoundListCsvSpec extends AppDbSpec {
           status(postAs(app, admin, reapply)) must_== SEE_OTHER
           val stored = Round.findById(round.getId).get
           val now = contestDao.findById(contest.getId).get.categoryId.get
-          val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change
-          WHERE kind = ${ContestChangeJdbc.RoundFiltersReapplied} ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
+          val logged = sql"""SELECT detail FROM contest_change
+          WHERE kind = ${ContestChangeJdbc.RoundFiltersReapplied} ORDER BY id DESC LIMIT 1""".map(_.string(1)).single()
           val formAfter = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
           (unlinked must beEmpty) and (stored.alsoToContest must beTrue) and
-            (DB.readOnly(implicit s => linkedIn(now, Seq(1L, 101L))) === Set(1L, 101L)) and
+            (linkedIn(now, Seq(1L, 101L)) === Set(1L, 101L)) and
             (logged must beSome(contain("alsoToContest"))) and
             (toContestEntries(round.getId) === Seq((Some(1L), None))) and
             (formBefore.select("input[name=listToContest]").hasAttr("checked") must beFalse) and
@@ -657,8 +651,7 @@ class RoundListCsvSpec extends AppDbSpec {
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        def jobs = DB.readOnly(implicit s =>
-          sql"SELECT COUNT(*) FROM job WHERE subject_id = ${round.getId}".map(_.int(1)).single().get)
+        def jobs = sql"SELECT COUNT(*) FROM job WHERE subject_id = ${round.getId}".map(_.int(1)).single().get
         val before = jobs
         val forged = listFields(contest.getId, "File:Outside.jpg").filterNot(_._1 == "sourceControlsShown").map {
           case ("number", _) => "number" -> round.number.toString
@@ -711,7 +704,7 @@ class RoundListCsvSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
-          val legacy = DB.autoCommit { implicit s =>
+          val legacy = {
             val id = sql"INSERT INTO category (title) VALUES ('Category:Legacy files')".updateAndReturnGeneratedKey()
             sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, 1)".update()
             id
@@ -723,11 +716,10 @@ class RoundListCsvSpec extends AppDbSpec {
           status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
           val now = contestDao.findById(contest.getId).get.categoryId.get
           val round = Round.findByContest(contest.getId).head
-          val entry = DB.readOnly(implicit s =>
-            sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
-          AND detail LIKE '%to_contest%' ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
+          val entry = sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
+          AND detail LIKE '%to_contest%' ORDER BY id DESC LIMIT 1""".map(_.string(1)).single()
           (now must not(beEqualTo(legacy))) and
-            (DB.readOnly(implicit s => linkedIn(now, Seq(1L, 101L))) === Set(1L, 101L)) and
+            (linkedIn(now, Seq(1L, 101L)) === Set(1L, 101L)) and
             // the change log says the contest now uses its own file list, which category it copied and how many (Q9)
             (entry must beSome(contain("Category:Legacy files"))) and
             (form.select("label[for=listToContestConfirmed]").text ===
@@ -744,7 +736,7 @@ class RoundListCsvSpec extends AppDbSpec {
           val (contest, admin) = contestWithFiles(Seq(inContest))
           // the contest's files are a category another contest has too (from before contests had their own)
           val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
-          val shared = DB.autoCommit { implicit s =>
+          val shared = {
             val id = sql"INSERT INTO category (title) VALUES ('Category:Shared')".updateAndReturnGeneratedKey()
             sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, 1)".update()
             id
@@ -759,7 +751,7 @@ class RoundListCsvSpec extends AppDbSpec {
           val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files")))
           val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
           (inRound(round.getId) === Set(101L)) and (contestDao.findById(contest.getId).get.categoryId === category) and
-            (DB.readOnly(implicit s => linkedIn(category.get, Seq(101L))) must beEmpty) and
+            (linkedIn(category.get, Seq(101L)) must beEmpty) and
             (review.select("#round-review-to-contest").text === messages("round.review.to.contest.shared")) and
             (form.select("#listToContest-shared").text === messages("round.to.contest.shared.note")) and
             (form.select("#listToContestConfirmed").isEmpty must beTrue)
@@ -789,8 +781,8 @@ class RoundListCsvSpec extends AppDbSpec {
     * added, and the files copied when the contest switched to its own file list.
     */
   private def toContestEntries(roundId: Long): Seq[(Option[Long], Option[Long])] =
-    DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
-        ORDER BY id""".map(_.string(1)).list())
+    sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
+        ORDER BY id""".map(_.string(1)).list()
       .map(Json.parse)
       .filter(d => (d \ "round").asOpt[Long].contains(roundId) && (d \ "path").asOpt[String].contains("to_contest"))
       .map(d =>

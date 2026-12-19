@@ -116,10 +116,9 @@ class RoundDetailsSpec extends AppDbSpec {
     (s.directions, s.coordinatorNote, s.deadline)
   }
 
-  private def votes(r: Round): List[(Long, Int)] = DB.readOnly { implicit s =>
+  private def votes(r: Round): List[(Long, Int)] =
     sql"SELECT page_id, rate FROM vote WHERE round_id = ${r.getId} ORDER BY page_id".map(rs =>
       rs.long(1) -> rs.int(2)).list()
-  }
 
   /** The Directions dialog of a gallery or large view: its button, the dialog, and the inline copy
     * for a browser without scripts; checks how they are wired, and that nothing else shows the details.

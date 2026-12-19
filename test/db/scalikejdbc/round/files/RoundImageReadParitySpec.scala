@@ -23,7 +23,7 @@ import scala.util.Random
 class RoundImageReadParitySpec extends DbSpec {
 
   private def q[A](statement: SQLSyntax)(
-      f: WrappedResultSet => A): List[A] = DB.readOnly(implicit s => sql"$statement".map(f).list())
+      f: WrappedResultSet => A): List[A] = sql"$statement".map(f).list()
 
   // ── the replaced queries ────────────────────────────────────────────────
 
@@ -104,7 +104,7 @@ class RoundImageReadParitySpec extends DbSpec {
     }
     TestData.insertImages(images)
     TestData.insertMonuments(images.flatMap(_.monumentId).map(id => new Monument(id = id, name = s"M $id", page = "T")))
-    DB.autoCommit(implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update())
+    sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update()
     val random = new Random(seed)
     rounds.foreach { roundId =>
       val round = roundDao.findById(roundId).get
@@ -114,10 +114,8 @@ class RoundImageReadParitySpec extends DbSpec {
       TestData.insertVotes(votes)
     }
     // votes no read lists: without a page id, and of a round that doesn't exist
-    DB.autoCommit { implicit s =>
-      sql"INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 1, 1, ${rounds.head}, '07-101-9999')".update()
-      sql"INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (1, 1, 1, 999, '07-101-0001')".update()
-    }
+    sql"INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 1, 1, ${rounds.head}, '07-101-9999')".update()
+    sql"INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (1, 1, 1, 999, '07-101-0001')".update()
     // files deleted on Commons: aside in the open rounds; some restored
     val deleted = (1 to 60).filter(_ => random.nextInt(6) == 0).map(_.toLong)
     DB.localTx(implicit s => DeletedFiles.markDeleted(deleted))
@@ -129,12 +127,10 @@ class RoundImageReadParitySpec extends DbSpec {
     // the reference queries read the votes, where a file with no votes left is in no round; since
     // P3-1 its row stays (a file filled and not distributed yet), which RoundImageVotelessReadersSpec
     // checks reader by reader: left out here, so the two models compare
-    DB.autoCommit { implicit s =>
-      sql"""DELETE ri FROM round_image ri WHERE ri.status <> 'dq'
+    sql"""DELETE ri FROM round_image ri WHERE ri.status <> 'dq'
              AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.round_id = ri.round_id AND v.page_id = ri.page_id)
              AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.round_id = ri.round_id AND d.page_id = ri.page_id)"""
-        .update()
-    }
+      .update()
     rounds
   }
 
@@ -161,11 +157,9 @@ class RoundImageReadParitySpec extends DbSpec {
           forall(Seq(rounds.take(1), rounds.take(2), rounds.drop(2))) { prev =>
             val all = Old.previousPages(prev)
             val votes = PrevVotes()
-            val windows = DB.readOnly { implicit s =>
-              Iterator.iterate(DistributionSource.previousWindow(prev, votes, 0L, 7, Nil))(w =>
-                DistributionSource.previousWindow(prev, votes, w.last, 7, Nil)).takeWhile(_.size > 0).toSeq
-            }
-            (DB.readOnly(implicit s => DistributionSource.previousCount(prev, votes, Nil)) === all.size.toLong) and
+            val windows = Iterator.iterate(DistributionSource.previousWindow(prev, votes, 0L, 7, Nil))(w =>
+              DistributionSource.previousWindow(prev, votes, w.last, 7, Nil)).takeWhile(_.size > 0).toSeq
+            (DistributionSource.previousCount(prev, votes, Nil) === all.size.toLong) and
               (windows.map(_.size).sum === all.size) and
               (windows.map(_.last) === all.grouped(7).map(_.last).toSeq)
           } and

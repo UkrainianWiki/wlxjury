@@ -141,8 +141,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val a = viewers(c)
         val r = roundIn(c, Phase.Ready).getId
         // a contest of monuments: the place menu is its regions'
-        DB.autoCommit(implicit s =>
-          sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update())
+        sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update()
         val page = contentAsString(get(app, a.admin, s"${files(r)}?tab=in"))
         val doc = Jsoup.parse(page)
         val tabs = doc.select("#round-review-tabs a").asScala.map(e => e.id -> e.attr("href")).toSeq
@@ -284,8 +283,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val more = (9L to 20L).map(i =>
           Image(c.id * 1000 + i, s"File:more $i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))
         addContestFiles(c.id, more)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update())
+        sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update()
         val round = roundIn(c, Phase.Ready)
         val r = round.getId
         // a conflict of interest (a file by a board member of the contest) and a disqualified file: the In tab's count of
@@ -293,10 +291,8 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         TestData.createAccount(
           User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
             wikiAccount = Some("Board member")))
-        DB.autoCommit { implicit s =>
-          sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
-          sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = ${c.id * 1000 + 3}".update()
-        }
+        sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
+        sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = ${c.id * 1000 + 3}".update()
         // a round created from it: the lineage's link to its statistics
         val next = TestRoundServices.roundService().submit(
           Round(None, 0, Some("Next"), c.id, active = true,
@@ -308,21 +304,18 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val dq = contentAsString(get(app, a.admin, s"${files(r)}?tab=dq&$q"))
         // the Disqualified tab of a stopped round with the same conflict and a disqualified file: its two forms
         val stopped = roundIn(c, Phase.Stopped).getId
-        DB.autoCommit(implicit s =>
-          sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $stopped AND page_id = ${c.id * 1000 + 3}".update())
+        sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $stopped AND page_id = ${c.id * 1000 + 3}".update()
         // and 150 more of each, so that both of the tab's tables have a pager (100 a page; part 2 of
         // docs/plans/2026-12-06-disqualify-open-round.md): on the second page of each
-        DB.autoCommit { implicit s =>
-          val more = SQLSyntax.createUnsafely("seq_900001_to_900300") // MariaDB's sequence engine
-          sql"""INSERT INTO images (page_id, title, width, height, author)
-                SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, 'Board member' FROM $more""".update()
-          sql"""INSERT INTO round_image (round_id, page_id, status, added_how, dq_code, dq_detail, dq_at)
-                SELECT $stopped, seq, IF(seq <= 900150, 'in', 'dq'), 'legacy', IF(seq <= 900150, NULL, 'coi'),
-                  IF(seq <= 900150, NULL, 'Board member — board'), IF(seq <= 900150, NULL, NOW(3)) FROM $more""".update()
-        }
+        val crowd = SQLSyntax.createUnsafely("seq_900001_to_900300") // MariaDB's sequence engine
+        sql"""INSERT INTO images (page_id, title, width, height, author)
+              SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, 'Board member' FROM $crowd""".update()
+        sql"""INSERT INTO round_image (round_id, page_id, status, added_how, dq_code, dq_detail, dq_at)
+              SELECT $stopped, seq, IF(seq <= 900150, 'in', 'dq'), 'legacy', IF(seq <= 900150, NULL, 'coi'),
+                IF(seq <= 900150, NULL, 'Board member — board'), IF(seq <= 900150, NULL, NOW(3)) FROM $crowd""".update()
         val dqForms = contentAsString(get(app, a.admin, s"${files(stopped)}?tab=dq&coiPage=2&dqPage=2&$q"))
         // the lines tab (part 3): a list version of the round, a sub-tab of it shown
-        val list = DB.autoCommit { implicit s =>
+        val list = {
           val v = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
             VALUES ($r, ${c.id}, ${c.admin.getId}, 'list')""".updateAndReturnGeneratedKey()
           (1 to 20).foreach(i => sql"""INSERT INTO round_source_input (source_id, line_number, submitted, outcome)
@@ -496,7 +489,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A version of `r`'s source (`mode`) with `lines` lines, each naming the round's file 1 (eligible), as a fill leaves
     * a list; written after the round's others: its current source.
     */
-  private def sourceVersion(c: PhaseContest, r: Round, mode: String, lines: Int): Long = DB.autoCommit { implicit s =>
+  private def sourceVersion(c: PhaseContest, r: Round, mode: String, lines: Int): Long = {
     val v = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
       VALUES (${r.getId}, ${c.id}, ${c.admin.getId}, $mode)""".updateAndReturnGeneratedKey()
     (1 to lines).foreach { i =>
@@ -636,10 +629,8 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         }
         def repairs(s: Seq[String]) = s.count(_.contains(RoundImageCheckHandler.Kind))
         // a repair queued and never run: the next POST finds it queued
-        val queued = DB.autoCommit { implicit s =>
-          JobJdbc.insert(RoundImageCheckHandler.roundJob(id, c.id, c.root),
-            owner = None)
-        }
+        val queued = JobJdbc.insert(RoundImageCheckHandler.roundJob(id, c.id, c.root),
+          owner = None)
         val page = Jsoup.parse(contentAsString(get(app, a.root, files(id))))
         // the GETs' statements counted first, in the state the assertions name (one repair queued), before any POST
         // runs: a POST's own statements are never among them (CodeRabbit Q5)
@@ -655,7 +646,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val running = press("from" -> "review", "status" -> "active")
         // the press done before the queued repair ends (a request runs apart from the spec's thread)
         status(running)
-        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done' WHERE id = $queued".update())
+        sql"UPDATE job SET status = 'done' WHERE id = $queued".update()
         val done = press("from" -> "review", "status" -> "active")
         status(done)
         val plainPost = press()

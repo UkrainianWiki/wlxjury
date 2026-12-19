@@ -11,7 +11,7 @@ import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import scalikejdbc.{DB, SQL}
+import scalikejdbc.SQL
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 import services.distribution.RoundStartBlock
@@ -69,25 +69,22 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A re-apply of `r`'s filters running (its files being matched again), never run here. */
   private def matching(contest: ContestJury, r: Round): Long =
-    DB.autoCommit { implicit s =>
-      JobJdbc.insert(
-        NewJob(RoundDistributionHandler.Kind, contest.id,
-          Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
-          params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
-        owner = Some("spec"))
-    }
+    JobJdbc.insert(
+      NewJob(RoundDistributionHandler.Kind, contest.id,
+        Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
+        params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
+      owner = Some("spec"))
 
   /** A distribution job of `r` with `params`, ended with `status` (failed, cancelled), never run here. */
-  private def endedJob(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*): Long =
-    DB.autoCommit { implicit s =>
-      val id = JobJdbc.insert(
-        NewJob(RoundDistributionHandler.Kind, contest.id,
-          Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
-          params = Json.obj(params: _*)),
-        owner = None)
-      SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
-      id
-    }
+  private def endedJob(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*): Long = {
+    val id = JobJdbc.insert(
+      NewJob(RoundDistributionHandler.Kind, contest.id,
+        Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
+        params = Json.obj(params: _*)),
+      owner = None)
+    SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
+    id
+  }
 
   private val Reapply: Seq[(String, Json.JsValueWrapper)] = Seq("mode" -> RoundDistributionHandler.Mode.Fill,
     "fromReview" -> true, "reapply" -> true)
@@ -376,13 +373,11 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         val contest = setUp()
         val round = TestData.insertRound(Round(None, 1, Some("Legacy"), contest.getId, active = false,
           distributing = true, status = Some(Round.Status.Draft)))
-        DB.autoCommit { implicit s =>
-          JobJdbc.insert(
-            NewJob(RoundDistributionHandler.Kind, contest.id,
-              Some(RoundDistributionHandler.SubjectType), round.id, Some(RoundDistributionHandler.dedupeKey(round.getId)),
-              params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)),
-            owner = Some("spec"))
-        }
+        JobJdbc.insert(
+          NewJob(RoundDistributionHandler.Kind, contest.id,
+            Some(RoundDistributionHandler.SubjectType), round.id, Some(RoundDistributionHandler.dedupeKey(round.getId)),
+            params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)),
+          owner = Some("spec"))
         val r = round.getId
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
         val edit = page(app, "admin@example.com", s"/admin/rounds/$r/rules")
@@ -467,14 +462,12 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         endedJob(contest, failed, "failed", "mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)
         val unfinished = draft("Unfinished")
         val opensItself = draft("Opens itself")
-        DB.autoCommit { implicit s =>
-          JobJdbc.insert(
-            NewJob(RoundDistributionHandler.Kind, contest.id,
-              Some(RoundDistributionHandler.SubjectType), opensItself.id,
-              Some(RoundDistributionHandler.dedupeKey(opensItself.getId)),
-              params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)),
-            owner = Some("spec"))
-        }
+        JobJdbc.insert(
+          NewJob(RoundDistributionHandler.Kind, contest.id,
+            Some(RoundDistributionHandler.SubjectType), opensItself.id,
+            Some(RoundDistributionHandler.dedupeKey(opensItself.getId)),
+            params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> true)),
+          owner = Some("spec"))
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         def listed(r: Round) = text(list.selectFirst(s"tr[data-round=${r.getId}] .wlx-round-start-state"))
         def review(r: Round) =
@@ -501,14 +494,12 @@ class RoundSetupStepsSpec extends AppDbSpec with RoundPhaseFixtures {
         def draft(name: String) = TestData.insertRound(Round(None, 0, Some(name), contest.getId, active = false,
           distributing = true, status = Some(Round.Status.Draft)))
         val searching = draft("Searching")
-        DB.autoCommit { implicit s =>
-          JobJdbc.insert(
-            NewJob(RoundDistributionHandler.Kind, contest.id,
-              Some(RoundDistributionHandler.SubjectType), searching.id,
-              Some(RoundDistributionHandler.dedupeKey(searching.getId)),
-              params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)),
-            owner = Some("spec"))
-        }
+        JobJdbc.insert(
+          NewJob(RoundDistributionHandler.Kind, contest.id,
+            Some(RoundDistributionHandler.SubjectType), searching.id,
+            Some(RoundDistributionHandler.dedupeKey(searching.getId)),
+            params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)),
+          owner = Some("spec"))
         val idle = draft("Idle")
         val busy = page(app, "admin@example.com", s"/admin/rounds/${searching.getId}/files")
         val quiet = page(app, "admin@example.com", s"/admin/rounds/${idle.getId}/files")

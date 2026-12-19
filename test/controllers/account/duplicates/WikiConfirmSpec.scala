@@ -370,13 +370,13 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.findByUser(other.getId) must beEmpty
 
         // its wiki account changed meanwhile: no longer one it names
-        DB.autoCommit(implicit s => User.setWikiAccount(named.getId, Some("Renamed Wiki")))
+        User.setWikiAccount(named.getId, Some("Renamed Wiki"))
         status(confirm(admin, 10, "Named Wiki", named.id)) === NOT_FOUND
         UserContestJdbc.findByUser(named.getId) must beEmpty
 
         // deleted (retired)
         val gone = person("Gone", "gone@example.org", None, wiki = Some("Gone Wiki"))
-        DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply())
+        sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply()
         status(confirm(admin, 10, "Gone Wiki", gone.id)) === NOT_FOUND
         UserContestJdbc.findByUser(gone.getId) must beEmpty
 

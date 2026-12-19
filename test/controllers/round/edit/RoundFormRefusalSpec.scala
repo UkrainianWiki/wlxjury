@@ -141,7 +141,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           newRound(contest, token(),
             "sourceControlsShown" -> "true", "sourceMode" -> "all"): _*)
         val result = status(saved)
-        val source = DB.readOnly { implicit s =>
+        val source = {
           import scalikejdbc._
           sql"SELECT mode FROM round_source WHERE contest_id = ${contest.getId} AND round_id IS NOT NULL"
             .map(_.string(1)).list()
@@ -453,9 +453,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         val t = token()
         status(save(app, "admin@example.com", newRound(contest, t): _*)) must_== SEE_OTHER
         val deleted = Round.findByContest(contest.getId).head
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE round SET deleted_at = NOW() WHERE id = ?").bind(deleted.getId).update()
-        }
+        SQL("UPDATE round SET deleted_at = NOW() WHERE id = ?").bind(deleted.getId).update()
         val opened = get(app, "admin@example.com", s"/admin/rounds/new?contestId=${contest.getId}&submitToken=$t")
         val shownToken = doc(opened).select("input[name=submitToken]").attr("value")
         // refused, the form comes back with a fresh token (its double-submit and Back protection kept)
@@ -627,18 +625,14 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A running job of `kind` on round `r`'s key, 1,200 of 1,800 files done. */
   private def runningJob(contest: ContestJury, r: Round, kind: String): Long =
-    DB.autoCommit { implicit s =>
-      JobJdbc.insert(
-        NewJob(kind, contest.id,
-          Some(RoundDistributionHandler.SubjectType), r.id,
-          Some(RoundDistributionHandler.dedupeKey(r.getId)),
-          progress = Progress(Some(1200L), Some(1800L), Some("files"))),
-        owner = Some("spec"))
-    }
+    JobJdbc.insert(
+      NewJob(kind, contest.id,
+        Some(RoundDistributionHandler.SubjectType), r.id,
+        Some(RoundDistributionHandler.dedupeKey(r.getId)),
+        progress = Progress(Some(1200L), Some(1800L), Some("files"))),
+      owner = Some("spec"))
 
-  private def endJob(id: Long): Unit = DB.autoCommit { implicit s =>
-    SQL("UPDATE job SET status = 'done', owner = NULL WHERE id = ?").bind(id).update()
-  }
+  private def endJob(id: Long): Unit = SQL("UPDATE job SET status = 'done', owner = NULL WHERE id = ?").bind(id).update()
 
   private def jobStatus(app: Application, email: Option[String], id: Long): Future[Result] = {
     val req = FakeRequest(GET, s"/admin/jobs/$id").withHeaders("X-Requested-With" -> "XMLHttpRequest")
@@ -709,9 +703,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           .map(e => status(jobStatus(app, Some(e), jobId)))
         val signedOut = status(jobStatus(app, None, jobId))
         endJob(jobId)
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE round SET distributing = FALSE WHERE id = ?").bind(busy.getId).update()
-        }
+        SQL("UPDATE round SET distributing = FALSE WHERE id = ?").bind(busy.getId).update()
         val done = jobStatus(app, Some("admin@example.com"), jobId)
         val saved =
           save(app, "admin@example.com", newRound(contest, token(), "excludeRounds[0]" -> busy.getId.toString): _*)
@@ -735,10 +727,8 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           .get
         val busy = TestData.insertRound(Round(None, 2, Some("Busy"), contest.getId, distributing = true))
         val jobId = runningJob(contest, busy, RoundDistributionHandler.Kind)
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE round SET exclude_rounds = ? WHERE id = ?").bind(busy.getId.toString,
-            open.getId).update()
-        }
+        SQL("UPDATE round SET exclude_rounds = ? WHERE id = ?").bind(busy.getId.toString,
+          open.getId).update()
         val (refused, lines) = supportLines {
           // "Give out the files" of File rules (task B5): its own section, nothing else saved with it
           val r = save(app, "admin@example.com",
@@ -857,11 +847,9 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         testDbApp { implicit app =>
           val contest = setUp()
           // the column as the test database has it: its characters' set and its length in characters
-          val column = DB.readOnly { implicit s =>
-            SQL("""SELECT CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
+          val column = SQL("""SELECT CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'round' AND COLUMN_NAME = 'name'""")
-              .map(rs => (rs.string(1), rs.long(2))).single.apply()
-          }
+            .map(rs => (rs.string(1), rs.long(2))).single.apply()
           val letters = Seq("x", "\u0457", "\uD83D\uDCF7") // x, Cyrillic yi, a camera emoji (U+1F4F7, 4 bytes in UTF-8)
           val saved = letters.map { l =>
             val name = l * Round.NameMaxLength
@@ -971,9 +959,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         val criteria = partial("Criteria")
         DB.localTx { implicit s => RoundCriterion.updateIn(criteria.getId, Seq(a, b)) must beRight }
         val worst = partial("Worst")
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE round SET worst_mark = 1 WHERE id = ?").bind(worst.getId).update(): Unit
-        }
+        SQL("UPDATE round SET worst_mark = 1 WHERE id = ?").bind(worst.getId).update(): Unit
         val formUrl = s"/admin/rounds/${criteria.getId}/rules"
         val form = doc(get(app, "admin@example.com", formUrl))
         val byCriteria = save(app, "admin@example.com",
@@ -1043,9 +1029,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
         def withWorstMark(name: String, rates: Rates, criteria: Seq[Long]): Round = {
           val r = inReview(contest, Round(None, 0, Some(name), contest.getId, active = true, rates = rates))
           DB.localTx { implicit s => RoundCriterion.updateIn(r.getId, criteria) must beRight }
-          DB.autoCommit { implicit s =>
-            SQL("UPDATE round SET worst_mark = 1 WHERE id = ?").bind(r.getId).update(): Unit
-          }
+          SQL("UPDATE round SET worst_mark = 1 WHERE id = ?").bind(r.getId).update(): Unit
           Round.findById(r.getId).get
         }
         val yesNo = withWorstMark("Yes/no", Round.binaryRound, Nil)
@@ -1085,9 +1069,7 @@ class RoundFormRefusalSpec extends AppDbSpec with RoundPhaseFixtures {
           inReview(contest, Round(None, 0, Some("Voted"), contest.getId, active = true, rates = Round.ratesById(5)))
         DB.localTx { implicit s => RoundCriterion.updateIn(round.getId, Seq(a)) must beRight }
         TestData.insertVote(1L, 0, juror.getId, round.getId)
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE vote SET rate = 3 WHERE round_id = ?").bind(round.getId).update(): Unit
-        }
+        SQL("UPDATE vote SET rate = 3 WHERE round_id = ?").bind(round.getId).update(): Unit
         val saved = save(app, "admin@example.com",
           edit(round, "name" -> "Renamed", "criteriaShown" -> "true", "criteria[0]" -> b.toString): _*)
         (status(saved) === BAD_REQUEST) and (doc(saved).text must contain(

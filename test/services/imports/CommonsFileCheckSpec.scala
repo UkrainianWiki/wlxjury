@@ -39,13 +39,11 @@ class CommonsFileCheckSpec extends DbSpec {
     rounds
   }
 
-  private def selectionRows(table: String, pageId: Long): Int = DB.readOnly { implicit s =>
+  private def selectionRows(table: String, pageId: Long): Int =
     SQL(s"SELECT COUNT(*) FROM $table WHERE page_id = ?").bind(pageId).map(_.int(1)).single().getOrElse(0)
-  }
 
-  private def deletedAt(pageId: Long): Option[ZonedDateTime] = DB.readOnly { implicit s =>
+  private def deletedAt(pageId: Long): Option[ZonedDateTime] =
     sql"SELECT deleted_at FROM images WHERE page_id = $pageId".map(_.zonedDateTimeOpt(1)).single().flatten
-  }
 
   private def await[A](f: Future[A]): A = Await.result(f, 10.seconds)
 

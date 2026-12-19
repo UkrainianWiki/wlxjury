@@ -133,11 +133,9 @@ class JurorListPlacesSpec extends DbSpec {
         Vote(image, juror, round, rate)
       })
       // 1 at 10:00:00.000, 3 at .001, 2 at .002; 4 rated before vote times were kept (V97), 5 unrated
-      DB.autoCommit { implicit s =>
-        sql"""UPDATE vote SET voted_at = IF(page_id > 3, NULL, TIMESTAMP '2026-11-01 10:00:00' +
+      sql"""UPDATE vote SET voted_at = IF(page_id > 3, NULL, TIMESTAMP '2026-11-01 10:00:00' +
                 INTERVAL (CASE page_id WHEN 1 THEN 0 WHEN 3 THEN 1000 ELSE 2000 END) MICROSECOND)
               WHERE round_id = ${round.getId}""".update()
-      }
       val latest = RoundList(round, juror.getId, order = ListOrder.LatestVote)
       val oldest = RoundList(round, juror.getId, order = ListOrder.OldestVote)
       places(latest, Seq(2L, 3L, 1L, 4L, 5L)) and

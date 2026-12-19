@@ -24,8 +24,7 @@ class ReviewPlacesJurorsFormDbSpec extends DbSpec {
     "be countries for an international contest and regions for a national one, counted one way" in {
       val f = setUp()
       createContests(nationalId)
-      DB.autoCommit(implicit s =>
-        sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = $nationalId".update())
+      sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = $nationalId".update()
       val national = contestDao.findById(nationalId).get
       val countries = PlaceScheme.of(f.contest)
       (countries must beSome(beAnInstanceOf[PlaceScheme.Countries])) and

@@ -105,7 +105,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
               RoundLabel.of(round)(messages)))) and
           (browse.select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq === Seq("found",
             "found")) and
-          (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
+          (linkedIn(category, Seq(101L)) === Set(101L))
       }
     }
 
@@ -116,7 +116,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         val round = Round.findByContest(contest.getId).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
         (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
-          (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) must beEmpty)
+          (linkedIn(category, Seq(101L)) must beEmpty)
       }
     }
 
@@ -151,7 +151,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         }
         val signedOut = postAs(app, None, fields(contest.getId))
         status(signedOut) // refused before the versions are counted
-        val versions = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get)
+        val versions = sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get
         (denied === Seq.fill(4)(FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
           (Round.findByContest(contest.getId) must beEmpty) and (versions === 0)
@@ -179,9 +179,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
         // the database's clock around the reading (DbTime: whatever the JVM's and the session's zones)
-        def dbNow = DB.readOnly(implicit s =>
-          sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs =>
-            DbTime.fromEpochSeconds(rs.bigDecimal(1))).single().get)
+        def dbNow = sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs =>
+          DbTime.fromEpochSeconds(rs.bigDecimal(1))).single().get
         val from = dbNow.truncatedTo(ChronoUnit.MINUTES)
         status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
         val to = dbNow
@@ -253,8 +252,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         val read = DistributionSource.currentList(round.getId).get
         // the files its fill left out, as a fill records them
         val fill = RoundService.latestFillJob(round).get
-        DB.autoCommit(implicit s => sql"""UPDATE job SET state = JSON_SET(state, '$$.pruned',
-          JSON_OBJECT('leftOut', 1, 'leftOutTitles', JSON_ARRAY('File:Left.jpg'))) WHERE id = ${fill.id}""".update())
+        sql"""UPDATE job SET state = JSON_SET(state, '$$.pruned',
+          JSON_OBJECT('leftOut', 1, 'leftOutTitles', JSON_ARRAY('File:Left.jpg'))) WHERE id = ${fill.id}""".update()
         // a newer reading fails: the category empty on Commons now
         commons.intakeEmptied = true
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, Some(admin.getId))
@@ -299,7 +298,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         def note(r: Round) =
           (contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${r.getId}")) \ "note").asOpt[String]
         def setStatus(jobId: Long, status: String) =
-          DB.autoCommit(implicit s => sql"UPDATE job SET status = $status WHERE id = $jobId".update())
+          sql"UPDATE job SET status = $status WHERE id = $jobId".update()
         status(postAs(app, Some(admin.email), fields(contest.getId, Empty))) must_== SEE_OTHER
         val empty = Round.findByContest(contest.getId).head
         val emptyFill = RoundService.latestFillJob(empty).get
@@ -325,7 +324,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
             .withSession(Secured.UserName -> admin.email))
           .get
         (status(response) === FORBIDDEN) and (Round.findByContest(contest.getId) must beEmpty) and
-          (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get) === 0)
+          (sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get === 0)
       }
     }
   }

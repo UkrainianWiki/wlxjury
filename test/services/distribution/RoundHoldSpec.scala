@@ -113,10 +113,9 @@ class RoundHoldSpec extends DbSpec with AfterEach {
   private def inline(h: Holding): JobScheduler = TestRoundServices.inlineScheduler(h)
 
   /** The round's active flag, freeze count, saved flag and status. */
-  private def roundState(r: Long): (Boolean, Int, Option[Boolean], Option[String]) = DB.readOnly { implicit s =>
+  private def roundState(r: Long): (Boolean, Int, Option[Boolean], Option[String]) =
     sql"SELECT active, freeze_count, active_before_freeze, status FROM round WHERE id = $r"
       .map(rs => (rs.boolean(1), rs.int(2), rs.booleanOpt(3), rs.stringOpt(4))).single().get
-  }
 
   private val Open = (true, 0, None, Some(Round.Status.Active))
   private val Stopped = (false, 0, None, Some(Round.Status.Paused))
@@ -130,15 +129,13 @@ class RoundHoldSpec extends DbSpec with AfterEach {
   private val HeldStoppedView = (true, false, false, Round.VoteGate.Closed)
 
   /** The juror's `round_user.active`. */
-  private def jurorActive(f: Fixture): Option[Boolean] = DB.readOnly { implicit s =>
+  private def jurorActive(f: Fixture): Option[Boolean] =
     sql"SELECT active FROM round_user WHERE round_id = ${f.r} AND user_id = ${f.juror.getId}".map(_.boolean(1)).single()
-  }
 
   /** The paths of the round's settings log entries. */
-  private def paths(r: Long): Seq[Option[String]] = DB.readOnly { implicit s =>
+  private def paths(r: Long): Seq[Option[String]] =
     sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) FROM contest_change
           WHERE JSON_EXTRACT(detail, '$$.round') = $r ORDER BY id""".map(_.stringOpt(1)).list()
-  }
 
   /** The pausing kinds, named here rather than read from [[RoundRebalanceHandler.PausingKinds]]: a kind dropped from
     * it fails these examples.
@@ -293,9 +290,8 @@ class RoundHoldSpec extends DbSpec with AfterEach {
           val h = new Holding(kind)
           // its instance dies once its first step committed: its job running, its lease expired, the round frozen
           h.after(1) = () =>
-            DB.autoCommit(implicit s =>
-              sql"""UPDATE job SET owner = 'dead-instance', heartbeat_at = NOW(3) - INTERVAL 120 SECOND
-                    WHERE dedupe_key = ${RoundDistributionHandler.dedupeKey(f.r)}""".update(): Unit)
+            sql"""UPDATE job SET owner = 'dead-instance', heartbeat_at = NOW(3) - INTERVAL 120 SECOND
+                    WHERE dedupe_key = ${RoundDistributionHandler.dedupeKey(f.r)}""".update(): Unit
           val job = run(inline(h), kind, f)
           val held = (job.status, roundState(f.r))
           val stop = Round.setActiveOutcome(f.r, active = false, f.admin.id)

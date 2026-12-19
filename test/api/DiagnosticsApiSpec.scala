@@ -115,7 +115,7 @@ class DiagnosticsApiSpec extends AppDbSpec {
       testDbApp { app =>
         val n = HealthFixtures.nepal()
         val id = n.contest.getId
-        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $id".update.apply())
+        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $id".update.apply()
         val (r, logs) =
           LogCapture("security.authz")(get(app, s"/api/contests/$id/health", as = Some(n.admin), current = n.contest.id))
         status(r) === FORBIDDEN
@@ -146,8 +146,7 @@ class DiagnosticsApiSpec extends AppDbSpec {
         // an import running for 40 minutes, past the setting's 30 (diagnostics.health.distributingMinutes)
         val slow = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "Armenia", None, Seq(910L))
         val slowJob = HealthFixtures.importJob(slow, "Category:Slow", ImportState(), status = JobStatus.Running)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE job SET created_at = NOW(3) - INTERVAL 40 MINUTE WHERE id = $slowJob".update.apply())
+        sql"UPDATE job SET created_at = NOW(3) - INTERVAL 40 MINUTE WHERE id = $slowJob".update.apply()
         // the latest jobs, read first: the report puts this contest last by its outcome; its running import is
         // under the 30 minutes
         val quiet = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "Ukraine", None, Seq(900L))
@@ -155,12 +154,9 @@ class DiagnosticsApiSpec extends AppDbSpec {
         HealthFixtures.importJob(quiet, "Category:Quiet", ImportState(), status = JobStatus.Running)
         val old = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2019, "", None, Seq(950L))
         HealthFixtures.importJob(old, "Category:Old", ImportState(), daysAgo = 40)
-        DB.autoCommit(implicit s =>
-          sql"UPDATE job SET finished_at = created_at WHERE contest_id = ${old.getId}".update.apply())
-        DB.autoCommit { implicit s =>
-          sql"UPDATE round SET status_changed_at = NOW(3) WHERE id = ${n.round1974.getId}".update.apply()
-          sql"UPDATE round SET status_changed_at = NOW(3) - INTERVAL 3 DAY WHERE id = ${n.round1975.getId}".update.apply()
-        }
+        sql"UPDATE job SET finished_at = created_at WHERE contest_id = ${old.getId}".update.apply()
+        sql"UPDATE round SET status_changed_at = NOW(3) WHERE id = ${n.round1974.getId}".update.apply()
+        sql"UPDATE round SET status_changed_at = NOW(3) - INTERVAL 3 DAY WHERE id = ${n.round1975.getId}".update.apply()
 
         val rootUser = root()
         val r = get(app, "/api/diagnostics/recent", as = Some(rootUser))

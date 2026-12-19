@@ -36,10 +36,9 @@ class RoundImageEventSpec extends DbSpec {
 
     "refuse an unknown action, status or code" in {
       val (round, _) = setUp()
-      def insert(action: String, prior: String, now: String) = DB.autoCommit { implicit s =>
+      def insert(action: String, prior: String, now: String) =
         sql"""INSERT INTO round_image_event (round_id, page_id, action, code, prior_status, new_status)
               VALUES ($round, 1, $action, 'coi', $prior, $now)""".update()
-      }
       (insert("removed", "in", "dq") must throwA[SQLException]) and
         // BINARY: the CHECKs are case-sensitive, under the table's case-insensitive collation
         (insert("Disqualify", "in", "dq") must throwA[SQLException]) and
@@ -64,7 +63,7 @@ class RoundImageEventSpec extends DbSpec {
         RoundImageEventJdbc.record(round, Action.Disqualify, DqCode.Coi, None, Seq(Change(1L, "in", Some("dq"))))
       }
       RoundImageEventJdbc.byRound(round).size === 1
-      DB.autoCommit(implicit s => sql"DELETE FROM round WHERE id = $round".update())
+      sql"DELETE FROM round WHERE id = $round".update()
       RoundImageEventJdbc.byRound(round) must beEmpty
     }
   }
@@ -157,7 +156,7 @@ class RoundImageEventSpec extends DbSpec {
       }
       // its votes gone (a hand edit): the row is kept `dq`, and a requalify makes it `in` (no row is
       // removed since P3-1)
-      DB.autoCommit(implicit s => sql"DELETE FROM vote_aside WHERE round_id = $round AND page_id = 1".update())
+      sql"DELETE FROM vote_aside WHERE round_id = $round AND page_id = 1".update()
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(round))
         RoundImageJdbc.requalifyRows(round, Seq(1L), "mistaken_match", None)

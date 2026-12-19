@@ -5,7 +5,6 @@ import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.FakeRequest
-import scalikejdbc.DB
 import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
@@ -215,8 +214,7 @@ class ApiTokenPageSpec extends AppDbSpec {
         ApiTokenJdbc.findByUser(id) must haveSize(ApiTokenService.MaxActive)
 
         // a revoked one no longer counts
-        DB.autoCommit(implicit s =>
-          ApiTokenJdbc.revoke(ApiTokenJdbc.findByHash(ApiTokenService.hash(tokens.head)).get.id, id))
+        ApiTokenJdbc.revoke(ApiTokenJdbc.findByHash(ApiTokenService.hash(tokens.head)).get.id, id)
         status(post(app, "/users/tokens", sessionToken, create)) === OK
         ApiTokenService.activeCount(id) === ApiTokenService.MaxActive
       }

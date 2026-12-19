@@ -30,7 +30,7 @@ class RetiredContestAccessSpec extends AppDbSpec {
       .get
 
   private def votes(): Long =
-    DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM vote".map(_.long(1)).single.apply().getOrElse(0L))
+    sql"SELECT COUNT(*) FROM vote".map(_.long(1)).single.apply().getOrElse(0L)
 
   "a retired contest" should {
     "refuse its members' pages and votes while the session still names it; root opens it" in {
@@ -45,7 +45,7 @@ class RetiredContestAccessSpec extends AppDbSpec {
         // open before the retirement
         status(send(GET, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", juror, id)) === OK
         // retired with the round still open (as the key and the menus see it)
-        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $id".update.apply())
+        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $id".update.apply()
 
         val jurorPages = Seq(
           send(GET, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", juror, id),

@@ -180,9 +180,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
   }
 
   private def verifyWiki(u: User): User = {
-    DB.autoCommit { implicit s =>
-      sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${u.getId}".update.apply()
-    }
+    sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${u.getId}".update.apply()
     User.findById(u.getId).get
   }
 
@@ -449,8 +447,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "not sign in to a deleted account" in testDbApp { implicit app =>
       createContests(10L)
       val gone = verified("gone@example.com")
-      DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-1", gone.getId)))
-      DB.autoCommit { implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply() }
+      UserIdentityJdbc.create(UserIdentity("google", "g-1", gone.getId))
+      sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply()
       google.profile = googleProfile("g-1", "gone@example.com")
 
       val result = signIn("google", good)
@@ -492,7 +490,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       // a session is read by its name (User.byUserName): a shared wiki account names no one
       TestData.createAccount(User("other", "other@example.com", password = Some("hash"), wikiAccount = Some("Twin")))
       val twin = TestData.createAccount(User("twin", "", password = None, wikiAccount = Some("Twin")))
-      DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("wikimedia", "777", twin.getId)))
+      UserIdentityJdbc.create(UserIdentity("wikimedia", "777", twin.getId))
       wikimedia.profile = ExternalProfile("wikimedia", "777", username = Some("Twin"))
 
       val result = signIn("wikimedia", good)
@@ -558,7 +556,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       createContests(10L)
       val alice = verified("alice@example.com")
       val bob = verified("bob@example.com")
-      DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-9", bob.getId)))
+      UserIdentityJdbc.create(UserIdentity("google", "g-9", bob.getId))
       google.profile = googleProfile("g-9", "x@gmail.com")
       val started = linkStart("google", alice)
       val ps = sessionOf(started)
@@ -630,8 +628,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val bob = verified("bob@example.com", wikiAccount = Some("Alice W"))
       wikimedia.profile = ExternalProfile("wikimedia", "42", username = Some("Alice W"))
       val here = sessionOf(linkWith("wikimedia", alice))
-      DB.autoCommit(implicit s =>
-        UserIdentityJdbc.create(UserIdentity("wikimedia", "77", bob.getId, username = Some("Bob Other"))))
+      UserIdentityJdbc.create(UserIdentity("wikimedia", "77", bob.getId, username = Some("Bob Other")))
 
       val set = call(controller.setWikiAccount(),
         FakeRequest(POST, "/oauth/wiki-account")
@@ -690,10 +687,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       createContests(10L)
       val alice = verified("alice@example.com")
       val bob = verified("bob@example.com")
-      DB.autoCommit { implicit s =>
-        UserIdentityJdbc.create(UserIdentity("google", "a-1", alice.getId))
-        UserIdentityJdbc.create(UserIdentity("google", "b-1", bob.getId))
-      }
+      UserIdentityJdbc.create(UserIdentity("google", "a-1", alice.getId))
+      UserIdentityJdbc.create(UserIdentity("google", "b-1", bob.getId))
 
       def unlink(subject: String) =
         call(
@@ -719,7 +714,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       testDbApp { implicit app =>
         createContests(10L)
         val alice = verified("alice@example.com")
-        DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "a-1", alice.getId)))
+        UserIdentityJdbc.create(UserIdentity("google", "a-1", alice.getId))
 
         val holder = new AccountRowHolder(alice.getId)
         holder.hold()
@@ -791,8 +786,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "show the linked accounts and the providers to link" in testDbApp { implicit app =>
       createContests(10L)
       val alice = verified("alice@example.com")
-      DB.autoCommit(implicit s =>
-        UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId, email = Some("alice@gmail.com"))))
+      UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId, email = Some("alice@gmail.com")))
 
       val page = contentAsString(call(profileController.editUser(alice.getId),
         get(s"/users/edit/${alice.getId}", session = signedInAs(alice)).withCSRFToken))
@@ -807,8 +801,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       testDbApp { implicit app =>
         createContests(10L)
         val alice = verified("alice@example.com")
-        DB.autoCommit(implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId, email = Some("alice@gmail.com"))))
+        UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId, email = Some("alice@gmail.com")))
 
         val result = call(profileController.saveUser(),
           FakeRequest(POST, "/users/save").withHeaders(HOST -> Host).withSession(signedInAs(alice).data.toSeq: _*)
@@ -825,7 +818,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val admin = verified("admin@example.com", role = Some("admin"))
       val invitee = TestData.createAccount(User("Ivy", "typo@example.com", password = None))
       TestData.addMembership(invitee.getId, 10L, "jury")
-      DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-typo", invitee.getId)))
+      UserIdentityJdbc.create(UserIdentity("google", "g-typo", invitee.getId))
 
       val result = call(profileController.saveUser(),
         FakeRequest(POST, "/users/save").withSession(
@@ -843,7 +836,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val root = verifiedRoot()
       val claimed = account("victim@example.com", Some(10L), "jury", verified = false)
       // a pre-S2 pre-claimer's Google account
-      DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-attacker", claimed.getId)))
+      UserIdentityJdbc.create(UserIdentity("google", "g-attacker", claimed.getId))
       val (_, token) = TestData.createLink(claimed.getId, AccountTokenJdbc.Invitation,
         "victim@example.com", Some(10L), Some("jury"), root.id)
 
@@ -858,7 +851,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       createContests(10L)
       val root = verifiedRoot()
       val alice = verified("alice@example.com")
-      DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId)))
+      UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
 
       val result = call(profileController.resetPassword(alice.getId),
         FakeRequest(POST, s"/users/${alice.getId}/password").withSession(signedInAs(root).data.toSeq: _*).withCSRFToken)
@@ -871,7 +864,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       createContests(10L)
       val root = verifiedRoot()
       val alice = verified("alice@example.com")
-      DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId)))
+      UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
       val before = User.findById(alice.getId).get.authVersion
 
       val result = call(profileController.resetPassword(alice.getId),
@@ -887,7 +880,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         createContests(10L)
         val root = verifiedRoot()
         val alice = verified("alice@example.com")
-        DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId)))
+        UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
 
         // held once the link is mailed and recorded (its token's and its log row's writes, which read the account's row
         // in share mode, come before): the unlink comes after
@@ -917,10 +910,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       createContests(10L)
       val root = verifiedRoot()
       val alice = verified("alice@example.com")
-      DB.autoCommit(implicit s =>
-        UserIdentityJdbc.create(UserIdentity("wikimedia", "777", alice.getId, username = Some("Alice"))))
-      DB.autoCommit(implicit s =>
-        sql"UPDATE users SET email = '', password = NULL WHERE id = ${alice.getId}".update.apply())
+      UserIdentityJdbc.create(UserIdentity("wikimedia", "777", alice.getId, username = Some("Alice")))
+      sql"UPDATE users SET email = '', password = NULL WHERE id = ${alice.getId}".update.apply()
       val before = User.findById(alice.getId).get.authVersion
 
       val result = call(profileController.resetPassword(alice.getId),
@@ -935,10 +926,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       createContests(10L)
       val admin = verified("admin@example.com", role = Some("admin"))
       val jane = verifyWiki(verified("jane@example.com", role = Some("jury"), wikiAccount = Some("Jane Doe")))
-      DB.autoCommit { implicit s =>
-        UserIdentityJdbc.create(UserIdentity("wikimedia", "777", jane.getId, username = Some("Jane Doe")))
-        UserIdentityJdbc.create(UserIdentity("google", "g-1", jane.getId))
-      }
+      UserIdentityJdbc.create(UserIdentity("wikimedia", "777", jane.getId, username = Some("Jane Doe")))
+      UserIdentityJdbc.create(UserIdentity("google", "g-1", jane.getId))
 
       val result = call(profileController.saveUser(),
         FakeRequest(POST, "/users/save").withSession(

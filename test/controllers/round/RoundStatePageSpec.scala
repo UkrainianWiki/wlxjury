@@ -140,10 +140,8 @@ class RoundStatePageSpec extends AppDbSpec {
         val reopening = holdingJob(f, f.round, completingCreation = false)
         statePages(app, f, "round_preparing", "Round “Previous one” is closed while a later round reads its votes")
         // a creation: it closes the round at its end; no Reload, no promise
-        DB.autoCommit { implicit s =>
-          import scalikejdbc._
-          sql"UPDATE job SET status = 'done' WHERE id = $reopening".update()
-        }
+        import scalikejdbc._
+        sql"UPDATE job SET status = 'done' WHERE id = $reopening".update()
         holdingJob(f, f.round, completingCreation = true)
         statePages(app, f, "round_closing", "Round “Previous one” is being closed while the next round is prepared")
         contentAsString(get(app, galleryUrl(f.round, f.juror), f.juror)) must not(contain("round-state-reload"))
@@ -293,10 +291,9 @@ class RoundStatePageSpec extends AppDbSpec {
     "refuse NULL in round_user.active, and show a stopped juror as stopped while refusing their vote" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Old one"), contestId = c, active = true))
-        Try(DB.autoCommit(implicit s =>
-          SQL(
-            "UPDATE round_user SET active = NULL WHERE round_id = ? AND user_id = ?")
-            .bind(f.round.getId, f.juror.getId).update.apply())) must beAFailedTry
+        Try(SQL(
+          "UPDATE round_user SET active = NULL WHERE round_id = ? AND user_id = ?")
+          .bind(f.round.getId, f.juror.getId).update.apply()) must beAFailedTry
         TestData.setRoundUserActive(f.round.getId, f.juror.getId, active = false)
         val gallery = get(app, galleryUrl(f.round, f.juror), f.juror)
         status(gallery) === OK

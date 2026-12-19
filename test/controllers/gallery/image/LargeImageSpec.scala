@@ -14,7 +14,7 @@ import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
 import play.filters.csrf.CSRF
-import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
+import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.GalleryService
 import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, TestBlocking}
@@ -82,10 +82,8 @@ class LargeImageSpec extends AppDbSpec {
     * cleanup between examples doesn't reset AUTO_INCREMENT (testing practices §2.1a).
     */
   private def imageJson(id: Int, rate: Int = 0) = {
-    val voteId = DB.readOnly { implicit s =>
-      sql"SELECT id FROM vote WHERE page_id = $id AND round_id = ${round.getId} AND jury_id = ${user.getId}"
-        .map(_.long(1)).single().get
-    }
+    val voteId = sql"SELECT id FROM vote WHERE page_id = $id AND round_id = ${round.getId} AND jury_id = ${user.getId}"
+      .map(_.long(1)).single().get
     s"""{"image":{"pageId":$id,"title":"File:Image$id.jpg","width":640,"height":480,"monumentId":"12-345-$id"},
        |"selection":[{"pageId":$id,"juryId":${user.getId},"roundId":${round.getId},"rate":$rate,"id":$voteId,"monumentId":"12-345-$id"}],
        |"countFromDb":0}""".stripMargin
@@ -466,7 +464,7 @@ class LargeImageSpec extends AppDbSpec {
     // of the juror's vote of file 0 rated 3 and 4. File 1 is only another juror's.
     def setUpCriteria(criteria: Seq[Long] = Seq(1L, 2L)): (Image, Image, User) = {
       setUp(rates = Round.ratesById(10))
-      DB.autoCommit { implicit s => RoundCriterion.insert(round.getId, criteria) }
+      RoundCriterion.insert(round.getId, criteria)
       round = roundDao.findById(round.getId).get
       val Seq(mine, others) = createImages(2)
       createSelection(Seq(mine))
@@ -475,11 +473,9 @@ class LargeImageSpec extends AppDbSpec {
       createSelection(Seq(others), user = other)
       val selection = VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get
       val othersSelection = VoteJdbc.findBy(others.pageId, other.getId, round.getId).get
-      DB.autoCommit { implicit s =>
-        sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES
+      sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES
               (${selection.getId}, 1, 3), (${selection.getId}, 2, 4), (${othersSelection.getId}, 1, 5)"""
-          .update()
-      }
+        .update()
       (mine, others, other)
     }
     def criteriaRates(pageId: Long, juror: User): Map[Long, Int] =
@@ -515,10 +511,8 @@ class LargeImageSpec extends AppDbSpec {
         val (mine, others, other) = setUpCriteria()
         // the other juror's selection rated in both criteria too, as a distribution gives them
         val othersSelection = VoteJdbc.findBy(others.pageId, other.getId, round.getId).get
-        DB.autoCommit { implicit s =>
-          sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${othersSelection.getId}, 2, 0)"
-            .update()
-        }
+        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${othersSelection.getId}, 2, 0)"
+          .update()
         // the file's rate, the sum of its criteria's: 3 + 4
         CriteriaRate.updateRate(VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get.getId, 1, 3)
         val page = route(app,
@@ -540,7 +534,7 @@ class LargeImageSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
-        DB.autoCommit { implicit s => sql"DELETE FROM criteria_rate".update() }
+        sql"DELETE FROM criteria_rate".update()
         val appController =
           new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
             TestBlocking.votes)
@@ -561,10 +555,8 @@ class LargeImageSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria(criteria = Seq(9L, 6L))
         val custom = CriterionJdbc.add("Composition", None).toOption.get
-        DB.autoCommit { implicit s =>
-          sql"DELETE FROM round_criterion WHERE round_id = ${round.getId}".update()
-          RoundCriterion.insert(round.getId, Seq(9L, custom.id, 6L))
-        }
+        sql"DELETE FROM round_criterion WHERE round_id = ${round.getId}".update()
+        RoundCriterion.insert(round.getId, Seq(9L, custom.id, 6L))
         val vote = VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get
         CriteriaRate.updateRate(vote.getId, custom.id, 8) must beTrue
         val appController =
@@ -745,9 +737,8 @@ class LargeImageSpec extends AppDbSpec {
 
     // the files' authors and descriptions, as JSON, only to those the page shows authors to
     // (User.canViewOrgInfo, secure-coding.md §22)
-    def withAuthors(): Unit = DB.autoCommit { implicit s =>
+    def withAuthors(): Unit =
       sql"update images set author = 'Photographer Name', description = 'Taken by Photographer Name'".update.apply()
-    }
 
     def jsonImages(result: Future[Result]) =
       contentAsJson(result).as[Seq[JsValue]].map(f => (f \ "image").as[JsObject])
@@ -933,11 +924,9 @@ class LargeImageSpec extends AppDbSpec {
       withCsrfApp { app =>
         setUpVote(app)
         // a round of one criterion (the vote's rate is the criterion's)
-        DB.autoCommit { implicit s => RoundCriterion.insert(round.getId, Seq(1L)) }
+        RoundCriterion.insert(round.getId, Seq(1L))
         val vote = VoteJdbc.findBy(images.head.pageId, user.getId, round.getId).get
-        DB.autoCommit { implicit s =>
-          sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${vote.getId}, 1, 0)".update()
-        }
+        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${vote.getId}, 1, 0)".update()
         def sendCriterion(body: (String, String)*) =
           route(app,
             FakeRequest(POST, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?criteria=1")

@@ -73,7 +73,7 @@ class VotePauseLockSpec extends DbSpec {
 
   /** Server deadlocks so far (the status counter, global): the 40-vote example's delta must be 0. */
   private def deadlocks(): Long =
-    DB.readOnly(implicit s => sql"SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'".map(_.long(2)).single()).getOrElse(0L)
+    sql"SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'".map(_.long(2)).single().getOrElse(0L)
 
   /** A criterion of the round, for its votes' criteria rates. */
   private def criterionOf(round: Long): Long = {
@@ -136,8 +136,7 @@ class VotePauseLockSpec extends DbSpec {
         go.countDown()
         Await.result(stop, 30.seconds)
         (Await.result(voting, 30.seconds) === Left(Round.VoteGate.Paused)) and
-          (DB.readOnly(implicit s =>
-            sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id = $vote".map(_.int(1)).single()) === Some(0))
+          (sql"SELECT COUNT(*) FROM criteria_rate WHERE vote_id = $vote".map(_.int(1)).single() === Some(0))
       }
     }
 
@@ -222,8 +221,7 @@ class VotePauseLockSpec extends DbSpec {
       Await.result(t0, 30.seconds)
       (voteWaits === "LOCK WAIT") and (freezeWaits === "LOCK WAIT") and
         (Await.result(voting, 30.seconds) === Right(Some(1))) and (Await.result(freezing, 30.seconds) must beTrue) and
-        (DB.readOnly(implicit s =>
-          sql"SELECT rate FROM criteria_rate WHERE vote_id = $vote".map(_.int(1)).single()) === Some(4))
+        (sql"SELECT rate FROM criteria_rate WHERE vote_id = $vote".map(_.int(1)).single() === Some(4))
     }
   }
 

@@ -114,16 +114,14 @@ class AuthorNormalizeSpec extends DbSpec {
 
   private def setUp(): Unit = {
     TestData.insertImages(stored.map { case (id, author) => image(id, author) })
-    DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (8, 14)".update(): Unit)
+    sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (8, 14)".update(): Unit
   }
 
-  private def authors: Map[Long, Option[String]] = DB.readOnly { implicit s =>
+  private def authors: Map[Long, Option[String]] =
     sql"SELECT page_id, author FROM images".map(rs => rs.long(1) -> rs.stringOpt(2)).list().toMap
-  }
 
-  private def withMarkup: Long = DB.readOnly { implicit s =>
+  private def withMarkup: Long =
     sql"SELECT COUNT(*) FROM images WHERE ${StoredAuthors.markupSql(sqls"author")}".map(_.long(1)).single().get
-  }
 
   "the author_normalize job" should {
 
@@ -164,7 +162,7 @@ class AuthorNormalizeSpec extends DbSpec {
       val handler = new Handler(new Commons,
         beforeWrite = n =>
           if (n == 1)
-            DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Reimported' WHERE page_id = 1".update(): Unit))
+            sql"UPDATE images SET author = 'Reimported' WHERE page_id = 1".update(): Unit)
       val st = AuthorNormalizeHandler.stateOf(run(scheduler(handler)))
       (authors === expected.updated(1L,
         Some("Reimported"))) and (st.skipped === 1L) and (st.changed === 10L) and (st.unchanged === 0L)

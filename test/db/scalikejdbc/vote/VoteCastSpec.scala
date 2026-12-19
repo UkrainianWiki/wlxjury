@@ -37,13 +37,11 @@ class VoteCastSpec extends DbSpec {
   }
 
   private def voteId(r: Round): Long =
-    DB.readOnly { implicit s => sql"SELECT id FROM vote WHERE round_id = ${r.getId}".map(_.long(1)).single().get }
+    sql"SELECT id FROM vote WHERE round_id = ${r.getId}".map(_.long(1)).single().get
 
   /** A mark of the round's first criterion on its vote, of `rate`. */
   private def mark(f: Fixture, r: Round, rate: Int): Round = {
-    DB.autoCommit { implicit s =>
-      sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${voteId(r)}, ${f.criteria.head}, $rate)".update(): Unit
-    }
+    sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${voteId(r)}, ${f.criteria.head}, $rate)".update(): Unit
     r
   }
 

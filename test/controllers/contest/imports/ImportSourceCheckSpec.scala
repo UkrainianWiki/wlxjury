@@ -80,7 +80,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
   /** The contest's jobs, of any kind. */
   private def jobs(contest: ContestJury): Int = {
     import scalikejdbc._
-    DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE contest_id = ${contest.getId}".map(_.int(1)).single())
+    sql"SELECT COUNT(*) FROM job WHERE contest_id = ${contest.getId}".map(_.int(1)).single()
       .getOrElse(0)
   }
 
@@ -244,7 +244,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
     /** The jobs of a kind, of any contest. */
     def jobsOf(kind: String): Int = {
       import scalikejdbc._
-      DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = $kind".map(_.int(1)).single()).getOrElse(0)
+      sql"SELECT COUNT(*) FROM job WHERE kind = $kind".map(_.int(1)).single().getOrElse(0)
     }
 
     def update(job: Long, status: String, state: JsObject): Unit =

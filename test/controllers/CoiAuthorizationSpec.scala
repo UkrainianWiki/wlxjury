@@ -218,9 +218,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val r = round.getId
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(result) // the save done before its job is read
-        val jobs = DB.readOnly(implicit s =>
-          sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
-            .map(_.long(1)).list()).flatMap(JobJdbc.findById(_))
+        val jobs = sql"""SELECT id FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"""
+          .map(_.long(1)).list().flatMap(JobJdbc.findById(_))
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (flash(result).get("success") must beSome(
             contain("Round “R”: 2 files are being disqualified as conflicts of interest"))) and
@@ -247,9 +246,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
             case other       => other
           })
         status(result) // the save done before its job is counted
-        val jobs = DB.readOnly(implicit s =>
-          sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"
-            .map(_.int(1)).single().get)
+        val jobs = sql"SELECT COUNT(*) FROM job WHERE kind = 'round_conflicts' AND subject_id = $r"
+          .map(_.int(1)).single().get
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (jobs === 1) and (roundDao.findById(r).get.excludeCoi must beTrue) and
           // the section's save takes its own field only, as for any admin
@@ -269,8 +267,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         flash(result).get("success") must beSome(
           contain("Round “R”: 2 files are being disqualified as conflicts of interest"))
         // one round_conflicts job of the round's conflicts, from the form, by the admin (run inline here), then its effect
-        val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
-          AND subject_id = ${round.getId}""".map(_.long(1)).list()).flatMap(JobJdbc.findById(_))
+        val jobs = sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
+          AND subject_id = ${round.getId}""".map(_.long(1)).list().flatMap(JobJdbc.findById(_))
         jobs.map(j =>
           ((j.params \ "action").as[String], (j.params \ "source").as[String], (j.params \ "asked").as[Long])) ===
           Seq(("disqualify", "form", 2L))
@@ -278,8 +276,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         jobs.map(_.status) === Seq(JobStatus.Done)
         VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(3L)
         RoundImageJdbc.disqualified(round.getId).map(_.pageId) === Seq(1L, 2L)
-        DB.readOnly(implicit s =>
-          sql"SELECT page_id FROM vote_aside WHERE round_id = ${round.getId}".map(_.long(1)).list())
+        sql"SELECT page_id FROM vote_aside WHERE round_id = ${round.getId}".map(_.long(1)).list()
           .toSet === Set(1L, 2L)
         roundDao.findById(round.getId).get.excludeCoi must beTrue
 
@@ -325,13 +322,11 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         val juror = User.findByEmail("juror@example.com").head
         val clean = TestData.insertRound(Round(None, 2, Some("R2"), contestId, active = false))
         TestData.insertVote(3L, 0, juror.getId, clean.getId)
-        DB.autoCommit { implicit s =>
-          JobJdbc.insert(
-            NewJob(RoundDistributionHandler.Kind,
-              Some(contestId), Some(RoundDistributionHandler.SubjectType), clean.id,
-              Some(RoundDistributionHandler.dedupeKey(clean.getId))),
-            owner = None)
-        }
+        JobJdbc.insert(
+          NewJob(RoundDistributionHandler.Kind,
+            Some(contestId), Some(RoundDistributionHandler.SubjectType), clean.id,
+            Some(RoundDistributionHandler.dedupeKey(clean.getId))),
+          owner = None)
         val result = save(app, "admin@example.com", saveRound(clean, excludeCoi = true))
         (status(result) === BAD_REQUEST) and
           (Jsoup.parse(contentAsString(result)).select("#round-rules-coi .wlx-rules-reason").text must contain(

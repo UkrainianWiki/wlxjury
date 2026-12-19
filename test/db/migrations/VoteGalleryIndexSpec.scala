@@ -163,16 +163,14 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 
     "give a gallery page in its order, without a filesort on 10.8+" in {
       insertImagesFor(1L to 40L: _*)
-      DB.autoCommit { implicit s =>
-        (1L to 40L).foreach { pageId =>
-          val monumentId = f"${pageId % 3}%02d-101-${pageId}%04d"
-          sql"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id)
+      (1L to 40L).foreach { pageId =>
+        val monumentId = f"${pageId % 3}%02d-101-${pageId}%04d"
+        sql"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id)
                 VALUES (1, 1, $pageId, ${pageId % 5}, $monumentId), (2, 1, $pageId, 0, $monumentId)"""
-            .update.apply()
-        }
+          .update.apply()
       }
       val gallery = SharedTestDb.voteGalleryIndex
-      val (extra, rows) = DB.readOnly { implicit s =>
+      val (extra, rows) = {
         // ImageDbNew's deferred join's inner query, a juror's gallery page. FORCE INDEX: on a few
         // rows the optimizer may scan the table instead; the check is what the index can give.
         val page = s"SELECT s.id, s.rate, s.monument_id, s.page_id FROM vote s FORCE INDEX ($gallery) " +
@@ -321,16 +319,14 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
 
     "give a vote-time order's page from the index alone" in {
       insertImagesFor(1L to 40L: _*)
-      DB.autoCommit { implicit s =>
-        (1L to 40L).foreach { pageId =>
-          val monumentId = f"${pageId % 3}%02d-101-${pageId}%04d"
-          val votedAt = if (pageId % 4 == 0) "NULL" else s"'2026-11-${10 + pageId % 3} 12:00:${pageId % 60}.000'"
-          SQL(s"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id, voted_at)
+      (1L to 40L).foreach { pageId =>
+        val monumentId = f"${pageId % 3}%02d-101-${pageId}%04d"
+        val votedAt = if (pageId % 4 == 0) "NULL" else s"'2026-11-${10 + pageId % 3} 12:00:${pageId % 60}.000'"
+        SQL(s"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id, voted_at)
                   VALUES (1, 1, $pageId, ${pageId % 3}, '$monumentId', $votedAt)""").update.apply()
-        }
       }
       val gallery = SharedTestDb.voteGalleryIndex
-      val extra = DB.readOnly { implicit s =>
+      val extra = {
         // the deferred join's inner query in sort=latest-vote (RoundList.ListOrder.LatestVote)
         val page = s"SELECT s.id, s.page_id FROM vote s FORCE INDEX ($gallery) " +
           "WHERE s.jury_id = 1 AND s.round_id = 1 AND s.page_id IS NOT NULL " +

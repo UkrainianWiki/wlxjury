@@ -75,10 +75,8 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
       val c = phaseContest()
       val r = roundIn(c, Phase.Open)
       val Seq(first, second) = c.jurors
-      DB.autoCommit { implicit s =>
-        sql"UPDATE user_contest SET role = ${User.NO_ROLE} WHERE user_id = ${first.getId} AND contest_id = ${c.id}".update()
-        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.getId} AND user_id = ${second.getId}".update()
-      }
+      sql"UPDATE user_contest SET role = ${User.NO_ROLE} WHERE user_id = ${first.getId} AND contest_id = ${c.id}".update()
+      sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.getId} AND user_id = ${second.getId}".update()
       viewer(c, first, r) must beNone
       // paused on the round: still its juror to the model (what a paused juror may open is the galleries' rule)
       viewer(c, second, r) must beSome(Viewer.Juror: Viewer)
@@ -114,7 +112,7 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
     "be none in a retired contest for its members, and root's still" in {
       val c = phaseContest()
       val r = roundIn(c, Phase.Stopped)
-      DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
+      sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update()
       Seq(c.admin, c.organizer, c.jurors.head, c.root).map(viewer(c, _, r)) must_== Seq(None, None, None,
         Some(Viewer.Root))
     }
@@ -162,11 +160,9 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
       val session = sessionOf(c.admin, c.id)
       job(c, r, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
       RoundActionFacts.read(session, r).busy must beTrue
-      DB.autoCommit { implicit s =>
-        sql"DELETE FROM job".update()
-        sql"DELETE FROM round_user WHERE round_id = ${r.getId}".update()
-        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update()
-      }
+      sql"DELETE FROM job".update()
+      sql"DELETE FROM round_user WHERE round_id = ${r.getId}".update()
+      sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update()
       val read = RoundActionFacts.read(session, r)
       // a round from before its jurors' rows still has jurors: those with votes in it (User.findRoundJurors)
       (read.busy, read.legacy, read.contestRetired, read.hasJurors) must_== ((false, true, true, true))
@@ -175,8 +171,7 @@ class RoundViewersSpec extends DbSpec with RoundPhaseFixtures {
       val c = phaseContest()
       val r = roundIn(c, Phase.Stopped)
       job(c, r, RoundMembershipHandler.Kind, Some("failed"), "roundId" -> r.getId)
-      DB.autoCommit(implicit s =>
-        sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${RoundMembershipHandler.Kind}""".update())
+      sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${RoundMembershipHandler.Kind}""".update()
       val read = facts(c, c.root, r)
       read.halfApplied must beSome(RoundMembershipHandler.HalfAppliedKey)
       read.abandonable must beTrue
