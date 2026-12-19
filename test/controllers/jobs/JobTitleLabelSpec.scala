@@ -22,6 +22,7 @@ import services.distribution.{
 import services.jobs.{JobJdbc, JobScheduler, JobStatus, JobTitle}
 import testkit.SignIn._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import views.JobTitleText
 
 import scala.concurrent.Future
 
@@ -101,7 +102,7 @@ class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
   private def others(app: Application, c: PhaseContest, r: Round): Seq[(String, String)] = {
     val jobs = app.injector.instanceOf[JobScheduler]
     val messages = MessagesImpl(Lang("en"), app.injector.instanceOf[MessagesApi])
-    OtherKinds.map(k => k.name -> views.JobTitleText(jobs.title(JobJdbc.findById(failedJob(c, r, k)).get))(messages))
+    OtherKinds.map(k => k.name -> JobTitleText(jobs.title(JobJdbc.findById(failedJob(c, r, k)).get))(messages))
   }
 
   /** An open round whose number is far from its id, with `name`. */
@@ -143,9 +144,9 @@ class JobTitleLabelSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val api = app.injector.instanceOf[MessagesApi]
         val gone = JobTitle.OfRound("job.title.round.distribute", Some(987654L))
-        (views.JobTitleText(gone)(MessagesImpl(Lang("en"), api)) === "Distributing images to round ?") and
-          (views.JobTitleText(gone)(MessagesImpl(Lang("uk"), api)) === "Розподіл зображень у раунд ?") and
-          (views.JobTitleText(JobTitle.OfRound("job.title.round.distribute", None))(MessagesImpl(Lang("en"), api)) ===
+        (JobTitleText(gone)(MessagesImpl(Lang("en"), api)) === "Distributing images to round ?") and
+          (JobTitleText(gone)(MessagesImpl(Lang("uk"), api)) === "Розподіл зображень у раунд ?") and
+          (JobTitleText(JobTitle.OfRound("job.title.round.distribute", None))(MessagesImpl(Lang("en"), api)) ===
             "Distributing images to round ?")
       }
     }

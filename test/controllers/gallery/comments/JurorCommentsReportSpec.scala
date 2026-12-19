@@ -5,11 +5,13 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.specs2.execute.{Result => SpecResult}
 import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.{Cookie, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
 import testkit.TestData
 import testkit.TestData._
 import testkit.{AppDbSpec, NavMenus}
@@ -247,7 +249,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
     "drop a file whose vote was removed, its comments kept" in {
       testDbApp { app =>
         val f = fixture()
-        scalikejdbc.DB.autoCommit { implicit s =>
+        DB.autoCommit { implicit s =>
           import scalikejdbc._
           sql"delete from vote where page_id = 5 and jury_id = ${f.juror1.getId} and round_id = ${f.round.getId}".update.apply()
         }
@@ -262,7 +264,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
         val f = fixture()
         // the juror's state page, or the vote's 409 round_closed to a script (DG7 of the support
         // diagnostics plan), never the report
-        def refused(reason: String): org.specs2.execute.Result = {
+        def refused(reason: String): SpecResult = {
           val html = get(app, f.juror1, report(f, f.juror1.getId))
           val json = get(app, f.juror1, report(f, f.juror1.getId), "X-Requested-With" -> "XMLHttpRequest")
           (status(html) must_== OK) and (contentType(html) must beSome("text/html")) and
@@ -274,7 +276,7 @@ class JurorCommentsReportSpec extends AppDbSpec {
         TestData.setRoundActive(f.round.getId, false)
         val stopped = refused("round_stopped")
         TestData.setRoundActive(f.round.getId, true)
-        scalikejdbc.DB.autoCommit { implicit s =>
+        DB.autoCommit { implicit s =>
           import scalikejdbc._
           sql"update round set distributing = 1 where id = ${f.round.getId}".update.apply()
         }

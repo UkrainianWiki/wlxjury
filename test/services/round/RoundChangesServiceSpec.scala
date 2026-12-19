@@ -3,11 +3,16 @@ package round
 
 import db.scalikejdbc._
 import org.intracer.wmua.ContestJury
+import play.api.i18n.{Lang, Messages}
 import play.api.libs.json.{JsBoolean, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
+import play.api.test.Helpers
 import scalikejdbc._
+import services.distribution.RoundDistributionHandler
+import services.jobs.{JobJdbc, JobScheduler, JobStatus}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
+import views.RoundChangeText
 
 import scala.util.Try
 
@@ -46,8 +51,8 @@ class RoundChangesServiceSpec extends DbSpec {
   private def distributed(c: ContestChange): Option[JsObject] = (c.detail \ "distributed").asOpt[JsObject]
 
   /** No message files: a label or a value reads as its key, which these checks compare. */
-  private implicit val messages: play.api.i18n.Messages =
-    play.api.test.Helpers.stubMessagesApi().preferred(Seq(play.api.i18n.Lang("en")))
+  private implicit val messages: Messages =
+    Helpers.stubMessagesApi().preferred(Seq(Lang("en")))
 
   "a new round" should {
 
@@ -136,9 +141,9 @@ class RoundChangesServiceSpec extends DbSpec {
         (changed(logged.head) must beEmpty) and
         (distributed(logged.head) === Some(Json.obj("jurors" -> 3, "perFile" -> 0, "atSetup" -> true,
           "settings" -> Json.obj("rates" -> Json.obj("to" -> "Yes/No"))))) and
-        (views.RoundChangeText.headKey(logged.head) === "round.change.distributed") and
+        (RoundChangeText.headKey(logged.head) === "round.change.distributed") and
         // the rating kept is stated as chosen
-        (views.RoundChangeText.items(logged.head).map(i => (i.field, i.from, i.to)) ===
+        (RoundChangeText.items(logged.head).map(i => (i.field, i.from, i.to)) ===
           Seq(("jurors", None, "3"), ("distribution", None, "each.file.to.all.jurors"), ("rates", None, "rating.yes.no")))
     }
 
@@ -155,7 +160,7 @@ class RoundChangesServiceSpec extends DbSpec {
         // stored whole, from and to, for the record
         (changed(logged.head) === Map("rates" -> (JsString("Yes/No"), JsString("1-20 rating")))) and
         // a rating's settings stated too, kept ones included: its file score and, without criteria, its worst mark
-        (views.RoundChangeText.items(logged.head).map(i => (i.field, i.from, i.to)) ===
+        (RoundChangeText.items(logged.head).map(i => (i.field, i.from, i.to)) ===
           Seq(("jurors", None, "3"), ("distribution", None, "each.file.to.all.jurors"), ("rates", None, "1-x.rating"),
             ("averageRule", None, "rated"), ("worstMark", None, "no")))
     }
@@ -164,8 +169,8 @@ class RoundChangesServiceSpec extends DbSpec {
       val (contest, jurors, admin) = setUp()
       // its jobs queued, never run (a scheduler not started): the first distribute is cancelled as the job page does
       val handler = TestRoundServices.handler()
-      val scheduler = new services.jobs.JobScheduler(Seq(handler),
-        services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Background))
+      val scheduler = new JobScheduler(Seq(handler),
+        JobScheduler.Settings(mode = JobScheduler.Mode.Background))
       val service = new RoundService(Round, scheduler, handler, PoolTxRunner)
       val r = TestRoundServices.roundService().submit(newRound(contest, "R"), jurors.map(_.getId), None,
         review = true).round.getId
@@ -175,8 +180,8 @@ class RoundChangesServiceSpec extends DbSpec {
       val second =
         service.distributeReviewed(r, Some(admin.getId), rates = Some(Round.ratesById(20)), distribution = Some(2))
       val logged = entries(round(r))
-      def line(c: ContestChange) = views.RoundChangeText.items(c).map(i => (i.field, i.from, i.to))
-      (cancelled.map(_.status) must beSome(services.jobs.JobStatus.Cancelled)) and
+      def line(c: ContestChange) = RoundChangeText.items(c).map(i => (i.field, i.from, i.to))
+      (cancelled.map(_.status) must beSome(JobStatus.Cancelled)) and
         (second must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
         // the first distribute's cancel between them (its end, by who pressed Cancel)
         (logged.map(path) === Seq("jurors", "distribution_end", "jurors")) and
@@ -206,9 +211,9 @@ class RoundChangesServiceSpec extends DbSpec {
         }) and
         (entries(after) must beEmpty) and (after.inReview must beTrue) and (after.rates.id === 1) and
         (after.distribution === 0) and (User.distributionJurors(r).size === 3) and
-        (services.jobs.JobJdbc.latestBySubjects(services.distribution.RoundDistributionHandler.Kind,
-          services.distribution.RoundDistributionHandler.SubjectType, Seq(r)).get(r)
-          .exists(j => services.distribution.RoundDistributionHandler.distributeMode(j)) must beFalse)
+        (JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
+          RoundDistributionHandler.SubjectType, Seq(r)).get(r)
+          .exists(j => RoundDistributionHandler.distributeMode(j)) must beFalse)
     }
   }
 
@@ -220,10 +225,10 @@ class RoundChangesServiceSpec extends DbSpec {
         (1 to 60).flatMap { i =>
           Seq(ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.Identity) -> false,
             ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.RoundChanged,
-              detail = play.api.libs.json.Json.obj("round" -> 1, "number" -> 1)) -> true)
+              detail = Json.obj("round" -> 1, "number" -> 1)) -> true)
         } ++ (1 to 5).map(_ =>
           ContestChangeJdbc.create(Some(contest.getId), None, admin.getId,
-            ContestChangeJdbc.RoundChanged, detail = play.api.libs.json.Json.obj("round" -> 1, "number" -> 1)) -> true)
+            ContestChangeJdbc.RoundChanged, detail = Json.obj("round" -> 1, "number" -> 1)) -> true)
       }
       val log = ContestChangeJdbc.changeLog(contest.getId, 50)
       val (rounds, own) = ids.partition(_._2)

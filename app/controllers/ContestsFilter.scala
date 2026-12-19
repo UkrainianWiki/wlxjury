@@ -1,10 +1,12 @@
 package controllers
 
+import db.scalikejdbc.Series
 import org.intracer.wmua.ContestJury
 import services.regions.ContestKind
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.text.Collator
 import java.util.Locale
 
 /** The Type, Country, Year and Order menus of the contests page (the maintainer's request of
@@ -279,7 +281,7 @@ final case class ContestsFilterBar(
     contests: Seq[ContestJury],
     locale: Locale = Locale.ENGLISH,
     /** The series, for the Series menu (contest series plan §5.3). */
-    series: Seq[db.scalikejdbc.Series] = Nil
+    series: Seq[Series] = Nil
 ) extends ContestMenuCounts {
 
   import ContestsFilter._
@@ -297,7 +299,7 @@ final case class ContestsFilterBar(
   def countStatus(s: Status): Int = contests.count(c => SeriesChoice.matches(filter.series, c) && Status.matches(s, c))
 
   /** The page language's alphabetical order (Ukrainian І, Ї, Є in their places). */
-  private val collator = java.text.Collator.getInstance(locale)
+  private val collator = Collator.getInstance(locale)
 
   /** The latest year of the contests: the Year menu's default. */
   val latestYear: Option[Int] = contests.map(_.year).maxOption

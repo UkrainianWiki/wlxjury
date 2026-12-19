@@ -1,9 +1,11 @@
 package views
 
 import db.scalikejdbc.{ContestChange, MediaType, Round, RoundChanges}
+import db.scalikejdbc.{ContestChangeJdbc, User}
 import org.intracer.wmua.{AverageRule, BinaryOrder, RejectedMode}
 import play.api.i18n.Messages
 import play.api.libs.json._
+import services.{CutPicker, RoundLineage, TopNCandidates}
 
 /** How a round's settings entry ([[RoundChanges]]) reads on the round's statistics page and in the
   * contest's change log: each changed setting by its label, "old → new", in [[RoundChanges.Fields]]'
@@ -44,7 +46,7 @@ object RoundChangeText {
     case "prevRejectedMode"      => RejectedMode.parse(code).fold(code)(m => known(m.messageKey, code))
     case "topBinaryOrder"        => BinaryOrder.parse(code).fold(code)(o => known(o.messageKey, code))
     case "mediaType"             => if (MediaType.mediaTypes.contains(code)) known(code, code) else code
-    case RoundChanges.TrackField => if (code == services.RoundLineage.MainLabel) messages("round.track.main") else code
+    case RoundChanges.TrackField => if (code == RoundLineage.MainLabel) messages("round.track.main") else code
     case _                       => code
   }
 
@@ -75,15 +77,15 @@ object RoundChangeText {
     * reasons, or "chosen from the list". Only the picker's own message keys are read.
     */
   def basis(b: JsObject)(implicit messages: Messages): String = {
-    def own(msg: services.TopNCandidates.Msg): Option[services.TopNCandidates.Msg] =
+    def own(msg: TopNCandidates.Msg): Option[TopNCandidates.Msg] =
       Option.when(msg.key.startsWith("top.n."))(msg.copy(args = msg.args.map {
-        case m: services.TopNCandidates.Msg => own(m).fold[Any]("")(services.CutPicker.text)
-        case other                          => other
+        case m: TopNCandidates.Msg => own(m).fold[Any]("")(CutPicker.text)
+        case other                 => other
       }))
-    val reasons = (b \ "reasons").asOpt[Seq[JsValue]].getOrElse(Nil).flatMap(services.CutPicker.fromJson).flatMap(own)
+    val reasons = (b \ "reasons").asOpt[Seq[JsValue]].getOrElse(Nil).flatMap(CutPicker.fromJson).flatMap(own)
     val how =
-      if ((b \ "how").asOpt[String].contains(services.CutPicker.HowCandidate) && reasons.nonEmpty)
-        messages("top.n.basis.candidate", reasons.map(services.CutPicker.text).mkString("; "))
+      if ((b \ "how").asOpt[String].contains(CutPicker.HowCandidate) && reasons.nonEmpty)
+        messages("top.n.basis.candidate", reasons.map(CutPicker.text).mkString("; "))
       else messages("top.n.basis.list")
     // kept as a threshold: the files it took when saved first
     (b \ "threshold").toOption.flatMap(_ => (b \ "chosen").asOpt[Int])
@@ -109,7 +111,7 @@ object RoundChangeText {
     // a distribution's jurors per file is said first, with its jurors, then the settings it states
     val order = (known ++ changed.keys.toSeq.filterNot(RoundChanges.Fields.contains).sorted)
       .filterNot(f => (dist.isDefined && f == PerFileField) || stated.keys.contains(f))
-    val created = c.kind == db.scalikejdbc.ContestChangeJdbc.RoundCreated
+    val created = c.kind == ContestChangeJdbc.RoundCreated
     val asChosen = created || dist.exists(d => (d \ "atSetup").asOpt[Boolean].contains(true))
     val basisJson = (c.detail \ RoundChanges.TopImagesBasis).asOpt[JsObject]
     val topBasis = basisJson.map(basis)
@@ -148,12 +150,12 @@ object RoundChangeText {
   /** How an entry names an account it holds by id: its name; for one with none (an account imported by its wiki
     * account or a bare email) its wiki account, as the users page shows such an account; else "#id". Never its email.
     */
-  def nameOf(u: db.scalikejdbc.User): String =
+  def nameOf(u: User): String =
     Option(u.fullname).map(_.trim).filter(_.nonEmpty)
       .orElse(u.wikiAccount.map(_.trim).filter(_.nonEmpty)).getOrElse(s"#${u.getId}")
 
   /** [[nameOf]] of each account, by id: the names [[items]] takes. */
-  def accountNames(users: Seq[db.scalikejdbc.User]): Map[Long, String] = users.map(u => u.getId -> nameOf(u)).toMap
+  def accountNames(users: Seq[User]): Map[Long, String] = users.map(u => u.getId -> nameOf(u)).toMap
 
   /** The accounts an entry names besides its actor (its juror, donors, receivers): the page loads their names. */
   def accountIds(c: ContestChange): Seq[Long] = {

@@ -2,6 +2,8 @@ package db.scalikejdbc
 
 import scalikejdbc._
 
+import java.sql.DriverManager
+import java.sql.{Connection => SqlConnection}
 import scala.concurrent.Future
 import scala.concurrent.duration._
 
@@ -43,10 +45,10 @@ object LockWaits {
     * read in this JVM, and not before `notBefore` (a [[System.nanoTime]]) if given; else at once, and it may get the
     * rows of the last read (a failure message's details, read right after a wait). One read at a time.
     */
-  def asRoot[T](notBefore: Option[Long] = None, fresh: Boolean = true)(f: java.sql.Connection => T): T = synchronized {
+  def asRoot[T](notBefore: Option[Long] = None, fresh: Boolean = true)(f: SqlConnection => T): T = synchronized {
     // the pool's URL without its options: they name the pool's user
     val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
+    val root = DriverManager.getConnection(url, "root", SharedTestDb.password)
     try {
       // instants compared by their difference only (nanoTime may overflow); no instant: no pause
       val starts = (if (fresh) lastRead.map(_ + IdleMillis * 1000000L) else None).toSeq ++ notBefore
@@ -110,7 +112,7 @@ object LockWaits {
   private def poll(waiter: Future[_], what: String, of: Option[Connection])(done: List[Waiting] => Boolean): String = {
     // trx_requested_lock_id: the lock a transaction in LOCK WAIT waits for (INNODB_LOCKS, kept by MariaDB);
     // INNODB_LOCK_WAITS: the transactions holding a lock it conflicts with
-    def waiting(root: java.sql.Connection): List[Waiting] = {
+    def waiting(root: SqlConnection): List[Waiting] = {
       val statement = root.createStatement()
       try {
         val rs = statement.executeQuery(

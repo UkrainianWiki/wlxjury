@@ -5,6 +5,7 @@ import db.scalikejdbc.Round
 import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import services.RoundLineage.{Context, Kind, Track}
+import views.TrackChip
 
 /** The track rule v4 and the manual label (round lineage plan §2.3, decisions 3 and 4; slice A,
   * §8.1) on synthetic contests, without a database: the phase-1 fixture (quality + quantity → Main →
@@ -553,7 +554,7 @@ class RoundLineageSpec extends Specification {
         (l.byKey("main") must beNone) and (spine(l, round1).size === 3) and
         (names(l, round1).size === 3) and (l.chipsShown must beTrue) and
         // its colour stays its own key's slot, not Main's
-        (views.TrackChip.colour(round1, l) === s"wlx-track-${l.colours(round1) + 1}") and
+        (TrackChip.colour(round1, l) === s"wlx-track-${l.colours(round1) + 1}") and
         // "2" stays alone on a track named after it: no chip, not the one shown as Main
         (l.selfNamed(l.rounds(2)) must beTrue) and (l.selfNamed(l.rounds(3)) must beFalse)
     }

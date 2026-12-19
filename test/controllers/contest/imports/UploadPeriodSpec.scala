@@ -3,6 +3,7 @@ package contest.imports
 
 import db.scalikejdbc._
 import org.intracer.wmua.ContestJury
+import org.intracer.wmua.UploadWindow
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -81,7 +82,7 @@ class UploadPeriodSpec extends AppDbSpec {
           (doc.select("select#timezone option[selected]").text must beMatching(
             """America/New_York \(UTC-0[45]:00, EST/EDT\)""")) and
           (doc.select("select#timezone option[value='Europe/Kyiv']").text must startWith("Europe/Kyiv (UTC+0")) and
-          (doc.select("select#timezone option").size === org.intracer.wmua.UploadWindow.ZoneIds.size) and
+          (doc.select("select#timezone option").size === UploadWindow.ZoneIds.size) and
           (doc.select("select#timezone").hasAttr("required") must beTrue) and
           (doc.select("select#timezone").hasClass("wlx-field-narrow") must beTrue) and
           (doc.select("select#timezone").attr("data-select-search") === """{"noResults":"No matches"}""") and

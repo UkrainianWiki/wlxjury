@@ -1,6 +1,8 @@
 package services
 
+import controllers.{GalleryView, ListOrder, Pager, RoundList, routes}
 import db.scalikejdbc.Round
+import org.intracer.wmua.AverageRule
 import org.intracer.wmua.{BinaryOrder, CategoryOperation}
 import play.api.i18n.Messages
 import play.api.libs.json._
@@ -239,7 +241,7 @@ object CutPicker {
     */
   def range(p: Round, jurorsPerFile: => Long): Double = {
     val vote = p.maxRate.toDouble * (if (p.hasCriteria) p.criteriaCount.max(1) else 1)
-    if (p.averageRule == org.intracer.wmua.AverageRule.Sum) vote * math.max(1L, jurorsPerFile) else vote
+    if (p.averageRule == AverageRule.Sum) vote * math.max(1L, jurorsPerFile) else vote
   }
 
   /** The picker of a ranking: its scale (yes/no levels, or the largest of the rated rounds' ranges),
@@ -289,10 +291,10 @@ object CutPicker {
     * picker's order: `sort` the yes/no order, else by rate), scrolled to the cut's divider.
     */
   def viewUrl(prevId: Long, order: Option[BinaryOrder], n: Int): String =
-    controllers.routes.GalleryController.byRate(0,
-      controllers.Pager.pageOf(n - 1, controllers.RoundList.pageSizeOf(controllers.GalleryView.ByRate)), "all",
+    routes.GalleryController.byRate(0,
+      Pager.pageOf(n - 1, RoundList.pageSizeOf(GalleryView.ByRate)), "all",
       prevId).url +
-      s"?sort=${order.fold(controllers.ListOrder.ByRate.param)(_.param)}&$CutParam=$n$CutFragment"
+      s"?sort=${order.fold(ListOrder.ByRate.param)(_.param)}&$CutParam=$n$CutFragment"
 
   /** A message's text, its message arguments first. */
   def text(msg: Msg)(implicit messages: Messages): String =

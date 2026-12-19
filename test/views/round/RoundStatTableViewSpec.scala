@@ -1,11 +1,13 @@
 package views
 package round
 
+import controllers.RoundOrigin
 import controllers.RoundStat
 import db.scalikejdbc.{Round, User}
 import flow.Availability
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import play.api.i18n.Messages
 import play.api.mvc.{Flash, Request}
 import testkit.AppSpec
 
@@ -25,7 +27,7 @@ class RoundStatTableViewSpec extends AppSpec {
 
   private implicit val req: Request[_] = LargeViewRenders.request("/roundstat/1")
   private implicit val flash: Flash = Flash()
-  private implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
+  private implicit val msgs: Messages = LargeViewRenders.messages(req)
 
   private val admin = User("Admin", "admin@example.org", id = Some(9), roles = Set("admin"), contestId = Some(1))
   private val idle = User("Idle", "idle@example.org", id = Some(2), roles = Set("jury"), contestId = Some(1))
@@ -131,10 +133,10 @@ class RoundStatTableViewSpec extends AppSpec {
         Jsoup.parse(contentAsString(views.html.roundStatTable(admin, ratedRound, stat, Availability.Offered, true)))
       val jurorsPage =
         Jsoup.parse(contentAsString(views.html.roundStatTable(admin, ratedRound, stat, Availability.Offered, true,
-          here = controllers.RoundOrigin.Jurors, jurorsAdd = Availability.Offered)))
+          here = RoundOrigin.Jurors, jurorsAdd = Availability.Offered)))
       val refusedAdd =
         Jsoup.parse(contentAsString(views.html.roundStatTable(admin, ratedRound, stat, Availability.Offered, true,
-          here = controllers.RoundOrigin.Jurors, jurorsAdd = Availability.Refused("job.error.rebalance.busy"))))
+          here = RoundOrigin.Jurors, jurorsAdd = Availability.Refused("job.error.rebalance.busy"))))
       (statistics.select(changes).size must_== 0) and
         (jurorsPage.select("a.round-juror-share").asScala.map(_.attr("href")).toList must_==
           List(s"/admin/rounds/${ratedRound.getId}/jurors?add=${paused.getId}#round-jurors-add")) and

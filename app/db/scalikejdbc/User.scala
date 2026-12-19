@@ -1,5 +1,6 @@
 package db.scalikejdbc
 
+import controllers.{Style, Theme}
 import org.intracer.wmua.{HasId, LoginText}
 import play.api.Logger
 import play.api.data.validation.{Constraints, Invalid, Valid}
@@ -8,8 +9,12 @@ import scalikejdbc.orm.CRUDMapper
 import scalikejdbc.{DBSession, ResultName, WrappedResultSet, insert, select, sqls}
 import services.PasswordHasher
 
+import java.lang.{Long => JLong}
+import java.security.SecureRandom
 import java.time.ZonedDateTime
+import java.util.Locale
 import javax.mail.internet.InternetAddress
+import scala.runtime.ScalaRunTime
 import scala.util.Try
 import scala.util.control.NonFatal
 
@@ -66,7 +71,7 @@ case class User(
 
   /** Without the password hash, should a user ever be logged or shown in a test failure. */
   override def toString: String =
-    scala.runtime.ScalaRunTime._toString(copy(password = password.map(_ => "***")))
+    ScalaRunTime._toString(copy(password = password.map(_ => "***")))
 
   def emailLo: String = LoginText.email(email)
 
@@ -204,7 +209,7 @@ case class User(
     * jurors, a round's distribution); one not yet stored (no id) first. users.sort (V34), an
     * order root once set per account, is no longer read or written.
     */
-  override def compare(that: User): Int = java.lang.Long.compare(id.getOrElse(0L), that.id.getOrElse(0L))
+  override def compare(that: User): Int = JLong.compare(id.getOrElse(0L), that.id.getOrElse(0L))
 }
 
 object User extends CRUDMapper[User] {
@@ -396,7 +401,7 @@ object User extends CRUDMapper[User] {
   def isNotDeleted = sqls.isNull(u.deletedAt)
 
   private val passwordLogger = Logger("security.password")
-  private val secureRandom = new java.security.SecureRandom()
+  private val secureRandom = new SecureRandom()
 
   /** A generated password (a new user's, a reset's): letters and digits from a secure random. */
   def randomString(len: Int): String = {
@@ -505,7 +510,7 @@ object User extends CRUDMapper[User] {
   /** A user row: no contest, and only the USER_ID_ marker and root in [[User.roles]]. A
     * contest and the role in it come from user_contest ([[User.inContest]]).
     */
-  override def extract(rs: WrappedResultSet, c: scalikejdbc.ResultName[User]): User = {
+  override def extract(rs: WrappedResultSet, c: ResultName[User]): User = {
     val id = rs.long(c.id)
     val root = rs.boolean(c.isRoot)
     User(
@@ -819,7 +824,7 @@ object User extends CRUDMapper[User] {
     */
   def searchAccounts(text: String, adminOf: Option[Seq[Long]], limit: Int)(implicit
       session: DBSession): Seq[(User, Boolean)] = {
-    val pattern = likeAnywhere(text.toLowerCase(java.util.Locale.ROOT))
+    val pattern = likeAnywhere(text.toLowerCase(Locale.ROOT))
     val whole = LoginText.email(text)
     val within = withinActorSql(adminOf)
     val rootShown: SQLSyntax = if (adminOf.isEmpty) sqls"TRUE" else sqls"${u.isRoot} = FALSE"
@@ -864,8 +869,8 @@ object User extends CRUDMapper[User] {
           column.password -> user.password,
           column.isRoot -> root,
           column.lang -> user.lang,
-          column.theme -> user.theme.flatMap(controllers.Theme.find).map(_.value),
-          column.style -> user.style.flatMap(controllers.Style.find).map(_.value),
+          column.theme -> user.theme.flatMap(Theme.find).map(_.value),
+          column.style -> user.style.flatMap(Style.find).map(_.value),
           column.createdAt -> user.createdAt,
           column.emailVerifiedAt -> user.emailVerifiedAt,
           column.authVersion -> user.authVersion
@@ -981,14 +986,14 @@ object User extends CRUDMapper[User] {
   }
 
   /** The user's colour mode ([[controllers.Theme]]): one of its three values only. */
-  def updateTheme(id: Long, theme: controllers.Theme)(implicit session: DBSession): Unit =
+  def updateTheme(id: Long, theme: Theme)(implicit session: DBSession): Unit =
     updateById(id)
       .withAttributes("theme" -> theme.value)
 
   /** The user's colour set ([[controllers.Style]]): one of its three values, or none, "As the
     * contest" (NULL).
     */
-  def updateStyle(id: Long, style: Option[controllers.Style])(implicit session: DBSession): Unit = {
+  def updateStyle(id: Long, style: Option[Style])(implicit session: DBSession): Unit = {
     withSQL {
       update(User).set(column.style -> style.map(_.value)).where.eq(column.id, id)
     }.update.apply()

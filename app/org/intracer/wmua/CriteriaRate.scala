@@ -1,5 +1,6 @@
 package org.intracer.wmua
 
+import db.scalikejdbc.{Round, RoundCounts}
 import db.scalikejdbc.{VoteSql, WriteTx}
 import scalikejdbc._
 
@@ -65,12 +66,12 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
     * differs: `VoteGate.RatingChanged`).
     */
   def rateCriterionIfOpen(roundId: Long, voteId: Long, criterionId: Long, rate: Int,
-      shown: Int): Either[db.scalikejdbc.Round.VoteGate, Option[Int]] =
+      shown: Int): Either[Round.VoteGate, Option[Int]] =
     // one owner per transaction, retried on a deadlock (db practices §5.1a): the pool's connections are READ COMMITTED
     WriteTx.write { implicit session =>
-      db.scalikejdbc.Round.voteGate(roundId, shown) match {
-        case db.scalikejdbc.Round.VoteGate.Open => Right(rateCriterionIn(voteId, criterionId, rate, Some(roundId)))
-        case closed                             => Left(closed)
+      Round.voteGate(roundId, shown) match {
+        case Round.VoteGate.Open => Right(rateCriterionIn(voteId, criterionId, rate, Some(roundId)))
+        case closed              => Left(closed)
       }
     }
 
@@ -108,7 +109,7 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
           // a partly rated vote's criterion (its total stays 0), keeps it
           sql"UPDATE vote SET rate = $total, voted_at = ${VoteSql.votedAt(before, total)} WHERE id = $voteId".update()
           // the file's counts follow vote.rate only (P2a): marked dirty, last, if it changed
-          if (total != before) db.scalikejdbc.RoundCounts.markFile(roundId, pageId)
+          if (total != before) RoundCounts.markFile(roundId, pageId)
           criteria.size
         }
     }

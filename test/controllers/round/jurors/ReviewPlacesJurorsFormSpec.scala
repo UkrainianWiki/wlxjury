@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import services.distribution.RoundDistributionHandler
 import services.places.PlaceScheme
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
@@ -225,7 +226,7 @@ class ReviewPlacesJurorsFormSpec extends AppDbSpec {
         DB.autoCommit { implicit s =>
           sql"UPDATE round SET status = 'draft' WHERE id = $r".update()
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
-            VALUES ('round_distribution', $contestId, 'round', $r, ${services.distribution.RoundDistributionHandler.dedupeKey(r)},
+            VALUES ('round_distribution', $contestId, 'round', $r, ${RoundDistributionHandler.dedupeKey(r)},
               'running', '{"mode": "fill"}', '{}')""".update()
         }
         val page = contentAsString(get(app, "admin@example.com", jurorsForm(r)))

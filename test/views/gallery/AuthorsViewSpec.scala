@@ -3,6 +3,7 @@ package gallery
 
 import controllers.AuthorsPage
 import controllers.AuthorsPage.{Column, Sort}
+import controllers.{RoundList, routes}
 import db.scalikejdbc.AuthorStats.Row
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.ContestJury
@@ -80,7 +81,7 @@ class AuthorsViewSpec extends AppSpec {
       (name.text, name.attr("href"), Option(e.selectFirst("a.author-commons")).fold("")(_.attr("href")))
     }
 
-  private def filesUrl(author: String) = controllers.routes.GalleryController.contestFiles(1, author = Some(author)).url
+  private def filesUrl(author: String) = routes.GalleryController.contestFiles(1, author = Some(author)).url
 
   "the authors table" should {
 
@@ -134,7 +135,7 @@ class AuthorsViewSpec extends AppSpec {
         (doc.selectFirst("#authors-without").text === "Files without a stored author: 1") and
         (rows(doc).map { case (a, cells) => a -> cells.head } ===
           Seq("Ivan" -> "2", "ivan" -> "1", "Iván" -> "1", "O'Brien" -> "1", Petro -> "1")) and
-        (authorLinks(doc) must contain((Petro, filesUrl(Petro), views.WikiLinks.commonsUserUrl(Petro))))
+        (authorLinks(doc) must contain((Petro, filesUrl(Petro), WikiLinks.commonsUserUrl(Petro))))
     }
 
     "name a value still stored as wiki markup as it shows, linking its files as stored; a credit template without a Commons link" in {
@@ -155,7 +156,7 @@ class AuthorsViewSpec extends AppSpec {
         val name = e.selectFirst("a.author-round-files, a.author-files")
         (name.text, name.className, name.attr("href"))
       }
-      val roundList = controllers.RoundList(binary, 0).withAuthor(Some("Ivan")).pageUrl(1)
+      val roundList = RoundList(binary, 0).withAuthor(Some("Ivan")).pageUrl(1)
       (nameLinks(binary).head === (("Ivan", "author-round-files", roundList))) and
         (nameLinks(binary.copy(distributing = true)).head === (("Ivan", "author-files", filesUrl("Ivan")))) and
         (nameLinks(binary.copy(distributing = true)).size === 3)

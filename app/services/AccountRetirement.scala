@@ -1,5 +1,7 @@
 package services
 
+import controllers.UserController
+import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.{AccountChangeJdbc, ApiTokenJdbc, User, UserContestJdbc, WriteTx}
 import play.api.Logger
 import scalikejdbc._
@@ -122,7 +124,7 @@ object AccountRetirement {
     // a series admin (a protected target, contest series plan §3.3): root's only
     else if (!current.exists(isRoot) && User.isProtectedTarget(account)) Some(RootAccount)
     else current.filterNot(isRoot).flatMap { a =>
-      if (!controllers.UserController.mayEditAccountNow(a, account) || !tiedTo(account.getId, contestId))
+      if (!UserController.mayEditAccountNow(a, account) || !tiedTo(account.getId, contestId))
         Some(NotAllowed)
       else ShareLinkService.handOverRefusal(a, account) match {
         case None                              => None
@@ -137,7 +139,7 @@ object AccountRetirement {
     contestId.exists { c =>
       sql"""SELECT EXISTS(SELECT 1 FROM user_contest WHERE user_id = $accountId AND contest_id = $c)
               OR EXISTS(SELECT 1 FROM account_token WHERE user_id = $accountId AND contest_id = $c
-                AND purpose = ${db.scalikejdbc.AccountTokenJdbc.Invitation}
+                AND purpose = ${AccountTokenJdbc.Invitation}
                 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW(3))"""
         .map(_.boolean(1)).single.apply().contains(true)
     }

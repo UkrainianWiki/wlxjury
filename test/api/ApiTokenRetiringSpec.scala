@@ -1,5 +1,6 @@
 package api
 
+import db.scalikejdbc.AccountJoinJdbc
 import db.scalikejdbc.{ApiTokenJdbc, ApiTokenScope, User}
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
@@ -33,7 +34,7 @@ class ApiTokenRetiringSpec extends AppDbSpec {
   /** A running join of root's account (kept) with the retiring one (joined). */
   private def holdJoin(): Unit = DB.autoCommit { implicit s =>
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
-          VALUES (${db.scalikejdbc.AccountJoinJdbc.Kind}, 10, 'user', ${userId(rootEmail)}, 'join-test', 'running',
+          VALUES (${AccountJoinJdbc.Kind}, 10, 'user', ${userId(rootEmail)}, 'join-test', 'running',
             ${s"""{"joinedId": ${userId(retiringEmail)}}"""}, '{}')""".update()
   }
 

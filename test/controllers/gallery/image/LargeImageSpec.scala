@@ -2,16 +2,24 @@ package controllers
 package gallery.image
 
 import db.scalikejdbc._
+import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.intracer.wmua._
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import play.api.Application
 import play.api.libs.json.{JsArray, JsObject, JsValue, Json}
 import play.api.mvc.RequestHeader
+import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
+import play.filters.csrf.CSRF
 import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
 import services.GalleryService
 import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, TestBlocking}
+
+import scala.concurrent.Future
 
 class LargeImageSpec extends AppDbSpec {
 
@@ -488,7 +496,7 @@ class LargeImageSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
         val appController =
-          new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+          new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
             TestBlocking.votes)
 
         forall(Seq(0L, round.getId)) { roundId =>
@@ -519,7 +527,7 @@ class LargeImageSpec extends AppDbSpec {
             .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString))
           .get
         status(page) === OK
-        val tile = org.jsoup.Jsoup.parse(contentAsString(page)).getElementById(mine.pageId.toString)
+        val tile = Jsoup.parse(contentAsString(page)).getElementById(mine.pageId.toString)
         tile.select(".rate-stars i.wlx-star").size === 10
         // the rate, 7, over the two criteria: 3.5, rounded to 4 full stars (no half stars here),
         // and said beside them with the sum
@@ -534,13 +542,13 @@ class LargeImageSpec extends AppDbSpec {
         val (mine, _, _) = setUpCriteria()
         DB.autoCommit { implicit s => sql"DELETE FROM criteria_rate".update() }
         val appController =
-          new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+          new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
             TestBlocking.votes)
 
         val result = call(appController.large(user.getId, mine.pageId, "all", 0L),
           viewRequest(0L, mine.pageId))
         status(result) === OK
-        val doc = org.jsoup.Jsoup.parse(contentAsString(result))
+        val doc = Jsoup.parse(contentAsString(result))
         doc.text must contain("Науковість")
         doc.getElementById("rate-number1").text === "–"
         doc.getElementById("rate-number2").text === "–"
@@ -560,16 +568,16 @@ class LargeImageSpec extends AppDbSpec {
         val vote = VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get
         CriteriaRate.updateRate(vote.getId, custom.id, 8) must beTrue
         val appController =
-          new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+          new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
             TestBlocking.votes)
 
         def page(lang: String) = {
           val result = call(appController.large(user.getId, mine.pageId, "all", round.getId),
             viewRequest(round.getId, mine.pageId, lang))
           status(result) === OK
-          org.jsoup.Jsoup.parse(contentAsString(result))
+          Jsoup.parse(contentAsString(result))
         }
-        def names(doc: org.jsoup.nodes.Document) =
+        def names(doc: Document) =
           (1 to 3).map(i => doc.getElementById(s"rate-number$i").parents.first.previousElementSibling.text)
         // the shipped ones translated, the one added by its fallback text in every language
         names(page("en")) === Seq("Extra points", "Composition", "Technical quality")
@@ -680,7 +688,7 @@ class LargeImageSpec extends AppDbSpec {
       (roundA, roundB, juror1, juror2, jurorB, former, organizer, admin, root, images)
     }
 
-    def large(app: play.api.Application, email: String, roundId: Long, asUserId: Long, pageId: Long,
+    def large(app: Application, email: String, roundId: Long, asUserId: Long, pageId: Long,
         json: Boolean = false) = {
       implicit val materializer: Materializer = app.materializer
       val req = FakeRequest(GET, s"/large/round/$roundId/user/$asUserId/pageid/$pageId")
@@ -691,8 +699,8 @@ class LargeImageSpec extends AppDbSpec {
     }
 
     // the app's components, for the pages' messages
-    def appController(app: play.api.Application) =
-      new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+    def appController(app: Application) =
+      new LargeViewController(app.injector.instanceOf[ControllerComponents], galleryService,
         TestBlocking.votes)
 
     "be refused to a juror of another contest, as a page and as JSON" in {
@@ -741,8 +749,8 @@ class LargeImageSpec extends AppDbSpec {
       sql"update images set author = 'Photographer Name', description = 'Taken by Photographer Name'".update.apply()
     }
 
-    def jsonImages(result: scala.concurrent.Future[play.api.mvc.Result]) =
-      contentAsJson(result).as[Seq[play.api.libs.json.JsValue]].map(f => (f \ "image").as[play.api.libs.json.JsObject])
+    def jsonImages(result: Future[Result]) =
+      contentAsJson(result).as[Seq[JsValue]].map(f => (f \ "image").as[JsObject])
 
     "not show a round's juror the files' authors or descriptions, as JSON or as the page" in {
       testDbApp { app =>
@@ -793,8 +801,8 @@ class LargeImageSpec extends AppDbSpec {
         files.flatMap(_.keys).toSet must not(contain("author"))
         files.flatMap(_.keys).toSet must not(contain("description"))
         contentAsString(json) must not(contain("Photographer"))
-        contentAsJson(json).as[Seq[play.api.libs.json.JsValue]]
-          .flatMap(f => (f \ "selection").as[Seq[play.api.libs.json.JsValue]].map(v => (v \ "juryId").as[Long]))
+        contentAsJson(json).as[Seq[JsValue]]
+          .flatMap(f => (f \ "selection").as[Seq[JsValue]].map(v => (v \ "juryId").as[Long]))
           .toSet === Set(juror1.getId)
 
         val page = large(app, juror1.email, roundA.getId, juror1.getId, images.head.pageId)
@@ -837,7 +845,7 @@ class LargeImageSpec extends AppDbSpec {
         implicit val materializer: Materializer = app.materializer
         val (roundA, _, juror1, juror2, _, _, _, _, _, images) = setUpContests()
         val gallery = new GalleryController(galleryService, Helpers.stubControllerComponents(),
-          new modules.BlockingExecutionContext(app.actorSystem), TestBlocking.votes)
+          new BlockingExecutionContext(app.actorSystem), TestBlocking.votes)
 
         val galleryStatus = status(call(gallery.list(juror1.getId, 1, "all", roundA.getId),
           FakeRequest(GET, s"/gallery/round/${roundA.getId}/user/${juror1.getId}/page/1")
@@ -877,20 +885,20 @@ class LargeImageSpec extends AppDbSpec {
     }
   }
 
-  private def withCsrfApp[T](body: play.api.Application => T): T = CsrfTestApp.withCsrfApp(body)
+  private def withCsrfApp[T](body: Application => T): T = CsrfTestApp.withCsrfApp(body)
 
   "a vote in the large view, through the router and the filters [J-20, S-02]" should {
     // a rated round with two unrated files; the session has a CSRF token, as a signed-in
     // browser's has, and sends a cookie, which makes the filter check the request
     var images: Seq[Image] = Nil
     var token = ""
-    def setUpVote(app: play.api.Application): Unit = {
+    def setUpVote(app: Application): Unit = {
       setUp(rates = Round.ratesById(5))
       images = createImages(2)
       createSelection(images)
-      token = app.injector.instanceOf[play.filters.csrf.CSRF.TokenProvider].generateToken
+      token = app.injector.instanceOf[CSRF.TokenProvider].generateToken
     }
-    def send(app: play.api.Application, method: String, body: (String, String)*) =
+    def send(app: Application, method: String, body: (String, String)*) =
       route(app,
         FakeRequest(method, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?rate=0")
           .withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
@@ -1009,7 +1017,7 @@ class LargeImageSpec extends AppDbSpec {
       image = createImages(1).head
       createSelection(Seq(image))
     }
-    def vote(app: play.api.Application, sessionToken: String, headers: (String, String)*) =
+    def vote(app: Application, sessionToken: String, headers: (String, String)*) =
       // the page's rating in the query, as tile-votes.js sends it (every vote names it)
       route(app,
         FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1?rates=${round.rates.id}")
@@ -1022,7 +1030,7 @@ class LargeImageSpec extends AppDbSpec {
     "be refused without the CSRF token, or with a forged one" in {
       withCsrfApp { app =>
         setUpTile()
-        val token = app.injector.instanceOf[play.filters.csrf.CSRF.TokenProvider].generateToken
+        val token = app.injector.instanceOf[CSRF.TokenProvider].generateToken
 
         status(vote(app, token)) === FORBIDDEN
         status(vote(app, token, "Csrf-Token" -> "forged")) === FORBIDDEN
@@ -1126,11 +1134,11 @@ class LargeImageSpec extends AppDbSpec {
 
   "going back from the large view to the gallery [J-19]" should {
 
-    def gallery(app: play.api.Application) =
+    def gallery(app: Application) =
       new GalleryController(galleryService, Helpers.stubControllerComponents(),
-        new modules.BlockingExecutionContext(app.actorSystem), TestBlocking.votes)
+        new BlockingExecutionContext(app.actorSystem), TestBlocking.votes)
 
-    def back(app: play.api.Application, pageId: Long, query: String = "") = {
+    def back(app: Application, pageId: Long, query: String = "") = {
       implicit val materializer: Materializer = app.materializer
       val path = s"/gallery/round/${round.getId}/user/${user.getId}/region/all/pageid/$pageId$query"
       call(gallery(app).listAtId(user.getId, pageId, "all", round.getId),
@@ -1192,14 +1200,14 @@ class LargeImageSpec extends AppDbSpec {
           .run()
         status(result) mustEqual OK
         // in the juror's file order, in its place: the two files before it and the one after
-        contentAsJson(result).as[Seq[play.api.libs.json.JsValue]].map(f => (f \ "image" \ "pageId").as[Long]) ===
+        contentAsJson(result).as[Seq[JsValue]].map(f => (f \ "image" \ "pageId").as[Long]) ===
           Seq(order(1), order(2), order(3), order(4))
 
         // by rate, where its new rate puts it: after the unrated files
         val byRate = controller.large(user.getId, order(3), "all", round.getId)
           .apply(request(s"/large/round/${round.getId}/user/${user.getId}/pageid/${order(3)}?rate=0&sort=rate"))
           .run()
-        contentAsJson(byRate).as[Seq[play.api.libs.json.JsValue]].map(f => (f \ "image" \ "pageId").as[Long]) ===
+        contentAsJson(byRate).as[Seq[JsValue]].map(f => (f \ "image" \ "pageId").as[Long]) ===
           Seq(order(2), order(4), order(3))
       }
     }

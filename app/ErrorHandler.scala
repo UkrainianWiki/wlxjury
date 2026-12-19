@@ -1,8 +1,10 @@
 import api.ApiFailure
 import controllers.Secured
+import controllers.{FormFileParser, routes}
 import db.scalikejdbc.User
 import modules.ResponseSecurityHeaders
 import play.api.http.DefaultHttpErrorHandler
+import play.api.http.HeaderNames
 import play.api.http.Status.{BAD_REQUEST, NOT_FOUND, REQUEST_ENTITY_TOO_LARGE, SERVICE_UNAVAILABLE}
 import play.api.i18n._
 import play.api.libs.json.Json
@@ -10,6 +12,7 @@ import play.api.mvc.Results._
 import play.api.mvc._
 import play.api.{Configuration, Environment, Logging}
 
+import java.net.URI
 import javax.inject.Inject
 import scala.concurrent._
 import scala.util.Try
@@ -45,13 +48,13 @@ class ErrorHandler @Inject() (
       s"message=${Secured.logValue(message)}"
     if (statusCode == NOT_FOUND) logger.debug(line) else logger.warn(line)
     // the round form's save, and a distributed round's source edit's preview, which takes the same CSV file
-    val roundForm = request.path == controllers.routes.RoundController.saveRound().path ||
+    val roundForm = request.path == routes.RoundController.saveRound().path ||
       ErrorHandler.isSourcePreviewPost(request)
     val messageKey = statusCode match {
       case NOT_FOUND   => "error.not.found"
       case BAD_REQUEST => "error.bad.request"
       // the round form's CSV file over its 10 MB (review F42)
-      case REQUEST_ENTITY_TOO_LARGE if roundForm && message == controllers.FormFileParser.FileTooLarge =>
+      case REQUEST_ENTITY_TOO_LARGE if roundForm && message == FormFileParser.FileTooLarge =>
         ErrorHandler.RoundFileTooLargeKey
       // the round form over its limits (R6a): a long list belongs in a CSV file, not the list box
       case REQUEST_ENTITY_TOO_LARGE if roundForm => ErrorHandler.RoundFormTooLargeKey
@@ -139,8 +142,8 @@ object ErrorHandler {
     */
   def formBack(request: RequestHeader): Option[String] = {
     val formPath: String => Boolean = RoundFormPath.matches(_)
-    request.headers.get(play.api.http.HeaderNames.REFERER)
-      .flatMap(r => scala.util.Try(new java.net.URI(r)).toOption)
+    request.headers.get(HeaderNames.REFERER)
+      .flatMap(r => Try(new URI(r)).toOption)
       .filter(u => Option(u.getHost).exists(_.equalsIgnoreCase(request.domain)))
       .filter(u => Option(u.getRawPath).exists(formPath))
       .map(u => u.getRawPath + Option(u.getRawQuery).fold("")("?" + _))

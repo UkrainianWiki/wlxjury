@@ -1,8 +1,10 @@
 package controllers
 
 import play.api.i18n.Messages
+import play.api.mvc.{Call => ApiCall}
 import play.mvc.Call
 import play.twirl.api.Html
+import play.twirl.api.HtmlFormat
 
 /** A navbar menu. `hideEmpty`: the menu leaves out the items with a count of 0 (a filter menu's
   * choices that show nothing within the other menus' choices), but never the selected item, the
@@ -52,7 +54,7 @@ class UiSelectionDto[T](val itemUrlFunction: T => Call,
   def toDropDown(iconOnly: Boolean = false, compactIcon: Option[String] = None, id: Option[String] = None,
       label: Option[String] = None, truncate: Boolean = false, leadIcon: Option[String] = None,
       labelShown: Boolean = false, menuClass: String = "",
-      extra: Html = play.twirl.api.HtmlFormat.empty, groups: Seq[(Option[String], Seq[T])] = Nil,
+      extra: Html = HtmlFormat.empty, groups: Seq[(Option[String], Seq[T])] = Nil,
       otherLabel: Option[String] = None)(implicit messages: Messages): Html =
     views.html
       .dropDownSelection(this.asInstanceOf[UiSelectionDto[Any]], iconOnly, compactIcon, id, label, truncate, leadIcon,
@@ -73,7 +75,7 @@ object Test {
   }
 
   private val dto: UiSelectionDto[Int] = new UiSelectionDto[Int](
-    Int => play.api.mvc.Call("", ""),
+    Int => ApiCall("", ""),
     1,
     Seq.empty,
     Some(0 -> new SelectionItem("")))

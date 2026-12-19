@@ -1,5 +1,6 @@
 package services
 
+import db.scalikejdbc.SeriesAdminJdbc
 import db.scalikejdbc.{
   AccountChangeJdbc,
   AccountJoinJdbc,
@@ -196,7 +197,7 @@ object MembershipRemoval {
     */
   private def administers(accountId: Long, contestId: Long)(implicit session: DBSession): Boolean =
     UserContestJdbc.find(accountId, contestId).exists(_.role == User.ADMIN_ROLE) ||
-      db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(accountId).contains(contestId)
+      SeriesAdminJdbc.seriesAccountContests(accountId).contains(contestId)
 
   /** Whether the account has a live invitation into the contest. */
   private def invited(accountId: Long, contestId: Long)(implicit session: DBSession): Boolean =
@@ -218,7 +219,7 @@ object MembershipRemoval {
     // without a membership (CoiMembers.forContest, SeriesAdminJdbc.seriesContests; a Juror row's exclusion goes with
     // the membership)
     val seriesHolder =
-      db.scalikejdbc.SeriesAdminJdbc.liveForContest(membership.contestId).exists(_.userId == account.getId)
+      SeriesAdminJdbc.liveForContest(membership.contestId).exists(_.userId == account.getId)
     Facts(membership.role, work, coi = !isRoot(account) && !seriesHolder && User.COI_ROLES.contains(membership.role),
       closesAccount = work.isEmpty && closesAccount(actor, account, membership.contestId),
       self = actor.id.contains(account.getId), keepsAccess = isRoot(account) || seriesHolder)

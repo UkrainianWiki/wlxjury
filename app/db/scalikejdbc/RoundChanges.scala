@@ -3,6 +3,9 @@ package db.scalikejdbc
 import play.api.libs.json._
 import scalikejdbc._
 
+import java.nio.charset.StandardCharsets
+import java.util.zip.CRC32
+
 /** A round's settings saved (the maintainer's decision of 2026-11-25): a `contest_change` entry
   * ([[ContestChangeJdbc.RoundSettingKinds]], V114) with who (an account id, never an email) and, of
   * the settings ([[Fields]]) that changed, the old and new values as persisted: read before and
@@ -189,8 +192,8 @@ object RoundChanges {
     * no MessageDigest: `security.data.RawSqlSpec` keeps those to passwords and tokens).
     */
   def hash(text: String): String = {
-    val crc = new java.util.zip.CRC32()
-    crc.update(text.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+    val crc = new CRC32()
+    crc.update(text.getBytes(StandardCharsets.UTF_8))
     f"${crc.getValue}%08x"
   }
 

@@ -5,7 +5,9 @@ import scalikejdbc._
 import services.ApiTokenService
 import testkit.DbSpec
 import testkit.TestData
+import testkit.TestPasswords
 
+import java.sql.SQLException
 import java.time.temporal.ChronoUnit
 
 /** Personal API tokens (V75, [[ApiTokenJdbc]], [[ApiTokenService]]): only the hash is stored,
@@ -16,7 +18,7 @@ import java.time.temporal.ChronoUnit
 class ApiTokenJdbcSpec extends DbSpec {
 
   private def newUser(email: String): User =
-    TestData.createAccount(User(email, email, password = Some(testkit.TestPasswords.secretHash)))
+    TestData.createAccount(User(email, email, password = Some(TestPasswords.secretHash)))
 
   private def setColumn(id: Long, column: String, value: SQLSyntax): Unit =
     DB.autoCommit { implicit s =>
@@ -31,7 +33,7 @@ class ApiTokenJdbcSpec extends DbSpec {
       val token = TestData.createApiToken(user.getId, "cli", Some(90))
       DB.autoCommit { implicit s =>
         sql"INSERT INTO api_token (user_id, name, token_hash, prefix) VALUES (${user.getId}, 'copy', ${ApiTokenService.hash(token)}, 'x')"
-          .update.apply() must throwA[java.sql.SQLException]
+          .update.apply() must throwA[SQLException]
       }
       ApiTokenJdbc.findByUser(user.getId).map(_.name) === Seq("cli")
     }

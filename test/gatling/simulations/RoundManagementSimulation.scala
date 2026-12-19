@@ -4,6 +4,7 @@ import gatling.setup.{GatlingConfig, GatlingTestFixture}
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 
+import java.util.UUID
 import scala.concurrent.duration._
 
 /** Round management as organizers actually do it: a few organizer sessions browsing
@@ -77,7 +78,7 @@ class RoundManagementSimulation extends Simulation {
     .formParam("contest", contestId.toString).formParam("roles", "jury")
     .formParam("distribution", "1").formParam("rates", "1")
     .formParam("minMpx", "").formParam("minSize", "").formParam("mediaType", "all")
-    .formParam("submitToken", _ => java.util.UUID.randomUUID().toString)
+    .formParam("submitToken", _ => UUID.randomUUID().toString)
     .formParam("sourceControlsShown", "true").formParam("sourceMode", "all")
     .formParamSeq(jurorIds.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString })
     .requestTimeout(GatlingConfig.Distribution.timeoutMinutes.minutes)

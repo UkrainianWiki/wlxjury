@@ -1,7 +1,9 @@
 package gatling.setup
 
 import controllers.{GalleryView, Pager, RoundList}
+import db.scalikejdbc.User
 import db.scalikejdbc.{Round, RoundCriterion, SharedTestDb}
+import org.intracer.wmua.Image
 import org.intracer.wmua.{CriteriaRate, CriteriaResults}
 import scalikejdbc._
 import testkit.TestData
@@ -75,7 +77,7 @@ object CriteriaResultsBenchmark {
     val rnd = new Random(42)
     TestData.insertContest(Some(1), "Bench", 2026, "Ukraine")
     val users = (1 to jurors).map { i =>
-      TestData.createAccountIn(db.scalikejdbc.User(s"Juror $i", s"juror$i@example.com", None, Set("jury"),
+      TestData.createAccountIn(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"),
         contestId = Some(1)))
         .getId
     }
@@ -86,7 +88,7 @@ object CriteriaResultsBenchmark {
     val pageIds = (1L to (files + noiseFiles).toLong)
     pageIds.grouped(5000).foreach(chunk =>
       TestData.insertImages(chunk.map(p =>
-        org.intracer.wmua.Image(p, s"File:Bench $p.jpg", None, None, 1000, 800, Some(s"${10 + p % 20}-101-$p")))))
+        Image(p, s"File:Bench $p.jpg", None, None, 1000, 800, Some(s"${10 + p % 20}-101-$p")))))
     // the criteria round: every file to every juror; the vote's rate the criteria's sum (U5)
     val rated = for (p <- 1L to files.toLong; u <- users) yield {
       val kind = rnd.nextInt(20) // 0: unrated, 1: partly, else rated

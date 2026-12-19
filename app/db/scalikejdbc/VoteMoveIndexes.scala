@@ -2,6 +2,8 @@ package db.scalikejdbc
 
 import scalikejdbc._
 
+import java.sql.Connection
+
 /** What the vote moves' statements are built from ([[ImageJdbc]]'s `moveVotesAside` and `moveVotesBack`,
   * [[RoundImageJdbc]]'s sync, [[VoteJdbc.votedByCriteria]]; db practices §7.3a): the indexes they name (`FORCE INDEX`)
   * and their files as a table to join from ([[files]]). The jobs that move or remove votes by their ids
@@ -96,7 +98,7 @@ object VoteMoveIndexes {
   /** Those of [[All]] the connection's schema lacks, as `table.index`, or has under that name with other columns, as
     * `table.index (has a, b; expected a, b, c)`; one read of `information_schema`.
     */
-  def missing(connection: java.sql.Connection): Seq[String] = {
+  def missing(connection: Connection): Seq[String] = {
     val statement = connection.createStatement()
     try {
       statement.setQueryTimeout(3)

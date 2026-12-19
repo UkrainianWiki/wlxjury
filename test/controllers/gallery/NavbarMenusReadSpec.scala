@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import org.jsoup.nodes.Document
 import play.api.Application
 import testkit.NavMenus
+import testkit.ReadOnlyFixtureSpec
 import testkit.TestData
 
 import scala.jdk.CollectionConverters._
@@ -16,7 +17,7 @@ import scala.jdk.CollectionConverters._
   * without rounds), the groups' order and the account menus, and what a juror's menus never link. The fixture is built once
   * ([[testkit.ReadOnlyFixtureSpec]]).
   */
-class NavbarMenusReadSpec extends testkit.ReadOnlyFixtureSpec[NavbarMenusPages.WithEmptyContest] {
+class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmptyContest] {
 
   import NavbarMenusPages.{WithEmptyContest, gallery, get, page}
 

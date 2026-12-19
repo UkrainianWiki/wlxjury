@@ -1,7 +1,10 @@
 package plans
 
+import db.migrations.MigrationScript
+import db.scalikejdbc.TestDb
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
 import plans.PlanDb.{execute, long, rows}
+import services.imports.DeletedFiles
 import testkit.TestData
 
 import java.sql.Connection
@@ -97,7 +100,7 @@ object PlanSeed {
   /** Creates the contests, accounts, rounds and votes; returns the corner and the timings. */
   def seed(c: Connection, mode: Mode = SeedMode, fillerRounds: Int = FillerRounds): (Corner, Timings) = {
     val contest = TestData.insertContest(None, "Query plans: corner", 2026, "Corner")
-    db.scalikejdbc.TestDb.setSource(contest.getId, Some("Category:Query plan corner"))
+    TestDb.setSource(contest.getId, Some("Category:Query plan corner"))
     val fillerContest = TestData.insertContest(None, "Query plans: filler", 2026, "Filler")
 
     val juror =
@@ -278,7 +281,7 @@ object PlanSeed {
     import org.intracer.wmua.Vote
     import scalikejdbc.DB
     TestData.rateVote(m.restore.head, m.jurors.head, m.b, 3)
-    DB.localTx { implicit s => services.imports.DeletedFiles.markDeleted(m.restore); () }
+    DB.localTx { implicit s => DeletedFiles.markDeleted(m.restore); () }
     TestData.insertVotes(Seq(Vote(m.restore.head, m.jurors.head, m.b, 0), Vote(m.restore.head, m.jurors(1), m.b, 4)))
   }
 
@@ -314,5 +317,5 @@ object PlanSeed {
         ", ALGORITHM = INPLACE, LOCK = NONE")
 
   /** V100 itself, which drops them again. */
-  def runV100(c: Connection): Unit = { db.migrations.MigrationScript.run(c, "V100__Vote_drop_single_column_indexes.sql"); () }
+  def runV100(c: Connection): Unit = { MigrationScript.run(c, "V100__Vote_drop_single_column_indexes.sql"); () }
 }

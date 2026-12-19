@@ -6,6 +6,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import org.specs2.specification.AfterEach
 import play.api.Configuration
+import play.api.libs.json.Json
 import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
@@ -18,6 +19,7 @@ import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.collection.mutable
 import scala.concurrent.duration._
+import scala.util.Random
 
 /** Reassigning a juror's unrated files in a running round (`round_rebalance` with `params.from`,
   * docs/plans/2026-11-16-round-editing.md §7, §11 "Reassign (3)"): the quotas, the receivers (D1),
@@ -356,7 +358,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       DB.localTx { implicit s => DeletedFiles.restore(Seq(p1, p3)) }
       // requalified while the round is stopped (the gate), then started again
       TestData.setRoundActive(r, active = false)
-      val requalified = services.TestConflicts.requalify(r, Seq(p2), admin)
+      val requalified = TestConflicts.requalify(r, Seq(p2), admin)
       TestData.setRoundActive(r, active = true)
       val holderOf = (p: Long) => Seq(a, b).filter(j => rows(r, j.getId).exists(_._1 == p)).map(_.getId)
       (preview.files.unratedAside === 2L) and (preview.asideGiven === 2L) and (st.asideMoved === 2L) and
@@ -659,7 +661,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val finished = new AtomicBoolean(false)
       val voters = js.map { juror =>
         new Thread(() => {
-          val rnd = new scala.util.Random(juror.getId)
+          val rnd = new Random(juror.getId)
           var first = true
           while (first || !finished.get) {
             val page = 1L + rnd.nextInt(60)
@@ -902,29 +904,29 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val cancelled = scheduler.cancel(job.id).get
       // the same job as if in a round where every file goes to every juror
       val all = TestData.insertRound(Round(None, 2, Some("All"), round.contestId, distribution = 0, active = true))
-      val inAll = failed.copy(params = failed.params ++ play.api.libs.json.Json.obj("roundId" -> all.getId))
-      (h.cancelledNote(failed.copy(state = play.api.libs.json.Json.toJsObject(ReassignState()))) must beNone) and
+      val inAll = failed.copy(params = failed.params ++ Json.obj("roundId" -> all.getId))
+      (h.cancelledNote(failed.copy(state = Json.toJsObject(ReassignState()))) must beNone) and
         (h.cancelledNote(cancelled).map(_.key) must beSome(RoundRebalanceHandler.CancelledPartwayKey)) and
         (h.cancelledNote(cancelled).map(_.args) must beSome(Seq("2", x.getId.toString))) and
         // files only left waiting count; rows removed (every file to every juror) have their own message
         (h.cancelledNote(
-          failed.copy(state = play.api.libs.json.Json.toJsObject(ReassignState(movedAny = true, waiting = 3))))
+          failed.copy(state = Json.toJsObject(ReassignState(movedAny = true, waiting = 3))))
           .map(e => e.key -> e.args) must beSome(
           RoundRebalanceHandler.CancelledPartwayKey -> Seq("3", x.getId.toString))) and
         // N > 0: unrated rows aside removed count too
         (h.cancelledNote(
-          failed.copy(state = play.api.libs.json.Json.toJsObject(ReassignState(movedAny = true, given = Map("1" -> 1L),
+          failed.copy(state = Json.toJsObject(ReassignState(movedAny = true, given = Map("1" -> 1L),
             asideRemoved = 2))))
           .map(e => e.key -> e.args) must beSome(
           RoundRebalanceHandler.CancelledPartwayKey -> Seq("3", x.getId.toString))) and
         // every file to every juror: the removed message, by the round's distribution, also with only rows aside removed
         (h.cancelledNote(
-          inAll.copy(state = play.api.libs.json.Json.toJsObject(ReassignState(movedAny = true, removed = 4,
+          inAll.copy(state = Json.toJsObject(ReassignState(movedAny = true, removed = 4,
             asideRemoved = 1))))
           .map(e => e.key -> e.args) must beSome(
           RoundRebalanceHandler.CancelledRemovedKey -> Seq("5", x.getId.toString))) and
         (h.cancelledNote(
-          inAll.copy(state = play.api.libs.json.Json.toJsObject(ReassignState(movedAny = true, asideRemoved = 2))))
+          inAll.copy(state = Json.toJsObject(ReassignState(movedAny = true, asideRemoved = 2))))
           .map(e => e.key -> e.args) must beSome(
           RoundRebalanceHandler.CancelledRemovedKey -> Seq("2", x.getId.toString))) and
         (roundUser(r, x.getId) must beSome(false))

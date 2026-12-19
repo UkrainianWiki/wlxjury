@@ -2,6 +2,7 @@ package testkit
 
 import db.scalikejdbc.SharedTestDb
 
+import java.sql.ResultSet
 import java.sql.{Connection, DriverManager}
 
 /** What the shared test database holds and what was written to it, for [[ReadOnlyFixtureSpec]]'s
@@ -85,7 +86,7 @@ object DbWrites {
     conn
   }
 
-  private def query[T](sql: String)(row: java.sql.ResultSet => T): Seq[T] = synchronized {
+  private def query[T](sql: String)(row: ResultSet => T): Seq[T] = synchronized {
     val st = connection().createStatement()
     try {
       val rs = st.executeQuery(sql)

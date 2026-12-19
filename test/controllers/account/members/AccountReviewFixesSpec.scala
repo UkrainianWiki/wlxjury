@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import db.scalikejdbc.SharedTestDb
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.Result
@@ -15,6 +16,7 @@ import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
+import java.util.regex.Pattern
 import scala.concurrent.Future
 
 /** The fixes of S2's independent review (H1, H2, M1, M2, L1-L5, nits) and the user's later
@@ -142,7 +144,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         status(add(mail, admin, 10, "new@example.com")) === SEE_OTHER
         val body = mail.sent.last._4
         val token = mail.lastToken
-        body.split(java.util.regex.Pattern.quote(token), -1).length === 2 // once
+        body.split(Pattern.quote(token), -1).length === 2 // once
         val adminText = body.substring(0, body.indexOf("\n\n"))
         adminText must not(contain(token))
         adminText must not(contain("http"))
@@ -344,5 +346,5 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
 
 /** The shared test database, truncated: a per-test app's (custom config) is not. */
 object SharedTestDbAccess {
-  def truncate(): Unit = db.scalikejdbc.SharedTestDb.truncateAll()
+  def truncate(): Unit = SharedTestDb.truncateAll()
 }

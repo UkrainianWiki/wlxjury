@@ -5,13 +5,16 @@ import db.scalikejdbc.PoolTxRunner
 import gatling.setup.HeapWatcher
 import org.intracer.wmua.Image
 import play.api.Configuration
+import play.api.libs.json.JsObject
 import services.ImageService
 import services.jobs.{JobScheduler, JobStatus}
+import testkit.CsvRows
 import testkit.DbSpec
 import testkit.TestData
 
 import java.io.File
 import java.lang.management.ManagementFactory
+import java.lang.management.MemoryType
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
 
@@ -28,7 +31,7 @@ class ImportScaleSpec extends DbSpec {
   private val pageSize = sys.props.get("import.pageSize").map(_.toInt).getOrElse(50)
 
   private def fixture(): Seq[Image] = {
-    val rows = testkit.CsvRows.withHeaders(new File("data/wlm-UA-images-2025.csv"))
+    val rows = CsvRows.withHeaders(new File("data/wlm-UA-images-2025.csv"))
     rows.flatMap { row =>
       row.get("page_id").flatMap(_.toLongOption).map { pageId =>
         Image(
@@ -65,7 +68,7 @@ class ImportScaleSpec extends DbSpec {
   private def heapUsedAfterGcMb(): Long = {
     System.gc()
     ManagementFactory.getMemoryPoolMXBeans.asScala
-      .filter(_.getType == java.lang.management.MemoryType.HEAP)
+      .filter(_.getType == MemoryType.HEAP)
       .map(p => Option(p.getCollectionUsage).map(_.getUsed).getOrElse(0L))
       .sum / 1024 / 1024
   }
@@ -77,7 +80,7 @@ class ImportScaleSpec extends DbSpec {
       // up to the API's 500
       val maxIds = math.min(math.max(pageSize, CommonsLogin.Limit), CommonsLogin.HighLimit)
       val commons = new FakeCommonsSource(images.map(i => FakeFile(i, Some(text(i)))), maxIds) {
-        override def listFiles(source: ImportSource, cursor: play.api.libs.json.JsObject, limit: Int): FilePage = {
+        override def listFiles(source: ImportSource, cursor: JsObject, limit: Int): FilePage = {
           Thread.sleep(latencyMs)
           super.listFiles(source, cursor, limit)
         }

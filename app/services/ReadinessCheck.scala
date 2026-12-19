@@ -1,5 +1,6 @@
 package services
 
+import db.scalikejdbc.VoteMoveIndexes
 import play.api.db.DBApi
 
 import javax.inject.{Inject, Singleton}
@@ -42,7 +43,7 @@ class ReadinessCheck @Inject() (dbApi: DBApi) {
     * (error 1176), so the application is not ready.
     */
   def missingMoveIndexes(): Seq[String] =
-    dbApi.database("default").withConnection(db.scalikejdbc.VoteMoveIndexes.missing(_))
+    dbApi.database("default").withConnection(VoteMoveIndexes.missing(_))
 }
 
 object ReadinessCheck {

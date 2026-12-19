@@ -4,6 +4,7 @@ import db.scalikejdbc.DbTime
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 
+import java.sql.SQLIntegrityConstraintViolationException
 import java.time.Instant
 
 /** A background job (table `job`, V60): long work done off the HTTP request threads in
@@ -131,7 +132,7 @@ object JobJdbc {
     * active (queued or running) job.
     */
   def isDuplicateActive(e: Throwable): Boolean =
-    e.isInstanceOf[java.sql.SQLIntegrityConstraintViolationException] &&
+    e.isInstanceOf[SQLIntegrityConstraintViolationException] &&
       Option(e.getMessage).exists(_.contains("job_active_dedupe_uidx"))
 
   def tableExists()(implicit session: DBSession): Boolean =

@@ -3,12 +3,14 @@ package round.files
 
 import db.scalikejdbc._
 import org.intracer.wmua.Image
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundImageCheckHandler
+import services.jobs.JobJdbc
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
@@ -126,7 +128,7 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
         val (round, _) = setUp()
         val root = User.findByEmail("root@example.com").head
         val id = DB.localTx(implicit s =>
-          services.jobs.JobJdbc.insert(RoundImageCheckHandler.roundJob(round.getId, contestId, root), None))
+          JobJdbc.insert(RoundImageCheckHandler.roundJob(round.getId, contestId, root), None))
         def as(email: String, method: String, path: String) = route(app,
           FakeRequest(method, path)
             .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken)
@@ -193,7 +195,7 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
           (page("root@example.com", form) must not(contain("round-files-repair"))) and
           (page("root@example.com", info) must not(contain(checkRound(round.getId)))) and
           (page("root@example.com", files) must contain(s"""action="${checkRound(round.getId)}"""")) and
-          (org.jsoup.Jsoup.parse(page("root@example.com", files)).select("#round-files-repair-button").text() ===
+          (Jsoup.parse(page("root@example.com", files)).select("#round-files-repair-button").text() ===
             "Repair the round's file list") and
           (page("admin@example.com", files) must not(contain(checkRound(round.getId)))) and
           (page("organizer@example.com", files) must not(contain(checkRound(round.getId)))) and

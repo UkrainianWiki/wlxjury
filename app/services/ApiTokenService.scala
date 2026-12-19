@@ -8,6 +8,7 @@ import scalikejdbc.DBSession
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.{MessageDigest, SecureRandom}
 import java.util.Base64
+import java.util.regex.Pattern
 
 /** Personal API tokens (V75): a tool sends one as `Authorization: Bearer wlxj_...` to the REST
   * API ([[api.ApiAuth]]) and acts as its user, with that user's memberships and roles. Only
@@ -36,7 +37,7 @@ object ApiTokenService extends Logging {
   private val random = new SecureRandom()
 
   /** [[Prefix]] and 32 random bytes, base64url without padding (43 characters). */
-  private val Format = (java.util.regex.Pattern.quote(Prefix) + "[A-Za-z0-9_-]{43}").r
+  private val Format = (Pattern.quote(Prefix) + "[A-Za-z0-9_-]{43}").r
 
   def generate(): String = {
     val bytes = new Array[Byte](32)
@@ -135,7 +136,7 @@ object ApiTokenService extends Logging {
     val (outcome, replaced) = WriteTx.write { implicit s =>
       // and none for an account an account join holds (J-2): its sessions end with the join's start
       if (!ApiTokenJdbc.lockOwner(userId).contains(user.authVersion) ||
-          db.scalikejdbc.AccountJoinJdbc.joining(Seq(userId)).nonEmpty) (CreateOutcome.SessionEnded, Nil)
+          AccountJoinJdbc.joining(Seq(userId)).nonEmpty) (CreateOutcome.SessionEnded, Nil)
       else {
         val replaced = ApiTokenJdbc.unusedOfSubmit(userId, hash(nonce))
         replaced.foreach(ApiTokenJdbc.revoke(_, userId))

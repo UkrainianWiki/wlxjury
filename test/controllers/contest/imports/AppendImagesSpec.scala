@@ -4,6 +4,7 @@ package contest.imports
 import db.scalikejdbc.{CategoryJdbc, ImageJdbc, Round}
 import org.intracer.wmua.{ContestJury, Image, JuryTestHelpers}
 import org.specs2.specification.core.Fragment
+import play.api.Configuration
 import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
 import services.imports.{
   CommonsLogin,
@@ -227,7 +228,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
 
     "refuse a page size that isn't positive" in {
       new ImageImportHandler(new FakeCommonsSource(Nil),
-        play.api.Configuration("jobs.commonsImport.pageSize" -> 0)) must
+        Configuration("jobs.commonsImport.pageSize" -> 0)) must
         throwA[IllegalArgumentException]
     }
 

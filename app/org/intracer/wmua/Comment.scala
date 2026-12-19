@@ -1,6 +1,7 @@
 package org.intracer.wmua
 
 import db.scalikejdbc.PoolTxRunner
+import db.scalikejdbc.User
 import scalikejdbc._
 
 import java.time.temporal.ChronoUnit
@@ -80,7 +81,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
   def createLive(userId: Long, username: String, roundId: Long, contestId: Option[Long], room: Long,
       body: String): Option[Comment] =
     PoolTxRunner.localTx { s =>
-      Option.when(db.scalikejdbc.User.lockLive(Seq(userId))(s).contains(userId))(
+      Option.when(User.lockLive(Seq(userId))(s).contains(userId))(
         create(userId, username, roundId, contestId, room, body)(s))
     }
 

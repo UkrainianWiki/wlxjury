@@ -1,6 +1,9 @@
 package db.scalikejdbc
 
 import play.api.Application
+import services.distribution.RoundDistributionHandler
+import services.imports.CommonsFileCheck
+import testkit.SharedWikimedia
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -23,7 +26,7 @@ object SharedPlayApp {
   lazy val initialized: Boolean = {
     // the shared DB container is up and its pool is the default (SharedDbApp.builder); its Commons,
     // monument lists and category files are those each example sets (testkit.SharedWikimedia)
-    _app = SharedDbApp.builder().overrides(testkit.SharedWikimedia.bindings: _*).build()
+    _app = SharedDbApp.builder().overrides(SharedWikimedia.bindings: _*).build()
 
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
       Try(Await.result(_app.stop(), 30.seconds))
@@ -45,7 +48,7 @@ object SharedPlayApp {
     * and the file checks' answers.
     */
   private[scalikejdbc] def resetWikimedia(): Unit = {
-    testkit.SharedWikimedia.reset()
+    SharedWikimedia.reset()
     val app = _app
     if (app != null) forgetAnswers(app)
   }
@@ -55,8 +58,8 @@ object SharedPlayApp {
     * [[OwnDbApp]]'s, whose examples share it.
     */
   private[scalikejdbc] def forgetAnswers(app: Application): Unit = {
-    app.injector.instanceOf[services.distribution.RoundDistributionHandler].forgetCategoryIds()
-    app.injector.instanceOf[services.imports.CommonsFileCheck].forget()
+    app.injector.instanceOf[RoundDistributionHandler].forgetCategoryIds()
+    app.injector.instanceOf[CommonsFileCheck].forget()
   }
 
   /** Cleans the tables so each test starts with an empty database: [[SharedTestDb.truncateAll]]. */

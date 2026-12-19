@@ -10,6 +10,8 @@ import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
+import scala.collection.mutable.ListBuffer
+
 /** The phases of many rounds read together ([[RoundPhases.readings]]): each round's reading is the one of that round
   * alone ([[RoundPhases.reading]] and its two forms with what the caller read), in a fixed number of statements however
   * many rounds; the Rounds page reads them so. The readings' values, on the database alone, are [[RoundPhasesSpec]]'s;
@@ -21,7 +23,7 @@ class RoundPhasesBatchSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** The statements `run` sends, each with its parameters. */
   private def statements(run: => Any): Seq[(String, Seq[Any])] = {
-    val seen = scala.collection.mutable.ListBuffer.empty[(String, Seq[Any])]
+    val seen = ListBuffer.empty[(String, Seq[Any])]
     val previous = GlobalSettings.queryCompletionListener
     GlobalSettings.queryCompletionListener = (sql, params, ms) => {
       seen.synchronized(seen += (sql -> params.toSeq)); previous(sql, params, ms)

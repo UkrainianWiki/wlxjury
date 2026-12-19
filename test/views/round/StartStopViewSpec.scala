@@ -2,6 +2,7 @@ package views
 package round
 
 import org.jsoup.Jsoup
+import play.api.i18n.Messages
 import play.api.mvc.{Call, Request}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -18,7 +19,7 @@ class StartStopViewSpec extends AppSpec {
 
   private implicit val request: Request[_] = FakeRequest("GET", "/admin/rounds").withCSRFToken
   // stub messages: a key renders as itself
-  private implicit val messages: play.api.i18n.Messages = LargeViewRenders.messages(request)
+  private implicit val messages: Messages = LargeViewRenders.messages(request)
 
   private val submit = () => Call("POST", "/admin/setround")
 

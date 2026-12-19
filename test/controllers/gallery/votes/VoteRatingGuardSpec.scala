@@ -17,6 +17,7 @@ import controllers.gallery.votes.VoteRatingGuardFixture.{
 }
 import db.scalikejdbc._
 import flow.Phase
+import org.intracer.wmua.CriteriaRate
 import play.api.mvc.Result
 import scalikejdbc._
 import testkit.{AppDbSpec, RoundPhaseFixtures}
@@ -121,7 +122,7 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = ratedAs(roundIn(c, Phase.Open), Rated10, criteria(2))
         val p = rows(round, juror).head
         val criterion = criteria(2).head
-        def marks = org.intracer.wmua.CriteriaRate.getRates(p.getId).map(_.rate)
+        def marks = CriteriaRate.getRates(p.getId).map(_.rate)
         val old = tileVote(app, c, juror, round, p.pageId, 7, None, Some(criterion))
         (status(old) === BAD_REQUEST) and (error(old) === "invalid_rate") and (marks must beEmpty) and
           (status(tileVote(app, c, juror, round, p.pageId, 7, Some("10"), Some(criterion))) === OK) and (marks === Seq(7))
@@ -137,7 +138,7 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val criterion = criteria(2).head
         change(c, round, Rated5, criteria = Some(criteria(2)))
         val old = tileVote(app, c, juror, round, p.pageId, 7, Some("10"), Some(criterion))
-        def marks = org.intracer.wmua.CriteriaRate.getRates(p.getId).map(_.rate)
+        def marks = CriteriaRate.getRates(p.getId).map(_.rate)
         (status(old) === CONFLICT) and (error(old) === "round_rating_changed") and (marks must beEmpty) and
           (status(tileVote(app, c, juror, round, p.pageId, 3, Some("5"), Some(criterion))) === OK) and (marks === Seq(3))
       }
@@ -220,7 +221,7 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
             val criteriaRound = ratedAs(roundIn(c, Phase.Open), Rated10, criteria(2))
             val r = rows(criteriaRound, juror).head
             outdated(largeVote(app, c, juror, criteriaRound, r.pageId, 7, None, Some(criteria(2).head)), r.pageId) and
-              (org.intracer.wmua.CriteriaRate.getRates(r.getId) must beEmpty)
+              (CriteriaRate.getRates(r.getId) must beEmpty)
           } and {
             // the page reloaded: its form names the rating, and the vote is stored
             status(largeVote(app, c, juror, never, p.pageId, 1, Some("1")))
@@ -238,7 +239,7 @@ class VoteRatingGuardSpec extends AppDbSpec with RoundPhaseFixtures {
         val criterion = criteria(2).head
         change(c, round, Rated5, criteria = Some(criteria(2)))
         val old = largeVote(app, c, juror, round, p.pageId, 7, Some("10"), Some(criterion))
-        def marks = org.intracer.wmua.CriteriaRate.getRates(p.getId).map(_.rate)
+        def marks = CriteriaRate.getRates(p.getId).map(_.rate)
         (status(old) === SEE_OTHER) and (flash(old).get(
           LargeViewController.VoteRatingChanged) must beSome) and (marks must beEmpty) and {
           status(largeVote(app, c, juror, round, p.pageId, 3, Some("5"), Some(criterion)))

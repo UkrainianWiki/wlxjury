@@ -3,6 +3,7 @@ package modules
 import play.api.Configuration
 import play.api.db.DBApi
 import play.api.inject.ApplicationLifecycle
+import services.AccountJoinHandler
 import services.distribution.{
   RoundConflictsHandler,
   RoundDistributionHandler,
@@ -18,6 +19,7 @@ import services.imports.{
   MonumentListImportHandler
 }
 import services.jobs.JobScheduler
+import services.series.ReuseScanHandler
 
 import javax.inject.{Inject, Provider, Singleton}
 import scala.concurrent.Future
@@ -42,8 +44,8 @@ class JobSchedulerProvider @Inject() (
     authorNormalize: AuthorNormalizeHandler,
     firstUploadBackfill: FirstUploadBackfillHandler,
     roundRebalance: RoundRebalanceHandler,
-    accountJoin: services.AccountJoinHandler,
-    reuseScan: services.series.ReuseScanHandler,
+    accountJoin: AccountJoinHandler,
+    reuseScan: ReuseScanHandler,
     sourcePreview: RoundSourcePreviewHandler,
     membership: RoundMembershipHandler,
     conflicts: RoundConflictsHandler

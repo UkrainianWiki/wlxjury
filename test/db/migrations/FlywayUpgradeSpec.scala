@@ -1,18 +1,25 @@
 package db
 package migrations
 
+import db.scalikejdbc.AccountChangeJdbc
 import db.scalikejdbc.SharedTestDb
+import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.MigrationVersion
+import org.flywaydb.core.api.exception.FlywayValidateException
 import org.specs2.mutable.Specification
 import org.specs2.specification.{AfterAll, BeforeAll}
 import org.testcontainers.utility.MountableFile
+import play.api.libs.json.Json
 import play.api.{Configuration, Mode}
 
+import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
+import java.sql.ResultSet
 import java.sql.{Connection, DriverManager}
 import scala.collection.mutable
 import scala.io.Source
+import scala.util.Try
 import scala.util.Using
 
 /** Flyway as the app runs it ([[Migrations]]), on databases of its own on the shared test
@@ -48,7 +55,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
   /** The Flyway version on the classpath. */
   private val flywayVersion: String =
     Using.resource(Source.fromInputStream(
-      classOf[org.flywaydb.core.Flyway].getClassLoader.getResourceAsStream("org/flywaydb/core/internal/version.txt"),
+      classOf[Flyway].getClassLoader.getResourceAsStream("org/flywaydb/core/internal/version.txt"),
       "UTF-8"))(
       _.mkString.trim)
 
@@ -67,7 +74,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
   private def run(c: Connection, sqls: Seq[String]): Unit =
     Using.resource(c.createStatement())(st => sqls.foreach(st.execute))
 
-  private def rows[A](c: Connection, sql: String)(f: java.sql.ResultSet => A): List[A] =
+  private def rows[A](c: Connection, sql: String)(f: ResultSet => A): List[A] =
     Using.resource(c.createStatement()) { st =>
       Using.resource(st.executeQuery(sql))(rs => Iterator.continually(rs).takeWhile(_.next()).map(f).toList)
     }
@@ -142,7 +149,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
 
   /** The versions of conf/db/migration/default, as Flyway orders them (V55_1 is 55.1). */
   private val versions: List[String] =
-    new java.io.File("conf/db/migration/default").listFiles().map(_.getName).toList
+    new File("conf/db/migration/default").listFiles().map(_.getName).toList
       .collect { case n if n.startsWith("V") => MigrationVersion.fromVersion(n.drop(1).split("__").head) }
       .sorted.map(_.getVersion)
 
@@ -263,8 +270,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       schema("fw_v88_back") === schema("fw_v87")
       // a rerun of V88 alone on a database that has it is a no-op (IF NOT EXISTS)
       val v88 = new String(
-        java.nio.file.Files.readAllBytes(
-          java.nio.file.Paths.get("conf/db/migration/default/V88__Round_image_event.sql")),
+        Files.readAllBytes(
+          Paths.get("conf/db/migration/default/V88__Round_image_event.sql")),
         "UTF-8")
         .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").trim.stripSuffix(";")
       flyway("fw_v88_back", production.copy(target = Some("88"))).migrate().success must beTrue
@@ -321,8 +328,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             0 -> 0)) and {
             // a rerun of V89's statements on a database that has them changes nothing (IF NOT EXISTS)
             val v89 = new String(
-              java.nio.file.Files.readAllBytes(
-                java.nio.file.Paths.get("conf/db/migration/default/V89__Round_image_counts.sql")),
+              Files.readAllBytes(
+                Paths.get("conf/db/migration/default/V89__Round_image_counts.sql")),
               "UTF-8")
               .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(
                 _.nonEmpty).toSeq
@@ -357,7 +364,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
           (rs.getLong(1), rs.getString(2), rs.getString(3)))
         // the check: an unknown value and another case refused
         val refused = Seq("'average'", "'SUM'").map(v =>
-          scala.util.Try(run(c, Seq(s"UPDATE round SET average_rule = $v WHERE id = 2"))).isFailure)
+          Try(run(c, Seq(s"UPDATE round SET average_rule = $v WHERE id = 2"))).isFailure)
         (rules, refused)
       }
       (migrated._1 === List((1L, "sum", "2020-01-01 00:00:00"), (2L, "rated", "2020-01-01 00:00:00"),
@@ -365,8 +372,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         val once = schema("fw_v90_back")
         // a rerun of V90's statements on a database that has them changes nothing
         val v90 = new String(
-          java.nio.file.Files.readAllBytes(
-            java.nio.file.Paths.get("conf/db/migration/default/V90__Round_average_rule.sql")),
+          Files.readAllBytes(
+            Paths.get("conf/db/migration/default/V90__Round_average_rule.sql")),
           "UTF-8")
           .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(
             _.nonEmpty).toSeq
@@ -424,7 +431,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         // a vote written without a rate is unrated; a NULL one is refused (strict mode)
         run(c, Seq("INSERT INTO vote (id, page_id, jury_id, round_id) VALUES (6, 3, 2, 1)"))
         val default = rows(c, "SELECT rate FROM vote WHERE id = 6")(_.getInt(1))
-        val nullRefused = scala.util.Try(run(c, Seq("UPDATE vote SET rate = NULL WHERE id = 6"))).isFailure
+        val nullRefused = Try(run(c, Seq("UPDATE vote SET rate = NULL WHERE id = 6"))).isFailure
         run(c, Seq("DELETE FROM vote WHERE id = 6"))
         (rates, columns, default, nullRefused)
       }
@@ -517,7 +524,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         val stored = rows(c, "SELECT prev_rejected_by, prev_rejected_mode, CAST(created_at AS CHAR) FROM round")(rs =>
           (rs.getInt(1), rs.getString(2), rs.getString(3)))
         val refused = Seq("'ONLY'", "'all'").map(v =>
-          scala.util.Try(run(c, Seq(s"UPDATE round SET prev_rejected_mode = $v WHERE id = 1"))).isFailure)
+          Try(run(c, Seq(s"UPDATE round SET prev_rejected_mode = $v WHERE id = 1"))).isFailure)
         run(c, Seq("UPDATE round SET prev_rejected_mode = 'only', created_at = created_at WHERE id = 1"))
         (stored, refused)
       }
@@ -603,7 +610,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         val refused = Seq("''", "'1,'", "',1'", "'1, 2'", "'01'", "'-1'", "'1,,2'", "'a'",
           // a trailing line break, which PCRE's $ would let through: V95 refuses any byte but digits and commas
           "'1\\n'").map(v =>
-          scala.util.Try(run(c, Seq(s"UPDATE round SET exclude_rounds = $v, created_at = created_at WHERE id = 2")))
+          Try(run(c, Seq(s"UPDATE round SET exclude_rounds = $v, created_at = created_at WHERE id = 2")))
             .isFailure)
         run(c, Seq("UPDATE round SET exclude_rounds = '1,10', created_at = created_at WHERE id = 2"))
         (stored, refused, rows(c, "SELECT exclude_rounds FROM round WHERE id = 2")(_.getString(1)))
@@ -621,7 +628,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             run(c, Seq("SET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, ',NO_BACKSLASH_ESCAPES')"))
             run(c, statements("V95__Round_exclude_rounds.sql"))
             val refused = Seq("CONCAT('1', CHAR(10))", "'1,'", "'a'").map(v =>
-              scala.util.Try(run(c, Seq(s"UPDATE round SET exclude_rounds = $v, created_at = created_at WHERE id = 2")))
+              Try(run(c, Seq(s"UPDATE round SET exclude_rounds = $v, created_at = created_at WHERE id = 2")))
                 .isFailure)
             run(c, Seq("UPDATE round SET exclude_rounds = '1,10', created_at = created_at WHERE id = 2"))
             val taken = rows(c, "SELECT exclude_rounds FROM round WHERE id = 2")(_.getString(1))
@@ -703,10 +710,10 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         emptyDb("fw_v103_late")
         flyway("fw_v103_late", production.copy(target = Some("104"))).migrate().success must beTrue
         val before = history("fw_v103_late")
-        (flyway("fw_v103_late", withV103).validate() must throwA[org.flywaydb.core.api.exception.FlywayValidateException](
+        (flyway("fw_v103_late", withV103).validate() must throwA[FlywayValidateException](
           message = "103")) and
           (flyway("fw_v103_late", withV103).migrate() must throwA[
-            org.flywaydb.core.api.exception.FlywayValidateException]) and
+            FlywayValidateException]) and
           (history("fw_v103_late") === before).toResult
       }
     }
@@ -767,7 +774,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       val once = schema("fw_v106")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
       def refused(
-          sql: String): Boolean = Using.resource(connect("fw_v106"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+          sql: String): Boolean = Using.resource(connect("fw_v106"))(c => Try(run(c, Seq(sql))).isFailure)
       val insert = "INSERT INTO account_join_request (first_account_id, second_account_id, state, requested_by) VALUES "
       Using.resource(connect("fw_v106"))(c =>
         run(c,
@@ -822,7 +829,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       emptyDb("fw_v107")
       flyway("fw_v107", production.copy(target = Some("106"))).migrate().success must beTrue
       def refused(
-          sql: String): Boolean = Using.resource(connect("fw_v107"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+          sql: String): Boolean = Using.resource(connect("fw_v107"))(c => Try(run(c, Seq(sql))).isFailure)
       Using.resource(connect("fw_v107"))(c =>
         run(c,
           Seq(
@@ -909,7 +916,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         // a row written without `active` is active; a NULL one is refused (strict mode)
         run(c, Seq("INSERT INTO round_user (user_id, round_id, role) VALUES (4, 1, 'jury')"))
         val default = rows(c, "SELECT active FROM round_user WHERE user_id = 4")(_.getBoolean(1))
-        val nullRefused = scala.util.Try(run(c, Seq("UPDATE round_user SET active = NULL WHERE user_id = 4"))).isFailure
+        val nullRefused = Try(run(c, Seq("UPDATE round_user SET active = NULL WHERE user_id = 4"))).isFailure
         run(c, Seq("DELETE FROM round_user WHERE user_id = 4"))
         (actives, column, index, default, nullRefused)
       }
@@ -957,7 +964,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       val once = schema("fw_v109")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
       def refused(
-          sql: String): Boolean = Using.resource(connect("fw_v109"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+          sql: String): Boolean = Using.resource(connect("fw_v109"))(c => Try(run(c, Seq(sql))).isFailure)
       val migrated = Using.resource(connect("fw_v109")) { c =>
         val kept = rows(c,
           "SELECT id, series_id IS NULL, created_at IS NULL, retired_at IS NULL FROM contest_jury ORDER BY id")(rs =>
@@ -1036,7 +1043,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       val once = schema("fw_v110")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
       def refused(
-          sql: String): Boolean = Using.resource(connect("fw_v110"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+          sql: String): Boolean = Using.resource(connect("fw_v110"))(c => Try(run(c, Seq(sql))).isFailure)
       def insert(id: Int, scope: String) =
         s"INSERT INTO api_token (id, user_id, name, token_hash, prefix, scope) VALUES ($id, 1, 't$id', '${"b" * 63}$id', 'wlxj_b', '$scope')"
       val existing = Using.resource(connect("fw_v110"))(c => rows(c, "SELECT scope FROM api_token")(_.getString(1)))
@@ -1098,7 +1105,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         val once = schema("fw_v112")
         def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
         def refused(
-            sql: String): Boolean = Using.resource(connect("fw_v112"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+            sql: String): Boolean = Using.resource(connect("fw_v112"))(c => Try(run(c, Seq(sql))).isFailure)
         def grant(user: Int) =
           s"INSERT INTO series_admin (series_id, user_id, admin_from_year, granted_by) VALUES (1, $user, 2025, 2)"
         val firstTaken = !refused(grant(1))
@@ -1172,7 +1179,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       val once = schema("fw_v114")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
       def refused(
-          sql: String): Boolean = Using.resource(connect("fw_v114"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+          sql: String): Boolean = Using.resource(connect("fw_v114"))(c => Try(run(c, Seq(sql))).isFailure)
       def entry(kind: String) =
         s"INSERT INTO contest_change (contest_id, actor_id, kind, detail) VALUES (1, 2, '$kind', '{\"round\":1}')"
       val kinds =
@@ -1233,7 +1240,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         (existing, rows(c, "SELECT track FROM round")(_.getString(1)))
       }
       def refused(
-          sql: String): Boolean = Using.resource(connect("fw_v115"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+          sql: String): Boolean = Using.resource(connect("fw_v115"))(c => Try(run(c, Seq(sql))).isFailure)
       def entry(kind: String) =
         s"INSERT INTO contest_change (contest_id, actor_id, kind, detail) VALUES (1, 2, '$kind', '{\"round\":1}')"
       val kinds = Seq("round_track_changed", "round_changed", "round_created", "round_filters_reapplied",
@@ -1404,7 +1411,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             rs.getLong(1) -> Option(rs.getObject(2)).map(_.toString)))
         val existing = versionsOf("fw_v120")
         def refused(
-            sql: String): Boolean = Using.resource(connect("fw_v120"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+            sql: String): Boolean = Using.resource(connect("fw_v120"))(c => Try(run(c, Seq(sql))).isFailure)
         // a proposed version of a job: deleted with its job, its lines with it; no job, refused
         val noJob = refused("INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) " +
           "VALUES (3, 1, 1, 7, 'list', 999)")
@@ -1498,7 +1505,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
               "upload_zone = 'Europe/Kyiv', created_at = created_at WHERE id = 1",
             "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 11, 'early'), (1, 12, 'late'), (1, 13, 'unknown'), (1, 14, 'no_time')")))
       val stored = (contests("fw_v121"), rounds("fw_v121"))
-      val refusesOther = scala.util.Try(Using.resource(connect("fw_v121"))(c =>
+      val refusesOther = Try(Using.resource(connect("fw_v121"))(c =>
         run(c,
           Seq(
             "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 15, 'held')"
@@ -1551,7 +1558,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
             "INSERT INTO round (id, number, contest_id, name) VALUES (1, 1, 1, 'R1')",
             "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')")))
-      val refusedBefore = scala.util.Try(Using.resource(connect("fw_v122"))(c =>
+      val refusedBefore = Try(Using.resource(connect("fw_v122"))(c =>
         run(c,
           Seq(
             "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')"))))
@@ -1566,7 +1573,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
           Seq(
             "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')")))
       val stored = modes
-      val refusesOther = scala.util.Try(Using.resource(connect("fw_v122"))(c =>
+      val refusesOther = Try(Using.resource(connect("fw_v122"))(c =>
         run(c,
           Seq(
             "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (3, 1, 1, 7, 'Commons_category')"
@@ -1605,9 +1612,9 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       // 5: a list round whose fill with it was superseded by a fill without; 6: a list round whose latest fill with it
       // failed; 7: a list round whose fill had it, with a newer preview's proposed version (another mode) left out
       def fill(id: Int, round: Int, status: String, ticked: Boolean, mode: String = "fill") = {
-        val params = play.api.libs.json.Json.obj("roundId" -> round, "mode" -> mode) ++
-          (if (ticked) play.api.libs.json.Json.obj("listToContest" -> true) else play.api.libs.json.Json.obj())
-        s"($id, 'round_distribution', '$status', 'round', $round, '${play.api.libs.json.Json.stringify(params)}', '{}')"
+        val params = Json.obj("roundId" -> round, "mode" -> mode) ++
+          (if (ticked) Json.obj("listToContest" -> true) else Json.obj())
+        s"($id, 'round_distribution', '$status', 'round', $round, '${Json.stringify(params)}', '{}')"
       }
       Using.resource(connect("fw_v123"))(c =>
         run(c,
@@ -1686,7 +1693,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
             "INSERT INTO round_source_file (source_id, page_id, disposition, reason) VALUES " +
               reasons.zipWithIndex.map { case (r, i) => s"(1, ${20 + i}, 'ineligible', '$r')" }.mkString(", "))))
       val stored = files.filter(_._1 >= 20).map(_._3)
-      def refused(reason: String) = scala.util.Try(Using.resource(connect("fw_v124"))(c =>
+      def refused(reason: String) = Try(Using.resource(connect("fw_v124"))(c =>
         run(c,
           Seq(
             s"INSERT INTO round_source_file (source_id, page_id, disposition, reason) VALUES (1, 99, 'ineligible', '$reason')"
@@ -1735,11 +1742,11 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       val once = schema("fw_v125")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
       def refused(field: String): Boolean = Using.resource(connect("fw_v125"))(c =>
-        scala.util.Try(run(c,
+        Try(run(c,
           Seq(
             s"INSERT INTO account_change (user_id, actor_id, contest_id, field, old_value) VALUES (1, 2, NULL, '$field', 'jury')")))
           .isFailure)
-      val kept = db.scalikejdbc.AccountChangeJdbc.Fields.filterNot(_ == "membership_removed").filter(refused)
+      val kept = AccountChangeJdbc.Fields.filterNot(_ == "membership_removed").filter(refused)
       (history("fw_v125").map(_.split(" \\| ")(1)) === upTo("125")) and
         (kept must beEmpty) and (refused("membership_removed") must beFalse) and
         (refused("Membership_removed") must beTrue) and (refused("membership_removed ") must beTrue) and
@@ -1778,7 +1785,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       def styles = Using.resource(connect("fw_v126"))(c =>
         rows(c, "SELECT id, style FROM users ORDER BY id")(rs => (rs.getLong(1), Option(rs.getString(2)))))
       val existing = styles
-      def set(value: String) = scala.util.Try(Using.resource(connect("fw_v126"))(c =>
+      def set(value: String) = Try(Using.resource(connect("fw_v126"))(c =>
         run(c,
           Seq(
             s"UPDATE users SET style = $value WHERE id = 1"))))
@@ -1832,7 +1839,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         run(c,
           Seq("INSERT INTO account_change (user_id, actor_id, contest_id, field, old_value, new_value, mail_sent) " +
             "VALUES (1, 2, NULL, 'email', 'a@example.com', 'b@example.com', 1)"))
-        val refused = scala.util.Try(run(c,
+        val refused = Try(run(c,
           Seq(
             "INSERT INTO account_change (user_id, actor_id, field) VALUES (1, 2, 'Email')")))
           .isFailure

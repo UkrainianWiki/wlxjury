@@ -8,8 +8,10 @@ import org.jsoup.nodes.Document
 import org.scalawiki.wlx.dto.Monument
 import org.specs2.mutable.Specification
 import play.api.i18n.Messages
+import play.api.i18n.{DefaultMessagesApi, Lang, MessagesImpl}
 import play.api.mvc.{AnyContentAsEmpty, Flash, Request}
 
+import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
 import scala.jdk.CollectionConverters._
@@ -154,10 +156,10 @@ class ExternalLinksViewSpec extends Specification {
 
     "carry the words for screen readers in each language" in {
       forall(Seq("uk", "ru", "fr")) { lang =>
-        val source = play.api.i18n.Messages.UrlMessageSource(new java.io.File(s"conf/messages.$lang").toURI.toURL)
-        val msgs = play.api.i18n.Messages.parse(source, s"messages.$lang").fold(e => throw e, identity)
-        val m: Messages = play.api.i18n.MessagesImpl(play.api.i18n.Lang(lang),
-          new play.api.i18n.DefaultMessagesApi(Map(lang -> msgs)))
+        val source = Messages.UrlMessageSource(new File(s"conf/messages.$lang").toURI.toURL)
+        val msgs = Messages.parse(source, s"messages.$lang").fold(e => throw e, identity)
+        val m: Messages = MessagesImpl(Lang(lang),
+          new DefaultMessagesApi(Map(lang -> msgs)))
         val hidden = Jsoup.parseBodyFragment(views.html.snippets.externalMark("https://example.org/")(m).body)
           .select(".visually-hidden").text
         (hidden must not(contain("link.new.tab"))) and (hidden must startWith("(")) and (hidden must endWith(")"))

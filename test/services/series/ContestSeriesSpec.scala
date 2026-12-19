@@ -1,13 +1,17 @@
 package services.series
 
+import controllers.Secured
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, Round, SeriesJdbc, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.diagnostics.HealthFixtures
 import services.imports.ImportState
+import services.{AccountSearch, AddFromContest, ContestService}
 import testkit.DbSpec
 import testkit.TestData
+
+import scala.util.Try
 
 /** Root's work on contest series (contest series plan §3.1, §3.5; CY-1): the key of one live
   * contest per series and year, the derived previous year, assigning, moving and unassigning with
@@ -16,7 +20,7 @@ import testkit.TestData
   */
 class ContestSeriesSpec extends DbSpec {
 
-  private def root: User = testkit.TestData.createRoot()
+  private def root: User = TestData.createRoot()
 
   private def contest(name: String, year: Int, country: String): ContestJury =
     TestData.insertContest(None, name, year, country)
@@ -43,7 +47,7 @@ class ContestSeriesSpec extends DbSpec {
       ContestSeries.previous(reload(c24)) must beNone
       // the database key holds by itself too
       DB.autoCommit(implicit s =>
-        scala.util.Try(sql"UPDATE contest_jury SET series_id = $sid WHERE id = ${dup.getId}".update()))
+        Try(sql"UPDATE contest_jury SET series_id = $sid WHERE id = ${dup.getId}".update()))
         .isFailure must beTrue
       ContestChangeJdbc.findBySeries(sid, 10).map(_.kind).count(_ == ContestChangeJdbc.SeriesAssigned) === 3
       ContestChangeJdbc.findByContest(c26.getId, 10).map(_.actorId) === Seq(actor.getId)
@@ -107,7 +111,7 @@ class ContestSeriesSpec extends DbSpec {
       implicit val actor: User = root
       series("Wiki Loves Monuments in Nepal")
       DB.localTx(implicit s =>
-        scala.util.Try(SeriesJdbc.create("WIKI LOVES MONUMENTS IN NEPAL", None, None, None, actor.getId)))
+        Try(SeriesJdbc.create("WIKI LOVES MONUMENTS IN NEPAL", None, None, None, actor.getId)))
         .isFailure must beTrue
     }
 
@@ -166,15 +170,15 @@ class ContestSeriesSpec extends DbSpec {
       val admin = TestData.createAccount(User("A", "a@example.org", None, Set("admin"), contestId = old.id))
       TestData.addMembership(admin.getId, live.getId, "jury")
       ContestSeries.retireContest(old.getId, actor.getId, None) === Right(())
-      val inOld = controllers.Secured.inCurrentContest(admin, Some(old.getId.toString))
+      val inOld = Secured.inCurrentContest(admin, Some(old.getId.toString))
       inOld.contestId must beSome(live.getId)
-      controllers.Secured.inContest(inOld, old.getId).contestId must beSome(live.getId)
+      Secured.inContest(inOld, old.getId).contestId must beSome(live.getId)
       inOld.userContests.find(_.contestId == old.getId).map(m => (m.active, m.opens)) must beSome((true, false))
       // only the retired contest: no contest at all
       UserContestJdbc.findByContest(live.getId).foreach(m =>
         DB.autoCommit(implicit s =>
           sql"DELETE FROM user_contest WHERE user_id = ${m.userId} AND contest_id = ${m.contestId}".update()))
-      controllers.Secured.inCurrentContest(admin.copy(contestId = None), Some(old.getId.toString)).contestId must beNone
+      Secured.inCurrentContest(admin.copy(contestId = None), Some(old.getId.toString)).contestId must beNone
     }
 
     "give an admin of it no reach as an actor, and be no source to add people from, for root too" in {
@@ -185,13 +189,13 @@ class ContestSeriesSpec extends DbSpec {
       val admin = TestData.createAccount(User("A", "a2@example.org", None, Set("admin"), contestId = live.id))
       TestData.addMembership(admin.getId, old.getId, "admin")
       ContestSeries.retireContest(old.getId, actor.getId, None) === Right(())
-      val session = controllers.Secured.inCurrentContest(admin.copy(contestId = None), Some(live.getId.toString))
-      services.AccountSearch.administered(session) must beSome(Seq(live.getId))
-      services.AddFromContest.sources(session, live.getId) must beEmpty
-      services.AddFromContest.source(session, live.getId, old.getId) must beNone
-      val asRoot = controllers.Secured.inCurrentContest(actor, None)
-      services.AddFromContest.sources(asRoot, live.getId).map(_.getId) === Seq(other.getId)
-      services.AddFromContest.source(asRoot, live.getId, old.getId) must beNone
+      val session = Secured.inCurrentContest(admin.copy(contestId = None), Some(live.getId.toString))
+      AccountSearch.administered(session) must beSome(Seq(live.getId))
+      AddFromContest.sources(session, live.getId) must beEmpty
+      AddFromContest.source(session, live.getId, old.getId) must beNone
+      val asRoot = Secured.inCurrentContest(actor, None)
+      AddFromContest.sources(asRoot, live.getId).map(_.getId) === Seq(other.getId)
+      AddFromContest.source(asRoot, live.getId, old.getId) must beNone
     }
   }
 
@@ -255,7 +259,7 @@ class ContestSeriesSpec extends DbSpec {
       val sid = series("Wiki Loves Monuments in Nepal")
       val c = contest("Wiki Loves Monuments", 2025, "Nepal")
       ContestSeries.setSeries(c.getId, Some(sid), actor.getId, None)
-      val service = new services.ContestService(null, tx = PoolTxRunner)
+      val service = new ContestService(null, tx = PoolTxRunner)
       service.updateContest(reload(c).copy(country = "Armenia"), Some(actor.getId)) === Left("series.identity.mismatch")
       service.updateContest(reload(c).copy(year = 2024), Some(actor.getId)) === Right(())
       ContestChangeJdbc.findByContest(c.getId, 5).head.kind === ContestChangeJdbc.Identity
@@ -264,7 +268,7 @@ class ContestSeriesSpec extends DbSpec {
     "record the creator and a created entry for a contest root adds" in {
       implicit val actor: User = root
       val added =
-        new services.ContestService(null, tx = PoolTxRunner).createContest(
+        new ContestService(null, tx = PoolTxRunner).createContest(
           ContestJury(None, "Wiki Loves Earth", 2026, "Nepal", None),
           Some(actor.getId), "form")
       ContestSeries.createdInfo(Seq(added.getId)).get(added.getId).map(i => (i._1, i._2.isDefined)) must beSome(

@@ -2,8 +2,10 @@ package services.distribution
 
 import db.scalikejdbc._
 import play.api.Logger
+import play.api.i18n.Messages
 import scalikejdbc._
 import services.jobs.{Job, JobError, JobScheduler}
+import views.RoundLabel
 
 import javax.inject.{Inject, Singleton}
 
@@ -138,9 +140,9 @@ object RoundConflictsService {
   /** Said after "queued" of a round open to its jurors when the admin pressed (`round` as the request read it): it is
     * paused for them while the job runs. Empty for any other round.
     */
-  def pausedNote(round: Round)(implicit messages: play.api.i18n.Messages): String =
+  def pausedNote(round: Round)(implicit messages: Messages): String =
     if (round.active && !round.distributing && round.freezeCount == 0)
-      " " + messages(PausedKey, views.RoundLabel.of(round))
+      " " + messages(PausedKey, RoundLabel.of(round))
     else ""
 
   /** [[pausedNote]]'s words. */

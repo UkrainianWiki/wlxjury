@@ -6,6 +6,7 @@ import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
 import org.jsoup.Jsoup
 import org.scalawiki.wlx.dto.Monument
 import play.api.Application
+import play.api.libs.json.JsObject
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -170,7 +171,7 @@ class RoundAuthorFilterSpec extends AppDbSpec {
         val regions =
           contentAsJson(get(s"/regions/round/${f.round.getId}/user/0/region/all?$Q", f.organizer, script = true))
         (regions \ "all" \ "url").as[String] must contain(Q)
-        (regions \ "regions").as[Seq[play.api.libs.json.JsObject]].map(r =>
+        (regions \ "regions").as[Seq[JsObject]].map(r =>
           ((r \ "id").as[String], (r \ "count").as[Int])) ===
           Seq("07" -> 4)
       }

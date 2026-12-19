@@ -3,6 +3,8 @@ package db.scalikejdbc
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
 import java.sql.{Connection, DriverManager}
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import scala.util.Using
 
 /** An opt-in profile of the test MariaDB, for measuring where a run's time goes (testing
@@ -26,7 +28,7 @@ object MariaDbProfile {
 
   private lazy val dir: Path = {
     val fork = sys.props.getOrElse("wlxjury.test.fork", "1")
-    val stamp = java.time.LocalDateTime.now.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+    val stamp = LocalDateTime.now.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
     Files.createDirectories(Paths.get("target", "test-profile", s"fork-$fork-$stamp"))
   }
 

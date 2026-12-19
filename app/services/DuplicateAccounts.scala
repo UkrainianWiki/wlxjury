@@ -12,6 +12,7 @@ import db.scalikejdbc.{
 import org.intracer.wmua.ContestJury
 import play.api.Logger
 import scalikejdbc.DBSession
+import scalikejdbc.sqls
 
 import java.util.Locale
 import scala.collection.mutable
@@ -182,7 +183,7 @@ object DuplicateAccounts {
       .filter(c => adminOf.forall(_.contains(c)))
     val contestById =
       if (contestIds.isEmpty) Map.empty[Long, ContestJury]
-      else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds))
+      else ContestJuryJdbc.findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds))
         .flatMap(c => c.id.map(_ -> c)).toMap
     def shown(id: Long, user: User): Shown = {
       val full = root || within(id)

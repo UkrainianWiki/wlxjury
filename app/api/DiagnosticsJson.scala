@@ -1,5 +1,7 @@
 package api
 
+import db.scalikejdbc.User
+import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import play.api.libs.json.{Json, OFormat}
 import services.diagnostics.{ContestHealth, RecentActivity}
@@ -60,7 +62,7 @@ object DiagnosticsJson {
 
   final case class Recent(hours: Int, contests: List[ContestActivity], otherJobs: List[JobLine])
 
-  def contestRef(contest: org.intracer.wmua.ContestJury): ContestRef =
+  def contestRef(contest: ContestJury): ContestRef =
     ContestRef(contest.getId, Some(contest.name), Some(contest.year), Some(contest.country), contest.retired)
 
   def health(report: ContestHealth.Report)(implicit messages: Messages): Health =
@@ -221,7 +223,7 @@ object DiagnosticsJson {
             c.jurors.count(_.skip.contains("protected")), c.jurors.count(_.skip.contains("conflict")),
             c.jurors.count(_.skip.contains("already")), c.jurors.count(_.hostRole.isEmpty),
             c.jurors.count(_.otherClusters.nonEmpty)),
-          runners = ReuseRunners(c.runners.size, c.runners.count(_.hostRole.contains(db.scalikejdbc.User.ADMIN_ROLE))),
+          runners = ReuseRunners(c.runners.size, c.runners.count(_.hostRole.contains(User.ADMIN_ROLE))),
           votes = c.votes, comments = c.comments, jobs = c.jobs,
           rounds = c.rounds.toList.map(l =>
             ReuseRound(l.id, l.number, l.status, l.active, l.category, l.files, l.jurors, l.votes,

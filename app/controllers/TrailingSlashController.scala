@@ -6,6 +6,7 @@ import play.api.mvc.{AbstractController, Action, AnyContent, ControllerComponent
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import javax.inject.Inject
+import scala.concurrent.Future
 import scala.util.Try
 
 /** A page GET (or HEAD) whose path ends in `/` and that no other route takes (the last route,
@@ -20,7 +21,7 @@ class TrailingSlashController @Inject() (cc: ControllerComponents, errorHandler:
 
   def untrail(path: String): Action[AnyContent] = Action.async { request =>
     TrailingSlashController.target(request) match {
-      case Some(location) => scala.concurrent.Future.successful(Redirect(location, FOUND))
+      case Some(location) => Future.successful(Redirect(location, FOUND))
       case None           => errorHandler.onClientError(request, NOT_FOUND, "")
     }
   }

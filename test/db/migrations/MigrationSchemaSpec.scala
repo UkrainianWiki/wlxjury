@@ -6,6 +6,7 @@ import org.specs2.mutable.Specification
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
+import scala.util.matching.Regex
 
 /** docs/db/practices.md 2.1 and 2.7, for the migrations from V83 on (V82, P0, renamed the old
   * names; V83 is the first written to the rule):
@@ -309,7 +310,7 @@ object MigrationSchemaSpec {
     val ts = tables(s)
     def before(pos: Int) = s.substring(math.max(0, pos - 200), pos)
     def after(pos: Int) = s.substring(pos, math.min(s.length, pos + 200))
-    def problem(kind: String)(m: scala.util.matching.Regex.Match) =
+    def problem(kind: String)(m: Regex.Match) =
       m.start -> Problem(tableAt(ts, m.start), "unnamed", kind)
     val uniques = Unique.findAllMatchIn(s).filterNot { m =>
       NamedBefore.matches(before(m.start)) || CreateBefore.matches(before(m.start)) || NamedKeyAfter.matches(after(m.end))

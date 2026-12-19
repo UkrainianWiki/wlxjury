@@ -4,14 +4,22 @@ package commons
 
 import org.intracer.wmua.JuryTestHelpers
 import org.mockito.ArgumentCaptor
+import org.mockito.Mockito
+import org.mockito.invocation.InvocationOnMock
 import org.scalawiki.MwBot
+import org.scalawiki.dto.Image
 import org.scalawiki.dto.cmd.Action
 import org.scalawiki.dto.{MwException, Page}
+import org.scalawiki.query.DslQuery
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
 
+import java.io.IOException
+import java.time.{Instant, ZonedDateTime}
+import java.util.concurrent.TimeoutException
 import scala.concurrent.Future
 import scala.concurrent.duration._
+import scala.concurrent.{ExecutionContext, Promise}
 import scala.jdk.CollectionConverters._
 
 /** The API paging of [[MwCommonsSource]], against canned responses. */
@@ -30,7 +38,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
 
   private def postedParams(bot: MwBot, times: Int): Seq[Map[String, String]] = {
     val captor = ArgumentCaptor.forClass(classOf[Map[String, String]])
-    org.mockito.Mockito.verify(bot, org.mockito.Mockito.times(times)).post(captor.capture())
+    Mockito.verify(bot, Mockito.times(times)).post(captor.capture())
     captor.getAllValues.asScala.toSeq
   }
 
@@ -76,7 +84,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       val refused = try { source(bot).listFiles(ImportSource.Category("Category:A{B}"), Json.obj(), 50); None }
       catch { case e: MwException => Some(e.code) }
       refused must beSome("invalidtitle")
-      org.mockito.Mockito.verify(bot, org.mockito.Mockito.never()).post(any[Map[String, String]])
+      Mockito.verify(bot, Mockito.never()).post(any[Map[String, String]])
       success
     }
 
@@ -111,8 +119,8 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
 
     "give up after its retries" in {
       val bot = mockBot()
-      bot.post(any[Map[String, String]]) returns Future.failed(new java.io.IOException("connection reset"))
-      source(bot).listFiles(ImportSource("Category:X"), Json.obj(), 50) must throwA[java.io.IOException]
+      bot.post(any[Map[String, String]]) returns Future.failed(new IOException("connection reset"))
+      source(bot).listFiles(ImportSource("Category:X"), Json.obj(), 50) must throwA[IOException]
     }
 
     "not retry an API error" in {
@@ -144,7 +152,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       source(bot).filesByTitles(Seq("File:Old name.jpg"), info = true, text = false) === renamed
 
       val captor = ArgumentCaptor.forClass(classOf[Action])
-      org.mockito.Mockito.verify(bot).run(captor.capture(), any[Map[String, String]], any[Option[Long]])
+      Mockito.verify(bot).run(captor.capture(), any[Map[String, String]], any[Option[Long]])
       val params = captor.getValue.pairs.toMap
       params("titles") === "File:Old name.jpg"
       params("redirects") === ""
@@ -190,7 +198,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       val bot = mockBot()
       run(bot) returns Future.failed(MwException("toomanyvalues", "Too many values supplied for parameter \"pageids\"."))
       source(bot).files(Seq(13L), info = true, text = false) must throwA[MwException]
-      org.mockito.Mockito.verify(bot, org.mockito.Mockito.times(1)).run(any[Action], any[Map[String, String]],
+      Mockito.verify(bot, Mockito.times(1)).run(any[Action], any[Map[String, String]],
         any[Option[Long]])
       ok
     }
@@ -204,7 +212,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       val commons = source(bot, withAccount)
       commons.maxIdsPerRequest === 500
       commons.files((1L to 500L), info = true, text = false) === Seq.fill(10)(file).flatten
-      org.mockito.Mockito.verify(bot, org.mockito.Mockito.times(11)).run(any[Action], any[Map[String, String]],
+      Mockito.verify(bot, Mockito.times(11)).run(any[Action], any[Map[String, String]],
         any[Option[Long]])
       commons.maxIdsPerRequest === 500
       postedParams(bot, 2).map(_("meta")) === Seq("userinfo", "userinfo")
@@ -216,7 +224,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
     "be 50 for anonymous requests, without asking the API" in {
       val bot = mockBot()
       source(bot).maxIdsPerRequest === 50
-      org.mockito.Mockito.verify(bot, org.mockito.Mockito.never()).post(any[Map[String, String]])
+      Mockito.verify(bot, Mockito.never()).post(any[Map[String, String]])
       ok
     }
 
@@ -230,21 +238,21 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
   "the author lookups" should {
 
     def version(user: String) =
-      org.scalawiki.dto.Image.basic("File:A.jpg", None, Some(user), None, None, None, None, None, Some(13L))
+      Image.basic("File:A.jpg", None, Some(user), None, None, None, None, None, Some(13L))
 
     def captured(bot: MwBot, times: Int): Seq[Map[String, String]] = {
       val captor = ArgumentCaptor.forClass(classOf[Action])
-      org.mockito.Mockito.verify(bot, org.mockito.Mockito.times(times))
+      Mockito.verify(bot, Mockito.times(times))
         .run(captor.capture(), any[Map[String, String]], any[Option[Long]])
       captor.getAllValues.asScala.toSeq.map(_.pairs.toMap)
     }
 
     "return the first upload time and uploader from the oldest file version, only of files answered with a history" in {
       val bot = mockBot()
-      val first = java.time.ZonedDateTime.parse("2020-05-01T12:00:00Z")
-      val latest = java.time.ZonedDateTime.parse("2024-01-01T12:00:00Z")
-      def upload(when: Option[java.time.ZonedDateTime], user: Option[String]) =
-        org.scalawiki.dto.Image.basic("File:A.jpg", when, user, None, None, None, None, None, Some(13L))
+      val first = ZonedDateTime.parse("2020-05-01T12:00:00Z")
+      val latest = ZonedDateTime.parse("2024-01-01T12:00:00Z")
+      def upload(when: Option[ZonedDateTime], user: Option[String]) =
+        Image.basic("File:A.jpg", when, user, None, None, None, None, None, Some(13L))
       val history = Seq(
         Page(Some(13L), Some(6), "File:A.jpg",
           images = Seq(upload(Some(latest), Some("Retoucher")), upload(Some(first), Some("Original")))),
@@ -300,13 +308,12 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
     // pages it splits, over canned API answers to bot.post
     def realBot(answer: Map[String, String] => String): MwBot = {
       val bot = mockBot()
-      org.mockito.Mockito.when(bot.run(any[Action], any[Map[String, String]], any[Option[Long]])).thenAnswer(
-        (inv: org.mockito.invocation.InvocationOnMock) =>
-          new org.scalawiki.query.DslQuery(inv.getArgument[Action](0), bot).run()
-            .map(_.allPages)(scala.concurrent.ExecutionContext.global))
-      org.mockito.Mockito.when(bot.post(any[Map[String, String]])).thenAnswer(
-        (inv: org.mockito.invocation.InvocationOnMock) =>
-          Future.successful(answer(inv.getArgument[Map[String, String]](0))))
+      Mockito.when(bot.run(any[Action], any[Map[String, String]], any[Option[Long]])).thenAnswer(
+        (inv: InvocationOnMock) =>
+          new DslQuery(inv.getArgument[Action](0), bot).run()
+            .map(_.allPages)(ExecutionContext.global))
+      Mockito.when(bot.post(any[Map[String, String]])).thenAnswer((inv: InvocationOnMock) =>
+        Future.successful(answer(inv.getArgument[Map[String, String]](0))))
       bot
     }
 
@@ -345,7 +352,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
     "merge a history split by a continuation, count a failed batch and keep the others" in {
       val bot = realBot(answer)
       val uploads = source(bot).firstUploads(batch1 ++ batch2 ++ batch3)
-      def at(s: String) = Some(java.time.Instant.parse(s))
+      def at(s: String) = Some(Instant.parse(s))
       (uploads.found === Map(
         13L -> CommonsSource.FirstUpload(at("2020-05-01T12:00:00Z"), Some("Original")),
         14L -> CommonsSource.FirstUpload(at("2021-02-03T04:05:06Z"), Some("Second")),
@@ -423,15 +430,15 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
 
     "throw when Commons times out or answers an error, and not ask about a title with a |" in {
       val slow = mockBot()
-      slow.post(any[Map[String, String]]) returns scala.concurrent.Promise[String]().future
-      source(slow).probeName(name, 50.millis) must throwA[java.util.concurrent.TimeoutException]
+      slow.post(any[Map[String, String]]) returns Promise[String]().future
+      source(slow).probeName(name, 50.millis) must throwA[TimeoutException]
       val failing = mockBot()
       failing.post(any[Map[String, String]]) returns Future.successful(
         """{"error":{"code":"maxlag","info":"Waiting"}}""")
       source(failing).probeName(name, 5.seconds) must throwA[MwException]
       val unused = mockBot()
       source(unused).probeName("A|B", 5.seconds) === NameProbe(page = false, category = false)
-      org.mockito.Mockito.verify(unused, org.mockito.Mockito.never()).post(any[Map[String, String]])
+      Mockito.verify(unused, Mockito.never()).post(any[Map[String, String]])
       ok
     }
   }

@@ -1,11 +1,23 @@
 package gatling.setup
 
+import controllers.SessionLifetime
+import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Rates, Round, RoundImageJdbc, User, UserIdentity, UserIdentityJdbc}
+import org.intracer.wmua.CriteriaRate
+import org.intracer.wmua.cmd.FilterReason
+import play.api.libs.json.Json
+import play.api.mvc.RequestHeader
+import play.api.test.FakeRequest
 import scalikejdbc._
+import services.diagnostics.ContestHealth
+import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler, RoundSourceSnapshot}
+import services.{ImageService, PasswordHasher, RoundService}
 import testkit.TestData
 
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
+import java.sql.Timestamp
+import java.time.{Duration, Instant, LocalDate, ZoneId, ZonedDateTime}
 
 /** Serves the Gatling fixture (GatlingTestFixture: a MariaDB testcontainer restored from
   * `data/cache/`, the app in a TestServer) for UI screenshots
@@ -96,27 +108,27 @@ object UiShotsServer {
       val (coiEmail, coiAccount) = ("juror12@gatling.test", "Juror 12")
       val coiJuror = f.jurors.find(_._2 == coiEmail).map(_._1).getOrElse(sys.error(s"No juror $coiEmail"))
       val coiPage = sql"""SELECT MAX(page_id) FROM round_image WHERE round_id = ${f.roundBinaryId}
-                          AND status = ${db.scalikejdbc.RoundImageJdbc.Status.In}"""
+                          AND status = ${RoundImageJdbc.Status.In}"""
         .map(_.longOpt(1)).single().flatten.getOrElse(sys.error("The binary round has no files"))
       sql"UPDATE images SET author = $coiAccount WHERE page_id = $coiPage".update()
-      db.scalikejdbc.User.setWikiAccount(coiJuror, Some(coiAccount))
+      User.setWikiAccount(coiJuror, Some(coiAccount))
     }
     // the rated round's directions for jurors, coordinator note and informational deadline (V119): the
     // browser tests' pages of it (the accessibility tour's large view, large-side.spec.js's organizer
     // view, the galleries) have its Directions button and dialog. Not for the guides' screenshots, which show the
     // rounds as before
     if (!sys.props.get("ui.images").contains("docs"))
-      db.scalikejdbc.Round.setDetails(f.roundRatingId,
+      Round.setDetails(f.roundRatingId,
         Some("Rate the photograph, not the monument's fame.\nUse the whole scale: 1 is weak, 5 is excellent."),
         Some("Set up from the regional lists; results due to the national jury."),
-        Some(java.time.LocalDate.of(2026, 12, 15)))
+        Some(LocalDate.of(2026, 12, 15)))
     // the browser tests' change of a running round's upload dates (source-apply.spec.js): every file's first upload
     // recorded and checked, so that no preview or apply asks Commons; an even page id's on 10 September 2025, an odd
     // one's on 10 August 2025 (noon UTC), so that a custom range of September 2025 leaves the odd ones out. Not for the
     // guides' screenshots, whose files are uploaded within the contest's period (docsStates, F2)
     if (!sys.props.get("ui.images").contains("docs")) {
-      val (september, august) = (java.time.Instant.parse("2025-09-10T12:00:00Z").toEpochMilli,
-        java.time.Instant.parse("2025-08-10T12:00:00Z").toEpochMilli)
+      val (september, august) = (Instant.parse("2025-09-10T12:00:00Z").toEpochMilli,
+        Instant.parse("2025-08-10T12:00:00Z").toEpochMilli)
       sql"""UPDATE images SET first_upload_ms = IF(MOD(page_id, 2) = 0, $september, $august), first_upload_checked = TRUE
             WHERE first_upload_checked = FALSE""".update()
     }
@@ -154,25 +166,25 @@ object UiShotsServer {
     val (_, orgEmail, orgPassword) = f.organizer
     // a root account, in this run's container only, for the root-only pages (the contests page)
     val (rootEmail, rootPassword) = ("root@ui-shots.test", "rootpass")
-    if (db.scalikejdbc.User.findByEmail(rootEmail).isEmpty)
-      testkit.TestData.createAccount(fullname = "Root", email = rootEmail,
-        passwordHash = services.PasswordHasher.default.hash(rootPassword),
-        roles = Set(db.scalikejdbc.User.ROOT_ROLE), contestId = None)
+    if (User.findByEmail(rootEmail).isEmpty)
+      TestData.createAccount(fullname = "Root", email = rootEmail,
+        passwordHash = PasswordHasher.default.hash(rootPassword),
+        roles = Set(User.ROOT_ROLE), contestId = None)
     // an account with the contest's organizer role (the fixture's organizer is its admin), in
     // this run's container only
     val (orgRoleEmail, orgRolePassword) = ("organizer-role@ui-shots.test", "orgrolepass")
-    if (db.scalikejdbc.User.findByEmail(orgRoleEmail).isEmpty)
-      testkit.TestData.createAccount(fullname = "Organizer role", email = orgRoleEmail,
-        passwordHash = services.PasswordHasher.default.hash(orgRolePassword),
-        roles = db.scalikejdbc.User.ORG_COM_ROLES, contestId = Some(f.contestId))
+    if (User.findByEmail(orgRoleEmail).isEmpty)
+      TestData.createAccount(fullname = "Organizer role", email = orgRoleEmail,
+        passwordHash = PasswordHasher.default.hash(orgRolePassword),
+        roles = User.ORG_COM_ROLES, contestId = Some(f.contestId))
     // accounts in no contest, one per engine, for the users page's search (users.spec.js): an
     // unverified email with a password, so "Add to this contest" invites them (no membership) and
     // the test cancels the invitation; in this run's container only
     val searchTargets = (1 to 3).map { n =>
       val (name, email) = (s"Search Target $n", s"search-target-$n@ui-shots.test")
-      val id = db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse(
-        testkit.TestData.createAccount(fullname = name, email = email,
-          passwordHash = services.PasswordHasher.default.hash(s"target-$n-pass"), roles = Set.empty,
+      val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
+        TestData.createAccount(fullname = name, email = email,
+          passwordHash = PasswordHasher.default.hash(s"target-$n-pass"), roles = Set.empty,
           contestId = None).getId)
       s"""{"id": $id, "name": ${q(name)}, "login": ${q(email)}}"""
     }
@@ -183,15 +195,15 @@ object UiShotsServer {
     // cancels the invitation; the edited account is never saved. In this run's container only
     val wikiTaken = (1 to 3).map { n =>
       def account(name: String, email: String, contestId: Option[Long], roles: Set[String]) =
-        db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse(
-          testkit.TestData.createAccount(fullname = name, email = email,
-            passwordHash = services.PasswordHasher.default.hash(s"taken-$n-pass"), roles = roles,
+        User.findByEmail(email).headOption.map(_.getId).getOrElse(
+          TestData.createAccount(fullname = name, email = email,
+            passwordHash = PasswordHasher.default.hash(s"taken-$n-pass"), roles = roles,
             contestId = contestId).getId)
       val edited = account(s"Taken Edited $n", s"taken-edited-$n@ui-shots.test", Some(f.contestId),
-        Set(db.scalikejdbc.User.NO_ROLE))
+        Set(User.NO_ROLE))
       val (targetName, targetEmail, wiki) = (s"Taken Target $n", s"taken-target-$n@ui-shots.test", s"Taken Wiki $n")
       val target = account(targetName, targetEmail, None, Set.empty)
-      db.scalikejdbc.User.setWikiAccount(target, Some(wiki))
+      User.setWikiAccount(target, Some(wiki))
       s"""{"edited": {"id": $edited, "name": ${q(s"Taken Edited $n")}}, "target": {"id": $target, """ +
         s""""name": ${q(targetName)}, "login": ${q(targetEmail)}, "wiki": ${q(wiki)}}}"""
     }
@@ -202,11 +214,11 @@ object UiShotsServer {
     val wikiConfirm = (1 to 3).map { n =>
       val wiki = s"Confirm Wiki $n"
       def account(name: String, email: String) =
-        db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse {
-          val id = testkit.TestData.createAccount(fullname = name, email = email,
-            passwordHash = services.PasswordHasher.default.hash(s"confirm-$n-pass"), roles = Set.empty,
+        User.findByEmail(email).headOption.map(_.getId).getOrElse {
+          val id = TestData.createAccount(fullname = name, email = email,
+            passwordHash = PasswordHasher.default.hash(s"confirm-$n-pass"), roles = Set.empty,
             contestId = None).getId
-          db.scalikejdbc.User.setWikiAccount(id, Some(wiki))
+          User.setWikiAccount(id, Some(wiki))
           id
         }
       val (targetName, targetEmail, otherName) =
@@ -232,9 +244,9 @@ object UiShotsServer {
       def account(name: String, email: String, password: String, contestId: Long, role: String,
           wiki: Option[String] = None): Long =
         User.findByEmail(email).headOption.map(_.getId).getOrElse(
-          TestData.createAccountIn(User(name, email, None, Set(role), Some(services.PasswordHasher.default.hash(password)),
+          TestData.createAccountIn(User(name, email, None, Set(role), Some(PasswordHasher.default.hash(password)),
             Some(contestId), wikiAccount = wiki,
-            emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
+            emailVerifiedAt = Some(ZonedDateTime.now)))
             .getId)
       val (adminEmail, adminPassword) = ("addfrom-admin@ui-shots.test", "addfrompass")
       val admin = account("Add-from Admin", adminEmail, adminPassword, target, User.ADMIN_ROLE)
@@ -263,22 +275,22 @@ object UiShotsServer {
     // run's container only
     val retireContest: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
       val name = "UI retire contest"
-      db.scalikejdbc.ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+      ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
         .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
     }
     val retireTargets = (1 to 3).map { n =>
       val pairs = for (contestId <- retireContest.toSeq; k <- 1 to 3) yield {
         def account(name: String, email: String, contest: Option[Long], roles: Set[String], wiki: String) =
-          db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse(
-            TestData.createAccountIn(db.scalikejdbc.User(name, email, None, roles,
-              Some(services.PasswordHasher.default.hash(s"retire-$n-$k-pass")), contest,
+          User.findByEmail(email).headOption.map(_.getId).getOrElse(
+            TestData.createAccountIn(User(name, email, None, roles,
+              Some(PasswordHasher.default.hash(s"retire-$n-$k-pass")), contest,
               wikiAccount = Some(wiki)))
               .getId)
         val (editedName, oldWiki) = (s"Retire Edited $n-$k", s"Retire Old $n-$k")
         val (targetName, targetEmail, wiki) =
           (s"Retire Target $n-$k", s"retire-target-$n-$k@ui-shots.test", s"Retire Wiki $n-$k")
         val edited = account(editedName, s"retire-edited-$n-$k@ui-shots.test", Some(contestId),
-          Set(db.scalikejdbc.User.NO_ROLE), oldWiki)
+          Set(User.NO_ROLE), oldWiki)
         val target = account(targetName, targetEmail, None, Set.empty, wiki)
         s"""{"contestId": $contestId, "edited": {"id": $edited, "name": ${q(editedName)}, "wiki": ${q(oldWiki)}}, """ +
           s""""target": {"id": $target, "name": ${q(targetName)}, "login": ${q(targetEmail)}, "wiki": ${q(wiki)}}}"""
@@ -297,10 +309,10 @@ object UiShotsServer {
         Seq(("a", wiki, Some(f.contestId)), ("b", s"dup_target $n-$k", None), ("c", s"User:$wiki", None))
           .foreach { case (x, stored, contest) =>
             val email = s"dup-$n-$k-$x@ui-shots.test"
-            if (f.docsPhotos.isEmpty && db.scalikejdbc.User.findByEmail(email).isEmpty)
-              TestData.createAccountIn(db.scalikejdbc.User(s"Duplicate $n-$k ${x.toUpperCase}", email, None,
+            if (f.docsPhotos.isEmpty && User.findByEmail(email).isEmpty)
+              TestData.createAccountIn(User(s"Duplicate $n-$k ${x.toUpperCase}", email, None,
                 if (contest.isDefined) Set("no") else Set.empty,
-                Some(services.PasswordHasher.default.hash(s"dup-$n-$k-$x-pass")), contest, wikiAccount = Some(stored)))
+                Some(PasswordHasher.default.hash(s"dup-$n-$k-$x-pass")), contest, wikiAccount = Some(stored)))
           }
         q(wiki)
       }
@@ -313,22 +325,22 @@ object UiShotsServer {
     // join can't be undone, so a rerun takes the next pair. Not in the guides' screenshot mode
     val joinContest: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
       val name = "UI join contest"
-      db.scalikejdbc.ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
+      ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
         .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
     }
     val joinPairs = (1 to 3).map { n =>
       val pairs = for (contestId <- joinContest.toSeq; k <- 1 to 3) yield {
         def account(name: String, email: String, wiki: String) =
-          db.scalikejdbc.User.findByEmail(email).headOption.map(_.getId).getOrElse(
-            TestData.createAccountIn(db.scalikejdbc.User(name, email, None, Set("no"),
-              Some(services.PasswordHasher.default.hash(s"join-$n-$k-pass")), Some(contestId),
+          User.findByEmail(email).headOption.map(_.getId).getOrElse(
+            TestData.createAccountIn(User(name, email, None, Set("no"),
+              Some(PasswordHasher.default.hash(s"join-$n-$k-pass")), Some(contestId),
               wikiAccount = Some(wiki)))
               .getId)
         val (keptName, joinedName) = (s"Join Kept $n-$k", s"Join Joined $n-$k")
         val kept = account(keptName, s"join-kept-$n-$k@ui-shots.test", s"Join Wiki $n-$k")
         val joined = account(joinedName, s"join-joined-$n-$k@ui-shots.test", s"join_wiki $n-$k")
-        if (db.scalikejdbc.UserIdentityJdbc.findByUser(joined).isEmpty)
-          db.scalikejdbc.UserIdentityJdbc.create(db.scalikejdbc.UserIdentity("google", s"join-$n-$k", joined,
+        if (UserIdentityJdbc.findByUser(joined).isEmpty)
+          UserIdentityJdbc.create(UserIdentity("google", s"join-$n-$k", joined,
             Some(s"join-joined-$n-$k@gmail.ui-shots.test"), Some(s"Joined G $n-$k")))
         s"""{"contestId": $contestId, "wiki": ${q(s"Join Wiki $n-$k")}, "kept": {"id": $kept, "name": ${q(keptName)}}, """ +
           s""""joined": {"id": $joined, "name": ${q(joinedName)}}}"""
@@ -343,7 +355,7 @@ object UiShotsServer {
     // (no member's contest menu changes either). Not in the guides' screenshot mode
     val healthContest: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
       val name = "Wiki Loves Earth"
-      db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2020).map(_.getId).getOrElse {
+      ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2020).map(_.getId).getOrElse {
         import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, Round}
         import services.imports.{ImageImportHandler, ImportParams, ImportState}
         import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
@@ -354,7 +366,7 @@ object UiShotsServer {
         val files = sql"SELECT page_id FROM images ORDER BY page_id LIMIT 32".map(_.long(1)).list()
         val (old, nepal) = files.splitAt(20)
         DB.localTx { implicit session =>
-          val categoryId = TestData.findOrInsertCategory(services.ImageService.ownCategory(id))
+          val categoryId = TestData.findOrInsertCategory(ImageService.ownCategory(id))
           TestData.setContestSource(id, Some(nepalSource))
           TestData.setContestCategory(id, categoryId)
           CategoryLinkJdbc.linkIgnore(categoryId, files)
@@ -362,20 +374,20 @@ object UiShotsServer {
           CategoryLinkJdbc.addCountries(old.zipWithIndex.map { case (p, i) =>
             p -> (prefix + (if (i < 8) "Armenia" else if (i < 14) "Sri Lanka" else "Bhutan"))
           })
-          def job(source: String, st: ImportState, at: Option[java.time.Instant] = None): Long = {
+          def job(source: String, st: ImportState, at: Option[Instant] = None): Long = {
             val params = ImportParams(id, ImageImportHandler.Mode.Import, source, Some(categoryId))
             val jobId = JobJdbc.insert(
               NewJob(ImageImportHandler.Kind, Some(id), Some(ImageImportHandler.SubjectType),
                 Some(id), params = Json.toJsObject(params)),
               None)
             JobJdbc.update(jobId, JobStatus.Done, Json.toJsObject(st), Progress(), None)
-            at.foreach(t => sql"UPDATE job SET created_at = ${java.sql.Timestamp.from(t)} WHERE id = $jobId".update())
+            at.foreach(t => sql"UPDATE job SET created_at = ${Timestamp.from(t)} WHERE id = $jobId".update())
             jobId
           }
           // imported again since imports record countries (ContestHealth.Countries): its files have theirs
           job("Category:Images from Wiki Loves Earth 2020", ImportState(seen = 20, inserted = 20),
             at = Some(
-              services.diagnostics.ContestHealth.Settings().countriesRecordedSince.plus(java.time.Duration.ofDays(1))))
+              ContestHealth.Settings().countriesRecordedSince.plus(Duration.ofDays(1))))
           job("Wiki Loves Monuments 2026 in Nepal", ImportState(seen = 40, notInCountries = 40, byCountry = Some(true)))
           job(nepalSource, ImportState(seen = 12, inserted = 12))
           job("Commons:Wiki Loves Monuments 2026 in Nepal/Winners",
@@ -390,8 +402,8 @@ object UiShotsServer {
           sql"INSERT INTO round_image (round_id, page_id, status, added_how) VALUES (?, ?, 'in', 'fill')"
             .batch(files.map(p => Seq(r1, p)): _*).apply()
           val jobId = JobJdbc.insert(
-            NewJob(services.distribution.RoundDistributionHandler.Kind, Some(id),
-              Some(services.distribution.RoundDistributionHandler.SubjectType), Some(r2)),
+            NewJob(RoundDistributionHandler.Kind, Some(id),
+              Some(RoundDistributionHandler.SubjectType), Some(r2)),
             None)
           JobJdbc.update(jobId, JobStatus.Done,
             Json.obj("phase" -> "verify", "candidatesSeen" -> 0, "imagesAdded" -> 0,
@@ -417,8 +429,8 @@ object UiShotsServer {
         val (email, password) = (s"closed-round-$n@ui-shots.test", s"closed-round-$n-pass")
         val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
           TestData.createAccountIn(User(s"Closed Round Juror $n", email, None, Set(User.JURY_ROLE),
-            Some(services.PasswordHasher.default.hash(password)), Some(contest),
-            emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
+            Some(PasswordHasher.default.hash(password)), Some(contest),
+            emailVerifiedAt = Some(ZonedDateTime.now)))
             .getId)
         if (!User.isRoundJuror(round.getId, id))
           TestData.addRoundUsers(round, Seq(RoundUser(round.getId, id, User.JURY_ROLE, active = true)))
@@ -545,8 +557,8 @@ object UiShotsServer {
         val (email, password) = (s"one-criterion-$n@ui-shots.test", s"one-criterion-$n-pass")
         val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
           TestData.createAccountIn(User(s"One Criterion Juror $n", email, None, Set(User.JURY_ROLE),
-            Some(services.PasswordHasher.default.hash(password)), Some(contest),
-            emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
+            Some(PasswordHasher.default.hash(password)), Some(contest),
+            emailVerifiedAt = Some(ZonedDateTime.now)))
             .getId
         )
         (id, email, password)
@@ -573,13 +585,13 @@ object UiShotsServer {
     // files, no jurors (no member's menus change); root opens it. Not in the guides' screenshot mode
     val roundsContest: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
       val name = "Round icons"
-      db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).map(_.getId).getOrElse {
+      ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).map(_.getId).getOrElse {
         import db.scalikejdbc.Round
         val id = TestData.insertContest(None, name, 2019, "").getId
         // each name says its type: yes/no, rated (stars), criteria (rated), comments only
         val binary = Round.binaryRound
         val (five, ten) = (Round.rateRounds(2), Round.rateRounds(7))
-        val kinds: Seq[(String, db.scalikejdbc.Rates, Seq[Long])] = Seq(
+        val kinds: Seq[(String, Rates, Seq[Long])] = Seq(
           ("Pre-screening, yes/no", binary, Nil),
           ("Pre-screening of all the uploaded files of the national campaign, yes/no", binary, Nil),
           ("Stars", five, Nil),
@@ -607,12 +619,12 @@ object UiShotsServer {
     val tracksContest: Option[(Long, Seq[Long])] = Some {
       import db.scalikejdbc.Round
       val name = "Round tracks"
-      val contest = db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
+      val contest = ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
         val c = TestData.insertContest(None, name, 2019, "Ukraine",
           Some("Category:Images from Round tracks 2019 in Ukraine"))
         val prefix = "Category:Round tracks in Ukraine 2019 - "
         def round(n: Int, name: String, previous: Seq[Round] = Nil, category: Option[String] = None,
-            nomination: Option[String] = None, rates: db.scalikejdbc.Rates = Round.binaryRound) =
+            nomination: Option[String] = None, rates: Rates = Round.binaryRound) =
           TestData.insertRound(Round(None, n, Some(name), c.getId, rates = rates, category = category,
             specialNomination = nomination,
             previous = Option.when(previous.nonEmpty)(previous.map(_.getId).mkString(",")), active = n == 4))
@@ -633,7 +645,7 @@ object UiShotsServer {
       import db.scalikejdbc.Round
       val name = "Round frame"
       val longName = ("A round whose name is long, as a national campaign's final may be named: " * 3).take(200)
-      val contest = db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
+      val contest = ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
         val c = TestData.insertContest(None, name, 2019, "Ukraine")
         val tracks = Seq("Quality", "Quantity", "Nature", "Main")
         (1 to 30).foreach { n =>
@@ -653,7 +665,7 @@ object UiShotsServer {
     val unbroken: Option[(Long, Long, String, String)] = Option.when(f.docsPhotos.isEmpty) {
       import db.scalikejdbc.Round
       val name = "Unbroken values"
-      val contest = db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
+      val contest = ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
         val c = TestData.insertContest(None, name, 2019, "Ukraine")
         val first = TestData.insertRound(Round(None, 1, Some("Previous_" + "p" * 120), c.getId))
         TestData.insertRound(Round(None, 2, Some("Wiki_Loves_Monuments_" + "x" * 110), c.getId,
@@ -662,10 +674,10 @@ object UiShotsServer {
         c
       }
       val (email, password) = ("unbroken-organizer@ui-shots.test", "unbrokenpass")
-      if (db.scalikejdbc.User.findByEmail(email).isEmpty)
-        testkit.TestData.createAccount(fullname = "Unbroken organizer", email = email,
-          passwordHash = services.PasswordHasher.default.hash(password),
-          roles = db.scalikejdbc.User.ORG_COM_ROLES, contestId = Some(contest.getId))
+      if (User.findByEmail(email).isEmpty)
+        TestData.createAccount(fullname = "Unbroken organizer", email = email,
+          passwordHash = PasswordHasher.default.hash(password),
+          roles = User.ORG_COM_ROLES, contestId = Some(contest.getId))
       (contest.getId, Round.findByContest(contest.getId).filter(_.number == 2).flatMap(_.id).headOption.getOrElse(0L),
         email, password)
     }
@@ -690,7 +702,7 @@ object UiShotsServer {
           first <- files.headOption.toSeq
           voteId <- VoteJdbc.findBy(first, jurorId, r.getId).flatMap(_.id).toSeq
           (criterion, rate) <- Seq(4L -> 4, 6L -> 5, 7L -> 3)
-        } org.intracer.wmua.CriteriaRate.rateCriterion(voteId, criterion, rate)
+        } CriteriaRate.rateCriterion(voteId, criterion, rate)
         r
       }
       (round.getId, firstPage(jurorId, round.getId))
@@ -699,9 +711,9 @@ object UiShotsServer {
     // guides' round details (statistics, galleries, the large view's side column); the yes/no and rated rounds
     // stay as the other shots show them
     docsCriteria.foreach { case (roundId, _) =>
-      db.scalikejdbc.Round.setDetails(roundId,
+      Round.setDetails(roundId,
         Some("Rate how well each photo meets each criterion.\nUse the whole scale: 1 is weak, 5 is excellent."),
-        Some("Shortlist for the national jury."), Some(java.time.LocalDate.of(2026, 12, 15)))
+        Some("Shortlist for the national jury."), Some(LocalDate.of(2026, 12, 15)))
     }
     // in one transaction: as autocommitted statements (a commit per row) it took about 2.5 minutes
     val filled = DB.localTx { tx => CommonsFileUrl.fillMissing()(tx) }
@@ -749,7 +761,7 @@ object UiShotsServer {
       s"""{
          |  "baseUrl": ${q(f.baseUrl)},
          |  "images": ${q(images)},
-         |  "sessionTouchMinutes": ${controllers.SessionLifetime.default.touchEvery.toMinutes},
+         |  "sessionTouchMinutes": ${SessionLifetime.default.touchEvery.toMinutes},
          |  "contestId": ${f.contestId},
          |  "roundBinaryId": ${f.roundBinaryId},
          |  "roundRatingId": ${f.roundRatingId},
@@ -827,8 +839,8 @@ object UiShotsServer {
       import org.intracer.wmua.UploadWindow
       val contestId = f.contestId
       val year = ContestJuryJdbc.findById(contestId).map(_.year).getOrElse(2026)
-      val zone = java.time.ZoneId.of(UploadWindow.DefaultZone)
-      val (first, last) = (java.time.LocalDate.of(year, 9, 1), java.time.LocalDate.of(year, 9, 30))
+      val zone = ZoneId.of(UploadWindow.DefaultZone)
+      val (first, last) = (LocalDate.of(year, 9, 1), LocalDate.of(year, 9, 30))
       val organizerId = f.organizer._1
       def nextNumber = Round.findByContest(contestId).map(_.number).maxOption.getOrElse(0L) + 1
       def named(name: String) = Round.findByContest(contestId).find(_.name.contains(name))
@@ -838,18 +850,18 @@ object UiShotsServer {
       val inside = first.plusDays(9).atStartOfDay(zone).toInstant.toEpochMilli
       sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE WHERE first_upload_ms IS NULL".update()
       val setUp = named("Regional selection").getOrElse {
-        val rounds = f.application.injector.instanceOf[services.RoundService]
+        val rounds = f.application.injector.instanceOf[RoundService]
         val round = rounds.submit(
           Round(None, nextNumber, Some("Regional selection"), contestId, active = true,
             uploadWindow = Some(UploadWindow.of(UploadWindow.Contest, first, last, zone))),
           Nil, createdBy = Some(organizerId), review = true, explicitSource = Some("all")).round
-        Round.setDetails(round.getId, None, None, Some(java.time.LocalDate.of(year, 12, 1)))
+        Round.setDetails(round.getId, None, None, Some(LocalDate.of(year, 12, 1)))
         round
       }
 
       // F4: the yes/no round's files as a fill adds them, so that a preview's filter takes some out
-      sql"""UPDATE round_image SET added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Fill}
-            WHERE round_id = ${f.roundBinaryId} AND added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Manual}""".update()
+      sql"""UPDATE round_image SET added_how = ${RoundImageJdbc.AddedHow.Fill}
+            WHERE round_id = ${f.roundBinaryId} AND added_how = ${RoundImageJdbc.AddedHow.Manual}""".update()
 
       // F3: a file-list round, its version's lines with each status (its current source: Matching files' lines tab shows
       // it without a version, so the shots need only the round's id)
@@ -863,21 +875,21 @@ object UiShotsServer {
           val lines = (files.map(_._2) :+ "File:Not on Commons 2026.jpg" :+ files.head._2).mkString("\n")
           DB.localTx { tx =>
             Round.lock(Seq(listRound.getId))(tx)
-            val id = services.distribution.RoundSourceSnapshot.write(listRound.getId, contestId, organizerId, "list",
+            val id = RoundSourceSnapshot.write(listRound.getId, contestId, organizerId, "list",
               Some(lines))(tx)
             // the lookup's outcome: the files found (the last of them not eligible), the made-up name not found;
             // the repeated line stays a duplicate, as saving made it. Each found file's information as Commons gave
             // it (checked_info), here the shared row's
-            val known = db.scalikejdbc.ImageJdbc.findByPageIds(files.map(_._1))(tx)
+            val known = ImageJdbc.findByPageIds(files.map(_._1))(tx)
             files.zipWithIndex.foreach { case ((pageId, title), i) =>
               sql"""UPDATE round_source_input SET outcome = 'found', page_id = $pageId
                     WHERE source_id = $id AND line_number = ${i + 1}""".update.apply()(tx)
               val disposition = if (i == files.size - 1) "ineligible" else "eligible"
               // the not-eligible line's reason (V124), as a list step records it: the guide's shot shows it
-              val reason = Option.when(disposition == "ineligible")(org.intracer.wmua.cmd.FilterReason.Mpx)
+              val reason = Option.when(disposition == "ineligible")(FilterReason.Mpx)
               val info = known.get(pageId).map(im =>
-                play.api.libs.json.Json.stringify(
-                  play.api.libs.json.Json.toJson(im)(services.distribution.RoundSourceSnapshot.imageFormat)))
+                Json.stringify(
+                  Json.toJson(im)(RoundSourceSnapshot.imageFormat)))
               sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition, reason)
                     VALUES ($id, $pageId, $title, $info, $disposition, $reason)""".update.apply()(tx)
             }
@@ -899,9 +911,9 @@ object UiShotsServer {
           Round.freeze(Seq(r.getId))(tx)
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state, owner,
                   started_at, heartbeat_at, attempts, updated_at)
-                VALUES (${services.distribution.RoundRebalanceHandler.Kind}, $contestId,
-                  ${services.distribution.RoundDistributionHandler.SubjectType}, ${r.getId},
-                  ${services.distribution.RoundDistributionHandler.dedupeKey(r.getId)}, 'running',
+                VALUES (${RoundRebalanceHandler.Kind}, $contestId,
+                  ${RoundDistributionHandler.SubjectType}, ${r.getId},
+                  ${RoundDistributionHandler.dedupeKey(r.getId)}, 'running',
                   ${s"""{"roundId": ${r.getId}, "add": $added}"""}, '{}',
                   'docs-fixture', NOW(3), NOW(3) + INTERVAL 10 YEAR, 1, NOW(3))""".update.apply()(tx)
         }
@@ -915,9 +927,9 @@ object UiShotsServer {
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images ORDER BY page_id LIMIT 6 OFFSET 70".map(_.long(1)).list()
           .foreach(p => TestData.insertVote(p, 0, jurorId, r.getId))
-        services.RoundService.saveRating(r.getId, Some(organizerId),
-          services.RoundService.RatingChange(rates = Some(Round.rateRounds(2)))) match {
-          case services.RoundService.RatingSaved.Saved(true) => r
+        RoundService.saveRating(r.getId, Some(organizerId),
+          RoundService.RatingChange(rates = Some(Round.rateRounds(2)))) match {
+          case RoundService.RatingSaved.Saved(true) => r
           case other => sys.error(s"the docs round ${r.getId}'s rating was not changed: $other")
         }
       }
@@ -948,19 +960,19 @@ object UiShotsServer {
     */
   private def shownFiles(binaryId: Long, ratedId: Long, jurorIds: Seq[Long], more: Seq[Long]): Set[String] = {
     import controllers.{GalleryView, Pager, RoundList}
-    implicit val request: play.api.mvc.RequestHeader = play.api.test.FakeRequest()
+    implicit val request: RequestHeader = FakeRequest()
     implicit val session: DBSession = AutoSession
     val rounds = (Seq(binaryId, ratedId) ++ more).map(id =>
-      db.scalikejdbc.Round.findById(id).getOrElse(sys.error(s"no round $id")))
+      Round.findById(id).getOrElse(sys.error(s"no round $id")))
     def top(list: RoundList): Seq[String] =
       list.files(Pager(1, Int.MaxValue, DocsPhotos.ShownPerList)).map(_.image.title)
     val ofJurors = for {
       jurorId <- jurorIds
-      juror = db.scalikejdbc.User.findById(jurorId).getOrElse(sys.error(s"no juror $jurorId"))
+      juror = User.findById(jurorId).getOrElse(sys.error(s"no juror $jurorId"))
       round <- rounds
       title <- top(RoundList.of(round, juror, jurorId, "all", GalleryView.Gallery))
     } yield title
-    val organizer = db.scalikejdbc.User.findById(GatlingTestFixture.organizer._1).getOrElse(sys.error("no organizer"))
+    val organizer = User.findById(GatlingTestFixture.organizer._1).getOrElse(sys.error("no organizer"))
     val ofAll = for {
       round <- rounds
       view <- Seq(GalleryView.ByRate, GalleryView.FileList)

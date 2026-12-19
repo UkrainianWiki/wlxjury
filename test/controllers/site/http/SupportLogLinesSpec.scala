@@ -2,11 +2,15 @@ package controllers
 package site.http
 
 import db.scalikejdbc.{Round, User}
+import play.api.libs.json.Json
 import play.api.test.FakeRequest
 import services.GalleryService
 import services.imports.{ImageImportHandler, ImportParams, ImportState}
+import services.jobs.Job
 import services.jobs.JobScheduler
 import testkit.AppDbSpec
+
+import java.time.Instant
 
 /** The log lines the support diagnostics plan's D-0b adds or changes (operations §1): key-value,
   * with the account and contest ids, untrusted text quoted ([[Secured.logValue]]), never an email.
@@ -30,9 +34,9 @@ class SupportLogLinesSpec extends AppDbSpec {
 
   "the job lines (services.jobs)" should {
     "name the job, its kind and its contest, or - for a job of no contest" in {
-      def job(contestId: Option[Long]) = services.jobs.Job(7, "commons_image_import", contestId, None, None, None,
-        "done", play.api.libs.json.Json.obj(), play.api.libs.json.Json.obj(), None, None, None, None, 0, None, None,
-        java.time.Instant.now(), None, None, None, None)
+      def job(contestId: Option[Long]) = Job(7, "commons_image_import", contestId, None, None, None,
+        "done", Json.obj(), Json.obj(), None, None, None, None, 0, None, None,
+        Instant.now(), None, None, None, None)
       JobScheduler.jobFields(job(Some(466))) === "job=7 kind=commons_image_import contestId=466"
       JobScheduler.jobFields(job(None)) === "job=7 kind=commons_image_import contestId=-"
     }

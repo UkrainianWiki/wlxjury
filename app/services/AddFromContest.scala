@@ -1,10 +1,12 @@
 package services
 
+import controllers.Secured
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PoolTxRunner, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.i18n.Messages
 import scalikejdbc.DBSession
+import scalikejdbc.sqls
 
 import scala.util.control.NonFatal
 
@@ -53,7 +55,7 @@ object AddFromContest {
       case Some(ids) =>
         val others = ids.filterNot(_ == contestId)
         if (others.isEmpty) Nil
-        else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, others))
+        else ContestJuryJdbc.findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.id, others))
     }
     all.filterNot(c => c.id.contains(contestId) || c.retired).sortBy(c => (-c.year, -c.id.getOrElse(0L)))
   }
@@ -201,7 +203,7 @@ object AddFromContest {
     }
     val comment = UserService.fromContestComment(source.getId)
     val cId = contest.getId
-    lazy val reference = controllers.Secured.newReference()
+    lazy val reference = Secured.newReference()
     var failed = false
 
     def logFailure(id: Long, e: Throwable, step: String): Unit = {

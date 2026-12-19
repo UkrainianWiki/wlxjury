@@ -1,7 +1,9 @@
 package db.scalikejdbc
 package round
 
+import org.intracer.wmua.Image
 import scalikejdbc._
+import services.TestConflicts
 import testkit.DbSpec
 import testkit.TestData
 
@@ -78,7 +80,7 @@ class RoundCreatedAtSpec extends DbSpec {
       val id = pastRound()
       // one conflict of interest with a juror's vote: the job has a file to disqualify (final review Y5)
       val contestId = Round.findById(id).get.contestId
-      TestData.insertImages(Seq(org.intracer.wmua.Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"),
+      TestData.insertImages(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"),
         author = Some("Board member"))))
       TestData.createAccountIn(
         User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), Some(contestId), wikiAccount = Some("Board member")))
@@ -87,7 +89,7 @@ class RoundCreatedAtSpec extends DbSpec {
       TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = id)
       TestData.setRoundActive(id, active = false)
       reset(id)
-      val outcome = services.TestConflicts.disqualify(id, admin(id), excludeCoi = true)
+      val outcome = TestConflicts.disqualify(id, admin(id), excludeCoi = true)
       val jobs = sql"SELECT status FROM job WHERE kind = 'round_conflicts' AND subject_id = $id".map(_.string(1)).list()
       (outcome must beRight(Seq(1L))) and (jobs === Seq("done")) and (createdAt(id) === Past) and
         (Round.findById(id).map(_.excludeCoi) must beSome(true))
@@ -96,7 +98,7 @@ class RoundCreatedAtSpec extends DbSpec {
     "stay as it was through the flag set on an open round with no conflict to disqualify (RoundConflictsService.leaveOutIn)" in {
       val id = pastRound()
       reset(id)
-      val outcome = services.TestConflicts.disqualify(id, admin(id), excludeCoi = true)
+      val outcome = TestConflicts.disqualify(id, admin(id), excludeCoi = true)
       (outcome === Left("coi.disqualify.stale")) and (createdAt(id) === Past) and
         (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }

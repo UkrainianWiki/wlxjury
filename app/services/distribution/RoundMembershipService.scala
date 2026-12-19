@@ -1,10 +1,14 @@
 package services.distribution
 
+import db.scalikejdbc.ContestChangeJdbc
 import db.scalikejdbc.{Round, RoundChanges, User, WriteTx}
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Logging
 import play.api.libs.json.Json
+import play.api.libs.json.{JsBoolean, JsNumber, JsObject}
 import scalikejdbc.DBSession
+import services.RoundLineage
+import services.jobs.JobStatus
 import services.jobs.{Job, JobJdbc, JobScheduler, NewJob, Progress}
 
 import javax.inject.Inject
@@ -84,12 +88,12 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
           Round.release(st.frozen, close = false)
           // the versions its Done would have pruned (round, then `round_source`)
           RoundSourceSnapshot.retain(roundId)
-          val extra = play.api.libs.json.JsObject(Seq("job" -> play.api.libs.json.JsNumber(job.id),
-            "abandoned" -> play.api.libs.json.JsBoolean(true), "left" -> play.api.libs.json.JsNumber(st.counts.left)))
-          RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundFiltersReapplied,
+          val extra = JsObject(Seq("job" -> JsNumber(job.id),
+            "abandoned" -> JsBoolean(true), "left" -> JsNumber(st.counts.left)))
+          RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundFiltersReapplied,
             RoundChanges.Path.SourceEditAbandoned, extra = extra, comment = Some(text))(())
           // the lists only its "remove" read trimmed to their counts, as at Done: an abandoned job never runs again
-          JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
+          JobJdbc.update(job.id, JobStatus.Cancelled,
             Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id, removals = Removals(count = st.removals.count),
               unvotedAtCommit = Removals(count = st.unvotedAtCommit.count),
               recheck = st.recheck.withoutRankings)),
@@ -123,10 +127,10 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       refuse(RoundQuorum.AbandonRetryKey, Seq(round.number.toString))
     Round.release(st.frozen, close = false)
     val extra = Json.obj("job" -> job.id, "abandoned" -> true, "added" -> st.added, "removed" -> st.removed)
-    RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundChanged,
+    RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged,
       RoundChanges.Path.QuorumAbandoned,
       extra = extra, comment = Some(text))(())
-    JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
+    JobJdbc.update(job.id, JobStatus.Cancelled,
       Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
   }
 
@@ -137,7 +141,7 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     val pv = JobJdbc.findById(previewJobId).filter(_.subjectId.contains(roundId)).getOrElse(refuse(PreviewKey))
     val proposed = SourcePreview.proposedOf(pv, round)
     val rounds = Round.findByContest(round.contestId)
-    val linked = services.RoundLineage.links(round, rounds).next ++ services.RoundLineage.excluders(round, rounds)
+    val linked = RoundLineage.links(round, rounds).next ++ RoundLineage.excluders(round, rounds)
     Round.lock((round.previousIds ++ proposed.previousIds ++ round.excludeRounds ++ proposed.excludeRounds ++
       linked.flatMap(_.id) :+ roundId).distinct.sorted)
     // read again under the locks

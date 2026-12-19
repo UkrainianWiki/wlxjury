@@ -7,8 +7,11 @@ import scalikejdbc._
 import services.imports.{CommonsFileCheck, DeletedFiles, FakeCommonsSource, FakeFile}
 import testkit.{DbSpec, TestData}
 
+import java.nio.file.Files
+import javax.imageio.ImageIO
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import scala.util.Try
 
 /** The thumbnail download job asks Commons ([[CommonsFileCheck]]) about the files whose
   * thumbnails Wikimedia doesn't have. Wikimedia is a local server ([[FakeWikimedia]]);
@@ -54,14 +57,14 @@ class LocalImageCacheFileCheckSpec
       Await.result(cache.unusedSizesCleanedUp, 10.seconds)
       val stale = cache.localFile(old, 333) // a size of the new version too
       stale.getParentFile.mkdirs()
-      java.nio.file.Files.write(stale.toPath, "the old version".getBytes)
+      Files.write(stale.toPath, "the old version".getBytes)
       Await.result(cache.initRegistry(), 10.seconds)
 
       Await.result(cache.runDownload(1L, Seq(old)), 30.seconds)
       check.stop()
 
       val deadline = System.currentTimeMillis() + 5000
-      def decodes = scala.util.Try(javax.imageio.ImageIO.read(stale)).toOption.exists(_ != null)
+      def decodes = Try(ImageIO.read(stale)).toOption.exists(_ != null)
       while (!decodes && System.currentTimeMillis() < deadline) Thread.sleep(20)
       decodes must beTrue
     }

@@ -3,22 +3,30 @@ package account.signin
 
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{User, UserContestJdbc}
+import modules.SignInExecutionContext
 import org.apache.pekko.stream.Materializer
+import org.jsoup.Jsoup
 import org.specs2.mock.Mockito
 import play.api.Application
+import play.api.i18n.Messages
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import scalikejdbc.{DB, SQL}
+import services.PasswordHasher
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.TestData
+
+import java.net.URLEncoder
+import scala.concurrent.Future
 
 class LoginControllerSpec extends AppDbSpec with Results with Mockito {
 
   private def userService(implicit app: Application) =
     new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner)
-  private def signIn(implicit app: Application) = app.injector.instanceOf[modules.SignInExecutionContext]
+  private def signIn(implicit app: Application) = app.injector.instanceOf[SignInExecutionContext]
 
   private def login(implicit app: Application) =
     new LoginController(userService, Helpers.stubControllerComponents(), signIn, tx = PoolTxRunner)
@@ -30,7 +38,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
   /** The start page in the session a sign-in made: a sign-in always redirects (303) to it, or to
     * its returnTo, never answering its POST with a page (a reload posted it again).
     */
-  private def startPage(signedIn: scala.concurrent.Future[Result])(implicit app: Application) = {
+  private def startPage(signedIn: Future[Result])(implicit app: Application) = {
     redirectLocation(signedIn) must beSome("/")
     route(app,
       FakeRequest(GET, "/").withHeaders(ACCEPT -> "text/html")
@@ -68,7 +76,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         TestData.createAccount(
-          User("name", "qwerty@dot.com", password = Some(services.PasswordHasher.default.hash("strong"))))
+          User("name", "qwerty@dot.com", password = Some(PasswordHasher.default.hash("strong"))))
 
         val result = login
           .auth()
@@ -94,7 +102,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         TestData.createAccount(
-          User("name", "qwerty@dot.com", password = Some(services.PasswordHasher.default.hash("strong"))))
+          User("name", "qwerty@dot.com", password = Some(PasswordHasher.default.hash("strong"))))
         val result = appLogin
           .auth()
           .apply(
@@ -119,7 +127,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         TestData.createAccount(
           User("name",
             "qwerty@dot.com",
-            password = Some(services.PasswordHasher.default.hash("strong")),
+            password = Some(PasswordHasher.default.hash("strong")),
             isRoot = true)
         )
         val result = login
@@ -141,7 +149,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         TestData.createAccount(
-          User("name", "return@dot.com", password = Some(services.PasswordHasher.default.hash("strong"))))
+          User("name", "return@dot.com", password = Some(PasswordHasher.default.hash("strong"))))
 
         val result = login.auth().apply(
           FakeRequest()
@@ -166,7 +174,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
         val juror = TestData.createAccount(User("Juror", "juror@dot.com", None, Set("jury"),
-          Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
+          Some(PasswordHasher.default.hash("strong")), Some(10L)))
         TestData.addMembership(juror.getId, 20L, User.NO_ROLE)
 
         val result = appLogin.auth().apply(
@@ -186,7 +194,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         implicit val mat: Materializer = app.materializer
         createContests(10, 20)
         val former = TestData.createAccount(User("Former", "former@dot.com", None, Set(User.NO_ROLE),
-          Some(services.PasswordHasher.default.hash("strong")), Some(10L)))
+          Some(PasswordHasher.default.hash("strong")), Some(10L)))
         TestData.addMembership(former.getId, 20L, User.NO_ROLE)
 
         val result = appLogin.auth().apply(
@@ -210,7 +218,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
           User(
             "root",
             "root-return@dot.com",
-            password = Some(services.PasswordHasher.default.hash("strong")),
+            password = Some(PasswordHasher.default.hash("strong")),
             roles = Set(User.ROOT_ROLE)
           )
         )
@@ -255,7 +263,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
 
         def errorPage(message: String) = {
           val result = route(app,
-            FakeRequest(GET, s"/error?message=${java.net.URLEncoder.encode(message, "UTF-8")}")
+            FakeRequest(GET, s"/error?message=${URLEncoder.encode(message, "UTF-8")}")
               .withSession(Secured.UserName -> juror.email))
             .get
           (status(result), contentAsString(result))
@@ -307,9 +315,9 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
         val root = TestData.createAccount(User("root", "versioned@dot.com",
-          password = Some(services.PasswordHasher.default.hash("strong")), isRoot = true))
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL("UPDATE users SET auth_version = 3 WHERE id = ?").bind(root.getId).update.apply()
+          password = Some(PasswordHasher.default.hash("strong")), isRoot = true))
+        DB.autoCommit { implicit s =>
+          SQL("UPDATE users SET auth_version = 3 WHERE id = ?").bind(root.getId).update.apply()
         }
         val result = login.auth().apply(
           FakeRequest().withFormUrlEncodedBody("login" -> "versioned@dot.com", "password" -> "strong").withCSRFToken)
@@ -324,7 +332,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "name the product WLX Jury, one name untranslated, in its title and heading, the wordmark above the form" in {
       testDbApp { implicit app =>
         val messages = app.injector.instanceOf[MessagesApi]
-        val doc = org.jsoup.Jsoup.parse(contentAsString(route(app, FakeRequest(GET, "/auth").withCSRFToken).get))
+        val doc = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, "/auth").withCSRFToken).get))
         forall(Seq("en", "fr", "uk", "ru"))(l => messages("application.name")(Lang(l)) === "WLX Jury") and
           (doc.title === "WLX Jury") and
           // the title's second word is the translated one, as the wordmark's
@@ -348,7 +356,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         implicit val flash: Flash = Flash()
         implicit val req: RequestHeader = FakeRequest(GET, "/").withCSRFToken
         forall(Seq("en", "uk")) { l =>
-          implicit val messages: play.api.i18n.Messages = messagesApi.preferred(Seq(Lang(l)))
+          implicit val messages: Messages = messagesApi.preferred(Seq(Lang(l)))
           val suffix = messages("application.brand.suffix")
           val pages = Seq(
             "sign-in" -> views.html.login(lc.loginForm),
@@ -357,7 +365,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
             "invalid link" -> views.html.accountLinkInvalid(),
             "email change" -> views.html.emailConfirm(Some("t"), "a@example.org"))
           forall(pages) { case (name, html) =>
-            val doc = org.jsoup.Jsoup.parse(html.body)
+            val doc = Jsoup.parse(html.body)
             (doc.select("h1").size aka s"$name h1s in $l" must_== 1) and
               (doc.select("h1 .wlx-wordmark .wlx-wm-mark[role=img]").attr("aria-label") aka name must_== "WLX") and
               (doc.select("h1 .wlx-wordmark .wlx-wm-name").text aka name must_== suffix) and

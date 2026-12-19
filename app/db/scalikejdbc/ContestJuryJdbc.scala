@@ -3,8 +3,11 @@ package db.scalikejdbc
 import _root_.play.api.i18n.Messages
 import controllers.Greeting
 import org.intracer.wmua.ContestJury
+import org.intracer.wmua.UploadWindow
 import scalikejdbc._
 import scalikejdbc.orm.{Alias, CRUDMapper}
+
+import java.time.LocalDate
 
 object ContestJuryJdbc extends CRUDMapper[ContestJury] {
 
@@ -48,7 +51,7 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
     retired = rs.anyOpt(c.column("retired_at")).isDefined,
     uploadFirstDay = rs.localDateOpt(c.column("upload_first_day")),
     uploadLastDay = rs.localDateOpt(c.column("upload_last_day")),
-    timezone = rs.stringOpt(c.column("timezone")).getOrElse(org.intracer.wmua.UploadWindow.DefaultZone)
+    timezone = rs.stringOpt(c.column("timezone")).getOrElse(UploadWindow.DefaultZone)
   )
 
   /** Sets the contest's eligible upload period (both days, or neither: none) and its timezone (V121),
@@ -57,7 +60,7 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
     *
     * @return whether a stored value changed
     */
-  def setUploadPeriod(id: Long, firstDay: Option[java.time.LocalDate], lastDay: Option[java.time.LocalDate],
+  def setUploadPeriod(id: Long, firstDay: Option[LocalDate], lastDay: Option[LocalDate],
       timezone: String)(implicit session: DBSession): Boolean =
     sql"""UPDATE contest_jury SET upload_first_day = $firstDay, upload_last_day = $lastDay, timezone = $timezone
           WHERE id = $id AND NOT (upload_first_day <=> $firstDay AND upload_last_day <=> $lastDay

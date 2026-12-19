@@ -1,5 +1,6 @@
 package services
 
+import controllers.AccountJoinController
 import db.scalikejdbc.{CoiMembers, User}
 import play.api.Logger
 import scalikejdbc.DBSession
@@ -87,7 +88,7 @@ object WikiTakenPanel {
     def joinUrl(other: User): Option[String] =
       stored.filter(e => AccountJoin.mayPerform(actor, Seq(e, other)))
         .filter(_ => contestId.nonEmpty || AccountSearch.isRoot(actor))
-        .map(e => controllers.AccountJoinController.previewUrl(contestId, Seq(e.getId, other.getId)))
+        .map(e => AccountJoinController.previewUrl(contestId, Seq(e.getId, other.getId)))
     Panel(
       wikiAccount,
       shown.map { f =>

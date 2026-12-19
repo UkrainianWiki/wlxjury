@@ -1,13 +1,18 @@
 package services.distribution
 
+import db.scalikejdbc.DbTime
 import db.scalikejdbc.{CoiMembers, ImageJdbc, PoolTxRunner, Round, RoundImageJdbc, VoteJdbc}
+import org.intracer.wmua.{AverageRule, Image, RejectedMode, UploadWindow}
 import play.api.Logging
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
+import services.TopNCandidates
+import services.imports.FirstUploadBackfillHandler
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
 import scala.collection.concurrent.TrieMap
+import scala.collection.mutable.{Buffer, LinkedHashMap}
 
 /** The source preview of a distributed round (R2b, docs/plans/2026-11-30-round-source-preview.md), a
   * [[Job]] of kind [[SourcePreview.Kind]] whose subject is the round, with its own dedupe key
@@ -153,8 +158,8 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     * transaction.
     */
   private[distribution] def prepare(stored: Round, proposed: Round,
-      averageRules: Option[Long => org.intracer.wmua.AverageRule],
-      rejectedMode: Option[org.intracer.wmua.RejectedMode], proposedSource: Option[Long] = None): Prepared = {
+      averageRules: Option[Long => AverageRule],
+      rejectedMode: Option[RejectedMode], proposedSource: Option[Long] = None): Prepared = {
     val categoryIds = distribution.freshCategoryIds(proposed, proposedSource)
     def context(round: Round) = distribution.contextFor(round, averageRules, rejectedMode, countOnly = true,
       distribute = false, checkPrevious = true, checkJurors = false, categoryIds = Some(categoryIds),
@@ -206,7 +211,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
             c.cursor == st.cursor &&
               c.uploads.allFailed) =>
         val chunk = uploadChunks(job.id)
-        StepResult.Failed(JobError(services.imports.FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference),
+        StepResult.Failed(JobError(FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference),
           job.state, progress(st))
       case Some(Right(p)) =>
         // a dated top N's cut, checked once its lookup has asked Commons (the POST could not check it while files it
@@ -253,9 +258,9 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         def rows(upTo: Int) = DistributionSource.rankRows(c.prevRounds.flatMap(_.id), c.votes, c.denominators, upTo,
           distribution.eligibleFilter(c), c.topOrder, c.excluded, skipDqOf = Some(p.roundId))
         val first = rows(n + 1)
-        if (first.isEmpty) Some(JobError(services.TopNCandidates.NoCandidatesKey))
+        if (first.isEmpty) Some(JobError(TopNCandidates.NoCandidatesKey))
         else if (first.sizeIs < n)
-          Some(JobError(services.TopNCandidates.AboveAllKey, Seq(n.toString, first.size.toString)))
+          Some(JobError(TopNCandidates.AboveAllKey, Seq(n.toString, first.size.toString)))
         else RoundDistributionHandler.cutInTie(n, first, rows(_), c.topOrder, c.denominators.toMap)
       case _ => None
     }
@@ -291,7 +296,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       }
     }
     // when this run starts, by the database's clock: a fill finished before it is in its result
-    val now = sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs => db.scalikejdbc.DbTime.instantOpt(rs, 1)).single().flatten
+    val now = sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs => DbTime.instantOpt(rs, 1)).single().flatten
     Json.toJsObject(initialState.copy(attemptStart = now.map(_.toEpochMilli)))
   }
 
@@ -317,7 +322,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     */
   private[distribution] def advance(p: Prepared, st: State, chunk: Option[RoundDistributionHandler.ResolveChunk] = None,
       uploads: Option[RoundDistributionHandler.UploadChunk] = None,
-      collect: Option[scala.collection.mutable.Buffer[Long]] = None)(implicit session: DBSession): State = {
+      collect: Option[Buffer[Long]] = None)(implicit session: DBSession): State = {
     val c = p.c
     val roundId = p.roundId
     st.phase match {
@@ -358,10 +363,10 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         val n = c.topN.getOrElse(0)
         // the files its upload-date rule left out as not checked yet, in the ranking the preview shows
         val leftOut =
-          scala.collection.mutable.LinkedHashMap.empty[Long, (String, org.intracer.wmua.UploadWindow.Decision)]
+          LinkedHashMap.empty[Long, (String, UploadWindow.Decision)]
         def rank(cc: RoundDistributionHandler.Context, skipDq: Boolean,
-            tally: Option[scala.collection.mutable.LinkedHashMap[Long,
-              (String, org.intracer.wmua.UploadWindow.Decision)]] = None,
+            tally: Option[LinkedHashMap[Long,
+              (String, UploadWindow.Decision)]] = None,
             unknownPasses: Boolean = false) =
           DistributionSource.rankRows(cc.prevRounds.flatMap(_.id), cc.votes, cc.denominators, n,
             distribution.eligibleFilter(cc, tally, unknownPasses), cc.topOrder, cc.excluded,
@@ -376,7 +381,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
           // the new dates' category (a member that would have stayed with the dates as they were)
           rankedSavedDates = Option.when(c.upload.isDefined && p.datesChanged)(
             rank(c.copy(upload = p.stored.uploadWindow), skipDq = true)),
-          unchecked = leftOut.values.count(_._2 == org.intracer.wmua.UploadWindow.Unknown).toLong)
+          unchecked = leftOut.values.count(_._2 == UploadWindow.Unknown).toLong)
 
       case Phase.Added if c.topN.isDefined =>
         // the ranked files a re-apply's fill would add (the anti-join on the round's rows), a window of them
@@ -396,11 +401,11 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         else {
           // and the candidates its upload-date rule left out as not checked yet (V121), as "Count new files"
           val leftOut =
-            scala.collection.mutable.LinkedHashMap.empty[Long, (String, org.intracer.wmua.UploadWindow.Decision)]
+            LinkedHashMap.empty[Long, (String, UploadWindow.Decision)]
           val added = distribution.eligibleFilter(c, Some(leftOut))
             .apply(distribution.candidates(c, roundId, st.cursor, window.last)).map(_.pageId).distinct
           st.copy(cursor = window.last, seen = st.seen + window.size, diff = st.diff.add(Category.Added, added),
-            unchecked = st.unchecked + leftOut.values.count(_._2 == org.intracer.wmua.UploadWindow.Unknown))
+            unchecked = st.unchecked + leftOut.values.count(_._2 == UploadWindow.Unknown))
         }
 
       case Phase.Members =>
@@ -503,7 +508,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       def stored(ids: Iterable[Long]) = if (ids.isEmpty) Nil else ImageJdbc.findByPageIds(ids.toSeq).values.toSeq
       // the files passing without the author exclusion, each with the author the filter judged; a file not checked
       // yet counts as passing the date rule here: its conflict of interest is what fails it
-      val passing: Seq[org.intracer.wmua.Image] =
+      val passing: Seq[Image] =
         if (p.c.topN.isDefined) stored(rankedNoCoi.getOrElse(Nil).toSet.intersect(failing.toSet))
         else noCoi.listSource match {
           // a list's files not eligible too: its lookup decided them with the conflicts of interest left out, by
@@ -552,8 +557,8 @@ object RoundSourcePreviewHandler {
   /** The keys of [[RoundSourcePreviewHandler.cutRefusal]]'s refusals, the round form's: no file ranked, fewer files than
     * N, N inside a tie (stored as they are, [[JobError.RefusalKeys]]; the preview's page offers File rules with them).
     */
-  val CutRefusalKeys: Set[String] = Set(services.TopNCandidates.NoCandidatesKey, services.TopNCandidates.AboveAllKey,
-    services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey)
+  val CutRefusalKeys: Set[String] = Set(TopNCandidates.NoCandidatesKey, TopNCandidates.AboveAllKey,
+    TopNCandidates.InTieKey, TopNCandidates.InTieUpperKey)
 
   /** The rows a preview keeps as they are when they no longer match: added from a list or by hand. */
   val Exceptions: Set[String] = Set(RoundImageJdbc.AddedHow.List, RoundImageJdbc.AddedHow.Manual)

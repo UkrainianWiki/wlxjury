@@ -1,5 +1,6 @@
 package plans
 
+import org.specs2.execute.Result
 import org.specs2.mutable.Specification
 import org.specs2.specification.BeforeAfterAll
 
@@ -55,7 +56,7 @@ class QueryPlanSpec extends Specification with BeforeAfterAll {
     try if (skip.isEmpty) outcome.fold(QueryPlanReport.failed, QueryPlanReport.write(_, db))
     finally db.foreach(_.stop())
 
-  private def check(failures: QueryPlanRun => Seq[String]): org.specs2.execute.Result =
+  private def check(failures: QueryPlanRun => Seq[String]): Result =
     skip match {
       case Some(reason) => skipped(reason)
       case None         =>

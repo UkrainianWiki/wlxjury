@@ -6,6 +6,7 @@ import org.scalawiki.MwBot
 import org.scalawiki.dto.Namespace
 import org.scalawiki.wlx.CountryParser
 import org.scalawiki.wlx.dto.Contest
+import services.series.ContestSeries
 import spray.util.pimpFuture
 
 import javax.inject.Inject
@@ -75,7 +76,7 @@ class ContestService @Inject() (val commons: MwBot, tx: TxRunner) {
         contest.monumentIdTemplate,
         contest.campaign
       )
-      actorId.foreach(services.series.ContestSeries.recordCreated(created, _, how))
+      actorId.foreach(ContestSeries.recordCreated(created, _, how))
       created
     }
 
@@ -86,7 +87,7 @@ class ContestService @Inject() (val commons: MwBot, tx: TxRunner) {
     */
   def updateContest(contest: ContestJury, actorId: Option[Long] = None): Either[String, Unit] =
     contest.id.fold[Either[String, Unit]](Left("error.contest.not.found")) { id =>
-      services.series.ContestSeries.editIdentity(id, contest, actorId) { implicit session =>
+      ContestSeries.editIdentity(id, contest, actorId) { implicit session =>
         ContestJuryJdbc.updateIdentity(id, contest)
       }.left.map(k => if (k == "contest.not.found") "error.contest.not.found" else k)
     }

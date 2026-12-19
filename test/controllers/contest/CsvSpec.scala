@@ -4,6 +4,7 @@ package contest
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua._
 import org.specs2.mutable.Specification
+import services.distribution.RoundListCsv
 import testkit.CsvRows
 
 class CsvSpec extends Specification {
@@ -150,7 +151,7 @@ class CsvSpec extends Specification {
       val texts = Seq("'@Beach.jpg", "'=x", "''", "'", "'s-Hertogenbosch.jpg", "=x", "@x", " =x", "a'b")
       (texts.map(Csv.uploadText) === Seq("''@Beach.jpg", "''=x", "'''", "''", "''s-Hertogenbosch.jpg", "'=x", "'@x",
         "' =x", "a'b")) and (texts.map(t =>
-        services.distribution.RoundListCsv.unguard(Csv.uploadText(t))) === texts) and
+        RoundListCsv.unguard(Csv.uploadText(t))) === texts) and
         // the other exports write it as it is, as before
         (texts.map(Csv.text) === Seq("'@Beach.jpg", "'=x", "''", "'", "'s-Hertogenbosch.jpg", "'=x", "'@x", "' =x",
           "a'b"))

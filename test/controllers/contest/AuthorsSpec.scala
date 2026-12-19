@@ -2,10 +2,12 @@ package controllers
 package contest
 
 import db.scalikejdbc._
+import org.intracer.wmua.BinaryOrder
 import org.intracer.wmua.{CriteriaRate, Vote}
 import org.jsoup.Jsoup
 import testkit.AppDbSpec
 import testkit.TestData
+import views.WikiLinks
 
 import scala.jdk.CollectionConverters._
 
@@ -42,9 +44,9 @@ class AuthorsSpec extends AppDbSpec {
         // in a round's pages the name opens the round's list (the large view's and the file
         // list's own: all the jurors' votes in the binary order) with the author; the large view
         // has the contest files page as an icon beside it, the file list's rows have no third link
-        val ofList = RoundList(f.binary, 0, order = ListOrder.Binary(org.intracer.wmua.BinaryOrder.Default))
+        val ofList = RoundList(f.binary, 0, order = ListOrder.Binary(BinaryOrder.Default))
           .withAuthor(Some(Petro))
-        def inRound(url: String) = (Petro, url, views.WikiLinks.commonsUserUrl(Petro))
+        def inRound(url: String) = (Petro, url, WikiLinks.commonsUserUrl(Petro))
         (authorLinks(large) === Seq(inRound(ofList.pageUrl(1)))) and
           (Jsoup.parse(large).selectFirst("#author a.author-files").attr("href") === filesUrl(f, Some(Petro))) and
           (authorLinks(contestLarge) === Seq(petroLink(f))) and

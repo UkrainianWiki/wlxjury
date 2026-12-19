@@ -5,11 +5,14 @@ import db.scalikejdbc.{ContestChangeJdbc, User}
 import play.api.Application
 import play.api.i18n.{Messages, MessagesApi}
 import play.api.mvc.Flash
+import play.api.mvc.RequestHeader
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
 import testkit.TestData.createRoot
+
+import java.time.Instant
 
 /** A job's number in the flash message of the actions that queue one (the image check, the
   * author normalisation, the reuse scan) is shown as the job page's address has it: "job 1234",
@@ -70,10 +73,10 @@ class JobNumberFlashSpec extends AppDbSpec {
     "name a series batch by its number, ungrouped, on root's series page" in {
       testDbApp { app =>
         val root = createRoot()
-        implicit val request: play.api.mvc.RequestHeader = FakeRequest(GET, "/admin/series").withCSRFToken
+        implicit val request: RequestHeader = FakeRequest(GET, "/admin/series").withCSRFToken
         implicit val messages: Messages = app.injector.instanceOf[MessagesApi].preferred(request)
         implicit val flash: Flash = Flash()
-        val now = java.time.Instant.now()
+        val now = Instant.now()
         val batches = Seq(ContestChangeJdbc.Batch(1234L, root.getId, now, 2, None),
           ContestChangeJdbc.Batch(1233L, root.getId, now, 1, Some(1234L)))
         val page = views.html.series.adminSeries(root, Nil, Map.empty, batches, Map.empty, Nil, 0, Map.empty, Nil).body

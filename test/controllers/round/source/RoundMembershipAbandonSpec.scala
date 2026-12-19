@@ -2,22 +2,28 @@ package controllers
 package round.source
 
 import db.scalikejdbc._
+import org.intracer.wmua.AverageRule
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
+import org.jsoup.nodes.FormElement
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.RoundService
 import services.TestRoundServices
+import services.distribution.RoundJobGate
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
 import testkit.{AppDbSpec, AuthzCast, RulesSection}
 
+import java.time.Year
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -33,7 +39,7 @@ import scala.jdk.CollectionConverters._
   */
 class RoundMembershipAbandonSpec extends AppDbSpec {
 
-  private val thisYear = java.time.Year.now().getValue
+  private val thisYear = Year.now().getValue
 
   private final case class Fixture(contest: Long, other: Long, round: Round, root: User, seriesAdmin: User,
       cast: AuthzCast)
@@ -43,11 +49,11 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
     */
   private def setUp(): Fixture = {
     val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
-    val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+    val seriesId = ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
       .toOption.get
     val contest = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal")
     val c = contest.getId
-    services.series.ContestSeries.setSeries(c, Some(seriesId), root.getId, None)
+    ContestSeries.setSeries(c, Some(seriesId), root.getId, None)
     TestDb.setSource(c, Some(s"Images from ${contest.name} $thisYear"))
     val imgs = (1L to 6L).map(i => Image(c * 100 + i, s"File:C$c-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
     addContestFiles(c, imgs)
@@ -55,7 +61,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
     val cast = AuthzCast(c, other, inactive = AuthzCast.Inactive.NoRole(), root = false)
     val juror = cast.create().juror
     val sa = member("series@example.com", "organizer", c)
-    services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
+    SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
     TestData.removeMembership(sa.getId, c)
     val round = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), c, active = true),
       Seq(juror.getId))
@@ -269,7 +275,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           val refused = save(app, f, r, "section" -> "coi", "excludeCoi" -> "true")
           val refusedCode = status(refused)
           val doc = Jsoup.parse(contentAsString(refused))
-          val form = doc.select("#round-rules-name form").first.asInstanceOf[org.jsoup.nodes.FormElement]
+          val form = doc.select("#round-rules-name form").first.asInstanceOf[FormElement]
           // Name and track's form as the browser would post it again, only its name changed
           val again = form.formData().asScala.map(kv => kv.key -> kv.value).toSeq
             .filterNot(kv => Set("name", "csrfToken")(kv._1)) :+ ("name" -> "Posted again")
@@ -303,8 +309,8 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
             sql"UPDATE round SET previous = ${held.getId.toString} WHERE id = ${taking.getId}".update())
           job(f, round = taking.getId)
           val stored = Round.findById(held.getId).get
-          val other = if (stored.averageRule == org.intracer.wmua.AverageRule.Sum) org.intracer.wmua.AverageRule.Rated
-          else org.intracer.wmua.AverageRule.Sum
+          val other = if (stored.averageRule == AverageRule.Sum) AverageRule.Rated
+          else AverageRule.Sum
           def jobsOf(r: Long) = DB.readOnly(implicit s =>
             sql"SELECT COUNT(*) FROM job WHERE subject_id = $r".map(_.long(1)).single().getOrElse(0L))
           val jobsBefore = jobsOf(held.getId)
@@ -320,8 +326,8 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           (reappliedCode === BAD_REQUEST) and
             (contentAsString(reapplied) must contain(s"while a change to round “Taking”, which takes its files")) and
             (afterReapply === ((Some((Some("Held"), stored.averageRule)), jobsBefore, before))) and
-            (distributed === services.RoundService.ReviewDistribution.Refused(
-              services.distribution.RoundJobGate.ScoreRuleKey, Seq(stored.number.toString, taking.number.toString))) and
+            (distributed === RoundService.ReviewDistribution.Refused(
+              RoundJobGate.ScoreRuleKey, Seq(stored.number.toString, taking.number.toString))) and
             (Round.findById(held.getId).map(x => (x.averageRule, x.inReview)) must beSome(
               (stored.averageRule, true))) and
             (jobsOf(held.getId) === jobsBefore) and (changeCount === before)

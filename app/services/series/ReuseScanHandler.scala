@@ -1,6 +1,8 @@
 package services.series
 
+import db.scalikejdbc.ContestJuryJdbc
 import db.scalikejdbc.User
+import play.api.Logger
 import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc._
@@ -70,7 +72,7 @@ class ReuseScanHandler @Inject() (config: Configuration) extends JobHandler with
       st0.copy(total = sql"SELECT COUNT(*) FROM contest_jury".map(_.long(1)).single.apply().getOrElse(0L))
     else st0
     val next = sql"SELECT MIN(id) FROM contest_jury WHERE id > ${st.cursor}".map(_.longOpt(1)).single.apply().flatten
-      .flatMap(id => db.scalikejdbc.ContestJuryJdbc.findById(id))
+      .flatMap(id => ContestJuryJdbc.findById(id))
     (st.phase, next) match {
       case (Phase.Eras, Some(contest)) =>
         continue(st.copy(cursor = contest.getId, read = st.read + 1,
@@ -109,7 +111,7 @@ object ReuseScanHandler {
     val Scan = "scan"
   }
 
-  private val log = play.api.Logger(classOf[ReuseScanHandler])
+  private val log = Logger(classOf[ReuseScanHandler])
 
   /** One scan at a time. */
   val DedupeKey: String = s"$Kind:all"

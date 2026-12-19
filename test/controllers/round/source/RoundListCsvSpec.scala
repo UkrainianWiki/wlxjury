@@ -1,25 +1,33 @@
 package controllers
 package round.source
 
+import db.scalikejdbc.RoundWrites
 import db.scalikejdbc.{CategoryLinkJdbc, ContestChangeJdbc, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
 import org.apache.pekko.util.ByteString
+import org.apache.pekko.util.Timeout
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.i18n.{Lang, MessagesApi}
 import play.api.inject.bind
+import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import security.ProductionFilters
+import services.RoundService
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundListCsv, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.jobs.{JobJdbc, NewJob}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture}
 
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.UUID
+import scala.concurrent.duration.Duration
 import scala.jdk.CollectionConverters._
 
 /** R6a (docs/plans/2026-11-28-round-editing-parity.md, R6): an uploaded CSV file as a round's file list, a list
@@ -85,7 +93,7 @@ class RoundListCsvSpec extends AppDbSpec {
           def csv(names: Seq[String]) = Some(("filename\n" + names.mkString("\n")).getBytes(StandardCharsets.UTF_8))
           val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
           // the save and the job's 20 lookup steps for 100,000 lines take longer than the default 20 s
-          val long = org.apache.pekko.util.Timeout(scala.concurrent.duration.Duration(5, "minutes"))
+          val long = Timeout(Duration(5, "minutes"))
           val over = postMultipart(app, admin, listFields(contest.getId, ""), csv(rows :+ "One more.jpg"))
           val overText = Jsoup.parse(contentAsString(over)(long)).text
           val started = System.nanoTime()
@@ -99,7 +107,7 @@ class RoundListCsvSpec extends AppDbSpec {
             s"/admin/rounds/${round.getId}/rules")))
           // what a re-apply's retention costs: a 100,000-line version deleted with its lines and files (cascade)
           val copy = DB.localTx(implicit s =>
-            services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list",
+            RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list",
               Some(rows.mkString("\n"))))
           val deleting = System.nanoTime()
           DB.localTx(implicit s => sql"DELETE FROM round_source WHERE id = $copy".update())
@@ -163,7 +171,7 @@ class RoundListCsvSpec extends AppDbSpec {
         // a saved list too long to show in the box
         val long = (1 to 40000).map(i => s"File:Saved $i.jpg")
         DB.localTx(implicit s =>
-          services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
+          RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
             "list", Some(long.mkString("\n"))))
         val form = Jsoup.parse(contentAsString(getAs(app, Some(admin),
           s"/admin/rounds/${round.getId}/rules")))
@@ -206,7 +214,7 @@ class RoundListCsvSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
-        val fields = listFields(contest.getId, "") :+ ("submitToken" -> java.util.UUID.randomUUID().toString)
+        val fields = listFields(contest.getId, "") :+ ("submitToken" -> UUID.randomUUID().toString)
         val csv = Some("filename\nOne.jpg\n".getBytes(StandardCharsets.UTF_8))
         status(postMultipart(app, admin, fields, csv)) must_== SEE_OTHER
         val (again, lines) = LogCapture("support.event") {
@@ -228,7 +236,7 @@ class RoundListCsvSpec extends AppDbSpec {
         val round = Round.findByContest(contest.getId).head
         // a saved list too long to show in the box
         DB.localTx(implicit s =>
-          services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
+          RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
             "list", Some((1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n"))))
         // the kept flag, an empty box, and the contest's upload period chosen: the contest has none (refused after
         // the form bound, the form filled again from what it bound)
@@ -253,7 +261,7 @@ class RoundListCsvSpec extends AppDbSpec {
         val round = Round.findByContest(contest.getId).head
         val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
         DB.localTx(implicit s =>
-          services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
+          RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
             "list", Some(long)))
         val reapply = listFields(round.contestId, "File:Typed.jpg").filterNot(_._1 == "number") ++ Seq(
           "id" -> round.getId.toString, "number" -> round.number.toString, "reapply" -> "true",
@@ -290,7 +298,7 @@ class RoundListCsvSpec extends AppDbSpec {
         val round = Round.findByContest(contest.getId).head
         // a hand-typed line with the marker in upper case, which names no file Commons has: not found, not "not taken"
         val version = DB.localTx { implicit s =>
-          db.scalikejdbc.RoundWrites.lock(Seq(round.getId))
+          RoundWrites.lock(Seq(round.getId))
           RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list",
             Some("File:Nope.jpg\tROUND_STATUS=dq"))
         }
@@ -507,10 +515,10 @@ class RoundListCsvSpec extends AppDbSpec {
           ORDER BY id DESC LIMIT 1""".map(_.string(1)).single().get)
           // the distribute its fill queues (its params without the choice, its passes its own): the latest job then
           DB.autoCommit { implicit s =>
-            val id = services.jobs.JobJdbc.insert(
-              services.jobs.NewJob(RoundDistributionHandler.Kind, Some(contest.getId),
+            val id = JobJdbc.insert(
+              NewJob(RoundDistributionHandler.Kind, Some(contest.getId),
                 Some(RoundDistributionHandler.SubjectType), listRound.id,
-                params = play.api.libs.json.Json.obj("roundId" -> listRound.getId,
+                params = Json.obj("roundId" -> listRound.getId,
                   "mode" -> RoundDistributionHandler.Mode.Distribute)),
               owner = None)
             sql"UPDATE job SET status = 'done' WHERE id = $id".update()
@@ -600,7 +608,7 @@ class RoundListCsvSpec extends AppDbSpec {
           def logged = DB.readOnly(implicit s =>
             sql"""SELECT COUNT(*) FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
           AND detail LIKE '%extrasToContest%'""".map(_.int(1)).single().get)
-          val service = app.injector.instanceOf[services.RoundService]
+          val service = app.injector.instanceOf[RoundService]
           val before = logged
           service.distributeNewFiles(round.getId, admin.id, titles = Seq("File:Outside.jpg"), newFiles = false,
             extrasToContest = true)
@@ -783,7 +791,7 @@ class RoundListCsvSpec extends AppDbSpec {
   private def toContestEntries(roundId: Long): Seq[(Option[Long], Option[Long])] =
     DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
         ORDER BY id""".map(_.string(1)).list())
-      .map(play.api.libs.json.Json.parse)
+      .map(Json.parse)
       .filter(d => (d \ "round").asOpt[Long].contains(roundId) && (d \ "path").asOpt[String].contains("to_contest"))
       .map(d =>
         ((d \ "changed" \ "toContestAdded" \ "to").asOpt[Long],
@@ -849,7 +857,7 @@ class RoundListCsvSpec extends AppDbSpec {
 
   /** A browser's url-encoded form post through the release's filters, with the session's CSRF token. */
   private def browserUrlEncoded(app: Application, user: User, token: String, fields: Seq[(String, String)]) = {
-    def enc(text: String) = java.net.URLEncoder.encode(text, "UTF-8")
+    def enc(text: String) = URLEncoder.encode(text, "UTF-8")
     route(app,
       FakeRequest(POST, "/admin/rounds/save")
         .withHeaders(CONTENT_TYPE -> "application/x-www-form-urlencoded", HOST -> "localhost")

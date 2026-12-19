@@ -2,11 +2,13 @@ package services
 
 import db.scalikejdbc._
 import play.api.Logger
+import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.libs.json._
 import scalikejdbc._
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
+import scala.util.control.NonFatal
 
 /** The `account_join` job (the account join plan's J-2): joins the account `params.joinedId` into
   * `params.keptId` for the performer `params.by`, done from `params.contestId`, queued by
@@ -328,15 +330,15 @@ object AccountJoinHandler {
   * fail the join.
   */
 @Singleton
-class AccountJoinMail @Inject() (userService: UserService, messagesApi: play.api.i18n.MessagesApi) {
+class AccountJoinMail @Inject() (userService: UserService, messagesApi: MessagesApi) {
 
   private val accountLogger = Logger("security.account")
 
   /** Mails both owners; whether each mail went out (kept, joined). */
   def send(kept: User, joinedOldEmail: Option[String], by: User): (Boolean, Boolean) = {
     val keptEmail = Option(kept.emailLo).filter(_.nonEmpty)
-    implicit val messages: play.api.i18n.Messages =
-      messagesApi.preferred(kept.lang.map(play.api.i18n.Lang(_)).toSeq)
+    implicit val messages: Messages =
+      messagesApi.preferred(kept.lang.map(Lang(_)).toSeq)
     val byName = Option(by.fullname).filter(_.trim.nonEmpty).getOrElse(messages("account.join.mail.by.unnamed"))
     def masked(e: Option[String]) = e.fold(messages("email.none"))(UserService.maskEmail)
     def mailTo(address: Option[String], body: String): Boolean =
@@ -346,7 +348,7 @@ class AccountJoinMail @Inject() (userService: UserService, messagesApi: play.api
             messages("account.join.mail.subject"), body)
           true
         } catch {
-          case scala.util.control.NonFatal(e) =>
+          case NonFatal(e) =>
             accountLogger.warn(s"account_join_mail_failed keptAccountId=${kept.getId} error=${e.getClass.getName}")
             false
         }

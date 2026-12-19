@@ -11,6 +11,7 @@ import scalikejdbc._
 import testkit.AppDbSpec
 import testkit.TestData
 import testkit.TestData.member
+import testkit.TestPasswords
 
 import scala.concurrent.Future
 
@@ -43,7 +44,7 @@ class RoundJurorWarningsSpec extends AppDbSpec {
       "organizer" -> member("organizer@example.com", "organizer", contestId),
       "admin" -> member(Admin, "admin", contestId),
       "root" -> TestData.createAccountIn(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE),
-        Some(testkit.TestPasswords.secretHash)))
+        Some(TestPasswords.secretHash)))
     )
     val open = TestData.insertRound(Round(None, 1, Some("Open"), contestId, distribution = 0, active = true))
     TestData.addRoundUsers(open,

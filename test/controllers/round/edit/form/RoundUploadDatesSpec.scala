@@ -2,14 +2,19 @@ package controllers
 package round.edit.form
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
+import db.scalikejdbc.{FirstUploadJdbc, RoundUser}
 import org.intracer.wmua.{ContestJury, Image, UploadWindow}
 import org.jsoup.Jsoup
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.TopNCandidates
 import services.distribution.{DistributionSource, RoundDistributionHandler}
+import services.imports.FirstUploadBackfillHandler
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.jobs.{JobError, JobScheduler, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
@@ -146,7 +151,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
               LocalDate.of(2026, 5, 31), contest.zone))),
           Seq(juror.getId))
         val review = s"/admin/rounds/${round.getId}/files"
-        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val allChecked = Jsoup.parse(contentAsString(getAs(app, admin, review)))
         // files 1 and 2 kept by a change of the dates while Commons gave no upload time for them
         DB.autoCommit(implicit s =>
@@ -182,7 +187,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
         commons.answers = Map(2L -> inside)
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, admin.id)
         (first === Set(1L)) and (inRound(round.getId) === Set(1L, 2L)) and
-          (db.scalikejdbc.FirstUploadJdbc.find(Seq(2L)).get(2L).flatMap(_.at) must beSome(inside))
+          (FirstUploadJdbc.find(Seq(2L)).get(2L).flatMap(_.at) must beSome(inside))
       }
     }
 
@@ -415,11 +420,11 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val round = Round.findByContest(contest.getId).head
         val job = app.injector.instanceOf[RoundService].distributionJob(round.getId).get
         val failed = (job.status, RoundDistributionHandler.stateOf(job).phase,
-          job.error.map(services.jobs.JobError.decode(_).key), inRound(round.getId))
+          job.error.map(JobError.decode(_).key), inRound(round.getId))
         commons.down = false
-        val retried = app.injector.instanceOf[services.jobs.JobScheduler].retry(job.id)
-        (failed === ((services.jobs.JobStatus.Failed, RoundDistributionHandler.Phase.Uploads,
-          Some(services.imports.FirstUploadBackfillHandler.FailedKey), Set.empty[Long]))) and
+        val retried = app.injector.instanceOf[JobScheduler].retry(job.id)
+        (failed === ((JobStatus.Failed, RoundDistributionHandler.Phase.Uploads,
+          Some(FirstUploadBackfillHandler.FailedKey), Set.empty[Long]))) and
           (retried must beRight) and (inRound(round.getId) === Set(1L, 2L))
       }
     }
@@ -461,7 +466,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
             TestData.createAccount(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
         val prev =
           TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
-        TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
+        TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 7, 4L -> 6); j <- jurors)
           TestData.insertVote(page, rate, j.getId, prev.getId)
         val fields =
@@ -506,7 +511,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
             TestData.createAccount(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
         val prev =
           TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
-        TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
+        TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8); j <- jurors)
           TestData.insertVote(page, rate, j.getId, prev.getId)
         val fields =
@@ -516,10 +521,10 @@ class RoundUploadDatesSpec extends AppDbSpec {
         val saved = status(postAs(app, Some(admin), "/admin/rounds/save", fields ++ Seq("uploadSaveAnyway" -> "true")))
         val round = Round.findByContest(contest.getId).find(_.id != prev.id).get
         val job = app.injector.instanceOf[RoundService].distributionJob(round.getId).get
-        val error = job.error.map(services.jobs.JobError.decode)
-        (refused === BAD_REQUEST) and (saved === SEE_OTHER) and (job.status === services.jobs.JobStatus.Failed) and
+        val error = job.error.map(JobError.decode)
+        (refused === BAD_REQUEST) and (saved === SEE_OTHER) and (job.status === JobStatus.Failed) and
           (error.map(_.key) must beSome(
-            beOneOf(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey))) and
+            beOneOf(TopNCandidates.InTieKey, TopNCandidates.InTieUpperKey))) and
           (inRound(round.getId) must beEmpty)
       }
     }

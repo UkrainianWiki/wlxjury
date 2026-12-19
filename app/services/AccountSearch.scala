@@ -4,6 +4,9 @@ import db.scalikejdbc.{ContestJuryJdbc, SeriesAdminJdbc, User, UserContestJdbc}
 import org.intracer.wmua.{ContestJury, LoginText}
 import play.api.Logger
 import scalikejdbc.DBSession
+import scalikejdbc.sqls
+
+import scala.util.matching.Regex
 
 /** The users page's "Find an existing account" (accounts plan A-1, A1 decided by the maintainer
   * 2026-11-16): root and a contest's admins find every non-deleted account, by any part of its
@@ -38,7 +41,7 @@ object AccountSearch {
     * account someone typed an address into shows no more of it than the masked email (L3).
     */
   def maskEmailsIn(text: String): String =
-    EmailLike.replaceAllIn(text, m => scala.util.matching.Regex.quoteReplacement(UserService.maskEmail(m.matched)))
+    EmailLike.replaceAllIn(text, m => Regex.quoteReplacement(UserService.maskEmail(m.matched)))
 
   /** A found account: its name and wiki account as shown (an address typed into them masked unless
     * its email is shown in full), its email as the actor may see it (None: it has none), whether that is the
@@ -96,7 +99,7 @@ object AccountSearch {
     val contestIds = memberships.values.flatten.map(_.contestId).toSeq.distinct
       .filter(id => adminOf.forall(_.contains(id)))
     val contests = if (contestIds.isEmpty) Map.empty[Long, ContestJury]
-    else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds))
+    else ContestJuryJdbc.findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds))
       .flatMap(c => c.id.map(_ -> c)).toMap
     val root = adminOf.isEmpty
     // series admins are listed like anyone (CA21), but no one but root acts on a protected account

@@ -14,7 +14,7 @@ import testkit.TestData
   */
 class ContestHealthSpec extends DbSpec {
 
-  private def root: User = testkit.TestData.createRoot()
+  private def root: User = TestData.createRoot()
 
   private def keys(report: ContestHealth.Report, code: String): Seq[(Outcome, String, Seq[Long])] =
     report.check(code).toSeq.flatMap(_.hints.map(h => (h.outcome, h.key, h.args)))

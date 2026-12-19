@@ -5,6 +5,7 @@ import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.specs2.mock.Mockito
 import services.RoundService
+import services.TestRoundServices
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
@@ -14,7 +15,7 @@ class ImageDistributorSpec extends DbSpec with Mockito {
   private val (contest1, contest2) = (10, 20)
 
   private lazy val di = new DistributeImages(ImageJdbc)
-  private lazy val roundService = services.TestRoundServices.roundService()
+  private lazy val roundService = TestRoundServices.roundService()
 
   private def image(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))

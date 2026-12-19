@@ -1,10 +1,18 @@
 package services.distribution
 
 import db.scalikejdbc.Round
+import db.scalikejdbc.{ImageJdbc, RoundImageJdbc}
+import org.intracer.wmua.UploadWindow
+import org.intracer.wmua.cmd.FilterReason
 import org.intracer.wmua.{CategoryOperation, CategoryRule, Image}
 import play.api.libs.json.{Json, OFormat}
 import scalikejdbc._
 import services.imports.FileTitles
+import services.imports.{CommonsSource, FirstUploadIntake}
+import services.jobs.{JobError, JobJdbc}
+
+import java.time.Instant
+import scala.collection.mutable
 
 /** A round's explicit file source (V117, decided 2026-11-29: saved with the round, its list checked by
   * the round's fill job): each save writes a version, the round's latest is its source. A list version
@@ -67,7 +75,7 @@ object RoundSourceSnapshot {
     */
   val Modes: Seq[String] = Seq("all", "category", "previous", "list", CommonsCategory)
   val Dispositions: Seq[String] =
-    Seq("eligible", "ineligible", "deleted") ++ org.intracer.wmua.UploadWindow.Dispositions
+    Seq("eligible", "ineligible", "deleted") ++ UploadWindow.Dispositions
   val Outcomes: Seq[String] = Seq("pending", "found", "renamed", "duplicate", "missing", "unreadable", "unresolved")
 
   /** The modes whose version has lines and checked files (`round_source_input`, `round_source_file`): a pasted or
@@ -176,7 +184,7 @@ object RoundSourceSnapshot {
 
   /** A status as a skipped line records it: `dq` or `deleted`, else `other` (one edited in the file). */
   def skippedCode(status: String): String =
-    if (Seq(db.scalikejdbc.RoundImageJdbc.Status.Dq, db.scalikejdbc.RoundImageJdbc.Status.Deleted).contains(status))
+    if (Seq(RoundImageJdbc.Status.Dq, RoundImageJdbc.Status.Deleted).contains(status))
       status
     else "other"
 
@@ -238,18 +246,18 @@ object RoundSourceSnapshot {
   sealed trait Reading
   object Reading {
     case object Underway extends Reading
-    final case class Failed(error: services.jobs.JobError, jobId: Long) extends Reading
+    final case class Failed(error: JobError, jobId: Long) extends Reading
     case object NotRead extends Reading
   }
 
   private def readingOf(roundId: Long, sourceId: Long, previewJobId: Option[Long])(
       implicit session: DBSession): Reading =
-    previewJobId.fold(services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
+    previewJobId.fold(JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
       RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, Some(sourceId)))(
-      services.jobs.JobJdbc.findById(_)) match {
+      JobJdbc.findById(_)) match {
       case Some(job) if job.isActive => Reading.Underway
       case Some(job) if job.isFailed =>
-        Reading.Failed(job.failure.getOrElse(services.jobs.JobError(services.jobs.JobError.UnknownKey)), job.id)
+        Reading.Failed(job.failure.getOrElse(JobError(JobError.UnknownKey)), job.id)
       case _ => Reading.NotRead
     }
 
@@ -260,7 +268,7 @@ object RoundSourceSnapshot {
     * never another category's counts as its own (review of #263).
     */
   def shownReading(roundId: Long, current: Long)(implicit session: DBSession): Option[Long] =
-    services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+    JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
       roundId, RoundDistributionHandler.Mode.Fill, Some(current))
       .filter(fill => !RoundDistributionHandler.reapplyMode(fill))
       .flatMap(_ => lastRead(roundId)).filter(_ != current)
@@ -324,15 +332,15 @@ object RoundSourceSnapshot {
     * preview it promoted (its job's end: the apply reuses that listing, review of #263), any other by its first done
     * fill (a later one, a re-apply's or "Distribute new files"' on another version, reads no category of this one).
     */
-  private def readAt(roundId: Long, sourceId: Long)(implicit session: DBSession): Option[java.time.Instant] =
-    services.jobs.JobJdbc.latestOfSubjectWithStateVersion(RoundMembershipHandler.Kind,
+  private def readAt(roundId: Long, sourceId: Long)(implicit session: DBSession): Option[Instant] =
+    JobJdbc.latestOfSubjectWithStateVersion(RoundMembershipHandler.Kind,
       RoundDistributionHandler.SubjectType,
       roundId, sourceId) match {
       case Some(edit) =>
-        (edit.params \ "previewJobId").asOpt[Long].flatMap(services.jobs.JobJdbc.findById(_)).filter(_.isDone)
+        (edit.params \ "previewJobId").asOpt[Long].flatMap(JobJdbc.findById(_)).filter(_.isDone)
           .flatMap(_.finishedAt)
       case None =>
-        services.jobs.JobJdbc.firstDoneOfSubjectWithMode(RoundDistributionHandler.Kind,
+        JobJdbc.firstDoneOfSubjectWithMode(RoundDistributionHandler.Kind,
           RoundDistributionHandler.SubjectType,
           roundId, RoundDistributionHandler.Mode.Fill, sourceId).flatMap(_.finishedAt)
     }
@@ -341,7 +349,7 @@ object RoundSourceSnapshot {
     * Commons: its current version read (`Right`), with when the fill that read it finished, if one did; or not read yet
     * (`Left`, its reading's state). None for any other source.
     */
-  def categoryCountBasis(roundId: Long): Option[Either[Reading, Option[java.time.Instant]]] = DB.readOnly {
+  def categoryCountBasis(roundId: Long): Option[Either[Reading, Option[Instant]]] = DB.readOnly {
     implicit session =>
       DistributionSource.currentSource(roundId).collect { case (id, CommonsCategory) => id }.map { id =>
         if (DistributionSource.needsIntake(id)) Left(readingOf(roundId, id, None))
@@ -370,14 +378,14 @@ object RoundSourceSnapshot {
     * (its hash cached by the string), and dropped when the request ends, so nothing outlives it.
     * Short lists are parsed each time.
     */
-  private val ParseMemo = new ThreadLocal[scala.collection.mutable.Map[String, Seq[(Int, String, String)]]]
+  private val ParseMemo = new ThreadLocal[mutable.Map[String, Seq[(Int, String, String)]]]
   private val MemoMinChars = 100000
 
   /** `f`, with the long lists it parses parsed once ([[parse]]); the memo dropped after, however `f` ends. */
   def withParseMemo[A](f: => A): A =
     if (ParseMemo.get != null) f
     else {
-      ParseMemo.set(scala.collection.mutable.Map.empty[String, Seq[(Int, String, String)]])
+      ParseMemo.set(mutable.Map.empty[String, Seq[(Int, String, String)]])
       try f
       finally ParseMemo.remove()
     }
@@ -392,7 +400,7 @@ object RoundSourceSnapshot {
     * a line that gives a page id is never a duplicate by its title, nor makes a later line one.
     */
   def savedOutcomes(raws: Seq[String]): Seq[String] = {
-    val seen = scala.collection.mutable.Set.empty[String]
+    val seen = mutable.Set.empty[String]
     raws.map { raw =>
       val byTitle = givenId(raw).isEmpty
       titleOf(raw) match {
@@ -496,9 +504,9 @@ object RoundSourceSnapshot {
           (Json.parse(rs.string(2)).as[Image](imageFormat), rs.longOpt(3), rs.stringOpt(4), rs.boolean(5))).list()
     if (missing.isEmpty) 0
     else {
-      db.scalikejdbc.ImageJdbc.insertIgnore(missing.map(_._1))
-      services.imports.FirstUploadIntake.write(missing.collect { case (image, ms, uploader, true) =>
-        image.pageId -> services.imports.CommonsSource.FirstUpload(ms.map(java.time.Instant.ofEpochMilli), uploader)
+      ImageJdbc.insertIgnore(missing.map(_._1))
+      FirstUploadIntake.write(missing.collect { case (image, ms, uploader, true) =>
+        image.pageId -> CommonsSource.FirstUpload(ms.map(Instant.ofEpochMilli), uploader)
       }.toMap)
       missing.size
     }
@@ -573,7 +581,7 @@ object RoundSourceSnapshot {
       * those who may see the round's conflicts (`showCoi`: [[db.scalikejdbc.User.canViewRoundConflicts]]).
       */
     def shownReason(showCoi: Boolean): Option[String] =
-      reason.filter(_ => disposition == "ineligible").filter(r => showCoi || r != org.intracer.wmua.cmd.FilterReason.Coi)
+      reason.filter(_ => disposition == "ineligible").filter(r => showCoi || r != FilterReason.Coi)
   }
 
   /** A line as submitted, its outcome, and the file it names (found or renamed); `pageId`: the line's
@@ -713,10 +721,10 @@ object RoundSourceSnapshot {
     */
   def breakdown(counts: Map[(String, Option[String]), Int], showCoi: Boolean): Seq[(String, Int)] = {
     def shown(disposition: String, reason: Option[String]): String = (disposition, reason) match {
-      case ("ineligible", Some(org.intracer.wmua.cmd.FilterReason.Coi)) if !showCoi => NoReason
-      case ("ineligible", Some(r))                                                  => r
-      case ("ineligible", None)                                                     => NoReason
-      case (other, _)                                                               => other
+      case ("ineligible", Some(FilterReason.Coi)) if !showCoi => NoReason
+      case ("ineligible", Some(r))                            => r
+      case ("ineligible", None)                               => NoReason
+      case (other, _)                                         => other
     }
     val byCode = counts.toSeq.groupMapReduce { case ((d, r), _) => shown(d, r) }(_._2)(_ + _)
     val parts = BreakdownCodes.flatMap(code => byCode.get(code).filter(_ > 0).map(code -> _))
@@ -728,7 +736,7 @@ object RoundSourceSnapshot {
 
   /** [[breakdown]]'s parts' codes: its message keys `round.source.reason.<code>`. */
   val BreakdownCodes: Seq[String] =
-    org.intracer.wmua.cmd.FilterReason.Order ++ Dispositions.filterNot(Set("eligible", "ineligible")) :+ NoReason
+    FilterReason.Order ++ Dispositions.filterNot(Set("eligible", "ineligible")) :+ NoReason
 
   /** The first line of the version naming each file it found (found or renamed): the entries export's. */
   def lineOfFiles(sourceId: Long): Map[Long, Int] = DB.readOnly { implicit s =>

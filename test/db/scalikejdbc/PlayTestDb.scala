@@ -3,6 +3,7 @@ package db.scalikejdbc
 import play.api.Application
 import play.api.inject.guice.GuiceableModule
 import scalikejdbc.{AutoSession, DBSession}
+import testkit.SharedWikimedia
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -56,10 +57,10 @@ trait PlayTestDb extends TestDb {
     * the app's caches of their answers, so that nothing outlives the example. For a `sequential`
     * spec only: the setting is JVM-wide.
     */
-  def testDbAppFaking[T](fakes: testkit.SharedWikimedia.Fakes)(body: Application => T): T = {
+  def testDbAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T = {
     SharedPlayApp.init()
     SharedPlayApp.truncateAll()
-    testkit.SharedWikimedia.set(fakes)
+    SharedWikimedia.set(fakes)
     try body(SharedPlayApp.app)
     finally SharedPlayApp.resetWikimedia()
   }

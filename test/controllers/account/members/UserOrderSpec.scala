@@ -1,6 +1,7 @@
 package controllers
 package account.members
 
+import db.scalikejdbc.Round
 import db.scalikejdbc.User
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
@@ -8,6 +9,7 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import services.TestRoundServices
 import testkit.Fixtures.adminContest
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
@@ -56,8 +58,8 @@ class UserOrderSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val (admin, jurors) = fixture()
         // a round held in review: the new-round form has no jurors (2026-11-16), its jurors form has
-        val round = services.TestRoundServices.roundService()
-          .submit(db.scalikejdbc.Round(None, 0, Some("R"), 10, active = true), Nil, None, review = true).round
+        val round = TestRoundServices.roundService()
+          .submit(Round(None, 0, Some("R"), 10, active = true), Nil, None, review = true).round
         val html = contentAsString(route(app,
           FakeRequest(GET, s"/admin/rounds/${round.getId}/jurors").signedInAs(admin, Some(10)).withCSRFToken).get)
         val options = Jsoup.parse(html).select("select[name^=jurors] option").asScala.map(_.attr("value"))

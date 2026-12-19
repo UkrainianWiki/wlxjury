@@ -3,6 +3,7 @@ package services.regions
 import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.{Contest, ContestType, Country, SpecialNomination}
 
+import java.util.Locale
 import scala.collection.concurrent.TrieMap
 
 /** What a jury contest is in scalawiki's terms: its campaign (`wlm_ua.conf`, `wle_ua.conf`,
@@ -24,7 +25,7 @@ object ContestKind {
   private val nominationsByKey = TrieMap.empty[Key, Seq[SpecialNomination]]
 
   private def key(c: ContestJury): Key =
-    Key(c.campaign.map(_.trim.toLowerCase(java.util.Locale.ROOT)).filter(_.nonEmpty), c.name.trim, c.country.trim)
+    Key(c.campaign.map(_.trim.toLowerCase(Locale.ROOT)).filter(_.nonEmpty), c.name.trim, c.country.trim)
 
   /** The contest's campaign, in the contest's year; None if neither its campaign nor its
     * name and country are known to scalawiki.

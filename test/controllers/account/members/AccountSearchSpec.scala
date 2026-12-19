@@ -13,14 +13,21 @@ import db.scalikejdbc.{
   UserIdentity,
   UserIdentityJdbc
 }
+import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
+import org.intracer.wmua.ContestJury
 import play.api.Application
+import play.api.Configuration
+import play.api.http.SessionConfiguration
+import play.api.i18n.Messages
 import play.api.libs.json.{JsArray, JsValue}
 import play.api.mvc.Result
+import play.api.mvc.{ControllerComponents, Cookie}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.UserService
+import services.{AccountNotices, LinkHost}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
@@ -29,6 +36,7 @@ import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 import java.util.concurrent.CountDownLatch
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.util.Failure
 
 /** The users page's "Find an existing account" and "Add to this contest" (accounts plan A-1, A1
   * decided by the maintainer 2026-11-16): root and the contest's admins find every non-deleted
@@ -130,7 +138,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val outside = person("Petro", "petro.outside@example.org", Some(20))
         // an invitee of contest 10 who hasn't accepted yet: an unverified account with a password
         val invitee = person("Ivan", "ivan.invitee@example.org", Some(20), verified = false)
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         userService(new RecordingMail).invite(admin, invitee, ContestJuryJdbc.findById(10), Some("jury"), mail = false)
         AccountTokenJdbc.findByUser(invitee.getId).count(_.live) === 1
 
@@ -361,7 +369,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest(contests = Seq(10, 20), named = true).admin
         val unverified = person("Unverified", "unverified@example.org", None, verified = false)
         val mail = new RecordingMail
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
 
         userService(mail).addAccountToContest(admin, unverified.getId, contest, "jury") must beLike {
@@ -394,10 +402,10 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         DB.autoCommit(implicit s =>
           UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.org"))))
         val mail = new RecordingMail
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         // Google offered on the configured host (wlxjury.host's: no request here)
         val service = userServiceWith(mail,
-          app.configuration ++ play.api.Configuration(
+          app.configuration ++ Configuration(
             "oauth.google.clientId" -> "google-client", "oauth.google.clientSecret" -> "google-secret",
             "oauth.google.hosts" -> Seq("jury.wle.org.ua")))
         val contest = ContestJuryJdbc.findById(10).get
@@ -410,7 +418,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         mail.sent.head._4 must contain("The role is yours already. To sign in, set a password with the invitation " +
           "or link the contest's admins send you.")
         mail.sent.head._4 must not(contain("once you accept the invitation"))
-        services.AccountNotices.pending(noPassword.getId, 0L).map(n => (n.role, n.invited)) === Seq(("jury", false))
+        AccountNotices.pending(noPassword.getId, 0L).map(n => (n.role, n.invited)) === Seq(("jury", false))
 
         // Google sign-in, no password: joined, nothing made to set one, even with the invitation ticked
         mail.sent.clear()
@@ -444,7 +452,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         DB.autoCommit(implicit s =>
           sql"UPDATE users SET email_set_by_admin_at = NOW(3) WHERE id = ${refused.getId}".update.apply())
         val mail = new RecordingMail
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
 
         val added = userService(mail).addAccountToContest(admin, refused.getId, contest, "jury", sendInvitation = true,
@@ -478,15 +486,15 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val gone = person("Gone", "gone@example.org", None, password = None)
         // the join committed, then the account was retired before its invitation (A-4)
         val retiring = new UserService(new RecordingMail, app.configuration, tx = PoolTxRunner) {
-          override def addAccountToContest(creator: User, accountId: Long, contest: org.intracer.wmua.ContestJury,
+          override def addAccountToContest(creator: User, accountId: Long, contest: ContestJury,
               role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
               fromSource: Option[Long])(
-              implicit messages: play.api.i18n.Messages, linkHost: services.LinkHost): UserService.SearchAdded =
+              implicit messages: Messages, linkHost: LinkHost): UserService.SearchAdded =
             UserService.SearchAdded(UserService.JoinedContest(User.findById(accountId).get, UserService.Mail.Retired),
               UserService.SearchNotice.NotNeeded)
         }
-        val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], retiring,
-          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+        val controller = new UserController(app.injector.instanceOf[ControllerComponents], retiring,
+          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
         val r = call(controller.addExistingAccount(Some(10)),
           FakeRequest(POST, "/admin/users/add-existing?contestId=10").withSession(sessionFor(admin, Some(10)): _*)
             .withFormUrlEncodedBody("accountId" -> gone.getId.toString, "role" -> "jury").withCSRFToken)
@@ -507,7 +515,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val noRole = person("No Role", "norole@example.org", None)
         val placeholder = person("No Address", "", Some(20), password = None, wiki = Some("PlaceholderWiki"))
         val mail = new RecordingMail
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val service = userService(mail)
         val contest = ContestJuryJdbc.findById(10).get
 
@@ -518,7 +526,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         mail.sent must beEmpty
         lines === Seq(s"account_added_notice accountId=${verified.getId} byAccountId=${admin.getId} contestId=10 " +
           "outcome=not_sent inApp=true")
-        services.AccountNotices.pending(verified.getId, 0L).map(n => (n.contestName, n.role, n.byName, n.invited)) ===
+        AccountNotices.pending(verified.getId, 0L).map(n => (n.contestName, n.role, n.byName, n.invited)) ===
           Seq(("contest10 2010 in Andorra", "jury", "Admin Ten", false))
 
         // ticked: from the tool's sender; an invitation's sentence
@@ -528,7 +536,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         mail.sent.head._3 === "You were added to contest10"
         mail.sent.head._4 must contain("with the role Organizer").and(contain("once you accept the invitation"))
           .and(contain("Added by Admin Ten, an admin of the contest."))
-        services.AccountNotices.pending(unverified.getId, 0L).map(n => (n.role, n.invited)) === Seq(("organizer", true))
+        AccountNotices.pending(unverified.getId, 0L).map(n => (n.role, n.invited)) === Seq(("organizer", true))
 
         // a role without access, by an admin without a name: nothing for them to do, and the fallback
         mail.sent.clear()
@@ -539,7 +547,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         mail.sent.head._4 must contain("with the role Board")
           .and(contain("There is nothing you need to do: this role doesn't open the contest's pages for you."))
           .and(contain("Added by an admin of the contest."))
-        services.AccountNotices.pending(board.getId, 0L).map(n => (n.role, n.invited)) === Seq(("board", false))
+        AccountNotices.pending(board.getId, 0L).map(n => (n.role, n.invited)) === Seq(("board", false))
 
         // "No role": a membership, but nothing for its owner to open or do: no notice, no mail, ticked or not
         mail.sent.clear()
@@ -551,7 +559,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         mail.sent must beEmpty
         noRoleLines === Seq(s"account_added_notice accountId=${noRole.getId} byAccountId=${unnamed.getId} " +
           "contestId=10 outcome=no_role inApp=false")
-        services.AccountNotices.pending(noRole.getId, 0L) must beEmpty
+        AccountNotices.pending(noRole.getId, 0L) must beEmpty
 
         // ticked without an email: nothing mailed; a member already: nothing at all
         mail.sent.clear()
@@ -574,7 +582,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         val quietText = flash(add(admin, 10, quiet.getId.toString, User.NO_ROLE, tell = true)).get("users-added").get
         quietText must contain("Existing accounts added to the contest: 1")
         quietText must contain("Its owner isn't told: with the role No role there is nothing for them to open or do.")
-        services.AccountNotices.pending(quiet.getId, 0L) must beEmpty
+        AccountNotices.pending(quiet.getId, 0L) must beEmpty
       }
     }
 
@@ -583,9 +591,9 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val owner = person("Owner", "owner@example.org", Some(20))
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         userService(new RecordingMail).addAccountToContest(admin, owner.getId, ContestJuryJdbc.findById(10).get, "jury")
-        val changeId = services.AccountNotices.pending(owner.getId, 0L).head.changeId
+        val changeId = AccountNotices.pending(owner.getId, 0L).head.changeId
 
         // sign-in sets the bar's flag
         val signIn = call(loginController(new RecordingMail).auth(),
@@ -593,7 +601,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
             .withFormUrlEncodedBody("login" -> owner.email, "password" -> "secret").withCSRFToken)
         // a juror without an open round lands on the "no round yet" page (200), signed in
         session(signIn).get(Secured.AccountId) must beSome(owner.getId.toString)
-        session(signIn).get(services.AccountNotices.SessionKey) must beSome("1")
+        session(signIn).get(AccountNotices.SessionKey) must beSome("1")
         val signedIn = session(signIn).data.toSeq
 
         // the bar on the next page (the juror's start page), leading to the list on the profile
@@ -614,23 +622,23 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
             .withFormUrlEncodedBody("upTo" -> changeId.toString))
           .get
         status(dismiss) === SEE_OTHER
-        cookies(dismiss).get(services.AccountNotices.CookieName).map(_.value) must beSome(s"${owner.getId}.$changeId")
-        session(dismiss).get(services.AccountNotices.SessionKey) must beNone
-        val seen = cookies(dismiss).get(services.AccountNotices.CookieName).get
+        cookies(dismiss).get(AccountNotices.CookieName).map(_.value) must beSome(s"${owner.getId}.$changeId")
+        session(dismiss).get(AccountNotices.SessionKey) must beNone
+        val seen = cookies(dismiss).get(AccountNotices.CookieName).get
         val after = contentAsString(route(app,
           FakeRequest(GET, s"/users/edit/${owner.getId}")
             .withSession(session(dismiss).data.toSeq: _*).withCookies(seen))
           .get)
         after must not(contain("account-notices"))
         // another account's cookie hides nothing; nor does a sign-in after the dismiss set the flag
-        services.AccountNotices.seenUpTo(
-          FakeRequest().withCookies(play.api.mvc.Cookie(services.AccountNotices.CookieName,
+        AccountNotices.seenUpTo(
+          FakeRequest().withCookies(Cookie(AccountNotices.CookieName,
             s"${admin.getId}.$changeId")),
           owner.getId) === 0L
         val again = call(loginController(new RecordingMail).auth(),
           FakeRequest(POST, "/auth").withCookies(seen)
             .withFormUrlEncodedBody("login" -> owner.email, "password" -> "secret").withCSRFToken)
-        session(again).get(services.AccountNotices.SessionKey) must beNone
+        session(again).get(AccountNotices.SessionKey) must beNone
 
         // nobody else sees them, and a page without the flag shows no bar
         contentAsString(route(app,
@@ -650,28 +658,28 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val owner = person("Owner", "owner@example.org", Some(20))
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         userService(new RecordingMail).addAccountToContest(admin, owner.getId, ContestJuryJdbc.findById(10).get, "jury")
-        val flagged = sessionFor(owner, None) :+ (services.AccountNotices.SessionKey -> "1")
+        val flagged = sessionFor(owner, None) :+ (AccountNotices.SessionKey -> "1")
         def dismissWith(secure: Boolean) = call(
-          new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], userService(new RecordingMail),
-            app.injector.instanceOf[modules.BlockingExecutionContext],
-            new ThemeCookies(play.api.http.SessionConfiguration(secure = secure)), tx = PoolTxRunner).dismissNotices(),
+          new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
+            app.injector.instanceOf[BlockingExecutionContext],
+            new ThemeCookies(SessionConfiguration(secure = secure)), tx = PoolTxRunner).dismissNotices(),
           FakeRequest(POST, "/users/notices/dismiss").withSession(flagged: _*).withCSRFToken)
         for (secure <- Seq(true, false))
-          cookies(dismissWith(secure)).get(services.AccountNotices.CookieName).map(_.secure) must beSome(secure)
+          cookies(dismissWith(secure)).get(AccountNotices.CookieName).map(_.secure) must beSome(secure)
 
         // the own profile with nothing left to see (dismissed in another tab) drops the bar's flag
-        val seen = cookies(dismissWith(false)).get(services.AccountNotices.CookieName).get
+        val seen = cookies(dismissWith(false)).get(AccountNotices.CookieName).get
         val stale =
           route(app, FakeRequest(GET, s"/users/edit/${owner.getId}").withSession(flagged: _*).withCookies(seen)).get
         status(stale) === OK
         contentAsString(stale) must not(contain("account-notices"))
-        session(stale).get(services.AccountNotices.SessionKey) must beNone
+        session(stale).get(AccountNotices.SessionKey) must beNone
         session(stale).get(Secured.UserName) must beSome(owner.email)
         // with notices left, it keeps it
         session(route(app, FakeRequest(GET, s"/users/edit/${owner.getId}").withSession(flagged: _*)).get)
-          .get(services.AccountNotices.SessionKey) must beSome("1")
+          .get(AccountNotices.SessionKey) must beSome("1")
       }
     }
 
@@ -681,20 +689,20 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val owner = person("Owner", "owner@example.org", Some(20))
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         userService(new RecordingMail).addAccountToContest(admin, owner.getId, ContestJuryJdbc.findById(10).get, "jury")
         val refused = route(app,
           FakeRequest(POST, "/users/notices/dismiss")
             .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> owner.email, "csrfToken" -> csrfToken(app),
-              services.AccountNotices.SessionKey -> "1")
+              AccountNotices.SessionKey -> "1")
             .withFormUrlEncodedBody("upTo" -> "999999"))
           .get
         status(refused) === FORBIDDEN
-        cookies(refused).get(services.AccountNotices.CookieName) must beNone
+        cookies(refused).get(AccountNotices.CookieName) must beNone
         // the flag stays: the session is not changed (or, if written, still has it)
         val after = session(refused)
-        (after.data.isEmpty || after.get(services.AccountNotices.SessionKey).contains("1")) must beTrue
+        (after.data.isEmpty || after.get(AccountNotices.SessionKey).contains("1")) must beTrue
       }
     }
 
@@ -711,7 +719,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
           sql"""INSERT INTO account_change (user_id, actor_id, contest_id, field, new_value, comment)
                 VALUES (${owner.getId}, ${admin.getId}, 10, ${AccountChangeJdbc.Role}, 'jury', 'From search')""".update.apply()
         }
-        services.AccountNotices.pending(owner.getId, 0L) must beEmpty
+        AccountNotices.pending(owner.getId, 0L) must beEmpty
       }
     }
 
@@ -784,7 +792,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val admin = adminContest(named = true).admin
         val target = person("Target", "target@example.org", None)
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         implicit val ec: ExecutionContext = ExecutionContext.global
         val contest = ContestJuryJdbc.findById(10).get
         val locked = new CountDownLatch(1)
@@ -806,7 +814,7 @@ class AccountSearchSpec extends AppDbSpec with AccountTestSupport {
         finally release.countDown()
         Await.result(holder, 20.seconds)
         Await.ready(adding, 20.seconds).value.get must beLike {
-          case scala.util.Failure(_: UserService.AccountNotFound) => ok
+          case Failure(_: UserService.AccountNotFound) => ok
         }
         UserContestJdbc.findByUser(target.getId) must beEmpty
         AccountChangeJdbc.findByUser(target.getId, None, 10) must beEmpty

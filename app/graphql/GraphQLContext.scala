@@ -7,7 +7,10 @@ import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.mvc.RequestHeader
 
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 import scala.concurrent.duration.Deadline
+import scala.util.Try
 
 /** What every resolver knows: the caller ([[ApiAuth.caller]]: a session or a personal token) and
   * the request, for the denials' log lines. The resolvers never take a contest id from the query
@@ -31,11 +34,11 @@ final case class GraphQLContext(caller: ApiAuth.Caller, request: RequestHeader, 
   /** The request's first denial's reference, and how many more followed: one `security.authz` line
     * per request, however many fields are denied ([[contestDenied]], [[logRepeatedDenials]]).
     */
-  private val firstDenial = new java.util.concurrent.atomic.AtomicReference[String](null)
-  private val moreDenials = new java.util.concurrent.atomic.AtomicInteger(0)
+  private val firstDenial = new AtomicReference[String](null)
+  private val moreDenials = new AtomicInteger(0)
 
   /** What a request's resolvers read once per key ([[memo]]). */
-  private val memos = new java.util.concurrent.ConcurrentHashMap[Any, scala.util.Try[Any]]()
+  private val memos = new ConcurrentHashMap[Any, Try[Any]]()
 
   /** `f`'s answer once per request for `key` (a round and the caller's checks in it, a round's
     * statistics), its failure too (a denial, a round's state: the same error, its line logged once), so
@@ -44,7 +47,7 @@ final case class GraphQLContext(caller: ApiAuth.Caller, request: RequestHeader, 
     */
   def memo[T](key: Any)(f: => T): T = {
     val answer = Option(memos.get(key)).getOrElse {
-      val tried = scala.util.Try[Any](f)
+      val tried = Try[Any](f)
       Option(memos.putIfAbsent(key, tried)).getOrElse(tried)
     }
     answer.get.asInstanceOf[T]

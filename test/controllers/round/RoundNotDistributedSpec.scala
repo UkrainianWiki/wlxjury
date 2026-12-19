@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.TestRoundServices
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import views.HelpLinksCheck
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -51,7 +52,7 @@ class RoundNotDistributedSpec extends AppDbSpec with RoundPhaseFixtures {
     Jsoup.parse(contentAsString(get(app, email, path)))
 
   /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
-  private def text(e: Element): String = views.HelpLinksCheck.visibleText(e)
+  private def text(e: Element): String = HelpLinksCheck.visibleText(e)
 
   /** The round's vote views: its gallery, by rate and file list, of all the jurors' votes. */
   private def voteViews(r: Long): Seq[String] =

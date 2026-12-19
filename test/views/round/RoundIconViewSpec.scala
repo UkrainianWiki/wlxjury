@@ -1,6 +1,8 @@
 package views
 package round
 
+import controllers.RoundsFilter
+import db.scalikejdbc.Rates
 import db.scalikejdbc.Round
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -20,7 +22,7 @@ class RoundIconViewSpec extends Specification {
 
   private implicit val messages: Messages = LargeViewRenders.realMessages
 
-  private def round(rates: db.scalikejdbc.Rates, active: Boolean) =
+  private def round(rates: Rates, active: Boolean) =
     Round(Some(1), 1, Some("Final"), 1, rates = rates, active = active)
 
   private val rated = Round.rateRounds.head
@@ -97,10 +99,10 @@ class RoundIconViewSpec extends Specification {
   "the Type menu's legend" should {
 
     "show each type's icons coloured, All's slot empty" in {
-      def legend(k: Option[controllers.RoundsFilter.Kind]) =
+      def legend(k: Option[RoundsFilter.Kind]) =
         Jsoup.parseBodyFragment(views.html.snippets.roundTypeIcon(k).body).selectFirst("body > span")
-      val binary = legend(Some(controllers.RoundsFilter.Kind.Binary))
-      val stars = legend(Some(controllers.RoundsFilter.Kind.Rated))
+      val binary = legend(Some(RoundsFilter.Kind.Binary))
+      val stars = legend(Some(RoundsFilter.Kind.Rated))
       val all = legend(None)
       (icons(binary) === List("wlx-round-yes", "wlx-round-no")) and
         (binary.hasClass("wlx-round-icon-inactive") must beFalse) and

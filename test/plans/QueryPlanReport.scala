@@ -1,9 +1,11 @@
 package plans
 
 import play.api.libs.json._
+import scalikejdbc.ParameterBinderWithValue
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
+import scala.util.Using
 
 /** QueryPlanSpec's output in `target/query-plans/`: `summary.md` (CI appends it to the job's
   * summary), `catalog.jsonl` (every captured shape with its sample, contexts and plans: a CI
@@ -21,7 +23,7 @@ object QueryPlanReport {
   /** Empties the directory, so a report is never a previous run's. */
   def clear(): Unit =
     if (Files.isDirectory(Dir))
-      scala.util.Using.resource(Files.list(Dir))(_.forEach(f => Files.deleteIfExists(f)))
+      Using.resource(Files.list(Dir))(_.forEach(f => Files.deleteIfExists(f)))
 
   /** What the check can't see (plan §3.5, §7), printed with every report. */
   val KnownLimits: String =
@@ -144,9 +146,9 @@ object QueryPlanReport {
   }
 
   private def unwrap(v: Any): Any = v match {
-    case b: scalikejdbc.ParameterBinderWithValue => unwrap(b.value)
-    case Some(x)                                 => unwrap(x)
-    case None                                    => null
-    case x                                       => x
+    case b: ParameterBinderWithValue => unwrap(b.value)
+    case Some(x)                     => unwrap(x)
+    case None                        => null
+    case x                           => x
   }
 }

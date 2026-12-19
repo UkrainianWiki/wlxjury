@@ -3,6 +3,7 @@ package image
 
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import org.intracer.wmua.{Image, Vote}
+import scalikejdbc.DBSession
 import testkit.RollbackDbSpec
 import testkit.TestData
 
@@ -167,7 +168,7 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     // rate DESC, monument_id ASC, page_id ASC
     val expectedOrder = Seq(306L, 302L, 304L, 300L, 301L, 305L, 307L, 303L)
 
-    def insertRows()(implicit session: scalikejdbc.DBSession): Unit = {
+    def insertRows()(implicit session: DBSession): Unit = {
       TestData.insertImages(rows.map { case (p, _, m) => img(p, m) })
       TestData.insertVotes(rows.map { case (p, r, m) => sel(p, r, m) })
     }

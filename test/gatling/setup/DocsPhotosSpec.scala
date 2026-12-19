@@ -2,9 +2,11 @@ package gatling.setup
 
 import org.specs2.mutable.Specification
 
+import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
+import javax.imageio.ImageIO
 
 class DocsPhotosSpec extends Specification {
 
@@ -118,8 +120,8 @@ class DocsPhotosSpec extends Specification {
     "read a photo's width and height from its header" in {
       val file = Files.createTempFile("docs-photo", ".jpg").toFile
       try {
-        val image = new java.awt.image.BufferedImage(48, 30, java.awt.image.BufferedImage.TYPE_INT_RGB)
-        javax.imageio.ImageIO.write(image, "jpg", file) must beTrue
+        val image = new BufferedImage(48, 30, BufferedImage.TYPE_INT_RGB)
+        ImageIO.write(image, "jpg", file) must beTrue
         DocsPhotos.dimensions(file) === ((48, 30))
         Files.write(file.toPath, "not an image".getBytes(UTF_8))
         DocsPhotos.dimensions(file) must throwAn[IllegalArgumentException]

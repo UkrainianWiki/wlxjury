@@ -3,8 +3,13 @@ package round
 
 import db.scalikejdbc.round.RoundSpec.round
 import org.intracer.wmua.ContestJury
+import org.intracer.wmua.{AverageRule, RejectedMode}
+import scalikejdbc.{DBSession, SQL}
 import testkit.RollbackDbSpec
 import testkit.TestData
+
+import java.time.LocalDate
+import scala.util.Try
 
 class RoundSpec extends RollbackDbSpec {
 
@@ -29,7 +34,7 @@ class RoundSpec extends RollbackDbSpec {
     "persist and reload the rounds to leave out (V95), in their order, none as NULL" in new AutoRollbackDb {
       val created = TestData.insertRound(round.copy(excludeRounds = Seq(5L, 3L)))
       val none = TestData.insertRound(round.copy(number = 2))
-      val stored = scalikejdbc.SQL("SELECT id, exclude_rounds FROM round ORDER BY id")
+      val stored = SQL("SELECT id, exclude_rounds FROM round ORDER BY id")
         .map(rs => rs.long(1) -> rs.stringOpt(2)).list()
       (roundDao.findById(created.getId).map(_.excludeRounds) === Some(Seq(5L, 3L))) and
         (roundDao.findById(none.getId).map(_.excludeRounds) === Some(Nil)) and
@@ -37,12 +42,12 @@ class RoundSpec extends RollbackDbSpec {
     }
 
     "persist and reload the directions, the coordinator note and the deadline (V119), none as NULL" in new AutoRollbackDb {
-      val deadline = java.time.LocalDate.of(2026, 12, 15)
+      val deadline = LocalDate.of(2026, 12, 15)
       val created = TestData.insertRound(round.copy(directions = Some(" Look closely.\r\nTake your time. "),
         coordinatorNote = Some("Note"), deadline = Some(deadline)))
       val none = TestData.insertRound(round.copy(number = 2, directions = Some("  ")))
       val reloaded = roundDao.findById(created.getId)
-      val stored = scalikejdbc.SQL("SELECT directions, coordinator_note, deadline FROM round ORDER BY id")
+      val stored = SQL("SELECT directions, coordinator_note, deadline FROM round ORDER BY id")
         .map(rs => (rs.stringOpt(1), rs.stringOpt(2), rs.stringOpt(3))).list()
       // a change, then the same values again (no change), then cleared
       val changed = Round.setDetails(none.getId, Some("New"), None, Some(deadline.plusDays(1)))
@@ -95,22 +100,22 @@ class RoundSpec extends RollbackDbSpec {
     */
   "the round table" should {
 
-    def accepted(id: Long, column: String, values: Seq[String])(implicit session: scalikejdbc.DBSession): Seq[String] =
+    def accepted(id: Long, column: String, values: Seq[String])(implicit session: DBSession): Seq[String] =
       values.filter { v =>
-        scala.util.Try(
-          scalikejdbc.SQL(s"UPDATE round SET $column = ? WHERE id = ?").bind(v, id).update.apply()).isSuccess
+        Try(
+          SQL(s"UPDATE round SET $column = ? WHERE id = ?").bind(v, id).update.apply()).isSuccess
       }
 
     "take only the average rules the app knows (V90's round_average_rule_chk)" in new AutoRollbackDb {
       val id = TestData.insertRound(round).getId
-      val known = org.intracer.wmua.AverageRule.all.map(_.param)
+      val known = AverageRule.all.map(_.param)
       (accepted(id, "average_rule", known) === known) and
         (accepted(id, "average_rule", Seq("average", "SUM", "Rated", "rated ", "")) must beEmpty)
     }
 
     "take only the rejected-by modes the app knows (V93's round_prev_rejected_mode_chk)" in new AutoRollbackDb {
       val id = TestData.insertRound(round).getId
-      val known = org.intracer.wmua.RejectedMode.all.map(_.param)
+      val known = RejectedMode.all.map(_.param)
       (accepted(id, "prev_rejected_mode", known) === known) and
         (accepted(id, "prev_rejected_mode", Seq("ONLY", "all", "Exclude", "only ", "")) must beEmpty)
     }

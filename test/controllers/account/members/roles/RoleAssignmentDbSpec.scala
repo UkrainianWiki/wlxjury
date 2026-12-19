@@ -7,6 +7,8 @@ import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
 
+import java.time.ZonedDateTime
+
 /** Root written under the rows' locks ([[User.setRootLocked]]) on the database alone, without the Play app: two
   * roots taking each other's root, an actor no longer root, L2 as it holds when written, and a deleted account. The
   * pages and the `/users/save` examples stay in [[RoleAssignmentSpec]].
@@ -67,7 +69,7 @@ private[members] object RoleAssignmentFixture {
   def member(email: String, memberships: (Long, String)*): User = {
     // verified: a role is saved directly (an unverified account's goes through an invitation, S2)
     val created = TestData.createAccount(User(email, email, None, Set.empty, Some("hash"),
-      emailVerifiedAt = Some(java.time.ZonedDateTime.now)))
+      emailVerifiedAt = Some(ZonedDateTime.now)))
     memberships.foreach { case (contest, role) => TestData.addMembership(created.getId, contest, role) }
     created
   }

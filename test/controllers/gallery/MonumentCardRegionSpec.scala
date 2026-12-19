@@ -13,6 +13,7 @@ import services.TestRoundServices
 import testkit.AppDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import testkit.TestPasswords
 
 /** The region a file's monument card names ([[services.regions.RegionScheme.monumentRegion]]):
   * for a special nomination's own monument (production's `92-232-4801`, the Bulgarian heritage
@@ -44,7 +45,7 @@ class MonumentCardRegionSpec extends AppDbSpec {
         name = "Церква", city = Some("[[Приморськ]]"))
     ))
     def member(email: String, role: String) =
-      TestData.createAccount(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), contest.id))
+      TestData.createAccount(User(email, email, None, Set(role), Some(TestPasswords.secretHash), contest.id))
     val juror = member("juror@example.com", "jury")
     member("admin@example.com", "admin")
     val review = TestRoundServices.roundService()

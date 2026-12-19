@@ -2,6 +2,7 @@ package services.diagnostics
 
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
+import scalikejdbc.AutoSession
 import services.diagnostics.ContestHealth.Outcome
 import services.diagnostics.RecentActivity.{ContestActivity, JobFact, RoundChange}
 import services.jobs.Job
@@ -42,8 +43,8 @@ class RecentActivityUnitSpec extends Specification {
     }
 
     "refuse a report out of it before reading anything" in {
-      (RecentActivity.report(0, 30)(scalikejdbc.AutoSession) must throwA[IllegalArgumentException]) and
-        (RecentActivity.report(721, 30)(scalikejdbc.AutoSession) must throwA[IllegalArgumentException])
+      (RecentActivity.report(0, 30)(AutoSession) must throwA[IllegalArgumentException]) and
+        (RecentActivity.report(721, 30)(AutoSession) must throwA[IllegalArgumentException])
     }
   }
 

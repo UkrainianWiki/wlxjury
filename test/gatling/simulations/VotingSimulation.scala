@@ -1,5 +1,6 @@
 package gatling.simulations
 
+import gatling.setup.GatlingConfig
 import gatling.setup.GatlingTestFixture
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
@@ -9,7 +10,7 @@ import scala.concurrent.duration._
 class VotingSimulation extends Simulation {
 
   private val baseUrl = GatlingTestFixture.baseUrl
-  private val cfg = gatling.setup.GatlingConfig
+  private val cfg = GatlingConfig
 
   private val jurorFeeder = Iterator.continually(GatlingTestFixture.jurorsIn(None)).flatten.map {
     case (id, email, pass) =>

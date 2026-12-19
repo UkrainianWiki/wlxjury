@@ -1,6 +1,7 @@
 package views
 
 import org.jsoup.nodes.{Document, Element}
+import org.jsoup.nodes.{Node, TextNode}
 
 import scala.jdk.CollectionConverters._
 
@@ -32,9 +33,9 @@ object ExternalLinksCheck {
   def marked(a: Element): Boolean = {
     val tails = a.select(".wlx-ext-tail").asScala.toSeq
     val nowrap = Option(a.selectFirst(".wlx-ext-nowrap"))
-    def atEnd(node: org.jsoup.nodes.Node): Boolean = {
+    def atEnd(node: Node): Boolean = {
       val following = node.parent.childNodes.asScala.drop(node.siblingIndex + 1)
-      following.forall(n => n.isInstanceOf[org.jsoup.nodes.TextNode] && n.outerHtml.trim.isEmpty) &&
+      following.forall(n => n.isInstanceOf[TextNode] && n.outerHtml.trim.isEmpty) &&
         (node.parent == a || (node.parent != null && atEnd(node.parent)))
     }
     tails.size == 1 && nowrap.exists(n => atEnd(n) && n.children.last == tails.head && n.ownText.trim.nonEmpty) && {

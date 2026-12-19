@@ -3,6 +3,7 @@ package distribution
 package source
 
 import db.scalikejdbc._
+import org.intracer.wmua.Vote
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{BinaryOrder, ContestJury, Image, RejectedMode}
 import play.api.libs.json.Json
@@ -141,9 +142,9 @@ class ExcludeRoundsSpec extends DbSpec {
       val fx = setUp()
       // file 1 (rejected in Q-00) added to Q-01 by hand, then disqualified there: still Q-01's
       val q01Rows = VoteJdbc.byRound(fx.q01.getId)
-      scalikejdbc.DB.localTx { implicit s =>
+      DB.localTx { implicit s =>
         RoundWrites.lock(Seq(fx.q01.getId))
-        DistributeImages.insertRows(Seq(org.intracer.wmua.Vote(1L, q01Rows.head.juryId, fx.q01.getId, 0)))
+        DistributeImages.insertRows(Seq(Vote(1L, q01Rows.head.juryId, fx.q01.getId, 0)))
         RoundImageJdbc.disqualify(fx.q01.getId, Map(1L -> "test"), RoundImageJdbc.DqCode.Coi, None,
           RoundImageJdbc.statuses(fx.q01.getId, Seq(1L)))
       }

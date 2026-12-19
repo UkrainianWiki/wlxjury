@@ -3,6 +3,9 @@ package gatling.setup
 import com.typesafe.config.ConfigFactory
 
 import java.io.File
+import java.net.URI
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 object GatlingConfig {
   private val cfg = ConfigFactory.systemProperties()
@@ -60,7 +63,7 @@ object GatlingConfig {
   lazy val timingFile: String =
     if (cfg.hasPath("gatling.timingFile")) cfg.getString("gatling.timingFile")
     else "target/gatling/timing-" +
-      java.time.LocalDateTime.now.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".jsonl"
+      LocalDateTime.now.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".jsonl"
 
   /** Organizer accounts the fixture provides: the most sessions any organizer flow uses. */
   def organizerAccounts: Int = Seq(RoundMgmt.organizers, AggRatings.organizers, Concurrent.admins).max
@@ -106,7 +109,7 @@ object GatlingConfig {
   object External {
     private val c = cfg.getConfig("gatling.external")
     val baseUrl: String = c.getString("baseUrl")
-    val appPort: Int = new java.net.URI(baseUrl).getPort
+    val appPort: Int = new URI(baseUrl).getPort
     val dbUrl: String = c.getString("db.url")
     val dbUser: String = c.getString("db.user")
     val dbPassword: String = c.getString("db.password")

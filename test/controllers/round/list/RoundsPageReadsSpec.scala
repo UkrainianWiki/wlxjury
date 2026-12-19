@@ -5,6 +5,7 @@ import db.scalikejdbc._
 import flow.Phase
 import play.api.libs.json.Json
 import scalikejdbc._
+import services.distribution.RoundConflictsHandler
 import services.distribution.{
   RoundDistributionHandler,
   RoundJobHold,
@@ -12,6 +13,7 @@ import services.distribution.{
   RoundRebalanceHandler,
   RoundStartBlock
 }
+import services.jobs.NewJob
 import services.jobs.{Job, JobJdbc}
 import testkit.TestData
 import testkit.{DbSpec, RoundPhaseFixtures}
@@ -37,12 +39,12 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
     val ready = byPhase(Phase.Ready)
     job(c, ready, RoundRebalanceHandler.Kind, Some("done"), "add" -> c.jurors.head.getId)
     job(c, ready, RoundMembershipHandler.Kind, Some("failed"), "roundId" -> ready.getId)
-    job(c, ready, services.distribution.RoundConflictsHandler.Kind, Some("done"))
+    job(c, ready, RoundConflictsHandler.Kind, Some("done"))
     job(c, ready, RoundDistributionHandler.Kind, Some("done"), "mode" -> RoundDistributionHandler.Mode.Fill)
     job(c, ready, RoundRebalanceHandler.Kind, Some("cancelled"), "add" -> c.jurors.last.getId)
     val open = byPhase(Phase.Open)
     job(c, open, RoundDistributionHandler.Kind, Some("failed"), "mode" -> RoundDistributionHandler.Mode.Fill)
-    job(c, open, services.distribution.RoundConflictsHandler.Kind, None)
+    job(c, open, RoundConflictsHandler.Kind, None)
     val stopped = byPhase(Phase.Stopped)
     job(c, stopped, "round_image_check", Some("done"))
     previewJob(c, stopped)
@@ -147,7 +149,7 @@ class RoundsPageReadsSpec extends DbSpec with RoundPhaseFixtures {
       val holder = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(r.getId)).get
       val newer = DB.autoCommit { implicit s =>
         val id = JobJdbc.insert(
-          services.jobs.NewJob(RoundRebalanceHandler.Kind, c.contest.id, Some(subject), r.id,
+          NewJob(RoundRebalanceHandler.Kind, c.contest.id, Some(subject), r.id,
             dedupeKey = None, params = Json.obj("add" -> c.jurors.last.getId), createdBy = c.admin.id),
           owner = None)
         sql"UPDATE job SET status = 'done' WHERE id = $id".update()

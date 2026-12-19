@@ -3,6 +3,7 @@ package account.duplicates
 
 import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -345,7 +346,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         // a camera emoji (U+1F4F7): one character of users.fullname, two UTF-16 units
         val name = "\uD83D\uDCF7" * User.FullnameMaxLength
         val page = addRow(admin, 10, "Emoji Name Wiki", name = name)
-        val kept = org.jsoup.Jsoup.parse(contentAsString(page)).select("input[name=typedName]").attr("value")
+        val kept = Jsoup.parse(contentAsString(page)).select("input[name=typedName]").attr("value")
         val r = route(app,
           FakeRequest(POST, "/admin/users/add-wiki-confirmed?contestId=10")
             .withSession(sessionFor(admin, Some(10)): _*)

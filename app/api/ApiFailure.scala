@@ -1,5 +1,6 @@
 package api
 
+import play.api.mvc.RequestHeader
 import sttp.model.StatusCode
 
 /** An error's JSON body: a fixed code, never request or exception text (CLAUDE.md, "Errors"),
@@ -49,5 +50,5 @@ object ApiFailure {
   /** The API's answers to a request under `/api/` ([[ApiAuth.PathPrefix]]) are JSON, also those
     * of Play's error handlers (CSRF, client and server errors).
     */
-  def isApiRequest(request: play.api.mvc.RequestHeader): Boolean = request.path.startsWith(ApiAuth.PathPrefix)
+  def isApiRequest(request: RequestHeader): Boolean = request.path.startsWith(ApiAuth.PathPrefix)
 }

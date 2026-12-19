@@ -11,13 +11,18 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.GalleryService
+import services.distribution.{RoundConflictsHandler, RoundMembershipHandler, SourcePreview}
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob, Progress}
 import testkit.AppDbSpec
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.addToContestCategory
+import testkit.TestPasswords
+import views.HelpLinksCheck
 
+import java.util.regex.{Matcher, Pattern}
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -45,7 +50,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
       all: Round, shares: Round, rated: Round)
 
   private def member(name: String, role: String): User =
-    TestData.createAccount(User(name, s"$name@example.com", None, Set(role), Some(testkit.TestPasswords.secretHash),
+    TestData.createAccount(User(name, s"$name@example.com", None, Set(role), Some(TestPasswords.secretHash),
       Some(contestId)))
 
   private def setUp(): Fx = {
@@ -106,7 +111,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
 
   /** The words of the elements `css` finds, as shown (no help link's hidden text). */
   private def textOf(d: Document, css: String): String = {
-    val found = d.select(css).asScala.map(views.HelpLinksCheck.visibleText).toSeq
+    val found = d.select(css).asScala.map(HelpLinksCheck.visibleText).toSeq
     if (found.isEmpty) Absent else found.mkString(" ‖ ")
   }
 
@@ -313,14 +318,14 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     * walk's changes are the viewer's).
     */
   private def entries(d: Document, viewer: User): String = {
-    val name = java.util.regex.Pattern.quote(User.findById(viewer.getId).get.fullname)
+    val name = Pattern.quote(User.findById(viewer.getId).get.fullname)
     val found = d.select("#round-setting-changes li, #round-juror-changes li").asScala
       .map(_.text.replaceFirst("^.*? — ", "").replaceAll(s"\\bby $name\\b", "by VIEWER"))
       // a list of names in the order of the accounts' ids, which differ by walk: sorted
       .map(t =>
         "Files taken from: ([^;‖]+)".r.replaceAllIn(t,
           m =>
-            java.util.regex.Matcher.quoteReplacement(
+            Matcher.quoteReplacement(
               "Files taken from: " + m.group(1).split(", ").map(_.trim).sorted.mkString(", "))))
       .toSeq
     if (found.isEmpty) Absent else found.mkString(" ‖ ")
@@ -388,7 +393,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
         "sourceControlsShown" -> "true", "minMpx" -> "1", "minSize" -> "No", "mediaType" -> MediaType.All,
         "sourcePreview" -> "true"))
     val previewStatus = status(previewed)
-    val preview = services.distribution.SourcePreview.latestPreview(all.getId)
+    val preview = SourcePreview.latestPreview(all.getId)
     see("source: preview", s"$previewStatus ${preview.map(_.status).getOrElse(Absent)}")
     val previewPage = preview.map(j =>
       get(app, viewer, s"/admin/rounds/${all.getId}/source/preview/${j.id}?show=unvoted"))
@@ -408,7 +413,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
         }
     see("source: apply", applied.getOrElse(Absent))
     see("source: apply job",
-      latestOf(services.distribution.RoundMembershipHandler.Kind, all).fold(Absent)(jobSeen(app, viewer, _)))
+      latestOf(RoundMembershipHandler.Kind, all).fold(Absent)(jobSeen(app, viewer, _)))
     see("source: files after", inRound(all))
 
     // 2. the jurors per file of `rated`: the preview on Jurors and voting, its confirm, its job
@@ -446,23 +451,23 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     see("coi: disqualify",
       answered(post(app, viewer, s"/admin/rounds/${shares.getId}/conflicts/disqualify", Seq("all" -> "true"))))
     see("coi: job",
-      latestOf(services.distribution.RoundConflictsHandler.Kind, shares).fold(Absent)(jobSeen(app, viewer, _)))
+      latestOf(RoundConflictsHandler.Kind, shares).fold(Absent)(jobSeen(app, viewer, _)))
     see("coi: disqualified", RoundImageJdbc.disqualified(shares.getId).map(_.pageId).mkString(","))
 
     // 5. those jobs failed: their poll, Cancel and Retry, and the pages that draw them (the Rounds page, the Disqualified tab);
     // asked by another admin, whose name the change log's entries then show to each walker alike
     val other = member("other", "admin")
     val failed = Seq(
-      "source edit" -> failedRow(other, fresh, services.distribution.RoundMembershipHandler.Kind,
+      "source edit" -> failedRow(other, fresh, RoundMembershipHandler.Kind,
         Json.obj("roundId" -> fresh.getId,
           "previewJobId" -> 0, "action" -> "source_edit", "voted" -> "keep", "reason" -> "Why")),
-      "preview" -> failedRow(other, fresh, services.distribution.SourcePreview.Kind, Json.obj("roundId" -> fresh.getId)),
+      "preview" -> failedRow(other, fresh, SourcePreview.Kind, Json.obj("roundId" -> fresh.getId)),
       "jurors per file" -> failedRow(other, fresh, RoundRebalanceHandler.Kind,
         Json.obj("roundId" -> fresh.getId,
           "action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 2)),
-      "conflicts" -> failedRow(other, fresh, services.distribution.RoundConflictsHandler.Kind,
+      "conflicts" -> failedRow(other, fresh, RoundConflictsHandler.Kind,
         Json.obj("roundId" -> fresh.getId,
-          "action" -> services.distribution.RoundConflictsHandler.Action.Disqualify, "asked" -> 1)))
+          "action" -> RoundConflictsHandler.Action.Disqualify, "asked" -> 1)))
     val conflictsId = failed.last._2
     val row = doc(get(app, viewer, s"/admin/rounds?contestId=$contestId")).selectFirst(
       s"tbody tr.round-row[data-round=${fresh.getId}]")
@@ -690,7 +695,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
         import fx._
         TestData.addMembership(root.getId, contestId, User.JURY_ROLE)
         TestData.addRoundUsers(shares, Seq(RoundUser(shares.getId, root.getId, "jury", active = true)))
-        val judges = !services.GalleryService.othersVotesVisible(sessionOf(root), shares)
+        val judges = !GalleryService.othersVotesVisible(sessionOf(root), shares)
         val preview =
           doc(get(app, root, jurorsPath(shares) + s"?reassign=${juror1.getId}&picked=1&receiver=${root.getId}"))
         val (action, fields) = hidden(preview, "round-juror-reassign-form")

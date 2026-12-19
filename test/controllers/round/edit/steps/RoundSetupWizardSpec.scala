@@ -2,6 +2,7 @@ package controllers
 package round.edit.steps
 
 import db.scalikejdbc._
+import org.intracer.wmua.UploadWindow
 import org.intracer.wmua.{AverageRule, ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
@@ -13,9 +14,12 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
+import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{SharedWikimedia, TestPasswords}
 
+import java.time.Instant
 import java.time.LocalDate
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -45,7 +49,7 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
       other = Some("WLM" -> "Nepal"))
     otherContest = c.other.id
     val inactive = TestData.createAccount(User("inactive@example.com", "inactive@example.com", None, Set("admin"),
-      Some(testkit.TestPasswords.secretHash), c.other.id))
+      Some(TestPasswords.secretHash), c.other.id))
     TestData.addMembership(inactive.getId, c.id, User.NO_ROLE)
     c.contest
   }
@@ -76,8 +80,8 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A re-apply of `r`'s filters running (its files being matched again), never run here. */
   private def matching(contest: ContestJury, r: Round): Long =
     DB.autoCommit { implicit s =>
-      services.jobs.JobJdbc.insert(
-        services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+      JobJdbc.insert(
+        NewJob(RoundDistributionHandler.Kind, contest.id,
           Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
           params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
         owner = Some("spec"))
@@ -239,12 +243,12 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
       TestData.setUploadPeriod(contest.getId, Some(may._1), Some(may._2), "Europe/Kyiv")
       // every file first uploaded in the dates: no lookup on Commons (the tests are anonymous to it)
       DB.autoCommit(implicit s =>
-        sql"""UPDATE images SET first_upload_ms = ${java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},
+        sql"""UPDATE images SET first_upload_ms = ${Instant.parse("2026-05-10T12:00:00Z").toEpochMilli},
         first_upload_checked = TRUE""".update(): Unit)
     }
     def checked(doc: Document): Seq[String] =
       doc.select("#round-form input[type=radio][name=uploadRule][checked]").asScala.map(_.attr("value")).toSeq
-    val noCommons = testkit.SharedWikimedia.Fakes.commons(TestRoundServices.emptyCommons)
+    val noCommons = SharedWikimedia.Fakes.commons(TestRoundServices.emptyCommons)
 
     "start at the contest's upload dates where it has them, at no date rule where it has none, also with a top N asked [A-34]" in {
       testDbAppFaking(noCommons) { app =>
@@ -278,7 +282,7 @@ class RoundSetupWizardSpec extends AppDbSpec with RoundPhaseFixtures {
         val round = Round.findByContest(contest.getId).find(_.name.contains("From previous"))
         (none === (BAD_REQUEST -> Seq("none"))) and (custom === (BAD_REQUEST -> Seq("custom"))) and
           (code === SEE_OTHER) and (round.flatMap(_.uploadWindow).map(w => (w.mode, w.firstDay, w.lastDay)) must
-            beSome((org.intracer.wmua.UploadWindow.Contest, may._1, may._2)))
+            beSome((UploadWindow.Contest, may._1, may._2)))
       }
     }
 

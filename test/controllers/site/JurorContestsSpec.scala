@@ -8,6 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import services.GalleryService
 import testkit.AppDbSpec
 import testkit.TestData
 
@@ -238,7 +239,7 @@ class JurorContestsSpec extends AppDbSpec {
           (closedItems(html) must beEmpty) and
           (Jsoup.parse(html).select(".alert h1").text === "No round yet") and
           (html must contain("No round configured yet.")) and
-          (services.GalleryService.closedRounds(
+          (GalleryService.closedRounds(
             Secured.inCurrentContest(User.findById(juror.getId).get, Some("10"))) must beEmpty)
       }
     }

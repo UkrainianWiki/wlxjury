@@ -5,6 +5,8 @@ import org.specs2.mutable.Specification
 import security.ProductionFilters
 
 import java.io.File
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import scala.jdk.CollectionConverters._
 
 /** The production content security policy (conf/application.conf's `play.filters.csp`, as Play's
@@ -89,7 +91,7 @@ class ContentSecurityPolicySpec extends Specification {
       val files = new File("public/javascripts").listFiles().toSeq.filter(_.getName.endsWith(".js"))
       files must not(beEmpty)
       forall(files) { f =>
-        val text = new String(java.nio.file.Files.readAllBytes(f.toPath), java.nio.charset.StandardCharsets.UTF_8)
+        val text = new String(Files.readAllBytes(f.toPath), StandardCharsets.UTF_8)
         evalLike.findFirstIn(text).aka(f.getName) must beNone
       }
     }

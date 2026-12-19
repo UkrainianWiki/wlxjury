@@ -8,6 +8,9 @@ import org.scalawiki.MwBot
 import org.specs2.mutable.Specification
 import play.api.{Configuration, Mode}
 
+import java.io.IOException
+import java.time.Instant
+import java.util.concurrent.TimeoutException
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future, Promise}
 
@@ -202,7 +205,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "back off the same way after logins that throw (a timeout or an error page)" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous)
-      mw.login("ExampleBot@jury", "secret") returns Future.failed(new java.util.concurrent.TimeoutException("timed out"))
+      mw.login("ExampleBot@jury", "secret") returns Future.failed(new TimeoutException("timed out"))
       val clock = Array(0L)
       val l = login(mw, clock)
       l.ensure()
@@ -259,7 +262,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "check again after recheck when the check after a successful login throws" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.successful(anonymous) thenReturns
-        Future.failed(new java.io.IOException("connection reset")) thenReturns Future.successful(bot)
+        Future.failed(new IOException("connection reset")) thenReturns Future.successful(bot)
       mw.login("ExampleBot@jury", "secret") returns Future.successful("Success")
       val clock = Array(0L)
       val l = login(mw, clock)
@@ -285,7 +288,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "check again after recheck when the API couldn't be asked" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.failed(
-        new java.io.IOException("connection reset")) thenReturns
+        new IOException("connection reset")) thenReturns
         Future.successful(bot)
       val clock = Array(0L)
       val l = login(mw, clock)
@@ -364,7 +367,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "keep a logged-in answer when the API can't be asked" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.successful(bot) thenReturns
-        Future.failed(new java.io.IOException("connection reset")) thenReturns Future.successful(readOnly)
+        Future.failed(new IOException("connection reset")) thenReturns Future.successful(readOnly)
       val clock = Array(0L)
       val l = login(mw, clock)
       l.idsPerRequest === 500
@@ -392,7 +395,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
 
     "keep the anonymous limit when the API can't be asked" in {
       val mw = mockBot()
-      mw.post(CommonsLogin.UserInfoParams) returns Future.failed(new java.io.IOException("connection reset"))
+      mw.post(CommonsLogin.UserInfoParams) returns Future.failed(new IOException("connection reset"))
       login(mw).idsPerRequest === 50
     }
 
@@ -449,7 +452,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
   }
 
   "state" should {
-    val start = java.time.Instant.parse("2026-11-26T08:49:00Z")
+    val start = Instant.parse("2026-11-26T08:49:00Z")
 
     /** A login on a monotonic clock and a wall clock that move together. */
     def clocked(mw: MwBot, clock: Array[Long]) =
@@ -507,7 +510,7 @@ class CommonsLoginSpec extends Specification with JuryTestHelpers {
     "say when Commons couldn't be checked, and keep the last answer" in {
       val mw = mockBot()
       mw.post(CommonsLogin.UserInfoParams) returns Future.failed(
-        new java.io.IOException("connection reset")) thenReturns
+        new IOException("connection reset")) thenReturns
         Future.successful(bot) thenReturns Future.successful(readOnly)
       val clock = Array(0L)
       val l = clocked(mw, clock)

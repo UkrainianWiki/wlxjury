@@ -4,6 +4,9 @@ package large
 import controllers.{GalleryView, Global, Pager, RateDistribution, RoundList}
 import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import play.api.i18n.Messages
+import play.api.mvc.Request
 import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -25,7 +28,7 @@ class ImageLoadingAttributesSpec extends AppSpec {
 
   private def thumbs(html: String) = Jsoup.parse(html).select("div.thumb_small img.cropped").asScala.toSeq
 
-  private def lazyAndSized(imgs: Seq[org.jsoup.nodes.Element], w: Int, h: Int) =
+  private def lazyAndSized(imgs: Seq[Element], w: Int, h: Int) =
     (imgs must not(beEmpty)) and forall(imgs) { i =>
       (i.attr("loading") must_== "lazy") and (i.attr("decoding") must_== "async") and
         (i.attr("width") must_== w.toString) and (i.attr("height") must_== h.toString) and
@@ -34,7 +37,7 @@ class ImageLoadingAttributesSpec extends AppSpec {
 
   private def main(html: String) = Jsoup.parse(html).getElementById("large_image")
 
-  private def notLazyButFirst(img: org.jsoup.nodes.Element) =
+  private def notLazyButFirst(img: Element) =
     (img.attr("fetchpriority") must_== "high") and (img.hasAttr("loading") must beFalse) and
       (img.hasAttr("decoding") must beFalse)
 
@@ -62,8 +65,8 @@ class ImageLoadingAttributesSpec extends AppSpec {
     "load its thumbnails lazily at their displayed size" in {
       implicit val request: RequestHeader = FakeRequest("GET", "/byrate/round/1/user/1/page/1").withCSRFToken
       implicit val flash: Flash = Flash()
-      implicit val messages: play.api.i18n.Messages =
-        LargeViewRenders.messages(request.asInstanceOf[play.api.mvc.Request[_]])
+      implicit val messages: Messages =
+        LargeViewRenders.messages(request.asInstanceOf[Request[_]])
       val files = (0 until 6).map { i =>
         ImageWithRating(
           Image(pageId = 201L + i, title = s"File:Image $i.jpg",

@@ -3,6 +3,8 @@ package db.scalikejdbc
 import org.slf4j.{Logger, LoggerFactory}
 import scalikejdbc.GlobalSettings
 
+import java.sql.SQLException
+
 /** The SQL lines kept in production logs (WARN and ERROR): a slow statement and a failed one,
   * each without its bound values (N11). ScalikeJDBC's own slow-statement warning
   * (`loggingSQLAndTime.warningEnabled`) and failure log (`loggingSQLErrors`) print the
@@ -46,11 +48,11 @@ object SqlLogging {
     GlobalSettings.taggedQueryFailureListener = failed
   }
 
-  private val completed: (String, scala.collection.Seq[Any], Long, scala.collection.Seq[String]) => Unit =
+  private val completed: (String, collection.Seq[Any], Long, collection.Seq[String]) => Unit =
     (statement, _, millis, _) =>
       if (millis >= slowMillis) logger.warn(s"Slow SQL statement ($millis ms): ${template(statement)}")
 
-  private val failed: (String, scala.collection.Seq[Any], Throwable, scala.collection.Seq[String]) => Unit =
+  private val failed: (String, collection.Seq[Any], Throwable, collection.Seq[String]) => Unit =
     (statement, _, e, tags) => {
       val line = s"SQL statement failed (${describe(e)}): ${template(statement)}"
       if (tags.contains(ExpectedFailureTag) && DbErrors.isLockWaitTimeout(e)) logger.debug(line)
@@ -84,13 +86,13 @@ object SqlLogging {
     * (a few levels down: a wrapper's).
     */
   def describe(e: Throwable): String = {
-    def sqlOf(t: Throwable, depth: Int): Option[java.sql.SQLException] = t match {
-      case null                       => None
-      case sql: java.sql.SQLException => Some(sql)
-      case _ if depth >= 8            => None
-      case _                          => sqlOf(t.getCause, depth + 1)
+    def sqlOf(t: Throwable, depth: Int): Option[SQLException] = t match {
+      case null              => None
+      case sql: SQLException => Some(sql)
+      case _ if depth >= 8   => None
+      case _                 => sqlOf(t.getCause, depth + 1)
     }
-    def codes(sql: java.sql.SQLException) =
+    def codes(sql: SQLException) =
       s"${sql.getClass.getName}, SQLState ${sql.getSQLState}, code ${sql.getErrorCode}"
     sqlOf(e, 0) match {
       case Some(sql) if sql eq e => codes(sql)

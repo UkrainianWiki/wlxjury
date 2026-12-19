@@ -3,10 +3,12 @@ package round.edit.form
 
 import db.scalikejdbc._
 import org.intracer.wmua.Image
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.member
 import testkit.TestData.{addToContestCategory, member}
@@ -84,9 +86,9 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
       testDbApp { app =>
         setUp()
         addToContestCategory(contestId, Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
-        val round = services.TestRoundServices.roundService()
+        val round = TestRoundServices.roundService()
           .submit(Round(None, 2, Some("New"), contestId, active = true), Nil, None, review = true).round
-        val doc = org.jsoup.Jsoup.parse(contentAsString(page(app, "admin@example.com",
+        val doc = Jsoup.parse(contentAsString(page(app, "admin@example.com",
           s"/admin/rounds/${round.getId}/jurors")))
         val box = doc.getElementById("worstMark")
         (box must not(beNull)) and (box.hasAttr("checked") must beFalse) and
@@ -102,7 +104,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
         val round = setUp()
         (status(saveRating(app, "admin@example.com", round, rating(round, worst = true))) === SEE_OTHER) and
           (stored(round) must beTrue) and
-          (org.jsoup.Jsoup.parse(contentAsString(page(app, "admin@example.com",
+          (Jsoup.parse(contentAsString(page(app, "admin@example.com",
             s"/admin/rounds/${round.getId}/jurors")))
             .getElementById("worstMark")
             .hasAttr("checked") must beTrue) and

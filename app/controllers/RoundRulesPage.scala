@@ -2,6 +2,8 @@ package controllers
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, RoundChanges, RoundImageJdbc, User}
 import flow.{Availability, Phase, RoundActions, RoundFacts, Viewer}
+import org.intracer.wmua.ContestJury
+import play.api.libs.typedmap.TypedKey
 import play.api.mvc.RequestHeader
 import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundSourceSnapshot}
 
@@ -150,7 +152,7 @@ object RoundRulesPage {
   /** What a refused POST of File rules shows again: the section that posted it (its errors in it), or a post that
     * named no section of a round given out ([[Stale]]: an old tab, the setup's form of a round given out since).
     */
-  val Posted: play.api.libs.typedmap.TypedKey[String] = play.api.libs.typedmap.TypedKey[String]("roundRulesPosted")
+  val Posted: TypedKey[String] = TypedKey[String]("roundRulesPosted")
 
   /** [[Posted]]'s value for a post without a section of a round given out. */
   val Stale = "stale"
@@ -210,6 +212,6 @@ object RoundRulesPage {
   def mayOpenDisqualified(user: User, round: Round): Boolean = user.canViewRoundConflicts(round.contestId)
 
   /** The contest's retired flag, from the contest the page read (None: read it). */
-  def retired(contest: Option[org.intracer.wmua.ContestJury], round: Round): Boolean =
+  def retired(contest: Option[ContestJury], round: Round): Boolean =
     contest.fold(ContestJuryJdbc.findById(round.contestId).exists(_.retired))(_.retired)
 }

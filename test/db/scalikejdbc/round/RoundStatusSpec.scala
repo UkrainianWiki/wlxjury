@@ -1,12 +1,17 @@
 package db.scalikejdbc
 package round
 
+import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestRoundServices
+import services.distribution.RoundDistributionHandler
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
+
+import java.sql.SQLException
+import scala.collection.mutable.Buffer
 
 /** `round.status` (V105) written in step with `active` and `distributing` (round lineage §2.6, the
   * round-editing plan's P3-2): Round.create from its flags; a start or a stop (who too) only where
@@ -39,8 +44,8 @@ class RoundStatusSpec extends DbSpec {
     "be one of the five values, byte for byte, or none (V105's CHECK)" in {
       implicit val contest: ContestJury = createContests(1).head
       val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
-      (exec(sqls"UPDATE round SET status = 'open' WHERE id = $r") must throwA[java.sql.SQLException]) and
-        (exec(sqls"UPDATE round SET status = 'Paused' WHERE id = $r") must throwA[java.sql.SQLException]) and
+      (exec(sqls"UPDATE round SET status = 'open' WHERE id = $r") must throwA[SQLException]) and
+        (exec(sqls"UPDATE round SET status = 'Paused' WHERE id = $r") must throwA[SQLException]) and
         (exec(sqls"UPDATE round SET status = NULL WHERE id = $r") must not(throwA[Exception])) and
         (status(r) must beNone)
     }
@@ -83,10 +88,10 @@ class RoundStatusSpec extends DbSpec {
       val jurors = createUsers("jury", 1, 2)
       val images = createFiles(1L to 3L)(i => s"07-101-000$i")
       addToContestCategory(contest.getId, images)
-      val seen = scala.collection.mutable.Buffer.empty[Option[String]]
-      val handler = new services.distribution.RoundDistributionHandler(
-        new org.intracer.wmua.cmd.DistributeImages(ImageJdbc),
-        TestRoundServices.config(services.distribution.RoundDistributionHandler.DefaultChunkRows),
+      val seen = Buffer.empty[Option[String]]
+      val handler = new RoundDistributionHandler(
+        new DistributeImages(ImageJdbc),
+        TestRoundServices.config(RoundDistributionHandler.DefaultChunkRows),
         TestRoundServices.emptyCommons) {
         // the round's status as each chunk sees it, in its transaction
         override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit =

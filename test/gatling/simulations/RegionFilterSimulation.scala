@@ -1,5 +1,6 @@
 package gatling.simulations
 
+import gatling.setup.GatlingConfig
 import gatling.setup.GatlingTestFixture
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
@@ -10,7 +11,7 @@ import scala.util.Random
 class RegionFilterSimulation extends Simulation {
 
   private val baseUrl = GatlingTestFixture.baseUrl
-  private val cfg = gatling.setup.GatlingConfig
+  private val cfg = GatlingConfig
 
   private val regions = GatlingTestFixture.regions
 

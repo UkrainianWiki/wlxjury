@@ -2,14 +2,17 @@ package controllers
 package round.source
 
 import db.scalikejdbc._
+import org.intracer.wmua.BinaryOrder
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import services.TopNCandidates
 import services.distribution.{
   DistributionSource,
   RoundDistributionHandler,
@@ -17,8 +20,11 @@ import services.distribution.{
   RoundSourceSnapshot,
   SourcePreview
 }
+import services.distribution.{RoundJobGate, RoundRebalanceHandler}
 import services.imports.{FakeCommonsSource, FakeFile}
+import services.jobs.JobError
 import services.jobs.{JobJdbc, JobStatus}
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
@@ -26,6 +32,7 @@ import testkit.TestData
 import testkit.TestData.{addContestFiles, addToContestCategory, createFiles, member}
 import testkit.{AppDbSpec, AuthzCast}
 
+import java.time.Year
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -490,13 +497,13 @@ class RoundSourceApplySpec extends AppDbSpec {
           params, state, error) VALUES ($job, ${RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
             ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
             '{"phase": "remove", "committed": true}',
-            ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ab12cd34")).encode})""".update())
+            ${JobError(JobError.CrashedKey, Nil, Some("ab12cd34")).encode})""".update())
           def pages(email: String) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/rules")
             .map(p => Jsoup.parse(contentAsString(get(app, Some(email), p))))
           val Seq(review, form) = pages("admin@example.com")
           val Seq(rootReview, rootForm) = pages("root@example.com")
           val Seq(organizerReview, _) = pages("organizer@example.com")
-          def note(doc: org.jsoup.nodes.Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
+          def note(doc: Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
           val adminNotes =
             Seq(note(review, "round-review-source-half-applied"), note(form, "round-form-source-half-applied"))
           val rootNotes =
@@ -517,7 +524,7 @@ class RoundSourceApplySpec extends AppDbSpec {
             // a failure with no reference: the job only, no "(reference …)"
             {
               DB.localTx(implicit s =>
-                sql"UPDATE job SET error = ${services.jobs.JobError(RoundMembershipHandler.VerifyKey,
+                sql"UPDATE job SET error = ${JobError(RoundMembershipHandler.VerifyKey,
                     Seq("1", "2", "3")).encode} WHERE id = $job".update())
               val bare = note(pages("admin@example.com").head, "round-review-source-half-applied")
               (bare must contain(s"giving them job $job.")) and (bare must not(contain("reference")))
@@ -539,7 +546,7 @@ class RoundSourceApplySpec extends AppDbSpec {
         val review = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/files")))
         (newer.forall(_ > older) must beTrue) and
           (RoundMembershipHandler.halfApplied(r).map(_.id) must beSome(older)) and
-          (services.distribution.RoundJobGate.halfApplied(r).map(_.id) must beSome(older)) and
+          (RoundJobGate.halfApplied(r).map(_.id) must beSome(older)) and
           (review.getElementById("round-review-source-edit") must beNull) and
           (review.getElementById("round-review-source-half-applied") must not(beNull))
       }
@@ -553,13 +560,13 @@ class RoundSourceApplySpec extends AppDbSpec {
           val job = 12346L
           DB.localTx(implicit s =>
             sql"""INSERT INTO job (id, kind, contest_id, subject_type, subject_id, status,
-          params, state, error) VALUES ($job, ${services.distribution.RoundRebalanceHandler.Kind}, $contestId, 'round', $r,
+          params, state, error) VALUES ($job, ${RoundRebalanceHandler.Kind}, $contestId, 'round', $r,
             'failed', ${s"""{"roundId": $r, "action": "quorum", "from": 0, "to": 1}"""},
             '{"phase": "trim", "committed": true}',
-            ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ef56ab78")).encode})""".update())
+            ${JobError(JobError.CrashedKey, Nil, Some("ef56ab78")).encode})""".update())
           val Seq(review, form) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/rules")
             .map(p => Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), p))))
-          def note(doc: org.jsoup.nodes.Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
+          def note(doc: Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
           val notes = Seq(note(review, "round-review-source-half-applied"), note(form, "round-form-source-half-applied"))
           (review.getElementById("round-review-source-edit") must beNull) and
             (form.getElementById("round-form-source-edit") must beNull) and
@@ -796,7 +803,7 @@ class RoundSourceApplySpec extends AppDbSpec {
           val next = TestRoundServices.roundService().createNewRound(
             Round(None, 0, Some("Next"), contestId, active = true,
               previous = Some(open.getId.toString), topImages = Some(1),
-              topBinaryOrder = Some(org.intracer.wmua.BinaryOrder.Default)),
+              topBinaryOrder = Some(BinaryOrder.Default)),
             Seq(juror.getId)).getId
           require(status(post(app, Some("admin@example.com"), submit(next), listed(TwoFiles): _*)) == SEE_OTHER)
           val pv = SourcePreview.latestPreview(next).get.id
@@ -810,7 +817,7 @@ class RoundSourceApplySpec extends AppDbSpec {
           val doc = Jsoup.parse(contentAsString(result))
           val error = doc.getElementById("round-source-preview-again-error")
           (status(result) === BAD_REQUEST) and (error must not(beNull)) and
-            (error.attr("data-key") === services.TopNCandidates.InTieKey) and
+            (error.attr("data-key") === TopNCandidates.InTieKey) and
             // File rules' Which files, the source edit page's form since task B5
             (error.getElementById("round-source-preview-edit-again").attr(
               "href") === s"/admin/rounds/$next/rules#round-rules-files") and
@@ -1147,19 +1154,19 @@ class RoundSourceApplySpec extends AppDbSpec {
       testDbApp { app =>
         val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         val seriesId =
-          services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
-        val thisYear = java.time.Year.now().getValue
+        val thisYear = Year.now().getValue
         val Seq(old, now) = Seq(2019, thisYear).map { y =>
           val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
-          services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
+          ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
           TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
           val imgs = Seq(Image(c.getId * 100 + 1, s"File:C${c.getId}.jpg", None, None, 3000, 2000, Some("12-345-1")))
           addContestFiles(c.getId, imgs)
           c.getId
         }
         val sa = member("series@example.com", "organizer", contestId = now)
-        services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
+        SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
         TestData.removeMembership(sa.getId, now)
         val juror = member("j@example.com", "jury", contestId = old)
         val rOld = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), old, active = true),

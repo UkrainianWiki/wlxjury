@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.distribution.RoundConflictsHandler
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import testkit.AppDbSpec
@@ -40,7 +41,7 @@ class RoundJobHoldSpec extends AppDbSpec {
     hold(f, r, RoundRebalanceHandler.Kind,
       Json.obj("action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 1))
   private def conflictsJob(action: String)(f: Fixture, r: Round) =
-    hold(f, r, services.distribution.RoundConflictsHandler.Kind, Json.obj("roundId" -> r.getId, "action" -> action))
+    hold(f, r, RoundConflictsHandler.Kind, Json.obj("roundId" -> r.getId, "action" -> action))
 
   /** The job done and the round released, as its end leaves them. */
   private def finish(r: Round, job: Long): Unit = {
@@ -107,9 +108,9 @@ class RoundJobHoldSpec extends AppDbSpec {
     ("reassign", reassignJob, "a juror's files are being reassigned"),
     ("quorum", quorumJob, "the jurors per file are being changed"),
     ("source", sourceJob, "a change of its files is being applied"),
-    ("disqualify", conflictsJob(services.distribution.RoundConflictsHandler.Action.Disqualify),
+    ("disqualify", conflictsJob(RoundConflictsHandler.Action.Disqualify),
       "conflicts of interest are being disqualified"),
-    ("requalify", conflictsJob(services.distribution.RoundConflictsHandler.Action.Requalify),
+    ("requalify", conflictsJob(RoundConflictsHandler.Action.Requalify),
       "files are being requalified"))
 
   "the Rounds page [F11]" should {

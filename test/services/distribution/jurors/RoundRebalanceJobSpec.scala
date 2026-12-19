@@ -19,6 +19,7 @@ import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.collection.mutable
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
+import scala.util.{Random, Try}
 
 /** Adding a juror to a running or a stopped round (`round_rebalance`, docs/plans/2026-11-16-round-editing.md
   * §5, PR 1a): a round where every file goes to every juror. The job's steps, the pause and its
@@ -526,7 +527,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       queued(rebalance.add(round, y.getId, admin, rebalance.preview(round, 0L).signature))
       val distributions = TestRoundServices.inlineScheduler(TestRoundServices.handler())
       val retry = distributions.retry(failedId)
-      val resume = scala.util.Try(roundService.distributeNewFiles(next.getId))
+      val resume = Try(roundService.distributeNewFiles(next.getId))
       (retry must beLeft(
         JobScheduler.RetryRefused(RoundDistributionHandler.PreviousRebalancing, round.number.toString))) and
         (JobJdbc.findById(failedId).map(_.status) must beSome(JobStatus.Failed)) and
@@ -602,7 +603,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val finished = new AtomicBoolean(false)
       val voters = (js :+ y).map { juror =>
         new Thread(() => {
-          val rnd = new scala.util.Random(juror.getId)
+          val rnd = new Random(juror.getId)
           var first = true
           while (first || !finished.get) {
             val page = 1L + rnd.nextInt(40)
@@ -810,7 +811,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val finished = new AtomicBoolean(false)
       val voters = (js :+ y).map { juror =>
         new Thread(() => {
-          val rnd = new scala.util.Random(juror.getId)
+          val rnd = new Random(juror.getId)
           var first = true
           while (first || !finished.get) {
             val page = 1L + rnd.nextInt(60)
