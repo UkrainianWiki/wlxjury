@@ -1,6 +1,7 @@
 package controllers
 
 import db.scalikejdbc.{Round, RoundImageJdbc}
+import scalikejdbc.DBSession
 import services.distribution.RoundStartBlock
 import services.jobs.Job
 
@@ -81,5 +82,6 @@ object RoundNextStep {
     }
 
   /** The round's files that matched (`in`). */
-  def inCount(round: Round): Int = RoundImageJdbc.statusCounts(round.getId).getOrElse(RoundImageJdbc.Status.In, 0)
+  def inCount(round: Round)(implicit session: DBSession): Int =
+    RoundImageJdbc.statusCounts(round.getId).getOrElse(RoundImageJdbc.Status.In, 0)
 }

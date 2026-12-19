@@ -308,9 +308,15 @@ would hide a pool misconfiguration from `/ready`.
 **5.2 `AutoSession` defaults are for reads.** A DAO method defaulting to `AutoSession` runs
 each call on its own autocommit connection. Inside a transaction pass the session; writers
 take `(implicit session: DBSession)` without a default, and so do the readers of an area the
-explicit-sessions plan's `readers-no-default` has done (the series, contests and comments so far): a page reads them in
-one `tx.read` and renders after it (its templates' own reads, the navbar's, then take their connection
-once this one is back), a single read outside a transaction in the runner's `read`, a spec in its base's
+explicit-sessions plan's `readers-no-default` has done (the series, contests, comments, files, distribution and jobs, and the accounts but `User` and `UserContestJdbc` so far).
+**One read per action** (the maintainer, 2026-12-19): each controller action, job step or service entry point opens one
+read on the injected `TxRunner` (`PoolTxRunner` only in an object or a job that can't inject one), does all its reads
+in it and renders after it (its templates' own reads, the navbar's, then take their connection once this one is back);
+the helpers in between take the session implicitly. A runner's `read` around one lone call needs a written reason (a
+read that must follow a write transaction's commit, say): it is the old auto-session default written out, since
+ScalikeJDBC runs an auto session's statement as `DB.autoCommit`, borrowing a connection the same way, so it adds noise
+and catches nothing; one read per action gives the action one connection, its reads one session, and a test one place
+to bind its runner (the plan's `fold-lone-reads` folds the earlier areas' single-call reads). A spec reads in its base's
 session (testing §1.4); the ORM's inherited finders (`findById`, `findAll`, `where`, `countBy`, …)
 keep the library's default, a residual the maintainer accepted (2026-12-19). A writer's caller outside a transaction takes
 the runner's `autoCommit` (or `localTx`, when the writes must commit together). An implicit provider of an auto session

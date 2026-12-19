@@ -121,7 +121,7 @@ object AccountTokenJdbc {
     * sent to ("" for an account without one), not deleted: live ones, and the others created in
     * the last `days` days, the latest first. The users page's invitations, with their status.
     */
-  def latestInvitations(contestId: Long, days: Int)(implicit session: DBSession = AutoSession): Seq[AccountToken] =
+  def latestInvitations(contestId: Long, days: Int)(implicit session: DBSession): Seq[AccountToken] =
     sql"""SELECT $columns FROM account_token
           WHERE contest_id = $contestId AND purpose = $Invitation
             AND id = (SELECT MAX(t2.id) FROM account_token t2
@@ -140,7 +140,7 @@ object AccountTokenJdbc {
     * None: of any contest (root's). The users page's password links, with their status.
     */
   def latestPasswordLinks(userIds: Seq[Long], inContest: Option[Long], days: Int)(implicit
-      session: DBSession = AutoSession): Seq[AccountToken] =
+      session: DBSession): Seq[AccountToken] =
     if (userIds.isEmpty) Nil
     else {
       val anyContest = inContest.isEmpty
@@ -157,7 +157,7 @@ object AccountTokenJdbc {
             ORDER BY id DESC""".map(extract).list.apply()
     }
 
-  def findByHash(tokenHash: String)(implicit session: DBSession = AutoSession): Option[AccountToken] =
+  def findByHash(tokenHash: String)(implicit session: DBSession): Option[AccountToken] =
     sql"SELECT $columns FROM account_token WHERE token_hash = $tokenHash".map(extract).single.apply()
 
   /** As [[findByHash]], the row locked until the transaction ends: one acceptance at a time. */
@@ -173,11 +173,11 @@ object AccountTokenJdbc {
             AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW(3)
           ORDER BY id DESC FOR UPDATE""".map(extract).list.apply()
 
-  def find(id: Long)(implicit session: DBSession = AutoSession): Option[AccountToken] =
+  def find(id: Long)(implicit session: DBSession): Option[AccountToken] =
     sql"SELECT $columns FROM account_token WHERE id = $id".map(extract).single.apply()
 
   /** The live invitations of each of the accounts, in one query (the users page's batch). */
-  def liveInvitationsOf(userIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Seq[AccountToken]] =
+  def liveInvitationsOf(userIds: Seq[Long])(implicit session: DBSession): Map[Long, Seq[AccountToken]] =
     if (userIds.isEmpty) Map.empty
     else
       sql"""SELECT $columns FROM account_token
@@ -186,14 +186,14 @@ object AccountTokenJdbc {
         .map(extract).list.apply().groupBy(_.userId)
 
   /** The account's links, the latest first. */
-  def findByUser(userId: Long)(implicit session: DBSession = AutoSession): Seq[AccountToken] =
+  def findByUser(userId: Long)(implicit session: DBSession): Seq[AccountToken] =
     sql"SELECT $columns FROM account_token WHERE user_id = $userId ORDER BY id DESC".map(extract).list.apply()
 
   /** The live invitations into the contest that wait to give a role and were sent to the
     * account's current address (one sent before an email change can't be accepted), the latest
     * first.
     */
-  def pendingInvitations(contestId: Long)(implicit session: DBSession = AutoSession): Seq[AccountToken] =
+  def pendingInvitations(contestId: Long)(implicit session: DBSession): Seq[AccountToken] =
     sql"""SELECT ${columns} FROM account_token
           WHERE contest_id = $contestId AND purpose = $Invitation AND role IS NOT NULL
             AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW(3)
@@ -201,12 +201,12 @@ object AccountTokenJdbc {
           ORDER BY id DESC""".map(extract).list.apply()
 
   /** Whether the account has a link of the purpose created less than `seconds` ago. */
-  def createdSince(userId: Long, purpose: String, seconds: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def createdSince(userId: Long, purpose: String, seconds: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT EXISTS(SELECT 1 FROM account_token WHERE user_id = $userId AND purpose = $purpose
             AND created_at > NOW(3) - INTERVAL $seconds SECOND)""".map(_.boolean(1)).single.apply().contains(true)
 
   /** How many links of the purpose the account got in the last `seconds`. */
-  def countSince(userId: Long, purpose: String, seconds: Long)(implicit session: DBSession = AutoSession): Long =
+  def countSince(userId: Long, purpose: String, seconds: Long)(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM account_token WHERE user_id = $userId AND purpose = $purpose
             AND created_at > NOW(3) - INTERVAL $seconds SECOND""".map(_.long(1)).single.apply().getOrElse(0L)
 
@@ -223,7 +223,7 @@ object AccountTokenJdbc {
   val BoundToEmail: Seq[String] = SetsPassword :+ OAuthChoose
 
   /** The account's live invitations sent to `email` that wait to give a role. */
-  def pendingInvitationsOf(userId: Long, email: String)(implicit session: DBSession = AutoSession): Seq[AccountToken] =
+  def pendingInvitationsOf(userId: Long, email: String)(implicit session: DBSession): Seq[AccountToken] =
     sql"""SELECT $columns FROM account_token
           WHERE user_id = $userId AND purpose = $Invitation AND role IS NOT NULL AND email = $email
             AND used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW(3)

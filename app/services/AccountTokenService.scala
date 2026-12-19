@@ -8,7 +8,8 @@ import db.scalikejdbc.{
   QuietSession,
   User,
   UserContestJdbc,
-  UserIdentityJdbc
+  UserIdentityJdbc,
+  WriteTx
 }
 import org.intracer.wmua.LoginText
 import play.api.Logger
@@ -126,7 +127,7 @@ object AccountTokenService {
     * without an email is refused ([[ShareLinkService]]: it signs in with Wikimedia).
     */
   def check(token: String, purposes: Seq[String], wikimediaSignIn: Boolean = false)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Either[Refusal, (AccountToken, User)] =
     if (!Format.matches(token)) {
       logger.debug("account_token_refused reason=malformed")
@@ -208,7 +209,7 @@ object AccountTokenService {
     final class Abort(val error: Option[Any], val reason: String = "no_live_link")
         extends RuntimeException(null, null, false, false)
     try {
-      val (proven, line) = db.scalikejdbc.WriteTx.write { implicit session =>
+      val (proven, line) = WriteTx.write { implicit session =>
         val email = LoginText.email(verifiedEmail)
         // the account's row, then its links' (acceptPasswordLink's order)
         val user = User.lockRow(userId).filter(_.deletedAt.isEmpty)

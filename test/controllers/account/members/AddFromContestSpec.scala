@@ -276,6 +276,42 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
 
   "who may add people from another contest [A-30]" should {
 
+    "offer the users page's link only where the admin has another contest to add from (root: any)" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        def usersPage(by: User, contestId: Long) =
+          route(app,
+            FakeRequest(GET, s"/admin/users?contestId=$contestId")
+              .withSession(sessionFor(by, Some(contestId)): _*))
+            .get
+        def linked(r: Future[Result]) = contentAsString(r).contains("add-from-link")
+        // an admin of 10 and 20: 20 is a source for 10
+        val admin = adminContest(contests = Seq(10, 20, 30), alsoAdminOf = Seq(20)).admin
+        val withSource = usersPage(admin, 10)
+        status(withSource) === OK
+        linked(withSource) must beTrue
+        // as a signed-in request loads the account, with its memberships
+        AddFromContest.hasSources(User.withMemberships(Seq(admin)).head, 10) must beTrue
+        // an admin of 30 only: no other contest to add from
+        val only = person("Only Admin", "only30@example.org", Some(30), "admin")
+        val noSource = usersPage(only, 30)
+        status(noSource) === OK
+        linked(noSource) must beFalse
+        AddFromContest.hasSources(User.withMemberships(Seq(only)).head, 30) must beFalse
+        // root: any contest is a source
+        val rootPage = usersPage(verifiedRoot(), 30)
+        status(rootPage) === OK
+        linked(rootPage) must beTrue
+        // another contest's admin and an organizer: the page is refused, no link
+        val organizer = person("Organizer", "org10@example.org", Some(10), "organizer")
+        for (r <- Seq(usersPage(only, 10), usersPage(organizer, 10))) {
+          status(r) === FORBIDDEN
+          linked(r) must beFalse
+        }
+        ok
+      }
+    }
+
     "give organizers, jurors, inactive members and other contests' admins nothing" in {
       testDbApp { implicit app =>
         createContests(10, 20)

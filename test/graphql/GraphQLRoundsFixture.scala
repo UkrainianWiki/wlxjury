@@ -216,7 +216,8 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
   }
 
   /** The juror's whole list as the galleries read it (one query, no paging). */
-  def wholeList(round: Round, juror: Long, filter: VoteFilter, order: ListOrder): Seq[Long] =
+  def wholeList(round: Round, juror: Long, filter: VoteFilter, order: ListOrder)(
+      implicit session: DBSession): Seq[Long] =
     RoundList(round, juror, filter = filter, order = order).query.list().map(_.pageId)
 
   /** [[GraphQLRoundsReadSpec]]'s fixture: [[Fixture]], the paging round ([[pagingRound]]) and `big`, a rated

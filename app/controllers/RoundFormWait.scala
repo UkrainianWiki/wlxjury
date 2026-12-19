@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.Round
+import db.scalikejdbc.{PoolTxRunner, Round}
 import play.api.data.Form
 import services.RoundService
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
@@ -43,12 +43,13 @@ object RoundFormWait {
       lazy val rounds = Round.findByContest(contestId)
       def roundOf(id: Long) = rounds.find(_.id.contains(id))
       def busy = Option.when(keys(RoundDistributionHandler.ExcludeRoundsBusy))(
-        ids("excludeRounds").flatMap(roundOf).filter(RoundDistributionHandler.distributingNow)
+        ids("excludeRounds").flatMap(roundOf).filter(r =>
+          PoolTxRunner.read(implicit s => RoundDistributionHandler.distributingNow(r)))
           .flatMap(r => RoundService.latestJob(r).map(RoundFormWait(r, _, rebalancing = false))).headOption)
         .flatten
       def rebalancing = Option.when(keys(RoundDistributionHandler.PreviousRebalancing))(
         ids("previousRound").flatMap(id =>
-          JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id))
+          PoolTxRunner.read(implicit s => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)))
             .filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind)).flatMap(j =>
               roundOf(id).map(RoundFormWait(_, j, rebalancing = true))))
           .headOption)

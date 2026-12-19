@@ -70,9 +70,9 @@ object AccountChangeLog {
       fromContest: Option[(Long, Option[ContestJury])] = None)
 
   /** The entries with their actors, accounts and source contests, read in one query each. */
-  def rows(changes: Seq[AccountChange]): Seq[Row] = {
+  def rows(changes: Seq[AccountChange])(implicit session: DBSession): Seq[Row] = {
     val ids = (changes.map(_.actorId) ++ changes.map(_.userId)).distinct
-    val users = db.scalikejdbc.PoolTxRunner.read(implicit s => User.findByIds(ids)).flatMap(u => u.id.map(_ -> u)).toMap
+    val users = User.findByIds(ids).flatMap(u => u.id.map(_ -> u)).toMap
     val sources = changes.flatMap(_.comment).flatMap(UserService.fromContestId).distinct
     val contests = if (sources.isEmpty) Map.empty[Long, ContestJury]
     else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, sources))

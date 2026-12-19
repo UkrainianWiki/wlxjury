@@ -1,7 +1,7 @@
 package services.counts
 
 import db.scalikejdbc.RoundCounts.RecountStep
-import db.scalikejdbc.{RoundCounts, WriteTx}
+import db.scalikejdbc.{PoolTxRunner, RoundCounts, WriteTx}
 import play.api.{Configuration, Logger}
 import scalikejdbc.DBSession
 import services.distribution.RoundDistributionHandler
@@ -51,7 +51,7 @@ class RoundCountsRecompute(settings: RoundCountsRecompute.Settings = RoundCounts
     var summary = Summary()
     try {
       // 1. files marked by votes: cheap, and what jurors' work changes
-      val marked = guarded(RoundCounts.roundsWithDirtyFiles())(Nil)
+      val marked = guarded(PoolTxRunner.read(implicit s => RoundCounts.roundsWithDirtyFiles()))(Nil)
       marked.foreach { roundId =>
         var more = true
         while (more && timeLeft) guarded {
@@ -71,7 +71,7 @@ class RoundCountsRecompute(settings: RoundCountsRecompute.Settings = RoundCounts
       }
 
       // 2. full recounts: those under way first, then open rounds, then the newest
-      val due = guarded(RoundCounts.roundsToRecount())(Nil)
+      val due = guarded(PoolTxRunner.read(implicit s => RoundCounts.roundsToRecount()))(Nil)
       val order = recounts.keys.toSeq.filter(due.contains) ++ due.filterNot(recounts.contains)
       recounts.keys.toSeq.filterNot(due.contains).foreach(recounts.remove) // finished elsewhere or gone
       order.foreach { roundId =>

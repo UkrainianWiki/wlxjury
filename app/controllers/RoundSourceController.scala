@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{Round, RoundImageJdbc, User}
+import db.scalikejdbc.{PoolTxRunner, Round, RoundImageJdbc, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
@@ -91,7 +91,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         val rows = Source.unfoldAsync(Option(0L)) {
           case None        => Future.successful(None)
           case Some(after) => Future {
-              val window = RoundImageJdbc.entries(round.getId, listVersion, after, Csv.Chunk)
+              val window =
+                PoolTxRunner.read(implicit s => RoundImageJdbc.entries(round.getId, listVersion, after, Csv.Chunk))
               Some((Option.when(window.size == Csv.Chunk)(window.last.pageId), window))
             }(blocking)
         }.mapConcat(_.map { e =>

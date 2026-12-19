@@ -41,7 +41,8 @@ class ImageController @Inject() (
     withAuth(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
       withContest(user, contestId) { contest =>
         val sourceImageNum = getNumberOfImages(contest)
-        val dbImagesNum = ImageJdbc.countByContest(contest)
+        // the contest's stored files and whether a job is on it, in one read
+        val (dbImagesNum, busy) = tx.read(implicit s => (ImageJdbc.countByContest(contest), imageService.busy(contest)))
 
         val filledForm =
           importImagesForm.fill((contest.images.getOrElse(""), "", ""))
@@ -49,7 +50,7 @@ class ImageController @Inject() (
           views.html
             .contest_images(filledForm, contest, user, sourceImageNum, dbImagesNum, importJobs(contestId),
               identityWarning = ContestHealth.sourceWarning(contest, contest.images.getOrElse("")),
-              busy = imageService.busy(contest))
+              busy = busy)
         )
       }
     }
@@ -105,10 +106,11 @@ class ImageController @Inject() (
       user => implicit request =>
         withContest(user, contestId) { contest =>
           // the typed source's identity warning (DG10): shown again with the form, never a refusal
-          def page(form: Form[(String, String, String)], check: Option[ImageController.SourceCheck] = None) =
-            views.html.contest_images(form, contest, user, 0, ImageJdbc.countByContest(contest), importJobs(contestId),
-              check, form("source").value.flatMap(ContestHealth.sourceWarning(contest, _)),
-              busy = imageService.busy(contest))
+          def page(form: Form[(String, String, String)], check: Option[ImageController.SourceCheck] = None) = {
+            val (stored, busy) = tx.read(implicit s => (ImageJdbc.countByContest(contest), imageService.busy(contest)))
+            views.html.contest_images(form, contest, user, 0, stored, importJobs(contestId),
+              check, form("source").value.flatMap(ContestHealth.sourceWarning(contest, _)), busy = busy)
+          }
           importImagesForm
             .bindFromRequest()
             .fold(
@@ -241,10 +243,9 @@ class ImageController @Inject() (
           val bound = ImageController.uploadPeriodForm.bindFromRequest()
           ImageController.checkedPeriod(bound) match {
             case Left(refused) =>
+              val (stored, busy) = tx.read(implicit s => (ImageJdbc.countByContest(contest), imageService.busy(contest)))
               BadRequest(views.html.contest_images(importImagesForm.fill((contest.images.getOrElse(""), "", "")),
-                contest,
-                user, 0, ImageJdbc.countByContest(contest), importJobs(contestId), periodForm = Some(refused),
-                busy = imageService.busy(contest)))
+                contest, user, 0, stored, importJobs(contestId), periodForm = Some(refused), busy = busy))
             case Right((first, last, zone)) =>
               val changed = tx.autoCommit(implicit s => ContestJuryJdbc.setUploadPeriod(contestId, first, last, zone))
               // ids only, never a name (secure coding §13)

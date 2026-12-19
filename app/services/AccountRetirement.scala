@@ -95,18 +95,18 @@ object AccountRetirement {
     * again under the account's row lock.
     */
   def refusal(actor: User, account: User, contestId: Option[Long])(implicit
-      session: DBSession = AutoSession): Option[Refusal] =
+      session: DBSession): Option[Refusal] =
     permission(actor, account, contestId).orElse(busy(account.getId)).orElse(emptiness(account.getId))
 
   /** Who and which account only ([[permission]]), without the emptiness and the round job: the
     * account join's preview (J-2), which empties the account before it retires it.
     */
   def permissionRefusal(actor: User, account: User, contestId: Option[Long])(implicit
-      session: DBSession = AutoSession): Option[Refusal] =
+      session: DBSession): Option[Refusal] =
     permission(actor, account, contestId)
 
   /** The round job refusal only ([[busy]], M4): the account join's start and last step. */
-  def busyRefusal(accountId: Long)(implicit session: DBSession = AutoSession): Option[Refusal] =
+  def busyRefusal(accountId: Long)(implicit session: DBSession): Option[Refusal] =
     busy(accountId)
 
   /** Who and which account: the actor read again from the database (a root flag removed, a

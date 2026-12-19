@@ -18,7 +18,7 @@ class DistributeImages @Inject() (imageRepo: ImageRepo) extends Logging {
   def newSelection(round: Round, images: Seq[Image], jurors: Seq[User]): Seq[Vote] =
     DistributeImages.assign(round, images, jurors.sorted.toIndexedSeq, startPosition = 0L)
 
-  def imagesByRound(round: Round, prevRounds: Seq[Round] = Nil): Seq[Image] = {
+  def imagesByRound(round: Round, prevRounds: Seq[Round] = Nil)(implicit session: DBSession): Seq[Image] = {
     getFilteredImages(
       round,
       prevRounds,
@@ -117,7 +117,7 @@ class DistributeImages @Inject() (imageRepo: ImageRepo) extends Logging {
       rejectedBy: Option[Int] = None,
       includeJurorId: Set[Long] = Set.empty,
       excludeJurorId: Set[Long] = Set.empty
-  ): Seq[Image] = {
+  )(implicit session: DBSession): Seq[Image] = {
 
     require(
       Round.sameRateType(prevRounds),

@@ -2,9 +2,11 @@ package controllers
 
 import db.scalikejdbc.{
   AccountChangeJdbc,
+  AccountToken,
   AccountTokenJdbc,
   ApiTokenJdbc,
   ContestJuryJdbc,
+  SeriesAdminJdbc,
   TxRunner,
   User,
   UserContestJdbc,
@@ -19,17 +21,24 @@ import play.api.data.Form
 import play.api.data.Forms._
 import play.api.data.validation.{Constraint, Constraints, Valid}
 import play.api.i18n.{I18nSupport, Lang, Messages}
-import play.api.mvc.{Action, AnyContent, ControllerComponents, EssentialAction, Result}
+import play.api.mvc.{Action, AnyContent, ControllerComponents, EssentialAction, Request, Result}
+import scalikejdbc.DBSession
 import services.oauth.{OAuthProviders, OAuthSettings}
+import services.series.SeriesAdmins
 import services.{
   AccountChangeLog,
+  AccountNotices,
   AccountRetirement,
+  AccountSearch,
   AccountTokenService,
+  AddFromContest,
   ApiTokenService,
   LastAdminGuard,
+  MembershipRemoval,
   PasswordHasher,
   ShareLinkService,
-  UserService
+  UserService,
+  WikiTakenPanel
 }
 import spray.util.pimpFuture
 
@@ -63,47 +72,52 @@ class UserController @Inject() (cc: ControllerComponents,
   def users(contestIdParam: Option[Long] = None): EssentialAction =
     withAuth(accountAdminPermission(contestIdParam)) {
       user => implicit request =>
-        (for (contestId <- contestIdParam.orElse(user.currentContest);
-          contest <- ContestJuryJdbc.findById(contestId)) yield {
-          val users = User.findByContest(contestId).sorted
-          val withWiki = wikiAccountInfo(users)
-          val invitations = AccountTokenJdbc.latestInvitations(contestId, UserController.InvitationsShownDays)
-          val members = users.flatMap(u => u.id.map(_ -> u)).toMap
-          val accounts = members ++ invitations.map(_.userId).distinct.filterNot(members.contains)
-            .flatMap(id => User.findById(id).map(id -> _))
-          // a link to share only where this admin may create one (checked again on the POST), in a
-          // few queries for the whole list
-          val candidates =
-            (members.values.filter(u => !u.isRoot && !(u.emailVerified && u.hasUsablePassword)).map(_.getId) ++
-              invitations.filter(_.live).map(_.userId)).toSeq.distinct.flatMap(accounts.get)
-          val shareable = ShareLinkService.mayCreateFor(user, candidates, AccountTokenJdbc.Invitation, Some(contestId),
-            oauthSettings.wikimediaConfigured)
-          val passwordLinks = passwordLinksListed(user, contestId, members.keySet, accounts.keySet)
-          // a new password link to share on a live one's row, where the edit page offers it
-          val passwordShareable = ShareLinkService.mayCreateFor(user,
-            passwordLinks.filter(_.live).map(_.userId).distinct.flatMap(accounts.get), AccountTokenJdbc.PasswordReset,
-            Some(contestId), oauthSettings.wikimediaConfigured)
-
-          Ok(
-            views.html.users(user,
-              withWiki,
-              editUserForm.copy(data = Map("roles" -> "jury")),
-              Some(contest),
-              pending = (invitations ++ passwordLinks).sortBy(-_.id),
-              accounts = accounts,
-              shareable = shareable,
-              passwordShareable = passwordShareable,
-              wikimediaSignIn = oauthSettings.wikimediaConfigured,
-              commonsLinks = commonsLinks,
-              seriesAdmins = {
-                // the grants and their holders' names in one read
-                tx.read { implicit s =>
-                  val grants = db.scalikejdbc.SeriesAdminJdbc.liveForContest(contestId)
-                  val names = services.series.SeriesAdmins.names(grants.map(_.userId))
-                  grants.map(g => names.getOrElse(g.userId, s"#${g.userId}"))
-                }
-              }))
-        }).getOrElse(Redirect(routes.LoginController.index)) // TODO message
+        // the page's reads in one session, then the wiki accounts' check on Commons and the render
+        tx.read { implicit s =>
+          for (contestId <- contestIdParam.orElse(user.currentContest);
+            contest <- ContestJuryJdbc.findById(contestId)) yield {
+            val users = User.findByContest(contestId).sorted
+            val invitations = AccountTokenJdbc.latestInvitations(contestId, UserController.InvitationsShownDays)
+            val members = users.flatMap(u => u.id.map(_ -> u)).toMap
+            val accounts = members ++ invitations.map(_.userId).distinct.filterNot(members.contains)
+              .flatMap(id => User.findById(id).map(id -> _))
+            // a link to share only where this admin may create one (checked again on the POST), in a
+            // few queries for the whole list
+            val candidates =
+              (members.values.filter(u => !u.isRoot && !(u.emailVerified && u.hasUsablePassword)).map(_.getId) ++
+                invitations.filter(_.live).map(_.userId)).toSeq.distinct.flatMap(accounts.get)
+            val shareable = ShareLinkService.mayCreateFor(user, candidates, AccountTokenJdbc.Invitation,
+              Some(contestId), oauthSettings.wikimediaConfigured)
+            val passwordLinks = passwordLinksListed(user, contestId, members.keySet, accounts.keySet)
+            // a new password link to share on a live one's row, where the edit page offers it
+            val passwordShareable = ShareLinkService.mayCreateFor(user,
+              passwordLinks.filter(_.live).map(_.userId).distinct.flatMap(accounts.get),
+              AccountTokenJdbc.PasswordReset, Some(contestId), oauthSettings.wikimediaConfigured)
+            // the series grants and their holders' names
+            val grants = SeriesAdminJdbc.liveForContest(contestId)
+            val names = SeriesAdmins.names(grants.map(_.userId))
+            val seriesAdmins = grants.map(g => names.getOrElse(g.userId, s"#${g.userId}"))
+            // only where the admin has another contest to add people from (root: any)
+            val addFromSources = AddFromContest.hasSources(user, contestId)
+            (contest, users, (invitations ++ passwordLinks).sortBy(-_.id), accounts, shareable, passwordShareable,
+              seriesAdmins, addFromSources)
+          }
+        }.fold(Redirect(routes.LoginController.index)) { // TODO message
+          case (contest, users, pending, accounts, shareable, passwordShareable, seriesAdmins, addFromSources) =>
+            Ok(
+              views.html.users(user,
+                wikiAccountInfo(users),
+                editUserForm.copy(data = Map("roles" -> "jury")),
+                Some(contest),
+                pending = pending,
+                accounts = accounts,
+                shareable = shareable,
+                passwordShareable = passwordShareable,
+                wikimediaSignIn = oauthSettings.wikimediaConfigured,
+                commonsLinks = commonsLinks,
+                seriesAdmins = seriesAdmins,
+                addFromSources = addFromSources))
+        }
     }
 
   /** The users page's "Find an existing account" (accounts plan A-1): root and the contest's
@@ -115,16 +129,20 @@ class UserController @Inject() (cc: ControllerComponents,
   def searchAccounts(contestIdParam: Option[Long] = None): EssentialAction =
     withAuthJsonOn(blocking)(accountAdminPermission(contestIdParam)) { user => implicit request =>
       val noStore = CACHE_CONTROL -> "no-store"
-      contestIdParam.orElse(user.contestId).flatMap(ContestJuryJdbc.findById).flatMap(c => c.id.map(c -> _)) match {
+      val text = request.body.asFormUrlEncoded.flatMap(_.get("q")).flatMap(_.headOption).getOrElse("")
+      // the contest and the search in one read
+      tx.read { implicit s =>
+        contestIdParam.orElse(user.contestId).flatMap(ContestJuryJdbc.findById).flatMap(c => c.id.map(c -> _))
+          .map { case (contest, contestId) => contest -> AccountSearch.search(user, contestId, text) }
+      } match {
         case None => NotFound(play.api.libs.json.Json.obj("error" -> "contest_not_found")).withHeaders(noStore)
-        case Some((contest, contestId)) =>
+        case Some((contest, searched)) =>
           import play.api.libs.json.Json
           def rolesText(roles: Set[String]) = roles.toSeq.sorted.map(r => Messages("role." + r)).mkString(", ")
-          val text = request.body.asFormUrlEncoded.flatMap(_.get("q")).flatMap(_.headOption).getOrElse("")
-          val body = services.AccountSearch.search(user, contestId, text) match {
-            case services.AccountSearch.Unsearchable =>
+          val body = searched match {
+            case AccountSearch.Unsearchable =>
               Json.obj("results" -> Json.arr(), "more" -> false, "unsearchable" -> true)
-            case services.AccountSearch.Results(found, more) =>
+            case AccountSearch.Results(found, more) =>
               Json.obj(
                 "results" -> found.map { f =>
                   Json.obj(
@@ -220,10 +238,9 @@ class UserController @Inject() (cc: ControllerComponents,
     * byAccountId= contestId= matches=`), from the add row and from a POST shown again.
     */
   private def wikiConfirmPage(status: Status, user: User, contest: ContestJury, wikiAccount: String,
-      matches: Seq[User], role: String, typedName: Option[String], sendInvitation: Boolean = false,
+      shown: Seq[AccountSearch.Found], role: String, typedName: Option[String], sendInvitation: Boolean = false,
       tellOwner: Boolean = false, picked: Option[Long] = None, missing: Boolean = false)(implicit
       request: play.api.mvc.Request[_]): Result = {
-    val shown = services.AccountSearch.describe(user, contest.id, matches)
     play.api.Logger("security.account").info(
       s"wiki_confirm_page byAccountId=${user.getId} contestId=${contest.getId} " +
         s"matches=${shown.size}")
@@ -245,52 +262,59 @@ class UserController @Inject() (cc: ControllerComponents,
     */
   def confirmWikiAccount(contestIdParam: Option[Long] = None): EssentialAction =
     withAuthOn(blocking)(accountAdminPermission(contestIdParam)) { user => implicit request =>
-      contestIdParam.orElse(user.contestId).flatMap(ContestJuryJdbc.findById) match {
-        case None          => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-        case Some(contest) =>
-          def notFound = NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
-          def badRequest = BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
-          UserController.wikiConfirmForm.bindFromRequest().fold(
-            _ => badRequest,
-            { c =>
-              User.normalizeWikiAccount(c.wikiAccount) match {
-                case Left(_) | Right(None) => badRequest
-                case Right(Some(wiki))     =>
-                  val matches = userService.wikiMatches(user, wiki)
-                  val picked = c.accountId.flatMap(id => matches.find(_.id.contains(id)))
-                  if (matches.isEmpty || (c.accountId.nonEmpty && picked.isEmpty)) notFound
-                  else if (picked.isEmpty || !c.confirmed)
-                    // nothing added: the page again, with what is missing
-                    wikiConfirmPage(BadRequest, user, contest, wiki, matches, c.role, c.typedName, c.sendInvitation,
-                      c.tellOwner, c.accountId, missing = true)
-                  else try {
-                    // its address as the search shows it, read before the add
-                    val shown = services.AccountSearch.describe(user, contest.id, picked.toSeq).headOption
-                    val done = userService.addConfirmedWikiAccount(user, picked.get.getId, wiki, contest, c.role,
-                      c.sendInvitation, c.tellOwner)
-                    val who = Messages("wiki.confirm.done", wiki,
-                      shown.map(_.name).filter(_.trim.nonEmpty).getOrElse(Messages("wiki.confirm.no.name")),
-                      shown.flatMap(_.email).getOrElse(Messages("account.search.no.email")))
-                    // a placeholder: nobody signs in to it until someone shares a link (or Wikimedia
-                    // sign-in is on); said where this admin may not create that link
-                    val signIn = Option.when(done.placeholder && !oauthSettings.wikimediaConfigured &&
-                      done.result.added.isInstanceOf[UserService.JoinedContest] &&
-                      ShareLinkService.refusal(user, done.account, AccountTokenJdbc.Invitation, contest.id).nonEmpty)(
-                      Messages("wiki.confirm.placeholder.root"))
-                    Redirect(routes.UserController.users(contest.id)).flashing("users-added" ->
-                      ((addedMessage(Seq(done.result.added)) +: who +: noticeText(done.result.notice).toSeq) ++
-                        signIn).mkString(" "))
-                  } catch {
-                    case _: UserService.AccountNotFound    => notFound
-                    case _: UserService.InvalidWikiAccount => badRequest
-                    case _: UserService.RoleNotAssignable  =>
-                      rolesLogger.warn(s"refused a role that is not assignable accountId=${user.getId} " +
-                        s"targetId=${picked.get.getId}")
-                      badRequest
-                  }
+      def notFound = NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
+      def badRequest = BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
+      val form = UserController.wikiConfirmForm.bindFromRequest().value
+      val wikiName = form.flatMap(c => User.normalizeWikiAccount(c.wikiAccount).toOption.flatten)
+      // the contest and, for a form that binds, the accounts the wiki account names, as the page
+      // shows them, in one read
+      tx.read { implicit s =>
+        contestIdParam.orElse(user.contestId).flatMap(ContestJuryJdbc.findById).map { contest =>
+          contest -> wikiName.map { wiki =>
+            val matches = userService.wikiMatches(user, wiki)
+            (matches, AccountSearch.describe(user, contest.id, matches))
+          }
+        }
+      } match {
+        case None => NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+        case Some((contest, read)) =>
+          (form, wikiName, read) match {
+            case (Some(c), Some(wiki), Some((matches, described))) =>
+              val picked = c.accountId.flatMap(id => matches.find(_.id.contains(id)))
+              if (matches.isEmpty || (c.accountId.nonEmpty && picked.isEmpty)) notFound
+              else if (picked.isEmpty || !c.confirmed)
+                // nothing added: the page again, with what is missing
+                wikiConfirmPage(BadRequest, user, contest, wiki, described, c.role, c.typedName, c.sendInvitation,
+                  c.tellOwner, c.accountId, missing = true)
+              else try {
+                // its address as the search shows it, read before the add
+                val shown = described.find(_.account.id == picked.get.id)
+                val done = userService.addConfirmedWikiAccount(user, picked.get.getId, wiki, contest, c.role,
+                  c.sendInvitation, c.tellOwner)
+                val who = Messages("wiki.confirm.done", wiki,
+                  shown.map(_.name).filter(_.trim.nonEmpty).getOrElse(Messages("wiki.confirm.no.name")),
+                  shown.flatMap(_.email).getOrElse(Messages("account.search.no.email")))
+                // a placeholder: nobody signs in to it until someone shares a link (or Wikimedia
+                // sign-in is on); said where this admin may not create that link
+                val signIn = Option.when(done.placeholder && !oauthSettings.wikimediaConfigured &&
+                  done.result.added.isInstanceOf[UserService.JoinedContest] &&
+                  // a read of its own: after the add's transaction has committed
+                  tx.read(implicit s =>
+                    ShareLinkService.refusal(user, done.account, AccountTokenJdbc.Invitation, contest.id)).nonEmpty)(
+                  Messages("wiki.confirm.placeholder.root"))
+                Redirect(routes.UserController.users(contest.id)).flashing("users-added" ->
+                  ((addedMessage(Seq(done.result.added)) +: who +: noticeText(done.result.notice).toSeq) ++
+                    signIn).mkString(" "))
+              } catch {
+                case _: UserService.AccountNotFound    => notFound
+                case _: UserService.InvalidWikiAccount => badRequest
+                case _: UserService.RoleNotAssignable  =>
+                  rolesLogger.warn(s"refused a role that is not assignable accountId=${user.getId} " +
+                    s"targetId=${picked.get.getId}")
+                  badRequest
               }
-            }
-          )
+            case _ => badRequest
+          }
       }
     }
 
@@ -359,7 +383,8 @@ class UserController @Inject() (cc: ControllerComponents,
     * themselves; for root, anyone (in `contestId` if a member of it, else in their latest
     * contest); for an admin, members of the admin's current contest.
     */
-  def editableUser(currentUser: User, userId: Long, contestId: Option[Long] = None): Option[User] =
+  def editableUser(currentUser: User, userId: Long, contestId: Option[Long] = None)(implicit
+      session: DBSession): Option[User] =
     if (currentUser.id.contains(userId)) Some(currentUser)
     else if (currentUser.hasRole(User.ROOT_ROLE))
       contestId
@@ -377,11 +402,11 @@ class UserController @Inject() (cc: ControllerComponents,
     * account with a past elsewhere that they have just added to their contest by its
     * email.
     */
-  def canEditAccount(currentUser: User, other: User): Boolean =
+  def canEditAccount(currentUser: User, other: User)(implicit session: DBSession): Boolean =
     currentUser.hasRole(User.ROOT_ROLE) || currentUser.id == other.id || !User.isProtectedTarget(other) && {
       // the actor's real Admin rows, and the contests their live series grants reach (CA17)
       val adminOf = currentUser.userContests.filter(_.roles.contains(User.ADMIN_ROLE)).map(_.contestId).toSet ++
-        tx.read(implicit s => db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(currentUser.getId))
+        SeriesAdminJdbc.seriesAccountContests(currentUser.getId)
       val contests = UserContestJdbc.findByUser(other.getId).map(_.contestId) ++
         User.contestsWorkedIn(other.getId)
       contests.forall(adminOf.contains)
@@ -397,24 +422,28 @@ class UserController @Inject() (cc: ControllerComponents,
     withAuth(Secured.AnyOf(rolePermission(Set(User.ROOT_ROLE, s"USER_ID_$userId")),
       accountAdminPermission(None))) {
       user => implicit request =>
-        editableUser(user, userId, contestId).fold(Redirect(routes.LoginController.index)) { editedUser =>
-          // returnTo: the page the profile was opened from (the navbar's link), read again by
-          // ownProfile from the request
-          if (user.id.contains(userId)) ownProfile(Ok, user)
-          else {
+        // returnTo: the page the profile was opened from (the navbar's link), read again by
+        // ownProfile from the request
+        if (user.id.contains(userId)) ownProfile(Ok, user)
+        else tx.read { implicit s =>
+          // the account and what its page shows, in one read
+          editableUser(user, userId, contestId).map { editedUser =>
             val pageContest = editedUser.contestId.orElse(user.currentContest)
             val refusal = ShareLinkService.mayCreate(user, editedUser, AccountTokenJdbc.PasswordReset, pageContest,
               oauthSettings.wikimediaConfigured)
-            // an account without an email signs in with Wikimedia where it is offered: said instead
-            val wikimedia =
-              refusal.filter(_ == ShareLinkService.SignsInWithWikimedia).flatMap(_ => editedUser.wikiAccount)
-            // "Set password" where a link to share would be allowed: the same rule (updateUser)
-            Ok(views.html.editUser(user, editUserForm.fill(editedUser), pageContest,
-              passwordLinks = passwordLinksShown(user, userId), mayShareLink = refusal.isEmpty,
-              signsInWithWikimedia = wikimedia, maySetPassword = refusal.isEmpty,
-              changes = changesShown(user, userId, pageContest),
-              removeFrom = editedUser.contestId.filter(_ => editedUser.contestRole.nonEmpty)))
+            (editedUser, pageContest, refusal, passwordLinksShown(user, userId),
+              changesShown(user, userId, pageContest))
           }
+        }.fold(Redirect(routes.LoginController.index)) { case (editedUser, pageContest, refusal, links, changes) =>
+          // an account without an email signs in with Wikimedia where it is offered: said instead
+          val wikimedia =
+            refusal.filter(_ == ShareLinkService.SignsInWithWikimedia).flatMap(_ => editedUser.wikiAccount)
+          // "Set password" where a link to share would be allowed: the same rule (updateUser)
+          Ok(views.html.editUser(user, editUserForm.fill(editedUser), pageContest,
+            passwordLinks = links, mayShareLink = refusal.isEmpty,
+            signsInWithWikimedia = wikimedia, maySetPassword = refusal.isEmpty,
+            changes = changes,
+            removeFrom = editedUser.contestId.filter(_ => editedUser.contestRole.nonEmpty)))
         }
     }
 
@@ -428,7 +457,8 @@ class UserController @Inject() (cc: ControllerComponents,
     * where they may create a password link to share for it ([[ShareLinkService.mayCreate]]).
     * [[AccountTokenService.setPasswordByAdmin]] checks it again, the account's row locked.
     */
-  private def setPasswordRefusal(user: User, editedUser: User): Option[ShareLinkService.Refusal] =
+  private def setPasswordRefusal(user: User, editedUser: User)(implicit
+      session: DBSession): Option[ShareLinkService.Refusal] =
     ShareLinkService.mayCreate(user, editedUser, AccountTokenJdbc.PasswordReset, pageContestOf(user, editedUser),
       oauthSettings.wikimediaConfigured)
 
@@ -436,9 +466,9 @@ class UserController @Inject() (cc: ControllerComponents,
     * root sees them all; an admin, password links and invitations into contests they are an
     * admin of.
     */
-  private def passwordLinksShown(user: User, accountId: Long): Seq[db.scalikejdbc.AccountToken] = {
+  private def passwordLinksShown(user: User, accountId: Long)(implicit session: DBSession): Seq[AccountToken] = {
     val adminOf = user.userContests.filter(_.role == User.ADMIN_ROLE).map(_.contestId).toSet ++
-      tx.read(implicit s => db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(user.getId))
+      SeriesAdminJdbc.seriesAccountContests(user.getId)
     AccountTokenJdbc.findByUser(accountId)
       .filter(t => AccountTokenJdbc.SetsPassword.contains(t.purpose))
       .filter(t =>
@@ -457,8 +487,8 @@ class UserController @Inject() (cc: ControllerComponents,
     * none (root's mailed reset): a link created in another contest, which the edit page shows,
     * is that contest's. Never the viewer's own account: their own profile shows no links.
     */
-  private def passwordLinksListed(user: User, contestId: Long, members: Set[Long], listed: Set[Long])
-      : Seq[db.scalikejdbc.AccountToken] = {
+  private def passwordLinksListed(user: User, contestId: Long, members: Set[Long], listed: Set[Long])(implicit
+      session: DBSession): Seq[AccountToken] = {
     val root = user.hasRole(User.ROOT_ROLE)
     val accounts = (if (root) listed else members).filterNot(user.id.contains)
     AccountTokenJdbc.latestPasswordLinks(accounts.toSeq, if (root) None else Some(contestId),
@@ -469,7 +499,8 @@ class UserController @Inject() (cc: ControllerComponents,
     * them; an admin, those made in the page's contest, which [[editableUser]] has checked they
     * are an admin of. Nobody else gets the edit page of another account.
     */
-  private def changesShown(user: User, accountId: Long, pageContest: Option[Long]): Seq[AccountChangeLog.Row] =
+  private def changesShown(user: User, accountId: Long, pageContest: Option[Long])(implicit
+      session: DBSession): Seq[AccountChangeLog.Row] =
     if (user.hasRole(User.ROOT_ROLE))
       AccountChangeLog.rows(AccountChangeJdbc.findByUser(accountId, None, AccountChangeLog.ShownOnEditPage))
     else if (pageContest.exists(c => user.isAdmin(Some(c))))
@@ -497,12 +528,14 @@ class UserController @Inject() (cc: ControllerComponents,
     val nonce = ApiTokensCard.newNonce()
     // root only for now (the user, 2026-11-05): almost nothing can be done through the API yet,
     // and only by root, so nobody else gets the card ([[createApiToken]] refuses them too)
-    val card = Option.when(user.hasRole(User.ROOT_ROLE))(
-      ApiTokensCard(ApiTokenJdbc.findByUser(user.getId), tokenForm, newToken, nonce, notice))
+    // the cards' tokens and identities and the notices, in one read
+    val (tokens, identities, notices) = tx.read { implicit s =>
+      (Option.when(user.hasRole(User.ROOT_ROLE))(ApiTokenJdbc.findByUser(user.getId)),
+        UserIdentityJdbc.findByUser(user.getId), AccountNotices.pendingFor(request, user))
+    }
+    val card = tokens.map(ApiTokensCard(_, tokenForm, newToken, nonce, notice))
     val linkNonce = ApiTokensCard.newNonce()
-    val linked = LinkedAccountsCard(UserIdentityJdbc.findByUser(user.getId), oauthSettings.providersFor(request.host),
-      linkNonce)
-    val notices = services.AccountNotices.pendingFor(request, user)
+    val linked = LinkedAccountsCard(identities, oauthSettings.providersFor(request.host), linkNonce)
     // the session's changes on one session: the nonces, and the bar's flag gone once nothing is
     // left to see (dismissed in another tab, or past ShownDays)
     val withNonces = request.session + (ApiTokensCard.NonceKey -> nonce) + (OAuthController.LinkNonceKey -> linkNonce)
@@ -553,7 +586,7 @@ class UserController @Inject() (cc: ControllerComponents,
 
   /** Revokes one of the signed-in user's own tokens; another user's, or none, is not found. */
   def revokeApiToken(id: Long): EssentialAction = withAuth(_ => true) { user => implicit request =>
-    ApiTokenJdbc.find(id).filter(_.userId == user.getId).fold[Result](
+    tx.read(implicit s => ApiTokenJdbc.find(id)).filter(_.userId == user.getId).fold[Result](
       NotFound(views.html.errorPage(Some(user), "error.title", "error.api.token.not.found"))
     ) { token =>
       tx.autoCommit(implicit s => ApiTokenJdbc.revoke(token.id, user.getId))
@@ -576,8 +609,10 @@ class UserController @Inject() (cc: ControllerComponents,
         else {
           val contestId = Try(formWithErrors.data("contest").toLong).toOption
           // the "Set password" field again (with its error, a password too long) where it was shown
-          val maySetPassword = formWithErrors("id").value.flatMap(_.toLongOption).filter(_ != 0)
-            .flatMap(editableUser(user, _, contestId)).exists(setPasswordRefusal(user, _).isEmpty)
+          val maySetPassword = tx.read { implicit s =>
+            formWithErrors("id").value.flatMap(_.toLongOption).filter(_ != 0)
+              .flatMap(editableUser(user, _, contestId)).exists(setPasswordRefusal(user, _).isEmpty)
+          }
           BadRequest(views.html.editUser(user, formWithErrors, contestId = contestId, maySetPassword = maySetPassword))
         }
 
@@ -617,10 +652,15 @@ class UserController @Inject() (cc: ControllerComponents,
                     // A-3: an unverified wiki account adds nothing yet; the admin picks the account
                     // they mean and confirms it (confirmWikiAccount)
                     case UserService.WikiAccountUnverified(_, matches) if matches.nonEmpty =>
-                      val contest = formUser.contestId.orElse(user.contestId).flatMap(ContestJuryJdbc.findById)
                       val wiki = formUser.wikiAccount.flatMap(User.normalizeWikiAccount(_).toOption.flatten)
-                      (for (c <- contest; w <- wiki)
-                        yield wikiConfirmPage(Ok, user, c, w, matches, formUser.contestRole.getOrElse(User.JURY_ROLE),
+                      // the contest and the accounts as the page shows them, in one read after the
+                      // service's
+                      val contest = tx.read { implicit s =>
+                        formUser.contestId.orElse(user.contestId).flatMap(ContestJuryJdbc.findById)
+                          .map(c => c -> AccountSearch.describe(user, c.id, matches))
+                      }
+                      (for ((c, shown) <- contest; w <- wiki)
+                        yield wikiConfirmPage(Ok, user, c, w, shown, formUser.contestRole.getOrElse(User.JURY_ROLE),
                           Option(formUser.fullname))).getOrElse(
                         Redirect(routes.UserController.users(formUser.contestId))
                           .flashing("users-added" -> addedMessage(Seq(UserService.WikiAccountUnverified(matches.head)))))
@@ -640,8 +680,9 @@ class UserController @Inject() (cc: ControllerComponents,
                 Redirect(routes.LoginController.index) // TODO message
               }
             } else {
-              editableUser(user, userId, formUser.contestId).fold(Redirect(routes.LoginController.index)) {
-                editedUser =>
+              // the account edited and, for a save that goes on, updateUser's checks, in one read
+              tx.read { implicit s =>
+                editableUser(user, userId, formUser.contestId).map { editedUser =>
                   val editedRoot = editedUser.isRoot || editedUser.hasRole(User.ROOT_ROLE)
                   // root changes only with the Root field, only by root, never for themselves; a
                   // contest role never changes it. A toggle of the state the page showed (rootWas;
@@ -651,29 +692,61 @@ class UserController @Inject() (cc: ControllerComponents,
                   // another account's address as the page showed it (`emailWas`): changed meanwhile by
                   // someone else, an untouched field keeps the stored one (no revert), an edited one is
                   // refused (reload the page)
-                  val emailWas = if (user.id.contains(userId)) None else bound.data.get("emailWas").map(LoginText.email)
+                  val emailWas =
+                    if (user.id.contains(userId)) None else bound.data.get("emailWas").map(LoginText.email)
                   val staleEmail = emailWas.exists(_ != editedUser.emailLo)
                   val emailEdited = !emailWas.contains(LoginText.email(formUser.email))
-                  if (staleEmail && emailEdited)
-                    // shown again with the stored address as the one the page showed: a resubmit is current
-                    formErrors(bound.copy(data = bound.data + ("emailWas" -> editedUser.emailLo))
-                      .withError("email", "user.email.changed.meanwhile"))
-                  else if (toggle.nonEmpty && !user.hasRole(User.ROOT_ROLE))
+                  val refusal =
+                    if (staleEmail && emailEdited) Some("user.email.changed.meanwhile")
                     // only a crafted request: nobody else's page has the field
-                    onUnAuthorized(user, request,
-                      Secured.Denial(pageContestOf(user, editedUser), Some(s"account:$userId"),
-                        Set(User.ROOT_ROLE), Some("root_change")))
-                  else if (toggle.nonEmpty && user.id.contains(userId))
-                    formErrors(bound.withError("root", "root.own.unchanged"))
-                  else
-                    updateUser(user, editedUser,
-                      formUser.copy(isRoot = rootGiven.getOrElse(editedRoot),
-                        email = if (staleEmail) Option(editedUser.email).getOrElse("") else formUser.email),
-                      toggle.filter(_ != editedRoot), extras)
+                    else if (toggle.nonEmpty && !user.hasRole(User.ROOT_ROLE)) Some("root_change")
+                    else if (toggle.nonEmpty && user.id.contains(userId)) Some("root.own.unchanged")
+                    else None
+                  val saved = formUser.copy(isRoot = rootGiven.getOrElse(editedRoot),
+                    email = if (staleEmail) Option(editedUser.email).getOrElse("") else formUser.email)
+                  (editedUser, refusal, saved, toggle.filter(_ != editedRoot),
+                    Option.when(refusal.isEmpty)(saveReads(user, editedUser, saved)))
+                }
+              }.fold(Redirect(routes.LoginController.index)) {
+                case (editedUser, Some("user.email.changed.meanwhile"), _, _, _) =>
+                  // shown again with the stored address as the one the page showed: a resubmit is current
+                  formErrors(bound.copy(data = bound.data + ("emailWas" -> editedUser.emailLo))
+                    .withError("email", "user.email.changed.meanwhile"))
+                case (editedUser, Some("root_change"), _, _, _) =>
+                  onUnAuthorized(user, request,
+                    Secured.Denial(pageContestOf(user, editedUser), Some(s"account:$userId"),
+                      Set(User.ROOT_ROLE), Some("root_change")))
+                case (_, Some(key), _, _, _)                      => formErrors(bound.withError("root", key))
+                case (editedUser, None, saved, rootChange, reads) =>
+                  updateUser(user, editedUser, saved, rootChange, extras, reads.get)
               }
             }
           }
         )
+  }
+
+  /** What [[updateUser]]'s checks read, before anything is written: another account's password
+    * rule, the other accounts with the new wiki account, the role written (an access role the
+    * account can't take directly becomes an invitation), the account's contest, whether the
+    * editor may change the account ([[canEditAccount]]) and whether the new address is taken
+    * (checked again as it is written, [[UserService.changeEmailByAdmin]]).
+    */
+  private def saveReads(user: User, editedUser: User, formUser: User)(implicit
+      session: DBSession): UserController.SaveReads = {
+    val UserController.SaveChanges(own, userId, wikiChanged, newWiki, emailChanged, _) =
+      UserController.changesOf(user, editedUser, formUser)
+    val passwordRefusal = if (own) None else setPasswordRefusal(user, editedUser)
+    val wikiTakenBy = newWiki.toOption.flatten.filter(_ => wikiChanged)
+      .map(name => name -> User.otherAccountsWithWikiAccount(userId, name)).filter(_._2.nonEmpty)
+    val newRole = formUser.roles.headOption
+      .filter(r => User.isContestRole(r) && user.hasAnyRole(User.ADMIN_ROLES))
+      .filter(_ => user.hasRole(User.ROOT_ROLE) || !editedUser.hasRole(User.ROOT_ROLE))
+      .filterNot(r => editedUser.contestRole.contains(r))
+      .filter(r => UserController.seriesRoleWriteAllowed(user, editedUser, r))
+    val emailTaken = !own && emailChanged && formUser.email.trim.nonEmpty &&
+      User.countByEmail(userId, LoginText.email(formUser.email)) > 0
+    UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole,
+      editedUser.contestId.flatMap(ContestJuryJdbc.findById), canEditAccount(user, editedUser), emailTaken)
   }
 
   /** The form shown again with the submitted `rootWas` (the account's root as the page first
@@ -729,10 +802,12 @@ class UserController @Inject() (cc: ControllerComponents,
     *    contest role never changes it.
     */
   private def updateUser(user: User, editedUser: User, formUser: User, rootChange: Option[Boolean],
-      extras: UserController.EditExtras)(
-      implicit request: play.api.mvc.Request[AnyContent]): Result = {
-    val own = editedUser.id == user.id
-    lazy val passwordRefusal = if (own) None else setPasswordRefusal(user, editedUser)
+      extras: UserController.EditExtras, reads: UserController.SaveReads)(
+      implicit request: Request[AnyContent]): Result = {
+    val UserController.SaveChanges(own, userId, wikiChanged, newWiki, emailChanged, accountChanged) =
+      UserController.changesOf(user, editedUser, formUser)
+    // what the checks below read ([[saveReads]]), read by saveUser with the account
+    val UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole, contest, mayEdit, emailTaken) = reads
     // the "Set password" field on a page shown again: where the rule passed (false once it was
     // refused under the account's lock)
     // `emailWas`: the address the page shows again as the one it showed (an address changed
@@ -754,20 +829,6 @@ class UserController @Inject() (cc: ControllerComponents,
         wikiTaken)
     }
 
-    val userId = editedUser.getId
-    // both sides cleaned as the form cleans: a stored name with a pasted space is not a change
-    def wikiAccount(u: User) = u.wikiAccount.map(LoginText.clean).filter(_.nonEmpty)
-    val wikiChanged = wikiAccount(formUser) != wikiAccount(editedUser)
-    val newWiki = wikiAccount(formUser).fold[Either[String, Option[String]]](Right(None))(User.normalizeWikiAccount)
-    // the other non-deleted accounts that have the new wiki account: the save is refused
-    lazy val wikiTakenBy = newWiki.toOption.flatten.filter(_ => wikiChanged)
-      .map(name => name -> User.otherAccountsWithWikiAccount(userId, name)).filter(_._2.nonEmpty)
-    // another account's address as stored (lowercased): a change of case only is none
-    val emailChanged =
-      if (own) formUser.email != editedUser.emailLo else LoginText.email(formUser.email) != editedUser.emailLo
-    // another account's password has its own rule (passwordRefusal); one's own, the current password
-    val accountChanged =
-      formUser.fullname.trim != editedUser.fullname.trim || emailChanged || wikiChanged
     val setsOthersPassword = !own && formUser.password.nonEmpty
 
     /** Another account's password refused by the rule: a denial (403, logged on `security.authz`)
@@ -787,12 +848,6 @@ class UserController @Inject() (cc: ControllerComponents,
       case ShareLinkService.InJoin => refused(None, "account.join.in.progress", maySetPassword = false, notice)
       case _                       => refused(None, "password.others.not.allowed", maySetPassword = false, notice)
     }
-    // an access role the account can't take directly: an invitation, if it has an email
-    val newRole = formUser.roles.headOption
-      .filter(r => User.isContestRole(r) && user.hasAnyRole(User.ADMIN_ROLES))
-      .filter(_ => user.hasRole(User.ROOT_ROLE) || !editedUser.hasRole(User.ROOT_ROLE))
-      .filterNot(r => editedUser.contestRole.contains(r))
-      .filter(r => UserController.seriesRoleWriteAllowed(user, editedUser, r))
     val roleNeedsInvitation = editedUser.contestId.isDefined &&
       newRole.exists(UserController.roleNeedsInvitation(editedUser, editedUser.contestRole, _))
     // a role change, root's made or taken included: decided on the account before the save, so
@@ -800,7 +855,7 @@ class UserController @Inject() (cc: ControllerComponents,
     // (a contest role only for an account shown in a contest: updateAccount ignores it otherwise)
     val roleChanged = newRole.nonEmpty && editedUser.contestId.isDefined || rootChange.nonEmpty
 
-    if (accountChanged && !canEditAccount(user, editedUser)) {
+    if (accountChanged && !mayEdit) {
       badRequest(editUserForm.fill(formUser).withGlobalError("user.in.other.contests"))
     } else if (rootChange.nonEmpty && emailChanged) {
       // an invitee's new email mails an invitation, never one to a root account: separate saves
@@ -821,11 +876,12 @@ class UserController @Inject() (cc: ControllerComponents,
       refused(Some("wikiAccount"), "wiki.account.invalid")
     } else if (wikiTakenBy.nonEmpty) {
       // the other account(s), as far as this editor may see them, and what they may do instead
-      // (accounts plan A-2): one's own wiki account never gets here (refused above)
+      // (accounts plan A-2): one's own wiki account never gets here (refused above). A read of its
+      // own: the panel is logged as it is built, so only for the refusal that shows it
       val (name, others) = wikiTakenBy.get
       refused(Some("wikiAccount"), "wiki.account.taken",
-        wikiTaken = Option.when(!own)(
-          services.WikiTakenPanel.build(user, editedUser, name, others, formUser.roles.headOption)))
+        wikiTaken = Option.when(!own)(tx.read(implicit s =>
+          WikiTakenPanel.build(user, editedUser, name, others, formUser.roles.headOption))))
     } else if (!own && emailChanged && editedUser.password.nonEmpty && formUser.email.trim.isEmpty) {
       // an account with a password keeps an address to sign in with
       refused(Some("email"), "error.required")
@@ -833,9 +889,7 @@ class UserController @Inject() (cc: ControllerComponents,
       // L2: root only for an account whose holder proved its email (an invitation, a password link)
       // L2, checked again as root is written ([[User.setRootLocked]])
       refused(Some("root"), "root.needs.verified.email")
-    } else if (!own && emailChanged && formUser.email.trim.nonEmpty &&
-        User.countByEmail(userId, LoginText.email(formUser.email)) > 0) {
-      // checked again as it is written (UserService.changeEmailByAdmin)
+    } else if (emailTaken) {
       refused(Some("email"), "error.email.already.exist")
     } else if (roleNeedsInvitation && (editedUser.emailLo.isEmpty || editedUser.isRoot)) {
       refused(Some("roles"), "role.needs.invitation.email")
@@ -894,10 +948,10 @@ class UserController @Inject() (cc: ControllerComponents,
                 Option.when(othersSaved)(Messages("password.set.others.saved"))))
               .map(_ => ())
           updateAccount(user, editedUser, formUser, None, newWiki.toOption.flatten, roleNeedsInvitation,
-            emailChanged, extras, refusedInside, Some(setPassword))
+            emailChanged, extras, refusedInside, Some(setPassword), contest, mayEdit, newRole)
         case newHash =>
           updateAccount(user, editedUser, formUser, newHash, newWiki.toOption.flatten, roleNeedsInvitation,
-            emailChanged, extras, refusedInside, None)
+            emailChanged, extras, refusedInside, None, contest, mayEdit, newRole)
       }
       checked.fold(identity, newHash => writeRoot().getOrElse(save(newHash)))
     }
@@ -940,40 +994,33 @@ class UserController @Inject() (cc: ControllerComponents,
     * written. Mails (the former address's notice, an invitation if asked for) go after the
     * commit. `setOthersPassword`: another account's password, set after
     * everything else is saved ([[AccountTokenService.setPasswordByAdmin]]), given whether that
-    * changed anything; its refusal (the account changed meanwhile) is the response.
+    * changed anything; its refusal (the account changed meanwhile) is the response. `contest`
+    * (the account's), `mayEdit` ([[canEditAccount]]) and `roleChosen`: read by [[updateUser]]
+    * before anything is written.
     */
   private def updateAccount(user: User, editedUser: User, formUser: User, newHash: Option[String],
       newWiki: Option[String], roleNeedsInvitation: Boolean, emailChanged: Boolean,
       extras: UserController.EditExtras, refusedEmail: String => Result,
-      setOthersPassword: Option[Boolean => Either[Result, Unit]])(
-      implicit request: play.api.mvc.Request[_]): Result = {
+      setOthersPassword: Option[Boolean => Either[Result, Unit]], contest: Option[ContestJury], mayEdit: Boolean,
+      roleChosen: Option[String])(implicit request: Request[_]): Result = {
     val userId = editedUser.getId
     val own = formUser.id == user.id
-    val contest = editedUser.contestId.flatMap(ContestJuryJdbc.findById)
     // the contest the change is logged in: the account's own, as the page shows it (None, root's
     // edit of an account in no contest: only root reads it), never the editor's session contest
     val inContest = editedUser.contestId
     val comment = extras.comment.filter(_ => !own)
     val notices = Seq.newBuilder[String]
     var newVersion: Option[Int] = None
-    val mayEdit = canEditAccount(user, editedUser)
+    // root is the Root field's, written before (updateUser), never a contest role's: a role
+    // change leaves it as it is. Only admins change roles (`roleChosen`, read by updateUser), and
+    // only in editedUser's contest; an admin leaves a root user's role alone.
+    val newRole = for (role <- roleChosen; contestId <- editedUser.contestId) yield (role, contestId)
     // what the save writes that differs from the account's values (the fields left with a password
     // set: a role or email change is refused with it)
     def trimmed(wiki: Option[String]) = wiki.map(LoginText.clean).filter(_.nonEmpty)
     val wikiChanged = !own && trimmed(formUser.wikiAccount) != trimmed(editedUser.wikiAccount)
     val otherFieldsChanged = mayEdit && (formUser.fullname != editedUser.fullname ||
       formUser.lang != editedUser.lang || wikiChanged)
-
-    // root is the Root field's, written before (updateUser), never a contest role's: a role
-    // change leaves it as it is. Only admins change roles, and only in editedUser's contest; an
-    // admin leaves a root user's role alone.
-    val newRole = for {
-      role <- formUser.roles.headOption if User.isContestRole(role) && user.hasAnyRole(User.ADMIN_ROLES)
-      if user.hasRole(User.ROOT_ROLE) || !editedUser.hasRole(User.ROOT_ROLE)
-      contestId <- editedUser.contestId
-      if !editedUser.contestRole.contains(role)
-      if UserController.seriesRoleWriteAllowed(user, editedUser, role)
-    } yield (role, contestId)
 
     val written: Either[String, (Option[UserService.EmailChanged], Int)] =
       try tx.localTx { implicit session =>
@@ -1059,10 +1106,14 @@ class UserController @Inject() (cc: ControllerComponents,
       }
     }
 
-    // the account as it is now, for the mails and an invitation
-    lazy val updated = User.findById(userId).map(u =>
-      editedUser.copy(email = u.email, emailVerifiedAt = u.emailVerifiedAt,
-        password = u.password)).getOrElse(editedUser)
+    // the account as it is now, for the mails and an invitation, and whether this editor may invite
+    // it: read after the save's transactions have committed
+    val (updated, invitationRefused, protectedTarget) = tx.read { implicit s =>
+      val updated = User.findById(userId).map(u =>
+        editedUser.copy(email = u.email, emailVerifiedAt = u.emailVerifiedAt,
+          password = u.password)).getOrElse(editedUser)
+      (updated, userService.invitationRefused(user, updated), User.isProtectedTarget(updated))
+    }
     for (change <- emailChange if change.changed) {
       play.api.Logger("security.account").info(
         s"email_changed_by_admin accountId=$userId byAccountId=${user.getId}" + inContest.fold("")(c =>
@@ -1082,10 +1133,10 @@ class UserController @Inject() (cc: ControllerComponents,
     // the account can't take directly (O2, kept unsent otherwise, to send or share from the users
     // page), else one to sign in with, for a member with an access role who has no password
     // to use (or an unverified address)
-    def invitable(u: User) = !own && u.emailLo.nonEmpty && !u.isRoot &&
-      (user.hasRole(User.ROOT_ROLE) || !User.isProtectedTarget(u)) && u.contestRole.exists(
+    val invitable = !own && updated.emailLo.nonEmpty && !updated.isRoot &&
+      (user.hasRole(User.ROOT_ROLE) || !protectedTarget) && updated.contestRole.exists(
         User.ACCESS_ROLES.contains) &&
-      !(u.emailVerified && u.hasUsablePassword) && !userService.invitationRefused(user, u)
+      !(updated.emailVerified && updated.hasUsablePassword) && !invitationRefused
     def outcome(sent: Boolean, key: String = "invitation.sent") = Messages(if (sent) key else "invitation.not.sent")
     // the account retired (A-4) after this save committed: no invitation, said rather than a 404
     def unlessRetired(notice: => String): String =
@@ -1095,7 +1146,7 @@ class UserController @Inject() (cc: ControllerComponents,
       case Some((role, _)) =>
         // O2: the role waits for the account's owner to accept an invitation
         if (updated.emailLo.isEmpty) notices += Messages("role.needs.invitation.email")
-        else if (userService.invitationRefused(user, updated)) notices += Messages("invitation.not.possible")
+        else if (invitationRefused) notices += Messages("invitation.not.possible")
         else {
           notices += unlessRetired {
             val sent = userService.invite(user, updated, contest, Some(role), mail = extras.sendInvitation, comment)
@@ -1103,11 +1154,11 @@ class UserController @Inject() (cc: ControllerComponents,
           }
         }
       case None if extras.sendInvitation && !own =>
-        notices += (if (invitable(updated))
+        notices += (if (invitable)
                       unlessRetired(outcome(userService.invite(user, updated, contest, None, comment = comment),
                         "invitation.sent.role.given"))
                     else Messages("invitation.not.possible"))
-      case None if emailChange.exists(_.changed) && invitable(updated) && !updated.hasUsablePassword =>
+      case None if emailChange.exists(_.changed) && invitable && !updated.hasUsablePassword =>
         notices += Messages("invitation.not.mailed")
       case None =>
     }
@@ -1158,7 +1209,8 @@ class UserController @Inject() (cc: ControllerComponents,
     */
   def dismissNotices(): EssentialAction = withAuth(_ => true) { user => implicit request =>
     val upTo = request.body.asFormUrlEncoded.flatMap(_.get("upTo")).flatMap(_.headOption).flatMap(_.toLongOption)
-    val newest = services.AccountNotices.pending(user.getId, 0L).headOption.map(_.changeId).getOrElse(0L)
+    val newest =
+      tx.read(implicit s => AccountNotices.pending(user.getId, 0L)).headOption.map(_.changeId).getOrElse(0L)
     services.AccountNotices.dismissed(Redirect(routes.UserController.editUser(user.getId)), user.getId,
       upTo.fold(newest)(math.min(_, newest)), secure = themeCookies.secure)
   }
@@ -1558,7 +1610,9 @@ class UserController @Inject() (cc: ControllerComponents,
   def removeFromContestPage(id: Long, contestId: Long): EssentialAction =
     withAuthOn(blocking)(accountAdminPermission(Some(contestId))) { user => implicit request =>
       val actor = Secured.inContest(user, contestId)
-      (ContestJuryJdbc.findById(contestId), services.MembershipRemoval.preview(actor, id, contestId)) match {
+      tx.read { implicit s =>
+        (ContestJuryJdbc.findById(contestId), MembershipRemoval.preview(actor, id, contestId))
+      } match {
         case (Some(_), Some(preview)) if preview.refusal.contains(services.MembershipRemoval.NotAllowed) =>
           removalDenied(user, request, id, contestId)
         case (Some(contest), Some(preview)) => Ok(views.html.removeMember(actor, contest, contestId, preview))
@@ -1586,7 +1640,6 @@ class UserController @Inject() (cc: ControllerComponents,
     */
   def removeFromContest(id: Long, contestId: Long): EssentialAction =
     withAuthOn(blocking)(accountAdminPermission(Some(contestId))) { user => implicit request =>
-      import services.MembershipRemoval
       val actor = Secured.inContest(user, contestId)
       def notFound = NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
       def removed = {
@@ -1598,16 +1651,18 @@ class UserController @Inject() (cc: ControllerComponents,
       ContestJuryJdbc.findById(contestId).fold(notFound) { contest =>
         MembershipRemoval.remove(actor, id, contestId) match {
           case Right(_) => removed
-          // sent twice: the first one removed them
-          case Left(MembershipRemoval.Gone)
-              if UserContestJdbc.find(id, contestId).isEmpty &&
+          // sent twice: the first one removed them (a read of its own, after the removal's transaction)
+          case Left(MembershipRemoval.Gone) =>
+            val removedBefore = tx.read { implicit s =>
+              UserContestJdbc.find(id, contestId).isEmpty &&
                 AccountChangeJdbc.findByUser(id, Some(contestId), 50).exists(
-                  _.field == AccountChangeJdbc.MembershipRemoved) =>
-            removed
-          case Left(MembershipRemoval.Gone)       => notFound
+                  _.field == AccountChangeJdbc.MembershipRemoved)
+            }
+            if (removedBefore) removed else notFound
           case Left(MembershipRemoval.NotAllowed) => removalDenied(user, request, id, contestId)
           case Left(refusal)                      =>
-            MembershipRemoval.preview(actor, id, contestId).fold(notFound)(p =>
+            // the page again with the refusal: a read of its own, after the removal's transaction
+            tx.read(implicit s => MembershipRemoval.preview(actor, id, contestId)).fold(notFound)(p =>
               Conflict(views.html.removeMember(actor, contest, contestId, p.copy(refusal = Some(refusal)))))
         }
       }
@@ -1619,28 +1674,32 @@ class UserController @Inject() (cc: ControllerComponents,
     */
   def reinvite(id: Long, contestId: Long): EssentialAction =
     withAuthOn(blocking)(accountAdminPermission(Some(contestId))) { user => implicit request =>
-      val inContest = User.findInContest(id, contestId).orElse {
-        val pending = AccountTokenJdbc.findByUser(id)
-          .exists(t => t.live && t.purpose == AccountTokenJdbc.Invitation && t.contestId.contains(contestId))
-        if (pending) User.findById(id) else None
-      }.filter(_.deletedAt.isEmpty)
-      (inContest, ContestJuryJdbc.findById(contestId)) match {
-        case (Some(account), Some(contest)) =>
+      // the account, the contest and whether an invitation is possible, in one read
+      tx.read { implicit s =>
+        val inContest = User.findInContest(id, contestId).orElse {
+          val pending = AccountTokenJdbc.findByUser(id)
+            .exists(t => t.live && t.purpose == AccountTokenJdbc.Invitation && t.contestId.contains(contestId))
+          if (pending) User.findById(id) else None
+        }.filter(_.deletedAt.isEmpty)
+        for (account <- inContest; contest <- ContestJuryJdbc.findById(contestId)) yield {
           // a verified account without a password (none set yet) may still need its invitation
           // nor one with a usable password: a retired legacy one (P8) needs the invitation to set one
           // nor one that would hand an account with a password to an address an admin set, unless
           // this admin may hand it a set-password link ([[UserService.invitationRefused]])
           // a protected account (a series admin, contest series plan §3.3) is invited by root only
-          if (account.isRoot || !user.hasRole(User.ROOT_ROLE) && User.isProtectedTarget(account) ||
-              account.emailVerified && account.hasUsablePassword || account.emailLo.isEmpty ||
-              userService.invitationRefused(user, account)) {
-            BadRequest(views.html.errorPage(Some(user), "error.title", "invitation.not.possible"))
-          } else {
-            val sent = userService.reinvite(user, account, contest)
-            Redirect(routes.UserController.users(Some(contestId)))
-              .flashing("users-added" -> Messages(if (sent) "invitation.sent" else "invitation.not.sent"))
-          }
-        case _ => NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
+          val notPossible = account.isRoot || !user.hasRole(User.ROOT_ROLE) && User.isProtectedTarget(account) ||
+            account.emailVerified && account.hasUsablePassword || account.emailLo.isEmpty ||
+            userService.invitationRefused(user, account)
+          (account, contest, notPossible)
+        }
+      } match {
+        case Some((_, _, true)) =>
+          BadRequest(views.html.errorPage(Some(user), "error.title", "invitation.not.possible"))
+        case Some((account, contest, false)) =>
+          val sent = userService.reinvite(user, account, contest)
+          Redirect(routes.UserController.users(Some(contestId)))
+            .flashing("users-added" -> Messages(if (sent) "invitation.sent" else "invitation.not.sent"))
+        case None => NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
       }
     }
 
@@ -1691,6 +1750,30 @@ class UserController @Inject() (cc: ControllerComponents,
 }
 
 object UserController {
+
+  /** What a save of the edit form changes, from the form and the account as read: plain values. */
+  private final case class SaveChanges(own: Boolean, userId: Long, wikiChanged: Boolean,
+      newWiki: Either[String, Option[String]], emailChanged: Boolean, accountChanged: Boolean)
+
+  private def changesOf(user: User, editedUser: User, formUser: User): SaveChanges = {
+    val own = editedUser.id == user.id
+    // both sides cleaned as the form cleans: a stored name with a pasted space is not a change
+    def wikiAccount(u: User) = u.wikiAccount.map(LoginText.clean).filter(_.nonEmpty)
+    val wikiChanged = wikiAccount(formUser) != wikiAccount(editedUser)
+    val newWiki = wikiAccount(formUser).fold[Either[String, Option[String]]](Right(None))(User.normalizeWikiAccount)
+    // another account's address as stored (lowercased): a change of case only is none
+    val emailChanged =
+      if (own) formUser.email != editedUser.emailLo else LoginText.email(formUser.email) != editedUser.emailLo
+    // another account's password has its own rule (passwordRefusal); one's own, the current password
+    val accountChanged =
+      formUser.fullname.trim != editedUser.fullname.trim || emailChanged || wikiChanged
+    SaveChanges(own, editedUser.getId, wikiChanged, newWiki, emailChanged, accountChanged)
+  }
+
+  /** What the edit form's checks read ([[UserController.saveReads]]). */
+  private final case class SaveReads(passwordRefusal: Option[ShareLinkService.Refusal],
+      wikiTakenBy: Option[(String, Seq[User])], newRole: Option[String], contest: Option[ContestJury],
+      mayEdit: Boolean, emailTaken: Boolean)
 
   /** A page the own profile may send back to after a save: a local path
     * ([[Secured.safeLocalPath]]), not the profile's or another account action's (`/users/...`,
@@ -1889,8 +1972,7 @@ object UserController {
     * or downgrades its Admin row. Elsewhere its roles change as any member's. Checked before the
     * save and again under the account's row lock ([[updateAccount]]).
     */
-  def seriesRoleWriteAllowed(actor: User, account: User, role: String)(implicit
-      session: scalikejdbc.DBSession = scalikejdbc.AutoSession): Boolean =
+  def seriesRoleWriteAllowed(actor: User, account: User, role: String)(implicit session: DBSession): Boolean =
     actor.hasRole(User.ROOT_ROLE) || account.contestId.forall { contestId =>
       val touches = role == User.JURY_ROLE || account.contestRole.contains(User.ADMIN_ROLE) && role != User.ADMIN_ROLE
       !touches || !User.seriesProtected(account.getId, contestId)

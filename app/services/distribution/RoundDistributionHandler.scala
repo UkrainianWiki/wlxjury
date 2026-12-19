@@ -15,10 +15,10 @@ import org.intracer.wmua.{
 import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc._
-import services.ImageService
 import services.imports.{CommonsSource, FirstUploadIntake, ImageText, ImportSource}
 import services.jobs._
 import services.regions.ContestKind
+import services.{ImageService, RoundLineage}
 
 import javax.inject.{Inject, Singleton}
 import scala.collection.concurrent.TrieMap
@@ -664,20 +664,27 @@ class RoundDistributionHandler @Inject() (
     // a job's run refuses a round to leave out that is being distributed itself (its files still
     // coming); "Count new files" only reads, and counts by the files it has now
     // a distribute (P3) reads no candidates and adds no row: neither check applies to it
-    val excluded = if (distribute) Nil else RoundDistributionHandler.excludedRounds(round, checkBusy = !countOnly)
-    // and the reverse: a round leaving out this one's files being distributed now (its job reads
-    // them as they are) refuses this run; the service checks it before queueing, this is the backstop
-    if (!countOnly && !distribute) RoundDistributionHandler.requireNoExcluderBusy(round)
-    // and a previous round having a juror added (its votes moving): the service checks it before
-    // queueing, this is the backstop (a distribute reads no votes of them)
-    if (!countOnly && checkPrevious) RoundDistributionHandler.requireNoPreviousRebalance(round)
-    val jurors = round.id.fold(IndexedSeq.empty[User])(User.distributionJurors(_).sortBy(_.getId).toIndexedSeq)
+    // the checks in one read of their own (also inside countNew's and the cut picker's read: the plan's residual)
+    val excluded = PoolTxRunner.read { implicit s =>
+      val excluded = if (distribute) Nil else RoundDistributionHandler.excludedRounds(round, checkBusy = !countOnly)
+      // and the reverse: a round leaving out this one's files being distributed now (its job reads
+      // them as they are) refuses this run; the service checks it before queueing, this is the backstop
+      if (!countOnly && !distribute) RoundDistributionHandler.requireNoExcluderBusy(round)
+      // and a previous round having a juror added (its votes moving): the service checks it before
+      // queueing, this is the backstop (a distribute reads no votes of them)
+      if (!countOnly && checkPrevious) RoundDistributionHandler.requireNoPreviousRebalance(round)
+      excluded
+    }
+    val jurors = round.id.fold(IndexedSeq.empty[User])(id =>
+      PoolTxRunner.read(implicit s => User.distributionJurors(id)).sortBy(_.getId).toIndexedSeq)
     // a fill (P3) gives no file to a juror: a round held in review may have none yet (they are
     // chosen before its Distribute, which checks them); "Count new files" only counts
     if (checkJurors && !countOnly) DistributeImages.checkJury(round, jurors)
     val categoryRule = round.categoryRule
     if (!distribute) categoryRule.requireValid()
-    val listSource = if (jobSource) sourceId else round.id.flatMap(DistributionSource.currentList(_))
+    val listSource =
+      if (jobSource) sourceId
+      else round.id.flatMap(id => PoolTxRunner.read(implicit s => DistributionSource.currentList(id)))
     // a Commons category version's files are its categories' (R6b): only "in both"'s or "leave out"'s second
     // category is read
     val filterRule = RoundDistributionHandler.filterRuleOf(categoryRule, listSource)
@@ -689,7 +696,8 @@ class RoundDistributionHandler @Inject() (
     val prev = prevRounds.headOption
     val perImage = if (round.distribution == 0) jurors.size else round.distribution
     // read once per job run: a membership changed later applies to the next distribution
-    val coi = if (round.excludeCoi) CoiMembers.forContest(round.contestId) else Map.empty[String, CoiMembers.Member]
+    val coi = if (round.excludeCoi) PoolTxRunner.read(implicit s => CoiMembers.forContest(round.contestId))
+    else Map.empty[String, CoiMembers.Member]
     val votes = PrevVotes(
       rated = prev.isDefined && round.selectedByFilter.isDefined,
       // Historical worst marks still count. "Only" with a source that cannot reject keeps no files.
@@ -804,7 +812,9 @@ class RoundDistributionHandler @Inject() (
     val images = ImageText.imagesWithAuthors(pages, contest, template, commons)
     val found = images.map(_.pageId).toSet
     // by the listed titles and the fetched ones: a file renamed since is stored under either
-    val stored = ImageJdbc.findByTitles((titles ++ images.map(_.title)).distinct).distinctBy(_.pageId)
+    val stored =
+      PoolTxRunner.read(implicit s => ImageJdbc.findByTitles((titles ++ images.map(_.title)).distinct)).distinctBy(
+        _.pageId)
     val storedById = stored.map(i => i.pageId -> i).toMap
     val textless = pages.filter(_.text.isEmpty).flatMap(_.id).toSet
     val refreshed = images.flatMap { i =>
@@ -1947,7 +1957,8 @@ class RoundDistributionHandler @Inject() (
     round.categoryRule.requireValid()
     // by the rule its context filters with: its current version's ([[contextFor]] without a job's source)
     val rule =
-      RoundDistributionHandler.filterRuleOf(round.categoryRule, round.id.flatMap(DistributionSource.currentList(_)))
+      RoundDistributionHandler.filterRuleOf(round.categoryRule,
+        round.id.flatMap(id => PoolTxRunner.read(implicit s => DistributionSource.currentList(id))))
     (cachedCategoryIds(rule.first), cachedCategoryIds(rule.second))
   }
 
@@ -2050,7 +2061,7 @@ object RoundDistributionHandler {
     * file of the re-apply's round is disqualified (an indexed read).
     */
   def cutViewData(prevId: Long, skipDqOf: Option[Long], ranking: TopNRanking)(implicit
-      session: DBSession = AutoSession): Boolean = {
+      session: DBSession): Boolean = {
     // the picker's files before its per-image filters (with votes there and an image not deleted) all ranked
     val unfiltered = ranking.listed == ranking.keys.size
     lazy val deleted = sql"""SELECT 1 FROM images i JOIN vote s ON s.page_id = i.page_id
@@ -2324,7 +2335,8 @@ object RoundDistributionHandler {
     * the round's rule).
     */
   def filterRuleOf(rule: CategoryRule, sourceId: Option[Long]): CategoryRule =
-    RoundSourceSnapshot.filterRule(rule, sourceId.flatMap(DistributionSource.sourceMode(_)))
+    RoundSourceSnapshot.filterRule(rule,
+      sourceId.flatMap(id => PoolTxRunner.read(implicit s => DistributionSource.sourceMode(id))))
 
   /** What one step of a Commons category version's intake did ([[RoundDistributionHandler.intakeStep]]): the
     * version needs none (it has its lines), the listed files were not prepared, they were written as that many
@@ -2484,7 +2496,7 @@ object RoundDistributionHandler {
     * vote's file, juror, round and rate), None without previous rounds: a fill records it as it
     * ends, the review page compares it with the current one (D18). One read of their votes.
     */
-  def prevFingerprint(prevIds: Seq[Long])(implicit session: DBSession = AutoSession): Option[String] =
+  def prevFingerprint(prevIds: Seq[Long])(implicit session: DBSession): Option[String] =
     if (prevIds.isEmpty) None
     else
       sql"""SELECT COUNT(*), COALESCE(SUM(rate), 0),
@@ -2525,10 +2537,10 @@ object RoundDistributionHandler {
     * distribution rather than leaving its files in. `checkBusy`: also refuse one being distributed
     * now (all but "Count new files").
     */
-  def excludedRounds(round: Round, checkBusy: Boolean = true): Seq[Long] = {
+  def excludedRounds(round: Round, checkBusy: Boolean = true)(implicit session: DBSession): Seq[Long] = {
     val ids = round.excludeRounds
     // a stored round's ids may name a round deleted since (by SQL): said so; a new one's are as posted
-    excludedRoundsError(round, Round.findByIdsInAnyContest, if (checkBusy) distributingNow else _ => false,
+    excludedRoundsError(round, Round.findByIdsInAnyContest, if (checkBusy) distributingNow(_) else _ => false,
       tellMissing = round.id.isDefined)
       .foreach { refusal =>
         val text = refusal.key match {
@@ -2597,10 +2609,10 @@ object RoundDistributionHandler {
     * holds the key this checks (round-editing plan §6.2); otherwise a round leaving it out would be
     * blocked for the whole review.
     */
-  def distributingNow(round: Round): Boolean =
+  def distributingNow(round: Round)(implicit session: DBSession): Boolean =
     (round.distributing && !round.inReview) || hasActiveJob(round)
 
-  private def hasActiveJob(round: Round): Boolean =
+  private def hasActiveJob(round: Round)(implicit session: DBSession): Boolean =
     round.id.exists(id => JobJdbc.activeByDedupeKey(dedupeKey(id)).isDefined)
 
   /** The reverse of [[excludedRounds]]' busy check: another round of `round`'s contest that leaves
@@ -2610,13 +2622,13 @@ object RoundDistributionHandler {
     * the `distributing` flag: a round leaving out `round` whose creation failed checks `round`
     * again when it is retried ([[excludedRounds]]).
     */
-  def excluderBusy(round: Round): Option[Round] =
-    round.id.flatMap(_ => services.RoundLineage.excluders(round, Round.findByContest(round.contestId)).find(hasActiveJob))
+  def excluderBusy(round: Round)(implicit session: DBSession): Option[Round] =
+    round.id.flatMap(_ => RoundLineage.excluders(round, Round.findByContest(round.contestId)).find(hasActiveJob(_)))
 
   /** Refuses ([[ExcludeRoundsRefused]], [[ExcludeRoundsExcluderBusy]]) a distribution of `round`
     * while a round leaving out its files is being distributed ([[excluderBusy]]).
     */
-  def requireNoExcluderBusy(round: Round): Unit =
+  def requireNoExcluderBusy(round: Round)(implicit session: DBSession): Unit =
     excluderBusy(round).foreach { r =>
       throw ExcludeRoundsRefused(
         ExcludeRoundsRefusal(ExcludeRoundsExcluderBusy, Seq(r.number.toString)),
@@ -2630,7 +2642,7 @@ object RoundDistributionHandler {
     * §5 "Refusals"), or a `round_membership` job (R4: its files leaving, their votes set aside). The rounds it leaves out need no such check: a rebalance adds no file to its
     * round, and any active job of theirs already counts as busy ([[distributingNow]]).
     */
-  def requireNoPreviousRebalance(round: Round)(implicit session: DBSession = AutoSession): Unit =
+  def requireNoPreviousRebalance(round: Round)(implicit session: DBSession): Unit =
     round.previousIds.foreach { id =>
       JobJdbc.activeByDedupeKey(dedupeKey(id)).filter(j =>
         RoundRebalanceHandler.PausingKinds.contains(j.kind)).foreach { _ =>
@@ -2762,25 +2774,25 @@ object DistributionSource {
     * older versions. A source preview's proposed version (`preview_job_id` set, V120) is never current: fills,
     * "Distribute new files", `sourceIsCurrent`, `latestFillJob`, `inputOf` and `failedListCreation` ignore it.
     */
-  def currentSource(roundId: Long)(implicit session: DBSession = AutoSession): Option[(Long, String)] =
+  def currentSource(roundId: Long)(implicit session: DBSession): Option[(Long, String)] =
     sql"SELECT id, mode FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL ORDER BY id DESC LIMIT 1"
       .map(rs => rs.long(1) -> rs.string(2)).single()
 
   /** The mode of the version `sourceId` (any: applied or proposed). */
-  def sourceMode(sourceId: Long)(implicit session: DBSession = AutoSession): Option[String] =
+  def sourceMode(sourceId: Long)(implicit session: DBSession): Option[String] =
     sql"SELECT mode FROM round_source WHERE id = $sourceId".map(_.string(1)).single()
 
   /** The round's current version if it has lines and checked files: a pasted or uploaded list, or a Commons
     * category's files (R6b, [[RoundSourceSnapshot.Checked]]).
     */
-  def currentList(roundId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
+  def currentList(roundId: Long)(implicit session: DBSession): Option[Long] =
     currentSource(roundId).collect { case (id, mode) if RoundSourceSnapshot.Checked(mode) => id }
 
   /** A Commons category version whose files are not listed yet (R6b): it has no line. A category with no file
     * gets none, and its intake is refused ([[RoundDistributionHandler.CategoryEmptyKey]]), so it never passes
     * as listed.
     */
-  def needsIntake(sourceId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def needsIntake(sourceId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT 1 FROM round_source s WHERE s.id = $sourceId AND s.mode = ${RoundSourceSnapshot.CommonsCategory}
           AND NOT EXISTS (SELECT 1 FROM round_source_input i WHERE i.source_id = s.id)""".map(_ =>
       true).single().isDefined
@@ -2795,7 +2807,7 @@ object DistributionSource {
     sql"SELECT COUNT(*) FROM round_source_input WHERE source_id = $sourceId AND outcome NOT IN ('unreadable', 'duplicate')"
       .map(_.long(1)).single().getOrElse(0L)
 
-  def hasPending(sourceId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def hasPending(sourceId: Long)(implicit session: DBSession): Boolean =
     pendingLines(sourceId, 1).nonEmpty
 
   /** The files a list version's lines named so far. */

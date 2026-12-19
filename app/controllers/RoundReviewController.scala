@@ -5,6 +5,7 @@ import db.scalikejdbc.{
   ContestJuryJdbc,
   ImageJdbc,
   MonumentJdbc,
+  PoolTxRunner,
   Round,
   RoundChanges,
   RoundConflicts,
@@ -13,6 +14,7 @@ import db.scalikejdbc.{
   User,
   WriteTx
 }
+import flow.Availability
 import modules.BlockingExecutionContext
 import org.intracer.wmua.{CommentJdbc, ContestJury}
 import play.api.data.Form
@@ -20,8 +22,14 @@ import play.api.data.Forms.{boolean, mapping, number, of, optional, seq, single,
 import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
+import scalikejdbc.DBSession
 import services.RoundService
-import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler, RoundRebalanceService}
+import services.distribution.{
+  RoundDistributionHandler,
+  RoundImageCheckHandler,
+  RoundRebalanceHandler,
+  RoundRebalanceService
+}
 import services.jobs.{Job, JobJdbc}
 import services.places.{Place, PlaceScheme}
 
@@ -91,8 +99,9 @@ class RoundReviewController @Inject() (
           // its latest distribution job, then the round read again: a distribute that ends between the two reads shows
           // the round as it left it, never its step 3 again beside the job done (a distribute writes the round and its
           // job in one transaction; one that ends after both reads is shown running, and its job status goes on)
-          val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-            Seq(found.getId)).get(found.getId)
+          val job = PoolTxRunner.read(implicit s =>
+            JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+              Seq(found.getId))).get(found.getId)
           val round = Round.findById(found.getId).getOrElse(found)
           // just sent here by Distribute, whose job has ended meanwhile (a small round): on to the round's statistics,
           // as its job status would have gone (the maintainer's decision of 2026-12-01); a GET that changes nothing
@@ -108,7 +117,7 @@ class RoundReviewController @Inject() (
                 { view =>
                   linesVersion(user, round, tab, source, version).fold(identity,
                     { linesAt =>
-                      val counts = RoundImageJdbc.statusCounts(round.getId)
+                      val counts = PoolTxRunner.read(implicit s => RoundImageJdbc.statusCounts(round.getId))
                       val list = view.list.get
                       val status = view.reviewStatus.get
                       // the Disqualified tab (design D, step 4, part 2): the tables of the round's conflicts, its disqualified
@@ -122,13 +131,15 @@ class RoundReviewController @Inject() (
                       // the pager's total: of the place chosen, as its menu counts it (placeCounts), else the tab's
                       lazy val listCount = (list, view.region) match {
                         case (ImageJdbc.FileList.RoundImages(roundId, st, country @ Some(_)), _) =>
-                          ImageJdbc.roundImageCount(roundId, st, country)
-                        case (_, Some(r)) => ImageJdbc.regionCounts(list).getOrElse(r, 0)
-                        case _            => counts.getOrElse(status, 0)
+                          PoolTxRunner.read(implicit s => ImageJdbc.roundImageCount(roundId, st, country))
+                        case (_, Some(r)) =>
+                          PoolTxRunner.read(implicit s => ImageJdbc.regionCounts(list)).getOrElse(r, 0)
+                        case _ => counts.getOrElse(status, 0)
                       }
                       val pager = lines.fold(if (dqTab) Pager(1, 0) else Pager(math.max(page, 1), listCount))(_.pager)
                       val files = if (dqTab || lines.isDefined) Nil
-                      else ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
+                      else PoolTxRunner.read(implicit s =>
+                        ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset))
                       // the round's header and menu (round/menu, design D step 3), Matching files current: read for the user the
                       // action's builder passes (a series grant's derived role: RoundViewers.of), the facts only where it shows
                       // a button; with the Rounds page's whole filter (the page's own tabs of files are `tab`, which its buttons
@@ -162,9 +173,10 @@ class RoundReviewController @Inject() (
                           DisqualifiedTab.TabPages.form(name).bindFromRequest().fold(_ => None, identity))
                         // the files whose conflict has ended counted only where their button can show: Requalify offered
                         DisqualifiedTab(round,
-                          RoundConflicts.review(round, pages.coi, pages.dq,
-                            Some(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)),
-                            withEnded = requalify == flow.Availability.Offered),
+                          PoolTxRunner.read(implicit s =>
+                            RoundConflicts.review(round, pages.coi, pages.dq,
+                              Some(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)),
+                              withEnded = requalify == Availability.Offered)),
                           disqualify, requalify, filter, conflictsJob,
                           conflictsJob.exists(j =>
                             JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))))
@@ -182,13 +194,14 @@ class RoundReviewController @Inject() (
                       // a round from before sources were recorded, its latest fill
                       val shownFill =
                         source.flatMap(s => s.shownId.orElse(s.id)).fold(RoundService.latestFillJob(round))(version =>
-                          JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
-                            RoundDistributionHandler.SubjectType,
-                            round.getId, RoundDistributionHandler.Mode.Fill, Some(version)))
+                          PoolTxRunner.read(implicit s =>
+                            JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
+                              RoundDistributionHandler.SubjectType,
+                              round.getId, RoundDistributionHandler.Mode.Fill, Some(version))))
                       val summary = RoundReview(
                         round = round,
                         statusCounts = counts,
-                        addedHow = RoundImageJdbc.addedHowCounts(round.getId),
+                        addedHow = PoolTxRunner.read(implicit s => RoundImageJdbc.addedHowCounts(round.getId)),
                         // its conflicts' count, a link to their section on the Disqualified tab: on that tab none (its section)
                         conflicts = if (dqTab) 0 else RoundStatLinks.counts(round).conflicts,
                         job = job,
@@ -197,7 +210,8 @@ class RoundReviewController @Inject() (
                         mayEdit = mayDistribute(user, round),
                         // its coordinator note (V119): for those who see the round's organisation info
                         showNote = user.canViewOrgInfo(round),
-                        roundJurors = User.distributionJurors(round.getId).sortBy(_.getId),
+                        roundJurors = PoolTxRunner.read(implicit s => User.distributionJurors(round.getId)).sortBy(
+                          _.getId),
                         prevChanged = mainView && round.inReview && RoundService.prevChanged(round),
                         reapplied = lastFill.filter(RoundDistributionHandler.reapplyMode).map { j =>
                           val st = RoundDistributionHandler.stateOf(j)
@@ -212,7 +226,8 @@ class RoundReviewController @Inject() (
                         // step 2's heading once the matching has ended: the contest's files (a count over its
                         // category), read only then, not on each view while the files are being matched
                         contestFiles =
-                          if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest)
+                          if (nextStep.exists(_.state != RoundNextStep.Matching))
+                            PoolTxRunner.read(implicit s => ImageJdbc.countByContest(view.contest))
                           else 0L,
                         source = source,
                         // a list's or Commons category's files not eligible by why (V124), of the version the summary shows, once
@@ -243,7 +258,7 @@ class RoundReviewController @Inject() (
                         uploadsUnchecked =
                           if (round.uploadWindow.isDefined && services.distribution.SourcePreview.editable(round) &&
                               !view.contest.retired)
-                            RoundImageJdbc.uncheckedUploadsIn(round.getId)
+                            PoolTxRunner.read(implicit s => RoundImageJdbc.uncheckedUploadsIn(round.getId))
                           else 0L,
                         // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
                         // distribute that fill queued, which links nothing)
@@ -270,8 +285,9 @@ class RoundReviewController @Inject() (
                         // only, with the round's latest repair job: read for root on that tab only, in every phase (the action has
                         // no phase check)
                         repair = Option.when(sessionUser.isRoot && status == RoundImageJdbc.Status.In)(
-                          JobJdbc.latestBySubjects(services.distribution.RoundImageCheckHandler.Kind,
-                            services.distribution.RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))
+                          PoolTxRunner.read(implicit s =>
+                            JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind,
+                              RoundImageCheckHandler.SubjectType, Seq(round.getId))).get(round.getId))
                       )
                       Secured.switchingContest(sessionUser, user)(
                         Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
@@ -302,7 +318,8 @@ class RoundReviewController @Inject() (
             _ => NotFound(Json.obj("error" -> "not_found")),
             { view =>
               val messages: Messages = messagesApi.preferred(request)
-              placeCounts(view.contest, round, view.reviewStatus.get, view.countries).fold(
+              PoolTxRunner.read(implicit s =>
+                placeCounts(view.contest, round, view.reviewStatus.get, view.countries)).fold(
                 Ok(PlaceMenu.json(None, messages("region.all"), view.regionUrl("all"), Nil, view.regionUrl))) {
                 case (scheme, counts) =>
                   val places = scheme.places(counts.map { case (place, n) => place -> Some(n) })(messages)
@@ -332,18 +349,22 @@ class RoundReviewController @Inject() (
           notFound(user, _),
           { view =>
             val list = view.list.get
-            val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
-            val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
+            // the file's place and the files around it, in one read
+            val (offset, read) = PoolTxRunner.read { implicit s =>
+              val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
+              (offset, ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset))
+            }
             val files = read.take(Neighbourhood.Window)
             val index = files.indexWhere(_.image.pageId == pageId)
             if (index < 0) Redirect(view.listUrl(1))
             else {
-              val monument = files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
               val following = read.drop(index + 1).take(Neighbourhood.Following)
-              // the file's comments in the contest, as a round's large view shows them, with the form
-              val comments =
-                db.scalikejdbc.PoolTxRunner.read(implicit s =>
+              // the file's monument and its comments in the contest, as a round's large view shows them, with the form:
+              // in one read
+              val (monument, comments) = PoolTxRunner.read { implicit s =>
+                (files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_)),
                   CommentJdbc.findBySubjectAndContest(pageId, round.contestId))
+              }
               val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
               val commentRounds =
                 if (otherRounds.isEmpty) Map.empty[Long, Round]
@@ -611,7 +632,8 @@ class RoundReviewController @Inject() (
                     jurorsFrame(user, v, header, givenOut = false, filter))))
           else if (bound.isEmpty) back.flashing("error" -> messages("error.invalid"))
           // no file matched: nothing to give out (the pages show Distribute disabled, RoundNextStep)
-          else if (RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round))
+          else if (RoundNextStep.of(round, RoundService.latestJob(round),
+              PoolTxRunner.read(implicit s => RoundNextStep.inCount(round)))
               .exists(_.state == RoundNextStep.NoFiles))
             back.flashing("error" -> messages("round.next.no.files"))
           else roundsService.distributeReviewed(round.getId, user.id,
@@ -702,7 +724,8 @@ class RoundReviewController @Inject() (
     if (!tabs.contains(status)) Left("error.not.found")
     else
       ContestJuryJdbc.findById(round.contestId).toRight("error.contest.not.found").flatMap { contest =>
-        val countries = country.filter(_ => PlaceScheme.byCountries(contest)).flatMap(_ => PlaceScheme.countries(contest))
+        val countries = country.filter(_ => PlaceScheme.byCountries(contest))
+          .flatMap(_ => PoolTxRunner.read(implicit s => PlaceScheme.countries(contest)))
         val chosen = country.filter(_ => countries.isDefined)
         if (chosen.exists(c => !countries.exists(_.has(c)))) Left("error.not.found")
         else Right(ContestFilesView(contest, deletedOnly = false, Some(round), Some(region).filter(_ != "all"),
@@ -760,9 +783,11 @@ object RoundReviewController {
     val block = services.distribution.RoundStartBlock.of(round, job)
     val filling = block.contains(services.distribution.RoundStartBlock.Selecting)
     val ready = round.inReview && !job.exists(_.isActive)
-    val inCount = if (ready) RoundImageJdbc.statusCounts(round.getId).getOrElse(RoundImageJdbc.Status.In, 0) else 0
+    val inCount = if (ready)
+      PoolTxRunner.read(implicit s => RoundImageJdbc.statusCounts(round.getId)).getOrElse(RoundImageJdbc.Status.In, 0)
+    else 0
     val criterionIds = db.scalikejdbc.RoundCriterion.idsOf(round.getId)
-    val roundJurors = User.distributionJurors(round.getId).sortBy(_.getId)
+    val roundJurors = PoolTxRunner.read(implicit s => User.distributionJurors(round.getId)).sortBy(_.getId)
     val contestJurors = if (ready) User.loadJurors(round.contestId).filter(_.deletedAt.isEmpty) else Nil
     val chosen = if (roundJurors.nonEmpty) roundJurors.flatMap(_.id) else contestJurors.flatMap(_.id)
     val contestRounds = Round.findByContest(round.contestId)
@@ -774,7 +799,7 @@ object RoundReviewController {
       SettingLock.Locked(e.key, e.args, round +: contestRounds))
     // the images that passed the filters, and per place: only once the fill ended
     val places = if (!ready) None
-    else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
+    else PoolTxRunner.read(implicit s => placeCounts(contest, round, RoundImageJdbc.Status.In, None)).map {
       case (scheme, counts) => (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
     }
     JurorsFormView(
@@ -788,7 +813,7 @@ object RoundReviewController {
       places = places.fold(Seq.empty[Place])(_._2),
       roundJurors = roundJurors,
       contestJurors = contestJurors,
-      jurorsEditable = ready && !RoundImageJdbc.hasVotes(round.getId),
+      jurorsEditable = ready && !PoolTxRunner.read(implicit s => RoundImageJdbc.hasVotes(round.getId)),
       ratesEditable = ratesEditable,
       ratesLock = ratesLock,
       // with criteria turned off, a rated round with criteria stays a Rating (RoundEditState.voteType)
@@ -938,7 +963,7 @@ object RoundReviewController {
     */
   def distributedJob(round: Round, jobId: Long): Option[Job] =
     if (round.distributing) None
-    else JobJdbc.findById(jobId).filter { j =>
+    else PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)).filter { j =>
       j.kind == RoundDistributionHandler.Kind && j.subjectType.contains(RoundDistributionHandler.SubjectType) &&
         j.subjectId == round.id && RoundDistributionHandler.distributeMode(j) && !RoundDistributionHandler.topUpWaiting(
           j) &&
@@ -951,7 +976,8 @@ object RoundReviewController {
     */
   def distributedNotice(round: Round, jobId: Long): Option[DistributedNotice] =
     distributedJob(round, jobId).map(_ =>
-      DistributedNotice(round, RoundImageJdbc.givenOutCount(round.getId), User.distributionJurors(round.getId).size))
+      PoolTxRunner.read(implicit s =>
+        DistributedNotice(round, RoundImageJdbc.givenOutCount(round.getId), User.distributionJurors(round.getId).size)))
 
   /** Where the review page's job status goes when the round's distribute ends: the round's statistics with its
     * notice; None for any other job (a fill, a re-apply, a distributed round's top-up: the page reloads).
@@ -1036,8 +1062,8 @@ object RoundReviewController {
     * round's files, `countries` if already read), regions by the round's files' monument ids
     * ([[ImageJdbc.regionCounts]]); None for a contest of neither.
     */
-  def placeCounts(contest: ContestJury, round: Round, status: String, countries: Option[PlaceScheme.Countries])
-      : Option[(PlaceScheme, Map[String, Int])] =
+  def placeCounts(contest: ContestJury, round: Round, status: String, countries: Option[PlaceScheme.Countries])(
+      implicit session: DBSession): Option[(PlaceScheme, Map[String, Int])] =
     countries.orElse(Option.when(PlaceScheme.byCountries(contest))(PlaceScheme.countries(contest)).flatten) match {
       case Some(cs)                               => Some(cs -> cs.counts(RoundImageJdbc.pageIds(round.getId, status)))
       case None if PlaceScheme.byRegions(contest) =>

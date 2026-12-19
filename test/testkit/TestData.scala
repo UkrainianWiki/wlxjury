@@ -13,7 +13,8 @@ import db.scalikejdbc.{
   SpecSessions,
   User,
   UserContestJdbc,
-  VoteJdbc
+  VoteJdbc,
+  WriteTx
 }
 import org.intracer.wmua.{Comment, CommentJdbc, ContestJury, Image, Vote}
 import scalikejdbc.{AutoSession, DBSession}
@@ -302,7 +303,7 @@ object TestData {
   def rateVote(pageId: Long, juryId: Long, roundId: Long, rate: Int = 1)(implicit
       session: DBSession = AutoSession): Int =
     session match {
-      case _: AutoSession => db.scalikejdbc.WriteTx.write(tx => VoteJdbc.rate(pageId, juryId, roundId, rate)(tx))
+      case _: AutoSession => WriteTx.write(tx => VoteJdbc.rate(pageId, juryId, roundId, rate)(tx))
       case s              => VoteJdbc.rate(pageId, juryId, roundId, rate)(s)
     }
 
