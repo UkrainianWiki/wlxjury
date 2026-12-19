@@ -15,7 +15,10 @@ extractDepSources := {
   // jars carry such entries: jquery 3.7.1's has the absolute paths of the machine that built it. They are
   // skipped, with one line a jar naming how many; a jar that still fails is reported and its folder
   // removed, so the next run tries it again.
-  def inside(name: String) = !name.startsWith("/") && !name.split('/').contains("..")
+  // Windows forms too: a backslash separator or a drive letter would resolve outside the folder there.
+  def inside(name: String) =
+    !name.startsWith("/") && !name.startsWith("\\") && !name.matches("[A-Za-z]:.*") &&
+      !name.split("[/\\\\]").contains("..")
   def outsideCount(jar: File): Int = {
     val zip = new java.util.zip.ZipFile(jar)
     try {

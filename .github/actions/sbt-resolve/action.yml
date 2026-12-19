@@ -44,8 +44,8 @@ runs:
             exit 0
           fi
           # Coursier's download errors (HTTP 429 and 5xx, timeouts, resets) and the launcher's; sbt
-          # 1.13's Coursier reports a 429 or 5xx it gave up on as "retryable HTTP error: <url> (HTTP 429)"
-          if ! grep -qE 'download error|HTTP response code: (429|5[0-9][0-9])|retryable HTTP error|\(HTTP (429|5[0-9][0-9])\)|SocketTimeoutException|Connection (reset|timed out|refused)|UnknownHostException|Error retrieving required libraries' "$log"; then
+          # 1.13.2's Coursier reports a 429 or 5xx it gave up on as "retryable HTTP error: <url> (HTTP 429)"
+          if ! grep -qE 'download error|HTTP response code: (429|5[0-9][0-9])|retryable HTTP error|SocketTimeoutException|Connection (reset|timed out|refused)|UnknownHostException|Error retrieving required libraries' "$log"; then
             echo "::error::sbt failed (exit $status) without a download error: not retried"
             exit "$status"
           fi
