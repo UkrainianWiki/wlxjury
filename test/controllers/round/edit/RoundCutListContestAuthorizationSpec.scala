@@ -145,16 +145,16 @@ class RoundCutListContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixt
         val seriesId =
           services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
-        val s = TestData.insertContest(None, "Wiki Loves Monuments", java.time.Year.now().getValue, "Nepal")
-        services.series.ContestSeries.setSeries(s.getId, Some(seriesId), root.getId, None) must beRight
-        val series = account("series@example.com", "organizer", s.getId)
+        val nepal = TestData.insertContest(None, "Wiki Loves Monuments", java.time.Year.now().getValue, "Nepal")
+        services.series.ContestSeries.setSeries(nepal.getId, Some(seriesId), root.getId, None) must beRight
+        val series = account("series@example.com", "organizer", nepal.getId)
         services.series.SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
-        TestData.removeMembership(series.getId, s.getId)
+        TestData.removeMembership(series.getId, nepal.getId)
 
         val bodies = Seq("new round" -> newRound(a, prev), "re-apply" -> reapply)
         val accounts = Seq(("organizer", a.organizer.email, b.id), ("juror", a.jurors.head.email, b.id),
           ("inactive", inactive.email, b.id), ("other admin", b.admin.email, b.id),
-          ("series admin", series.email, s.getId))
+          ("series admin", series.email, nepal.getId))
         val answers = for {
           (who, email, other) <- accounts
           current <- Seq(a.id, other)

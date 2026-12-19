@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.Round
+import db.scalikejdbc.{PoolTxRunner, Round}
 import scalikejdbc.{AutoSession, DBSession}
 import services.jobs.{Job, JobJdbc, JobStatus}
 
@@ -110,20 +110,21 @@ object RoundStartBlock {
     if (!round.distributing) None
     else of(round,
       round.id.flatMap(id =>
-        JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
-          RoundDistributionHandler.SubjectType, Seq(id)).get(id)))
+        PoolTxRunner.read(implicit s =>
+          JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
+            RoundDistributionHandler.SubjectType, Seq(id))).get(id)))
 
   /** The latest of each round's distribution, juror-add, source-edit and conflicts jobs (they share the round's key):
     * the Rounds page's jobs column and the job holding a round ([[RoundJobHold]]). Its state ([[of]]) reads the
     * latest distribution job alone ([[latestByKind]]).
     */
-  def latestJobs(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Job] =
+  def latestJobs(roundIds: Seq[Long])(implicit session: DBSession): Map[Long, Job] =
     latestOf(latestByKind(roundIds))
 
   /** What [[latestJobs]] reads: the latest job of each of those kinds, by round, for a caller that needs one kind's too
     * (the round's distribution, [[controllers.RoundPhases.reading]]) without reading it again.
     */
-  def latestByKind(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[String, Map[Long, Job]] =
+  def latestByKind(roundIds: Seq[Long])(implicit session: DBSession): Map[String, Map[Long, Job]] =
     JobJdbc.latestBySubjectsOfKinds(RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds,
       RoundDistributionHandler.SubjectType, roundIds)
 
@@ -179,8 +180,9 @@ object RoundStartBlock {
   def mayFindFilesAgain(round: Round): Boolean =
     round.id.exists { id =>
       mayFindFilesAgain(round,
-        JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-          Seq(id)).get(id),
+        PoolTxRunner.read(implicit s =>
+          JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+            Seq(id))).get(id),
         db.scalikejdbc.User.findRoundJurors(id).nonEmpty)
     }
 }

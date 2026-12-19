@@ -147,7 +147,7 @@ object RoundQuorum {
     * the contest ([[RoundRebalanceHandler.eligibleJuror]]'s rule), the account not deleted nor in an account join
     * (J-2). By id. Plain reads.
     */
-  def eligibleJurors(round: Round)(implicit session: DBSession = AutoSession): Seq[User] =
+  def eligibleJurors(round: Round)(implicit session: DBSession): Seq[User] =
     takersAmong(round,
       sql"SELECT user_id FROM round_user WHERE round_id = ${round.getId} AND active = TRUE"
         .map(_.long(1)).list())
@@ -155,7 +155,7 @@ object RoundQuorum {
   /** The round's paused jurors (`round_user.active` false or unset, as [[RoundRebalanceService.juryOf]] reads it) who
     * would take files once resumed: [[eligibleJurors]]' other rules. By id. Plain reads.
     */
-  def resumableJurors(round: Round)(implicit session: DBSession = AutoSession): Seq[User] =
+  def resumableJurors(round: Round)(implicit session: DBSession): Seq[User] =
     takersAmong(round,
       sql"SELECT user_id FROM round_user WHERE round_id = ${round.getId} AND COALESCE(active, FALSE) = FALSE"
         .map(_.long(1)).list())
@@ -477,6 +477,6 @@ object RoundQuorum {
     * [[RoundRebalanceHandler.addOffered]]). Whether a number would pass is that page's: with no juror who can take
     * files it says why not ([[noneActive]]).
     */
-  def offered(round: Round)(implicit session: DBSession = AutoSession): Boolean =
+  def offered(round: Round)(implicit session: DBSession): Boolean =
     !round.inReview && RoundRebalanceHandler.addOffered(round) && RoundMembershipHandler.editable(round)
 }

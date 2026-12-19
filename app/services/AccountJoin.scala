@@ -6,7 +6,7 @@ import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.libs.json.Json
 import scalikejdbc._
-import services.jobs.{Job, JobScheduler, NewJob, Progress}
+import services.jobs.{Job, JobJdbc, JobScheduler, NewJob, Progress}
 
 import java.util.Locale
 
@@ -338,7 +338,7 @@ object AccountJoin {
         s"account_join_abandoned jobId=${job.id} keptAccountId=${p.keptId} joinedAccountId=${p.joinedId} " +
           s"byAccountId=${root.getId} votes=${st.votes} votesAside=${st.aside} rounds=${st.roundUsers} " +
           s"contestsMerged=${contests.mkString(",")}")
-      services.jobs.JobJdbc.findById(job.id).getOrElse(job)
+      PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job)
     }
   }
 
@@ -402,7 +402,7 @@ object AccountJoin {
         accountLogger.info(s"account_join_queued keptAccountId=$keptId joinedAccountId=$joinedId " +
           s"byAccountId=${actor.getId} contestId=${contestId.getOrElse("none")} jobId=${job.id} notify=$notify")
         jobs.started(job.id)
-        Started(services.jobs.JobJdbc.findById(job.id).getOrElse(job))
+        Started(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
       case Refused(p, changed) =>
         accountLogger.info(s"account_join_refused keptAccountId=$keptId joinedAccountId=$joinedId " +
           s"byAccountId=${actor.getId} contestId=${contestId.getOrElse("none")} " +

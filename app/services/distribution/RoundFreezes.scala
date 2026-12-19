@@ -36,7 +36,7 @@ object RoundFreezes {
       .flatMap(st => (st \ "frozen").asOpt[Seq[Long]]).getOrElse(Nil)
 
   /** Of `rounds`, those frozen more times than jobs hold them, with the excess. */
-  def leftFrozen(rounds: Seq[Round])(implicit session: DBSession = AutoSession): Map[Long, Int] = {
+  def leftFrozen(rounds: Seq[Round])(implicit session: DBSession): Map[Long, Int] = {
     val frozen = rounds.filter(_.freezeCount > 0)
     if (frozen.isEmpty) Map.empty
     else {
@@ -46,7 +46,7 @@ object RoundFreezes {
   }
 
   /** Every round left frozen, with the excess (the repair job). */
-  def allLeftFrozen()(implicit session: DBSession = AutoSession): Map[Long, Int] = {
+  def allLeftFrozen()(implicit session: DBSession): Map[Long, Int] = {
     val counts = sql"SELECT id, freeze_count FROM round WHERE freeze_count > 0".map(rs => rs.long(1) -> rs.int(2)).list()
     if (counts.isEmpty) Map.empty
     else {
@@ -88,7 +88,7 @@ object RoundFreezes {
     * `params.completingCreation`), which releases its previous rounds closed
     * ([[RoundDistributionHandler]]'s `complete`, `Round.release(…, close = true)`). A plain read.
     */
-  def closedByHolder(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def closedByHolder(roundId: Long)(implicit session: DBSession): Boolean =
     JobJdbc.activeOfKind(RoundDistributionHandler.Kind)
       .filter(j => (j.state \ "frozen").asOpt[Seq[Long]].exists(_.contains(roundId)))
       .exists { j =>
@@ -97,7 +97,7 @@ object RoundFreezes {
       }
 
   /** The jobs that hold the round frozen now (for the log): plain reads. */
-  def holdingJobs(roundId: Long)(implicit session: DBSession = AutoSession): Seq[Long] =
+  def holdingJobs(roundId: Long)(implicit session: DBSession): Seq[Long] =
     FreezingKinds.flatMap(JobJdbc.activeOfKind(_)).filter(j =>
       (j.state \ "frozen").asOpt[Seq[Long]].exists(_.contains(roundId)))
       .map(_.id)

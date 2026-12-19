@@ -121,7 +121,9 @@ class ImageService @Inject() (
   /** The contest's latest job of each import kind, the newest first. */
   def latestJobs(contestId: Long): Seq[Job] =
     Seq(ImageImportHandler.Kind, MonumentListImportHandler.Kind)
-      .flatMap(kind => JobJdbc.latestBySubjects(kind, ImageImportHandler.SubjectType, Seq(contestId)).get(contestId))
+      .flatMap(kind =>
+        tx.read(implicit s => JobJdbc.latestBySubjects(kind, ImageImportHandler.SubjectType, Seq(contestId))).get(
+          contestId))
       .sortBy(-_.id)
 
   /** What the job does, for messages, e.g. "Importing files from Category:…". */

@@ -210,14 +210,14 @@ class RoundHoldSpec extends DbSpec with AfterEach {
           val what = s"$kind $end"
           val f = fixture(what)
           val h = new Holding(kind)
-          val s = inline(h)
+          val sch = inline(h)
           val outcomes = mutable.Buffer.empty[Round.StartStop]
           h.after(1) = () => {
             outcomes += Round.setActiveOutcome(f.r, active = false, f.admin.id)
-            if (end == "cancelled") s.cancel(JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(f.r)).get.id)
+            if (end == "cancelled") sch.cancel(JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(f.r)).get.id)
           }
           if (end == "failed") h.crashAt = Some(2)
-          val job = run(s, kind, f)
+          val job = run(sch, kind, f)
           (job.status aka what must_== (if (end == "failed") JobStatus.Failed else JobStatus.Cancelled)) and
             (outcomes.toSeq aka what must_== Seq(Round.StartStop.SavedForJob)) and
             (roundState(f.r) aka what must_== Stopped) and (Round.isHeldByJob(f.r) must beFalse)

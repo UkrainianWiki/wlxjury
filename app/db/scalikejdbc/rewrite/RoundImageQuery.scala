@@ -111,7 +111,7 @@ final case class RoundImageQuery(
     * paged on `round_image` alone (narrow rows), then only the page's images read and put back
     * in order by the order columns (o0, o1, ...), as [[SelectionQuery]]'s deferred pages do.
     */
-  def list()(implicit session: DBSession = AutoSession): Seq[ImageWithRating] = {
+  def list()(implicit session: DBSession): Seq[ImageWithRating] = {
     val keys = order.zipWithIndex.map { case ((expr, dir), n) => (expr, s"o$n", dir) }
     val keyColumns = raw(keys.map { case (expr, alias, _) => s", $expr AS $alias" }.mkString)
     val outerOrder = orderSql(keys.map { case (_, alias, dir) => s"k.$alias" -> dir })
@@ -131,17 +131,17 @@ final case class RoundImageQuery(
   /** The page ids of a page of the list, in its order: a file list's, whose votes are then read
     * by page id ([[SelectionQuery.withVotes]]).
     */
-  def pageIds()(implicit session: DBSession = AutoSession): Seq[Long] =
+  def pageIds()(implicit session: DBSession): Seq[Long] =
     sql"SELECT ri.page_id $from ${where()} ${orderSql(order)} $limitSql".map(_.long(1)).list()
 
   /** The list's files. */
-  def count()(implicit session: DBSession = AutoSession): Int =
+  def count()(implicit session: DBSession): Int =
     sql"SELECT COUNT(*) $from ${where()}".map(_.int(1)).single().getOrElse(0)
 
   /** The number of the list's files per value of `columns` (the vote source's vocabulary,
     * translated: [[RoundImageQuery.translate]]), in the columns' order: the list's rank counts.
     */
-  def keyCounts(columns: Seq[(String, Int)])(implicit session: DBSession = AutoSession): Seq[(Seq[Long], Int)] = {
+  def keyCounts(columns: Seq[(String, Int)])(implicit session: DBSession): Seq[(Seq[Long], Int)] = {
     val translated = columns.map { case (c, dir) =>
       translate(c, grades).getOrElse(throw new IllegalArgumentException(s"no count column for $c")) -> dir
     }
@@ -156,7 +156,7 @@ final case class RoundImageQuery(
   /** The file's rank (from 1) among the list's files, 0 if it isn't one: a window over the
     * round's narrow rows.
     */
-  def imageRank(pageId: Long)(implicit session: DBSession = AutoSession): Int =
+  def imageRank(pageId: Long)(implicit session: DBSession): Int =
     sql"""SELECT t.ranked FROM (
             SELECT ri.page_id AS pid, ROW_NUMBER() OVER (${orderSql(order)}) AS ranked $from ${where()}) t
           WHERE t.pid = $pageId"""
@@ -166,7 +166,7 @@ final case class RoundImageQuery(
     * region it lists none of), without the region filter or the large view's file; files without
     * a region left out (as [[SelectionQuery.regionCounts]]).
     */
-  def regionCounts()(implicit session: DBSession = AutoSession): Map[String, Int] = {
+  def regionCounts()(implicit session: DBSession): Map[String, Int] = {
     val all = copy(regions = Set.empty, withPageId = None)
     val hit = raw(filter.fold("1")(cond => s"($cond)"))
     sql"""SELECT ri.region, SUM($hit) ${all.from} ${all.where(withFilter = false)} AND ri.region IS NOT NULL
