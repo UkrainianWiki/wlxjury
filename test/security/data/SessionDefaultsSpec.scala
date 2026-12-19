@@ -38,9 +38,6 @@ class SessionDefaultsSpec extends Specification {
     "app/db/scalikejdbc/CriterionJdbc.scala" -> 8,
     "app/db/scalikejdbc/Round.scala" -> 18,
     "app/db/scalikejdbc/RoundStatLinks.scala" -> 2,
-    "app/db/scalikejdbc/VoteJdbc.scala" -> 2,
-    "app/org/intracer/wmua/CriteriaRate.scala" -> 3,
-    "app/org/intracer/wmua/CriteriaResults.scala" -> 1,
     "app/services/RoundService.scala" -> 2
   )
 
@@ -50,8 +47,7 @@ class SessionDefaultsSpec extends Specification {
   private val ProviderAllowance: Map[String, Int] = Map(
     "app/controllers/RoundController.scala" -> 1,
     "app/controllers/RoundEditState.scala" -> 1,
-    "app/db/scalikejdbc/Round.scala" -> 1,
-    "app/db/scalikejdbc/VoteJdbc.scala" -> 1
+    "app/db/scalikejdbc/Round.scala" -> 1
   )
 
   /** A declaration typed `DBSession` with an auto session on the right, and the keywords before

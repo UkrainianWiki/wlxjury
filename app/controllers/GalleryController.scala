@@ -306,11 +306,13 @@ class GalleryController @Inject() (
             badges, change)))
 
       case GalleryView.Csv =>
-        // the jurors, a criteria round's average columns, named in the viewer's language (U8), and the list's page ids
-        // and rank keys now; their votes a chunk at a time as the rows stream
-        val (columns, keys) = (jurors, Csv.rateKeys(list))
+        // the jurors, a criteria round's average columns, named in the viewer's language (U8), the list's page ids
+        // and rank keys and whether the legend notes worst marks now; their votes a chunk at a time as the rows stream
+        val (columns, keys, anyWorst) = (jurors, Csv.rateKeys(list), Csv.worstGiven(round))
         val criteria = if (round.hasCriteria) RoundCriterion.ofRound(round.getId).map(c => c.id -> c.name) else Nil
-        () => csvStream(Csv.rateRows(list, keys, columns, criteria)(blocking), "WLXJury_Round_" + round.description)
+        () =>
+          csvStream(Csv.rateRows(list, keys, anyWorst, columns, criteria)(blocking),
+            "WLXJury_Round_" + round.description)
 
       case GalleryView.Comments =>
         // the page's files' comments in the scope, and the names of the other rounds they were
@@ -590,14 +592,24 @@ class GalleryController @Inject() (
     // (Round.VoteGateWaitSeconds at most) for a structural writer of the round, never holding the default
     // dispatcher's threads nor the blocking one's (galleries, form saves).
     withAuthJsonOn(votes)(Secured.VotePermission(roundId)) { user => implicit request =>
-      val round = Round.findById(roundId)
       // Votes only in a round open to its jurors: not in a stopped round, a previous round
       // frozen while a distribution reads its votes, or a round still being distributed; and only
       // by a juror not stopped on the round (P6: as if the round were stopped for them). A round
       // paused while a job moves its files (Round.pausedCond) says so: its jurors reload shortly.
-      if (round.exists(r => r.mayBePaused && Round.isPaused(roundId)) && !RoundUser.isStopped(roundId, user.getId))
+      // One read before the vote: the round, whether it is paused, whether the juror is stopped on it (where the
+      // answer depends on it) and, for a criterion's vote that goes ahead, the juror's own vote of the file
+      val (round, paused, stopped, criterionVote) = tx.read { implicit s =>
+        val round = Round.findById(roundId)
+        val paused = round.exists(r => r.mayBePaused && Round.isPaused(roundId))
+        val stopped = (paused || round.exists(_.openToJurors)) && RoundUser.isStopped(roundId, user.getId)
+        val goesAhead = !stopped && round.exists(r =>
+          r.openToJurors && rates.contains(r.rates.id) && r.acceptsRate(select) && r.hasCriteria == criteria.isDefined)
+        (round, paused, stopped,
+          if (goesAhead && criteria.isDefined) VoteJdbc.findBy(pageId, user.getId, roundId) else None)
+      }
+      if (paused && !stopped)
         Conflict(Json.obj("error" -> "round_paused"))
-      else if (!round.exists(_.openToJurors) || RoundUser.isStopped(roundId, user.getId))
+      else if (!round.exists(_.openToJurors) || stopped)
         Conflict(Json.obj("error" -> "round_closed"))
       // the rating the page showed (tile-votes.js: the round's rates id, data-vote-rates)
       else rates match {
@@ -625,7 +637,7 @@ class GalleryController @Inject() (
             case None => VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select,
                 shown = shown).map(_ > 0)
             case Some(criterion) =>
-              VoteJdbc.findBy(pageId, user.getId, roundId).fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
+              criterionVote.fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
                 CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, rate = select, shown = shown).map(
                   _.isDefined))
           }

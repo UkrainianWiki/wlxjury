@@ -131,7 +131,12 @@ case class Round(
   def availableJurors(implicit session: DBSession = AutoSession): Seq[User] =
     User.findByContestAndRoles(contestId, roles.toSeq)
 
-  lazy val numberOfAssignedJurors = VoteJdbc.allJurors(id.get)
+  /** The round's jurors with a vote row in it: a binary round's score denominator
+    * ([[org.intracer.wmua.ImageWithRating.ratedJurors]]), read on first use, which may be a template's or a stream's,
+    * outside any read: in an auto session of its own, as VoteJdbc's provider read it until the votes' area (a residual
+    * for the rounds' area, which gives the scoring the caller's session).
+    */
+  lazy val numberOfAssignedJurors: Long = VoteJdbc.allJurors(id.get)(AutoSession)
 
   def description: String =
     name

@@ -9,8 +9,6 @@ import java.time.{ZoneOffset, ZonedDateTime}
 
 object VoteJdbc extends CRUDMapper[Vote] {
 
-  implicit def session: DBSession = autoSession
-
   override val tableName = "vote"
 
   val s = VoteJdbc.syntax("s")
@@ -141,30 +139,30 @@ object VoteJdbc extends CRUDMapper[Vote] {
     RoundImageJdbc.addVoted(selections.map(v => v.roundId -> v.pageId), origin)
   }
 
-  def byRound(roundId: Long): Seq[Vote] =
+  def byRound(roundId: Long)(implicit session: DBSession): Seq[Vote] =
     where("roundId" -> roundId).apply()
 
-  def byRoundSelected(roundId: Long): Seq[Vote] =
+  def byRoundSelected(roundId: Long)(implicit session: DBSession): Seq[Vote] =
     where("roundId" -> roundId)
       .where(VoteSql.voted(s.rate))
       .apply()
 
-  def byUser(user: User, roundId: Long): Seq[Vote] =
+  def byUser(user: User, roundId: Long)(implicit session: DBSession): Seq[Vote] =
     where("juryId" -> user.id, "roundId" -> roundId).apply()
 
-  def byUserSelected(user: User, roundId: Long): Seq[Vote] =
+  def byUserSelected(user: User, roundId: Long)(implicit session: DBSession): Seq[Vote] =
     where("juryId" -> user.id, "roundId" -> roundId)
       .where(VoteSql.voted(s.rate))
       .apply()
 
-  def byUserNotSelected(user: User, roundId: Long): Seq[Vote] =
+  def byUserNotSelected(user: User, roundId: Long)(implicit session: DBSession): Seq[Vote] =
     where("juryId" -> user.id, "roundId" -> roundId, "rate" -> Vote.Unrated).apply()
 
   /** Every juror's vote on the file in the round, with the juror, for the organisers' large
     * view: the highest rates first (a binary round's approvals), then the rejections, then the
     * jurors yet to vote; jurors of a rate by name. One query.
     */
-  def byRoundAndImageWithJury(roundId: Long, imageId: Long): Seq[(Vote, User)] =
+  def byRoundAndImageWithJury(roundId: Long, imageId: Long)(implicit session: DBSession): Seq[(Vote, User)] =
     withSQL {
       select(sqls"${resultAll(s)}, ${u.result.*}")
         .from(VoteJdbc as s)
@@ -185,7 +183,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * there), or with `juryId`, has that juror's vote row in it. As the galleries and large
     * view list a round's files, rows with vote's legacy `deleted_at` set count too.
     */
-  def inRound(roundId: Long, pageId: Long, juryId: Option[Long]): Boolean =
+  def inRound(roundId: Long, pageId: Long, juryId: Option[Long])(implicit session: DBSession): Boolean =
     juryId match {
       case None     => RoundImageJdbc.isIn(roundId, pageId)
       case Some(id) =>
@@ -193,7 +191,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
           .map(_.boolean(1)).single().getOrElse(false)
     }
 
-  def findBy(pageId: Long, juryId: Long, roundId: Long): Option[Vote] =
+  def findBy(pageId: Long, juryId: Long, roundId: Long)(implicit session: DBSession): Option[Vote] =
     where("pageId" -> pageId, "juryId" -> juryId, "roundId" -> roundId)
       .apply()
       .headOption
@@ -280,7 +278,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     }
   }
 
-  def allJurors(roundId: Long): Long =
+  def allJurors(roundId: Long)(implicit session: DBSession): Long =
     where("roundId" -> roundId)
       .distinctCount("juryId")
 
@@ -289,7 +287,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * as 0 in all of them. One read of the (round_id, rate) index; the round form's score rule
     * warning, which a round with only worst marks therefore doesn't show.
     */
-  def hasStarVote(roundId: Long): Boolean =
+  def hasStarVote(roundId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT 1 FROM vote WHERE round_id = $roundId AND ${VoteSql.positive(VoteSql.bare)} AND deleted_at IS NULL LIMIT 1"""
       .map(_.int(1)).single().isDefined
 
@@ -339,7 +337,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * (`vote_aside_jury_round_rate_mon_page_idx`); for the marks, the juror's rate-0 rows probing `criteria_rate` by
     * their vote.
     */
-  def castBy(roundId: Long, juryId: Long, criteria: Boolean)(implicit session: DBSession = AutoSession): Boolean =
+  def castBy(roundId: Long, juryId: Long, criteria: Boolean)(implicit session: DBSession): Boolean =
     Seq(sqls"vote", sqls"vote_aside").exists { table =>
       sql"SELECT 1 FROM $table WHERE jury_id = $juryId AND round_id = $roundId AND rate <> 0 LIMIT 1"
         .map(_.int(1)).single().isDefined ||
@@ -359,7 +357,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
   /** The round's vote rows of `pageIds`, by file: (open tasks, rate 0; cast votes, rate other than 0).
     * The source preview's lists of removals show them (R2b plan §4).
     */
-  def taskCounts(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, (Int, Int)] =
+  def taskCounts(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Map[Long, (Int, Int)] =
     if (pageIds.isEmpty) Map.empty
     else
       sql"""SELECT page_id, SUM(rate = 0), SUM(rate <> 0) FROM vote WHERE round_id = $roundId AND page_id IN ($pageIds)
@@ -369,7 +367,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
   /** Whether the round has a vote below 0 (a yes/no round's no, a rated round's ✗): one read of
     * the (round_id, rate) index. The CSV's legend of a rated round whose option was turned off.
     */
-  def hasRejected(roundId: Long): Boolean =
+  def hasRejected(roundId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT 1 FROM vote WHERE round_id = $roundId AND ${VoteSql.rejected(VoteSql.bare)} LIMIT 1"""
       .map(_.int(1)).single().isDefined
 

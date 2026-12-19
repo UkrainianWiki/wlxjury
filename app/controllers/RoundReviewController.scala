@@ -399,7 +399,8 @@ class RoundReviewController @Inject() (
         val rounds = if (given) galleryService.viewerRounds(user, round) else Nil
         // one read: the list, the file's place and the files around it, and (the file in the list) its monument and its
         // comments in the contest, as a round's large view shows them, with the comment form's checks (where the
-        // comment's POST takes it now; the file in the viewer's view of the round after the read, VoteJdbc's provider)
+        // comment's POST takes it now, ImageDiscussionController.takesComment: the refusal, then the file in the
+        // viewer's view of the round)
         tx.read { implicit s =>
           reviewView(round, tab, region, country, RoundsFilter.fromRequest(request), back = backOf(back)).map { view =>
             val list = view.list.get
@@ -407,20 +408,21 @@ class RoundReviewController @Inject() (
             val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
             val files = read.take(Neighbourhood.Window)
             val index = files.indexWhere(_.image.pageId == pageId)
-            val shown = Option.when(index >= 0)(
+            val shown = Option.when(index >= 0) {
+              val inReview = round.distributing && ImageDiscussionController.inReview(user, round, pageId)
+              val refusal =
+                Option.when(given)(galleryService.refusal(user, Some(round), round.contestId, rounds)).flatten
               (files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_)),
                 CommentJdbc.findBySubjectAndContest(pageId, round.contestId),
-                round.distributing && ImageDiscussionController.inReview(user, round, pageId),
-                Option.when(given)(galleryService.refusal(user, Some(round), round.contestId, rounds)).flatten)
-            )
+                ImageDiscussionController.takesComment(user, round, pageId, inReview, refusal))
+            }
             (view, offset, read, files, index, shown)
           }
         }.fold(
           notFound(user, _),
           { case (view, offset, read, files, index, shown) =>
-            shown.fold(Redirect(view.listUrl(1))) { case (monument, comments, inReview, refusal) =>
+            shown.fold(Redirect(view.listUrl(1))) { case (monument, comments, takesComment) =>
               val following = read.drop(index + 1).take(Neighbourhood.Following)
-              val takesComment = ImageDiscussionController.takesComment(user, round, pageId, inReview, refusal)
               // the other rounds of its comments, after the read: Round's provider
               val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
               val commentRounds =
@@ -850,25 +852,28 @@ object RoundReviewController {
     val block = RoundStartBlock.of(round, job)
     val filling = block.contains(RoundStartBlock.Selecting)
     val ready = round.inReview && !job.exists(_.isActive)
+    // the contest's rounds before the read (Round's provider)
+    val contestRounds = Round.findByContest(round.contestId)
     // the form's figures in one read: the files that passed the filters, and per place (only once the fill ended), the
-    // round's jurors and, while the form is shown, the contest's, whether it has votes, D18's check and the jurors'
-    // signature
-    val (inCount, places, roundJurors, loadedJurors, voted, prevChanged, jury) = PoolTxRunner.read { implicit s =>
-      (if (ready) RoundImageJdbc.statusCounts(round.getId).getOrElse(RoundImageJdbc.Status.In, 0) else 0,
-        if (!ready) None
-        else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map { case (scheme, counts) =>
-          (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
-        },
-        User.distributionJurors(round.getId).sortBy(_.getId),
-        if (ready) User.loadJurors(round.contestId) else Nil,
-        ready && RoundImageJdbc.hasVotes(round.getId),
-        ready && RoundService.prevChanged(round),
-        RoundService.jurySignature(round.getId))
-    }
+    // round's jurors and, while the form is shown, the contest's, whether it has votes, D18's check, the jurors'
+    // signature and the score rule's warning
+    val (inCount, places, roundJurors, loadedJurors, voted, prevChanged, jury, scoreRuleWarning) =
+      PoolTxRunner.read { implicit s =>
+        (if (ready) RoundImageJdbc.statusCounts(round.getId).getOrElse(RoundImageJdbc.Status.In, 0) else 0,
+          if (!ready) None
+          else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map { case (scheme, counts) =>
+            (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
+          },
+          User.distributionJurors(round.getId).sortBy(_.getId),
+          if (ready) User.loadJurors(round.contestId) else Nil,
+          ready && RoundImageJdbc.hasVotes(round.getId),
+          ready && RoundService.prevChanged(round),
+          RoundService.jurySignature(round.getId),
+          RoundController.ScoreRuleWarning.of(round.getId, contestRounds))
+      }
     val criterionIds = RoundCriterion.idsOf(round.getId)
     val contestJurors = loadedJurors.filter(_.deletedAt.isEmpty)
     val chosen = if (roundJurors.nonEmpty) roundJurors.flatMap(_.id) else contestJurors.flatMap(_.id)
-    val contestRounds = Round.findByContest(round.contestId)
     // the rating's rule (RoundService.ratingChangeRefusal: no cast vote, no later round taking its files), read only
     // while the form is shown; locked: its reason, as the round form and Round info say it
     val ratingRefusal = if (ready) RoundService.ratingChangeRefusal(round)(AutoSession) else None
@@ -906,7 +911,7 @@ object RoundReviewController {
         directions = round.directions, coordinatorNote = round.coordinatorNote, deadline = round.deadline.map(_.toString),
         detailsShown = true)),
       criteria = CriterionJdbc.all(),
-      scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, contestRounds),
+      scoreRuleWarning = scoreRuleWarning,
       criteriaEnabled = criteriaEnabled,
       storedCriteria = criterionIds,
       // being set up: step 3's heading and the step bar

@@ -78,9 +78,10 @@ class LargeViewController @Inject() (
       val pageRates = LargeViewController.pageRates(request).map(_.toOption.filter(Round.ratesById.contains))
       // one read before the vote: the round, whether it is open to its jurors and the juror not stopped on it (P6), the
       // juror's list the vote is cast in and, when the vote goes ahead, the file's place and where the vote goes on to,
-      // before the vote changes the list. Not open: as a stopped round, to the first page of that list (its tab, order
-      // and monument kept), whose page says the round is closed
-      val checked: Either[String, (Round, RoundList, Option[Neighbourhood])] = tx.read { implicit s =>
+      // before the vote changes the list, and a criterion's vote's row (the juror's own vote of the file in the round).
+      // Not open: as a stopped round, to the first page of that list (its tab, order and monument kept), whose page
+      // says the round is closed
+      val checked: Either[String, (Round, RoundList, Option[Neighbourhood], Option[Vote])] = tx.read { implicit s =>
         val maybeRound = Round.findById(roundId)
         maybeRound.filter(_.openToJurors).filterNot(_ => RoundUser.isStopped(roundId, user.getId)) match {
           case None =>
@@ -90,12 +91,13 @@ class LargeViewController @Inject() (
             val list = RoundList.of(round, user, user.getId, region, GalleryView.of(request))
             val goesAhead = pageRates.exists(_.contains(round.rates.id)) && round.acceptsRate(select) &&
               criteria.isDefined == round.hasCriteria
-            Right((round, list, if (goesAhead) list.around(pageId) else None))
+            Right((round, list, if (goesAhead) list.around(pageId) else None,
+              if (goesAhead && criteria.isDefined) VoteJdbc.findBy(pageId, user.getId, round.getId) else None))
         }
       }
       checked.fold(
         url => Redirect(url),
-        { case (round, list, hood) =>
+        { case (round, list, hood, criterionVote) =>
           pageRates match {
             // no field: a page opened before the pages sent the rating, always refused, nothing stored (the maintainer's
             // decision of 2026-12-05: no read of the round's change log on the vote path). The same file again, rendered
@@ -131,10 +133,8 @@ class LargeViewController @Inject() (
                     shown = shown)
                     .map(n => Option.when(n > 0)(0))
                 case Some(criterion) =>
-                  VoteJdbc
-                    .findBy(pageId, user.getId, round.getId)
-                    .fold[Either[Round.VoteGate, Option[Int]]](Right(None))(vote =>
-                      CriteriaRate.rateCriterionIfOpen(round.getId, vote.getId, criterion, rate = select, shown = shown))
+                  criterionVote.fold[Either[Round.VoteGate, Option[Int]]](Right(None))(vote =>
+                    CriteriaRate.rateCriterionIfOpen(round.getId, vote.getId, criterion, rate = select, shown = shown))
               }
               val voted = gated.toOption.flatten
 
@@ -246,8 +246,8 @@ class LargeViewController @Inject() (
     }
 
   /** The large view of the file (`hood`), read in the action's read (`session`): what its page shows read now, the
-    * page drawn by the function returned, after the read, with what is read outside it (every juror's vote on the
-    * file and the other rounds of its comments: VoteJdbc's and Round's providers).
+    * page drawn by the function returned, after the read, with what is read outside it (the other rounds of its
+    * comments: Round's provider).
     */
   private def showFile(hood: Neighbourhood, user: User, viewed: RoundList)(
       implicit
@@ -279,8 +279,10 @@ class LargeViewController @Inject() (
         roundCriteria.map(c => c -> rates.getOrElse(c.id, 0).toDouble)
       }
 
+    // every juror's vote on the file: not for a juror of the round (the conflict-of-interest rule)
+    val votes = if (others) VoteJdbc.byRoundAndImageWithJury(round.getId, pageId) else Seq.empty
     // each juror's rates of the criteria, for the organisers' list of the file's votes
-    val fileRates = if (roundCriteria.isEmpty || !others) Map.empty[Long, Map[Long, Int]]
+    val fileRates = if (roundCriteria.isEmpty || votes.isEmpty) Map.empty[Long, Map[Long, Int]]
     else CriteriaRate.ratesOfFile(round.getId, pageId)
 
     val monument = hood.file.image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
@@ -297,10 +299,7 @@ class LargeViewController @Inject() (
       list.hiddenCommentRounds)
 
     () => {
-      // every juror's vote on the file: not for a juror of the round (the conflict-of-interest rule)
-      // (VoteJdbc's provider: no session parameter until the votes' area, so after the read)
-      val votes = if (others) VoteJdbc.byRoundAndImageWithJury(round.getId, pageId) else Seq.empty
-      val jurorCriteria = JurorCriteria(roundCriteria, if (votes.isEmpty) Map.empty else fileRates)
+      val jurorCriteria = JurorCriteria(roundCriteria, fileRates)
       // the other rounds the comments were written in, for their badges (views.CommentRound), where the
       // viewer is shown them (LargeViewController.showsCommentRounds): Round's provider, after the read
       lazy val otherRounds =

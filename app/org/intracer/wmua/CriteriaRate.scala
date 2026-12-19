@@ -130,7 +130,7 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
     * rates by `criteria_rate_vote_criterion_uidx`.
     */
   def averages(roundId: Long, pageIds: Seq[Long], juror: Option[Long] = None)(implicit
-      session: DBSession = autoSession
+      session: DBSession
   ): Map[Long, Map[Long, BigDecimal]] = {
     val ofJuror = juror.fold(sqls"")(id => sqls"AND v.jury_id = $id")
     pageIds.distinct.grouped(AveragesChunk).flatMap { chunk =>
@@ -150,7 +150,7 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
     * is not the round's is left out.
     */
   def ratesOfFile(roundId: Long, pageId: Long)(implicit
-      session: DBSession = autoSession
+      session: DBSession
   ): Map[Long, Map[Long, Int]] =
     sql"""SELECT v.id, cr.criterion_id, cr.rate FROM vote v
           STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
@@ -163,7 +163,7 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
   /** The vote's rates, by criterion; a criterion without a row is unrated (0). */
   def getRates(
       voteId: Long
-  )(implicit session: DBSession = autoSession): Seq[CriteriaRate] = withSQL {
+  )(implicit session: DBSession): Seq[CriteriaRate] = withSQL {
     select.from(CriteriaRate as c).where.eq(column.voteId, voteId)
   }.map(CriteriaRate(c)).list()
 }
