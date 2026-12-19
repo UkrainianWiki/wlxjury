@@ -2,6 +2,7 @@ package services
 package distribution
 package source
 
+import controllers.JobController
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
 import scalikejdbc._
@@ -71,7 +72,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
     val preview = new RoundSourcePreviewHandler(distribution)
     val membership = new TestMembership(distribution, preview)
     val scheduler: JobScheduler = TestRoundServices.inlineScheduler(distribution, preview, membership)
-    val rounds = new RoundService(Round, scheduler, distribution)
+    val rounds = new RoundService(Round, scheduler, distribution, PoolTxRunner)
     val previews = new SourcePreviewService(scheduler)
     val edits = new RoundMembershipService(scheduler)
   }
@@ -826,7 +827,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
         play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), new play.api.i18n.DefaultMessagesApi())
       def jobId = sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get
       def cancellable =
-        (controllers.JobController.json(JobJdbc.findById(jobId).get, fx.scheduler) \ "details" \ "cancellable")
+        (JobController.json(JobJdbc.findById(jobId).get, None, fx.scheduler) \ "details" \ "cancellable")
           .asOpt[Boolean]
       val seen = mutable.Buffer.empty[(String, Option[Boolean], Option[String])]
       fx.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>

@@ -82,7 +82,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     val handler = new TestConflicts(Configuration("jobs.roundConflicts.chunkFiles" -> window))
     val scheduler: JobScheduler = TestRoundServices.inlineScheduler(distribution, handler)
     schedulers += scheduler
-    val rounds = new RoundService(Round, scheduler, distribution)
+    val rounds = new RoundService(Round, scheduler, distribution, PoolTxRunner)
 
     implicit val contest: ContestJury = createContests(10).head
     val conflictIds: Seq[Long] = (1L to conflicts.toLong).map(1000L + _)

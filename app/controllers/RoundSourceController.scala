@@ -1,10 +1,10 @@
 package controllers
 
-import db.scalikejdbc.{PoolTxRunner, Round, RoundImageJdbc, User}
+import db.scalikejdbc.{Round, RoundImageJdbc, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.scaladsl.Source
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
-import services.distribution.RoundSourceSnapshot
+import services.distribution.{RoundSourceSnapshot, RoundStartBlock}
 
 import javax.inject.Inject
 import scala.concurrent.Future
@@ -22,7 +22,7 @@ import scala.concurrent.Future
   * contest's people) only to those who may see the round's conflicts ([[RoundSourceController.showsCoi]]); the others
   * see "Not eligible".
   */
-class RoundSourceController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext)
+class RoundSourceController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext, tx: TxRunner)
     extends Secured(cc) with play.api.i18n.I18nSupport {
 
   import RoundSourceController.{showsCoi, visibleList, visibleRound}
@@ -76,8 +76,7 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
       // its files being searched (a fill or a re-apply running): the export would hold the files of before, or none;
       // refused until the search ends (the maintainer, 2026-12-02; the review page offers no link then)
       case Some((round, user))
-          if services.distribution.RoundStartBlock.of(round).contains(
-            services.distribution.RoundStartBlock.Selecting) =>
+          if tx.read(implicit s => RoundStartBlock.of(round)).contains(RoundStartBlock.Selecting) =>
         Conflict(views.html.errorPage(Some(user), "error.title", RoundSourceController.EntriesSearchingKey)(
           request2Messages(request), request))
       case Some((round, _)) =>
@@ -91,8 +90,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         val rows = Source.unfoldAsync(Option(0L)) {
           case None        => Future.successful(None)
           case Some(after) => Future {
-              val window =
-                PoolTxRunner.read(implicit s => RoundImageJdbc.entries(round.getId, listVersion, after, Csv.Chunk))
+              // a read per window: no connection held while the response streams
+              val window = tx.read(implicit s => RoundImageJdbc.entries(round.getId, listVersion, after, Csv.Chunk))
               Some((Option.when(window.size == Csv.Chunk)(window.last.pageId), window))
             }(blocking)
         }.mapConcat(_.map { e =>

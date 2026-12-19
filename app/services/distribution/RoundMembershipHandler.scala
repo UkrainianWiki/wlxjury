@@ -249,13 +249,20 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
   private def build(job: Job): Either[JobError, RoundSourcePreviewHandler.Prepared] = {
     val roundId = roundIdOf(job)
     val st = stateOf(job)
-    (Round.findById(roundId), PoolTxRunner.read(implicit s => JobJdbc.findById(previewIdOf(job)))) match {
-      case (Some(stored), Some(pv)) =>
-        val listSource =
+    // the round, the preview and its version in one read, closed before `prepare` (which may read Commons)
+    PoolTxRunner.read { implicit s =>
+      (Round.findById(roundId), JobJdbc.findById(previewIdOf(job))) match {
+        case (Some(stored), Some(pv)) =>
           // a list's version, or a Commons category's (R6b): the preview's proposed one, the same id once promoted
-          if (!SourcePreview.sourceModeOf(pv).exists(RoundSourceSnapshot.Checked)) None
-          else if (st.committed) st.sourceVersion
-          else PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(pv.id))
+          val listSource =
+            if (!SourcePreview.sourceModeOf(pv).exists(RoundSourceSnapshot.Checked)) None
+            else if (st.committed) st.sourceVersion
+            else RoundSourceSnapshot.proposedOf(pv.id)
+          Some((stored, pv, listSource))
+        case _ => None
+      }
+    } match {
+      case Some((stored, pv, listSource)) =>
         try Right(preview.prepare(stored, SourcePreview.proposedOf(pv, stored),
             Some(RoundDistributionHandler.jobAverageRules(pv)), Some(RoundDistributionHandler.jobRejectedMode(pv)),
             listSource))

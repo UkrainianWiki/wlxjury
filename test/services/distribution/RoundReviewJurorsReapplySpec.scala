@@ -271,7 +271,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
   private def hooked(chunkRows: Int) = {
     val h = new HookedHandler(chunkRows)
     val scheduler = TestRoundServices.inlineScheduler(h)
-    (h, scheduler, new RoundService(Round, scheduler, h))
+    (h, scheduler, new RoundService(Round, scheduler, h, PoolTxRunner))
   }
 
   "the review's fixes" should {

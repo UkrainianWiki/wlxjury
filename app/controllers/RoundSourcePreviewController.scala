@@ -3,10 +3,13 @@ package controllers
 import controllers.EditRound.editRoundForm
 import db.scalikejdbc._
 import modules.BlockingExecutionContext
+import org.intracer.wmua.Image
 import play.api.Logging
 import play.api.data.Form
+import play.api.data.Forms.{optional, single, text}
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
+import scalikejdbc.DBSession
 import services.distribution.{
   DistributionSource,
   RoundDistributionHandler,
@@ -18,7 +21,7 @@ import services.distribution.{
   SourcePreviewService
 }
 import services.imports.FileTitles
-import services.jobs.{Job, JobJdbc, JobScheduler}
+import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import services.{ImageService, RoundService}
 
 import javax.inject.Inject
@@ -54,7 +57,8 @@ class RoundSourcePreviewController @Inject() (
     memberships: RoundMembershipService,
     jobs: JobScheduler,
     formFiles: FormFileParser,
-    rounds: RoundController
+    rounds: RoundController,
+    tx: TxRunner
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport
     with Logging {
@@ -95,21 +99,35 @@ class RoundSourcePreviewController @Inject() (
                 rid =>
                   Option.when(rid == stored.getId)(rid).flatMap(RoundSourceSnapshot.inputOf(_)))
             implicit val request: Request[AnyContent] = listed
-            refusal(stored) match {
-              case Some(key) => Conflict(views.html.errorPage(Some(user), "error.title", key))
-              case None      =>
-                implicit val again: Again = Again(sessionUser, againPreviewOf(stored))
+            // the "Preview again" preview's number, taken before the read (the round form's constraints, which
+            // binding it would run, read on connections of their own)
+            val againId = againPreviewId
+            // the action's read: why the round can't be previewed, the "Preview again" preview, its proposed list
+            // version and its apply, and the round's source mode
+            val read = tx.read { implicit s =>
+              refusal(stored).toLeft {
+                val againJob = againPreviewOf(stored, againId)
+                val againVersion = againJob.flatMap(j => RoundSourceSnapshot.proposedOf(j.id))
+                val applied = againJob.filter(_ => againVersion.isEmpty).flatMap(j =>
+                  JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind,
+                    RoundDistributionHandler.SubjectType, stored.getId, j.id)).exists(
+                  RoundMembershipHandler.stateOf(_).committed
+                )
+                (againJob, againVersion, applied, SourcePreview.currentMode(stored))
+              }
+            }
+            read match {
+              case Left(key) =>
+                Conflict(views.html.errorPage(Some(user), "error.title", key))
+              case Right((againJob, againVersion, applied, currentMode)) =>
+                implicit val again: Again = Again(sessionUser, againJob)
                 again.job match {
                   // its list gone: promoted by an apply of it that saved its change (the round's source now), or
                   // replaced by a newer preview (also after an apply of it that ended out of date, which saved nothing)
-                  case Some(job) if PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(job.id)).isEmpty =>
-                    val applied = PoolTxRunner.read(implicit s =>
-                      JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind,
-                        RoundDistributionHandler.SubjectType, stored.getId, job.id)).exists(
-                      RoundMembershipHandler.stateOf(_).committed)
+                  case Some(_) if againVersion.isEmpty =>
                     refused(user, stored, editRoundForm, if (applied) AgainAppliedKey else AgainReplacedKey)
                   case _ =>
-                    val bound = bind(stored, again.job)
+                    val bound = bind(stored, againVersion, currentMode)
                     csvRefused match {
                       case Some(r) =>
                         refusedForm(user, stored, bound.withError("sourceFileList", r.key, r.args: _*), None)
@@ -152,22 +170,20 @@ class RoundSourcePreviewController @Inject() (
   def applyChange(id: Long, jobId: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (user, round) =>
-        PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)).filter(job => isPreviewOf(job, round)) match {
-          case None      => notFound(sessionUser)
-          case Some(job) =>
+        // the action's read: the job, if it is a preview of the round, then its proposed list version and whether
+        // "Also add" lacks its "Yes, add them" (the contest's files' link plan read only when that could matter)
+        tx.read { implicit s =>
+          JobJdbc.findById(jobId).filter(job => isPreviewOf(job, round)).map(job =>
+            (job, RoundSourceSnapshot.proposedOf(job.id), applyToContestUnconfirmed(job, round)))
+        } match {
+          case None                                      => notFound(sessionUser)
+          case Some((job, proposedVersion, unconfirmed)) =>
             val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
             def field(name: String) = form.get(name).flatMap(_.headOption)
             val posted = ApplyForm(voted = field("voted").filter(_.nonEmpty), reason = field("reason").getOrElse(""))
-            // "Also add these files to the contest's files" (V123): the preview's, for a proposed File list or Commons
-            // category (None: kept); another source turns it off
-            val carried = SourcePreview.toContestOf(job)
-            val alsoToContest = if (toContestOffered(job)) carried.map(_.on) else Some(false)
+            val alsoToContest = applyAlsoToContest(job)
             val votedRemovals = SourcePreview.stateOf(job).diff.votedRemovals
             val reason = posted.reason.trim
-            // carried on without "Yes, add them" (Q9) for a round that has it off now, unless nothing would be added
-            def toContestUnconfirmed = alsoToContest.contains(true) && !round.alsoToContest &&
-              !carried.exists(_.confirmed) &&
-              PoolTxRunner.read(implicit s => ImageService.linkPlan(round.contestId)) != ImageService.LinkPlan.Shared
             val fieldRefusal =
               if (reason.isEmpty || reason.length > RoundMembershipHandler.ReasonMaxLength)
                 Some(RoundMembershipHandler.ReasonKey -> "reason")
@@ -178,13 +194,13 @@ class RoundSourcePreviewController @Inject() (
             fieldRefusal match {
               // nothing to apply: the preview changes neither the source, the filters, the "Also add" setting nor a
               // file (the maintainer, 2026-12-02: an empty change could still be applied); refused before any field
-              case _ if changesNothing(job, round) =>
+              case _ if changesNothing(job, round, proposedVersion) =>
                 applyRefused(user, sessionUser, round, job,
                   posted.refused(RoundSourcePreviewController.NothingKey, Nil, None),
                   Conflict)
               case Some((key, name)) =>
                 applyRefused(user, sessionUser, round, job, posted.refused(key, Nil, Some(name)), BadRequest)
-              case None if toContestUnconfirmed =>
+              case None if unconfirmed =>
                 applyRefused(user, sessionUser, round, job,
                   posted.refused(RoundController.ToContestConfirmKey, Nil, None),
                   Conflict)
@@ -204,11 +220,12 @@ class RoundSourcePreviewController @Inject() (
       }
     }
 
-  /** A done preview that changes nothing: the same source (no new list version), no shown setting changed, the same
+  /** A done preview that changes nothing: the same source (no new list version: `proposedVersion`, the preview's
+    * [[RoundSourceSnapshot.proposedOf]]), no shown setting changed, the same
     * "Also add these files to the contest's files", and no file added, removed (voted or not) or left out as a conflict
     * of interest; the files only reported (deleted, disqualified, upload time not checked, exceptions) change nothing.
     */
-  private def changesNothing(job: Job, round: Round): Boolean = job.isDone && {
+  private def changesNothing(job: Job, round: Round, proposedVersion: Option[Long]): Boolean = job.isDone && {
     val st = SourcePreview.stateOf(job)
     val proposed = SourcePreview.proposedOf(job, round)
     val base = SourcePreview.baseRoundOf(job, round).getOrElse(round)
@@ -217,8 +234,7 @@ class RoundSourcePreviewController @Inject() (
     // the same source; a round from before sources were recorded matches the proposed one (its files and filters
     // decide, below); a new list version is a change
     val baseMode = SourcePreview.baseOf(job).flatMap(_.sourceMode)
-    val sourceSame = (baseMode.isEmpty || baseMode == SourcePreview.sourceModeOf(job)) &&
-      PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(job.id)).isEmpty
+    val sourceSame = (baseMode.isEmpty || baseMode == SourcePreview.sourceModeOf(job)) && proposedVersion.isEmpty
     val before = SourcePreview.baseToContestOf(job).getOrElse(round.alsoToContest)
     val after = if (toContestOffered(job)) SourcePreview.toContestOf(job).fold(before)(_.on) else false
     val filesSame = RoundSourcePreviewController.FileChanges.forall(c => st.diff.count(c) == 0)
@@ -233,11 +249,13 @@ class RoundSourcePreviewController @Inject() (
     */
   private def withPreview(sessionUser: User, id: Long, jobId: Long)(f: (User, Round, Job) => Result)(implicit
       request: Request[AnyContent]): Result = {
-    val found = for {
-      round <- Round.findById(id)
-      job <- PoolTxRunner.read(implicit s => JobJdbc.findById(jobId))
-      if isPreviewOf(job, round)
-    } yield (round, job)
+    val found = tx.read { implicit s =>
+      for {
+        round <- Round.findById(id)
+        job <- JobJdbc.findById(jobId)
+        if isPreviewOf(job, round)
+      } yield (round, job)
+    }
     found match {
       case None               => notFound(sessionUser)
       case Some((round, job)) =>
@@ -250,14 +268,33 @@ class RoundSourcePreviewController @Inject() (
     }
   }
 
-  /** The list preview "Preview again" names ([[AgainPreviewField]]), if it is a list preview of this round in its
+  /** The number "Preview again" posts ([[AgainPreviewField]]), as the round form's data has it, read without the
+    * round form's constraints ([[AgainPreviewForm]]).
+    */
+  private def againPreviewId(implicit request: Request[AnyContent]): Option[Long] =
+    AgainPreviewForm.bindFromRequest().data.get(AgainPreviewField).flatMap(_.trim.toLongOption)
+
+  /** The list preview "Preview again" names (`id`, [[againPreviewId]]), if it is a list preview of this round in its
     * contest; None for anything else (another round's or contest's job, another kind, no number): its lines are
     * then never read.
     */
-  private def againPreviewOf(stored: Round)(implicit request: Request[AnyContent]): Option[Job] =
-    editRoundForm.bindFromRequest().data.get(AgainPreviewField).flatMap(_.trim.toLongOption).flatMap(id =>
-      PoolTxRunner.read(implicit s => JobJdbc.findById(id)))
+  private def againPreviewOf(stored: Round, id: Option[Long])(implicit session: DBSession): Option[Job] =
+    id.flatMap(JobJdbc.findById(_))
       .filter(j => isPreviewOf(j, stored) && SourcePreview.sourceModeOf(j).contains("list"))
+
+  /** "Also add these files to the contest's files" (V123) as the apply saves it: the preview's, for a proposed File list
+    * or Commons category (None: kept); another source turns it off.
+    */
+  private def applyAlsoToContest(job: Job): Option[Boolean] =
+    if (toContestOffered(job)) SourcePreview.toContestOf(job).map(_.on) else Some(false)
+
+  /** The apply's "Also add" carried on without "Yes, add them" (Q9) for a round that has it off now, unless nothing
+    * would be added (the contest's files a shared category: [[ImageService.linkPlan]], read only when the rest holds).
+    */
+  private def applyToContestUnconfirmed(job: Job, round: Round)(implicit session: DBSession): Boolean =
+    applyAlsoToContest(job).contains(true) && !round.alsoToContest &&
+      !SourcePreview.toContestOf(job).exists(_.confirmed) &&
+      ImageService.linkPlan(round.contestId) != ImageService.LinkPlan.Shared
 
   private def isPreviewOf(job: Job, round: Round): Boolean =
     job.kind == SourcePreview.Kind && round.id.exists(job.subjectId.contains) && job.contestId.contains(round.contestId)
@@ -301,7 +338,7 @@ class RoundSourcePreviewController @Inject() (
   /** Why the round's source can't be previewed now: not distributed (in review, being created,
     * finalized, cancelled), or its contest retired. None: it can.
     */
-  private def refusal(round: Round): Option[String] =
+  private def refusal(round: Round)(implicit session: DBSession): Option[String] =
     if (!SourcePreview.editable(round)) Some(NotDistributedKey)
     else if (ContestJuryJdbc.findById(round.contestId).exists(_.retired)) Some(RetiredKey)
     else None
@@ -309,17 +346,16 @@ class RoundSourcePreviewController @Inject() (
   // ── the form ───────────────────────────────────────────────────────────────
 
   /** The round's form, filled as the round form fills it (its recorded source, or the one its settings
-    * establish; a list's text).
+    * establish ([[SourcePreview.currentMode]], `currentMode`); a list's text).
     */
-  private def filled(round: Round): Form[EditRound] = {
+  private def filled(round: Round, currentMode: Option[String]): Form[EditRound] = {
     val jurors = User.findRoundJurors(round.getId).flatMap(_.id)
     val saved = RoundSourceSnapshot.inputOf(round.getId)
     // a saved list too long to post back (R6a): kept on the server, its box empty with a note
     // its "Also add these files to the contest's files" (V123) shown ticked when the round has it on
     RoundController.withSavedList(
       editRoundForm.fill(EditRound(round.copy(topImages = round.topImages.filter(_ > 0)),
-        jurors, None, sourceMode = PoolTxRunner.read(implicit s => SourcePreview.currentMode(round)),
-        sourceFileList = saved,
+        jurors, None, sourceMode = currentMode, sourceFileList = saved,
         toContest = RoundService.ToContest(list = round.alsoToContest))),
       saved)
   }
@@ -327,7 +363,8 @@ class RoundSourcePreviewController @Inject() (
   /** The stored round's form data, overlaid by the posted source and filter fields (§2): only those are
     * taken from the request; a field the page did not post (a disabled one) is none.
     */
-  private def bind(stored: Round, again: Option[Job])(implicit request: Request[AnyContent]): Form[EditRound] = {
+  private def bind(stored: Round, againVersion: Option[Long], currentMode: Option[String])(implicit
+      request: Request[AnyContent]): Form[EditRound] = {
     val all = editRoundForm.bindFromRequest().data
     val asPosted = all.filter { case (k, _) => isFilterKey(k) }
     val noList = !asPosted.get("sourceFileList").exists(_.trim.nonEmpty)
@@ -337,8 +374,7 @@ class RoundSourcePreviewController @Inject() (
     val typedOverKept = kept && !noList
     // "Preview again" of a list preview ([[againPreviewOf]]: of this round in its contest only): its lines from that
     // preview's stored proposed version, never posted back (a list may be longer than the form may be)
-    lazy val againList = again.flatMap(j => PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(j.id))).map(
-      RoundSourceSnapshot.versionInput)
+    lazy val againList = againVersion.map(RoundSourceSnapshot.versionInput)
     // the kept saved list (R6a: too long for the form): the round's current version's, read here
     val posted = if (kept)
       RoundSourceSnapshot.inputOf(stored.getId).fold(asPosted)(saved => asPosted.updated("sourceFileList", saved))
@@ -346,7 +382,9 @@ class RoundSourcePreviewController @Inject() (
       againList.fold(asPosted - RoundController.SourceListKeptField)(lines =>
         (asPosted - RoundController.SourceListKeptField).updated("sourceFileList", lines))
     else asPosted - RoundController.SourceListKeptField
-    val bound = editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
+    val bound = editRoundForm.bind(filled(stored, currentMode).data.filterNot { case (k, _) =>
+      isFilterKey(k)
+    } ++ posted)
     if (typedOverKept) bound.withError("sourceFileList", RoundController.KeptTypedKey) else bound
   }
 
@@ -356,11 +394,11 @@ class RoundSourcePreviewController @Inject() (
     * [[bind]] reads on the server, so a list longer than the form may be previews again too. None for a list whose
     * proposed version is gone (a newer preview replaced it): "Edit source and filters…" then.
     */
-  private def againFields(round: Round, job: Job): Option[Seq[(String, String)]] = {
+  private def againFields(round: Round, job: Job, proposedVersion: Option[Long]): Option[Seq[(String, String)]] = {
     val proposed = SourcePreview.proposedOf(job, round)
     val mode = SourcePreview.sourceModeOf(job)
     val list = mode.contains("list")
-    Option.when(!list || PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(job.id)).isDefined) {
+    Option.when(!list || proposedVersion.isDefined) {
       // its "Also add these files to the contest's files" as carried (V123); a preview without it, without the box
       val toContest = SourcePreview.toContestOf(job)
       val form = editRoundForm.fill(EditRound(proposed.copy(topImages = proposed.topImages.filter(_ > 0)), Nil, None,
@@ -474,10 +512,14 @@ class RoundSourcePreviewController @Inject() (
                 if (!RoundService.validSource(Some(mode), list, configured, user.id))
                   refused(user, stored, bound, RoundService.SourceRefusedKey)
                 else {
-                  // the rounds it leaves out, checked as a re-apply's queueing checks them
-                  PoolTxRunner.read(implicit s => RoundDistributionHandler.excludedRounds(configured))
                   val toContest = toContestPosted(edit, mode, bound)
-                  toContestUnconfirmed(stored, edit, toContest) match {
+                  // a read of its own after the cut's ranking, which may ask Commons: the rounds it leaves out,
+                  // checked as a re-apply's queueing checks them, and the "Yes, add them" the box needs
+                  val unconfirmed = tx.read { implicit s =>
+                    RoundDistributionHandler.excludedRounds(configured)
+                    toContestUnconfirmed(stored, edit, toContest)
+                  }
+                  unconfirmed match {
                     case Some(field) =>
                       refusedForm(user, stored, bound.withError(field, RoundController.ToContestConfirmKey), None)
                     case None =>
@@ -534,10 +576,10 @@ class RoundSourcePreviewController @Inject() (
   /** The box turned on (the round has it off) without "Yes, add them" (Q9), unless the contest's files are a shared
     * category (nothing would be added): the confirmation's field, where the form shows the refusal.
     */
-  private def toContestUnconfirmed(stored: Round, edit: EditRound, toContest: Option[SourcePreview.ToContest])
-      : Option[String] =
+  private def toContestUnconfirmed(stored: Round, edit: EditRound, toContest: Option[SourcePreview.ToContest])(implicit
+      session: DBSession): Option[String] =
     Option.when(toContest.exists(t => t.on && !t.confirmed) && !stored.alsoToContest &&
-      PoolTxRunner.read(implicit s => ImageService.linkPlan(stored.contestId)) != ImageService.LinkPlan.Shared)(
+      ImageService.linkPlan(stored.contestId) != ImageService.LinkPlan.Shared)(
       if (edit.commonsCategory) "categoryToContestConfirmed" else "listToContestConfirmed")
 
   // ── the page ───────────────────────────────────────────────────────────────
@@ -546,42 +588,8 @@ class RoundSourcePreviewController @Inject() (
       applyForm: ApplyForm, request: RequestHeader)(implicit messages: Messages): PreviewView = {
     val st = SourcePreview.stateOf(job)
     val roundId = round.getId
-    // the apply of this preview: the round's latest `round_membership` job of this preview (by its params, so that
-    // a later action of that kind, PR B's, never hides it)
-    val applyJob = PoolTxRunner.read(implicit s =>
-      JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType,
-        roundId, job.id))
-    // the apply ended out of date (the round changed since the preview, nothing changed): what it found, then what
-    // the preview's own signals say now; only "Preview again" is offered
-    val applyOutOfDate = applyJob.flatMap(RoundMembershipHandler.outOfDate)
-    // its "Distribute new files": the round's distribution job queued after it (a fill, then its distribute)
-    val followUp = applyJob.filter(a => a.isDone && applyOutOfDate.isEmpty).flatMap(a =>
-      PoolTxRunner.read(implicit s =>
-        JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId)))
-        .get(roundId).filter(_.id > a.id))
     val mayApply = mayEditSource(sessionUser, round)
-    val changeable = SourcePreview.editable(round) && !ContestJuryJdbc.findById(round.contestId).exists(_.retired)
-    // an apply cancelled before it saved anything leaves the preview to apply again, and one that ended out of date
-    // to preview again (it is stale); one root abandoned, partly applied, doesn't
-    val applyHolds = applyJob.exists(a =>
-      (a.status != services.jobs.JobStatus.Cancelled ||
-        RoundMembershipHandler.stateOf(a).abandonedBy.isDefined) && applyOutOfDate.isEmpty)
-    // out of date: only while no apply of it holds (an applied preview's own change wrote the round's new source and
-    // settings, and its "Distribute new files" added files: its job says what it did, never "out of date"); an apply
-    // that ended out of date gives what it found first
-    val stale = if (!job.isDone || applyHolds) Nil
-    else
-      (applyOutOfDate.getOrElse(Nil) ++ PoolTxRunner.read(implicit s => SourcePreview.staleness(job, round))).distinct
-    // the round's latest source edit, or a change of its jurors per file (R5), failed after saving its change: its
-    // Retry (or root's Abandon) first (RoundJobGate, as the preview's and the apply's POSTs refuse)
-    val halfApplied = Option.when(mayApply && job.isDone && changeable && !applyHolds)(
-      PoolTxRunner.read(implicit s => RoundJobGate.halfApplied(roundId))).flatten
-      .map(SourceEditState.HalfApplied(_))
-    val offered = mayApply && job.isDone && changeable && !applyHolds && halfApplied.isEmpty
-    val again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten
-    val rounds = Round.findByContest(round.contestId)
     val proposed = SourcePreview.proposedOf(job, round)
-    val nothing = changesNothing(job, round)
     // the preview sets upload dates other than the round's (not the rule removed): its files outside the new dates have
     // a tab, a row of the summary and one of the apply form; elsewhere the tab's address shows the first tab
     val newDates = proposed.uploadWindow.isDefined &&
@@ -594,11 +602,65 @@ class RoundSourcePreviewController @Inject() (
         listed.size, SourcePreview.PageSize)
     val ids = if (job.isDone) listed.slice(pager.offset, pager.offset + SourcePreview.PageSize) else Nil
     val removals = SourcePreview.Category.RemovalTabs.contains(tab)
+    // the page's read
+    val read = tx.read { implicit s =>
+      // the apply of this preview: the round's latest `round_membership` job of this preview (by its params, so that
+      // a later action of that kind, PR B's, never hides it)
+      val applyJob = JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind,
+        RoundDistributionHandler.SubjectType, roundId, job.id)
+      // the apply ended out of date (the round changed since the preview, nothing changed): what it found, then what
+      // the preview's own signals say now; only "Preview again" is offered
+      val applyOutOfDate = applyJob.flatMap(RoundMembershipHandler.outOfDate)
+      // its "Distribute new files": the round's distribution job queued after it (a fill, then its distribute)
+      val followUp = applyJob.filter(a => a.isDone && applyOutOfDate.isEmpty).flatMap(a =>
+        JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId))
+          .get(roundId).filter(_.id > a.id))
+      val changeable = SourcePreview.editable(round) && !ContestJuryJdbc.findById(round.contestId).exists(_.retired)
+      // an apply cancelled before it saved anything leaves the preview to apply again, and one that ended out of date
+      // to preview again (it is stale); one root abandoned, partly applied, doesn't
+      val applyHolds = applyJob.exists(a =>
+        (a.status != JobStatus.Cancelled ||
+          RoundMembershipHandler.stateOf(a).abandonedBy.isDefined) && applyOutOfDate.isEmpty)
+      // out of date: only while no apply of it holds (an applied preview's own change wrote the round's new source
+      // and settings, and its "Distribute new files" added files: its job says what it did, never "out of date"); an
+      // apply that ended out of date gives what it found first
+      val stale = if (!job.isDone || applyHolds) Nil
+      else (applyOutOfDate.getOrElse(Nil) ++ SourcePreview.staleness(job, round)).distinct
+      // the round's latest source edit, or a change of its jurors per file (R5), failed after saving its change: its
+      // Retry (or root's Abandon) first (RoundJobGate, as the preview's and the apply's POSTs refuse)
+      val halfApplied = Option.when(mayApply && job.isDone && changeable && !applyHolds)(
+        RoundJobGate.halfApplied(roundId)).flatten.map(SourceEditState.HalfApplied(_))
+      // a list's proposed version (V120), while it is kept
+      val proposedVersion = RoundSourceSnapshot.proposedOf(job.id)
+      // the done apply's files first voted after its check, kept (decision Q1): the first few
+      val votedAfter = applyJob.filter(_.isDone).map(a =>
+        RoundMembershipHandler.stateOf(a).votedAfter.ids.take(RoundSourcePreviewController.VotedAfterShown))
+        .getOrElse(Nil)
+      val found = ImageJdbc.findByPageIds(ids ++ votedAfter)
+      PreviewRead(
+        applyJob = applyJob,
+        applyOutOfDate = applyOutOfDate,
+        followUp = followUp,
+        offered = mayApply && job.isDone && changeable && !applyHolds && halfApplied.isEmpty,
+        stale = stale,
+        halfApplied = halfApplied,
+        proposedVersion = proposedVersion,
+        files = ids.flatMap(found.get),
+        // each file's open tasks and cast votes over every juror: cast or not, never a vote's value, so also to an
+        // admin or root who judges the open round (the maintainer's decision of 2026-12-10)
+        tasks = if (removals) VoteJdbc.taskCounts(roundId, ids) else Map.empty,
+        addedHow = if (removals) RoundImageJdbc.addedHowOf(roundId, ids) else Map.empty,
+        votedAfter = votedAfter.flatMap(found.get)
+      )
+    }
+    import read.{applyJob, applyOutOfDate, followUp, offered, stale, halfApplied}
+    val again = Option.when(offered && stale.nonEmpty)(againFields(round, job, read.proposedVersion)).flatten
+    val rounds = Round.findByContest(round.contestId)
+    val nothing = changesNothing(job, round, read.proposedVersion)
     val base = SourcePreview.baseOf(job)
     val current = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
     // a list's proposed version (V120), while it is kept: its counts and a link to its lines
-    val proposedList =
-      PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(job.id)).flatMap(RoundSourceSnapshot.summaryOf(_))
+    val proposedList = read.proposedVersion.flatMap(RoundSourceSnapshot.summaryOf(_))
     PreviewView(
       round = round,
       // the round's header (design D, step 3, part 2): a page of the tab that opened it (its origin: Matching files
@@ -645,12 +707,9 @@ class RoundSourcePreviewController @Inject() (
         .filterNot(services.RoundLineage.cancelled).filter(_.deletedAt.isEmpty).filter(user.canViewOrgInfo),
       tab = tab,
       pager = pager,
-      files = { val found = PoolTxRunner.read(implicit s => ImageJdbc.findByPageIds(ids)); ids.flatMap(found.get) },
-      // each file's open tasks and cast votes over every juror: cast or not, never a vote's value, so also to an admin
-      // or root who judges the open round (the maintainer's decision of 2026-12-10)
-      tasks = if (removals) VoteJdbc.taskCounts(round.getId, ids) else Map.empty,
-      addedHow =
-        if (removals) PoolTxRunner.read(implicit s => RoundImageJdbc.addedHowOf(round.getId, ids)) else Map.empty,
+      files = read.files,
+      tasks = read.tasks,
+      addedHow = read.addedHow,
       toContest = {
         // "Also add these files to the contest's files" (V123): the round's when previewed (the live one for a
         // preview from before that was kept), and what the apply saves: the carried value for a File list or Commons
@@ -659,14 +718,10 @@ class RoundSourcePreviewController @Inject() (
         val after = if (toContestOffered(job)) SourcePreview.toContestOf(job).fold(before)(_.on) else false
         Option.when(toContestOffered(job) || before)(before -> after)
       },
-      // the done apply's files first voted after its check, kept (decision Q1): their titles, the first few
       newDates = newDates,
       tabs = tabs,
-      votedAfter = applyJob.filter(_.isDone).map { a =>
-        val kept = RoundMembershipHandler.stateOf(a).votedAfter.ids.take(RoundSourcePreviewController.VotedAfterShown)
-        val found = PoolTxRunner.read(implicit s => ImageJdbc.findByPageIds(kept))
-        kept.flatMap(found.get)
-      }.getOrElse(Nil)
+      // the done apply's files first voted after its check, kept (decision Q1): their titles, the first few
+      votedAfter = read.votedAfter
     )
   }
 }
@@ -730,6 +785,9 @@ object RoundSourcePreviewController {
     */
   val AgainPreviewField = "againPreview"
 
+  /** [[AgainPreviewField]] alone, without the round form's constraints, which read the database. */
+  private val AgainPreviewForm = Form(single(AgainPreviewField -> optional(text)))
+
   /** "Preview again" of a list preview whose proposed version a newer preview replaced: its list is gone. */
   val AgainReplacedKey = "round.source.preview.again.replaced"
 
@@ -788,23 +846,20 @@ object RoundSourcePreviewController {
 
   /** The round's latest change of source and filters, as the review page links it: its latest apply (its preview),
     * with its latest done preview if that is newer than the apply's (F24: a change previewed since, not applied, is
-    * reached from there too); else its latest done preview. None for a viewer who may not open it ([[mayOpenPreview]]).
+    * reached from there too); else its latest done preview. In the caller's read; the caller shows it only to a viewer
+    * who may open it ([[mayOpenPreview]], asked after the read).
     */
-  def latestChange(user: User, round: Round): Option[SourceChange] =
-    if (!mayOpenPreview(user, round)) None
-    else {
-      val roundId = round.getId
-      // the latest done preview, whatever newer one runs or failed
-      val previewed = PoolTxRunner.read(implicit s => SourcePreview.latestDonePreview(roundId)).map(p =>
-        SourceChange(p.id, None, p.finishedAt))
-      // its latest source edit (by its action, so that a later action of the kind, PR B's, never hides it)
-      PoolTxRunner.read(implicit s =>
-        JobJdbc.latestOfSubjectWithAction(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
-          RoundMembershipHandler.Action.SourceEdit))
-        .flatMap(a => (a.params \ "previewJobId").asOpt[Long].map(SourceChange(_, Some(a))))
-        .map(c => c.copy(newer = previewed.filter(_.previewJobId > c.previewJobId)))
-        .orElse(previewed)
-    }
+  def latestChangeOf(round: Round)(implicit session: DBSession): Option[SourceChange] = {
+    val roundId = round.getId
+    // the latest done preview, whatever newer one runs or failed
+    val previewed = SourcePreview.latestDonePreview(roundId).map(p => SourceChange(p.id, None, p.finishedAt))
+    // its latest source edit (by its action, so that a later action of the kind, PR B's, never hides it)
+    JobJdbc.latestOfSubjectWithAction(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
+      RoundMembershipHandler.Action.SourceEdit)
+      .flatMap(a => (a.params \ "previewJobId").asOpt[Long].map(SourceChange(_, Some(a))))
+      .map(c => c.copy(newer = previewed.filter(_.previewJobId > c.previewJobId)))
+      .orElse(previewed)
+  }
 
   /** What the round form and the review page say `sessionUser` beside a distributed round's source (its contest not
     * retired; round/sourceEditNote): for those who may edit it ([[mayEditSource]]) nothing (`Offered`: File rules' Which
@@ -813,14 +868,23 @@ object RoundSourcePreviewController {
     * judges the open round (the maintainer, 2026-12-10). None: nothing.
     */
   def sourceEditState(sessionUser: User, round: Round): Option[SourceEditState] =
-    if (!SourcePreview.editable(round) || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
-    else if (mayEditSource(sessionUser, round))
-      // a half-applied source edit or change of the jurors per file (RoundJobGate): its form would be refused
-      Some(PoolTxRunner.read(implicit s => RoundJobGate.halfApplied(round.getId)).fold[SourceEditState](
-        SourceEditState.Offered
-      )(
-        SourceEditState.HalfApplied(_)))
-    else None
+    if (!editsSource(sessionUser, round)) None
+    // a read of its own: the round form's state reads in the auto session (RoundEditState.load)
+    else PoolTxRunner.read(implicit s => sourceEditStateIn(round, edits = true))
+
+  /** Whether `sessionUser` may edit the round's source now, but for its contest being retired: [[sourceEditState]]'s
+    * check, asked before a caller's read ([[sourceEditStateIn]]).
+    */
+  def editsSource(sessionUser: User, round: Round): Boolean =
+    SourcePreview.editable(round) && mayEditSource(sessionUser, round)
+
+  /** [[sourceEditState]] in the caller's read, with [[editsSource]]'s answer `edits` asked before it: a half-applied
+    * source edit or change of the jurors per file (RoundJobGate), whose form would be refused.
+    */
+  def sourceEditStateIn(round: Round, edits: Boolean)(implicit session: DBSession): Option[SourceEditState] =
+    if (!edits || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
+    else Some(RoundJobGate.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
+      SourceEditState.HalfApplied(_)))
 
   val NotDistributedKey = "round.source.preview.not.distributed"
   val RetiredKey = "round.source.preview.retired"
@@ -893,6 +957,23 @@ final case class ApplyForm(voted: Option[String] = None, reason: String = "",
 object ApplyForm {
   val empty: ApplyForm = ApplyForm()
 }
+
+/** What the preview page reads in its one read ([[PreviewView]]'s figures of the same names); `offered`: the apply or
+  * "Preview again" is offered (the viewer may apply, the preview is done, the round changeable, no apply of it holds,
+  * no source edit half applied); `proposedVersion`: the preview's proposed list version, while it is kept.
+  */
+private[controllers] final case class PreviewRead(
+    applyJob: Option[Job],
+    applyOutOfDate: Option[Seq[String]],
+    followUp: Option[Job],
+    offered: Boolean,
+    stale: Seq[String],
+    halfApplied: Option[SourceEditState.HalfApplied],
+    proposedVersion: Option[Long],
+    files: Seq[Image],
+    tasks: Map[Long, (Int, Int)],
+    addedHow: Map[Long, String],
+    votedAfter: Seq[Image])
 
 /** The preview page's figures ([[RoundSourcePreviewController.page]]).
   *

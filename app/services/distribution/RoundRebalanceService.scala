@@ -146,7 +146,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
         adminLog.info(s"action=juror_add accountId=${by.getId} contestId=${round.contestId} roundId=${round.getId} " +
           s"jurorId=$jurorId donors=${ticked.mkString(",")} jobId=${job.id} state=queued")
         jobs.started(job.id)
-        Queued(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
+        Queued(jobs.current(job))
       case AddedToReview =>
         adminLog.info(s"action=juror_add accountId=${by.getId} contestId=${round.contestId} roundId=${round.getId} " +
           s"jurorId=$jurorId state=review")
@@ -253,7 +253,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
           s"action=juror_reassign accountId=${by.getId} contestId=${round.contestId} roundId=${round.getId} " +
             s"jurorId=$from receivers=${ticked.mkString(",")} jobId=${job.id} state=queued")
         jobs.started(job.id)
-        Queued(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
+        Queued(jobs.current(job))
       case other => other
     }
   }
@@ -314,7 +314,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
           s"action=juror_quorum accountId=${by.getId} contestId=${round.contestId} roundId=${round.getId} " +
             s"from=$from to=$to jobId=${job.id} state=queued")
         jobs.started(job.id)
-        Queued(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
+        Queued(jobs.current(job))
       case other => other
     }
   }

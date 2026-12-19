@@ -408,7 +408,7 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       val service = new RoundService(Round,
         new services.jobs.JobScheduler(Seq(TestRoundServices.handler()),
           services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Background)),
-        TestRoundServices.handler())
+        TestRoundServices.handler(), PoolTxRunner)
       def lastId(table: SQLSyntax): Long =
         DB.readOnly(implicit s => sql"SELECT COALESCE(MAX(id), 0) FROM $table".map(_.long(1)).single().get)
       // the press as RoundController's save makes it ("Distribute new files" ticked, nothing listed), read as the page

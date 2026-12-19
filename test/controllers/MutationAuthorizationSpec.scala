@@ -646,7 +646,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
             .toOption.get
         }
         val controller = new JobController(
-          app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem))
+          app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem),
+          PoolTxRunner)
 
         // another contest's job is answered as a missing one
         status(controller.status(job.id)
@@ -684,7 +685,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
         }
         val missing = job.id + 1000
         val controller = new JobController(
-          app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem))
+          app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem),
+          PoolTxRunner)
 
         val (answers, logged) = LogCapture.lines("security.authz") {
           for (id <- Seq(job.id, missing)) yield {
@@ -723,7 +725,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
             .toOption.get
         }
         val controller = new JobController(
-          app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem))
+          app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem),
+          PoolTxRunner)
         def cancel(returnTo: String) = {
           val result = call(controller.cancel(job.id),
             adminPost(s"/admin/jobs/${job.id}/cancel", admin.email, "returnTo" -> returnTo))
@@ -763,7 +766,8 @@ class MutationAuthorizationSpec extends AppDbSpec {
       val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = a.id))
       TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
       val jobs = new JobController(
-        app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem))
+        app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem),
+        PoolTxRunner)
       (b, both, bOnly, former, job, round, jobs)
     }
 
