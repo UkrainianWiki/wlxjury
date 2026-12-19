@@ -50,10 +50,10 @@ test("leaves the page at its top when the file is wholly in view", () => {
     expect(document.getElementById("7").scrollIntoView).not.toHaveBeenCalled();
 });
 
-test("scrolls a file below the window, or cut by its edge, to the middle", () => {
+test("scrolls a file below the window, or cut by its edge, to the middle, at once (not the root's smooth scroll)", () => {
     let win = fakeWindow("#file-7", { top: 1500, bottom: 1700, left: 10, right: 200 });
     expect(anchor.reveal(win)).toBe(true);
-    expect(document.getElementById("7").scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    expect(document.getElementById("7").scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "instant" });
     win = fakeWindow("#file-7", { top: 800, bottom: 1000, left: 10, right: 200 });
     expect(anchor.reveal(win)).toBe(true);
 });
@@ -81,7 +81,7 @@ test("a file taller than the window: in view with its top in the upper half, els
     // further down: to its top, its title never above the window
     win = fakeWindow("#file-7", { top: 2000, bottom: 3200, height: 1200, left: 10, right: 200 });
     expect(anchor.reveal(win)).toBe(true);
-    expect(el().scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(el().scrollIntoView).toHaveBeenCalledWith({ block: "start", behavior: "instant" });
     // its top above the window (scrolled past)
     win = fakeWindow("#file-7", { top: -300, bottom: 900, height: 1200, left: 10, right: 200 });
     expect(anchor.reveal(win)).toBe(true);
@@ -105,7 +105,7 @@ test("checks again once the page has loaded, unless the user has scrolled", () =
     // the images loaded and pushed the file below the window: scrolled to it
     document.getElementById("7").getBoundingClientRect = () => ({ top: 1500, bottom: 1680, height: 180, left: 10, right: 200 });
     listeners.load();
-    expect(document.getElementById("7").scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    expect(document.getElementById("7").scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "instant" });
     // the same, but the user scrolled meanwhile: left where they are
     win = make(0);
     anchor.start(win);

@@ -15,12 +15,21 @@
 import { test, expect } from '../lib/fixtures.js';
 import { largePath } from '../lib/actions.js';
 
-/** The page's scroll position once its scripts ran (file-anchor.js runs on DOMContentLoaded). */
+/** The page's scroll position once its scripts ran (file-anchor.js runs on DOMContentLoaded). Its
+  * scroll is at once (behavior 'instant'), never an animation still under way at the load. */
 async function settledScrollY(page) {
   await page.waitForLoadState('load');
   // a frame for a scroll to apply
   return page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(window.scrollY))));
 }
+
+/** Whether the element is wholly in the window now, read once: toBeInViewport retries, and so would
+  * pass a smooth scroll that reaches the file a second later, or miss why one ended short of it (the
+  * root's scroll-behavior: smooth in file-anchor.js's scroll, WebKit, CI, 2026-12-19). */
+const wholeInWindow = (locator) => locator.evaluate((el) => {
+  const r = el.getBoundingClientRect();
+  return r.top >= 0 && r.bottom <= window.innerHeight;
+});
 
 /** Back from the file's large view (its "Back to gallery" link) or by Esc; waits for the list. */
 async function backFrom(page, largeHref, how) {
@@ -95,7 +104,9 @@ test('Back from a file several rows down in the by-rate gallery shows that file'
     await backFrom(page, largeHref, 'back');
     expect(new URL(page.url()).hash).toBe(`#file-${pageId}`);
     await settledScrollY(page);
-    await expect(page.locator(`li[data-file-anchor="${pageId}"]`)).toBeInViewport({ ratio: 1 });
+    const file = page.locator(`li[data-file-anchor="${pageId}"]`);
+    expect(await wholeInWindow(file), 'the file in the window once the page has loaded').toBe(true);
+    await expect(file).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);
     await context.close();
   });
@@ -116,6 +127,7 @@ test('Back from a row further down in the comments report shows that row, its ti
     expect(new URL(page.url()).hash).toBe(`#file-${pageId}`);
     await settledScrollY(page);
     const back = page.locator(`article[data-file-anchor="${pageId}"]`);
+    expect(await wholeInWindow(back.locator('h2')), 'its title in the window once the page has loaded').toBe(true);
     await expect(back).toBeInViewport();
     await expect(back.locator('h2')).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => window.scrollY), 'scrolled down to it').toBeGreaterThan(0);

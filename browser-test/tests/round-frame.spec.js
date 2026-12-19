@@ -352,6 +352,14 @@ test.describe('the frame under stress [Review Focus 4]', () => {
           }
           return n;
         });
+        // room for the tooltip in the window: the fixture contest's bar of rounds above the header grows with the rounds
+        // other specs add, and pushed the link to the window's foot, where the tooltip's last pixels lay outside the
+        // window (elementFromPoint gives null there, counted as covered: 3 points, Chromium, 2026-12-18). Scrolled up
+        // by what it lacks (6 rem: the tooltip's lines and more), the link stays below the header, above the tools row
+        await link.evaluate((a) => {
+          const lack = a.getBoundingClientRect().bottom + 6 * 16 - window.innerHeight;
+          if (lack > 0) window.scrollBy({ top: lack, behavior: 'instant' });
+        });
         await link.hover();
         await expect.poll(covered, `${mode}: pointed at, the tooltip whole`).toBe(0);
         // focused by the keyboard (:focus-visible): Tab from the header's last tab

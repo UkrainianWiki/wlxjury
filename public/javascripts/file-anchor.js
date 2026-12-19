@@ -59,12 +59,16 @@
     }
   }
 
-  /** Scrolls to the fragment's file if it is out of view; returns whether it scrolled. */
+  /** Scrolls to the fragment's file if it is out of view; returns whether it scrolled. At once
+    * (behavior 'instant', as a fragment's jump), not with the root's smooth scroll-behavior
+    * (Bootstrap's reboot): the page opens at the file, and [[start]]'s check at load reads where
+    * this scroll left the page, not a point of its animation, which it took for the user's scroll
+    * and so never corrected a file the page's layout had moved since (WebKit, CI, 2026-12-19). */
   function reveal(win) {
     if (navigationType(win) !== 'navigate') return false;
     var el = target(win.document, win.location.hash);
     if (!el || inView(win, el)) return false;
-    el.scrollIntoView({ block: tall(win, el) ? 'start' : 'center' });
+    el.scrollIntoView({ block: tall(win, el) ? 'start' : 'center', behavior: 'instant' });
     return true;
   }
 
