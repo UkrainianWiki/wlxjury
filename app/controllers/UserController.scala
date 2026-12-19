@@ -722,7 +722,8 @@ class UserController @Inject() (cc: ControllerComponents,
     *  - `extras`: an invitation is mailed only if "Send an invitation email" was ticked; the
     *    comment goes with the save's entries in the account change log;
     *  - an access role for an account that may not take one directly
-    *    ([[User.mayTakeAccessRole]]) becomes an invitation;
+    *    ([[User.mayTakeAccessRole]]) becomes an invitation, unless it holds one in the contest
+    *    already ([[UserController.roleNeedsInvitation]]);
     *  - `rootChange`: root's change of another account's users.is_root with the Root field
     *    (checked in [[saveUser]]), only for an account whose holder proved its email (L2). A
     *    contest role never changes it.
@@ -792,8 +793,8 @@ class UserController @Inject() (cc: ControllerComponents,
       .filter(_ => user.hasRole(User.ROOT_ROLE) || !editedUser.hasRole(User.ROOT_ROLE))
       .filterNot(r => editedUser.contestRole.contains(r))
       .filter(r => UserController.seriesRoleWriteAllowed(user, editedUser, r))
-    val roleNeedsInvitation =
-      newRole.exists(User.ACCESS_ROLES.contains) && editedUser.contestId.isDefined && !editedUser.mayTakeAccessRole
+    val roleNeedsInvitation = editedUser.contestId.isDefined &&
+      newRole.exists(UserController.roleNeedsInvitation(editedUser, editedUser.contestRole, _))
     // a role change, root's made or taken included: decided on the account before the save, so
     // never in the same save as a password set (which unverifies the email it was decided on)
     // (a contest role only for an account shown in a contest: updateAccount ignores it otherwise)
@@ -876,7 +877,7 @@ class UserController @Inject() (cc: ControllerComponents,
         refused(
           if (key == "user.in.other.contests" || key == "account.retired.meanwhile" ||
               key == "series.admin.protected.role") None
-          else if (key == LastAdminGuard.RefusedKey) Some("roles")
+          else if (key == LastAdminGuard.RefusedKey || key == "role.changed.meanwhile") Some("roles")
           else Some("email"),
           key,
           emailWas = Option.when(key == "user.email.changed.meanwhile")(
@@ -989,6 +990,13 @@ class UserController @Inject() (cc: ControllerComponents,
           // the series rule again, under the account's row lock (a grant committed meanwhile)
           if (newRole.exists { case (role, _) => !UserController.seriesRoleWriteAllowed(user, editedUser, role) })
             throw new UserController.Refused("series.admin.protected.role")
+          // a role to be given at once, decided again on the account and membership as they are now: the
+          // access role the member held may have been taken away since (or the email unverified)
+          if (!roleNeedsInvitation && newRole.exists { case (role, contestId) =>
+              locked.exists(UserController.roleNeedsInvitation(_,
+                UserContestJdbc.find(userId, contestId).map(_.role), role))
+            })
+            throw new UserController.Refused("role.changed.meanwhile")
           // the contest's last admin keeps the role, unless root changes it (the remove-member plan's D2), an
           // invitation's role included: read under the account's row lock and the contest's Admin memberships'
           // (LastAdminGuard), so of two admins demoting each other at once the second is refused
@@ -1862,6 +1870,16 @@ object UserController {
       (UserContestJdbc.findByUser(account.getId).map(_.contestId) ++ User.contestsWorkedIn(account.getId))
         .forall(adminOf.contains)
     }
+
+  /** Whether a change to `role` waits for an invitation of `account`, whose role in the contest is
+    * `held`: an access role for an account that may not take one directly
+    * ([[User.mayTakeAccessRole]], O2), unless it holds an access role in the contest already (the
+    * maintainer's decision of 2026-12-19): the contest's admins trust that membership, as "Add
+    * people from another of your contests" does. A role without access (joined by an email or wiki
+    * account nobody proved) vouches for nothing, nor does a role in another contest.
+    */
+  def roleNeedsInvitation(account: User, held: Option[String], role: String): Boolean =
+    User.ACCESS_ROLES.contains(role) && !account.mayTakeAccessRole && !held.exists(User.ACCESS_ROLES.contains)
 
   /** Whether a role write of `role` for `account` in the contest the edit form shows is allowed by
     * the series rule (contest series plan §3.3, "The role writes"; the maintainer kept it on
