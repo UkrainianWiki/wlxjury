@@ -101,7 +101,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
         pollInterval = 50.millis, heartbeatInterval = 200.millis, lease = 60.seconds))
     schedulers += s
     s.start()
-    (new RoundService(Round, s, h), s)
+    (new RoundService(Round, s, h, PoolTxRunner), s)
   }
 
   // ── fixture ────────────────────────────────────────────────────────────────
@@ -232,7 +232,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val h = new TestHandler(chunkRows = 2)
       h.failBeforeChunk = Some(1)
       val scheduler = TestRoundServices.inlineScheduler(h)
-      val service = new RoundService(Round, scheduler, h)
+      val service = new RoundService(Round, scheduler, h, PoolTxRunner)
       val roundId = service.submit(newRound(contest, "Old"), jurors.map(_.getId), None, review = false).round.getId
       val job = jobOf(roundId)
       DB.autoCommit { implicit s =>
@@ -359,7 +359,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // the fill's one chunk, then the distribute's: that one fails
       h.failBeforeChunk = Some(2)
       val scheduler = TestRoundServices.inlineScheduler(h)
-      new RoundService(Round, scheduler, h).distributeNewFiles(round.getId)
+      new RoundService(Round, scheduler, h, PoolTxRunner).distributeNewFiles(round.getId)
       val failed = jobOf(round.getId)
       val beforeRetry = (failed.status, RoundDistributionHandler.distributeMode(failed))
       DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update())
@@ -676,7 +676,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val h = new TestHandler(chunkRows = 3)
       h.failBeforeChunk = Some(2) // its fill fails: the round's latest job
       val scheduler = TestRoundServices.inlineScheduler(h)
-      val service = new RoundService(Round, scheduler, h)
+      val service = new RoundService(Round, scheduler, h, PoolTxRunner)
       val token = java.util.UUID.randomUUID().toString
       val form = newRound(contest, "R1")
       val roundId = service.submit(form, jurors.map(_.getId), Some(token), review = false).round.getId

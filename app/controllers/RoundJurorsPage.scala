@@ -378,6 +378,12 @@ object RoundJurorsPage {
       }
       val reassignOf = choice.collect { case Choice.Reassign(juror, _) => juror }
         .filter(RoundRebalanceHandler.isRoundJuror(round.getId, _)(scalikejdbc.AutoSession)).flatMap(User.findById)
+      val addOffered = offered(AddJuror)
+      // the share and the jury in one read
+      val (share, jury) = PoolTxRunner.read { implicit s =>
+        (Share(RoundNextStep.inCount(round), round.distribution, User.distributionJurors(round.getId).size),
+          add.map(_.jury).orElse(Option.when(addOffered)(rebalance.jury(round))))
+      }
       RoundJurorsPage(
         round = round,
         phase = phase,
@@ -388,12 +394,10 @@ object RoundJurorsPage {
         edit = edit,
         snapshot = RoundChanges.values(round, criteria.map(_.name)),
         criteria = criteria,
-        share = PoolTxRunner.read(implicit s =>
-          Share(RoundNextStep.inCount(round), round.distribution, User.distributionJurors(round.getId).size)),
+        share = share,
         texts = textsForm.fill(RoundService.Details(round.directions, round.coordinatorNote, round.deadline)),
         textsDraft = textsDraft(sessionUser.getId, round, actions),
-        jury = add.map(_.jury).orElse(
-          Option.when(offered(AddJuror))(PoolTxRunner.read(implicit s => rebalance.jury(round)))),
+        jury = jury,
         add = add,
         addNext = if (add.isDefined) RoundRebalanceService.createdFrom(round) else Nil,
         reassignOf = reassignOf,

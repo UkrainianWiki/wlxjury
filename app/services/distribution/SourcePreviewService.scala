@@ -41,7 +41,7 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
       val job = WriteTx.write { implicit session => queue(proposed, sourceMode, by, list, toContest) }
       logger.info(s"Round $roundId: source preview queued (job ${job.id}) by user ${by.getOrElse("-")}")
       jobs.started(job.id)
-      Started(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
+      Started(jobs.current(job))
     } catch {
       case Refused(outcome) => outcome
     }

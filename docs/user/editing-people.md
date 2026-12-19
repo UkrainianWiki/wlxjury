@@ -18,7 +18,11 @@ contest:
   **Reassign files…** leave them out or refuse, also when that page was open before the change. In
   a round they are already a juror of, they keep their files and can still be given new ones (when
   files are added to the round, for example) until you [pause them](round-jurors.md#a-pause-juror)
-  there;
+  there. A change between **Juror**, **Organizer** and **Admin** works at once, and the person
+  keeps their password. A change to one of these from a role without access (**No role**, **Board**,
+  **Audit committee** or **Staff**) waits for an invitation if the person has a password but hasn't
+  proved their email: send it, or create a [link to share](invitations.md#a-share-link), on the
+  users page;
 - the **Full name** and the **Wiki account** (a valid wiki name that no other account has; it
   is marked unverified);
 - the **Email**. The change takes effect at once, even for a person who has a password: they keep
@@ -41,6 +45,10 @@ contest:
   [Account changes](#a-account-changes).
 
 <img src="images/admin-user-edit.png" alt="The Edit user page as an admin sees it: Full name, Wiki account, Email, Send an invitation email, Role and its help, Language, Set password, Comment for the log, Save, and Set-password links" width="450">
+
+The page stays with the contest you opened it in: if you open another of your contests in a second
+tab, saving still changes the role in the first one. If the person was removed from that contest
+meanwhile, nothing is saved.
 
 If someone else changes the email after you open the page, your save keeps their address if you
 didn't touch the field, and refuses your edit if you did: reload the page.

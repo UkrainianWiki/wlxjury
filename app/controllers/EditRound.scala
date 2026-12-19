@@ -269,9 +269,13 @@ object EditRound {
     */
   private val validExcludedRounds: Constraint[EditRound] = Constraint("constraint.exclude.rounds") { edit =>
     val round = edit.round
+    // the rounds looked up (in their object's session, until the rounds' area), then those being distributed in one
+    // read, each only when the check gets that far
+    lazy val found = Round.findByIdsInAnyContest(round.excludeRounds)
+    lazy val busy = PoolTxRunner.read(implicit s =>
+      found.filter(RoundDistributionHandler.distributingNow(_)).flatMap(_.id).toSet)
     RoundDistributionHandler
-      .excludedRoundsError(round, Round.findByIdsInAnyContest,
-        r => PoolTxRunner.read(implicit s => RoundDistributionHandler.distributingNow(r)))
+      .excludedRoundsError(round, _ => found, _.id.exists(busy))
       .fold[ValidationResult](Valid)(refusal => Invalid(ValidationError(refusal.key, refusal.args: _*)))
   }
 

@@ -89,7 +89,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
   private val preview = new RoundSourcePreviewHandler(distribution)
   private val scheduler = TestRoundServices.inlineScheduler(distribution, preview)
   private val previews = new SourcePreviewService(scheduler)
-  private def service = new RoundService(Round, scheduler, distribution)
+  private def service = new RoundService(Round, scheduler, distribution, PoolTxRunner)
 
   /** Files 1-6 in the contest's category, file 3 marked deleted on Commons, and two jurors. */
   private def setUp(): (ContestJury, Seq[User]) = {
@@ -387,7 +387,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       val small =
         TestRoundServices.handler(chunkRows = 3, commons = commons, distributeImages = distributeImages, linkChunk = 1)
       val chunked =
-        new RoundService(Round, TestRoundServices.inlineScheduler(small, new RoundSourcePreviewHandler(small)), small)
+        new RoundService(Round, TestRoundServices.inlineScheduler(small, new RoundSourcePreviewHandler(small)), small,
+          PoolTxRunner)
       val round = chunked.submit(categoryRound(contest), jurors.map(_.getId), createdBy = Some(jurors.head.getId),
         review = true,
         explicitSource = Some(RoundSourceSnapshot.CommonsCategory),

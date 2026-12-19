@@ -67,7 +67,7 @@ class JobStatusPollSpec extends Specification {
   "A job's status answer" should {
     "tell the page when to ask again: pollMs, the setting in milliseconds" in {
       def pollMs(s: JobScheduler.Settings) =
-        (JobController.json(running("some_kind"), new JobScheduler(Nil, s))(messages) \ "pollMs").as[Long]
+        (JobController.json(running("some_kind"), None, new JobScheduler(Nil, s))(messages) \ "pollMs").as[Long]
       (pollMs(JobScheduler.Settings()) === 3000L) and
         (pollMs(JobScheduler.Settings(statusPollInterval = 500.millis)) === 500L)
     }

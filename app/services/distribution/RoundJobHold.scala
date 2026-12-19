@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{PoolTxRunner, Round}
+import db.scalikejdbc.Round
 import scalikejdbc._
 import services.jobs.{Job, JobJdbc}
 
@@ -128,8 +128,8 @@ object RoundJobHold {
           RoundRebalanceHandler.actionOf(j) == RoundRebalanceHandler.Action.Reassign)
 
   /** [[of]] for one round, read now. */
-  def of(round: Round): Option[RoundJobHold] =
-    round.id.flatMap(id => PoolTxRunner.read(implicit s => of(Seq(round), Map.empty[Long, Job])).get(id))
+  def of(round: Round)(implicit session: DBSession): Option[RoundJobHold] =
+    round.id.flatMap(id => of(Seq(round), Map.empty[Long, Job]).get(id))
 
   /** The flash of a start or stop saved for the job's end. */
   def savedKey(active: Boolean): String = if (active) SavedStartKey else SavedStopKey

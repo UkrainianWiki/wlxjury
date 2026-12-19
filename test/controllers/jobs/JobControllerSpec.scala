@@ -1,7 +1,7 @@
 package controllers
 package jobs
 
-import db.scalikejdbc.User
+import db.scalikejdbc.{PoolTxRunner, User}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.Application
@@ -32,7 +32,8 @@ class JobControllerSpec extends AppDbSpec {
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val scheduler = services.TestRoundServices.inlineScheduler(Crashing)
     val controller = new JobController(
-      app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem))
+      app.injector.instanceOf[ControllerComponents], scheduler, new BlockingExecutionContext(app.actorSystem),
+      PoolTxRunner)
     (contest, admin, scheduler, controller)
   }
 

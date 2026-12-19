@@ -310,8 +310,10 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
         val (ownStatus, own) = hint(juror)
         val (otherStatus, others) = hint(admin)
         ownStatus and otherStatus and
-          (own must contain("ask your contest admin")) and (own must not(contain("send an invitation"))) and
-          (others must contain("send an invitation")) and (others must not(contain("ask your contest admin")))
+          (own must contain("ask your contest admin")) and (own must not(
+            contain("Accepting an invitation sent by email proves it"))) and
+          (others must contain("Accepting an invitation sent by email proves it")) and (others must not(
+            contain("ask your contest admin")))
       }
     }
   }

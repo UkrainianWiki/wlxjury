@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{PoolTxRunner, Round, User}
+import db.scalikejdbc.{Round, User}
 import scalikejdbc.DBSession
 import services.jobs.{Job, JobJdbc, JobStatus}
 
@@ -106,13 +106,11 @@ object RoundStartBlock {
     }
 
   /** [[of]] with the round's latest distribution job read now ([[services.RoundService.latestJob]]'s read). */
-  def of(round: Round): Option[RoundStartBlock] =
+  def of(round: Round)(implicit session: DBSession): Option[RoundStartBlock] =
     if (!round.distributing) None
     else of(round,
       round.id.flatMap(id =>
-        PoolTxRunner.read(implicit s =>
-          JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
-            RoundDistributionHandler.SubjectType, Seq(id))).get(id)))
+        JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(id)).get(id)))
 
   /** The latest of each round's distribution, juror-add, source-edit and conflicts jobs (they share the round's key):
     * the Rounds page's jobs column and the job holding a round ([[RoundJobHold]]). Its state ([[of]]) reads the
@@ -176,14 +174,16 @@ object RoundStartBlock {
     without.toSet -- User.roundsWithJurors(without)
   }
 
-  /** [[mayFindFilesAgain]] with the round's latest distribution job and jurors read now. */
-  def mayFindFilesAgain(round: Round): Boolean =
+  /** [[mayFindFilesAgain]] with the round's latest distribution job and jurors read now, in the caller's session (the
+    * jurors only if it asks them). No app caller: the
+    * specs' oracle for one round, which the Rounds page's batch ([[mayFindFilesAgainOf]]) and the header's action are
+    * checked against (RoundsPageReadsSpec, RoundActionsParitySpec); the app asks the three-argument one with what it
+    * read.
+    */
+  def mayFindFilesAgain(round: Round)(implicit session: DBSession): Boolean =
     round.id.exists { id =>
-      // the round's latest distribution job and whether it has jurors in one read
-      val (latest, hasJurors) = PoolTxRunner.read { implicit s =>
-        (JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(id)).get(id),
-          User.findRoundJurors(id).nonEmpty)
-      }
-      mayFindFilesAgain(round, latest, hasJurors)
+      mayFindFilesAgain(round,
+        JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(id)).get(id),
+        User.findRoundJurors(id).nonEmpty)
     }
 }

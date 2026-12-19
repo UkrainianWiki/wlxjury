@@ -157,12 +157,14 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   private[jobs] def poll(): Unit =
     if (!stopping && tableReady())
       try {
+        // the poll's read, before its claims (each an auto-commit write of its own)
         val ids = PoolTxRunner.read(implicit s =>
           JobJdbc.claimable(handlers.keys.toSeq, settings.lease.toSeconds, limit = 200))
         val known = lock.synchronized(held.keySet.toSet)
         ids.filterNot(known.contains).foreach { id =>
           if (PoolTxRunner.autoCommit(implicit s =>
               JobJdbc.claim(id, instanceId, settings.lease.toSeconds, settings.maxAttempts)))
+            // read after the claim committed: the job as claimed
             PoolTxRunner.read(implicit s => JobJdbc.findById(id)).foreach { j =>
               lock.synchronized(hold(id, j.kind, j.contestId))
             }
@@ -191,6 +193,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   private def tableReady(): Boolean =
     tableExists || {
       tableExists =
+        // a read of its own, only until the table is first found (the heartbeat asks too)
         try PoolTxRunner.read(implicit s => JobJdbc.tableExists())
         catch { case NonFatal(_) => false }
       tableExists
@@ -308,11 +311,17 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     */
   def started(jobId: Long): Unit = if (inline) runInline(jobId) else wake()
 
+  /** The job as it is now, `job` if it is gone: read again in a read of its own after the transaction that queued or
+    * changed it committed (and [[started]]: inline, it has run to its end), so that the caller shows its state after.
+    */
+  def current(job: Job): Job = PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job)
+
   /** Cancels a queued, running or failed job; waits for a running step to commit first.
     * @param by who cancels it (the job page's admin), for the handler's cleanup ([[StepContext.by]])
     * @return the job afterwards, None if it doesn't exist
     */
   def cancel(jobId: Long, by: Option[Long] = None): Option[Job] =
+    // a refusal rolled back: the job read after it, as it is
     cancelOrRefuse(jobId, by).fold(_ => PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)), identity)
 
   /** [[cancel]], or why the job's handler refuses it ([[JobHandler.onCancelled]] threw a
@@ -336,6 +345,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     ctx.map { c =>
       c.foreach(runAfterCommit)
       handlers.values.foreach(_.forget(jobId))
+      // read after the cancel committed
       PoolTxRunner.read(implicit s => JobJdbc.findById(jobId))
     }
   }
@@ -377,6 +387,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     result.map { ctx =>
       runAfterCommit(ctx)
       started(jobId)
+      // read after the requeue committed and started
       PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)).get
     }
   }
@@ -388,6 +399,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       throw new NoSuchElementException(s"Job $jobId not found"))
     while (job.isActive && deadline.hasTimeLeft()) {
       Thread.sleep(50)
+      // a read of its own each poll: no connection held while another thread's step commits
       job = PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)).get
     }
     job
@@ -407,6 +419,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     * @return the step to run, None if it may not run
     */
   private[jobs] def prepareStep(jobId: Long): Option[Step] = {
+    // closed before the preparation, which may read Commons
     val job = PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)) match {
       case Some(j) if j.status == JobStatus.Running && j.owner.contains(instanceId) => j
       case _ => handlers.values.foreach(_.forget(jobId)); return None
@@ -442,6 +455,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       case Some(s) => s
       case None    => return false
     }
+    // read again after the preparation (a Commons fetch may have taken long): still this instance's
     val job = PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)) match {
       case Some(j) if j.status == JobStatus.Running && j.owner.contains(instanceId) => j
       case _ => handlers.values.foreach(_.forget(jobId)); return false

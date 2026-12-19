@@ -64,7 +64,7 @@ class DistributeEndCheckSpec extends DbSpec {
     val jurors = createUsers("jury", 1, 2, 3).sortBy(_.getId)
     val h = new Between
     val scheduler = TestRoundServices.inlineScheduler(h)
-    val service = new RoundService(Round, scheduler, h)
+    val service = new RoundService(Round, scheduler, h, PoolTxRunner)
     val r = service.createNewRound(Round(None, 0, Some("R"), contest.getId, distribution = 2, active = true),
       jurors.map(_.getId)).getId
     h.endChecks.set(0) // the creation's own

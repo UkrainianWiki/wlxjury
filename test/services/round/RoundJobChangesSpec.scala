@@ -106,7 +106,7 @@ class RoundJobChangesSpec extends DbSpec {
         val (contest, jurors, admin, other) = setUp()
         val h = new Crashing
         val scheduler = TestRoundServices.inlineScheduler(h)
-        val service = new RoundService(Round, scheduler, h)
+        val service = new RoundService(Round, scheduler, h, PoolTxRunner)
         val r = service.submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
         h.crash = true
         val job = jobOf(service.distributeReviewed(r, Some(admin.getId)))
@@ -130,7 +130,7 @@ class RoundJobChangesSpec extends DbSpec {
       val (contest, jurors, admin, other) = setUp()
       val h = TestRoundServices.handler()
       val scheduler = idle(h)
-      val service = new RoundService(Round, scheduler, h)
+      val service = new RoundService(Round, scheduler, h, PoolTxRunner)
       val r =
         TestRoundServices.roundService().submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
       val job = jobOf(service.distributeReviewed(r, Some(admin.getId)))
@@ -147,7 +147,7 @@ class RoundJobChangesSpec extends DbSpec {
       val (contest, jurors, admin, _) = setUp()
       val h = new FailingCount
       val scheduler = TestRoundServices.inlineScheduler(h)
-      val service = new RoundService(Round, scheduler, h)
+      val service = new RoundService(Round, scheduler, h, PoolTxRunner)
       val r = service.submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
       val job = jobOf(service.distributeReviewed(r, Some(admin.getId)))
       val failed = JobJdbc.findById(job.id).get
@@ -166,7 +166,7 @@ class RoundJobChangesSpec extends DbSpec {
       val (contest, jurors, admin, _) = setUp()
       val h = TestRoundServices.handler()
       val scheduler = idle(h)
-      val service = new RoundService(Round, scheduler, h)
+      val service = new RoundService(Round, scheduler, h, PoolTxRunner)
       val r =
         TestRoundServices.roundService().submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
       val job = jobOf(service.distributeReviewed(r, Some(admin.getId)))
@@ -211,7 +211,8 @@ class RoundJobChangesSpec extends DbSpec {
       val scheduler = idle(h)
       // a setup to be given out after its fill, from a list whose file Commons doesn't have, cancelled before it ran
       val r =
-        new RoundService(Round, scheduler, h).submit(newRound(contest), jurors.map(_.getId), None, Some(admin.getId),
+        new RoundService(Round, scheduler, h, PoolTxRunner).submit(newRound(contest), jurors.map(_.getId), None,
+          Some(admin.getId),
           review = false, explicitSource = Some("list"), sourceList = Some("File:Missing1.jpg")).round.getId
       RoundService.latestJob(round(r)).foreach(j => scheduler.cancel(j.id, Some(admin.getId)))
       val again = TestRoundServices.roundService().distributeNewFiles(r, Some(admin.getId))
@@ -235,7 +236,7 @@ class RoundJobChangesSpec extends DbSpec {
       val (contest, jurors, admin, other) = setUp()
       val h = TestRoundServices.handler()
       val scheduler = idle(h)
-      val service = new RoundService(Round, scheduler, h)
+      val service = new RoundService(Round, scheduler, h, PoolTxRunner)
       // a creation distributed after its fill, cancelled; reinstated by "Distribute new files", cancelled again
       val r =
         service.submit(newRound(contest), jurors.map(_.getId), None, Some(admin.getId), review = false).round.getId

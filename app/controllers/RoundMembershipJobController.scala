@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PoolTxRunner, Round, User}
+import db.scalikejdbc.{Round, TxRunner, User}
 import modules.BlockingExecutionContext
 import play.api.mvc.{ControllerComponents, EssentialAction}
 import services.distribution.{
@@ -23,18 +23,21 @@ import javax.inject.Inject
   * round, as filtered, on Matching files the tab it was pressed on), the Rounds page's by its `returnTo`, else the Rounds page.
   */
 class RoundMembershipJobController @Inject() (cc: ControllerComponents, service: RoundMembershipService,
-    blocking: BlockingExecutionContext) extends Secured(cc) {
+    blocking: BlockingExecutionContext, tx: TxRunner) extends Secured(cc) {
 
   def abandon(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
       val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
       def field(name: String) = form.get(name).flatMap(_.headOption)
-      val job = PoolTxRunner.read(implicit s => JobJdbc.findById(id)).filter(j =>
-        j.kind == RoundMembershipHandler.Kind ||
-          j.kind == RoundRebalanceHandler.Kind && RoundRebalanceHandler.isQuorum(j))
-      // the job's round, read only for an origin's page
-      def round = job.filter(_.subjectType.contains(RoundDistributionHandler.SubjectType)).flatMap(_.subjectId)
-        .flatMap(Round.findById)
+      // the job and its round (for an origin's page and a refusal's labels) in one read, before the abandon's transaction
+      val (job, round) = tx.read { implicit s =>
+        val job = JobJdbc.findById(id).filter(j =>
+          j.kind == RoundMembershipHandler.Kind ||
+            j.kind == RoundRebalanceHandler.Kind && RoundRebalanceHandler.isQuorum(j))
+        (job,
+          job.filter(_.subjectType.contains(RoundDistributionHandler.SubjectType)).flatMap(_.subjectId)
+            .flatMap(Round.findById(_)))
+      }
       val fromHeader = for (origin <- RoundOrigin.of(request); r <- round) yield RoundOrigin.landing(origin, r, request)
       val back = Redirect(fromHeader.orElse(Secured.safeLocalPath(field("returnTo")))
         .getOrElse(routes.RoundController.rounds(job.flatMap(_.contestId)).url))
