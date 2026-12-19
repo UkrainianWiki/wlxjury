@@ -5,6 +5,7 @@ import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
+import services.oauth.OAuthSettings
 import services.{AddFromContest, UserService}
 
 import javax.inject.Inject
@@ -18,7 +19,7 @@ import javax.inject.Inject
   * add is a form POST with the CSRF token.
   */
 class AddFromContestController @Inject() (cc: ControllerComponents, userService: UserService,
-    blocking: BlockingExecutionContext, oauthSettings: services.oauth.OAuthSettings, tx: TxRunner)
+    blocking: BlockingExecutionContext, oauthSettings: OAuthSettings, tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
 

@@ -20,20 +20,21 @@ class AccountChangeController @Inject() (cc: ControllerComponents, tx: TxRunner)
     */
   def changes(contestId: Long, page: Int = 1): EssentialAction =
     withAuth(accountAdminPermission(Some(contestId))) { user => implicit request =>
-      ContestJuryJdbc.findById(contestId).fold[Result](
-        NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-      ) { contest =>
-        val size = AccountChangeLog.PageSize
-        // and the contest's series' grants, revocations and start-year changes (contest series plan §3.3)
-        val series = contest.seriesId
-        // the page's count and rows, with their accounts, in one read
-        val (shown, pages, rows) = tx.read { implicit s =>
+      val size = AccountChangeLog.PageSize
+      // the contest and the page's count and rows, with their accounts, in one read
+      tx.read { implicit s =>
+        ContestJuryJdbc.findById(contestId).map { contest =>
+          // and the contest's series' grants, revocations and start-year changes (contest series plan §3.3)
+          val series = contest.seriesId
           val total = AccountChangeJdbc.countByContest(contestId, series)
           val pages = math.max(1L, (total + size - 1) / size).toInt
           val shown = math.min(math.max(page, 1), pages)
-          (shown, pages,
+          (contest, shown, pages,
             AccountChangeLog.rows(AccountChangeJdbc.findByContest(contestId, size, (shown - 1) * size, series)))
         }
+      }.fold[Result](
+        NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+      ) { case (contest, shown, pages, rows) =>
         // email addresses: never kept by a cache
         Ok(views.html.accountChanges(user, contest, contestId, rows, shown, pages)).withHeaders(
           CACHE_CONTROL -> "no-store")

@@ -56,10 +56,11 @@ class DuplicateAccountsController @Inject() (cc: ControllerComponents, blocking:
       val apartFrom = form.get("apartFrom").flatMap(_.headOption).filter(_.trim.nonEmpty).map(_.trim.toLongOption)
       if (accounts.isEmpty || accounts.exists(_.isEmpty) || apartFrom.exists(_.isEmpty))
         BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
-      else if (contestId.exists(c => ContestJuryJdbc.findById(c).isEmpty))
-        NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
       else
+        // the contest is read in the service's read
         DuplicateAccounts.keepSeparate(user, contestId, accounts.flatten, apartFrom.flatten) match {
+          case DuplicateAccounts.ContestNotFound =>
+            NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
           case DuplicateAccounts.KeptApart(_) =>
             Redirect(back).flashing("duplicates" -> "duplicates.kept.apart")
           case DuplicateAccounts.Changed =>

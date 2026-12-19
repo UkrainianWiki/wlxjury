@@ -229,6 +229,9 @@ object DuplicateAccounts {
   /** The actor may not keep these accounts apart ([[mayDecide]]). */
   case object NotAllowed extends Outcome
 
+  /** `contestId` names no contest: nothing read further, nothing recorded. */
+  case object ContestNotFound extends Outcome
+
   /** "Keep separate" on a group of `actor`'s report (for `contestId`; None: root's full report):
     * with `apartFrom`, that account kept apart from each of the others of `accounts`; without, every
     * pair of `accounts` (at least two, all in one group of the report as it is now). Under the
@@ -236,39 +239,41 @@ object DuplicateAccounts {
     * again (none deleted, still in one group as the groups are found again, the actor still a
     * performer for them) and the pairs recorded in one transaction. Logged at INFO on
     * `security.account` by ids only (`accounts_kept_apart byAccountId= contestId=
-    * pairs=a:b,...`). Nothing is mailed.
+    * pairs=a:b,...`). Nothing is mailed. A `contestId` that names no contest is [[ContestNotFound]].
     */
   def keepSeparate(actor: User, contestId: Option[Long], accounts: Seq[Long], apartFrom: Option[Long]): Outcome = {
     val posted = accounts.distinct.sorted
-    if (posted.size < 2 || apartFrom.exists(a => !posted.contains(a))) Changed
-    else {
-      // the entry's read: the report as it is now, before the transaction checks it again under the locks
-      val group = PoolTxRunner.read(implicit s => build(actor, contestId)).groups.find(g =>
-        posted.forall(g.found.ids.contains))
-      group match {
-        case None                          => Changed
-        case Some(g) if !g.mayKeepSeparate => NotAllowed
-        case Some(g)                       =>
-          val pairs = (apartFrom match {
-            case Some(one) => posted.filter(_ != one).map(AccountJoinRequestJdbc.pair(one, _))
-            case None      => posted.combinations(2).map { case Seq(a, b) => AccountJoinRequestJdbc.pair(a, b) }.toSeq
-          }).filterNot(g.found.keptApart.contains)
-          val outcome: Either[Outcome, Seq[(Long, Long)]] = PoolTxRunner.localTx { implicit tx =>
-            val locked = AccountJoinRequestJdbc.lockAccounts(posted)
-            // the groups again, under the locks: the posted accounts must still be in one
-            val root = AccountSearch.administered(actor).isEmpty
-            if (locked.size != posted.size || locked.exists(_.deletedAt.nonEmpty) ||
-                !find(withRoot = root, withEmail = root).exists(f => posted.forall(f.ids.contains))) Left(Changed)
-            else if (!mayDecide(actor, locked, contestsOf(posted, UserContestJdbc.findByUsers(posted)))) Left(NotAllowed)
-            else Right(pairs.filter { case (a, b) => AccountJoinRequestJdbc.keepApart(a, b, actor.getId, contestId) })
-          }
-          outcome.fold[Outcome](identity,
-            { written =>
-              accountLogger.info(s"accounts_kept_apart byAccountId=${actor.getId} " +
-                s"contestId=${contestId.getOrElse("none")} pairs=${written.map { case (a, b) => s"$a:$b" }.mkString(",")}")
-              KeptApart(written.size)
-            })
-      }
+    val malformed = posted.size < 2 || apartFrom.exists(a => !posted.contains(a))
+    // the entry's read: the contest, and the report as it is now, before the transaction checks it
+    // again under the locks
+    val group = PoolTxRunner.read { implicit s =>
+      if (contestId.exists(c => ContestJuryJdbc.findById(c).isEmpty)) Left(ContestNotFound)
+      else if (malformed) Left(Changed)
+      else build(actor, contestId).groups.find(g => posted.forall(g.found.ids.contains)).toRight(Changed)
+    }
+    group match {
+      case Left(outcome)                  => outcome
+      case Right(g) if !g.mayKeepSeparate => NotAllowed
+      case Right(g)                       =>
+        val pairs = (apartFrom match {
+          case Some(one) => posted.filter(_ != one).map(AccountJoinRequestJdbc.pair(one, _))
+          case None      => posted.combinations(2).map { case Seq(a, b) => AccountJoinRequestJdbc.pair(a, b) }.toSeq
+        }).filterNot(g.found.keptApart.contains)
+        val outcome: Either[Outcome, Seq[(Long, Long)]] = PoolTxRunner.localTx { implicit tx =>
+          val locked = AccountJoinRequestJdbc.lockAccounts(posted)
+          // the groups again, under the locks: the posted accounts must still be in one
+          val root = AccountSearch.administered(actor).isEmpty
+          if (locked.size != posted.size || locked.exists(_.deletedAt.nonEmpty) ||
+              !find(withRoot = root, withEmail = root).exists(f => posted.forall(f.ids.contains))) Left(Changed)
+          else if (!mayDecide(actor, locked, contestsOf(posted, UserContestJdbc.findByUsers(posted)))) Left(NotAllowed)
+          else Right(pairs.filter { case (a, b) => AccountJoinRequestJdbc.keepApart(a, b, actor.getId, contestId) })
+        }
+        outcome.fold[Outcome](identity,
+          { written =>
+            accountLogger.info(s"accounts_kept_apart byAccountId=${actor.getId} " +
+              s"contestId=${contestId.getOrElse("none")} pairs=${written.map { case (a, b) => s"$a:$b" }.mkString(",")}")
+            KeptApart(written.size)
+          })
     }
   }
 }

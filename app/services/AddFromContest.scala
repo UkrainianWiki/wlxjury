@@ -248,6 +248,8 @@ object AddFromContest {
       * the sign-in link's detail, with a reference in the log.
       */
     def addOne(id: Long, role: String): Done = {
+      // a read of its own for each person: a failed check fails that person only (logged with the
+      // reference), never the others, and it follows the adds of the people before
       val checked =
         try PoolTxRunner.read { implicit s =>
             if (UserContestJdbc.find(id, cId).nonEmpty) Some(Done(Some(Skip.Member)))

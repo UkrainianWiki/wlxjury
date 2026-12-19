@@ -5,6 +5,7 @@ import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
+import scalikejdbc.DBSession
 import services.jobs.{JobJdbc, JobScheduler}
 import services.{AccountJoin, AccountJoinHandler}
 
@@ -36,8 +37,10 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       accountAdminPermission(Some(c)))) { user => implicit request =>
       val ids = request.queryString.getOrElse("account", Nil).map(_.trim.toLongOption)
       val kept = request.getQueryString("kept").filter(_.trim.nonEmpty).map(_.trim.toLongOption)
-      withAccounts(user, contestId, ids, kept) { (contest, accounts, keptId) =>
-        page(user, contest, accounts, keptId, Map.empty, None)
+      // the accounts, the user's rule over them and the page's previews in one read
+      withAccounts(user, contestId, ids, kept)((contest, accounts, keptId) =>
+        implicit s => pageReads(user, contest, accounts, keptId, Map.empty)) { (contest, accounts, keptId, reads) =>
+        pageResult(user, contest, accounts, keptId, reads, None)
       }
     }
 
@@ -55,7 +58,7 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       val ids = (form.getOrElse("account", Nil).map(_.trim.toLongOption) ++ Seq(keptId, joinedId)).distinct
       (keptId, joinedId) match {
         case (Some(k), Some(j)) if k != j =>
-          withAccounts(user, contestId, ids, Some(Some(k))) { (contest, accounts, _) =>
+          withAccounts(user, contestId, ids, Some(Some(k)))((_, _, _) => _ => ()) { (contest, accounts, _, _) =>
             AccountJoin.start(user, contestId, k, j, one("signature").getOrElse(""), one("notify").contains("true"),
               jobs) match {
               case AccountJoin.Started(job)        => Redirect(routes.AccountJoinController.job(job.id))
@@ -119,46 +122,65 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       Secured.Denial(contestId, Some(s"accounts:${ids.distinct.sorted.mkString(",")}"),
         Set(User.ADMIN_ROLE), Some("not_an_admin_of_every_contest")))
 
-  /** Runs `f` with the contest, the accounts (2 to MaxAccounts, ascending, none retired) and the
-    * kept one (one of them), if the ids parse, exist and the user may join them.
+  /** Runs `f` with the contest, the accounts (2 to MaxAccounts, ascending, none retired), the
+    * kept one (one of them) and what `more` reads with them, if the ids parse, exist and the user
+    * may join them: `more` reads in the same read, only then.
     */
-  private def withAccounts(user: User, contestId: Option[Long], ids: Seq[Option[Long]], kept: Option[Option[Long]])(
-      f: (Option[ContestJury], Seq[User], Option[Long]) => Result)(implicit request: Request[AnyContent]): Result = {
+  private def withAccounts[A](user: User, contestId: Option[Long], ids: Seq[Option[Long]],
+      kept: Option[Option[Long]])(more: (Option[ContestJury], Seq[User], Option[Long]) => DBSession => A)(
+      f: (Option[ContestJury], Seq[User], Option[Long], A) => Result)(implicit request: Request[AnyContent]): Result = {
     val distinct = ids.flatten.distinct.sorted
     if (ids.exists(_.isEmpty) || kept.exists(
         _.isEmpty) || distinct.size < 2 || distinct.size > AccountJoin.MaxAccounts ||
         kept.flatten.exists(k => !distinct.contains(k)))
       BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
     else {
-      // the contest, the accounts and the user's rule over them in one read
-      val (contest, accounts, allowed) = tx.read { implicit s =>
+      // the contest, the accounts, the user's rule over them and, if it allows, what `more` reads, in
+      // one read
+      val (contest, accounts, allowed, read) = tx.read { implicit s =>
         val contest = contestId.flatMap(ContestJuryJdbc.findById(_))
         val accounts = User.findByIds(distinct).filter(_.deletedAt.isEmpty).sortBy(_.getId)
-        (contest, accounts, AccountJoin.mayPerform(user, accounts))
+        val allowed = AccountJoin.mayPerform(user, accounts)
+        val read = Option.when(!(contestId.nonEmpty && contest.isEmpty) && accounts.size == distinct.size && allowed)(
+          more(contest, accounts, kept.flatten)(s)
+        )
+        (contest, accounts, allowed, read)
       }
       if (contestId.nonEmpty && contest.isEmpty)
         NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
       else if (accounts.size != distinct.size) notFound(user)
       else if (!allowed) denied(user, request, contestId, distinct)
-      else f(contest, accounts, kept.flatten)
+      else f(contest, accounts, kept.flatten, read.get)
     }
   }
 
   /** The page: the accounts with the kept-account choice, and with `kept` each other one's preview
-    * (`shown`: previews computed already, by the start).
+    * (`shown`: previews computed already, by the start). The start's refusal reads it after the
+    * start's transaction, in a read of its own.
     */
   private def page(user: User, contest: Option[ContestJury], accounts: Seq[User], kept: Option[Long],
-      shown: Map[Long, AccountJoin.Preview], message: Option[String])(implicit request: Request[AnyContent]): Result = {
+      shown: Map[Long, AccountJoin.Preview], message: Option[String])(implicit request: Request[AnyContent]): Result =
+    pageResult(user, contest, accounts, kept, tx.read(implicit s => pageReads(user, contest, accounts, kept, shown)),
+      message)
+
+  /** What the page reads: the verified owners, the accounts that may be kept and the previews not
+    * computed yet.
+    */
+  private def pageReads(user: User, contest: Option[ContestJury], accounts: Seq[User], kept: Option[Long],
+      shown: Map[Long, AccountJoin.Preview])(implicit session: DBSession): AccountJoinController.PageReads = {
     val contestId = contest.flatMap(_.id)
-    // the verified owners and the previews not computed yet in one read, then the page
-    val (verified, keepable, previews) = tx.read { implicit s =>
-      val verified = accounts.map(_.getId).filter(AccountJoinJdbc.ownerVerifiedEmail(_)).toSet
-      val keepable = if (verified.isEmpty) accounts.map(_.getId).toSet else verified
-      val previews = kept.filter(keepable).flatMap(k => accounts.find(_.id.contains(k))).toSeq.flatMap { k =>
-        accounts.filterNot(_.id == k.id).map(j => shown.getOrElse(j.getId, AccountJoin.preview(user, k, j, contestId)))
-      }
-      (verified, keepable, previews)
+    val verified = accounts.map(_.getId).filter(AccountJoinJdbc.ownerVerifiedEmail(_)).toSet
+    val keepable = if (verified.isEmpty) accounts.map(_.getId).toSet else verified
+    val previews = kept.filter(keepable).flatMap(k => accounts.find(_.id.contains(k))).toSeq.flatMap { k =>
+      accounts.filterNot(_.id == k.id).map(j => shown.getOrElse(j.getId, AccountJoin.preview(user, k, j, contestId)))
     }
+    AccountJoinController.PageReads(verified, keepable, previews)
+  }
+
+  private def pageResult(user: User, contest: Option[ContestJury], accounts: Seq[User], kept: Option[Long],
+      reads: AccountJoinController.PageReads, message: Option[String])(
+      implicit request: Request[AnyContent]): Result = {
+    val AccountJoinController.PageReads(verified, keepable, previews) = reads
     val result =
       Ok(views.html.accountJoin(user, contest, accounts, keepable, verified, kept.filter(keepable), previews, message))
         .withHeaders(CACHE_CONTROL -> "no-store")
@@ -167,6 +189,9 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
 }
 
 object AccountJoinController {
+
+  /** The join page's reads ([[AccountJoinController]]'s `pageReads`). */
+  private final case class PageReads(verified: Set[Long], keepable: Set[Long], previews: Seq[AccountJoin.Preview])
 
   /** The preview's address for the accounts `ids`, from `contestId` (None: root's, outside a contest). */
   def previewUrl(contestId: Option[Long], ids: Seq[Long]): String = {
