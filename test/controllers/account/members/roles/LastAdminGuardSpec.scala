@@ -67,10 +67,10 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
-    "be refused for a role that would wait for an invitation, creating none" in {
+    "be refused for an admin with an unverified email too, creating no invitation" in {
       testDbApp { implicit app =>
         createContests(10)
-        // a password and an unverified email: an access role goes through an invitation (O2)
+        // a password and an unverified email: another access role is given at once, as any member's
         val a = admin("a@example.com", verified = false)
         val result = save(a, 10, form(a, 10, "jury", "sendInvitation" -> "true"))
         (status(result) === BAD_REQUEST) and (contentAsString(result) must contain(Refusal)) and
