@@ -435,22 +435,23 @@ The rare deliberate exception beyond these is a definition marked
 `@SuppressWarnings(Array("warts.NoQualifiedName"))`, WartRemover's own suppression, with the
 reason in a comment beside it.
 
-Twirl templates keep Play's `views.html.<name>(...)` call. New and changed lines follow the rule,
-and a line a change touches drops its full names; untouched lines are left for their area's next
-change, not rewritten in bulk. The check is the WartRemover wart `warts.NoQualifiedName` (the
+Twirl templates keep Play's `views.html.<name>(...)` call. The code was rewritten to imports in
+one generated commit (Scalafix, run once and not kept; `.git-blame-ignore-revs`), and the compile
+refuses a new full name. The check is the WartRemover wart `warts.NoQualifiedName` (the
 subproject `warts/`), which the compiler runs on both projects' main code, tests and Gatling
-simulations; it is off until the code is rewritten, and `sbt -Dwlxjury.full-names=warn compile`
-(each hit a warning at the chain's first name, all of them listed) or `=error` turns it on. It
-reads the compiler's symbols, so it finds a written chain that starts at a top-level package, the
-project's or any library's, without a list of roots. Left alone: an imported name, `_root_.` chains, `views.html.<name>`, a nested package reached by an import
+simulations: each hit is a compile error, at the chain's first name. `-Dwlxjury.full-names=warn`
+makes the hits warnings, all of them listed, and `=off` leaves the wart out, for a one-off local
+run only. It reads the compiler's symbols, so it finds a written chain that starts at a top-level
+package, the project's or any library's, without a list of roots. Left alone: an imported name,
+`_root_.` chains, `views.html.<name>`, a nested package reached by an import
 (`mutable.ListBuffer` after `import scala.collection.mutable`), the generated routes and Twirl
 sources, and the code a macro expands to. It runs only on the files a compile compiles:
-setting or changing `-Dwlxjury.full-names` changes the scalac options, so the next compile
-recompiles everything and lists every hit; after that an up-to-date compile, or one that pulls
-a shared cache entry, lists nothing, and `Compile/printWarnings` (`Test/printWarnings`)
-repeats the stored warnings. A change to the wart's own code does not re-run it on unchanged
-files: delete the class folders (`target/scala-2.13/classes`, `test-classes`) first. *Why:* a
-file's dependencies then show in its imports, and lines stay short.
+changing `-Dwlxjury.full-names` changes the scalac options, so the next compile recompiles
+everything; at `=warn`, an up-to-date compile, or one that pulls a shared cache entry, lists
+nothing after that, and `Compile/printWarnings` (`Test/printWarnings`) repeats the stored
+warnings. A change to the wart's own code does not re-run it on unchanged files: delete the class
+folders (`target/scala-2.13/classes`, `test-classes`) first. *Why:* a file's dependencies then
+show in its imports, and lines stay short.
 
 ## 6. Branches, PRs and merging
 
@@ -664,7 +665,7 @@ it.
 | 4.3 no credentials in CI | `TestConfigAnonymousSpec` (workflows) | enforced |
 | 5.3 trailers | review | planned: none |
 | 5.5 formatted commits | `sbt fmtCheck`; the optional `pre-commit` hook; CI's `scalafmt` job (`format.yml`), required on `master` | enforced (required check); the hook is opt-in |
-| 5.6 imports, not full names | the wart `warts.NoQualifiedName` (`-Dwlxjury.full-names=warn` or `=error`) | review; planned: compile error once the code is rewritten |
+| 5.6 imports, not full names | the wart `warts.NoQualifiedName` (`-Dwlxjury.full-names`, default `error`) | enforced: compile error |
 | 6.1, 6.2 PR required, linear history, no force push or deletion on master | the `master` ruleset | enforced |
 | 6.2 squash as the only merge method; head branches deleted after the merge | the repository's merge settings | planned (pending maintainer settings) |
 | 6.4, 6.5 merges, no rebase or force push on PR branches | review | by convention only |
