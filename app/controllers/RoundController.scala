@@ -19,6 +19,7 @@ import play.api.mvc.{
   Result
 }
 import play.twirl.api.Html
+import scalikejdbc.DBSession
 import services.distribution.RoundStartBlock
 import services.distribution.{DistributionSource, RoundConflictsHandler, RoundConflictsService}
 import services.distribution.{
@@ -33,7 +34,7 @@ import services.distribution.{
 }
 import services.imports.{AuthorNormalizeHandler, FileTitles, FirstUploadBackfillHandler, ImportSource, WikiTitle}
 import services.jobs.{Job, JobError, JobJdbc}
-import services.{ImageService, RoundService}
+import services.{GalleryService, ImageService, RoundService}
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
@@ -106,14 +107,16 @@ class RoundController @Inject() (
                 Some(lineage),
                 // "Find the matching files again" (#194), from each round's latest distribution job (as the POST
                 // reads it); the jurors read only for a cancelled or unfinished setup meant for review, one read
-                RoundStartBlock.mayFindFilesAgainOf(rounds, distributions),
+                // a read of its own: the rounds area reads per call until its step (#304)
+                tx.read(implicit s => RoundStartBlock.mayFindFilesAgainOf(rounds, distributions)),
                 RoundController.startStates(rounds, distributions, steps),
                 // each job's title: its status's label (snippets/jobStatus)
                 jobs.values.map(j => j.id -> roundsService.jobTitle(j, rounds)).toMap,
                 services.distribution.RoundSourceSnapshot.summariesFor(rounds),
                 rootJobs.flatMap(_._3),
                 holds,
-                RoundController.rows(user, rounds, read.byRound, filter),
+                // the viewers a read of their own: the rounds area reads per call until its step (#304)
+                tx.read(implicit s => RoundController.rows(user, rounds, read.byRound, filter)),
                 // the jobs whose status line, Cancel and Retry the user may use: the job's endpoints' own rule
                 // (JobController.mayManage), Secured.realAdminOf asked once for the contest (a series admin's reach is a
                 // read) and the handler once a job (none of these kinds reads anything)
@@ -230,7 +233,9 @@ class RoundController @Inject() (
     // at least 1, so the round's edit form would not save with it
     val withTopImages = withCriteria.copy(topImages = topImages.orElse(withCriteria.topImages).filter(_ > 0))
 
-    val jurors = withTopImages.id.fold(User.loadJurors(contestId))(User.findRoundJurors).sorted
+    // a read of its own: the rounds area reads per call until its step (#304)
+    val jurors = tx.read(implicit s =>
+      withTopImages.id.fold(User.loadJurors(contestId))(User.findRoundJurors(_))).sorted
     val filledRound = filledForm(withTopImages, jurors)
     RoundController.formPage(Ok(
       roundFormView(user, withTopImages, filledRound, Some(rounds), Some(jurors),
@@ -304,7 +309,9 @@ class RoundController @Inject() (
       for (s <- stored; c <- counts) yield RoundPhases.readingWith(s, c.getOrElse(RoundImageJdbc.Status.In, 0))
     val job = reading.fold(round.id.flatMap(roundsService.distributionJob))(_.latestDistribution)
     val contest = ContestJuryJdbc.findById(contestId)
-    val jurors = knownJurors.getOrElse(round.id.fold(User.loadJurors(contestId))(User.findRoundJurors).sorted)
+    // a read of its own: the rounds area reads per call until its step (#304)
+    val jurors = knownJurors.getOrElse(
+      tx.read(implicit s => round.id.fold(User.loadJurors(contestId))(User.findRoundJurors(_))).sorted)
     // a refused POST of File rules of a round given out: the section that posted it with what it posted, the others as
     // stored (task B5); a new round's form as its GET fills it: its upload-date rule at the contest's upload dates where
     // the contest has them, else at no date rule (design D §9, 11: the form's first value only; a form shown again keeps
@@ -361,7 +368,8 @@ class RoundController @Inject() (
         storedUpload = stored.flatMap(_.uploadWindow),
         // File rules' sections, open or read by flow.RoundActions for the viewer (the user the action's builder passes),
         // from the facts the form read already; a read section's source line read only then
-        rules = for (s <- stored; r <- reading; v <- RoundViewers.of(user, s)) yield {
+        // the viewer a read of its own: the rounds area reads per call until its step (#304)
+        rules = for (s <- stored; r <- reading; v <- tx.read(implicit rs => RoundViewers.of(user, s))) yield {
           val page = RoundRulesPage.forForm(s, rounds, v, edit, RoundRulesPage.retired(contest, s), r, None,
             Option.when(r.phase != flow.Phase.Matching)(counts.flatMap(_.get(RoundImageJdbc.Status.Dq)).getOrElse(0)),
             hasJurors = jurors.nonEmpty)
@@ -536,7 +544,9 @@ class RoundController @Inject() (
       // the settings first, then the viewer, then the data (a count over the round's votes)
       case Seq(prev)
           if prev.id.isDefined && services.CutPicker.viewable(round, picker.ranking) &&
-            services.GalleryService.othersVotesVisible(Secured.inContest(user, prev.contestId), prev) &&
+            // a read of its own: the rounds area reads per call until its step (#304)
+            tx.read(implicit s =>
+              GalleryService.othersVotesVisible(Secured.inContest(user, prev.contestId), prev)) &&
             roundsService.cutViewable(round, picker, skipDqOf) =>
         picker.copy(links = picker.options.map(n =>
           n -> services.CutPicker.viewUrl(prev.getId, picker.ranking.order, n)).toMap)
@@ -848,10 +858,13 @@ class RoundController @Inject() (
     val rounds = Round.findByContest(stored.contestId)
     val edit = RoundEditState.load(user, stored, rounds, criteriaEnabled = criteriaSwitch.enabled)
     val reading = RoundPhases.reading(stored)
-    RoundViewers.of(user, stored).map(v =>
+    // the viewer and whether the round has jurors in one read; the others: the rounds area reads per call until its step (#304)
+    val (viewer, hasJurors) =
+      tx.read(implicit s => (RoundViewers.of(user, stored), User.findRoundJurors(stored.getId).nonEmpty))
+    viewer.map(v =>
       RoundRulesPage.forForm(stored, rounds, v, edit,
         RoundRulesPage.retired(None, stored), reading, None, None,
-        hasJurors = User.findRoundJurors(stored.getId).nonEmpty))
+        hasJurors = hasJurors))
   }
 
   /** A new-round form posted again after it saved a round (Back and Save, a double click): no second
@@ -1587,7 +1600,8 @@ class RoundController @Inject() (
                         RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url))
                   }
                 def blockedKey(r: Round, block: RoundStartBlock) =
-                  RoundStartBlock.refusedKey(block, User.findRoundJurors(r.getId).nonEmpty,
+                  // a read of its own: the rounds area reads per call until its step (#304)
+                  RoundStartBlock.refusedKey(block, tx.read(implicit s => User.findRoundJurors(r.getId)).nonEmpty,
                     RoundStartBlock.reviewFirst(roundsService.distributionJob(r.getId)))
                 def refusal(r: Round) =
                   if (ContestJuryJdbc.findById(r.contestId).exists(_.retired))
@@ -1841,7 +1855,8 @@ class RoundController @Inject() (
               val noActiveJuror = RoundUser.openWithoutActiveJuror(Seq(round)).nonEmpty
               // whether the viewer sees the other jurors' votes, read once, after the counts it guards (the table's and the
               // comments link's, read above): the jurors' table's and the comments link's answer
-              val others = services.GalleryService.othersVotesVisible(user, round)
+              // a read of its own: the rounds area reads per call until its step (#304)
+              val others = tx.read(implicit s => GalleryService.othersVotesVisible(user, round))
               // the round stopped, started again or closed by a juror of it (RoundJurorChanges), and
               // its settings saved (RoundChanges), with who: for those who see the organiser view and the other jurors'
               // votes, and for those who administer the round, also while they judge it open (the maintainer's decision
@@ -1876,7 +1891,8 @@ class RoundController @Inject() (
               // the round's header and menu (round/menu, design D step 3) and the jurors' Pause/Resume, from one reading
               // of the viewer, the phase and the facts, for the user the action's builder passes (a series grant's derived
               // role: RoundHeader.of), as RoundHeader.load and RoundJurorsPage.availability read them
-              val viewer = RoundViewers.of(sessionUser, round)
+              // a read of its own: the rounds area reads per call until its step (#304)
+              val viewer = tx.read(implicit s => RoundViewers.of(sessionUser, round))
               val reading = RoundPhases.reading(round)
               // the facts only where the header can show a button (RoundHeader.factsNeeded: those who administer the
               // round, once it is given out), which is also where Pause/Resume can be shown
@@ -2011,7 +2027,8 @@ object RoundController {
         for {
           s <- stored
           header <- reading.fold(RoundHeader.load(s, user, flow.MenuTab.Rules, Some(RoundOrigin.Rules), filter))(r =>
-            RoundViewers.of(user, s).flatMap(v =>
+            // the viewer a read of its own: the rounds area reads per call until its step (#304)
+            PoolTxRunner.read(implicit rs => RoundViewers.of(user, s)).flatMap(v =>
               RoundHeader.of(s, v, r,
                 // the facts of the header's buttons, from the contest the form read (no statement), where shown
                 Option.when(RoundHeader.factsNeeded(v, r.phase))(contest.fold(
@@ -2114,11 +2131,11 @@ object RoundController {
   /** Each round's row on the Rounds page (design D §9, 1; task C1 of
     * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md): its phase, the menu of its tabs and where its name leads
     * ([[RoundHeader.row]]), for `user` as the page's `Secured` builder passes them, from the rounds' readings the page
-    * read for all of them at once (`readings`, [[RoundPhases.readings]]: each round's as its own pages read it). No
-    * statement more.
+    * read for all of them at once (`readings`, [[RoundPhases.readings]]: each round's as its own pages read it); in the
+    * caller's session only the viewers' ([[RoundViewers.of]]: whether one judges a round).
     */
   def rows(user: User, rounds: Seq[Round], readings: Map[Long, RoundPhases.Reading],
-      filter: RoundsFilter): Map[Long, RoundHeader.Row] =
+      filter: RoundsFilter)(implicit session: DBSession): Map[Long, RoundHeader.Row] =
     rounds.flatMap(r =>
       r.id.flatMap(id =>
         readings.get(id).flatMap(reading =>

@@ -9,6 +9,7 @@ import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
+import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
 import services.oauth._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
@@ -207,6 +208,24 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
         val again = chooser(mail).confirm()(post("/oauth/choose/confirm", ps, "token" -> token))
         session(again).get(Secured.AccountId) must beNone
     }
+
+    "refuse a mailed link's account that became root after it was sent: as not this choice, nothing linked" in
+      testDbApp { implicit app =>
+        val (_, juror) = twins()
+        val mail = new RecordingMail
+        val ps = session(signIn("Twin Name"))
+        val flow = ps.get(OAuthChooserController.Flow).get
+        val sent = chooser(mail).choose()(
+          post("/oauth/choose", ps, "flow" -> flow, "option" -> optionOf(ps, juror), "proof" -> "mail"))
+        flash(sent).get(OAuthController.FlashSuccess) === Some("oauth.choose.mail.sent")
+        val token = """/oauth/choose/confirm/([A-Za-z0-9_-]{43})""".r.findFirstMatchIn(mail.sent.last._4).get.group(1)
+        DB.autoCommit(implicit s => sql"UPDATE users SET is_root = 1 WHERE id = ${juror.getId}".update.apply())
+
+        val confirmed = chooser(mail).confirm()(post("/oauth/choose/confirm", ps, "token" -> token))
+        flash(confirmed).get(OAuthController.FlashError) === Some("oauth.choose.expired")
+        session(confirmed).get(Secured.AccountId) must beNone
+        UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+      }
 
     "refuse a tampered or expired flow, and an option not of the session's choice" in testDbApp { implicit app =>
       val (_, placeholder) = twins()

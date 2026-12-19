@@ -93,16 +93,16 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
     "write its line once its job starts and its end once it finishes (queued)" in {
       val (_, round, _, y, admin) = setUp(perFile = 1)
       val h = new RoundRebalanceHandler(play.api.Configuration())
-      val s = new JobScheduler(Seq(h),
+      val scheduler = new JobScheduler(Seq(h),
         JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
           heartbeatInterval = 200.millis, lease = 60.seconds))
-      schedulers += s
-      val service = new RoundRebalanceService(s)
+      schedulers += scheduler
+      val service = new RoundRebalanceService(scheduler)
       val donors = User.findRoundJurors(round.getId).map(_.getId).sorted.take(2)
       val job = queued(service.add(round, y.getId, admin, signature(service, round), donors))
       val whileQueued = entries(round)
-      s.start()
-      val done = s.await(job.id, 60.seconds)
+      scheduler.start()
+      val done = scheduler.await(job.id, 60.seconds)
       val logged = entries(round)
       (job.isDone must beFalse) and (whileQueued must beEmpty) and (done.status === JobStatus.Done) and
         (logged.map(e => (path(e), e.actorId)) === Seq(RoundChanges.Path.JurorAdd -> admin.getId,

@@ -178,9 +178,19 @@ class LargeViewController @Inject() (
           case Accepts.Json() =>
             NotFound(Json.obj("error" -> (if (roundId == 0) "no_round" else "round_not_found")))
         }
-      case Some(round) if !galleryService.mayViewRound(user, round) =>
-        val rounds = galleryService.viewerRounds(user, round)
-        galleryService.refusal(user, Some(round), round.contestId, rounds) match {
+      case Some(round) =>
+        // the viewer's checks in one read: the rounds listed beside it, the refusal, the pause and
+        // whose votes they may view
+        val (rounds, refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
+          val rounds = galleryService.viewerRounds(user, round)
+          val refusal = galleryService.refusal(user, Some(round), round.contestId, rounds)
+          val paused = refusal.isEmpty && galleryService.pausedFor(user, round)
+          val viewAs =
+            if (refusal.isEmpty && !paused) galleryService.viewAs(user, round, asUserId)
+            else GalleryService.ViewAs.Allowed
+          (rounds, refusal, paused, viewAs)
+        }
+        refusal match {
           // its juror on a round stopped, still being distributed, or with the juror stopped on
           // it: a state, not a denial (DG7)
           case Some(state: GalleryService.RoundState) =>
@@ -188,31 +198,30 @@ class LargeViewController @Inject() (
               case Accepts.Html() => roundStateResult(user, round, state, rounds, json = false)
               case Accepts.Json() => roundStateResult(user, round, state, rounds, json = true)
             }
-          case _ =>
+          case Some(_) =>
             val denial = Secured.Denial.round(round, Secured.ViewerRoles)
             render {
               case Accepts.Html() => onUnAuthorized(user, request, denial)
               case Accepts.Json() => onUnAuthorizedJson(user, request, denial)
             }
-        }
-      case Some(round) if galleryService.pausedFor(user, round) =>
-        // its juror while a job moves the round's files: a state, not a denial (no authz line)
-        render {
-          case Accepts.Html() =>
-            Ok(views.html.roundPaused(user, round, galleryService.viewerRounds(user, round), request.uri))
-          case Accepts.Json() => Conflict(Json.obj("error" -> "round_paused"))
-        }
-      case Some(round) =>
-        galleryService.viewAs(user, round, asUserId) match {
-          // a juror's votes are their own: another's, or all together, for the organisers
-          case refusal if refusal != GalleryService.ViewAs.Allowed =>
+          case None if paused =>
+            // its juror while a job moves the round's files: a state, not a denial (no authz line)
             render {
-              case Accepts.Html() => viewAsRefused(user, round, refusal, json = false)
-              case Accepts.Json() => viewAsRefused(user, round, refusal, json = true)
+              case Accepts.Html() => Ok(views.html.roundPaused(user, round, rounds, request.uri))
+              case Accepts.Json() => Conflict(Json.obj("error" -> "round_paused"))
             }
-          case _ =>
-            showRound(pageId, user,
-              RoundList.of(round, user, asUserId, region, GalleryView.of(request)).withCountsRead(countsRead))
+          case None =>
+            viewAs match {
+              // a juror's votes are their own: another's, or all together, for the organisers
+              case refusal if refusal != GalleryService.ViewAs.Allowed =>
+                render {
+                  case Accepts.Html() => viewAsRefused(user, round, refusal, json = false)
+                  case Accepts.Json() => viewAsRefused(user, round, refusal, json = true)
+                }
+              case _ =>
+                showRound(pageId, user,
+                  RoundList.of(round, user, asUserId, region, GalleryView.of(request)).withCountsRead(countsRead))
+            }
         }
     }
 
@@ -232,9 +241,10 @@ class LargeViewController @Inject() (
     val round = list.round
 
     // every juror's vote on the file: not for a juror of the round (the conflict-of-interest rule)
-    val votes = if (GalleryService.othersVotesVisible(user, round)) {
-      VoteJdbc.byRoundAndImageWithJury(round.getId, pageId)
-    } else Seq.empty
+    val votes = PoolTxRunner.read { implicit s =>
+      if (GalleryService.othersVotesVisible(user, round)) VoteJdbc.byRoundAndImageWithJury(round.getId, pageId)
+      else Seq.empty
+    }
 
     // the round's criteria in their order (also when it is the current round, roundId 0), in
     // stored units: each with the viewed juror's rate (0 without one: rates are written by

@@ -17,6 +17,7 @@ import org.intracer.wmua.ContestJury
 import play.api.Logging
 import play.api.libs.json.Json
 import play.api.mvc._
+import scalikejdbc.DBSession
 
 import java.net.URI
 import java.time.format.DateTimeFormatter
@@ -780,7 +781,7 @@ object Secured {
     */
   def sessionUser(userName: String, currentContestId: Option[String], authVersion: Option[String],
       accountId: Option[String]): Option[User] =
-    // the account and its join's hold in one read
+    // the account, its join's hold, its memberships and its series reach in one read
     PoolTxRunner.read { implicit s =>
       User.byUserName(normalizeUserName(userName))
         .filter(sessionMatches(_, authVersion, accountId))
@@ -788,7 +789,9 @@ object Secured {
         // once its first step ends the sessions: an in-flight session votes, makes tokens or writes
         // nothing more
         .filterNot(u => AccountJoinJdbc.retiring(u.id.toSeq).nonEmpty)
-    }.map(withSeries(_, currentContestId))
+        // with its memberships and series reach, in the same read
+        .map(withSeries(_, currentContestId))
+    }
 
   /** `permission` as checked for the session's user: a [[ContestPermission]] without a
     * contest (a page whose optional `contestId` is missing) in their current contest, the
@@ -837,7 +840,7 @@ object Secured {
     * active member of it, else in their latest contest where they are. A root user needs
     * no membership.
     */
-  def inCurrentContest(user: User, currentContestId: Option[String]): User = {
+  def inCurrentContest(user: User, currentContestId: Option[String])(implicit session: DBSession): User = {
     val memberships = UserContestJdbc.findByUser(user.getId)
     val withMemberships = user.copy(userContests = memberships)
     // a retired contest's membership opens nothing (contest series plan §3.1)
@@ -878,13 +881,11 @@ object Secured {
     * reach and no such contest has none. Called only from [[sessionUser]] and [[LoginResults]] (a
     * guard spec): API tokens and root's edit form never get it.
     */
-  def withSeries(user: User, currentContestId: Option[String]): User = {
+  def withSeries(user: User, currentContestId: Option[String])(implicit session: DBSession): User = {
     val real = inCurrentContest(user, currentContestId)
-    // one read: the grants, and the contests they reach only if there is one
-    val (granted, reach) = PoolTxRunner.read { implicit s =>
-      val granted = SeriesAdminJdbc.liveByUser(user.getId).map(_.seriesId)
-      (granted, if (granted.isEmpty) Nil else SeriesAdminJdbc.seriesContests(user.getId))
-    }
+    // the grants, and the contests they reach only if there is one
+    val granted = SeriesAdminJdbc.liveByUser(user.getId).map(_.seriesId)
+    val reach = if (granted.isEmpty) Nil else SeriesAdminJdbc.seriesContests(user.getId)
     if (granted.isEmpty) real
     else {
       val withReach = real.copy(seriesContests = reach, seriesGranted = granted)

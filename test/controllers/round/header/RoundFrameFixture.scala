@@ -11,6 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
+import scalikejdbc.{AutoSession, DBSession}
 import testkit.RoundPhaseFixtures
 
 import java.net.URLDecoder
@@ -21,6 +22,9 @@ import scala.concurrent.Future
   * [[RoundFrameReadSpec]].
   */
 private[header] object RoundFrameFixture extends TestDb with RoundPhaseFixtures {
+
+  // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
+  private implicit val s: DBSession = AutoSession
 
   /** A contest of three rounds: open, stopped and one held in review (being set up, its files checked). */
   final case class Three(c: PhaseContest, open: Round, stopped: Round, ready: Round) {

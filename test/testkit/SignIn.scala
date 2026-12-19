@@ -3,6 +3,7 @@ package testkit
 import controllers.Secured
 import db.scalikejdbc.User
 import play.api.test.FakeRequest
+import scalikejdbc.DBSession
 
 /** A signed-in session as a sign-in issues it ([[Secured.signedInSession]]: the login, the account's id and auth
   * version, the sign-in's times), with the session's contest if one is given. A spec that sends an older or a partial
@@ -18,7 +19,7 @@ import play.api.test.FakeRequest
 object SignIn {
 
   /** The account with the email, as stored now (its id and auth version for the session). */
-  def account(email: String): User =
+  def account(email: String)(implicit session: DBSession): User =
     User.findByEmail(email).headOption.getOrElse(throw new IllegalArgumentException(s"no account $email"))
 
   /** The session's keys of `user` signed in, in the contest if given. */
@@ -34,7 +35,8 @@ object SignIn {
     /** The request with the session of the account with the email (None: signed out), in the contest given, else in
       * the one the cast signs it in to ([[AuthzCast.contestOf]]: another contest's members in theirs).
       */
-    def signedInTo(cast: AuthzCast, email: Option[String], contestId: Option[Long] = None): FakeRequest[A] =
+    def signedInTo(cast: AuthzCast, email: Option[String], contestId: Option[Long] = None)(implicit
+        session: DBSession): FakeRequest[A] =
       email.fold(request)(e => signedInAs(account(e), Some(contestId.getOrElse(cast.contestOf(e)))))
   }
 }

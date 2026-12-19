@@ -148,7 +148,7 @@ private[duplicates] object DuplicateAccountsFixture {
   def idsOf(users: User*): Seq[Long] = users.map(_.getId).sorted
 
   /** The account with its memberships, as a signed-in request loads it ([[Secured]]). */
-  def loaded(user: User): User = User.withMemberships(Seq(user)).head
+  def loaded(user: User)(implicit session: DBSession): User = User.withMemberships(Seq(user)).head
 
   def groups(by: User, contestId: Option[Long])(implicit session: DBSession): Seq[Seq[Long]] =
     DuplicateAccounts.report(loaded(by), contestId).groups.map(_.found.ids)

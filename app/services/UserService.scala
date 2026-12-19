@@ -97,8 +97,13 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     // resolved once: the membership, the invitations, the greeting and a new account all name it
     // (root's add without a contest field goes to root's current contest, R225-2); read with the
     // account the form names
-    val (contest, matched) = tx.read { implicit s =>
-      (contestOpt.orElse(creator.contestId.flatMap(ContestJuryJdbc.findById)), matchAccount(person))
+    val (contest, matched, member) = tx.read { implicit s =>
+      val contest = contestOpt.orElse(creator.contestId.flatMap(ContestJuryJdbc.findById))
+      val matched = matchAccount(person)
+      // the matched account's membership of the contest
+      val member = for ((account, _) <- matched; cId <- contest.flatMap(_.id).orElse(creator.contestId);
+        m <- User.findInContest(account.getId, cId)) yield m
+      (contest, matched, member)
     }
     val contestId = contest.flatMap(_.id).orElse(creator.contestId)
     val role = person.contestRole.getOrElse(User.JURY_ROLE)
@@ -112,7 +117,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       case Some((account, byEmail)) =>
         // an account retired between the match and its row lock (A-4) is none: a new account
         // (the retirement cleared its address, so the email no longer matches it)
-        addExisting(creator, account, byEmail, contest, contestId, role, sendInvitation) match {
+        addExisting(creator, account, member, byEmail, contest, contestId, role, sendInvitation) match {
           // nothing added yet (A-3): the accounts the admin may pick from and confirm
           case Some(WikiAccountUnverified(a, _)) =>
             // a read of its own: after addExisting's transaction, which found the match unverified
@@ -164,11 +169,16 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     if (!User.mayAssignRoles(creator, Set(role))) throw new RoleNotAssignable
     val creatorRoot = creator.isRoot || creator.hasRole(User.ROOT_ROLE)
     // a protected account (root, a series admin: contest series plan §3.3) is root's only
-    def gone(a: User) = a.deletedAt.nonEmpty || (!creatorRoot && User.isProtectedTarget(a))
-    val account = User.findById(accountId).filterNot(gone).getOrElse(throw new AccountNotFound)
+    def gone(a: User)(implicit session: DBSession) =
+      a.deletedAt.nonEmpty || (!creatorRoot && User.isProtectedTarget(a))
     val cId = contest.getId
-    val added = addExisting(creator, account, byEmail = true, Some(contest), contest.id, role, sendInvitation,
-      comment = Some(comment), mailFrom = Some(systemSender), goneIf = Some(gone),
+    // the account and its membership of the contest in one read; checked again under its row lock
+    val (account, member) = tx.read { implicit s =>
+      val account = User.findById(accountId).filterNot(gone).getOrElse(throw new AccountNotFound)
+      (account, User.findInContest(account.getId, cId))
+    }
+    val added = addExisting(creator, account, member, byEmail = true, Some(contest), contest.id, role, sendInvitation,
+      comment = Some(comment), mailFrom = Some(systemSender), goneIf = Some((a, s) => gone(a)(s)),
       keepLiveInvitation = keepLiveInvitation,
       fromSource = fromSource)
       .getOrElse(throw new AccountNotFound)
@@ -237,9 +247,11 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     }
     val added = addAccountToContest(creator, accountId, contest, role, sendInvitation, tellOwner,
       comment = WikiConfirmedComment)
+    // a read of its own: the membership after the add's transactions, for the log line
+    val member = tx.read(implicit s => UserContestJdbc.find(accountId, contest.getId)).nonEmpty
     accountLogger.info(s"add_confirmed_unverified_wiki accountId=$accountId byAccountId=${creator.getId} " +
       s"contestId=${contest.getId} role=$role matches=${matches.size} placeholder=$placeholder " +
-      s"outcome=${confirmedOutcome(added.added, UserContestJdbc.find(accountId, contest.getId).nonEmpty)} " +
+      s"outcome=${confirmedOutcome(added.added, member)} " +
       s"verified=${account.wikiAccountVerified}")
     WikiConfirmed(added, account, placeholder)
   }
@@ -282,6 +294,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
   private def addExisting(
       creator: User,
       account: User,
+      member: Option[User],
       byEmail: Boolean,
       contest: Option[ContestJury],
       contestId: Option[Long],
@@ -289,7 +302,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       sendInvitation: Boolean,
       comment: Option[String] = None,
       mailFrom: Option[User] = None,
-      goneIf: Option[User => Boolean] = None,
+      goneIf: Option[(User, DBSession) => Boolean] = None,
       keepLiveInvitation: Boolean = false,
       fromSource: Option[Long] = None)(implicit messages: Messages, linkHost: LinkHost): Option[Added] = {
     val access = User.ACCESS_ROLES.contains(role)
@@ -298,7 +311,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
       // wiki account only: only a verified wiki account says who holds it (H1), whatever
       // the account's email or password: a legacy self-set name, or an admin's typo
       def mayJoin(a: User) = !access || (if (byEmail) a.mayTakeAccessRole else a.wikiAccountVerified)
-      User.findInContest(account.getId, cId) match {
+      member match {
         case Some(member) => Some(AlreadyMember(member))
         case None         =>
           // the providers its owner may sign in with on the add's host: a linked identity of
@@ -313,7 +326,8 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
               // an account picked by id and deleted meanwhile is none (checked here, not in
               // lockRow's SQL, which other callers share); so is any account deleted (retired,
               // A-4) meanwhile: None, nothing written
-              val row = User.lockRow(account.getId).filterNot(l => l.deletedAt.nonEmpty || goneIf.exists(_(l)))
+              val row =
+                User.lockRow(account.getId).filterNot(l => l.deletedAt.nonEmpty || goneIf.exists(_(l, session)))
               if (goneIf.nonEmpty && row.isEmpty) throw new AccountNotFound
               // an account an account join holds (J-2, kept or retiring) joins no contest meanwhile:
               // read under its row lock, which the join's start takes too
@@ -351,7 +365,12 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
             joined =>
               joined.map {
                 case Some((added, locked, provider)) =>
-                  val member = User.findInContest(account.getId, cId).getOrElse(account)
+                  // the member and whether this creator may invite it in one read, after the join's
+                  // transaction has committed
+                  val (member, refused) = tx.read { implicit s =>
+                    val member = User.findInContest(account.getId, cId).getOrElse(account)
+                    (member, invitationRefused(creator, member))
+                  }
                   // no password, or a retired legacy one (P8), and no Google or Wikimedia sign-in: only
                   // an invitation lets its owner in
                   val needsPassword = added && access && byEmail && !locked.hasUsablePassword && !provider &&
@@ -360,8 +379,7 @@ class UserService @Inject() (val sendMail: SMTPOrWikiMail,
                     // it joined: the role is given now; the invitation only sets a password (none mailed
                     // unless asked: the member's row offers to send it, or a link to share)
                     JoinedContest(member,
-                      // read after the join's transaction has committed
-                      if (tx.read(implicit s => invitationRefused(creator, member))) Mail.NotPossible
+                      if (refused) Mail.NotPossible
                       else if (sendInvitation)
                         retiredMeanwhile(
                           Mail.of(invite(creator, member, contest, None, comment = comment, from = mailFrom)))

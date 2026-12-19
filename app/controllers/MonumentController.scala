@@ -1,11 +1,12 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, MonumentJdbc, PoolTxRunner, Round, TxRunner, User}
+import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, MonumentJdbc, Round, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.Monument
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
+import scalikejdbc.DBSession
 import services.GalleryService
 
 import java.net.URLEncoder
@@ -45,13 +46,12 @@ class MonumentController @Inject() (
     */
   def byId(id: String, contest: Option[Long], round: Option[Long]): EssentialAction =
     withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { user => implicit request =>
-      tx.read(implicit s => MonumentJdbc.find(id)).fold(
-        NotFound(views.html.errorPage(Some(user), "error.title", "error.monument.not.found"))) {
-        monument =>
-          Ok(views.html.monument(user,
-            MonumentPage(monument,
-              MonumentController.context(user, monument.id,
-                contest, round, galleryService))))
+      // the monument and its files where the user may see them, in one read
+      tx.read { implicit s =>
+        MonumentJdbc.find(id).map(m =>
+          MonumentPage(m, MonumentController.context(user, m.id, contest, round, galleryService)))
+      }.fold(NotFound(views.html.errorPage(Some(user), "error.title", "error.monument.not.found"))) { page =>
+        Ok(views.html.monument(user, page))
       }
     }
 }
@@ -81,7 +81,10 @@ object MonumentController {
     * None without a contest the user may see this way: the page shows no files then.
     */
   def context(user: User, monumentId: String, contestId: Option[Long], roundId: Option[Long],
-      galleryService: GalleryService)(implicit request: RequestHeader): Option[MonumentPage.InContest] = {
+      galleryService: GalleryService)(
+      implicit
+      request: RequestHeader,
+      session: DBSession): Option[MonumentPage.InContest] = {
     val round = roundId.flatMap(Round.findById).filter(r => contestId.forall(_ == r.contestId))
     for {
       cid <- contestId.orElse(round.map(_.contestId))
@@ -90,14 +93,13 @@ object MonumentController {
       contest <- ContestJuryJdbc.findById(cid)
     } yield {
       val files = Option.when(member.canViewContestFiles(cid))(
-        contest.categoryId.map(c => PoolTxRunner.read(implicit s => ImageJdbc.categoryMonumentFiles(c, monumentId)).size))
+        contest.categoryId.map(c => ImageJdbc.categoryMonumentFiles(c, monumentId).size))
         .flatten
       val inRound = round.filter(galleryService.mayViewRound(member, _)).map { r =>
         // a juror of the round sees only their own votes (the conflict-of-interest rule)
         val own = !GalleryService.othersVotesVisible(member, r)
         val list = (if (own) RoundList.landing(r, member) else RoundList(r, 0)).withMonument(Some(monumentId))
-        val count = PoolTxRunner.read(implicit s =>
-          ImageJdbc.roundMonumentFileCount(r.getId, monumentId, Option.when(own)(member.getId)))
+        val count = ImageJdbc.roundMonumentFileCount(r.getId, monumentId, Option.when(own)(member.getId))
         MonumentPage.InRound(r, count,
           own, list.pageUrl(1))
       }

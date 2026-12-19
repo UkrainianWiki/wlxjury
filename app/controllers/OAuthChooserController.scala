@@ -70,49 +70,51 @@ class OAuthChooserController @Inject() (
       (for {
         c <- choice(request.session, flow)
         id <- c.options.collectFirst { case (o, id) if o == form.getOrElse("option", "") => id }
-        // the account, whether it has a login name of its own and may be chosen directly, in one read
-        (user, signable, direct) <- tx.read { implicit s =>
+        // the account, its login name of its own, whether it may be chosen directly and its usable
+        // password hash, in one read
+        (user, name, direct, hash) <- tx.read { implicit s =>
           User.findById(id).filter(u => u.deletedAt.isEmpty && !User.isProtectedTarget(u))
-            .map(u => (u, OAuthController.loginName(u).nonEmpty, IdentityLinker.choosableDirectly(u)))
+            .map(u => (u, OAuthController.loginName(u), IdentityLinker.choosableDirectly(u), User.usableHash(u)))
         }
-      } yield (c, user, signable, direct)).fold(refused("oauth.choose.expired")) { case (c, user, signable, direct) =>
-        form.getOrElse("proof", "") match {
-          // F1: an account without a login name of its own can't be signed in to: nothing is linked
-          case _ if !signable =>
-            back.flashing(OAuthController.FlashError -> "oauth.choose.ask.organizer")
-          case "direct" if direct                => linkAndSignIn(c, user)
-          case "password" if passwordProof(user) =>
-            if (Failures.count(flow) >= MaxPasswordFailures)
-              back.flashing(OAuthController.FlashError -> "oauth.choose.too.many")
-            else
-              try {
-                if (PasswordHasher.default.check(User.usableHash(user),
-                    form.getOrElse("password", "")) != PasswordHasher.Rejected)
-                  linkAndSignIn(c, user)
-                else {
-                  Failures.add(flow)
-                  authLog.warn(s"oauth_choose_proof_failed accountId=${user.getId} proof=password " +
-                    s"ip=${Secured.logValue(request.remoteAddress)}")
-                  back.flashing(OAuthController.FlashError -> "oauth.choose.password.wrong")
+      } yield (c, user, name, direct, hash)).fold(refused("oauth.choose.expired")) {
+        case (c, user, name, direct, hash) =>
+          val signable = name.nonEmpty
+          form.getOrElse("proof", "") match {
+            // F1: an account without a login name of its own can't be signed in to: nothing is linked
+            case _ if !signable =>
+              back.flashing(OAuthController.FlashError -> "oauth.choose.ask.organizer")
+            case "direct" if direct                => linkAndSignIn(c, user, name)
+            case "password" if passwordProof(user) =>
+              if (Failures.count(flow) >= MaxPasswordFailures)
+                back.flashing(OAuthController.FlashError -> "oauth.choose.too.many")
+              else
+                try {
+                  if (PasswordHasher.default.check(hash, form.getOrElse("password", "")) != PasswordHasher.Rejected)
+                    linkAndSignIn(c, user, name)
+                  else {
+                    Failures.add(flow)
+                    authLog.warn(s"oauth_choose_proof_failed accountId=${user.getId} proof=password " +
+                      s"ip=${Secured.logValue(request.remoteAddress)}")
+                    back.flashing(OAuthController.FlashError -> "oauth.choose.password.wrong")
+                  }
+                } catch {
+                  // no turn to check the password: busy, not wrong (F4)
+                  case _: PasswordHasher.Busy => back.flashing(OAuthController.FlashError -> "oauth.busy")
                 }
-              } catch {
-                // no turn to check the password: busy, not wrong (F4)
-                case _: PasswordHasher.Busy => back.flashing(OAuthController.FlashError -> "oauth.busy")
-              }
-          case "mail" if user.emailVerified =>
-            implicit val linkHost: LinkHost = LinkHost.of(request)
-            val name = c.profile.username.getOrElse("")
-            val sent =
-              userService.sendChooseLink(user, name, token => routes.OAuthChooserController.confirmPage(token).url)
-            log.info(s"oauth_choose_link_sent accountId=${user.getId} sent=$sent")
-            Redirect(routes.OAuthChooserController.page(flow))
-              .flashing(
-                OAuthController.FlashSuccess -> (if (sent) "oauth.choose.mail.sent" else "oauth.choose.mail.not.sent"))
-          case _ =>
-            Redirect(routes.OAuthChooserController.page(flow)).flashing(
-              OAuthController.FlashError -> "oauth.choose.proof.needed"
-            )
-        }
+            case "mail" if user.emailVerified =>
+              implicit val linkHost: LinkHost = LinkHost.of(request)
+              val name = c.profile.username.getOrElse("")
+              val sent =
+                userService.sendChooseLink(user, name, token => routes.OAuthChooserController.confirmPage(token).url)
+              log.info(s"oauth_choose_link_sent accountId=${user.getId} sent=$sent")
+              Redirect(routes.OAuthChooserController.page(flow))
+                .flashing(
+                  OAuthController.FlashSuccess -> (if (sent) "oauth.choose.mail.sent" else "oauth.choose.mail.not.sent"))
+            case _ =>
+              Redirect(routes.OAuthChooserController.page(flow)).flashing(
+                OAuthController.FlashError -> "oauth.choose.proof.needed"
+              )
+          }
       }
     }(blocking)
   }
@@ -133,8 +135,13 @@ class OAuthChooserController @Inject() (
       val pending = request.session.get(Flow).flatMap(choice(request.session, _))
       pending.fold(linkPage(refused("oauth.choose.expired"))) { c =>
         AccountTokenService.useChooseLink(token) match {
-          case Right(user) if c.options.exists(_._2 == user.getId) && !User.isProtectedTarget(user) =>
-            linkPage(linkAndSignIn(c, user))
+          case Right(user) if c.options.exists(_._2 == user.getId) =>
+            // a read of its own: after the link's acceptance; root or a series admin is never linked so
+            tx.read(implicit s => Option.unless(User.isProtectedTarget(user))(OAuthController.loginName(user)))
+              .fold {
+                authLog.warn(s"oauth_choose_proof_failed accountId=${user.getId} proof=mail reason=not_this_choice")
+                linkPage(refused("oauth.choose.expired"))
+              }(name => linkPage(linkAndSignIn(c, user, name)))
           case Right(user) =>
             authLog.warn(s"oauth_choose_proof_failed accountId=${user.getId} proof=mail reason=not_this_choice")
             linkPage(refused("oauth.choose.expired"))
@@ -153,17 +160,19 @@ class OAuthChooserController @Inject() (
     */
   private def passwordProof(user: User): Boolean = user.hasUsablePassword && user.mayTakeAccessRole
 
-  /** The session's login name first (F1: a refusal links nothing), then the link and sign-in. */
-  private def linkAndSignIn(c: Choice, user: User)(implicit request: RequestHeader): Result =
+  /** The session's login name (`name`, read by the caller) first (F1: a refusal links nothing), then
+    * the link and sign-in.
+    */
+  private def linkAndSignIn(c: Choice, user: User, name: Option[String])(implicit request: RequestHeader): Result =
     try
-      OAuthController.loginName(user).fold(refused("oauth.choose.ask.organizer")) { name =>
+      name.fold(refused("oauth.choose.ask.organizer")) { name =>
         IdentityLinker.linkChosen(user, c.profile) match {
           case Left(error)   => refused(error.messageKey)
           case Right(linked) =>
             if (linked.isRoot)
               log.warn(s"oauth_signin provider=wikimedia accountId=${linked.getId} root=true via=chooser")
             else log.info(s"oauth_signin provider=wikimedia accountId=${linked.getId} via=chooser")
-            signedIn(linked, name, c.returnTo, keep = true)
+            signedIn(linked, _ => name, c.returnTo, keep = true)
         }
       }
     catch {

@@ -103,10 +103,13 @@ class RoundService @Inject() (
         if (!RoundService.validSource(explicitSource, sourceList, canonical, createdBy))
           throw RoundService.SourceRefused()
         val prevRounds = RoundDistributionHandler.previousRounds(canonical)
-        PoolTxRunner.read(implicit s => RoundDistributionHandler.excludedRounds(canonical))
+        // the rounds it leaves out (checked) and its jurors in one read
+        val jurors = PoolTxRunner.read { implicit s =>
+          RoundDistributionHandler.excludedRounds(canonical)
+          User.loadJurors(round.contestId, jurorIds).distinct
+        }
         val configuredRound = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
           .copy(alsoToContest = RoundService.alsoToContest(toContest, explicitSource))
-        val jurors = User.loadJurors(round.contestId, jurorIds).distinct
         // a round created for review may have no jurors yet: they are chosen on its review page,
         // before Distribute (P3, D3); distributing as soon as it is filled (D4) needs them now
         require(jurors.nonEmpty || review, "no jurors selected for the round; nothing to distribute")
@@ -521,8 +524,9 @@ class RoundService @Inject() (
       case Some(round) =>
         try {
           // the contest's jurors among those posted, deleted accounts left out (as the picker lists them)
+          // a read of its own: the rounds area reads per call until its step (#304)
           val chosen = jurors.map(ids =>
-            User.loadJurors(round.contestId, ids).filter(_.deletedAt.isEmpty).distinct
+            PoolTxRunner.read(implicit s => User.loadJurors(round.contestId, ids)).filter(_.deletedAt.isEmpty).distinct
               .sortBy(_.getId))
           // the round as read in the transaction, its previous rounds locked with it (enqueueOrFail, id
           // order); read again under the locks: changed in between (a re-apply ending), once more
@@ -1052,9 +1056,11 @@ object RoundService {
         if (withDeletedFiles) ImageJdbc.roundDeletedFileCounts(roundId) else (0, 0))
     }
 
-    val roundUsers = PoolTxRunner.read(implicit s => RoundUser.byRoundId(roundId)).groupBy(_.userId)
-    val jurors = User
-      .findByContest(round.contestId)
+    // the round's jurors' rows and the contest's members in one read
+    val (roundUserRows, members) =
+      PoolTxRunner.read(implicit s => (RoundUser.byRoundId(roundId), User.findByContest(round.contestId)))
+    val roundUsers = roundUserRows.groupBy(_.userId)
+    val jurors = members
       .filter(_.id.exists(byUserCount.contains))
       .map(u => u.copy(active = roundUsers.get(u.getId).flatMap(_.headOption.map(_.active))))
 

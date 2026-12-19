@@ -1,5 +1,6 @@
 package services
 
+import controllers.OAuthController
 import db.scalikejdbc.{AccountToken, AccountTokenJdbc, PoolTxRunner, User, UserContest, UserContestJdbc}
 import play.api.Logger
 import scalikejdbc._
@@ -120,7 +121,8 @@ object ShareLinkService {
     * (as a mailed one), no password for an account without an email where Wikimedia sign-in is
     * offered, and a name to sign in with.
     */
-  private def needRefusal(account: User, purpose: String, wikimediaSignIn: Boolean): Option[Refusal] =
+  private def needRefusal(account: User, purpose: String, wikimediaSignIn: Boolean)(implicit
+      session: DBSession): Option[Refusal] =
     if (purpose == AccountTokenJdbc.Invitation && account.emailVerified && account.hasUsablePassword) Some(NotNeeded)
     else if (account.emailLo.isEmpty && wikimediaSignIn) Some(SignsInWithWikimedia)
     else if (loginName(account).isEmpty) Some(NoLogin)
@@ -177,7 +179,7 @@ object ShareLinkService {
   /** The name the account signs in with: its email, else its wiki account if that names it
     * alone ([[controllers.OAuthController.loginName]]).
     */
-  def loginName(account: User): Option[String] = controllers.OAuthController.loginName(account)
+  def loginName(account: User)(implicit session: DBSession): Option[String] = OAuthController.loginName(account)
 
   /** Whether the shared link's creator could still create it for `account` now: the link is
     * refused otherwise ([[AccountTokenService.check]]).

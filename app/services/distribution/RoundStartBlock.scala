@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{PoolTxRunner, Round}
+import db.scalikejdbc.{PoolTxRunner, Round, User}
 import scalikejdbc.DBSession
 import services.jobs.{Job, JobJdbc, JobStatus}
 
@@ -171,18 +171,19 @@ object RoundStartBlock {
   /** Of `rounds`, those [[mayFindFilesAgain]] offers it to, each with its latest distribution job of `distributions`:
     * the jurors read once, for the rounds it would be offered to without them (the Rounds page).
     */
-  def mayFindFilesAgainOf(rounds: Seq[Round], distributions: Map[Long, Job]): Set[Long] = {
+  def mayFindFilesAgainOf(rounds: Seq[Round], distributions: Map[Long, Job])(implicit session: DBSession): Set[Long] = {
     val without = rounds.filter(r => mayFindFilesAgain(r, distributions.get(r.getId), hasJurors = false)).flatMap(_.id)
-    without.toSet -- db.scalikejdbc.User.roundsWithJurors(without)
+    without.toSet -- User.roundsWithJurors(without)
   }
 
   /** [[mayFindFilesAgain]] with the round's latest distribution job and jurors read now. */
   def mayFindFilesAgain(round: Round): Boolean =
     round.id.exists { id =>
-      mayFindFilesAgain(round,
-        PoolTxRunner.read(implicit s =>
-          JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-            Seq(id))).get(id),
-        db.scalikejdbc.User.findRoundJurors(id).nonEmpty)
+      // the round's latest distribution job and whether it has jurors in one read
+      val (latest, hasJurors) = PoolTxRunner.read { implicit s =>
+        (JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(id)).get(id),
+          User.findRoundJurors(id).nonEmpty)
+      }
+      mayFindFilesAgain(round, latest, hasJurors)
     }
 }

@@ -17,7 +17,7 @@ class GalleryService {
   /** Whether `user` (in the round's contest if they are an active member of it) may view
     * the round's files and votes, as in its gallery and its large view.
     */
-  def mayViewRound(user: User, round: Round): Boolean =
+  def mayViewRound(user: User, round: Round)(implicit session: DBSession): Boolean =
     !isNotAuthorized(user, Some(round), round.contestId, viewerRounds(user, round))
 
   /** Whether `user`, who may view the round ([[mayViewRound]]), may view it with
@@ -31,7 +31,7 @@ class GalleryService {
     * ([[GalleryService.othersVotesVisible]], the conflict-of-interest rule), and only of a juror
     * of the round ([[User.isRoundJuror]]), as the galleries' juror menu lists them.
     */
-  def viewAs(user: User, round: Round, asUserId: Long): GalleryService.ViewAs =
+  def viewAs(user: User, round: Round, asUserId: Long)(implicit session: DBSession): GalleryService.ViewAs =
     if (user.id.contains(asUserId)) GalleryService.ViewAs.Allowed
     else if (!GalleryService.othersVotesVisible(user, round)) GalleryService.ViewAs.OtherUsersVotes
     else if (asUserId == 0 || User.isRoundJuror(round.getId, asUserId)) GalleryService.ViewAs.Allowed
@@ -45,7 +45,7 @@ class GalleryService {
       maybeRound: Option[Round],
       roundContest: Long,
       rounds: Seq[Round]
-  ): Boolean = refusal(user, maybeRound, roundContest, rounds).isDefined
+  )(implicit session: DBSession): Boolean = refusal(user, maybeRound, roundContest, rounds).isDefined
 
   /** Why `user` may not view the round's files and votes, as in its gallery and its large view
     * (None: they may). `rounds`: the user's ([[viewerRounds]]); a juror views only one of them,
@@ -62,7 +62,7 @@ class GalleryService {
       maybeRound: Option[Round],
       roundContest: Long,
       rounds: Seq[Round]
-  ): Option[GalleryService.Refusal] = {
+  )(implicit session: DBSession): Option[GalleryService.Refusal] = {
     import GalleryService.{Refusal, RoundState}
     val userContest = user.currentContest.getOrElse(0L)
     val isOrganizer = user.roles.intersect(Set("admin", "organizer", "root")).nonEmpty
@@ -87,7 +87,7 @@ class GalleryService {
   /** The state of the round for its juror who may not view it now ([[refusal]]): None if they
     * may view it, or are refused it as before (a 403).
     */
-  def roundState(user: User, round: Round): Option[GalleryService.RoundState] =
+  def roundState(user: User, round: Round)(implicit session: DBSession): Option[GalleryService.RoundState] =
     refusal(user, Some(round), round.contestId, viewerRounds(user, round)).collect {
       case s: GalleryService.RoundState => s
     }
@@ -243,7 +243,7 @@ object GalleryService {
     * jurors' votes (a guard spec lists them). [[othersVotesVisibleIn]] of the one round: the rule
     * has one definition.
     */
-  def othersVotesVisible(user: User, round: Round): Boolean =
+  def othersVotesVisible(user: User, round: Round)(implicit session: DBSession): Boolean =
     round.id.exists(othersVotesVisibleIn(user, Seq(round)))
 
   /** Of `rounds`, those where `user` sees other jurors' votes ([[othersVotesVisible]], whose rule this
@@ -251,7 +251,7 @@ object GalleryService {
     * queries at most, none when they see no round's organiser info (GraphQL's `othersVotesVisible` of
     * a contest's rounds).
     */
-  def othersVotesVisibleIn(user: User, rounds: Seq[Round]): Set[Long] = {
+  def othersVotesVisibleIn(user: User, rounds: Seq[Round])(implicit session: DBSession): Set[Long] = {
     val staff = rounds.filter(user.canViewOrgInfo)
     val ownOnly = ownVotesOnlyRounds(user, staff)
     staff.flatMap(_.id).filterNot(ownOnly).toSet
@@ -261,7 +261,7 @@ object GalleryService {
     * rounds they are a juror of. In two queries at most, for a menu of rounds (the galleries' round
     * menu opens these on the viewer's own votes).
     */
-  def ownVotesOnlyRounds(user: User, rounds: Seq[Round]): Set[Long] =
+  def ownVotesOnlyRounds(user: User, rounds: Seq[Round])(implicit session: DBSession): Set[Long] =
     user.id.fold(Set.empty[Long]) { id =>
       val open = Round.openIds(rounds.flatMap(_.id))
       if (open.isEmpty) Set.empty else User.roundsJuredIn(id, open.toSeq)

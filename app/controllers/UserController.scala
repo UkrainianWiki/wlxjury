@@ -326,8 +326,7 @@ class UserController @Inject() (cc: ControllerComponents,
       role: Option[String] = None): EssentialAction =
     withAuth(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
       // retired accounts (A-4) are not listed: no memberships, no address, never signed in to
-      val users = User.withMemberships(User.findAllLive())
-      val contests = ContestJuryJdbc.findAll()
+      val (users, contests) = tx.read(implicit s => (User.withMemberships(User.findAllLive()), ContestJuryJdbc.findAll()))
       val bar = UsersFilterBar(UsersFilter.of(contestType, year, country, role),
         f => f.addTo(routes.UserController.allUsers().url),
         users, contests, request2Messages(request).lang.locale)
@@ -745,8 +744,11 @@ class UserController @Inject() (cc: ControllerComponents,
       .filter(r => UserController.seriesRoleWriteAllowed(user, editedUser, r))
     val emailTaken = !own && emailChanged && formUser.email.trim.nonEmpty &&
       User.countByEmail(userId, LoginText.email(formUser.email)) > 0
+    // one's own current password's hash, a legacy one past its grace period none (P8)
+    val currentHash = if (own) User.usableHash(user) else None
     UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole,
-      editedUser.contestId.flatMap(ContestJuryJdbc.findById), canEditAccount(user, editedUser), emailTaken)
+      editedUser.contestId.flatMap(ContestJuryJdbc.findById), canEditAccount(user, editedUser), emailTaken,
+      currentHash)
   }
 
   /** The form shown again with the submitted `rootWas` (the account's root as the page first
@@ -806,7 +808,8 @@ class UserController @Inject() (cc: ControllerComponents,
     val UserController.SaveChanges(own, userId, wikiChanged, newWiki, emailChanged, accountChanged) =
       UserController.changesOf(user, editedUser, formUser)
     // what the checks below read ([[saveReads]]), read by saveUser with the account
-    val UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole, contest, mayEdit, emailTaken) = reads
+    val UserController.SaveReads(passwordRefusal, wikiTakenBy, newRole, contest, mayEdit, emailTaken,
+      currentHash) = reads
     // the "Set password" field on a page shown again: where the rule passed (false once it was
     // refused under the account's lock)
     // `emailWas`: the address the page shows again as the one it showed (an address changed
@@ -900,7 +903,7 @@ class UserController @Inject() (cc: ControllerComponents,
         try {
           if (needsCurrent && !currentPassword.exists(p =>
               // a legacy hash past its grace period counts as none (P8), replaced yet or not
-              PasswordHasher.default.check(User.usableHash(user), p) != PasswordHasher.Rejected))
+              PasswordHasher.default.check(currentHash, p) != PasswordHasher.Rejected))
             Left(refused(Some("currentPassword"), "password.current.wrong"))
           // one's own, or another account's where the rule passed (checked again when it is stored)
           else Right(formUser.password.map(PasswordHasher.default.hash(_)))
@@ -1395,8 +1398,13 @@ class UserController @Inject() (cc: ControllerComponents,
       substituteJurors: Boolean = true): EssentialAction =
     withAuth(contestPermission(User.ADMIN_ROLES, contestIdParam, derived = true)) {
       user => implicit request =>
-        (for (contestId <- contestIdParam.orElse(user.currentContest);
-          contest <- ContestJuryJdbc.findById(contestId)) yield {
+        // the contest and its members in one read
+        val read = tx.read { implicit s =>
+          for (contestId <- contestIdParam.orElse(user.currentContest);
+            contest <- ContestJuryJdbc.findById(contestId))
+            yield (contestId, contest, if (substituteJurors) User.findByContest(contestId) else Nil)
+        }
+        (for ((contestId, contest, members) <- read) yield {
 
           val greeting = userService.getGreeting(contest)
 
@@ -1406,8 +1414,7 @@ class UserController @Inject() (cc: ControllerComponents,
             contestId = contest.id)
 
           val substitution = if (substituteJurors) {
-            val users = User.findByContest(contestId)
-            users.map { recipient =>
+            members.map { recipient =>
               userService.fillGreeting(
                 greeting.text.get,
                 contest,
@@ -1764,7 +1771,7 @@ object UserController {
   /** What the edit form's checks read ([[UserController.saveReads]]). */
   private final case class SaveReads(passwordRefusal: Option[ShareLinkService.Refusal],
       wikiTakenBy: Option[(String, Seq[User])], newRole: Option[String], contest: Option[ContestJury],
-      mayEdit: Boolean, emailTaken: Boolean)
+      mayEdit: Boolean, emailTaken: Boolean, currentHash: Option[String])
 
   /** A page the own profile may send back to after a save: a local path
     * ([[Secured.safeLocalPath]]), not the profile's or another account action's (`/users/...`,

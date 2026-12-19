@@ -208,6 +208,9 @@ class RoundHeaderDbSpec extends DbSpec with RoundPhaseFixtures {
   */
 private[header] object RoundHeaderFixture extends TestDb with RoundPhaseFixtures {
 
+  // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
+  private implicit val s: DBSession = AutoSession
+
   val filter: RoundsFilter =
     RoundsFilter.Default.withStatus(RoundsFilter.Status.Active).withKind(RoundsFilter.Kind.Rated)
 

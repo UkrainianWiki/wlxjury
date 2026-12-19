@@ -316,7 +316,8 @@ object RoundJurorsPage {
 
   /** Who `sessionUser` is to the round, if the page is for them ([[Viewers]]). */
   private def viewerOf(sessionUser: User, round: Round): Option[Viewer] =
-    RoundViewers.of(sessionUser, round).filter(Viewers)
+    // a read of its own: the rounds area reads per call until its step (#304)
+    PoolTxRunner.read(implicit s => RoundViewers.of(sessionUser, round)).filter(Viewers)
 
   /** What `flow.RoundActions` says of the round's `action` for `sessionUser` now (the user as the action's [[Secured]]
     * builder passes them): Hidden for anyone but the round's admins and root, whose facts are then not read. Also

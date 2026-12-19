@@ -76,7 +76,8 @@ object ApiTokenService extends Logging {
       logger.debug("api_token_refused reason=malformed")
       None
     } else
-      // the token, its account and the account's join in one read; its use recorded after it
+      // the token, its account, the account's join and its memberships in one read; its use recorded
+      // after it
       PoolTxRunner.read { implicit s =>
         ApiTokenJdbc.findByHash(hash(token)) match {
           case None => refused(info = true, "unknown", s"prefix=${Secured.logValue(displayPrefix(token))}")
@@ -92,12 +93,13 @@ object ApiTokenService extends Logging {
               // the session path refuses the account (LoginResults.signedIn, Secured)
               case Some(user) if AccountJoinJdbc.retiring(user.id.toSeq).nonEmpty =>
                 refused(info = false, "account_retiring", s"tokenId=${found.id}")
-              case Some(user) => Some(found -> user)
+              // with its memberships, in the same read
+              case Some(user) => Some(found -> Secured.inCurrentContest(user, None))
             }
         }
       }.map { case (found, user) =>
         PoolTxRunner.autoCommit(implicit s => ApiTokenJdbc.touch(found.id))
-        found -> Secured.inCurrentContest(user, None)
+        found -> user
       }
 
   /** What [[createOnce]] did. */

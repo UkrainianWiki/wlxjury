@@ -163,9 +163,12 @@ object IdentityLinker {
     * its wiki account, the identity's username, verified.
     */
   def linkChosen(user: User, profile: ExternalProfile): Either[LinkError, User] =
-    if (User.isProtectedTarget(user) || !sameWikiAccount(user, profile)) Left(LinkError.NoAccount)
+    if (!sameWikiAccount(user, profile)) Left(LinkError.NoAccount)
     else
-      PoolTxRunner.autoCommit(implicit s => link(user.getId, profile)).map { _ =>
+      // root or a series admin is never linked so: checked in the link's own transaction
+      PoolTxRunner.autoCommit { implicit s =>
+        if (User.isProtectedTarget(user)) Left(LinkError.NoAccount) else link(user.getId, profile)
+      }.map { _ =>
         if (!user.wikiAccountVerified)
           user.wikiAccount.foreach(w => PoolTxRunner.autoCommit(implicit s => User.verifyWikiAccount(user.getId, w)))
         User.findById(user.getId).getOrElse(user)

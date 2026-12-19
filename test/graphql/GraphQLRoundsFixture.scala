@@ -23,6 +23,9 @@ import scala.concurrent.{Await, Future}
   */
 private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatchers {
 
+  // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
+  private implicit val s: DBSession = AutoSession
+
   val rootEmail = "root@example.com"
   val adminEmail = "admin@example.com" // admin of 10
   val organizerEmail = "organizer@example.com" // organizer of 10
@@ -217,7 +220,7 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
 
   /** The juror's whole list as the galleries read it (one query, no paging). */
   def wholeList(round: Round, juror: Long, filter: VoteFilter, order: ListOrder)(
-      implicit session: DBSession): Seq[Long] =
+      implicit s: DBSession): Seq[Long] =
     RoundList(round, juror, filter = filter, order = order).query.list().map(_.pageId)
 
   /** [[GraphQLRoundsReadSpec]]'s fixture: [[Fixture]], the paging round ([[pagingRound]]) and `big`, a rated

@@ -2,7 +2,7 @@ package graphql
 
 import api.ApiAuth
 import controllers.{ListOrder, VoteFilter}
-import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
+import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundUser, User}
 import org.intracer.wmua.{ContestJury, Vote}
 import sangria.schema._
 import services.GalleryService
@@ -47,14 +47,20 @@ object GraphQLSchema {
     lazy val juredIn: Set[Long] = {
       val unknown = rounds.flatMap(_.id).filterNot(jurorRounds)
       if (unknown.isEmpty) jurorRounds
-      else { ctx.checkDeadline(); jurorRounds ++ User.roundsJuredIn(viewer.getId, unknown) }
+      // a read per field: GraphQL resolves the fields asked for, lazily, one by one
+      else {
+        ctx.checkDeadline(); jurorRounds ++ PoolTxRunner.read(implicit s => User.roundsJuredIn(viewer.getId, unknown))
+      }
     }
 
     /** Of [[juredIn]], those where the viewer's round_user row is stopped ([[RoundUser.stoppedIn]]). */
     lazy val stopped: Set[Long] = { ctx.checkDeadline(); RoundUser.stoppedIn(viewer.getId, juredIn.toSeq) }
 
     /** The rounds where the viewer sees other jurors' votes ([[GalleryService.othersVotesVisibleIn]]). */
-    lazy val othersVisible: Set[Long] = { ctx.checkDeadline(); GalleryService.othersVotesVisibleIn(viewer, rounds) }
+    lazy val othersVisible: Set[Long] = {
+      // a read per field, as juredIn's
+      ctx.checkDeadline(); PoolTxRunner.read(implicit s => GalleryService.othersVotesVisibleIn(viewer, rounds))
+    }
   }
 
   /** A round as the viewer sees it, with what its contest's rounds share ([[RoundsOf]]). */
@@ -112,7 +118,8 @@ object GraphQLSchema {
       else {
         val open = others.filterNot(_.distributing)
         ctx.checkDeadline()
-        val mine = User.roundsJuredIn(viewer.getId, open.flatMap(_.id))
+        // a read of its own: the GraphQL area reads per resolver until its step
+        val mine = PoolTxRunner.read(implicit s => User.roundsJuredIn(viewer.getId, open.flatMap(_.id)))
         open.filter(r => mine.contains(r.getId))
       }
     val visible = (staff ++ juror).sortBy(_.getId)

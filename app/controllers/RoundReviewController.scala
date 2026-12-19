@@ -23,7 +23,6 @@ import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import scalikejdbc.DBSession
-import services.RoundService
 import services.distribution.{
   RoundDistributionHandler,
   RoundImageCheckHandler,
@@ -32,6 +31,7 @@ import services.distribution.{
 }
 import services.jobs.{Job, JobJdbc}
 import services.places.{Place, PlaceScheme}
+import services.{GalleryService, RoundService}
 
 import javax.inject.Inject
 
@@ -149,7 +149,8 @@ class RoundReviewController @Inject() (
                       // read for it. On the Disqualified tab the facts also hold what Disqualify and Requalify look at (a job on
                       // the round's key, a change half applied, in an open round whether the viewer judges it): the tab asks
                       // flow.RoundActions with the header's reading
-                      val viewer = RoundViewers.of(sessionUser, round)
+                      // a read of its own: the rounds area reads per call until its step (#304)
+                      val viewer = PoolTxRunner.read(implicit s => RoundViewers.of(sessionUser, round))
                       val reading = viewer.map(_ =>
                         RoundPhases.reading(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))(
                           scalikejdbc.AutoSession))
@@ -359,11 +360,12 @@ class RoundReviewController @Inject() (
             if (index < 0) Redirect(view.listUrl(1))
             else {
               val following = read.drop(index + 1).take(Neighbourhood.Following)
-              // the file's monument and its comments in the contest, as a round's large view shows them, with the form:
-              // in one read
-              val (monument, comments) = PoolTxRunner.read { implicit s =>
+              // the file's monument and its comments in the contest, as a round's large view shows them, with the form
+              // (where the comment's POST takes it now): in one read
+              val (monument, comments, takesComment) = PoolTxRunner.read { implicit s =>
                 (files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_)),
-                  CommentJdbc.findBySubjectAndContest(pageId, round.contestId))
+                  CommentJdbc.findBySubjectAndContest(pageId, round.contestId),
+                  ImageDiscussionController.takesComment(galleryService)(user, round, pageId))
               }
               val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
               val commentRounds =
@@ -374,8 +376,7 @@ class RoundReviewController @Inject() (
                   monument,
                   // the form where the comment's POST takes it now (ImageDiscussionController.takesComment): a round in
                   // review for its staff; a round given out while open, for a file in it (not a disqualified or a deleted one)
-                  Some(ReviewComments(comments, commentRounds,
-                    ImageDiscussionController.takesComment(galleryService)(user, round, pageId))))))
+                  Some(ReviewComments(comments, commentRounds, takesComment)))))
             }
           })
       }
@@ -787,8 +788,12 @@ object RoundReviewController {
       PoolTxRunner.read(implicit s => RoundImageJdbc.statusCounts(round.getId)).getOrElse(RoundImageJdbc.Status.In, 0)
     else 0
     val criterionIds = db.scalikejdbc.RoundCriterion.idsOf(round.getId)
-    val roundJurors = PoolTxRunner.read(implicit s => User.distributionJurors(round.getId)).sortBy(_.getId)
-    val contestJurors = if (ready) User.loadJurors(round.contestId).filter(_.deletedAt.isEmpty) else Nil
+    // the round's jurors and, while the form is shown, the contest's, in one read
+    val (distributionJurors, loadedJurors) = PoolTxRunner.read { implicit s =>
+      (User.distributionJurors(round.getId), if (ready) User.loadJurors(round.contestId) else Nil)
+    }
+    val roundJurors = distributionJurors.sortBy(_.getId)
+    val contestJurors = loadedJurors.filter(_.deletedAt.isEmpty)
     val chosen = if (roundJurors.nonEmpty) roundJurors.flatMap(_.id) else contestJurors.flatMap(_.id)
     val contestRounds = Round.findByContest(round.contestId)
     // the rating's rule (RoundService.ratingChangeRefusal: no cast vote, no later round taking its files), read only
@@ -913,14 +918,15 @@ object RoundReviewController {
     * maintainer's decision of 2026-12-10).
     */
   final class JurorsReading(sessionUser: User, round: Round) {
-    val viewer: Option[flow.Viewer] = RoundViewers.of(sessionUser, round)
+    // reads of their own (the viewer, the rule): the rounds area reads per call until its step (#304)
+    val viewer: Option[flow.Viewer] = PoolTxRunner.read(implicit s => RoundViewers.of(sessionUser, round))
     val reading: RoundPhases.Reading = RoundPhases.reading(round)
 
     /** The conflict-of-interest rule for the user in the round's contest: the jurors' table's answer
       * ([[RoundJurorsPage.others]]), never one derived from facts, which may not have asked it.
       */
-    lazy val others: Boolean =
-      services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)
+    lazy val others: Boolean = PoolTxRunner.read(implicit s =>
+      GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round))
     lazy val facts: flow.RoundFacts =
       RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution)(scalikejdbc.AutoSession)
 

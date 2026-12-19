@@ -22,6 +22,9 @@ import scala.concurrent.Future
 /** The contests, the requests and the forms of [[RoundSourcePreviewSpec]] and [[RoundSourcePreviewReadSpec]]. */
 private[source] object RoundSourcePreviews extends TestDb {
 
+  // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
+  private implicit val s: DBSession = AutoSession
+
   val contestId = 10L
 
   val cast = AuthzCast(contestId, other = 20, inactive = AuthzCast.Inactive.NoRole())

@@ -294,6 +294,25 @@ class IdentityLinkerSpec extends DbSpec {
     }
   }
 
+  "linkChosen" should {
+    "link the identity to the account chosen and verify its wiki account" in {
+      val jane = invitee("", Some("Jane Doe"))
+
+      IdentityLinker.linkChosen(jane, wikimedia("1", "Jane Doe")).map(_.id) === Right(jane.id)
+      UserIdentityJdbc.find("wikimedia", "1").map(_.userId) === jane.id
+      wikiVerified(jane) must beTrue
+    }
+
+    "never link root so, checked in the link's transaction: nothing linked, its wiki account not verified" in {
+      val root = TestData.createAccount(User("root", "root@example.com", isRoot = true, wikiAccount = Some("Root Wiki"),
+        emailVerifiedAt = Some(ZonedDateTime.now)))
+
+      IdentityLinker.linkChosen(root, wikimedia("2", "Root Wiki")) === Left(LinkError.NoAccount)
+      UserIdentityJdbc.find("wikimedia", "2") must beNone
+      wikiVerified(root) must beFalse
+    }
+  }
+
   "wikiName" should {
     "write a Wikimedia username as MediaWiki does, and none for another provider" in {
       IdentityLinker.wikiName(wikimedia("1", " jane__doe ")) === Some("Jane doe")

@@ -224,7 +224,9 @@ class OAuthController @Inject() (
   private def signedInWith(profile: ExternalProfile, flowData: Map[String, String], fail: (String, String) => Result)(
       implicit request: RequestHeader
   ): Result =
-    IdentityLinker.resolve(profile).flatMap(user => loginName(user).map(user -> _).toRight(LinkError.Ambiguous)) match {
+    IdentityLinker.resolve(profile).flatMap(user =>
+      // a read of its own: after resolve's transactions (a first sign-in links the identity)
+      tx.read(implicit s => loginName(user)).map(user -> _).toRight(LinkError.Ambiguous)) match {
       case Left(LinkError.Choose(accounts)) =>
         // duplicates: the user chooses (OAuthChooserController); the flow keys leave the session
         val (flow, keys) = OAuthChooserController.start(profile, accounts, flowData.get(ReturnTo))
@@ -236,7 +238,7 @@ class OAuthController @Inject() (
         if (user.isRoot) log.warn(s"oauth_signin provider=${profile.provider} accountId=${user.getId} root=true")
         else log.info(s"oauth_signin provider=${profile.provider} accountId=${user.getId}")
         // no checkbox on a link: kept signed in, the sign-in form's default
-        signedIn(user, name, flowData.get(ReturnTo), keep = true)
+        signedIn(user, _ => name, flowData.get(ReturnTo), keep = true)
       case Left(error) =>
         fail(error.messageKey, error.reason)
     }
@@ -314,7 +316,7 @@ object OAuthController {
     * [[Secured.sessionUser]] reads it), its email first, else its wiki account; None if neither
     * does (a wiki account two accounts have).
     */
-  def loginName(user: User): Option[String] =
+  def loginName(user: User)(implicit session: DBSession): Option[String] =
     (Option(user.emailLo).filter(_.nonEmpty).toSeq ++ user.wikiAccount.map(_.trim).filter(_.nonEmpty))
       .find(name => User.byUserName(Secured.normalizeUserName(name)).exists(_.id == user.id))
 
