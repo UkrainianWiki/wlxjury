@@ -91,6 +91,19 @@ Application will start and will compile the changes in the background.
 
 You can read more on sbt commands in the [sbt](https://www.scala-sbt.org/1.x/docs/Running.html) and [Play](https://www.playframework.com/documentation/3.0.x/PlayConsole) documentation. The app uses Play 3.0 and sbt 1.x.
 
+### A shared compile cache for worktrees
+With several worktrees of the repository side by side, a new worktree's first compile can come from a
+cache the worktrees share, instead of taking about two minutes. Name a folder outside the repository,
+e.g. `.sbt-remote-cache` beside the worktrees, pull before compiling and push after:
+
+`sbt -Dwlxjury.remote-cache=../.sbt-remote-cache pullRemoteCache Test/compile pushRemoteCache`
+
+Without `-Dwlxjury.remote-cache` (or `WLXJURY_REMOTE_CACHE`) the build doesn't use it, and it refuses a
+folder inside the checkout. An entry is found only for the same JDK, sources, libraries and settings,
+the compile after a pull checks every file as usual, and a push writes only an entry that isn't there
+yet; deleting the folder is always safe. The pulled classes run as code: keep the folder writable by
+you only (`chmod -R go-w`). Details: [workflow practices](docs/workflow/practices.md) §4.8.
+
 ### IDEs
 One of the best IDEs for Scala is [Intellij IDEA](https://en.wikipedia.org/wiki/IntelliJ_IDEA). It has free and open-source Community edition and Scala plugin. Paid (or [available for free for open-source project communities like Wikimedia](https://lists.wikimedia.org/pipermail/wikitech-l/2016-May/085558.html)) Ultimate edition also provides additional support for Play Framework features like [template](https://www.playframework.com/documentation/3.0.x/ScalaTemplates) and [route](https://www.playframework.com/documentation/3.0.x/ScalaRouting) files.
 

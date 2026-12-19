@@ -3,7 +3,7 @@
 Status: stage 1 (static reading, counting and research) done; stage 2's baseline (A–C on master
 `c24f5924`, §8 step 2) measured on 2026-12-15, results in §10; §8 step 3 under way: §5.1's first three fixes measured in §11 (the
 base classes pass 2048m; the sampled live heap, median 1,567 MB, is still 67 MB over the 1.5 GB target); Q10's run-time lever,
-`parallel-forks`, built and measured in §12; sbt 1.13 measured in §13 (2026-12-18, on 1.13.2: no change in compile time, heap or the suite; the build ships 1.13.1) (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions decided by the maintainer on 2026-12-17 as recommended (5 forks for a run alone on the lock, the container's own address on Linux: each its own PR; the container's address done in #449). **Decided
+`parallel-forks`, built and measured in §12; sbt 1.13 measured in §13 (2026-12-18, on 1.13.2: no change in compile time, heap or the suite; the build ships 1.13.1); the shared remote cache in §14 (2026-12-18: a fresh worktree's time to green 155 s → 38 s, adopted by Q7) (3 forks: a full run 971 s → 401 s locally, CI's `test` 824 s → 454 s); where a run's time goes, by activity, and the forks' memory and lambda classes in §12's last subsections (2026-12-16); the lambda-class questions (`memory-criterion`, `recycled-forks`, `fourth-fork`, `by-value-rewrite`, `junit-target`) decided by the maintainer on 2026-12-16, in §12. The isolation plan's run levers (the container's own address, `SET autocommit`, AppCDS, 4–6 forks) measured in §12's "Run levers (2026-12-17)", its questions decided by the maintainer on 2026-12-17 as recommended (5 forks for a run alone on the lock, the container's own address on Linux: each its own PR; the container's address done in #449). **Decided
 (the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
 in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
 release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
@@ -181,7 +181,7 @@ Effort: 5–8 agent days.
 0.5 day and brings a newer Zinc. *Done in #498:* sbt 1.13.1 (2026-10-28), measured in §13 on 1.13.2 (2026-12-07), a patch release apart; sbt 1.13.2 from 2026-12-21 or later, its own PR. sbt 1's experimental remote cache (`pushRemoteCache`/
 `pullRemoteCache`) can keep `Compile`/`Test` outputs in a local folder shared by the worktrees, set by
 a system property and never a path in the repository. A fresh worktree might then skip most of its
-~3 min, ~2.5 GB cold compile. CI's `disk-cache: false` stays: setup-sbt's sbt 2 cache did nothing on
+~3 min, ~2.5 GB cold compile. *Built and measured 2026-12-18 (§14, #502).* CI's `disk-cache: false` stays: setup-sbt's sbt 2 cache did nothing on
 sbt 1, and its post step failed (#358, #359).
 
 **On sbt 2** (2.0.0 2026-06-14; 2.1.2 2026-11-30):
@@ -537,6 +537,8 @@ time** in idle batches, not half a day.
 3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured. *sbt 1.13.1 done
    in #498 (§13, measured on 1.13.2), with Scala 2.13.18: no change in compile time or heap; the remote
    cache (F) is next. Follow-up: sbt 1.13.2 from 2026-12-21 or later, its own PR.*
+   *The shared remote cache done 2026-12-18 in #502 (§14): F's time to green 155 s → 38 s, adopted
+   by Q7.*
 4. The test-only split (§5.4, G). It needs no app refactoring and may reach §7's target alone.
 5. The pilot (D), only if the target is still missed; then the decision by §7.
 6. The app module split only if still needed, or for its architecture. The untangling can start
@@ -559,7 +561,7 @@ Each question's *Default* below is the decision.
 - **Q6.** Is the app module split wanted for architecture regardless? *Default: no; decide after stage
   2.*
 - **Q7.** Adopt sbt 1's remote cache in a shared local folder? *Default: yes, if F halves a fresh
-  worktree's time to green.*
+  worktree's time to green.* **F (§14): 155 s → 38 s, so adopted** (#502).
 - **Q8.** sbt 2? *Default: track it; spike when Play 3.1.0 is final.*
 - **Q9.** Split only the test sources (§5.4) before any framework pilot or app split? *Default: yes:
   measure it in G right after the cheap fixes. If G meets §7, adopt it, with the grouping by
@@ -2861,6 +2863,94 @@ lifted varargs besides the control, none mismatched). CI runs the full suite. A�
 suites were not rerun.
 The scripts, result files and GC logs are in the builder's ignored scratch folder of the
 worktree, not in the repository.
+
+## 14. The shared sbt 1 remote cache: F (2026-12-18)
+
+§8 step 3's last part and Q7. Branch `cleanup/sbt-remote-cache`, #502, stacked on #498 (Scala 2.13.18),
+measured on sbt 1.13.2. The build ships 1.13.1, a patch release apart (§13); the sbt version is
+part of the key, so a pair was rerun on 1.13.1 (2026-12-19, merge `c46677ca`, JDK 17, fresh
+worktrees alone on the lock): a miss in 156 s (everything compiled, 4 entries pushed), then a hit
+in 37 s (4 pulled, nothing compiled, the push skipped).
+
+**What was built.** `build.sbt` sets `ThisBuild / pushRemoteCacheTo` to a `MavenCache` in the folder
+that `-Dwlxjury.remote-cache` or `WLXJURY_REMOTE_CACHE` names, and to nothing without it: off by
+default, and no path in the repository. The folder for agents is `.sbt-remote-cache` beside the
+sbt lock, shared by the worktrees (workflow §4.8). `pushRemoteCache` stores the classes and Zinc
+analysis of `Compile` and `Test` of `root` and `flow`; `pullRemoteCache` extracts them. CI is
+untouched.
+
+**The key.** sbt 1's own `remoteCacheId` hashes the unmanaged sources and the stamps of the library
+jars (`outputFileStamps`, by modification time, which its hash step reads as no hash at all), and
+nothing else: an edit to a Twirl template, `conf/routes`, a resource, `scalacOptions` or `flow`'s
+sources would keep the key of `root`'s `Compile` and find an entry of other classes. The build's
+`remoteCacheKey` hashes, with paths from the repository's root: the unmanaged sources, the
+generated ones (Twirl, routes; Play writes them with relative `SOURCE` paths and no dates), the
+unmanaged resources, the libraries (by their place in Coursier's cache, or by content for a
+SNAPSHOT or a jar outside it, e.g. scalawiki from `~/.ivy2/local`), the Scala and sbt versions,
+the configuration's `scalacOptions` and `javacOptions`, and the key of what compiles before it:
+`flow/Compile` for `root/Compile`, and each project's `Compile` for its `Test`. Computing the four
+keys takes about 5 s (it runs the Twirl and routes generators first, which a compile runs anyway).
+
+**F: a fresh worktree's time to green.** From `git worktree add --detach` to a passing
+`Test/compile` and `testOnly controllers.contest.ContestFilesPageSpec` (28 examples), in one sbt;
+with the cache, `pullRemoteCache` first. The cache held the entries pushed from another worktree on
+the same commit (`f3164b8c`). Each run alone on the lock (`--lock --exclusive`), `-Xmx3g`, JDK
+17.0.21.1, 3 rounds alternating.
+
+| Run | `git worktree add` | sbt (the build's own compile included) | Total | Tasks |
+|---|---:|---:|---:|---|
+| no cache | 0.3–0.5 s | 153–155 s | **155 s** (153–155) | `Test/compile` 123–125 s, the spec 14 s |
+| cache | 0.3 s | 38 s | **38 s** (38–38) | pull 5 s, `Test/compile` 3 s (nothing compiled), the spec 14–15 s |
+
+- **About a quarter of the time**, far past Q7's half. The cache run compiles only the build
+  definition (`project/`, 3 files, which isn't cached); the 4 entries are extracted and Zinc finds
+  nothing to compile. The sbt JVM never needs the cold compile's heap, so a fresh worktree with the
+  cache would also start at less than §4.7's 5 GB (not measured).
+- **Pushing** after the compile takes 3 s; the four entries are 36 MB.
+
+**A stale or foreign entry can't give wrong classes.** In a fresh worktree two files were edited
+(a string in `controllers.Secured`, a line of HTML in `apiTokens.scala.html`), so both `root` keys
+changed; then the old entries were forced (`remoteCacheIdCandidates` set to the old keys) and
+pulled. Zinc recompiled the 2 changed sources (`Secured` and the template's generated source) and
+nothing else, and every class file of the four class folders (2,837, 1,785, 133 and 41) was byte
+for byte equal to a clean compile of the same edited tree in another worktree. That is Zinc's own
+check: after a pull it compares each source's hash and each library with the analysis, as in any
+incremental compile; the key only decides which entry is fetched.
+
+**A `git merge`** changes the key of whatever it touches, so a worktree after a merge finds no
+entry unless one was pushed for exactly that tree, and compiles incrementally from its own classes
+as before; a pull never replaces them with an entry of other sources. Pulling the nearest entry
+(e.g. the one of the merge-base with `origin/master`) and letting Zinc compile the difference would
+also be safe, by the check above, but sbt 1 looks entries up by key only; not built.
+
+**What the 38 s needs.** It holds only on a hit: the same JDK and a tree whose every source,
+resource, library and option match an entry. How often a fresh worktree hits (how many start on a
+commit someone already pushed) was not measured; a miss costs the ordinary cold compile plus the
+3 s push.
+
+**After review (2026-12-18).** The review of #502 found that a Java 21 run matched the entries
+pushed under JDK 17 and then recompiled everything (123 s), and that sbt's push (Ivy's publish)
+rewrote an entry in place, under a concurrent pull. The key now holds the JDK (its folder and
+version), and the build's own push writes an entry only when its key has none, staged and renamed
+into place (workflow §4.8; so a push takes an ordinary slot, §4.2's exception). Checked on commit
+`da4f5af7`, each run in a fresh worktree, alone on the lock, `pullRemoteCache`, `Test/compile`,
+`pushRemoteCache` and `ContestFilesPageSpec`:
+
+| Run | sbt | Pulled | Compiled | Pushed |
+|---|---:|---|---|---|
+| JDK 17, empty cache | 158 s | none ("not found") | everything (`Test/compile` 123 s) | 4 entries |
+| JDK 17 again | 38 s | 4 entries | the build definition only | none ("already there") |
+| Java 21, JDK 17 entries in the cache | 159 s | none | everything (124 s) | 4 entries of its own |
+| Java 21 again | 37 s | 4 entries | the build definition only | none |
+
+The Java 21 runs left every file of the JDK 17 entries as it was (size and time), and the JDK 17
+runs left the Java 21 entries as they were. A first try at the JDK 17 miss hit instead: Ivy's
+per-user record (`~/.cache/sbt/v1/cache/org.intracer/`) still pointed at entries of the same keys
+pushed to a test folder, and the pull read them from there although `-Dwlxjury.remote-cache` named
+the shared folder (workflow §4.8 says so); the record and the test entries were deleted before the
+runs above. `fmtCheck` and `flow/test` (217) passed in that first try's run.
+
+The scripts, logs and results are in the builder's ignored scratch folder of the worktree.
 
 ## Sources (accessed 2026-11-30)
 

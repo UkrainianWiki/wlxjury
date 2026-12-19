@@ -57,6 +57,8 @@ Format Scala with `sbt fmt` (`sbt fmtCheck` checks; `.scalafmt.conf`, workflow �
 python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.contest.ContestFilesPageSpec'
 ```
 
+A fresh worktree's first `Test/compile` can come from the shared compile cache: add `-Dwlxjury.remote-cache=<the .sbt-remote-cache folder beside the lock>` and run `pullRemoteCache` before the compile and `pushRemoteCache` after it (it writes only a missing entry, atomically, so it takes an ordinary slot: §4.2's exception); off by default, a hit only on the same JDK and tree (workflow §4.8).
+
 On Windows use UTF-8 and the direct sbt launcher, since `sbt.bat` can strip quotes from `set ... Seq(...)` commands. Run it from Git Bash (the Bash tool): Windows PowerShell 5.1 splits `-Dfile.encoding=UTF-8` at the dot and drops the inner double quotes of the `set` argument when passing them to a native program.
 
 ```bash
