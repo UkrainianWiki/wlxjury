@@ -147,10 +147,10 @@ class Api @Inject() (
       "root and the contest's admins. Titles and hints' texts are in English, beside their message keys.")
     .serverLogic { case (id, caller) =>
       _ =>
-        blocking(contestService.getContest(id).toRight(ApiFailure.NotFound).map { contest =>
-          val report = tx.read(implicit s => ContestHealth.report(contest, caller.user, healthSettings))
-          DiagnosticsJson.health(report)(english)
-        })
+        // the contest and its report in one read, as the health page reads them
+        blocking(tx.read(implicit s =>
+          ContestJuryJdbc.findById(id).map(ContestHealth.report(_, caller.user, healthSettings)))
+          .toRight(ApiFailure.NotFound).map(DiagnosticsJson.health(_)(english)))
     }
 
   private val recentActivity = secured("recentActivity", rootOnly).get
@@ -182,7 +182,7 @@ class Api @Inject() (
       "shows them: root only. Ids and counts; it only reads (root starts a scan on that page).")
     .serverLogicSuccess(_ =>
       _ =>
-        blocking(scalikejdbc.DB.readOnly { implicit s =>
+        blocking(tx.read { implicit s =>
           DiagnosticsJson.reuse(ReuseScanHandler.latest(), ReuseScanHandler.latestDone())
         }))
 
@@ -194,10 +194,10 @@ class Api @Inject() (
         "signals, proposed identity and target, buckets and the counts a split would touch: root only. No juror by name.")
     .serverLogic(_ =>
       id =>
-        blocking(contestService.getContest(id).toRight(ApiFailure.NotFound).map { contest =>
-          DiagnosticsJson.reuseContest(scalikejdbc.DB.readOnly(implicit s =>
-            ReuseReport.report(contest, ReuseScanHandler.latestEras(), reuseSettings)))
-        }))
+        // the contest and its report in one read
+        blocking(tx.read(implicit s =>
+          ContestJuryJdbc.findById(id).map(ReuseReport.report(_, ReuseScanHandler.latestEras(), reuseSettings)))
+          .toRight(ApiFailure.NotFound).map(DiagnosticsJson.reuseContest)))
 
   /** Every API endpoint; each is named and classified for read-only tokens in
     * [[ApiAuth.Endpoints]] (`api.ApiEndpointScopeSpec` fails on one that isn't).
