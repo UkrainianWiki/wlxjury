@@ -17,7 +17,7 @@
 // two left in review (hidden from every juror), so no other test's rounds, menus or votes change. The
 // fill and the distribution are background jobs: the page that shows one running reloads itself as it ends (the
 // distribution's goes on to the round's statistics), and the test waits for that page, opening none meanwhile.
-import { holdJobPolls } from '../lib/actions.js';
+import { heldPollsIn, holdJobPolls } from '../lib/actions.js';
 import { test, expect } from '../lib/fixtures.js';
 import { readServer } from '../lib/server.js';
 
@@ -272,6 +272,8 @@ test.describe('an admin', () => {
       // (this test's own job has ended), so the page stays as loaded
       await holdJobPolls(page);
       await page.goto(`/admin/rounds?contestId=${fixture.contestId}&${filter}`);
+      // its job polls answered before the menu's link leaves it (WebKit, heldPollsIn)
+      await heldPollsIn(page);
       await page.locator(`#round-${roundId} .round-tabs-menu > button`).click();
       await page.locator(`#round-${roundId} .round-tabs-menu li[data-tab="files"] > a`).click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files` && carries(url.href));

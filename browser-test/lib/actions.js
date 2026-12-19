@@ -61,19 +61,59 @@ export async function openCollapse(toggle) {
 export const largePath = (round, juror, pageId) => `/large/round/${round}/user/${juror}/pageid/${pageId}`;
 export const galleryPath = (round, juror, page = 1) => `/gallery/round/${round}/user/${juror}/page/${page}`;
 
+// A held page's next poll: the longest pollMs the scripts take (job-status.js's MAX_POLL_MS,
+// JobScheduler.Settings.MaxStatusPoll), so a held page polls once after its load and then not within a test
+const HELD_POLL_MS = 60_000;
+const JOB_POLL = /\/admin\/jobs\/\d+$/;
+// the job polls of each held page that are in flight (heldPollsIn)
+const heldPolls = new WeakMap();
+
+function trackHeldPolls(page) {
+  if (heldPolls.has(page)) return;
+  const inFlight = new Set();
+  heldPolls.set(page, inFlight);
+  page.on('request', (r) => {
+    if (r.method() === 'GET' && JOB_POLL.test(r.url())) inFlight.add(r);
+    // a new document: the polls of the one left end with it (a held poll cut off so gets neither event below)
+    else if (r.isNavigationRequest() && r.frame() === page.mainFrame()) inFlight.clear();
+  });
+  page.on('requestfinished', (r) => inFlight.delete(r));
+  page.on('requestfailed', (r) => inFlight.delete(r));
+}
+
 /** Keeps the pages of `target` (a page or a context) as loaded while a background job they show ends (testing §10.4).
   * job-status.js reloads a page, or goes on to the page it names, when a job it saw queued or running ends, and the
   * specs that add rounds to the fixture contest run such jobs in other workers: a reload in the middle of a test
   * destroyed page.evaluate's context ("Execution context was destroyed") or closed an open menu. The status polls get
   * the server's answer with an ended job still running, never refused (the fixture fails a test on a failed request);
-  * a refusal (401, 403) as it is. For a test that reads a page as loaded (measures, scans, menus), never for one that
-  * waits for a job to end. */
+  * a refusal (401, 403) as it is. The answer asks for the next poll in 60 s, so a held page polls once after its load;
+  * a test waits for that poll before it leaves the page (heldPollsIn). For a test that reads a page as loaded
+  * (measures, scans, menus), never for one that waits for a job to end. */
 export async function holdJobPolls(target) {
-  await target.route(/\/admin\/jobs\/\d+$/, async (route) => {
+  if (typeof target.pages === 'function') {
+    target.pages().forEach(trackHeldPolls);
+    target.on('page', trackHeldPolls);
+  } else {
+    trackHeldPolls(target);
+  }
+  await target.route(JOB_POLL, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     const response = await route.fetch();
     if (!response.ok()) return route.fulfill({ response });
     const job = await response.json();
-    return route.fulfill({ response, json: { ...job, status: job.status === 'queued' ? 'queued' : 'running' } });
+    return route.fulfill({ response, json: {
+      ...job, status: job.status === 'queued' ? 'queued' : 'running', pollMs: HELD_POLL_MS } });
   });
+}
+
+/** Waits for the page's load and for its job polls, held by holdJobPolls, before a test leaves the page (testing
+  * §10.4). WebKit reports a fetch that a page drops by leaving it as "Fetch API cannot load … due to access control
+  * checks", a console error that Playwright's WebKit driver raises as a page error (every console error of source
+  * "javascript" is one there): rounds-filter.spec.js's Rounds pages, CI, 2026-12-19. A held page polls once after its
+  * load and asks for its next poll in a minute, so after this wait none of its polls is in flight. */
+export async function heldPollsIn(page) {
+  await page.waitForLoadState('load');
+  const inFlight = heldPolls.get(page);
+  if (!inFlight) throw new Error('heldPollsIn: the page\'s job polls are not held (holdJobPolls)');
+  await expect.poll(() => inFlight.size, { message: 'the page\'s held job polls (job-status.js)' }).toBe(0);
 }

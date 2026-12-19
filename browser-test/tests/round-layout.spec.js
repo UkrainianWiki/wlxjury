@@ -6,7 +6,7 @@
 // scrolling in its own box, never the page.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
-import { holdJobPolls } from '../lib/actions.js';
+import { heldPollsIn, holdJobPolls } from '../lib/actions.js';
 
 const LANGS = ['en', 'fr', 'ru', 'uk'];
 
@@ -115,7 +115,8 @@ test.describe('the round pages\' layout', () => {
         const pages = { ...tabs(fixture.roundBinaryId), rounds: `/admin/rounds?contestId=${fixture.contestId}` };
         for (const [name, url] of Object.entries(pages)) {
           await page.goto(url);
-          await page.waitForLoadState('load');
+          // loaded, and its job polls answered before the next page is opened (WebKit, heldPollsIn)
+          await heldPollsIn(page);
           expect(await page.evaluate(() => document.documentElement.lang), `${name}: in ${lang}`).toBe(lang);
           expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
             `${name}: no sideways scroll`).toBeLessThanOrEqual(0);
