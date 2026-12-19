@@ -17,6 +17,8 @@ import modules.BlockingExecutionContext
 import org.intracer.wmua._
 import org.scalawiki.dto.cmd.query.Query
 import org.scalawiki.dto.cmd.query.list._
+import org.scalawiki.dto.cmd.{Action => MwAction}
+import org.scalawiki.dto.{User => MwUser}
 import play.api.Configuration
 import play.api.Logger
 import play.api.data.Form
@@ -358,7 +360,7 @@ class UserController @Inject() (cc: ControllerComponents,
 
       val accounts = Global.commons
         .run(
-          org.scalawiki.dto.cmd.Action(
+          MwAction(
             Query(
               ListParam(
                 Users(
@@ -370,7 +372,7 @@ class UserController @Inject() (cc: ControllerComponents,
         .await
         .flatMap(_.lastRevisionUser)
         .collect {
-          case u: org.scalawiki.dto.User if u.id.isDefined => u
+          case u: MwUser if u.id.isDefined => u
         }
 
       users.map { u =>

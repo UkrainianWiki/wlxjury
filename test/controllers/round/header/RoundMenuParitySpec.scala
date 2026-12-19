@@ -18,6 +18,7 @@ import views.RoundLabel
 
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import scala.collection.mutable
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -324,7 +325,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
           case Phase.Ready                    => MenuTab.Jurors
           case _                              => MenuTab.Statistics
         }
-        val opened = scala.collection.mutable.Map.empty[(String, String), String]
+        val opened = mutable.Map.empty[(String, String), String]
         def follow(who: Who, url: String): String = opened.getOrElseUpdate(who.name -> url, {
             val result = get(app, who, url)
             val got = answer(result)
@@ -401,7 +402,7 @@ class RoundMenuParitySpec extends ReadOnlyFixtureSpec[RoundMenuParityPages.Fixtu
           case Some(h) if h.startsWith("/roundstat?contestId=")      => "the current round"
           case Some(h)                                               => s"other: $h"
         }
-        val mayStat = scala.collection.mutable.Map.empty[(Long, String), Boolean]
+        val mayStat = mutable.Map.empty[(Long, String), Boolean]
         val seen = for {
           phase <- Phase.all
           r = f.rounds(phase)

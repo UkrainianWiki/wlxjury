@@ -1,6 +1,8 @@
 package wlxjury.build
 
+import java.lang.{Double => JDouble}
 import java.util.{Arrays, Locale}
+import scala.collection.mutable
 import scala.util.Try
 
 /** The test suite's forks: how many test JVMs `sbt test` runs at once, and which specs each one
@@ -222,10 +224,10 @@ object TestForks {
     require(forks >= 1, s"forks: $forks")
     val seconds = secondsOf(durations)
     val loads = Array.fill(forks)(0.0)
-    val assigned = scala.collection.mutable.Map.empty[String, Int]
+    val assigned = mutable.Map.empty[String, Int]
     // by hand, not by Ordering[Double], which Scala 2.13 deprecates and 2.12 has no replacement for
     val longestFirst = specs.distinct.sortWith { (a, b) =>
-      val bySeconds = java.lang.Double.compare(seconds(b), seconds(a))
+      val bySeconds = JDouble.compare(seconds(b), seconds(a))
       if (bySeconds != 0) bySeconds < 0 else a < b
     }
     longestFirst.foreach { spec =>

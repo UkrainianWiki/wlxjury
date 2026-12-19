@@ -3,6 +3,7 @@ package testkit
 import ch.qos.logback.classic.spi.{ILoggingEvent, ThrowableProxyUtil}
 import ch.qos.logback.classic.{Level, Logger}
 import ch.qos.logback.core.read.ListAppender
+import org.slf4j.Logger.ROOT_LOGGER_NAME
 import org.slf4j.LoggerFactory
 import scalikejdbc.GlobalSettings
 
@@ -51,7 +52,7 @@ object LogCapture {
     * that their lines below WARN are there too. For a check that nothing at all logs a value.
     */
   def all[T](debug: String*)(f: => T): (T, Seq[ILoggingEvent]) = {
-    val (result, captured) = atLevels(debug.map(_ -> Level.DEBUG))(appended(Seq(org.slf4j.Logger.ROOT_LOGGER_NAME))(f))
+    val (result, captured) = atLevels(debug.map(_ -> Level.DEBUG))(appended(Seq(ROOT_LOGGER_NAME))(f))
     (result, captured.head)
   }
 

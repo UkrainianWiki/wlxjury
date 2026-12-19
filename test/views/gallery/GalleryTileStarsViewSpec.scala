@@ -12,6 +12,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppSpec
 
+import java.util.{List => JList}
+
 /** The stars on a rated round's gallery tiles (tile-votes.js): only in the juror's own gallery
   * of an active round without criteria, as #gallery's data-stars (the stars' number and half
   * stars, which gallery-init.js gives unitegallery as its `wlx_stars` option) with raty's
@@ -95,10 +97,10 @@ class GalleryTileStarsViewSpec extends AppSpec {
       }
       val imgs = tiles(0L, grouped)
       (imgs.size === 2) and
-        (imgs.eachAttr("data-approvals") === java.util.List.of("3", "2")) and
-        (imgs.eachAttr("data-rejections") === java.util.List.of("1", "2")) and
+        (imgs.eachAttr("data-approvals") === JList.of("3", "2")) and
+        (imgs.eachAttr("data-rejections") === JList.of("1", "2")) and
         // its words (stub messages: the key), which screen readers read
-        (imgs.eachAttr("data-tally") === java.util.List.of("binary.tally", "binary.tally"))
+        (imgs.eachAttr("data-tally") === JList.of("binary.tally", "binary.tally"))
     }
 
     "carry none on a juror's own tiles, which show their vote" in {

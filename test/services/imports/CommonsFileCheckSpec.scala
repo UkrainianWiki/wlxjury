@@ -110,7 +110,7 @@ class CommonsFileCheckSpec extends DbSpec {
       val check = mkCheck(blocked)
       val waiting = check.check(same, within = 1.minute)
       // stopped whatever fails here: it interrupts the blocked request
-      try started.await(10, java.util.concurrent.TimeUnit.SECONDS) must beTrue // the request has started
+      try started.await(10, SECONDS) must beTrue // the request has started
       finally check.stop()
       await(waiting) === FileCheck.Unknown
       await(check.check(same)) === FileCheck.Unknown

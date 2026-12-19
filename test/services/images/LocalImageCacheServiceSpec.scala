@@ -1429,7 +1429,7 @@ class LocalImageCacheServiceSpec extends Specification {
         downloadCount.incrementAndGet()
         // Hold the response until the test releases the latch, so all 10 caller
         // threads have time to enter computeIfAbsent before any response arrives.
-        latch.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        latch.await(10, SECONDS)
         HttpResponse(entity = HttpEntity(
           ContentTypes.`application/octet-stream`, ByteString(jpegBytes(800, 600))
         ))
@@ -1450,7 +1450,7 @@ class LocalImageCacheServiceSpec extends Specification {
         }
 
         // all 10 past computeIfAbsent before the response
-        called.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+        called.await(30, SECONDS) must beTrue
         latch.countDown()
 
         Await.result(Future.sequence(futs), 60.seconds)

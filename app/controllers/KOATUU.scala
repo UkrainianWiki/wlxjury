@@ -2,6 +2,7 @@ package controllers
 
 import java.io.FileReader
 import java.util.Properties
+import java.util.{Map => JMap}
 import scala.collection.JavaConverters._
 
 object KOATUU {
@@ -14,7 +15,7 @@ object KOATUU {
   def load(): Unit = {
     regionProperties.load(new FileReader(REGION_PROPERTIES))
 
-    regions = regionProperties.asInstanceOf[java.util.Map[String, String]].asScala.toMap
+    regions = regionProperties.asInstanceOf[JMap[String, String]].asScala.toMap
   }
 
   def regionList: Seq[String] = regions.map(x => x).toSeq.sortBy(_._1).map(_._2)

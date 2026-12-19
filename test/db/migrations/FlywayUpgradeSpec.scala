@@ -3,6 +3,7 @@ package migrations
 
 import db.scalikejdbc.AccountChangeJdbc
 import db.scalikejdbc.SharedTestDb
+import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.MigrationVersion
 import org.flywaydb.core.api.exception.FlywayValidateException
 import org.specs2.mutable.Specification
@@ -54,7 +55,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
   /** The Flyway version on the classpath. */
   private val flywayVersion: String =
     Using.resource(Source.fromInputStream(
-      classOf[org.flywaydb.core.Flyway].getClassLoader.getResourceAsStream("org/flywaydb/core/internal/version.txt"),
+      classOf[Flyway].getClassLoader.getResourceAsStream("org/flywaydb/core/internal/version.txt"),
       "UTF-8"))(
       _.mkString.trim)
 

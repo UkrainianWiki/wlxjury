@@ -7,6 +7,7 @@ import org.testcontainers.utility.DockerImageName
 import scalikejdbc.SQL
 import scalikejdbc.{ConnectionPool, DB}
 
+import java.util.{Map => JMap}
 import scala.util.Try
 
 object SharedTestDb {
@@ -196,7 +197,7 @@ object SharedTestDb {
     * (the pool's), sql_mode, character set and time zone are as before.
     */
   private[db] def forTests(container: MariaDBContainer): MariaDBContainer = {
-    container.container.withTmpFs(java.util.Map.of("/var/lib/mysql", "rw,size=1g"))
+    container.container.withTmpFs(JMap.of("/var/lib/mysql", "rw,size=1g"))
     container.container.withEnv("MALLOC_ARENA_MAX", "2")
     container.container.withCommand(
       "--innodb-flush-method=fsync",

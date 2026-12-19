@@ -5,6 +5,7 @@ import de.siegmar.fastcsv.reader.{CommentStrategy, CsvParseException, CsvReader,
 import services.imports.FileTitles
 
 import java.io.StringReader
+import java.lang.{StringBuilder => JStringBuilder}
 import java.nio.ByteBuffer
 import java.nio.charset.{CharacterCodingException, CodingErrorAction, StandardCharsets}
 import java.util.Locale
@@ -148,7 +149,7 @@ object RoundListCsv {
 
   /** The list's text being written, a line per row; false from [[add]] past the list's limits. */
   private final class ListText {
-    private val text = new java.lang.StringBuilder
+    private val text = new JStringBuilder
     private var count = 0
     private var named = 0
 

@@ -344,10 +344,10 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         val voting = Future(DB.localTx { tx =>
           Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
           ready.countDown()
-          go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          go.await(30, SECONDS)
           TestData.rateVote(1L, a.getId, r, 1)(tx)
         })
-        ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+        ready.await(30, SECONDS) must beTrue
         val changing = Future(queued(change(service, round, 1, admin)))
         (LockWaits.lockWait(changing) === "LOCK WAIT") and {
           go.countDown()

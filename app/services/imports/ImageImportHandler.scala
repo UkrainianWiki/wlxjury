@@ -12,6 +12,7 @@ import services.ImageService
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
+import scala.annotation.tailrec
 
 /** What a [[ImageImportHandler]] job imports (`job.params`, fixed at creation).
   *
@@ -279,7 +280,7 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
     */
   private def countriesAhead(contest: ContestJury, src: ImportSource, cursor: Option[JsObject],
       perRequest: Int): Boolean = {
-    @scala.annotation.tailrec
+    @tailrec
     def from(cursor: Option[JsObject], requests: Int): Boolean = cursor match {
       case Some(c) if requests < CountryProbeRequests =>
         val listed = source.listFiles(src, c, perRequest)

@@ -16,6 +16,7 @@ import testkit.TestData.{addToContestCategory, createFiles}
 import testkit.{AppDbSpec, RoundFormSource}
 
 import java.util.UUID
+import java.util.{List => JList}
 import scala.jdk.CollectionConverters._
 
 /** The round form's "Leave out files that are in round(s)" (V95): the contest's other rounds offered,
@@ -232,7 +233,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
           (page.text must contain("A round can't leave out its own files.")) and
           // a form-level error, in Which files' summary linked to the rounds to leave out (RoundFormErrors), on the page
           (page.select("#round-rules-files #round-form-errors li a").eachAttr("href") ===
-            java.util.List.of("#excludeRounds_field")) and
+            JList.of("#excludeRounds_field")) and
           (page.select("#round-rules-files #excludeRounds_field").size === 1) and
           (roundDao.findById(second.getId).map(_.excludeRounds) must beSome(Seq.empty[Long]))
       }

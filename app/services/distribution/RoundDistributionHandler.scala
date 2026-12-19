@@ -2287,7 +2287,7 @@ object RoundDistributionHandler {
     def outcomes(listed: Set[Long]): Seq[(Int, String, Option[Image])] = {
       def attributed(title: String): Option[Image] =
         byTitle.get(title).orElse(targets.get(title).flatMap(byTitle.get))
-      val seen = scala.collection.mutable.Set.empty[Long]
+      val seen = mutable.Set.empty[Long]
       lines.map { case (number, raw) =>
         val title = RoundSourceSnapshot.titleOf(raw)
         val answered = title.flatMap(attributed)

@@ -6,6 +6,7 @@ import play.api.inject.{Binding, Module}
 import play.api.libs.crypto.{CSRFTokenSigner, CSRFTokenSignerProvider}
 import play.api.{Configuration, Environment}
 import play.filters.csrf.{CSRF, CSRFConfig, CSRFFilter}
+import play.libs.crypto.{CSRFTokenSigner => JavaCSRFTokenSigner, DefaultCSRFTokenSigner}
 
 import javax.inject.{Inject, Provider, Singleton}
 
@@ -16,7 +17,7 @@ import javax.inject.{Inject, Provider, Singleton}
 class CsrfModule extends Module {
   def bindings(environment: Environment, configuration: Configuration): Seq[Binding[_]] =
     Seq(
-      bind[play.libs.crypto.CSRFTokenSigner].to(classOf[play.libs.crypto.DefaultCSRFTokenSigner]),
+      bind[JavaCSRFTokenSigner].to(classOf[DefaultCSRFTokenSigner]),
       bind[CSRFTokenSigner].toProvider[CSRFTokenSignerProvider],
       bind[CSRFConfig].toProvider[ApiCsrfConfigProvider],
       bind[CSRF.TokenProvider].toProvider[CSRF.TokenProviderProvider],

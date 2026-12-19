@@ -9,6 +9,7 @@ import scalikejdbc.orm.CRUDMapper
 import scalikejdbc.{DBSession, ResultName, WrappedResultSet, insert, select, sqls}
 import services.PasswordHasher
 
+import java.lang.{Long => JLong}
 import java.security.SecureRandom
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -208,7 +209,7 @@ case class User(
     * jurors, a round's distribution); one not yet stored (no id) first. users.sort (V34), an
     * order root once set per account, is no longer read or written.
     */
-  override def compare(that: User): Int = java.lang.Long.compare(id.getOrElse(0L), that.id.getOrElse(0L))
+  override def compare(that: User): Int = JLong.compare(id.getOrElse(0L), that.id.getOrElse(0L))
 }
 
 object User extends CRUDMapper[User] {

@@ -1,5 +1,7 @@
 package org.intracer.wmua
 
+import org.scalawiki.dto.{Image => CommonsImage}
+
 import java.text.DecimalFormat
 
 case class Image(
@@ -36,7 +38,7 @@ case class Image(
   def isImage: Boolean = !isVideo
 
   /** By MediaWiki's media type, else the file extension - see scalawiki's `Image.isVideo`. */
-  def isVideo: Boolean = org.scalawiki.dto.Image.isVideo(title, mediaType)
+  def isVideo: Boolean = CommonsImage.isVideo(title, mediaType)
 
   /** A file shown by a thumbnail also at its full width or wider (a PDF, TIFF, SVG or a
     * video): a browser can't show it in an `<img>`.

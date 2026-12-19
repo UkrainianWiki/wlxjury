@@ -4,6 +4,7 @@ import controllers.RoundEditState
 import controllers.RoundRulesPage
 import db.scalikejdbc.RoundChanges
 import db.scalikejdbc.RoundChanges.{AlsoToContestField, TrackField}
+import db.scalikejdbc.{Round => DbRound}
 import play.api.i18n.Messages
 import play.api.libs.json.{JsNull, JsValue}
 import services.distribution.RoundSourceSnapshot
@@ -88,7 +89,7 @@ object RoundInfoRows {
     * worst mark and criteria only for a rated round, the criteria not at all while they are turned off for a round
     * that has none (`hasCriteria`).
     */
-  def ratingShown(field: String, round: db.scalikejdbc.Round, edit: RoundEditState, hasCriteria: Boolean)
+  def ratingShown(field: String, round: DbRound, edit: RoundEditState, hasCriteria: Boolean)
       : Boolean =
     field match {
       case "criteria"                  => round.isRated && !(edit.criteriaOff && !hasCriteria)

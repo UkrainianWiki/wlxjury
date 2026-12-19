@@ -1,7 +1,9 @@
 package plans
 
+import db.scalikejdbc.User
 import scalikejdbc.GlobalSettings
 
+import java.lang.{Boolean => JBoolean}
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import scala.collection.mutable
@@ -42,7 +44,7 @@ object StatementCapture {
 
   private val shapes = new ConcurrentHashMap[String, Shape]()
   private val context = new ThreadLocal[String]
-  private val paused = new ThreadLocal[java.lang.Boolean]
+  private val paused = new ThreadLocal[JBoolean]
   @volatile private var installed
       : Option[(GlobalSettings.QueryCompletionListener, GlobalSettings.QueryFailureListener)] = None
 
@@ -149,13 +151,13 @@ object StatementCapture {
 
   private val appPackages = Seq("db.", "services.", "controllers.", "org.intracer.", "modules.", "api.")
   private val notCallers = Seq("db.scalikejdbc.SqlLogging")
-  private val fromApp = new ConcurrentHashMap[String, java.lang.Boolean]()
+  private val fromApp = new ConcurrentHashMap[String, JBoolean]()
 
   private def location(c: Class[_]): Option[String] =
     Option(c.getProtectionDomain.getCodeSource).flatMap(cs => Option(cs.getLocation)).map(_.toString)
 
   /** Where the application's classes are (a directory or a jar): those of `app/`, not `test/`. */
-  private lazy val appLocation: Option[String] = location(classOf[db.scalikejdbc.User])
+  private lazy val appLocation: Option[String] = location(classOf[User])
 
   /** Whether the class comes from the application's classes, not a test helper of the same
     * package (`db.scalikejdbc.TestDb`). Unknown (no code source): taken as the app's.

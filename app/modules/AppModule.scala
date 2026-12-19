@@ -8,6 +8,7 @@ import db.{ImageRepo, RoundRepo}
 import org.scalawiki.MwBot
 import play.api.inject.ApplicationLifecycle
 import play.api.{Configuration, Environment, Logging}
+import services.CriteriaSwitch
 import services.PasswordHasher
 import services.imports.{
   AnonymousBots,
@@ -47,7 +48,7 @@ class AppModule(environment: Environment, configuration: Configuration)
     // eager: checks the Commons login once in the background, for /health/ready's "commons"
     bind(classOf[CommonsLoginStartupCheck]).asEagerSingleton()
     // eager: a misspelt or mistyped rounds.criteria setting fails the start (services.CriteriaSwitch)
-    bind(classOf[services.CriteriaSwitch]).asEagerSingleton()
+    bind(classOf[CriteriaSwitch]).asEagerSingleton()
 
     KOATUU.load()
 

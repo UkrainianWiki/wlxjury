@@ -8,6 +8,7 @@ import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
 
+import java.math.{BigDecimal => JBigDecimal}
 import java.time.{Instant, ZoneId, ZonedDateTime}
 
 /** `vote.voted_at` (V97): set by the database clock when a vote's rate changes to another value
@@ -38,7 +39,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
     * timestamp read (the session's wall time taken in the JVM's zone, VoteJdbc.votedAtEpoch).
     */
   private def instant(
-      seconds: java.math.BigDecimal): Instant = Instant.ofEpochMilli(seconds.movePointRight(3).longValueExact())
+      seconds: JBigDecimal): Instant = Instant.ofEpochMilli(seconds.movePointRight(3).longValueExact())
 
   private def votedAt(pageId: Long, f: Fixture): Option[Instant] =
     DB.readOnly { implicit s =>
