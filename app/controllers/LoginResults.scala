@@ -1,8 +1,9 @@
 package controllers
 
-import db.scalikejdbc.User
+import db.scalikejdbc.{AccountJoinJdbc, TxRunner, User}
 import play.api.i18n.{I18nSupport, Lang}
 import play.api.mvc._
+import services.AccountNotices
 
 /** Where a sign-in leads, for the password ([[LoginController]]) and the Google and Wikimedia
   * sign-ins ([[OAuthController]]): one session model (S2/S3) for both.
@@ -10,6 +11,9 @@ import play.api.mvc._
 trait LoginResults { this: Secured with I18nSupport =>
 
   def themeCookies: ThemeCookies
+
+  /** The runner of the sign-in's reads ([[signedIn]]). */
+  def tx: TxRunner
 
   def noStore(result: Result): Result =
     result.withHeaders(CACHE_CONTROL -> "no-store")
@@ -55,27 +59,33 @@ trait LoginResults { this: Secured with I18nSupport =>
   def signedIn(user: User, login: String, returnTo: Option[String], keep: Boolean,
       contestId: Option[Long] = None)(implicit request: RequestHeader): Result =
     // an account an account join retires (J-2) signs in no more while the join runs: its sessions
-    // ended with the join's first step, and its votes would stay behind on it
-    if (user.id.exists(id => db.scalikejdbc.AccountJoinJdbc.retiring(Seq(id)).nonEmpty)) {
-      LoginResults.accountLogger.info(s"sign_in_refused accountId=${user.getId} reason=account_join")
-      noStore(Forbidden(views.html.errorPage(None, "error.title", "account.join.signin.refused")(
-        messagesApi.preferred(request), request)))
-    } else startSession(user, login, returnTo, keep, contestId)
+    // ended with the join's first step, and its votes would stay behind on it. Read with the
+    // account's notices, in one read
+    tx.read { implicit s =>
+      if (user.id.exists(id => AccountJoinJdbc.retiring(Seq(id)).nonEmpty)) None
+      else
+        // adds from other admins' search the owner hasn't dismissed in this browser: a bar on every
+        // page leads to them (services.AccountNotices)
+        Some(Secured.orOnFailure("account_notices_unavailable", user, "-", false)(
+          AccountNotices.pendingFor(request, user).nonEmpty))
+    } match {
+      case None =>
+        LoginResults.accountLogger.info(s"sign_in_refused accountId=${user.getId} reason=account_join")
+        noStore(Forbidden(views.html.errorPage(None, "error.title", "account.join.signin.refused")(
+          messagesApi.preferred(request), request)))
+      case Some(notices) => startSession(user, login, returnTo, keep, contestId, notices)
+    }
 
   private def startSession(user: User, login: String, returnTo: Option[String], keep: Boolean,
-      contestId: Option[Long])(implicit request: RequestHeader): Result = {
+      contestId: Option[Long], notices: Boolean)(implicit request: RequestHeader): Result = {
     // with the series' reach (contest series plan §3.3): a user with only series reach has no
     // contest and lands on their series page (indexRedirect)
     val latest = Secured.withSeries(user, contestId.map(_.toString))
     // defensive: withSeries already picks an active membership; kept should its rules change
     val inContest = Secured.permitted(latest, _.hasAnyRole(Secured.ViewerRoles)).getOrElse(latest)
-    // adds from other admins' search the owner hasn't dismissed in this browser: a bar on every
-    // page leads to them (services.AccountNotices)
-    val notices = Secured.orOnFailure("account_notices_unavailable", user, "-", false)(
-      services.AccountNotices.pendingFor(request, user).nonEmpty)
     val sessionData = Secured.signedInSession(user, login, keep) ++
       inContest.contestId.map(id => Secured.CurrentContestId -> id.toString) ++
-      Option.when(notices)(services.AccountNotices.SessionKey -> "1")
+      Option.when(notices)(AccountNotices.SessionKey -> "1")
     // always a redirect (303), never a page in answer to the sign-in's POST: reloading such a
     // page posted the form again, and its own forms (Sign out, a contest switch) failed CSRF,
     // since this session has no token until a GET renders one. The start page (index) runs

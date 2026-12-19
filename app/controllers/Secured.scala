@@ -2,6 +2,7 @@ package controllers
 
 import controllers.Secured.{CurrentContestId, UserName}
 import db.scalikejdbc.{
+  AccountJoinJdbc,
   ContestJuryJdbc,
   PoolTxRunner,
   Round,
@@ -779,13 +780,15 @@ object Secured {
     */
   def sessionUser(userName: String, currentContestId: Option[String], authVersion: Option[String],
       accountId: Option[String]): Option[User] =
-    User.byUserName(normalizeUserName(userName))
-      .filter(sessionMatches(_, authVersion, accountId))
-      // an account an account join retires (J-2) is signed out from the join's start, not only
-      // once its first step ends the sessions: an in-flight session votes, makes tokens or writes
-      // nothing more
-      .filterNot(u => db.scalikejdbc.AccountJoinJdbc.retiring(u.id.toSeq).nonEmpty)
-      .map(withSeries(_, currentContestId))
+    // the account and its join's hold in one read
+    PoolTxRunner.read { implicit s =>
+      User.byUserName(normalizeUserName(userName))
+        .filter(sessionMatches(_, authVersion, accountId))
+        // an account an account join retires (J-2) is signed out from the join's start, not only
+        // once its first step ends the sessions: an in-flight session votes, makes tokens or writes
+        // nothing more
+        .filterNot(u => AccountJoinJdbc.retiring(u.id.toSeq).nonEmpty)
+    }.map(withSeries(_, currentContestId))
 
   /** `permission` as checked for the session's user: a [[ContestPermission]] without a
     * contest (a page whose optional `contestId` is missing) in their current contest, the

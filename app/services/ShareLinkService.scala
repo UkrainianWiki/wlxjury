@@ -80,7 +80,7 @@ object ShareLinkService {
 
   /** The rule itself, on what was read: `adminOf` is `actor`'s admin contests. */
   private def refusalOf(actor: User, adminOf: => Set[Long], account: User, ties: Ties, purpose: String,
-      contestId: Option[Long]): Option[Refusal] = {
+      contestId: Option[Long])(implicit session: DBSession): Option[Refusal] = {
     val Ties(memberships, invitations, workedIn) = ties
     lazy val admins = adminOf // read once, and not for root
     val member = contestId.exists(c => memberships.exists(_.contestId == c))
@@ -112,7 +112,7 @@ object ShareLinkService {
     * Read from the database, `actor`'s memberships too.
     */
   def refusal(actor: User, account: User, purpose: String, contestId: Option[Long])(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Option[Refusal] =
     refusalOf(actor, adminContests(actor), account, tiesOf(account.getId), purpose, contestId)
 
@@ -131,7 +131,7 @@ object ShareLinkService {
     * actor's admin contests, the actor's own); None for root. For an invitation not tied to a
     * contest yet ([[UserService.invitationRefused]]).
     */
-  def handOverRefusal(actor: User, account: User)(implicit session: DBSession = AutoSession): Option[Refusal] =
+  def handOverRefusal(actor: User, account: User)(implicit session: DBSession): Option[Refusal] =
     if (isRoot(actor)) None
     else {
       val Ties(memberships, invitations, workedIn) = tiesOf(account.getId)
@@ -150,7 +150,7 @@ object ShareLinkService {
 
   /** [[refusal]], then the checks that are not about who asks. */
   def mayCreate(actor: User, account: User, purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Option[Refusal] =
     refusal(actor, account, purpose, contestId).orElse(needRefusal(account, purpose, wikimediaSignIn))
 
@@ -158,7 +158,7 @@ object ShareLinkService {
     * few queries for the whole list (the users page's icons; the POST checks again).
     */
   def mayCreateFor(actor: User, accounts: Seq[User], purpose: String, contestId: Option[Long], wikimediaSignIn: Boolean)(
-      implicit session: DBSession = AutoSession): Set[Long] =
+      implicit session: DBSession): Set[Long] =
     if (accounts.isEmpty) Set.empty
     else {
       val ids = accounts.map(_.getId)

@@ -32,32 +32,16 @@ class SessionDefaultsSpec extends Specification {
     "app/controllers/RoundActionFacts.scala" -> 1,
     "app/controllers/RoundHeader.scala" -> 1,
     "app/controllers/RoundPhases.scala" -> 4,
-    "app/controllers/UserController.scala" -> 1,
     "app/db/RoundRepo.scala" -> 1,
-    "app/db/scalikejdbc/AccountChangeJdbc.scala" -> 3,
-    "app/db/scalikejdbc/AccountJoinJdbc.scala" -> 16,
-    "app/db/scalikejdbc/AccountJoinRequestJdbc.scala" -> 3,
-    "app/db/scalikejdbc/AccountTokenJdbc.scala" -> 10,
-    "app/db/scalikejdbc/ApiTokenJdbc.scala" -> 3,
     "app/db/scalikejdbc/CriterionJdbc.scala" -> 8,
-    "app/db/scalikejdbc/LegacyPasswordRetirementJdbc.scala" -> 3,
     "app/db/scalikejdbc/Round.scala" -> 18,
     "app/db/scalikejdbc/RoundStatLinks.scala" -> 2,
-    "app/db/scalikejdbc/SessionUpgradeWindowJdbc.scala" -> 1,
     "app/db/scalikejdbc/User.scala" -> 22,
     "app/db/scalikejdbc/UserContestJdbc.scala" -> 5,
-    "app/db/scalikejdbc/UserIdentityJdbc.scala" -> 5,
     "app/db/scalikejdbc/VoteJdbc.scala" -> 2,
     "app/org/intracer/wmua/CriteriaRate.scala" -> 3,
     "app/org/intracer/wmua/CriteriaResults.scala" -> 1,
-    "app/services/AccountJoin.scala" -> 3,
-    "app/services/AccountNotices.scala" -> 1,
-    "app/services/AccountRetirement.scala" -> 3,
-    "app/services/AccountTokenService.scala" -> 1,
-    "app/services/DuplicateAccounts.scala" -> 2,
-    "app/services/MembershipRemoval.scala" -> 1,
-    "app/services/RoundService.scala" -> 2,
-    "app/services/ShareLinkService.scala" -> 4
+    "app/services/RoundService.scala" -> 2
   )
 
   /** Implicit providers of an auto session, per file, from master `35815b4c`. Only shrinks, as

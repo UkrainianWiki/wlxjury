@@ -2,6 +2,7 @@ package services
 
 import db.scalikejdbc.{CoiMembers, User}
 import play.api.Logger
+import scalikejdbc.DBSession
 
 /** The Edit user form's panel when a save is refused because another account already has the
   * wiki account typed (`wiki.account.taken`; accounts plan A-2, section c, A1 decided by the
@@ -69,7 +70,8 @@ object WikiTakenPanel {
     * `security.account` by ids only (`wiki_taken_panel byAccountId= accountId= contestId= shown=
     * notShown=`), as a search is.
     */
-  def build(actor: User, edited: User, wikiAccount: String, others: Seq[User], role: Option[String]): Panel = {
+  def build(actor: User, edited: User, wikiAccount: String, others: Seq[User], role: Option[String])(implicit
+      session: DBSession): Panel = {
     val adminOf = AccountSearch.administered(actor)
     // the add goes to the page's contest, if the actor administers it (checked again on the POST)
     val contestId = edited.contestId.filter(c => adminOf.forall(_.contains(c)))
@@ -106,8 +108,8 @@ object WikiTakenPanel {
     * only to root: the refusal is shown to an admin, as are emptiness and a round job); None for
     * an account being created, one's own, root's, or one the actor may not change.
     */
-  private def retireOffer(actor: User, edited: User, wikiAccount: String, contestId: Option[Long])
-      : Option[RetireOffer] =
+  private def retireOffer(actor: User, edited: User, wikiAccount: String, contestId: Option[Long])(implicit
+      session: DBSession): Option[RetireOffer] =
     edited.id.filter(_ != 0).flatMap(User.findById(_)).flatMap { stored =>
       // the add's contest, where the retirement is done from (None: no add, so no retire)
       val refusal = AccountRetirement.refusal(actor, stored, contestId)

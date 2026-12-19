@@ -52,7 +52,7 @@ object AccountNotices {
   private val accessRoles = User.ACCESS_ROLES.toSeq.sorted
 
   /** The account's notices after `seenUpTo` (a change id), the newest first. */
-  def pending(accountId: Long, seenUpTo: Long)(implicit session: DBSession = AutoSession): Seq[Notice] =
+  def pending(accountId: Long, seenUpTo: Long)(implicit session: DBSession): Seq[Notice] =
     sql"""SELECT ac.id, ac.contest_id, c.name, c.year, c.country, ac.field, ac.new_value, a.fullname,
                  ${db.scalikejdbc.DbTime.epoch("ac.created_at")}, ac.comment, s.name, s.year, s.country, ac.old_value
           FROM account_change ac
@@ -95,7 +95,7 @@ object AccountNotices {
     }.getOrElse(0L)
 
   /** The account's notices not dismissed in this browser. */
-  def pendingFor(request: RequestHeader, user: User): Seq[Notice] =
+  def pendingFor(request: RequestHeader, user: User)(implicit session: DBSession): Seq[Notice] =
     user.id.fold(Seq.empty[Notice])(id => pending(id, seenUpTo(request, id)))
 
   /** `result` with the notices up to `changeId` dismissed in this browser, the session flag gone;

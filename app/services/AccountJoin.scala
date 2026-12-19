@@ -178,7 +178,7 @@ object AccountJoin {
     * accounts root) an active admin of every contest each is in or worked in, each account in one
     * at least (none without ties).
     */
-  def mayPerform(actor: User, accounts: Seq[User])(implicit session: DBSession = AutoSession): Boolean =
+  def mayPerform(actor: User, accounts: Seq[User])(implicit session: DBSession): Boolean =
     scopeOf(actor) match {
       case None                => false
       case Some(None)          => true
@@ -197,7 +197,7 @@ object AccountJoin {
   /** Of the accounts, those that may be kept (J2 with the plan's rule): every one, unless some have
     * an email their owner proved, then only those.
     */
-  def keepable(ids: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] = {
+  def keepable(ids: Seq[Long])(implicit session: DBSession): Set[Long] = {
     val verified = ids.filter(AccountJoinJdbc.ownerVerifiedEmail(_)).toSet
     if (verified.isEmpty) ids.toSet else verified
   }
@@ -216,7 +216,7 @@ object AccountJoin {
     * start's, under both users rows.
     */
   def preview(actor: User, kept: User, joined: User, contestId: Option[Long])(implicit
-      session: DBSession = AutoSession): Preview = {
+      session: DBSession): Preview = {
     val (k, j) = (kept.getId, joined.getId)
     val joinedRounds = AccountJoinJdbc.roundsOf(j)
     val keptSide = side(kept)

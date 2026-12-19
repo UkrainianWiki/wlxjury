@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ApiTokenJdbc, User}
+import db.scalikejdbc.{ApiTokenJdbc, TxRunner, User}
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader, Result}
 import services.ApiTokenService
@@ -12,7 +12,7 @@ import javax.inject.Inject
   * the CSRF token, logged with ids only ([[ApiTokenService.revokeByRoot]]). The user's own
   * tokens are managed on their profile ([[UserController.createApiToken]]).
   */
-class ApiTokenAdminController @Inject() (cc: ControllerComponents) extends Secured(cc) with I18nSupport {
+class ApiTokenAdminController @Inject() (cc: ControllerComponents, tx: TxRunner) extends Secured(cc) with I18nSupport {
 
   private val rootOnly = rolePermission(Set(User.ROOT_ROLE))
 
@@ -25,13 +25,14 @@ class ApiTokenAdminController @Inject() (cc: ControllerComponents) extends Secur
       cc.messagesApi.preferred(request), request))
 
   def tokens(userId: Long): EssentialAction = withAuth(rootOnly) { user => implicit request =>
-    User.findById(userId).fold(userNotFound(user)) { owner =>
-      Ok(views.html.userApiTokens(user, owner, ApiTokenJdbc.findByUser(userId)))
+    // the account and its tokens in one read, then the page
+    tx.read(implicit s => User.findById(userId).map(_ -> ApiTokenJdbc.findByUser(userId))).fold(userNotFound(user)) {
+      case (owner, tokens) => Ok(views.html.userApiTokens(user, owner, tokens))
     }
   }
 
   def revoke(userId: Long, id: Long): EssentialAction = withAuth(rootOnly) { user => implicit request =>
-    ApiTokenJdbc.find(id).filter(_.userId == userId).fold(tokenNotFound(user)) { _ =>
+    tx.read(implicit s => ApiTokenJdbc.find(id)).filter(_.userId == userId).fold(tokenNotFound(user)) { _ =>
       val revoked = ApiTokenService.revokeByRoot(user.getId, userId, Some(id))
       Redirect(routes.ApiTokenAdminController.tokens(userId)).flashing("api-tokens-revoked" -> revoked.toString)
     }

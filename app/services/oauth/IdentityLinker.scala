@@ -77,15 +77,30 @@ object IdentityLinker {
 
   private val log = Logger("security.account")
 
-  def resolve(profile: ExternalProfile): Either[LinkError, User] =
-    UserIdentityJdbc.findAny(profile.provider, profile.subject) match {
+  /** The accounts a first sign-in's address and name find, read together ([[resolve]]): `hadIdentity`, those of
+    * `byAccount` a Wikimedia identity has or had ([[hadWikimediaIdentity]]).
+    */
+  private final case class Candidates(byEmail: Seq[User], byAccount: Seq[User], choosable: Seq[User],
+      hadIdentity: Set[Long])
+
+  def resolve(profile: ExternalProfile): Either[LinkError, User] = {
+    // the identity, else the accounts its address and name find, in one read; the writes after it
+    val (found, candidates) = PoolTxRunner.read { implicit s =>
+      UserIdentityJdbc.findAny(profile.provider, profile.subject) match {
+        case None =>
+          val byAccount = accountUsers(profile)
+          // a protected account (root, a series admin: contest series plan §3.3) is never linked here
+          (None,
+            Some(Candidates(emailUsers(profile), byAccount, byAccount.filterNot(User.isProtectedTarget(_)),
+              byAccount.filter(hadWikimediaIdentity(_)).flatMap(_.id).toSet)))
+        case some => (some, None)
+      }
+    }
+    found match {
       case Some((identity, false)) => known(identity, profile)
       case Some((_, true))         => Left(LinkError.UnlinkedBefore)
       case None                    =>
-        val byEmail = emailUsers(profile)
-        val byAccount = accountUsers(profile)
-        // a protected account (root, a series admin: contest series plan §3.3) is never linked here
-        val choosable = byAccount.filterNot(User.isProtectedTarget(_))
+        val Candidates(byEmail, byAccount, choosable, hadIdentity) = candidates.get
         if (byAccount.size > 1 && choosable.nonEmpty) Left(LinkError.Choose(choosable))
         else (byAccount ++ byEmail).distinctBy(_.id) match {
           case Seq() if profile.emailNotAuthoritative => Left(LinkError.EmailNotAuthoritative)
@@ -99,7 +114,7 @@ object IdentityLinker {
                 user
               }
             else if (email && user.password.isEmpty) byInvitation(user, profile)
-            else if (name && hadWikimediaIdentity(user)) Left(LinkError.OtherWikimediaIdentity)
+            else if (name && user.id.exists(hadIdentity)) Left(LinkError.OtherWikimediaIdentity)
             else if (name && wikiPlaceholder(user))
               PoolTxRunner.autoCommit(implicit s => link(user.getId, profile)).map { _ =>
                 verifyWikiAccount(user, profile)
@@ -109,6 +124,7 @@ object IdentityLinker {
           case _ => Left(LinkError.Ambiguous)
         }
     }
+  }
 
   /** An identity signed in with before. */
   private def known(identity: UserIdentity, profile: ExternalProfile): Either[LinkError, User] =
@@ -140,7 +156,7 @@ object IdentityLinker {
   /** Whether the chooser may link the account without a proof: the same rule as a by-name first
     * sign-in (a never-linked placeholder, M1), never root.
     */
-  def choosableDirectly(user: User): Boolean =
+  def choosableDirectly(user: User)(implicit session: DBSession): Boolean =
     !User.isProtectedTarget(user) && wikiPlaceholder(user) && !hadWikimediaIdentity(user)
 
   /** Links the identity to the account chosen (directly, or after a proof of control) and marks
@@ -161,7 +177,7 @@ object IdentityLinker {
   /** Whether a Wikimedia identity has (one linked) or had (its wiki account verified: only a
     * Wikimedia identity verifies one) this account's wiki account (M1).
     */
-  private[oauth] def hadWikimediaIdentity(user: User): Boolean =
+  private[oauth] def hadWikimediaIdentity(user: User)(implicit session: DBSession): Boolean =
     user.wikiAccountVerified || UserIdentityJdbc.hasProvider(user.getId, OAuthProviders.Wikimedia)
 
   /** M1: the linked Wikimedia account was renamed away from the verified wiki account: the name
@@ -223,21 +239,21 @@ object IdentityLinker {
       user.wikiAccount.foreach(w => PoolTxRunner.autoCommit(implicit s => User.verifyWikiAccount(user.getId, w)))
 
   /** Accounts with the provider-verified email, not deleted. */
-  private def emailUsers(profile: ExternalProfile): Seq[User] =
-    profile.verifiedEmail.toSeq.flatMap(User.findByEmail).filter(_.deletedAt.isEmpty)
+  private def emailUsers(profile: ExternalProfile)(implicit session: DBSession): Seq[User] =
+    profile.verifiedEmail.toSeq.flatMap(User.findByEmail(_)).filter(_.deletedAt.isEmpty)
 
   /** For a Wikimedia identity, the accounts whose wiki account is its username
     * ([[wikiAccountUsers]]).
     */
-  private def accountUsers(profile: ExternalProfile): Seq[User] =
-    wikiName(profile).map(wikiAccountUsers).getOrElse(Nil)
+  private def accountUsers(profile: ExternalProfile)(implicit session: DBSession): Seq[User] =
+    wikiName(profile).map(wikiAccountUsers(_)).getOrElse(Nil)
 
   /** Non-deleted accounts whose wiki account is the username, as organizers may have typed it
     * before S2 normalised names: with underscores, a "User:" prefix or a lower-case first letter.
     * The rest must match exactly ([[sameWikiAccount]]); the column's collation does not, so it
     * only narrows the rows down.
     */
-  def wikiAccountUsers(username: String): Seq[User] =
+  def wikiAccountUsers(username: String)(implicit session: DBSession): Seq[User] =
     User.normalizeWikiAccount(username).toOption.flatten.fold(Seq.empty[User]) { name =>
       val u = User.u
       User

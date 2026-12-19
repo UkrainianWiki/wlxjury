@@ -5,6 +5,7 @@ import db.scalikejdbc.{
   AccountChange,
   AccountChangeJdbc,
   AccountTokenJdbc,
+  PoolTxRunner,
   User,
   UserContestJdbc,
   UserIdentity,
@@ -68,7 +69,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
   private def changesPage(by: User, contestId: Long, session: Option[Long])(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(new AccountChangeController(app.injector.instanceOf[ControllerComponents]).changes(contestId),
+    call(new AccountChangeController(app.injector.instanceOf[ControllerComponents], PoolTxRunner).changes(contestId),
       FakeRequest(GET, s"/admin/account-changes?contestId=$contestId").signedInAs(by, session).withCSRFToken)
   }
 

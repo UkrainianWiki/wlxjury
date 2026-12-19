@@ -127,7 +127,7 @@ object AccountTokenService {
     * without an email is refused ([[ShareLinkService]]: it signs in with Wikimedia).
     */
   def check(token: String, purposes: Seq[String], wikimediaSignIn: Boolean = false)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Either[Refusal, (AccountToken, User)] =
     if (!Format.matches(token)) {
       logger.debug("account_token_refused reason=malformed")

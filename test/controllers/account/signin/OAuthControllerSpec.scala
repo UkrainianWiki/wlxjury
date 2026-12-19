@@ -111,8 +111,8 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
   /** Links `profile` to `user`'s account from their profile; the callback's result. */
   private def linkWith(provider: String, user: User, from: Session = Session())(
       implicit app: Application): Future[Result] = {
-    val s = sessionOf(linkStart(provider, user, from))
-    controller.callback(provider)(get(s"/oauth/$provider/callback?${good(s.data)}", session = s))
+    val ps = sessionOf(linkStart(provider, user, from))
+    controller.callback(provider)(get(s"/oauth/$provider/callback?${good(ps.data)}", session = ps))
   }
 
   /** The account the session acts as, if any (Secured.sessionUserOf: id, version, S3's limits). */
@@ -149,11 +149,11 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val location = redirectLocation(result).get
       location must startWith("https://google.example/authorize?client_id=google-client")
       location must contain(s"redirect_uri=https://$Host/oauth/google/callback")
-      val s = sessionOf(result)
-      location must contain(s"state=${s.get(OAuthController.StateKey).get}")
+      val ps = sessionOf(result)
+      location must contain(s"state=${ps.get(OAuthController.StateKey).get}")
       Seq(OAuthController.Provider, OAuthController.StateKey, OAuthController.Verifier, OAuthController.NonceKey,
-        OAuthController.StartedAt).map(s.get(_).isDefined).toSet === Set(true)
-      s.get(OAuthController.Mode) === Some(OAuthController.LoginMode)
+        OAuthController.StartedAt).map(ps.get(_).isDefined).toSet === Set(true)
+      ps.get(OAuthController.Mode) === Some(OAuthController.LoginMode)
       header(CACHE_CONTROL, result) === Some("no-store")
     }
 
@@ -185,19 +185,19 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       // sign-in), which goes on to the user's page
       status(result) === SEE_OTHER
       redirectLocation(result) === Some(routes.LoginController.index.url)
-      val s = sessionOf(result)
-      redirectLocation(route(app, FakeRequest(GET, "/").withSession(s.data.toSeq: _*)).get) ===
+      val ps = sessionOf(result)
+      redirectLocation(route(app, FakeRequest(GET, "/").withSession(ps.data.toSeq: _*)).get) ===
         Some(routes.RoundController.currentRoundStat().url)
-      s.get(Secured.UserName) === Some("alice@example.com")
-      s.get(Secured.AccountId) === Some(alice.getId.toString)
-      s.get(Secured.AuthVersion) === Some(alice.authVersion.toString)
-      s.get(SessionLifetime.IssuedAt) must beSome
-      s.get(SessionLifetime.Keep) === Some("1")
-      s.get(Secured.CurrentContestId) === Some("10")
-      OAuthController.FlowKeys.flatMap(s.get) must beEmpty
+      ps.get(Secured.UserName) === Some("alice@example.com")
+      ps.get(Secured.AccountId) === Some(alice.getId.toString)
+      ps.get(Secured.AuthVersion) === Some(alice.authVersion.toString)
+      ps.get(SessionLifetime.IssuedAt) must beSome
+      ps.get(SessionLifetime.Keep) === Some("1")
+      ps.get(Secured.CurrentContestId) === Some("10")
+      OAuthController.FlowKeys.flatMap(ps.get) must beEmpty
       header("Referrer-Policy", result) === Some("no-referrer")
       UserIdentityJdbc.find("google", "g-1").map(_.userId) === Some(alice.getId)
-      actsAs(s) === Some(alice.getId)
+      actsAs(ps) === Some(alice.getId)
     }
 
     "come back to a local returnTo, never to another site" in testDbApp { implicit app =>
@@ -351,9 +351,9 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       createContests(10L)
       verified("alice@example.com")
       val started = controller.login("wikimedia")(get("/oauth/wikimedia/login"))
-      val s = sessionOf(started)
+      val ps = sessionOf(started)
 
-      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(s.data)}", session = s))
+      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(ps.data)}", session = ps))
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.failed")
       sessionOf(result).get(Secured.AccountId) must beNone
@@ -386,9 +386,9 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       google.profile = googleProfile("g-1", "alice@example.com")
       val busy = controllerWith(new OAuthProviders(Seq(google, wikimedia), 0))
       val started = busy.login("google")(get("/oauth/google/login"))
-      val s = sessionOf(started)
+      val ps = sessionOf(started)
 
-      val result = busy.callback("google")(get(s"/oauth/google/callback?${good(s.data)}", session = s))
+      val result = busy.callback("google")(get(s"/oauth/google/callback?${good(ps.data)}", session = ps))
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.busy")
       sessionOf(result).get(Secured.AccountId) must beNone
@@ -426,12 +426,12 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         createContests(10L)
         val alice = verified("alice@example.com")
         google.profile = googleProfile("g-1", "alice@example.com")
-        val s = sessionOf(signIn("google", good))
-        actsAs(s) === Some(alice.getId)
+        val ps = sessionOf(signIn("google", good))
+        actsAs(ps) === Some(alice.getId)
 
         DB.localTx(implicit s => User.endSessionsIn(alice.getId))
 
-        actsAs(s) must beNone
+        actsAs(ps) must beNone
         // signing in again with Google gives a session of the new version
         actsAs(sessionOf(signIn("google", good))) === Some(alice.getId)
     }
@@ -458,10 +458,10 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
       val started = linkStart("google", alice)
       status(started) === SEE_OTHER
-      val s = sessionOf(started)
-      s.get(OAuthController.LinkUser) === Some(alice.getId.toString)
+      val ps = sessionOf(started)
+      ps.get(OAuthController.LinkUser) === Some(alice.getId.toString)
 
-      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(s.data)}", session = s))
+      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(ps.data)}", session = ps))
 
       status(result) === SEE_OTHER
       redirectLocation(result) === Some(routes.UserController.editUser(alice.getId).url)
@@ -480,9 +480,9 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val bob = verified("bob@example.com")
       google.profile = googleProfile("g-9", "x@gmail.com")
       val started = linkStart("google", alice)
-      val s = Session(sessionOf(started).data ++ signedInAs(bob).data)
+      val ps = Session(sessionOf(started).data ++ signedInAs(bob).data)
 
-      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(s.data)}", session = s))
+      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(ps.data)}", session = ps))
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.failed")
       UserIdentityJdbc.find("google", "g-9") must beNone
@@ -493,10 +493,10 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val alice = verified("alice@example.com")
       google.profile = googleProfile("g-9", "x@gmail.com")
       val started = linkStart("google", alice)
-      val s = sessionOf(started)
+      val ps = sessionOf(started)
       DB.localTx(implicit s => User.endSessionsIn(alice.getId))
 
-      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(s.data)}", session = s))
+      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(ps.data)}", session = ps))
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.failed")
       UserIdentityJdbc.find("google", "g-9") must beNone
@@ -509,9 +509,9 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-9", bob.getId)))
       google.profile = googleProfile("g-9", "x@gmail.com")
       val started = linkStart("google", alice)
-      val s = sessionOf(started)
+      val ps = sessionOf(started)
 
-      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(s.data)}", session = s))
+      val result = controller.callback("google")(get(s"/oauth/google/callback?${good(ps.data)}", session = ps))
 
       flash(result).get(OAuthController.FlashError) === Some("oauth.linked.other")
       redirectLocation(result) === Some(routes.UserController.editUser(alice.getId).url)
@@ -595,10 +595,10 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
     "start only from the own profile: its nonce, and not another site's request (M3)" in testDbApp { implicit app =>
       createContests(10L)
       val alice = verified("alice@example.com")
-      val s = Session(signedInAs(alice).data + (OAuthController.LinkNonceKey -> "profile-nonce"))
+      val ps = Session(signedInAs(alice).data + (OAuthController.LinkNonceKey -> "profile-nonce"))
 
       def started(n: Option[String], site: Option[String]) = {
-        val request = get("/oauth/google/link", session = s)
+        val request = get("/oauth/google/link", session = ps)
         call(controller.link("google", n), site.fold(request)(v => request.withHeaders("Sec-Fetch-Site" -> v)))
       }
       redirectLocation(started(None, None)) === Some(routes.UserController.editUser(alice.getId).url)
