@@ -32,7 +32,7 @@ class LoginController @Inject() (
     signIn: SignInExecutionContext,
     val themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
-    tx: TxRunner
+    val tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
     with LoginResults {
@@ -139,7 +139,9 @@ class LoginController @Inject() (
     * is live; else the same "invalid link" page for any reason (N7).
     */
   def invitation(token: String): Action[AnyContent] = Action { implicit request =>
-    AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured) match {
+    tx.read(implicit s =>
+      AccountTokenService.check(token, AccountTokenJdbc.SetsPassword,
+        oauthSettings.wikimediaConfigured)) match {
       case Right((link, user)) =>
         linkPage(inLinkContestStyle(link) { implicit request =>
           Ok(views.html.invitation(setPasswordForm.fill((token, "", "")), user.password.isDefined, link.purpose,
@@ -179,7 +181,10 @@ class LoginController @Inject() (
   private[controllers] def acceptInvitationResult(deadline: Long)(implicit request: Request[AnyContent]): Result = {
     val bound = setPasswordForm.bindFromRequest()
     val token = bound("token").value.getOrElse("")
-    AccountTokenService.check(token, AccountTokenJdbc.SetsPassword, oauthSettings.wikimediaConfigured) match {
+    // the link checked in one read; the password's hash outside it, its acceptance in a transaction of its own
+    tx.read(implicit s =>
+      AccountTokenService.check(token, AccountTokenJdbc.SetsPassword,
+        oauthSettings.wikimediaConfigured)) match {
       case Left(_)             => linkInvalid
       case Right((link, user)) =>
         bound.fold(
@@ -214,7 +219,7 @@ class LoginController @Inject() (
     * mail scanner opening the link changes nothing.
     */
   def emailConfirmPage(token: String): Action[AnyContent] = Action { implicit request =>
-    AccountTokenService.check(token, Seq(AccountTokenJdbc.EmailChange)) match {
+    tx.read(implicit s => AccountTokenService.check(token, Seq(AccountTokenJdbc.EmailChange))) match {
       case Right((link, _)) => linkPage(Ok(views.html.emailConfirm(Some(token), link.email)))
       case Left(_)          => linkInvalid
     }

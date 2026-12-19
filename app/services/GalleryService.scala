@@ -1,7 +1,9 @@
 package services
 
 import controllers.RateDistribution
-import db.scalikejdbc.{ImageJdbc, Round, User}
+import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round, User}
+import scalikejdbc.DBSession
+import services.distribution.RoundFreezes
 
 class GalleryService {
 
@@ -107,7 +109,7 @@ class GalleryService {
     }
   }
 
-  def rateDistribution(user: User, round: Round): RateDistribution = {
+  def rateDistribution(user: User, round: Round)(implicit session: DBSession): RateDistribution = {
     val rateMap = ImageJdbc.rateDistribution(user.getId, round.getId)
     new RateDistribution(rateMap)
   }
@@ -136,7 +138,7 @@ object GalleryService {
       Some(
         if (round.mayBePaused && Round.isFrozenOpen(round.getId))
           // a creation that holds it closes it at its end; anything else gives it back open
-          if (services.distribution.RoundFreezes.closedByHolder(round.getId)) RoundState.Closing
+          if (PoolTxRunner.read(implicit s => RoundFreezes.closedByHolder(round.getId))) RoundState.Closing
           else RoundState.Preparing
         else RoundState.Stopped)
     else if (jurorStopped) Some(RoundState.JurorStopped)

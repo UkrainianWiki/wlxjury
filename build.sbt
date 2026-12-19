@@ -225,6 +225,54 @@ remoteCachePush(Compile)
 remoteCachePush(Test)
 remoteCacheOffSettings
 
+// The full-names wart (workflow practices §5.6): warts.NoQualifiedName, a WartRemover wart built by the subproject
+// warts/ and run by the compiler on both projects' main code, tests and Gatling simulations. Off until the code is
+// rewritten: -Dwlxjury.full-names=warn reports each hit as a warning, =error as a compile error. Off, WartRemover is
+// left out of the projects altogether, so the compile and its options (the remote cache key) are as without it.
+lazy val fullNames: Option[String] =
+  sys.props.get("wlxjury.full-names").map(_.trim).filter(_.nonEmpty).map {
+    case level @ ("warn" | "error") => level
+    case other                      =>
+      throw new MessageOnlyException(s"-Dwlxjury.full-names=$other: want warn or error (workflow practices §5.6)")
+  }
+def fullNamesWart(p: Project): Project = fullNames match {
+  case None        => p.disablePlugins(WartRemover)
+  case Some(level) =>
+    val wart = Wart.custom("warts.NoQualifiedName")
+    p.settings(
+      if (level == "error") wartremoverErrors += wart else wartremoverWarnings += wart,
+      // warn lists every hit: scalac's default stops at 100 warnings a compile
+      scalacOptions ++= (if (level == "warn") Seq("-Xmaxwarns", "100000") else Nil),
+      // the wart's classes, compiled first; WartRemover passes them by paths from the root (no checkout's path)
+      WartRemover.dependsOnLocalProjectWarts(warts),
+      // the generated sources (routes, Twirl), which are not written by hand
+      wartremoverExcluded ++= (Compile / managedSourceDirectories).value ++ (Test / managedSourceDirectories).value
+    )
+}
+
+// The wart itself (above) and its spec, which compiles snippets with WartRemover's compiler and the wart. Not on any
+// classpath of the app: the compiler loads it as a plugin's class.
+lazy val warts =
+  (project in file("warts"))
+    .disablePlugins(WartRemover)
+    .settings(
+      name := "wlxjury-warts",
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      publish / skip := true,
+      libraryDependencies ++= Seq(
+        ("org.wartremover" % "wartremover" % wartremover.Wart.PluginVersion).cross(CrossVersion.full),
+        "org.specs2" %% "specs2-core" % "4.20.9" % Test,
+        // a macro for the spec's example of generated code
+        "org.playframework" %% "play-json" % "3.0.6" % Test
+      ),
+      // the spec's compiler reads its classpath from java.class.path, which a forked JVM sets to the test classpath
+      Test / fork := true,
+      // the shared compile cache is the two projects' (workflow practices §4.8): the wart compiles in seconds, and
+      // sbt's own push would overwrite an entry in place
+      pullRemoteCache := {},
+      pushRemoteCache := {}
+    )
+
 lazy val flow =
   (project in file("flow"))
     .settings(
@@ -248,11 +296,13 @@ lazy val flow =
       remoteCachePush(Test),
       remoteCacheOffSettings
     )
+    .configure(fullNamesWart)
 
 lazy val root =
   (project in file("."))
     .dependsOn(flow)
-    .aggregate(flow)
+    .aggregate(flow, warts)
+    .configure(fullNamesWart)
     .enablePlugins(
       PlayScala,
       PlayNettyServer,

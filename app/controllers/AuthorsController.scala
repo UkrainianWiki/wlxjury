@@ -1,10 +1,11 @@
 package controllers
 
-import db.scalikejdbc.{AuthorStats, ContestJuryJdbc, Round, RoundCriterion, User}
+import db.scalikejdbc.{AuthorStats, ContestJuryJdbc, Round, RoundCriterion, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction}
+import scalikejdbc.DBSession
 import services.imports.StoredAuthors
 
 import java.text.Collator
@@ -22,7 +23,8 @@ import javax.inject.Inject
   */
 class AuthorsController @Inject() (
     cc: ControllerComponents,
-    blocking: BlockingExecutionContext
+    blocking: BlockingExecutionContext,
+    tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport {
 
@@ -53,7 +55,7 @@ class AuthorsController @Inject() (
             val visibleTracks = visible.flatMap(lineage.keys.get)
             val filter = RoundsFilter.Default.withTrack(requested.track.filter(visibleTracks)).withOrder(requested.order)
               .withGroup(requested.group).withLineage(lineage)
-            val page = AuthorsPage.of(c, r.flatten, rounds, AuthorsPage.Sort.parse(sort))
+            val page = tx.read(implicit s => AuthorsPage.of(c, r.flatten, rounds, AuthorsPage.Sort.parse(sort)))
               .copy(lineage = Some(lineage), filter = filter, allowedRounds = Some(visible))
             Ok(views.html.authors(user, page))
         }
@@ -157,7 +159,8 @@ object AuthorsPage {
   /** The page of the contest's authors, or the round's, read from the database ([[AuthorStats]],
     * the round's criteria) and laid out by [[from]].
     */
-  def of(contest: ContestJury, round: Option[Round], rounds: Seq[Round], sort: Sort): AuthorsPage = {
+  def of(contest: ContestJury, round: Option[Round], rounds: Seq[Round], sort: Sort)(implicit
+      session: DBSession): AuthorsPage = {
     val all = round.fold(contest.categoryId.fold(Seq.empty[AuthorStats.Row])(AuthorStats.ofCategory(_)))(
       AuthorStats.ofRound(_))
     val criteria = round.filter(_.hasCriteria).fold(1)(r => RoundCriterion.countOf(r.getId).max(1))

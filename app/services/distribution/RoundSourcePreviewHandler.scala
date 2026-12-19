@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{CoiMembers, ImageJdbc, Round, RoundImageJdbc, VoteJdbc}
+import db.scalikejdbc.{CoiMembers, ImageJdbc, PoolTxRunner, Round, RoundImageJdbc, VoteJdbc}
 import play.api.Logging
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
@@ -100,7 +100,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     */
   private def countIntake(job: Job): Boolean =
     SourcePreview.sourceModeOf(job).contains(RoundSourceSnapshot.CommonsCategory) &&
-      RoundSourceSnapshot.proposedOf(job.id).exists { sourceId =>
+      PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(job.id)).exists { sourceId =>
         Round.findById(SourcePreview.roundIdOf(job)).exists { stored =>
           val pending = !intakeChunks.get(job.id).exists(_.sourceId == sourceId) &&
             DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId))
@@ -125,7 +125,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     val roundId = SourcePreview.roundIdOf(job)
     val stored = Round.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
     val list = SourcePreview.sourceModeOf(job).exists(RoundSourceSnapshot.Checked)
-    val source = if (list) RoundSourceSnapshot.proposedOf(job.id) else None
+    val source = if (list) PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(job.id)) else None
     if (list && source.isEmpty) {
       logger.warn(s"Job ${job.id} (${job.kind}): round $roundId's proposed list version is no longer kept")
       Left(JobError(SourcePreview.ListGoneKey))

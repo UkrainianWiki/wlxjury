@@ -1,9 +1,10 @@
 package services
 
-import db.scalikejdbc.{ContestJuryJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, PoolTxRunner, User, UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.i18n.Messages
+import scalikejdbc.DBSession
 
 import scala.util.control.NonFatal
 
@@ -46,7 +47,7 @@ object AddFromContest {
     * administer (an active Admin membership of a contest not retired), root every contest not
     * retired; never `contestId` itself, nor a retired contest (contest series plan §3.1).
     */
-  def sources(actor: User, contestId: Long): Seq[ContestJury] = {
+  def sources(actor: User, contestId: Long)(implicit session: DBSession): Seq[ContestJury] = {
     val all = AccountSearch.administered(actor) match {
       case None      => ContestJuryJdbc.findAll()
       case Some(ids) =>
@@ -58,13 +59,13 @@ object AddFromContest {
   }
 
   /** Whether `actor` has any contest to add people from into `contestId` (the users page's link). */
-  def hasSources(actor: User, contestId: Long): Boolean =
+  def hasSources(actor: User, contestId: Long)(implicit session: DBSession): Boolean =
     AccountSearch.administered(actor).forall(_.exists(_ != contestId))
 
   /** The source contest `sourceId` if `actor` may add people from it into `contestId`: not a
     * retired one.
     */
-  def source(actor: User, contestId: Long, sourceId: Long): Option[ContestJury] =
+  def source(actor: User, contestId: Long, sourceId: Long)(implicit session: DBSession): Option[ContestJury] =
     if (sourceId == contestId || !AccountSearch.administered(actor).forall(_.contains(sourceId))) None
     else ContestJuryJdbc.findById(sourceId).filterNot(_.retired)
 
@@ -76,8 +77,8 @@ object AddFromContest {
   }
 
   /** Of the accounts `ids`, those with a live invitation into `contestId` (sent or not). */
-  private def invitedInto(contestId: Long, ids: Seq[Long]): Set[Long] =
-    db.scalikejdbc.AccountTokenJdbc.liveInvitationsOf(ids).collect {
+  private def invitedInto(contestId: Long, ids: Seq[Long])(implicit session: DBSession): Set[Long] =
+    AccountTokenJdbc.liveInvitationsOf(ids).collect {
       case (id, tokens) if tokens.exists(_.contestId.contains(contestId)) => id
     }.toSet
 
@@ -86,7 +87,8 @@ object AddFromContest {
     * revoke it and send another). Only those of `role`, if given. Logged at INFO on
     * `security.account` (`add_from_list byAccountId= contestId= sourceContestId= rows=`).
     */
-  def members(actor: User, contestId: Long, source: ContestJury, role: Option[String]): Seq[Row] = {
+  def members(actor: User, contestId: Long, source: ContestJury, role: Option[String])(implicit
+      session: DBSession): Seq[Row] = {
     val inSource = User.contestMembers(source.getId, roles = role.map(Seq(_)))
     val roleOf = inSource.flatMap(u => u.contestRole.map(u.getId -> _)).toMap
     val found = AccountSearch.describe(actor, Some(contestId), inSource)
@@ -186,7 +188,8 @@ object AddFromContest {
       linkHost: LinkHost = LinkHost.None): Outcome = {
     if (!User.mayAssignRoles(actor, picks.map(_._2).toSet)) throw new UserService.RoleNotAssignable
     val ids = picks.map(_._1).distinct
-    val seen = AccountSearch.describe(actor, contest.id, User.contestMembers(source.getId, ids = Some(ids)))
+    val seen = PoolTxRunner.read(implicit s =>
+      AccountSearch.describe(actor, contest.id, User.contestMembers(source.getId, ids = Some(ids))))
       .map(f => f.account.getId -> f.account).toMap
     if (ids.exists(id => !seen.contains(id))) {
       accountLogger.info(s"add_from_contest_refused byAccountId=${actor.getId} contestId=${contest.getId} " +
@@ -245,12 +248,15 @@ object AddFromContest {
       * the sign-in link's detail, with a reference in the log.
       */
     def addOne(id: Long, role: String): Done = {
+      // a read of its own for each person: a failed check fails that person only (logged with the
+      // reference), never the others, and it follows the adds of the people before
       val checked =
-        try {
-          if (UserContestJdbc.find(id, cId).nonEmpty) Some(Done(Some(Skip.Member)))
-          else if (invitedInto(cId, Seq(id)).nonEmpty) Some(Done(Some(Skip.Invited)))
-          else None
-        } catch {
+        try PoolTxRunner.read { implicit s =>
+            if (UserContestJdbc.find(id, cId).nonEmpty) Some(Done(Some(Skip.Member)))
+            else if (invitedInto(cId, Seq(id)).nonEmpty) Some(Done(Some(Skip.Invited)))
+            else None
+          }
+        catch {
           case NonFatal(e) => logFailure(id, e, "check"); Some(Done(Some(Skip.Failed)))
         }
       checked.getOrElse {
@@ -264,19 +270,20 @@ object AddFromContest {
           }
         added.fold(identity,
           { a =>
-            try {
-              val done = counted(a, role, member = UserContestJdbc.find(a.user.getId, cId).nonEmpty)
-              if (!done.joined) done
-              else {
-                // no email and no password: nobody signs in until someone shares a link
-                val account = seen(id)
-                val needLink = !wikimediaSignIn && UserService.isPlaceholder(account)
-                done.copy(needLink = needLink,
-                  rootLink = needLink &&
-                    ShareLinkService.refusal(actor, account, db.scalikejdbc.AccountTokenJdbc.Invitation,
-                      contest.id).nonEmpty)
+            // a read of its own: after the add's transaction has committed
+            try PoolTxRunner.read { implicit s =>
+                val done = counted(a, role, member = UserContestJdbc.find(a.user.getId, cId).nonEmpty)
+                if (!done.joined) done
+                else {
+                  // no email and no password: nobody signs in until someone shares a link
+                  val account = seen(id)
+                  val needLink = !wikimediaSignIn && UserService.isPlaceholder(account)
+                  done.copy(needLink = needLink,
+                    rootLink = needLink &&
+                      ShareLinkService.refusal(actor, account, AccountTokenJdbc.Invitation, contest.id).nonEmpty)
+                }
               }
-            } catch {
+            catch {
               case NonFatal(e) =>
                 logFailure(id, e, "summary")
                 counted(a, role, member = a.isInstanceOf[UserService.JoinedContest])

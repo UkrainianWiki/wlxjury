@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{SeriesJdbc, User}
+import db.scalikejdbc.{PoolTxRunner, SeriesJdbc, User}
 import org.intracer.wmua.ContestJury
 import services.series.{ContestReuse, ContestSeries}
 
@@ -26,7 +26,7 @@ object ContestsSeriesInfo {
 
   def of(shown: Seq[ContestJury], all: Seq[ContestJury], reuse: ContestReuse.Settings): ContestsSeriesInfo =
     if (shown.isEmpty) Empty
-    else db.scalikejdbc.PoolTxRunner.read { implicit session =>
+    else PoolTxRunner.read { implicit session =>
       val ids = shown.flatMap(_.id)
       val created = ContestSeries.createdInfo(ids)
       val creators = User.findByIds(created.values.flatMap(_._1).toSeq.distinct).map(u => u.getId -> u.fullname).toMap

@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.User
+import db.scalikejdbc.{PoolTxRunner, User}
 import modules.BlockingExecutionContext
 import play.api.i18n.Messages
 import play.api.libs.json.{JsObject, Json}
@@ -60,7 +60,7 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
     * so that its id says nothing of it; the denial is still logged ([[Secured.logDenial]]).
     */
   private def withJob(user: User, id: Long, request: RequestHeader, json: Boolean = false)(f: Job => Result): Result =
-    JobJdbc.findById(id) match {
+    PoolTxRunner.read(implicit s => JobJdbc.findById(id)) match {
       case Some(job) if JobController.mayManage(user, job, jobs.handler(job.kind)) => f(job)
       case Some(job)                                                               =>
         Secured.logDenial(user, request, Secured.Denial(job.contestId, Some(s"job:${job.id}"), User.ADMIN_ROLES))
@@ -128,7 +128,9 @@ object JobController {
       "error" -> job.failure.map(_.message),
       "errorKey" -> job.failure.map(_.key),
       "errorReference" -> job.failure.flatMap(_.reference),
-      "queuePosition" -> (if (job.status == JobStatus.Queued) Some(JobJdbc.queuePosition(job.id)) else None),
+      "queuePosition" -> (if (job.status == JobStatus.Queued)
+                            Some(PoolTxRunner.read(implicit s => JobJdbc.queuePosition(job.id)))
+                          else None),
       "subjectType" -> job.subjectType,
       "subjectId" -> job.subjectId,
       "createdAt" -> job.createdAt.toString,

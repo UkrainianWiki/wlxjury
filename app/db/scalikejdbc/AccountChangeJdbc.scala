@@ -149,7 +149,7 @@ object AccountChangeJdbc {
     * (an admin's view), else all of them (root's).
     */
   def findByUser(userId: Long, contestId: Option[Long], limit: Int)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Seq[AccountChange] =
     sql"""SELECT $columns FROM account_change
           WHERE user_id = $userId AND (${contestId.isEmpty} OR contest_id <=> $contestId)
@@ -160,12 +160,12 @@ object AccountChangeJdbc {
     * series plan §3.3, "Visible to the contest").
     */
   def findByContest(contestId: Long, limit: Int, offset: Int, seriesId: Option[Long] = None)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Seq[AccountChange] =
     sql"""SELECT $columns FROM account_change WHERE ${ofContest(contestId, seriesId)}
           ORDER BY created_at DESC, id DESC LIMIT $limit OFFSET $offset""".map(extract).list.apply()
 
-  def countByContest(contestId: Long, seriesId: Option[Long] = None)(implicit session: DBSession = AutoSession): Long =
+  def countByContest(contestId: Long, seriesId: Option[Long] = None)(implicit session: DBSession): Long =
     sql"SELECT COUNT(*) FROM account_change WHERE ${ofContest(contestId, seriesId)}".map(_.long(1)).single.apply()
       .getOrElse(0L)
 

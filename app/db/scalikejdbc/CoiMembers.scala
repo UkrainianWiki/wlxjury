@@ -63,7 +63,7 @@ object CoiMembers {
     * and the root users, not deleted, with a wiki account. A series admin or root user who is also
     * a member is reported with their contest role, a root user who is a series admin as such.
     */
-  def forContest(contestId: Long)(implicit session: DBSession = AutoSession): Map[String, Member] = {
+  def forContest(contestId: Long)(implicit session: DBSession): Map[String, Member] = {
     val roles = User.COI_ROLES.toSeq.sorted
     val rows =
       sql"""SELECT u.id, u.wiki_account, uc.role, 0 AS coi_rank FROM user_contest uc JOIN users u ON u.id = uc.user_id
@@ -102,7 +102,7 @@ object CoiMembers {
     * column's case-insensitive collation), and [[matchOf]] keeps the exact matches.
     */
   def files(categoryId: Long, members: Map[String, Member])(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Map[Long, Member] =
     if (members.isEmpty) Map.empty
     else
@@ -118,7 +118,7 @@ object CoiMembers {
     * [[matchOf]] does; for the conflicts of interest's tab on the contest files page's other tabs.
     */
   def filesCount(categoryId: Long, members: Map[String, Member])(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Int =
     if (members.isEmpty) 0
     else {
@@ -142,7 +142,7 @@ object CoiMembers {
       members: Map[String, Member],
       statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted),
       only: Option[Seq[Long]] = None
-  )(implicit session: DBSession = AutoSession): Seq[(Long, String, Member)] = {
+  )(implicit session: DBSession): Seq[(Long, String, Member)] = {
     def read(pages: Option[Seq[Long]]): Seq[(Long, String, Member)] =
       sql"""SELECT i.page_id, i.title, i.author
             FROM round_image ri STRAIGHT_JOIN images i ON i.page_id = ri.page_id
@@ -169,7 +169,7 @@ object CoiMembers {
       roundId: Long,
       members: Map[String, Member],
       statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted)
-  )(implicit session: DBSession = AutoSession): Seq[RoundPerson] =
+  )(implicit session: DBSession): Seq[RoundPerson] =
     if (members.isEmpty || statuses.isEmpty) Nil
     else
       sql"""SELECT MIN(i.author), COUNT(*)
@@ -195,7 +195,7 @@ object CoiMembers {
       offset: Int,
       limit: Int,
       statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted)
-  )(implicit session: DBSession = AutoSession): Seq[(Long, String, Member, String)] =
+  )(implicit session: DBSession): Seq[(Long, String, Member, String)] =
     if (members.isEmpty || statuses.isEmpty || limit <= 0) Nil
     else {
       val accounts = members.keys.toSeq
@@ -213,7 +213,7 @@ object CoiMembers {
     * was, or by a contest that fetched no page text, which an import of the contest stores;
     * or whose page names nobody (`{{unknown|author}}`, only a bot uploader), which stay so.
     */
-  def filesWithoutAuthor(categoryId: Long)(implicit session: DBSession = AutoSession): Long =
+  def filesWithoutAuthor(categoryId: Long)(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM category_members cm JOIN images i ON i.page_id = cm.page_id
           WHERE cm.category_id = $categoryId AND i.author IS NULL AND i.deleted_at IS NULL"""
       .map(_.long(1)).single().getOrElse(0L)

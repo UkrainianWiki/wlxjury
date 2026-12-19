@@ -6,7 +6,7 @@ import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.libs.json.Json
 import scalikejdbc._
-import services.jobs.{Job, JobScheduler, NewJob, Progress}
+import services.jobs.{Job, JobJdbc, JobScheduler, NewJob, Progress}
 
 import java.util.Locale
 
@@ -178,7 +178,7 @@ object AccountJoin {
     * accounts root) an active admin of every contest each is in or worked in, each account in one
     * at least (none without ties).
     */
-  def mayPerform(actor: User, accounts: Seq[User])(implicit session: DBSession = AutoSession): Boolean =
+  def mayPerform(actor: User, accounts: Seq[User])(implicit session: DBSession): Boolean =
     scopeOf(actor) match {
       case None                => false
       case Some(None)          => true
@@ -197,7 +197,7 @@ object AccountJoin {
   /** Of the accounts, those that may be kept (J2 with the plan's rule): every one, unless some have
     * an email their owner proved, then only those.
     */
-  def keepable(ids: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] = {
+  def keepable(ids: Seq[Long])(implicit session: DBSession): Set[Long] = {
     val verified = ids.filter(AccountJoinJdbc.ownerVerifiedEmail(_)).toSet
     if (verified.isEmpty) ids.toSet else verified
   }
@@ -216,7 +216,7 @@ object AccountJoin {
     * start's, under both users rows.
     */
   def preview(actor: User, kept: User, joined: User, contestId: Option[Long])(implicit
-      session: DBSession = AutoSession): Preview = {
+      session: DBSession): Preview = {
     val (k, j) = (kept.getId, joined.getId)
     val joinedRounds = AccountJoinJdbc.roundsOf(j)
     val keptSide = side(kept)
@@ -338,7 +338,7 @@ object AccountJoin {
         s"account_join_abandoned jobId=${job.id} keptAccountId=${p.keptId} joinedAccountId=${p.joinedId} " +
           s"byAccountId=${root.getId} votes=${st.votes} votesAside=${st.aside} rounds=${st.roundUsers} " +
           s"contestsMerged=${contests.mkString(",")}")
-      services.jobs.JobJdbc.findById(job.id).getOrElse(job)
+      PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job)
     }
   }
 
@@ -402,7 +402,7 @@ object AccountJoin {
         accountLogger.info(s"account_join_queued keptAccountId=$keptId joinedAccountId=$joinedId " +
           s"byAccountId=${actor.getId} contestId=${contestId.getOrElse("none")} jobId=${job.id} notify=$notify")
         jobs.started(job.id)
-        Started(services.jobs.JobJdbc.findById(job.id).getOrElse(job))
+        Started(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
       case Refused(p, changed) =>
         accountLogger.info(s"account_join_refused keptAccountId=$keptId joinedAccountId=$joinedId " +
           s"byAccountId=${actor.getId} contestId=${contestId.getOrElse("none")} " +

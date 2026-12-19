@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, CriterionJdbc, MediaType, Round, RoundCriterion, RoundLimits, User}
+import db.scalikejdbc.{ContestJuryJdbc, CriterionJdbc, MediaType, PoolTxRunner, Round, RoundCriterion, RoundLimits, User}
 import org.intracer.wmua.{
   AverageRule,
   BinaryOrder,
@@ -270,7 +270,8 @@ object EditRound {
   private val validExcludedRounds: Constraint[EditRound] = Constraint("constraint.exclude.rounds") { edit =>
     val round = edit.round
     RoundDistributionHandler
-      .excludedRoundsError(round, Round.findByIdsInAnyContest, RoundDistributionHandler.distributingNow)
+      .excludedRoundsError(round, Round.findByIdsInAnyContest,
+        r => PoolTxRunner.read(implicit s => RoundDistributionHandler.distributingNow(r)))
       .fold[ValidationResult](Valid)(refusal => Invalid(ValidationError(refusal.key, refusal.args: _*)))
   }
 

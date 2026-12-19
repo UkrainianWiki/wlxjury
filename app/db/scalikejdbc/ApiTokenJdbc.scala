@@ -87,14 +87,14 @@ object ApiTokenJdbc {
                   IF(${expiresInDays.isDefined}, NOW(3) + INTERVAL ${expiresInDays.getOrElse(0)} DAY, NULL))"""
       .updateAndReturnGeneratedKey.apply()
 
-  def findByHash(tokenHash: String)(implicit session: DBSession = AutoSession): Option[ApiToken] =
+  def findByHash(tokenHash: String)(implicit session: DBSession): Option[ApiToken] =
     sql"SELECT $columns FROM api_token WHERE token_hash = $tokenHash".map(extract).single.apply()
 
-  def find(id: Long)(implicit session: DBSession = AutoSession): Option[ApiToken] =
+  def find(id: Long)(implicit session: DBSession): Option[ApiToken] =
     sql"SELECT $columns FROM api_token WHERE id = $id".map(extract).single.apply()
 
   /** The user's tokens, the latest first, revoked and expired ones included. */
-  def findByUser(userId: Long)(implicit session: DBSession = AutoSession): Seq[ApiToken] =
+  def findByUser(userId: Long)(implicit session: DBSession): Seq[ApiToken] =
     sql"SELECT $columns FROM api_token WHERE user_id = $userId ORDER BY id DESC".map(extract).list.apply()
 
   /** Revokes the user's token; false, changing nothing, if it is not theirs or revoked already. */

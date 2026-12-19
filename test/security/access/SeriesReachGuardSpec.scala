@@ -117,7 +117,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/series/ReuseReport.scala" -> (1, "display of a runner"),
     "app/controllers/OAuthController.scala" -> (2, "log lines"),
     "app/controllers/OAuthChooserController.scala" -> (1, "a log line"),
-    "app/controllers/RoundController.scala" -> (3, "the actor; first-upload backfill status is root-only"),
+    "app/controllers/RoundController.scala" -> (1,
+      "the actor: root's own jobs on the Rounds page (the all-rounds check, author normalization, first-upload backfill), read once"),
     "app/controllers/UserController.scala" -> (7,
       "the Root field (root's own form); a root account is never invited; " +
         "the share-link pre-filter (ShareLinkService decides with isProtectedTarget)"),

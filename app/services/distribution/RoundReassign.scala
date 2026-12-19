@@ -169,7 +169,7 @@ object RoundReassign {
     * count of every unrated row (most of a new round's); the receivers read once for all the jurors.
     * A legacy round (no round_user rows) has none: a reassign is refused there.
     */
-  def reassignableJurors(round: Round)(implicit session: DBSession = AutoSession): Set[Long] = {
+  def reassignableJurors(round: Round)(implicit session: DBSession): Set[Long] = {
     val roundId = round.getId
     val withFiles = sql"""SELECT ru.user_id FROM round_user ru WHERE ru.round_id = $roundId AND (
             EXISTS (SELECT 1 FROM vote v WHERE v.round_id = $roundId AND v.jury_id = ru.user_id
@@ -187,7 +187,7 @@ object RoundReassign {
     * they are active in the round: an active jury membership of the contest, the account not deleted
     * (as [[RoundRebalanceHandler.eligibleJuror]], the receivers' check).
     */
-  def possibleReceivers(roundId: Long, contestId: Long)(implicit session: DBSession = AutoSession): Map[Long, Boolean] = {
+  def possibleReceivers(roundId: Long, contestId: Long)(implicit session: DBSession): Map[Long, Boolean] = {
     val jurors = sql"SELECT user_id, active FROM round_user WHERE round_id = $roundId"
       .map(rs => rs.long(1) -> rs.booleanOpt(2).getOrElse(false)).list().toMap
     User.contestMembers(contestId, roles = Some(Seq(User.JURY_ROLE)), ids = Some(jurors.keys.toSeq))
@@ -250,7 +250,7 @@ object RoundReassign {
     * than the round's jurors per file. None for a round where every file goes to every juror, or one
     * being created or held in review (its files have no votes yet).
     */
-  def waitingCount(round: Round)(implicit session: DBSession = AutoSession): Option[Long] =
+  def waitingCount(round: Round)(implicit session: DBSession): Option[Long] =
     if (round.distribution <= 0 || round.distributing) None
     else Some(sql"""SELECT COUNT(*) FROM round_image ri WHERE ${waitingCond(round.getId, round.distribution)}"""
       .map(_.long(1)).single().getOrElse(0L))
@@ -286,7 +286,7 @@ object RoundReassign {
   /** The waiting files the juror could take ([[waitingForCond]]); 0 for a round where every file goes to
     * every juror.
     */
-  def waitingForCount(roundId: Long, perFile: Int, jurorId: Long)(implicit session: DBSession = AutoSession): Long =
+  def waitingForCount(roundId: Long, perFile: Int, jurorId: Long)(implicit session: DBSession): Long =
     if (perFile <= 0) 0L
     else sql"SELECT COUNT(*) FROM round_image ri WHERE ${waitingForCond(roundId, perFile, jurorId, accountOf(jurorId))}"
       .map(_.long(1)).single().getOrElse(0L)
@@ -306,7 +306,7 @@ object RoundReassign {
   /** The juror's wiki account as the import stores a file's author ([[CoiMembers.normalize]]): None without
     * one (a juror without a wiki account authors nothing). A plain read.
     */
-  def accountOf(jurorId: Long)(implicit session: DBSession = AutoSession): Option[String] =
+  def accountOf(jurorId: Long)(implicit session: DBSession): Option[String] =
     sql"SELECT wiki_account FROM users WHERE id = $jurorId".map(_.stringOpt(1)).single().flatten
       .map(CoiMembers.normalize).filter(_.nonEmpty)
 
@@ -374,7 +374,7 @@ object RoundReassign {
   /** [[Waiting]] of the round, None as [[waitingCount]]. The author-only files from the few files the round's
     * active jurors ([[User.distributionJurors]], as the top-up) authored ([[RoundQuorum.blockedCounts]]).
     */
-  def waitingSplit(round: Round)(implicit session: DBSession = AutoSession): Option[Waiting] =
+  def waitingSplit(round: Round)(implicit session: DBSession): Option[Waiting] =
     waitingCount(round).map { all =>
       val only = if (all == 0) 0L else authorOnlyCount(round, User.distributionJurors(round.getId))
       Waiting(all - only, only)

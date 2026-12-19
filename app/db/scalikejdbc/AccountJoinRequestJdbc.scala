@@ -22,7 +22,7 @@ object AccountJoinRequestJdbc {
   def pair(a: Long, b: Long): (Long, Long) = if (a < b) (a, b) else (b, a)
 
   /** The pairs kept apart of which both accounts are among `ids`, each as [[pair]] orders it. */
-  def keptApartAmong(ids: Seq[Long])(implicit session: DBSession = AutoSession): Set[(Long, Long)] =
+  def keptApartAmong(ids: Seq[Long])(implicit session: DBSession): Set[(Long, Long)] =
     if (ids.size < 2) Set.empty
     else {
       val among = ids.distinct
@@ -62,7 +62,7 @@ object AccountJoinRequestJdbc {
     * accounts only if `withRoot`. One scan of `users` (about 2,800 rows in production), for the
     * report to group by the normalised name.
     */
-  def wikiAccounts(withRoot: Boolean)(implicit session: DBSession = AutoSession): Seq[(Long, String)] = {
+  def wikiAccounts(withRoot: Boolean)(implicit session: DBSession): Seq[(Long, String)] = {
     // root's only, as root accounts: the series admins (contest series plan §3.3, protected targets)
     val rootShown =
       if (withRoot) sqls"TRUE" else sqls"is_root = FALSE AND NOT ${AccountJoinRequestJdbc.liveGrant(sqls"users.id")}"
@@ -77,7 +77,7 @@ object AccountJoinRequestJdbc {
     * address on another's sign-in. An address an admin set is unverified (V96). Non-deleted
     * accounts only; root accounts only if `withRoot`.
     */
-  def sharedVerifiedEmails(withRoot: Boolean)(implicit session: DBSession = AutoSession): Seq[(String, Long, Long)] = {
+  def sharedVerifiedEmails(withRoot: Boolean)(implicit session: DBSession): Seq[(String, Long, Long)] = {
     val rootShown =
       if (withRoot) sqls"TRUE"
       else sqls"""a.is_root = FALSE AND b.is_root = FALSE AND NOT ${AccountJoinRequestJdbc.liveGrant(sqls"a.id")}

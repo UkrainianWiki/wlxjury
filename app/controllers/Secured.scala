@@ -1,7 +1,17 @@
 package controllers
 
 import controllers.Secured.{CurrentContestId, UserName}
-import db.scalikejdbc.{ContestJuryJdbc, Round, SeriesAdminJdbc, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{
+  AccountJoinJdbc,
+  ContestJuryJdbc,
+  PoolTxRunner,
+  Round,
+  SeriesAdminJdbc,
+  SeriesJdbc,
+  User,
+  UserContest,
+  UserContestJdbc
+}
 import modules.RequestTiming
 import org.intracer.wmua.ContestJury
 import play.api.Logging
@@ -508,7 +518,7 @@ object Secured {
     */
   private def reaches(user: User, contestId: Option[Long]): Boolean =
     user.seriesGranted.nonEmpty && contestId.exists(c =>
-      user.isInContest(Some(c)) && db.scalikejdbc.PoolTxRunner.read(implicit s =>
+      user.isInContest(Some(c)) && PoolTxRunner.read(implicit s =>
         SeriesAdminJdbc.seriesAccountContests(user.getId)).contains(c))
 
   /** Root, or one of the roles in the round's contest; the round is loaded once. With `derived`, a
@@ -770,13 +780,15 @@ object Secured {
     */
   def sessionUser(userName: String, currentContestId: Option[String], authVersion: Option[String],
       accountId: Option[String]): Option[User] =
-    User.byUserName(normalizeUserName(userName))
-      .filter(sessionMatches(_, authVersion, accountId))
-      // an account an account join retires (J-2) is signed out from the join's start, not only
-      // once its first step ends the sessions: an in-flight session votes, makes tokens or writes
-      // nothing more
-      .filterNot(u => db.scalikejdbc.AccountJoinJdbc.retiring(u.id.toSeq).nonEmpty)
-      .map(withSeries(_, currentContestId))
+    // the account and its join's hold in one read
+    PoolTxRunner.read { implicit s =>
+      User.byUserName(normalizeUserName(userName))
+        .filter(sessionMatches(_, authVersion, accountId))
+        // an account an account join retires (J-2) is signed out from the join's start, not only
+        // once its first step ends the sessions: an in-flight session votes, makes tokens or writes
+        // nothing more
+        .filterNot(u => AccountJoinJdbc.retiring(u.id.toSeq).nonEmpty)
+    }.map(withSeries(_, currentContestId))
 
   /** `permission` as checked for the session's user: a [[ContestPermission]] without a
     * contest (a page whose optional `contestId` is missing) in their current contest, the
@@ -869,7 +881,7 @@ object Secured {
   def withSeries(user: User, currentContestId: Option[String]): User = {
     val real = inCurrentContest(user, currentContestId)
     // one read: the grants, and the contests they reach only if there is one
-    val (granted, reach) = db.scalikejdbc.PoolTxRunner.read { implicit s =>
+    val (granted, reach) = PoolTxRunner.read { implicit s =>
       val granted = SeriesAdminJdbc.liveByUser(user.getId).map(_.seriesId)
       (granted, if (granted.isEmpty) Nil else SeriesAdminJdbc.seriesContests(user.getId))
     }
@@ -908,7 +920,7 @@ object Secured {
     if (user.seriesGranted.isEmpty) Nil
     else {
       val inTarget = denial.contestId.flatMap(c => user.seriesContests.find(_.contestId == c))
-      db.scalikejdbc.PoolTxRunner.read(implicit s => db.scalikejdbc.SeriesJdbc.findByIds(user.seriesGranted)).filter(
+      PoolTxRunner.read(implicit s => SeriesJdbc.findByIds(user.seriesGranted)).filter(
         _.live).sortBy(_.name)
         .map(s => s.name -> inTarget.filter(_.seriesId == s.id).map(_.role))
     }

@@ -423,7 +423,7 @@ object RoundImageJdbc {
   /** The number of files `in` each round (rounds without any left out): one range of the
     * primary key per round. Callers go through [[RoundImageCounts]].
     */
-  def countsIn(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Int] =
+  def countsIn(roundIds: Seq[Long])(implicit session: DBSession): Map[Long, Int] =
     if (roundIds.isEmpty) Map.empty
     else
       sql"""SELECT round_id, COUNT(*) FROM round_image
@@ -433,7 +433,7 @@ object RoundImageJdbc {
         .toMap
 
   /** The round's files `in` it. */
-  def countIn(roundId: Long)(implicit session: DBSession = AutoSession): Long =
+  def countIn(roundId: Long)(implicit session: DBSession): Long =
     sql"SELECT COUNT(*) FROM round_image WHERE round_id = $roundId AND status = ${Status.In}"
       .map(_.long(1)).single().getOrElse(0L)
 
@@ -458,7 +458,7 @@ object RoundImageJdbc {
   /** [[statusCounts]] of each of the rounds, in one statement (the Rounds page's matching files); a round with no file
     * has no key.
     */
-  def statusCountsOf(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Map[String, Int]] =
+  def statusCountsOf(roundIds: Seq[Long])(implicit session: DBSession): Map[Long, Map[String, Int]] =
     if (roundIds.isEmpty) Map.empty
     else
       sql"""SELECT round_id, status, COUNT(*) FROM round_image WHERE round_id IN (${roundIds.distinct})
@@ -467,14 +467,14 @@ object RoundImageJdbc {
         .groupBy(_._1).map { case (id, rows) => id -> rows.map(r => r._2 -> r._3).toMap }
 
   /** The round's files by status (`in`, `deleted`, `dq`): its review page's tabs. */
-  def statusCounts(roundId: Long)(implicit session: DBSession = AutoSession): Map[String, Int] =
+  def statusCounts(roundId: Long)(implicit session: DBSession): Map[String, Int] =
     sql"SELECT status, COUNT(*) FROM round_image WHERE round_id = $roundId GROUP BY status"
       .map(rs => rs.string(1) -> rs.int(2)).list().toMap
 
   /** The round's files of `status`, by page id: what its review page and jurors form count by
     * country (services.places.PlaceScheme.Countries.counts). One range of the primary key.
     */
-  def pageIds(roundId: Long, status: String)(implicit session: DBSession = AutoSession): Seq[Long] =
+  def pageIds(roundId: Long, status: String)(implicit session: DBSession): Seq[Long] =
     sql"SELECT page_id FROM round_image WHERE round_id = $roundId AND status = $status ORDER BY page_id"
       .map(_.long(1)).list()
 
@@ -483,21 +483,21 @@ object RoundImageJdbc {
     * (Matching files' line under its upload-date rule, for a round whose files' change can be previewed). By the primary
     * key's prefix (`round_id`), each image by its own.
     */
-  def uncheckedUploadsIn(roundId: Long)(implicit session: DBSession = AutoSession): Long =
+  def uncheckedUploadsIn(roundId: Long)(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM round_image ri JOIN images i ON i.page_id = ri.page_id
           WHERE ri.round_id = $roundId AND ri.status = ${Status.In}
             AND ri.added_how NOT IN (${AddedHow.List}, ${AddedHow.Manual})
             AND i.first_upload_checked = FALSE AND i.deleted_at IS NULL""".map(_.long(1)).single().getOrElse(0L)
 
   /** The round's files `in` it by how they were added ([[AddedHow]]): its review page's summary. */
-  def addedHowCounts(roundId: Long)(implicit session: DBSession = AutoSession): Map[String, Int] =
+  def addedHowCounts(roundId: Long)(implicit session: DBSession): Map[String, Int] =
     sql"""SELECT added_how, COUNT(*) FROM round_image WHERE round_id = $roundId AND status = ${Status.In}
           GROUP BY added_how""".map(rs => rs.string(1) -> rs.int(2)).list().toMap
 
   /** The round's files `in` it with no votes, in `vote` or aside, whose image isn't deleted on
     * Commons: those a distribution still has to give its jurors (P3's `distribute` step).
     */
-  def undistributedCount(roundId: Long)(implicit session: DBSession = AutoSession): Long =
+  def undistributedCount(roundId: Long)(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM round_image ri JOIN images i ON i.page_id = ri.page_id
           WHERE ri.round_id = $roundId AND ri.status = ${Status.In} AND i.deleted_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.round_id = ri.round_id AND v.page_id = ri.page_id)
@@ -518,7 +518,7 @@ object RoundImageJdbc {
     * distribute retried or run again after a failure counts only its own run in its job's state). The statistics
     * page's notice after a distribute.
     */
-  def givenOutCount(roundId: Long)(implicit session: DBSession = AutoSession): Long =
+  def givenOutCount(roundId: Long)(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM round_image ri
           WHERE ri.round_id = $roundId AND ri.status = ${Status.In}
             AND EXISTS (SELECT 1 FROM vote v WHERE v.round_id = ri.round_id AND v.page_id = ri.page_id)"""
@@ -527,7 +527,7 @@ object RoundImageJdbc {
   /** Whether the round has a vote, in `vote` or aside (`vote_aside`): a re-apply deletes no file
     * then (D16). Read under the round's lock by the writers that depend on it.
     */
-  def hasVotes(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def hasVotes(roundId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT 1 FROM vote WHERE round_id = $roundId
           UNION ALL SELECT 1 FROM vote_aside WHERE round_id = $roundId LIMIT 1""".map(_ => ()).first().isDefined
 
@@ -585,37 +585,37 @@ object RoundImageJdbc {
   /** How the round's rows of `pageIds` were added (`added_how`), by file: the preview page marks the older
     * rows (`legacy`, `repair`) in its lists.
     */
-  def addedHowOf(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, String] =
+  def addedHowOf(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Map[Long, String] =
     if (pageIds.isEmpty) Map.empty
     else sql"SELECT page_id, added_how FROM round_image WHERE round_id = $roundId AND page_id IN ($pageIds)"
       .map(rs => rs.long(1) -> rs.string(2)).list().toMap
 
   /** The round's files, whatever their status: those with votes moved aside too. */
-  def countAll(roundId: Long)(implicit session: DBSession = AutoSession): Long =
+  def countAll(roundId: Long)(implicit session: DBSession): Long =
     sql"SELECT COUNT(*) FROM round_image WHERE round_id = $roundId".map(_.long(1)).single().getOrElse(0L)
 
   /** The round's files, whatever their status, that the job added (`added_by_job_id`). */
-  def countAddedBy(roundId: Long, jobId: Long)(implicit session: DBSession = AutoSession): Long =
+  def countAddedBy(roundId: Long, jobId: Long)(implicit session: DBSession): Long =
     sql"SELECT COUNT(*) FROM round_image WHERE round_id = $roundId AND added_by_job_id = $jobId"
       .map(_.long(1)).single().getOrElse(0L)
 
   /** The round's files, whatever their status, that the job didn't add (`added_by_job_id`). */
-  def countNotAddedBy(roundId: Long, jobId: Long)(implicit session: DBSession = AutoSession): Long =
+  def countNotAddedBy(roundId: Long, jobId: Long)(implicit session: DBSession): Long =
     sql"SELECT COUNT(*) FROM round_image WHERE round_id = $roundId AND NOT (added_by_job_id <=> $jobId)"
       .map(_.long(1)).single().getOrElse(0L)
 
   /** Whether the file is `in` the round. */
-  def isIn(roundId: Long, pageId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def isIn(roundId: Long, pageId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT 1 FROM round_image WHERE round_id = $roundId AND page_id = $pageId AND status = ${Status.In}"""
       .map(_ => ()).single().isDefined
 
-  def find(roundId: Long, pageId: Long)(implicit session: DBSession = AutoSession): Option[Row] =
+  def find(roundId: Long, pageId: Long)(implicit session: DBSession): Option[Row] =
     sql"""SELECT round_id, page_id, status, added_how, added_by_job_id, monument_id, region FROM round_image
           WHERE round_id = $roundId AND page_id = $pageId"""
       .map(row).single()
 
   /** The round's rows, by page id. */
-  def byRound(roundId: Long)(implicit session: DBSession = AutoSession): Seq[Row] =
+  def byRound(roundId: Long)(implicit session: DBSession): Seq[Row] =
     sql"""SELECT round_id, page_id, status, added_how, added_by_job_id, monument_id, region FROM round_image
           WHERE round_id = $roundId ORDER BY page_id"""
       .map(row).list()
@@ -632,7 +632,7 @@ object RoundImageJdbc {
     * key). A round file always has an `images` row (the key cascades).
     */
   def entries(roundId: Long, listSource: Option[Long], after: Long, limit: Int)(implicit
-      session: DBSession = AutoSession): Seq[Entry] = {
+      session: DBSession): Seq[Entry] = {
     val source = listSource.getOrElse(-1L)
     sql"""SELECT ri.page_id, i.title, ri.status, ri.added_how, ri.added_by_job_id, UNIX_TIMESTAMP(ri.added_at),
                  ri.dq_code, UNIX_TIMESTAMP(ri.dq_at), sf.disposition
@@ -655,7 +655,7 @@ object RoundImageJdbc {
   )
 
   /** The round's disqualified files, by page id. */
-  def disqualified(roundId: Long)(implicit session: DBSession = AutoSession): Seq[DqRow] =
+  def disqualified(roundId: Long)(implicit session: DBSession): Seq[DqRow] =
     sql"""SELECT page_id, dq_code, dq_detail, dq_by, UNIX_TIMESTAMP(dq_at) FROM round_image
           WHERE round_id = $roundId AND status = ${Status.Dq} ORDER BY page_id"""
       .map(rs =>
@@ -666,7 +666,7 @@ object RoundImageJdbc {
   /** A page of [[disqualified]]: `limit` of the round's disqualified files after the first `offset`, by page id (the
     * Disqualified tab's table). One range of the primary key, the round's rows only.
     */
-  def disqualifiedPage(roundId: Long, offset: Int, limit: Int)(implicit session: DBSession = AutoSession): Seq[DqRow] =
+  def disqualifiedPage(roundId: Long, offset: Int, limit: Int)(implicit session: DBSession): Seq[DqRow] =
     sql"""SELECT page_id, dq_code, dq_detail, dq_by, UNIX_TIMESTAMP(dq_at) FROM round_image
           WHERE round_id = $roundId AND status = ${Status.Dq} ORDER BY page_id LIMIT $limit OFFSET ${math.max(offset, 0)}"""
       .map(rs =>

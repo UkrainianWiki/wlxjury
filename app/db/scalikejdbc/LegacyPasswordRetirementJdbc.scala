@@ -25,7 +25,7 @@ object LegacyPasswordRetirementJdbc {
     * compared with this connection's (both use the server's default time zone, as V80's window
     * does).
     */
-  def secondsLeft()(implicit session: DBSession = AutoSession): Option[Long] =
+  def secondsLeft()(implicit session: DBSession): Option[Long] =
     try
       sql"SELECT TIMESTAMPDIFF(SECOND, NOW(3), retire_at) FROM legacy_password_retirement WHERE id = 1"
         .map(_.long(1)).single.apply()
@@ -35,7 +35,7 @@ object LegacyPasswordRetirementJdbc {
     }
 
   /** Whether the grace period is over: a legacy hash no longer signs in ([[User.login]]). */
-  def over()(implicit session: DBSession = AutoSession): Boolean = secondsLeft().exists(_ <= 0)
+  def over()(implicit session: DBSession): Boolean = secondsLeft().exists(_ <= 0)
 
   /** If the grace period is over, replaces every legacy hash by [[PasswordHasher.RetiredLegacy]]
     * and records the accounts in `legacy_password_retired` (organizers see them in the users
@@ -46,7 +46,7 @@ object LegacyPasswordRetirementJdbc {
     * (quiet transactions, [[TxRunner.quiet]], their statements taking a [[QuietSession]]): the statements read password hashes.
     */
   def retire(): Int =
-    if (!over()) 0
+    if (!PoolTxRunner.read(implicit s => over())) 0
     else {
       val ids = PoolTxRunner.quiet.localTx(implicit q => legacyAccounts())
       ids.grouped(500).foldLeft(0) { (done, chunk) =>
@@ -76,6 +76,6 @@ object LegacyPasswordRetirementJdbc {
   }
 
   /** The accounts whose legacy hash was replaced ([[retire]]), by id. */
-  def retiredAccounts()(implicit session: DBSession = AutoSession): Seq[Long] =
+  def retiredAccounts()(implicit session: DBSession): Seq[Long] =
     sql"SELECT user_id FROM legacy_password_retired ORDER BY user_id".map(_.long(1)).list.apply()
 }

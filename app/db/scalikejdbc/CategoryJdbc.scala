@@ -6,8 +6,6 @@ import scalikejdbc.orm.CRUDMapper
 
 object CategoryJdbc extends CRUDMapper[Category] {
 
-  implicit def session: DBSession = autoSession
-
   override val tableName = "category"
 
   override val primaryKeyFieldName = "id"
