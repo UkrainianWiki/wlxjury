@@ -2,6 +2,7 @@ package views
 
 import db.scalikejdbc.{ContestJuryJdbc, Round, User}
 import play.api.i18n.Messages
+import scalikejdbc.DBSession
 import services.RoundLineage
 import services.RoundLineage.{Kind, Lineage, Track}
 
@@ -179,7 +180,8 @@ object TrackChip {
     * info (jurors' menus don't change, decision 16), from the menu's rounds, which for them are all
     * the contest's (GalleryService.viewerRounds); None for anyone else or another page.
     */
-  def menuLineage(user: User, selected: Option[Round], rounds: Seq[Round]): Option[Lineage] =
+  def menuLineage(user: User, selected: Option[Round], rounds: Seq[Round])(implicit
+      session: DBSession): Option[Lineage] =
     selected.filter(r => user != null && rounds.nonEmpty && user.canViewOrgInfo(r)).flatMap { r =>
       ContestJuryJdbc.findById(r.contestId).map(RoundLineage.of(rounds.filter(_.contestId == r.contestId), _))
     }

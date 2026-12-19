@@ -156,27 +156,31 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
       .filter(_.opens)
       .sortBy(membership => if (user.contestId.contains(membership.contestId)) 0 else 1)
 
-    memberships.iterator.flatMap { membership =>
-      val memberUser = user.inContest(membership)
-      if (memberUser.canViewContestFiles(membership.contestId))
-        Some(
-          Secured.AccessSuggestion(
-            routes.GalleryController.contestFiles(membership.contestId).url,
-            "access.denied.suggested.files",
-            Some(membership.contestId),
-            None,
-            Seq.empty
+    // the denial page's read, after any read of the refused action: the rounds of the memberships up to the first
+    // that gives a destination
+    PoolTxRunner.read { implicit s =>
+      memberships.iterator.flatMap { membership =>
+        val memberUser = user.inContest(membership)
+        if (memberUser.canViewContestFiles(membership.contestId))
+          Some(
+            Secured.AccessSuggestion(
+              routes.GalleryController.contestFiles(membership.contestId).url,
+              "access.denied.suggested.files",
+              Some(membership.contestId),
+              None,
+              Seq.empty
+            )
           )
-        )
-      else {
-        val rounds = Round.activeRounds(memberUser)
-        rounds.headOption.map { round =>
-          val url = RoundList.landing(round, memberUser).pageUrl(1)
-          Secured.AccessSuggestion(url, "access.denied.suggested.gallery", Some(membership.contestId), Some(round),
-            rounds)
+        else {
+          val rounds = Round.activeRounds(memberUser)
+          rounds.headOption.map { round =>
+            val url = RoundList.landing(round, memberUser).pageUrl(1)
+            Secured.AccessSuggestion(url, "access.denied.suggested.gallery", Some(membership.contestId), Some(round),
+              rounds)
+          }
         }
-      }
-    }.nextOption()
+      }.nextOption()
+    }
       // a series admin: their series page (contest series plan §3.3, "Menu and hints")
       .orElse(Secured.seriesLanding(user).map(id =>
         Secured.AccessSuggestion(routes.SeriesController.seriesHome(id).url, "access.denied.suggested.series", None,
@@ -536,7 +540,8 @@ object Secured {
     */
   final case class RoundPermission(roles: Set[String], roundId: Long, derived: Boolean = false)
       extends DescribedPermission {
-    private lazy val round = Round.findById(roundId)
+    // a read of its own: a permission is asked by the action's builder, before the action's read
+    private lazy val round = PoolTxRunner.read(implicit s => Round.findById(roundId))
     def apply(user: User): Boolean = round.exists(r =>
       user.hasContestRole(roles, Some(r.contestId)) || derived && derivedRoleIn(user, roles, Some(r.contestId)))
     def denial: Denial = Denial(round.map(_.contestId), Some(s"round:$roundId"), roles)
@@ -552,7 +557,8 @@ object Secured {
     * a file not theirs is a 404.
     */
   final case class VotePermission(roundId: Long) extends DescribedPermission {
-    private lazy val round = Round.findById(roundId)
+    // a read of its own: a permission is asked by the action's builder, before the action's read
+    private lazy val round = PoolTxRunner.read(implicit s => Round.findById(roundId))
     def apply(user: User): Boolean = round.exists(user.mayVoteIn)
     def denial: Denial = Denial(round.map(_.contestId), Some(s"round:$roundId"), User.VoterRoles)
   }

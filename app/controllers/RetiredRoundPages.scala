@@ -1,7 +1,7 @@
 package controllers
 
 import db.scalikejdbc.RoundImageJdbc
-import db.scalikejdbc.{Round, User}
+import db.scalikejdbc.{Round, TxRunner, User}
 import modules.BlockingExecutionContext
 import play.api.Logger
 import play.api.i18n.I18nSupport
@@ -46,7 +46,8 @@ import javax.inject.Inject
   */
 class RetiredRoundPages @Inject() (
     cc: ControllerComponents,
-    blocking: BlockingExecutionContext
+    blocking: BlockingExecutionContext,
+    tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport {
 
@@ -178,7 +179,15 @@ class RetiredRoundPages @Inject() (
       user => implicit request =>
         used(EditRound)
         val filter = RoundsFilter.fromRequest(request)
-        id.flatMap(Round.findById).filter(_.contestId == contestId) match {
+        val token = if (id.isDefined) None else RoundController.validToken(submitToken)
+        // one read: the round asked for, else the round of the contest the token saved
+        val (asked, saved) = tx.read { implicit s =>
+          val asked = id.flatMap(Round.findById(_)).filter(_.contestId == contestId)
+          (asked,
+            if (asked.isDefined) None
+            else token.flatMap(Round.findBySubmitToken(_)).filter(_.contestId == contestId))
+        }
+        asked match {
           case Some(round) =>
             request.getQueryString("section").filter(RoundRulesPage.OldSections) match {
               case Some("rating") =>
@@ -188,8 +197,7 @@ class RetiredRoundPages @Inject() (
                 Redirect(filter.addTo(routes.RoundController.rules(round.getId).url + section.fold("")("?section=" + _)))
             }
           case None =>
-            val token = if (id.isDefined) None else RoundController.validToken(submitToken)
-            token.flatMap(Round.findBySubmitToken).filter(_.contestId == contestId) match {
+            saved match {
               case Some(saved) => RoundController.toSavedRound(saved, messagesApi.preferred(request),
                   RoundFormDraft.saved(user.getId, contestId, None, token): _*)
               case None => Redirect(filter.addTo(routes.RoundController.newRound(contestId, topImages, token).url))

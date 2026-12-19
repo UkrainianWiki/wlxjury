@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{CriterionJdbc, User}
+import db.scalikejdbc.{CriterionJdbc, TxRunner, User}
 import org.intracer.wmua.Criterion
 import play.api.Logging
 import play.api.data.Form
@@ -21,7 +21,7 @@ import javax.inject.Inject
   * Criteria turned off ([[services.CriteriaSwitch]]): both answer 404 to those the permission lets in (the others
   * as before: the sign-in page, 403), and nothing is added.
   */
-class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: CriteriaSwitch)
+class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: CriteriaSwitch, tx: TxRunner)
     extends Secured(cc) with I18nSupport with Logging {
 
   import CriteriaController.addForm
@@ -29,7 +29,10 @@ class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: Cr
   def list(contestId: Option[Long] = None): EssentialAction =
     withAuth(contestPermission(User.ADMIN_ROLES, contestId, derived = true)) { user => implicit request =>
       if (!criteriaSwitch.enabled) turnedOff(user)
-      else Ok(views.html.criteriaCatalogue(user, CriterionJdbc.all(), addForm, contestId.orElse(user.currentContest)))
+      else {
+        val catalogue = tx.read(implicit s => CriterionJdbc.all())
+        Ok(views.html.criteriaCatalogue(user, catalogue, addForm, contestId.orElse(user.currentContest)))
+      }
     }
 
   def add(contestId: Option[Long] = None): EssentialAction =
@@ -37,7 +40,8 @@ class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: Cr
       if (!criteriaSwitch.enabled) turnedOff(user)
       else {
         val pageContest = contestId.orElse(user.currentContest)
-        val catalogue = CriterionJdbc.all()
+        // the action's read, before the form is bound and the criterion added
+        val catalogue = tx.read(implicit s => CriterionJdbc.all())
         def refused(form: Form[String]) =
           BadRequest(views.html.criteriaCatalogue(user, catalogue, form, pageContest))
         addForm.bindFromRequest().fold(

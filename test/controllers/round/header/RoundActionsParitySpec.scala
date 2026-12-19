@@ -354,8 +354,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       def save(cs: Case): Availability = acting(cs) {
         val stored = Round.findById(cs.round.getId).get
         if (!RoundEditState.givenOut(stored)) Hidden
-        else RoundEditState.load(cs.session, stored, Round.findByContest(stored.contestId),
-          criteriaEnabled = true).excludeCoi.reason match {
+        else RoundEditState.load(stored, Round.findByContest(stored.contestId), criteriaEnabled = true,
+          sourceNote = RoundSourcePreviewController.editsSource(cs.session, stored)).excludeCoi.reason match {
           case Some((key, _))            => Refused(key)
           case None if stored.excludeCoi => Offered
           case None                      =>

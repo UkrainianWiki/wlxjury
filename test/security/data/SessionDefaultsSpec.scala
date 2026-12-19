@@ -26,29 +26,15 @@ class SessionDefaultsSpec extends Specification {
 
   import SessionDefaultsSpec.Counts
 
-  /** `DBSession` parameters defaulting to an auto session, per file, from master `35815b4c`. Only
-    * shrinks: lower an entry when its file loses a default, remove it at zero; never raise one or
-    * add a file.
+  /** `DBSession` parameters defaulting to an auto session, per file, from master `35815b4c`: none left since
+    * `readers-no-default`'s rounds area (2026-12-19). Only shrinks: never add a file.
     */
-  private val ParameterAllowance: Map[String, Int] = Map(
-    "app/controllers/RoundActionFacts.scala" -> 1,
-    "app/controllers/RoundHeader.scala" -> 1,
-    "app/controllers/RoundPhases.scala" -> 4,
-    "app/db/RoundRepo.scala" -> 1,
-    "app/db/scalikejdbc/CriterionJdbc.scala" -> 8,
-    "app/db/scalikejdbc/Round.scala" -> 18,
-    "app/db/scalikejdbc/RoundStatLinks.scala" -> 2,
-    "app/services/RoundService.scala" -> 2
-  )
+  private val ParameterAllowance: Map[String, Int] = Map.empty
 
-  /** Implicit providers of an auto session, per file, from master `35815b4c`. Only shrinks, as
-    * [[ParameterAllowance]].
+  /** Implicit providers of an auto session, per file, from master `35815b4c`: none left since `readers-no-default`'s
+    * rounds area. Only shrinks, as [[ParameterAllowance]].
     */
-  private val ProviderAllowance: Map[String, Int] = Map(
-    "app/controllers/RoundController.scala" -> 1,
-    "app/controllers/RoundEditState.scala" -> 1,
-    "app/db/scalikejdbc/Round.scala" -> 1
-  )
+  private val ProviderAllowance: Map[String, Int] = Map.empty
 
   /** A declaration typed `DBSession` with an auto session on the right, and the keywords before
     * its name, matched explicitly (any whitespace between them): group 1 is `implicit` for a

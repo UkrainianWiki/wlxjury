@@ -34,9 +34,11 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         val other = admin("admin@example.com")
         val round = TestData.insertRound(Round(None, 1, Some("R"), c, active = true, status = Some(Round.Status.Active)))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, judge.getId, "jury", active = true)))
-        def state(
-            u: User) = RoundEditState.load(Secured.withSeries(u, Some(c.toString)), Round.findById(round.getId).get,
-          Round.findByContest(c), criteriaEnabled = true)
+        def state(u: User) = {
+          val stored = Round.findById(round.getId).get
+          RoundEditState.load(stored, Round.findByContest(c), criteriaEnabled = true,
+            sourceNote = RoundSourcePreviewController.editsSource(Secured.withSeries(u, Some(c.toString)), stored))
+        }
         def box(u: User) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, s"/admin/rounds/${round.getId}/rules")
             .withSession(Secured.UserName -> u.email, Secured.CurrentContestId -> c.toString).withCSRFToken)
@@ -71,8 +73,8 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         commons.down = false
         val round = Round.findByContest(contest.getId).head
         val failedCreation = RoundService.failedListCreation(round)
-        val state = RoundEditState.load(admin, round, Round.findByContest(contest.getId), criteriaEnabled = true)
-        // read now, before the saves below change the round (the rule is read on demand)
+        val state = RoundEditState.load(round, Round.findByContest(contest.getId), criteriaEnabled = true,
+          sourceNote = RoundSourcePreviewController.editsSource(admin, round))
         val rates = state.rates
         val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/rules")))
         val jurors = getAs(app, admin, s"/admin/rounds/${round.getId}/jurors")

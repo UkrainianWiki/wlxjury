@@ -11,7 +11,7 @@ import play.api.data.Forms.{boolean, mapping, of, optional, seq, text}
 import play.api.i18n.Messages
 import play.api.mvc.Flash
 import play.api.mvc.RequestHeader
-import scalikejdbc.AutoSession
+import scalikejdbc.DBSession
 import services.RoundService
 import services.distribution.{RoundJobHold, RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 import views.RoundLabel
@@ -91,7 +91,7 @@ final case class RoundJurorsPage(
   def action(id: String): Availability = actions.getOrElse(id, Availability.Hidden)
 
   /** The job of its own that holds the round, if one does: the page says it. */
-  def hold: Option[RoundJobHold] = edit.hold.value
+  def hold: Option[RoundJobHold] = edit.hold
 
   /** The refused confirm's reason, if it was `section`'s. */
   def noticeOf(section: RoundJurorsPage.Section): Option[String] = notice.filter(_.section == section).map(_.text)
@@ -121,7 +121,7 @@ final case class RoundJurorsPage(
   def ratingLock: SettingLock = action(RoundJurorsPage.RatingSave) match {
     case Availability.Offered      => SettingLock.Editable
     case Availability.Refused(key) =>
-      SettingLock.Locked(key, edit.ratingRefusal.value.filter(_.key == key).fold(Seq.empty[String])(_.args),
+      SettingLock.Locked(key, edit.ratingRefusal.filter(_.key == key).fold(Seq.empty[String])(_.args),
         edit.labelRounds)
     case Availability.Hidden => edit.rates
   }
@@ -321,28 +321,27 @@ object RoundJurorsPage {
   val Viewers: Set[Viewer] = Set(Viewer.Admin, Viewer.Root)
 
   /** Who `sessionUser` is to the round, if the page is for them ([[Viewers]]). */
-  private def viewerOf(sessionUser: User, round: Round): Option[Viewer] =
-    // a read of its own: the rounds area reads per call until its step (#304)
-    PoolTxRunner.read(implicit s => RoundViewers.of(sessionUser, round)).filter(Viewers)
+  private def viewerOf(sessionUser: User, round: Round)(implicit session: DBSession): Option[Viewer] =
+    RoundViewers.of(sessionUser, round).filter(Viewers)
 
   /** What `flow.RoundActions` says of the round's `action` for `sessionUser` now (the user as the action's [[Secured]]
     * builder passes them): Hidden for anyone but the round's admins and root, whose facts are then not read. Also
     * the statistics' Pause/Resume ([[RoundController.roundStat]]).
     */
-  def availability(sessionUser: User, round: Round, action: String): Availability =
+  def availability(sessionUser: User, round: Round, action: String)(implicit session: DBSession): Availability =
     actionsOf(sessionUser, round).getOrElse(action, Availability.Hidden)
 
   /** Every action of the round for `sessionUser` now ([[availability]]'s): none for anyone but the round's admins and
     * root, whose facts are then not read.
     */
-  def actionsOf(sessionUser: User, round: Round): Map[String, Availability] =
+  def actionsOf(sessionUser: User, round: Round)(implicit session: DBSession): Map[String, Availability] =
     viewerOf(sessionUser, round).fold(Map.empty[String, Availability])(viewer =>
       RoundActions.of(RoundPhases.read(round), viewer, RoundActionFacts.read(sessionUser, round)))
 
   /** Whether `flow.RoundActions` offers the round's `action` to `sessionUser` now ([[availability]]): what the texts'
     * save checks before it does it. False for anyone but the round's admins and root.
     */
-  def offered(sessionUser: User, round: Round, action: String): Boolean =
+  def offered(sessionUser: User, round: Round, action: String)(implicit session: DBSession): Boolean =
     availability(sessionUser, round, action) == Availability.Offered
 
   /** The page of `round` for `sessionUser`, the user as the action's [[Secured]] builder passes them: None for a
@@ -353,12 +352,14 @@ object RoundJurorsPage {
   def load(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice] = None, notice: Option[Notice] = None)(implicit
       messages: Messages): Option[RoundJurorsPage] = {
-    val read = new RoundReviewController.JurorsReading(sessionUser, round)
-    for {
-      viewer <- read.viewer.filter(Viewers) if Phases(read.reading.phase)
-      page <- loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice, viewer,
-        read.reading.phase, read.facts, read.others)
-    } yield page
+    PoolTxRunner.read { implicit s =>
+      val read = RoundReviewController.JurorsReading(sessionUser, round)
+      for {
+        viewer <- read.viewer.filter(Viewers) if Phases(read.reading.phase)
+        page <- loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice, viewer,
+          read.reading.phase, read.facts, read.others)
+      } yield page
+    }
   }
 
   /** [[load]], with the viewer, the phase and the facts as the page read them already (for its header too,
@@ -368,11 +369,14 @@ object RoundJurorsPage {
     */
   def loadAs(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice], notice: Option[Notice], viewer: Viewer, phase: Phase,
-      facts: => RoundFacts, others: => Boolean)(implicit messages: Messages): Option[RoundJurorsPage] =
+      facts: => RoundFacts, others: => Boolean)(implicit messages: Messages,
+      session: DBSession): Option[RoundJurorsPage] =
     Option.when(Viewers(viewer) && Phases(phase)) {
       val rounds = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
-      val edit = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
+      // the page says nothing beside the round's source (RoundEditState.sourceEdit: the round form's and File rules')
+      val edit = RoundEditState.load(round, rounds, Some(criteria.map(_.id)), criteriaEnabled, sourceNote = false,
+        jurorsFacts = true)
       // the jurors' table's counts before the facts: their first use asks the own-votes rule (`others` too, one value),
       // which so answers for the counts read, as the table's template asked it after them
       val stat = roundsService.getRoundStat(round.getId, round)
@@ -383,14 +387,13 @@ object RoundJurorsPage {
         case Choice.Add(juror, donors) if offered(AddJuror) => rebalance.preview(round, juror, donors)
       }
       val reassignOf = choice.collect { case Choice.Reassign(juror, _) => juror }
-        .filter(RoundRebalanceHandler.isRoundJuror(round.getId, _)(AutoSession)).flatMap(User.findById)
+        .filter(RoundRebalanceHandler.isRoundJuror(round.getId, _)).flatMap(User.findById)
       val addOffered = offered(AddJuror)
-      // the share, the jury and the score rule's warning in one read
-      val (share, jury, scoreRuleWarning) = PoolTxRunner.read { implicit s =>
-        (Share(RoundNextStep.inCount(round), round.distribution, User.distributionJurors(round.getId).size),
-          add.map(_.jury).orElse(Option.when(addOffered)(rebalance.jury(round))),
-          Option.when(round.isRated)(RoundController.ScoreRuleWarning.of(round.getId, rounds)).flatten)
-      }
+      // the share, the jury and the score rule's warning
+      val share = Share(RoundNextStep.inCount(round), round.distribution, User.distributionJurors(round.getId).size)
+      val jury = add.map(_.jury).orElse(Option.when(addOffered)(rebalance.jury(round)))
+      val scoreRuleWarning =
+        Option.when(round.isRated)(RoundController.ScoreRuleWarning.of(round.getId, rounds)).flatten
       RoundJurorsPage(
         round = round,
         phase = phase,

@@ -17,6 +17,11 @@ import testkit.TestData
   */
 class RoundEditStateLoadDbSpec extends DbSpec {
 
+  /** The round form's state of `stored` for `viewer`, as its page loads it (the source's note as the viewer edits it). */
+  private def loaded(viewer: User, stored: Round, contestId: Long): RoundEditState =
+    RoundEditState.load(stored, Round.findByContest(contestId), criteriaEnabled = true,
+      sourceNote = RoundSourcePreviewController.editsSource(viewer, stored))
+
   /** A source edit of the round that failed after saving its change: half applied. */
   private def halfAppliedJob(contestId: Long, roundId: Long): Long = DB.localTx { implicit s =>
     val state = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
@@ -48,7 +53,8 @@ class RoundEditStateLoadDbSpec extends DbSpec {
         owner = None)(AutoSession)
       DB.localTx { implicit s => Round.lock(Seq(first.getId)); Round.freeze(Seq(first.getId)) }
       val stored = Round.findById(first.getId).get
-      val state = RoundEditState.load(root, stored, Round.findByContest(c), criteriaEnabled = true)
+      val state = RoundEditState.load(stored, Round.findByContest(c), criteriaEnabled = true,
+        sourceNote = RoundSourcePreviewController.editsSource(root, stored), jurorsFacts = true)
       (state.isNew must beFalse) and (state.reapply must beFalse) and (state.takenFrom must beTrue) and
         (state.halfApplied.map(_.id) must beSome(ownChange)) and (state.coiHeld must beSome(true)) and
         (state.excludeCoi must_== Locked(RoundEditState.CoiLockedKey)) and
@@ -57,11 +63,11 @@ class RoundEditStateLoadDbSpec extends DbSpec {
         // given out, taken by a later round, held by a job, half applied: the first reason, the later round (2026-12-04)
         (state.rates must_== Locked(RoundEditState.RatesLockedTakenKey, Seq("2"))) and
         (state.jurorsPerFile must_== Locked(RoundEditState.QuorumLockedKey)) and
-        (state.hold.value.map(h => (h.job.id, h.open)) must beSome((holding, true))) and
+        (state.hold.map(h => (h.job.id, h.open)) must beSome((holding, true))) and
         (state.scoreRule must_== Locked(RoundEditState.ScoreRuleLockedKey, Seq("1", "2"))) and
         // the later round: its own change half applied, no round taking its files
-        (RoundEditState.load(root, Round.findById(later.getId).get, Round.findByContest(c),
-          criteriaEnabled = true).scoreRule must_== Editable)
+        (RoundEditState.load(Round.findById(later.getId).get, Round.findByContest(c), criteriaEnabled = true,
+          sourceNote = false, jurorsFacts = true).scoreRule must_== Editable)
     }
   }
 
@@ -125,7 +131,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       }
       def half(r: Round): Round = { halfAppliedJob(c, r.getId); r }
       def reason(r: Round, viewer: User = root) =
-        RoundEditState.load(viewer, Round.findById(r.getId).get, Round.findByContest(c), criteriaEnabled = true).rates
+        loaded(viewer, Round.findById(r.getId).get, c).rates
       val elsewhere = SettingLock.Elsewhere(RoundEditState.RatesElsewhereKey)
       val voted = Locked(RoundEditState.RatesLockedVotedKey)
       val takenOpen = open()
@@ -167,7 +173,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, admin.getId, "jury", active = true)))
       TestData.insertVote(501L, 1, admin.getId, r.getId)
       def reason() =
-        RoundEditState.load(admin, Round.findById(r.getId).get, Round.findByContest(c), criteriaEnabled = true).rates
+        loaded(admin, Round.findById(r.getId).get, c).rates
       val judging = reason()
       Round.setActiveOutcome(r.getId, active = false, admin.id)
       (judging must_== Locked(RoundEditState.RatesLockedVotedKey)) and
