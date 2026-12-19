@@ -46,6 +46,10 @@ contest:
 
 <img src="images/admin-user-edit.png" alt="The Edit user page as an admin sees it: Full name, Wiki account, Email, Send an invitation email, Role and its help, Language, Set password, Comment for the log, Save, and Set-password links" width="450">
 
+The page stays with the contest you opened it in: if you open another of your contests in a second
+tab, saving still changes the role in the first one. If the person was removed from that contest
+meanwhile, nothing is saved.
+
 If someone else changes the email after you open the page, your save keeps their address if you
 didn't touch the field, and refuses your edit if you did: reload the page.
 
