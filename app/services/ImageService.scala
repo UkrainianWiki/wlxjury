@@ -4,7 +4,7 @@ import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdb
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Logging
 import play.api.i18n.Messages
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import services.imports.ImageImportHandler.Mode
 import services.imports.{ImageImportHandler, ImportParams, ImportSource, MonumentListImportHandler}
 import services.jobs.{Job, JobJdbc, JobScheduler}
@@ -112,7 +112,7 @@ class ImageService @Inject() (
   /** The queued or running jobs that hold what the files page's buttons start, by their dedupe keys
     * (not [[latestJobs]]: an update of the same monument lists may be another contest's).
     */
-  def busy(contest: ContestJury)(implicit session: DBSession = AutoSession): ImageService.Busy =
+  def busy(contest: ContestJury)(implicit session: DBSession): ImageService.Busy =
     ImageService.Busy(
       files = JobJdbc.activeByDedupeKey(ImageImportHandler.dedupeKey(contest.getId)),
       lists = MonumentListImportHandler.dedupeKeyOf(contest).flatMap(JobJdbc.activeByDedupeKey(_))
@@ -265,7 +265,7 @@ object ImageService {
     case object Shared extends LinkPlan
   }
 
-  def linkPlan(contestId: Long)(implicit session: DBSession = AutoSession): LinkPlan = {
+  def linkPlan(contestId: Long)(implicit session: DBSession): LinkPlan = {
     val current = ContestJuryJdbc.findById(contestId).flatMap(_.categoryId)
     val title = current.flatMap(CategoryJdbc.titleOf)
     if (title.contains(ImageService.ownCategory(contestId))) LinkPlan.Own

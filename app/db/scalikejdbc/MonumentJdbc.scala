@@ -149,11 +149,11 @@ object MonumentJdbc extends SQLSyntaxSupport[Monument] {
     }.batch(toBatchParams(monuments): _*).apply()
 
   /** The list page each stored monument of `ids` is from. */
-  def pagesOf(ids: Seq[String])(implicit session: DBSession = autoSession): Map[String, String] =
+  def pagesOf(ids: Seq[String])(implicit session: DBSession): Map[String, String] =
     if (ids.isEmpty) Map.empty
     else sql"SELECT id, page FROM monument WHERE id IN ($ids)".map(rs => rs.string(1) -> rs.string(2)).list().toMap
 
-  def find(id: String)(implicit session: DBSession = autoSession): Option[Monument] = withSQL {
+  def find(id: String)(implicit session: DBSession): Option[Monument] = withSQL {
     select.from(MonumentJdbc as c).where.eq(c.id, id)
   }.map(MonumentJdbc(c)).single()
 

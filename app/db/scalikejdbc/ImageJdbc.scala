@@ -14,8 +14,6 @@ object ImageJdbc extends CRUDMapper[Image]
     with ImageRepo
     with LoggerProvider {
 
-  implicit def session: DBSession = autoSession
-
   override val tableName = "images"
 
   override val primaryKeyFieldName = "page_id"
@@ -137,7 +135,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * under the same name is another file, with another page id. Compared case-sensitively,
     * as [[findByFilename]] does (the general_ci index finds the candidates, BINARY picks).
     */
-  def findByTitles(titles: Seq[String])(implicit session: DBSession = AutoSession): Seq[Image] =
+  def findByTitles(titles: Seq[String])(implicit session: DBSession): Seq[Image] =
     titles.distinct.grouped(1000).toSeq.flatMap { chunk =>
       sql"""SELECT ${i.result.*} FROM images i
             WHERE i.title IN ($chunk) AND BINARY i.title IN ($chunk) AND i.deleted_at IS NULL"""
@@ -145,7 +143,7 @@ object ImageJdbc extends CRUDMapper[Image]
     }
 
   /** The stored images among `pageIds`, deleted on Commons or not, by page id. */
-  def findByPageIds(pageIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Image] =
+  def findByPageIds(pageIds: Seq[Long])(implicit session: DBSession): Map[Long, Image] =
     if (pageIds.isEmpty) Map.empty
     else
       sql"""SELECT ${i.result.*} FROM images i WHERE i.page_id IN (${pageIds.distinct})"""
@@ -244,7 +242,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * as [[findRenamed]] does: Commons titles differ by case after the first letter (the
     * general_ci index finds the candidates, BINARY picks the one).
     */
-  def findByFilename(filename: String)(implicit session: DBSession = AutoSession): Option[Image] = {
+  def findByFilename(filename: String)(implicit session: DBSession): Option[Image] = {
     val title = s"File:$filename"
     findBy(sqls.eq(column.title, title).and(sqls"BINARY title = $title AND deleted_at IS NULL"))
   }
@@ -259,14 +257,14 @@ object ImageJdbc extends CRUDMapper[Image]
   /** The file stored under a former title (V63), renamed on Commons since, unless it was
     * deleted there.
     */
-  def findRenamed(filename: String)(implicit session: DBSession = AutoSession): Option[Image] =
+  def findRenamed(filename: String)(implicit session: DBSession): Option[Image] =
     sql"""SELECT ${i.result.*} FROM image_renames r JOIN images i ON i.page_id = r.page_id
           WHERE r.title = ${s"File:$filename"} AND i.deleted_at IS NULL"""
       .map(ImageJdbc(i))
       .single()
 
   /** The file of that name deleted on Commons (V63), the latest marked if several were. */
-  def findDeletedByFilename(filename: String)(implicit session: DBSession = AutoSession): Option[Image] = {
+  def findDeletedByFilename(filename: String)(implicit session: DBSession): Option[Image] = {
     val title = s"File:$filename"
     sql"""SELECT ${i.result.*} FROM images i
           WHERE i.title = $title AND BINARY i.title = $title AND i.deleted_at IS NOT NULL
@@ -283,7 +281,7 @@ object ImageJdbc extends CRUDMapper[Image]
     *
     * @return the file, and whether it is stored under that name
     */
-  def findForThumbnail(filename: String)(implicit session: DBSession = AutoSession): Option[(Image, Boolean)] =
+  def findForThumbnail(filename: String)(implicit session: DBSession): Option[(Image, Boolean)] =
     findByFilename(filename).map(_ -> true)
       .orElse(findRenamed(filename).map(_ -> false))
       .orElse(findDeletedByFilename(filename).map(_ -> true))
@@ -300,7 +298,7 @@ object ImageJdbc extends CRUDMapper[Image]
       sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN ($pageIds) AND deleted_at IS NULL".update()
 
   /** Whether the file is marked deleted on Commons (V63). */
-  def isDeleted(pageId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def isDeleted(pageId: Long)(implicit session: DBSession): Boolean =
     sql"SELECT 1 FROM images WHERE page_id = $pageId AND deleted_at IS NOT NULL".map(_.int(1)).single().isDefined
 
   /** Of `pageIds`, those marked deleted, read as committed and locked in share mode until
@@ -672,18 +670,18 @@ object ImageJdbc extends CRUDMapper[Image]
     roundIds
   }
 
-  def findByContestId(contestId: Long)(implicit session: DBSession = AutoSession): List[Image] =
+  def findByContestId(contestId: Long)(implicit session: DBSession): List[Image] =
     ContestJuryJdbc.findById(contestId).map(findByContest).getOrElse(Nil)
 
-  def findByContest(contest: ContestJury)(implicit session: DBSession = AutoSession): List[Image] = {
+  def findByContest(contest: ContestJury)(implicit session: DBSession): List[Image] = {
     contest.categoryId.map(findByCategory).getOrElse(Nil)
   }
 
-  def countByContest(contest: ContestJury): Long =
+  def countByContest(contest: ContestJury)(implicit session: DBSession): Long =
     contest.categoryId.map(ImageJdbc.countByCategory).getOrElse(0L)
 
   /** The category's images, but those deleted on Commons (V63). */
-  def findByCategory(categoryId: Long)(implicit session: DBSession = AutoSession): List[Image] =
+  def findByCategory(categoryId: Long)(implicit session: DBSession): List[Image] =
     withSQL {
       select
         .from[Image](ImageJdbc as i)
@@ -696,7 +694,7 @@ object ImageJdbc extends CRUDMapper[Image]
     }.map(ImageJdbc(i)).list()
 
   /** The number of [[findByCategory]]'s images: those deleted on Commons are left out. */
-  def countByCategory(categoryId: Long): Long = {
+  def countByCategory(categoryId: Long)(implicit session: DBSession): Long = {
     import sqls.{distinct, count => _count}
 
     withSQL {
@@ -747,7 +745,7 @@ object ImageJdbc extends CRUDMapper[Image]
 
   /** The list's files from `offset` on, in the region or all of them. */
   def listFiles(list: FileList, region: Option[String], limit: Int, offset: Int)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Seq[StoredFile] =
     list match {
       case FileList.Category(categoryId, deletedOnly, country) =>
@@ -761,7 +759,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * category's files, from the category's index and the images' (page_id, monument_id)
     * index (V66) alone; for the others, from the few files marked deleted (V64's index).
     */
-  def regionCounts(list: FileList)(implicit session: DBSession = AutoSession): Map[String, Int] = {
+  def regionCounts(list: FileList)(implicit session: DBSession): Map[String, Int] = {
     val query = list match {
       case FileList.Category(categoryId, false, country) =>
         sql"""SELECT ${regionOf(sqls"r")} AS region, COUNT(*) FROM ${categoryMembers(categoryId, Some(sqls"r"), country)}
@@ -779,7 +777,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * [[regionCounts]] reads them. Every member has an image (FK_category_member_page_id, V65),
     * so their total is the category's number of files. Cached by [[RegionCountCache]].
     */
-  def categoryRegionCounts(categoryId: Long)(implicit session: DBSession = AutoSession): RegionCountCache.Counts = {
+  def categoryRegionCounts(categoryId: Long)(implicit session: DBSession): RegionCountCache.Counts = {
     val rows = sql"""SELECT ${regionOf(sqls"r")} AS region, COUNT(*) FROM ${categoryMembers(categoryId, Some(sqls"r"))}
                      GROUP BY region ORDER BY NULL"""
       .map(rs => rs.stringOpt(1) -> rs.int(2)).list()
@@ -794,7 +792,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * few hundred files, not the countries' many.
     */
   def categoryCountryLinks(categoryId: Long, prefixes: Seq[String])(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Seq[(Long, Long, String)] =
     if (prefixes.isEmpty) Nil
     else {
@@ -817,7 +815,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * 2026, about 0.07 s).
     */
   def categoryAuthorFiles(categoryId: Long, author: String)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Seq[Long] =
     sql"""SELECT i.page_id FROM images i
             STRAIGHT_JOIN category_members m ON m.category_id = $categoryId AND m.page_id = i.page_id
@@ -831,7 +829,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * copy, 2026-11-13).
     */
   def categoryMonumentFiles(categoryId: Long, monumentId: String)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Seq[Long] =
     sql"""SELECT i.page_id FROM images i
             STRAIGHT_JOIN category_members m ON m.category_id = $categoryId AND m.page_id = i.page_id
@@ -851,7 +849,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * of 1,545 files); any juror's by vote_round_page_rate_idx (round_id, page_id, ...).
     */
   def roundMonumentFileCount(roundId: Long, monumentId: String, juryId: Option[Long] = None)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Int = {
     val votes = juryId.fold(sqls"vote v ON v.page_id = i.page_id AND v.round_id = $roundId")(id =>
       // the name from the list the application checks at its start and in its readiness (VoteMoveIndexes)
@@ -868,7 +866,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * from the files marked deleted (V64's index).
     */
   def categoryDeletedCount(categoryId: Long, country: Option[CountryFilter] = None)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Int =
     sql"""SELECT COUNT(*) ${deletedFiles(FileList.Category(categoryId, deletedOnly = true, country))}"""
       .map(_.int(1)).single().getOrElse(0)
@@ -876,7 +874,7 @@ object ImageJdbc extends CRUDMapper[Image]
   /** The number of the list's files, in the region or all of them, before the file `pageId`
     * in the list's order: its position, if it is in the list, as [[listFiles]] pages them.
     */
-  def fileRank(list: FileList, region: Option[String], pageId: Long)(implicit session: DBSession = AutoSession): Int = {
+  def fileRank(list: FileList, region: Option[String], pageId: Long)(implicit session: DBSession): Int = {
     val query = list match {
       case FileList.Category(categoryId, false, country) =>
         val r = region.map(_ => sqls"r")
@@ -909,7 +907,7 @@ object ImageJdbc extends CRUDMapper[Image]
       offset: Int,
       region: Option[String] = None,
       country: Option[CountryFilter] = None
-  )(implicit session: DBSession = AutoSession): Seq[StoredFile] =
+  )(implicit session: DBSession): Seq[StoredFile] =
     (if (deletedOnly)
        sql"""SELECT ${i.result.*}, UNIX_TIMESTAMP(i.deleted_at) AS file_deleted_at
              ${deletedFiles(FileList.Category(categoryId, deletedOnly, country))} ${inRegion(Some(sqls"i"), region)}
@@ -931,7 +929,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * from the few files marked deleted (V64's index).
     */
   def roundDeletedFiles(roundId: Long, limit: Int, offset: Int, region: Option[String] = None)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Seq[StoredFile] =
     sql"""SELECT ${i.result.*}, UNIX_TIMESTAMP(i.deleted_at) AS file_deleted_at
           ${deletedFiles(FileList.RoundDeleted(roundId))} ${inRegion(Some(sqls"i"), region)}
@@ -943,7 +941,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * a range of the round's primary key, each joined to its image.
     */
   def roundImageFiles(roundId: Long, status: String, limit: Int, offset: Int, region: Option[String] = None,
-      country: Option[CountryFilter] = None)(implicit session: DBSession = AutoSession): Seq[StoredFile] =
+      country: Option[CountryFilter] = None)(implicit session: DBSession): Seq[StoredFile] =
     sql"""SELECT ${i.result.*}, UNIX_TIMESTAMP(i.deleted_at) AS file_deleted_at
           ${roundImages(roundId, status, country)} ${inRegion(Some(sqls"i"), region)}
           ORDER BY ri.page_id LIMIT $limit OFFSET $offset"""
@@ -955,7 +953,7 @@ object ImageJdbc extends CRUDMapper[Image]
     * image, as [[roundImageFiles]] reads them).
     */
   def roundImageCount(roundId: Long, status: String, country: Option[CountryFilter])(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Int =
     sql"SELECT COUNT(*) ${roundImages(roundId, status, country)}".map(_.int(1)).single().getOrElse(0)
 
@@ -971,7 +969,7 @@ object ImageJdbc extends CRUDMapper[Image]
   /** The number of [[roundDeletedFiles]], and of those still counted in the round: with
     * votes in vote, which its galleries and results read.
     */
-  def roundDeletedFileCounts(roundId: Long)(implicit session: DBSession = AutoSession): (Int, Int) =
+  def roundDeletedFileCounts(roundId: Long)(implicit session: DBSession): (Int, Int) =
     sql"""SELECT COUNT(*), COALESCE(SUM(${countedIn(roundId)}), 0) FROM images i
           WHERE i.deleted_at IS NOT NULL AND ${inRound(roundId)}"""
       .map(rs => rs.int(1) -> rs.int(2))
@@ -1049,7 +1047,7 @@ object ImageJdbc extends CRUDMapper[Image]
         select(distinct(i.pageId)).from(ImageJdbc as i).where.in(i.pageId, ids.toSeq)
       }.map(_.long(1)).list()
 
-  def rateDistribution(userId: Long, roundId: Long): Map[Int, Int] =
+  def rateDistribution(userId: Long, roundId: Long)(implicit session: DBSession): Map[Int, Int] =
     sql"""SELECT s.rate, count(1)
   FROM vote s
   WHERE
@@ -1061,10 +1059,11 @@ object ImageJdbc extends CRUDMapper[Image]
     * out): the files `in` each (round_image, V84), one primary key range per round rather
     * than a loose scan of the round's votes. Callers go through [[RoundImageCounts]].
     */
-  def imageCountByRounds(roundIds: Seq[Long]): Map[Long, Int] = RoundImageJdbc.countsIn(roundIds)
+  def imageCountByRounds(roundIds: Seq[Long])(
+      implicit session: DBSession): Map[Long, Int] = RoundImageJdbc.countsIn(roundIds)
 
   /** The round's images (those with votes there: `in` it), by page id. */
-  def byRound(roundId: Long): List[Image] =
+  def byRound(roundId: Long)(implicit session: DBSession): List[Image] =
     sql"""SELECT ${i.result.*} FROM round_image ri STRAIGHT_JOIN images i ON i.page_id = ri.page_id
           WHERE ri.round_id = $roundId AND ri.status = ${RoundImageJdbc.Status.In}
           ORDER BY ri.page_id"""
@@ -1082,7 +1081,7 @@ object ImageJdbc extends CRUDMapper[Image]
       rated: Option[Boolean] = None,
       tally: Boolean,
       grades: Boolean = false
-  ): Seq[ImageWithRating] =
+  )(implicit session: DBSession): Seq[ImageWithRating] =
     SelectionQuery(
       roundId = Some(roundId),
       grouped = true,

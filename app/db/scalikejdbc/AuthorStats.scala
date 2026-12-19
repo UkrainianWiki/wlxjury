@@ -57,7 +57,7 @@ object AuthorStats {
   }
 
   /** The category's files by author. */
-  def ofCategory(categoryId: Long)(implicit session: DBSession = AutoSession): Seq[Row] =
+  def ofCategory(categoryId: Long)(implicit session: DBSession): Seq[Row] =
     sql"""SELECT MIN(i.author), COUNT(*) FROM category_members m STRAIGHT_JOIN images i ON i.page_id = m.page_id
           WHERE m.category_id = $categoryId GROUP BY BINARY i.author"""
       .map(rs => Row(rs.stringOpt(1), rs.int(2)))
@@ -67,7 +67,7 @@ object AuthorStats {
     * round's entries in vote_round_page_rate_idx, without reading the rows), joined to the
     * round's files `in` it.
     */
-  def ofRound(round: Round)(implicit session: DBSession = AutoSession): Seq[Row] = {
+  def ofRound(round: Round)(implicit session: DBSession): Seq[Row] = {
     val roundId = round.getId
     val denominator = round.averageRule match {
       case AverageRule.Assigned => sqls"t.n"

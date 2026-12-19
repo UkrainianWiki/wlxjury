@@ -3,6 +3,7 @@ package services.places
 import db.scalikejdbc.ImageJdbc
 import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
+import scalikejdbc.DBSession
 import services.imports.ContestCountries
 import services.regions.{ContestKind, RegionScheme}
 
@@ -99,14 +100,14 @@ object PlaceScheme {
   /** The contest's place scheme, its countries read (one query of its files' links to its
     * country categories); None for a contest of neither.
     */
-  def of(contest: ContestJury): Option[PlaceScheme] =
+  def of(contest: ContestJury)(implicit session: DBSession): Option[PlaceScheme] =
     if (byCountries(contest)) countries(contest)
     else Option.when(byRegions(contest))(Regions(contest))
 
   /** The countries of an international contest's files ([[byCountries]]), cached per category
     * (db.scalikejdbc.CountryFilesCache, invalidated by imports); None for any other contest.
     */
-  def countries(contest: ContestJury): Option[Countries] =
+  def countries(contest: ContestJury)(implicit session: DBSession): Option[Countries] =
     for {
       categoryId <- contest.categoryId.filter(_ => byCountries(contest))
     } yield {

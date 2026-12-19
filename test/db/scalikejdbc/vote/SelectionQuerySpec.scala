@@ -8,6 +8,9 @@ import scalikejdbc._
 
 class SelectionQuerySpec extends Specification {
 
+  /** The statements are built, never run: none of these reads (a read would fail). */
+  private implicit val s: DBSession = NoSession
+
   "where" should {
     "no conditions" in {
       SelectionQuery().where() === sqls""

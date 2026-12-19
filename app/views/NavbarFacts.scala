@@ -1,7 +1,7 @@
 package views
 
 import controllers.RoundList
-import db.scalikejdbc.{MonumentJdbc, Round, User}
+import db.scalikejdbc.{MonumentJdbc, PoolTxRunner, Round, User}
 import services.GalleryService
 import services.RoundLineage.Lineage
 
@@ -85,7 +85,8 @@ object NavbarFacts {
         roundJurors = if (others) selectedRound.toSeq.flatMap(r => User.findRoundJurorsToView(r.getId)) else Nil,
         contestHasRound = !statOfRound && contestId.exists(c =>
           user.canViewContestStats(c) && !rounds.exists(_.contestId == c) && Round.countByContest(c) > 0),
-        monumentListed = list.flatMap(_.monument).exists(id => MonumentJdbc.find(id).isDefined)
+        monumentListed = list.flatMap(_.monument).exists(id =>
+          PoolTxRunner.read(implicit s => MonumentJdbc.find(id)).isDefined)
       )
     }
 }

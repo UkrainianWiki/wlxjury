@@ -82,7 +82,8 @@ of `AutoRollbackDb`'s). A spec's own transaction names its session the same (`DB
 so that it shadows the base's: under another name the two are ambiguous, since Scala 2 gives an
 inner implicit no priority. For the same reason a spec declares no implicit session of its own beside
 the base's, and names no other local value `s` where it reads (a series id is `sid`, a fixture `fx`,
-a scheduler `scheduler`): it would hide the base's.
+a scheduler `scheduler`): it would hide the base's. A spec without a database (a statement built but not
+run, a mocked repository) gives what takes a session `scalikejdbc.NoSession`, which fails if anything reads.
 
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
 before each example overrides `before` and calls `super.before`; more before the first, `beforeAll`

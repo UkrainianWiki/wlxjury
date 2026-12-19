@@ -1,6 +1,6 @@
 package services.imports
 
-import db.scalikejdbc.{FirstUploadJdbc, ImageJdbc}
+import db.scalikejdbc.{FirstUploadJdbc, ImageJdbc, PoolTxRunner}
 import play.api.Logging
 import scalikejdbc.DBSession
 
@@ -19,7 +19,7 @@ object FirstUploadIntake extends Logging {
     */
   def fetch(source: CommonsSource, pageIds: Seq[Long]): CommonsSource.FirstUploads = {
     val ids = pageIds.distinct
-    val checked = FirstUploadJdbc.find(ids).keySet
+    val checked = PoolTxRunner.read(implicit s => FirstUploadJdbc.find(ids)).keySet
     val pending = ids.filterNot(checked)
     if (pending.isEmpty) CommonsSource.FirstUploads.empty
     else

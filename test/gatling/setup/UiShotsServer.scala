@@ -949,6 +949,7 @@ object UiShotsServer {
   private def shownFiles(binaryId: Long, ratedId: Long, jurorIds: Seq[Long], more: Seq[Long]): Set[String] = {
     import controllers.{GalleryView, Pager, RoundList}
     implicit val request: play.api.mvc.RequestHeader = play.api.test.FakeRequest()
+    implicit val session: DBSession = AutoSession
     val rounds = (Seq(binaryId, ratedId) ++ more).map(id =>
       db.scalikejdbc.Round.findById(id).getOrElse(sys.error(s"no round $id")))
     def top(list: RoundList): Seq[String] =

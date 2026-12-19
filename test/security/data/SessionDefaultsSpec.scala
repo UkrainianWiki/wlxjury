@@ -33,20 +33,15 @@ class SessionDefaultsSpec extends Specification {
     "app/controllers/RoundHeader.scala" -> 1,
     "app/controllers/RoundPhases.scala" -> 4,
     "app/controllers/UserController.scala" -> 1,
-    "app/db/ImageRepo.scala" -> 1,
     "app/db/RoundRepo.scala" -> 1,
     "app/db/scalikejdbc/AccountChangeJdbc.scala" -> 3,
     "app/db/scalikejdbc/AccountJoinJdbc.scala" -> 16,
     "app/db/scalikejdbc/AccountJoinRequestJdbc.scala" -> 3,
     "app/db/scalikejdbc/AccountTokenJdbc.scala" -> 10,
     "app/db/scalikejdbc/ApiTokenJdbc.scala" -> 3,
-    "app/db/scalikejdbc/AuthorStats.scala" -> 2,
     "app/db/scalikejdbc/CoiMembers.scala" -> 7,
     "app/db/scalikejdbc/CriterionJdbc.scala" -> 8,
-    "app/db/scalikejdbc/FirstUploadJdbc.scala" -> 1,
-    "app/db/scalikejdbc/ImageJdbc.scala" -> 24,
     "app/db/scalikejdbc/LegacyPasswordRetirementJdbc.scala" -> 3,
-    "app/db/scalikejdbc/MonumentJdbc.scala" -> 2,
     "app/db/scalikejdbc/Round.scala" -> 18,
     "app/db/scalikejdbc/RoundConflicts.scala" -> 1,
     "app/db/scalikejdbc/RoundCounts.scala" -> 8,
@@ -59,7 +54,6 @@ class SessionDefaultsSpec extends Specification {
     "app/db/scalikejdbc/UserContestJdbc.scala" -> 5,
     "app/db/scalikejdbc/UserIdentityJdbc.scala" -> 5,
     "app/db/scalikejdbc/VoteJdbc.scala" -> 2,
-    "app/db/scalikejdbc/rewrite/ImageDbNew.scala" -> 15,
     "app/db/scalikejdbc/rewrite/RoundImageQuery.scala" -> 6,
     "app/org/intracer/wmua/CriteriaRate.scala" -> 3,
     "app/org/intracer/wmua/CriteriaResults.scala" -> 1,
@@ -68,7 +62,6 @@ class SessionDefaultsSpec extends Specification {
     "app/services/AccountRetirement.scala" -> 3,
     "app/services/AccountTokenService.scala" -> 1,
     "app/services/DuplicateAccounts.scala" -> 2,
-    "app/services/ImageService.scala" -> 2,
     "app/services/MembershipRemoval.scala" -> 1,
     "app/services/RoundService.scala" -> 2,
     "app/services/ShareLinkService.scala" -> 4,
@@ -93,12 +86,9 @@ class SessionDefaultsSpec extends Specification {
   private val ProviderAllowance: Map[String, Int] = Map(
     "app/controllers/RoundController.scala" -> 1,
     "app/controllers/RoundEditState.scala" -> 1,
-    "app/db/scalikejdbc/CategoryJdbc.scala" -> 1,
-    "app/db/scalikejdbc/ImageJdbc.scala" -> 1,
     "app/db/scalikejdbc/Round.scala" -> 1,
     "app/db/scalikejdbc/User.scala" -> 1,
-    "app/db/scalikejdbc/VoteJdbc.scala" -> 1,
-    "app/db/scalikejdbc/rewrite/ImageDbNew.scala" -> 1
+    "app/db/scalikejdbc/VoteJdbc.scala" -> 1
   )
 
   /** A declaration typed `DBSession` with an auto session on the right, and the keywords before

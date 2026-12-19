@@ -3,6 +3,7 @@ package org.intracer.wmua.cmd
 import db.scalikejdbc.Round
 import db.scalikejdbc.{RoundImageCounts, TestVoteWrites, User, WriteTx}
 import org.intracer.wmua.Image
+import scalikejdbc.DBSession
 
 /** The old in-memory distribution (W8 of docs/plans/2026-11-03-write-path-simplification.md:
   * out of the app, which distributes only by the background job,
@@ -26,7 +27,8 @@ object InMemoryDistribution {
       selection.size
     }
 
-    def distributeImages(round: Round, jurors: Seq[User], prevRounds: Seq[Round], removeUnrated: Boolean = false): Int = {
+    def distributeImages(round: Round, jurors: Seq[User], prevRounds: Seq[Round], removeUnrated: Boolean = false)(
+        implicit session: DBSession): Int = {
       if (removeUnrated) TestVoteWrites.removeUnrated(round.getId)
       distributeImages(round, d.imagesByRound(round, prevRounds), jurors)
     }

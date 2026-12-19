@@ -95,7 +95,7 @@ class RoundImageCountsDbSpec extends DbSpec {
       distributor.distributeImages(round, images, jurors)
       count(round.getId) === 2
       TestData.rateVote(images.head.pageId, jurors.head.getId, round.getId, 1)
-      count(round.getId) === ImageJdbc.imageCountByRounds(Seq(round.getId))(round.getId)
+      count(round.getId) === ImageJdbc.imageCountByRounds(Seq(round.getId)).apply(round.getId)
     }
   }
 }

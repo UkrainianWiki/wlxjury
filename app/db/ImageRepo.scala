@@ -1,11 +1,11 @@
 package db
 
-import _root_.scalikejdbc.{AutoSession, DBSession}
+import _root_.scalikejdbc.DBSession
 import org.intracer.wmua.{ContestJury, Image, ImageWithRating}
 
 trait ImageRepo {
 
-  def findByContestId(contestId: Long)(implicit session: DBSession = AutoSession): List[Image]
+  def findByContestId(contestId: Long)(implicit session: DBSession): List[Image]
 
   def byRoundMerged(
       roundId: Long,
@@ -17,5 +17,5 @@ trait ImageRepo {
       // a rated round's (not `isBinary`): a row's rate sums the grades (a ✗ as 0), and the rated
       // are any vote (`SelectionQuery.grades`)
       grades: Boolean = false
-  ): Seq[ImageWithRating]
+  )(implicit session: DBSession): Seq[ImageWithRating]
 }

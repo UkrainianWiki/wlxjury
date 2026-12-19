@@ -2,10 +2,12 @@ package controllers
 
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
-import db.scalikejdbc.{Round, RoundCounts, User, VoteSql}
+import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundCounts, User, VoteSql}
 import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
-import org.intracer.wmua.{BinaryOrder, ImageWithRating, Vote}
+import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, Vote}
 import play.api.mvc.{Cookie, Flash, RequestHeader}
+import scalikejdbc.DBSession
+import services.places.PlaceScheme
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -419,32 +421,33 @@ final case class RoundList(
     * that wasn't clean, or changed, sends this statement and the rest of the request to the
     * votes. The first statement costs two primary-key reads of `round`, each later one one.
     */
-  private def fromCounts[A](counts: RoundImageQuery => A)(votes: => A): A =
+  private def fromCounts[A](counts: RoundImageQuery => A)(votes: => A)(implicit session: DBSession): A =
     countsQuery.flatMap { q =>
-      val session = countsSession
-      session.generation(roundId).orElse(RoundCounts.cleanGeneration(roundId)) match {
+      // the request's source (named apart from the read's session, which the generation probes take)
+      val source = countsSession
+      source.generation(roundId).orElse(RoundCounts.cleanGeneration(roundId)) match {
         case None =>
-          session.fallBack(roundId)
+          source.fallBack(roundId)
           None
         case Some(gen) =>
-          session.beforeRead()
+          source.beforeRead()
           val result = counts(q)
           if (RoundCounts.generation(roundId).contains(gen)) {
-            session.read(roundId, gen)
+            source.read(roundId, gen)
             Some(result)
           } else {
-            session.fallBack(roundId)
+            source.fallBack(roundId)
             None
           }
       }
     }.getOrElse(votes)
 
-  def count(): Int = fromCounts(_.count())(query.count())
+  def count()(implicit session: DBSession): Int = fromCounts(_.count())(query.count())
 
   /** The number of the list's files in each region, without its region filter (all the
     * jurors' votes; a juror's come from [[jurorCounts]]).
     */
-  def regionCounts(): Map[String, Int] = {
+  def regionCounts()(implicit session: DBSession): Map[String, Int] = {
     val all = copy(region = None)
     all.fromCounts(_.regionCounts())(all.query.regionCounts())
   }
@@ -452,7 +455,7 @@ final case class RoundList(
   /** The list's files at `limit`, and the large view's file whatever the filter: from the
     * counts, else the votes. A file list's rows carry their votes, read by page id.
     */
-  private def read(limit: Limit, withPageId: Option[Long] = None): Seq[ImageWithRating] = {
+  private def read(limit: Limit, withPageId: Option[Long] = None)(implicit session: DBSession): Seq[ImageWithRating] = {
     def votes = query.copy(limit = Some(limit), withPageId = withPageId).list()
     if (withDetails)
       fromCounts(c => Option(c.copy(limit = Some(limit), withPageId = withPageId).pageIds()))(None)
@@ -464,7 +467,7 @@ final case class RoundList(
     * counts and the juror's tabs in one query; None for all the jurors' votes together, or
     * sub-regions (the monument table's).
     */
-  def jurorCounts(): Option[JurorCounts] =
+  def jurorCounts()(implicit session: DBSession): Option[JurorCounts] =
     Option.when(asUserId != 0 && !query.subRegions)(JurorCounts(query.regionRateCounts(), round.isBinary))
 
   /** The juror's counts for their tabs, which count what each tab opens (decision 2 = A of the
@@ -475,12 +478,12 @@ final case class RoundList(
     * without a filter: the tabs then count all the juror's files
     * (`GalleryService.rateDistribution`), which is what they open there.
     */
-  def tabCounts(): Option[JurorCounts] =
+  def tabCounts()(implicit session: DBSession): Option[JurorCounts] =
     jurorCounts().orElse(Option.when(asUserId != 0 && (monument.isDefined || author.isDefined || commentsOnly))(
       JurorCounts(query.copy(subRegions = false).regionRateCounts(), round.isBinary)))
 
   /** The pager's page of files. */
-  def files(pager: Pager): Seq[ImageWithRating] =
+  def files(pager: Pager)(implicit session: DBSession): Seq[ImageWithRating] =
     read(Limit(Some(pager.pageSize), Some(pager.offset)))
 
   /** Whether a page of the list shows its files' ranks among all of them: a file list, or the
@@ -494,7 +497,7 @@ final case class RoundList(
     * page's [[ranks]] are counted from, and the list's total (their sum, which [[count]] has
     * too), from one grouped query.
     */
-  def rankCounts(): Seq[(Seq[Long], Int)] =
+  def rankCounts()(implicit session: DBSession): Seq[(Seq[Long], Int)] =
     fromCounts(_.keyCounts(rankKey.columns))(query.keyCounts(rankKey.columns))
 
   /** The ranks of a page of the list's files among all of them ([[rankKey]]): a file list's, a
@@ -505,7 +508,7 @@ final case class RoundList(
     files.map(file => ranks(rankKey.values(file)))
   }
 
-  def ranks(files: Seq[ImageWithRating]): Seq[String] = ranks(files, rankCounts())
+  def ranks(files: Seq[ImageWithRating])(implicit session: DBSession): Seq[String] = ranks(files, rankCounts())
 
   /** The cut a rating view shows between its files `n` and n + 1 (`?cut=n`, from the round form's cut
     * control, services.CutPicker.viewUrl), named as the control names it ("top 88 · score ≥ 8.0"), from
@@ -556,12 +559,12 @@ final case class RoundList(
     * ([[SelectionQuery.countBefore]]); all the jurors' votes together: its rank among all the
     * round's files ([[rankPosition]]).
     */
-  def position(pageId: Long): Option[Int] =
+  def position(pageId: Long)(implicit session: DBSession): Option[Int] =
     if (query.keyed) query.orderKey(pageId).map(query.countBefore(_))
     else rankPosition(pageId)
 
   /** [[position]] by the file's rank (ROW_NUMBER) among all the list's files. */
-  private def rankPosition(pageId: Long): Option[Int] = {
+  private def rankPosition(pageId: Long)(implicit session: DBSession): Option[Int] = {
     val rank = fromCounts(_.copy(withPageId = Some(pageId)).imageRank(pageId))(
       query.copy(withPageId = Some(pageId)).imageRank(pageId))
     Option.when(rank > 0)(rank - 1)
@@ -575,7 +578,7 @@ final case class RoundList(
     * A juror's list: the files before it, nearest first, and the file with those after it,
     * each read from its place in the order ([[ImageDbNew.Keyset]]), not at an offset.
     */
-  def around(pageId: Long): Option[Neighbourhood] =
+  def around(pageId: Long)(implicit session: DBSession): Option[Neighbourhood] =
     if (!query.keyed) aroundAtOffset(pageId)
     else
       query.orderKey(pageId).flatMap { key =>
@@ -597,7 +600,7 @@ final case class RoundList(
       }
 
   /** [[around]] by the file's position and the list's files at an offset from it. */
-  private def aroundAtOffset(pageId: Long): Option[Neighbourhood] = {
+  private def aroundAtOffset(pageId: Long)(implicit session: DBSession): Option[Neighbourhood] = {
     // one source for the position and the files around it, the same order (W10): the request's
     // (CountsSession), the votes for both once one statement has fallen back
     rankPosition(pageId).flatMap { position =>
@@ -615,7 +618,7 @@ final case class RoundList(
     * moved by its new rate, or out of the list by the filter. Not out of the unrated files,
     * which a vote is meant to take out of them; never in file order with all the files.
     */
-  def voteMoved(pageId: Long, before: Int, rate: Int): Option[MovedVote] =
+  def voteMoved(pageId: Long, before: Int, rate: Int)(implicit session: DBSession): Option[MovedVote] =
     if (order == ListOrder.FileOrder && filter == VoteFilter.All) None
     else {
       // the file's place in the list after the vote; None if the filter leaves it out
@@ -638,7 +641,7 @@ final case class RoundList(
     * would list. A juror's from their counts with comments (one scan of their rows), all the
     * jurors' from a count of the list with comments.
     */
-  def commentedCount(): Int = {
+  def commentedCount()(implicit session: DBSession): Int = {
     val on = withComments(true)
     on.jurorCounts().fold(on.count())(_.total(filter, region))
   }
@@ -665,7 +668,7 @@ final case class RoundList(
     * One count of the monument's files ([[count]]); a second, with the file whatever the
     * filters, only when that count is 1, to tell whether the one file is this one.
     */
-  def monumentLine(file: ImageWithRating): Option[MonumentLine] =
+  def monumentLine(file: ImageWithRating)(implicit session: DBSession): Option[MonumentLine] =
     if (monument.isDefined) None
     else
       file.image.monumentId.flatMap(RoundList.validMonument).flatMap { id =>
@@ -700,19 +703,19 @@ final case class RoundList(
   /** The comments on the list's files that the comments filter keeps them by, of all its
     * pages: the comments report's total ([[SelectionQuery.commentCount]]).
     */
-  def commentCount(): Int = query.commentCount()
+  def commentCount()(implicit session: DBSession): Int = query.commentCount()
 
   /** The report's comment authors without its filter by author: (user id, comments, name), user
     * id 0 for the comments without an account ([[SelectionQuery.commentAuthors]]).
     */
-  def commentAuthors(): Seq[(Long, Int, Option[String])] = query.commentAuthors()
+  def commentAuthors()(implicit session: DBSession): Seq[(Long, Int, Option[String])] = query.commentAuthors()
 
   /** The comments of the files of a page of the comments report, in its scope, each file's in
     * the order written: everyone's, also with the filter by author ([[commentsBy]]), whose
     * comments the report shows, the others' folded under them (commentsReport).
     */
   def commentsOf(files: Seq[ImageWithRating])(implicit
-      session: scalikejdbc.DBSession): Map[Long, Seq[org.intracer.wmua.Comment]] =
+      session: DBSession): Map[Long, Seq[Comment]] =
     org.intracer.wmua.CommentJdbc.findByRooms(round.contestId, files.map(_.pageId), commentsRound,
       excludeRounds = hiddenCommentRounds).groupBy(_.room)
 
@@ -746,7 +749,8 @@ final case class RoundList(
   /** All the list's files' page ids, without its country: what its country menu counts by
     * country (services.places.PlaceScheme.Countries.counts).
     */
-  def pageIdsOfAllCountries(): Seq[Long] = withCountry(None).withRegion("all").query.allPageIds()
+  def pageIdsOfAllCountries()(
+      implicit session: DBSession): Seq[Long] = withCountry(None).withRegion("all").query.allPageIds()
 
   def withViewer(asUserId: Long): RoundList = copy(asUserId = asUserId)
 
@@ -1099,7 +1103,7 @@ object RoundList {
     request.getQueryString(CountryParam).map(_.trim).filter(c => c.nonEmpty && c.length <= 255)
       .filter(_ => viewer.canViewOrgInfo(round))
       .flatMap { country =>
-        db.scalikejdbc.ContestJuryJdbc.findById(round.contestId).flatMap(services.places.PlaceScheme.countries)
+        PoolTxRunner.read(implicit s => ContestJuryJdbc.findById(round.contestId).flatMap(PlaceScheme.countries))
           .map(cs => country -> cs.filesOf(country))
       }
 
