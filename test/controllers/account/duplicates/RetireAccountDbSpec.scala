@@ -26,8 +26,6 @@ import scala.concurrent.{Await, Future}
   */
 class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   "who may retire which account [A-25]" should {
 
     "allow root and an admin of every contest the account is in, and refuse everyone and everything else" in {
@@ -253,7 +251,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
         Await.result(retiring, 30.seconds) === Left(HasComments)
 
         // once retired: CommentJdbc.createLive writes nothing
-        val other = createUsers("jury", 101)(contestDao.findById(10).get, autoSession).head
+        val other = createUsers("jury", 101)(contestDao.findById(10).get, s).head
         AccountRetirement.retire(root, other.getId, Some(10), None).isRight must beTrue
         CommentJdbc.createLive(other.getId, other.fullname, round.getId, Some(10), pageId, "late") must beNone
         sql"SELECT COUNT(*) FROM comment WHERE user_id = ${other.getId}".map(_.long(1)).single() === Some(0L)

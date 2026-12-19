@@ -28,8 +28,6 @@ import scala.jdk.CollectionConverters._
   */
 class RoundReassignAuthorizationSpec extends AppDbSpec {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val contestId = 10L
 
   private val cast = AuthzCast(contestId, other = 20, jurors = Seq("juror", "juror2", "newjuror"),

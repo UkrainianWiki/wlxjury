@@ -28,8 +28,6 @@ import scala.concurrent.duration._
   */
 class RoundReassignJobSpec extends DbSpec with AfterEach {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
 
@@ -144,7 +142,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   }
 
   /** A row of `juror` for the page set aside (as a deletion or disqualification left it), unrated. */
-  private def asideFor(r: Long, page: Long, juror: User): Unit = DB.localTx { implicit autoSession =>
+  private def asideFor(r: Long, page: Long, juror: User): Unit = DB.localTx { implicit s =>
     TestData.insertVote(page, 0, juror.getId, r)
     sql"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r AND page_id = $page AND jury_id = ${juror.getId}".update()
     sql"DELETE FROM vote WHERE round_id = $r AND page_id = $page AND jury_id = ${juror.getId}".update()
@@ -344,8 +342,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val Seq(p1, p2, p3) = rows(r, x.getId).take(3).map(_._1)
       TestData.rateVote(p3, x.getId, r, 1)
       // p1 and p3 deleted on Commons (their votes aside); p2 set aside as if disqualified
-      DB.localTx { implicit autoSession => DeletedFiles.markDeleted(Seq(p1, p3)) }
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(p1, p3)) }
+      DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         ImageJdbc.moveVotesAsideInRound(r, Seq(p2))
         sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = $p2".update()
@@ -355,7 +353,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val st = stateOf(job.id)
       val asideAfter = asideRows(r, x.getId)
-      DB.localTx { implicit autoSession => DeletedFiles.restore(Seq(p1, p3)) }
+      DB.localTx { implicit s => DeletedFiles.restore(Seq(p1, p3)) }
       // requalified while the round is stopped (the gate), then started again
       TestData.setRoundActive(r, active = false)
       val requalified = services.TestConflicts.requalify(r, Seq(p2), admin)
@@ -376,10 +374,10 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val Seq(x, a, b) = js
       val p = rows(r, x.getId).head._1
       // x's row of p aside (deleted on Commons) before the job; restored after its "move" passed it
-      DB.localTx { implicit autoSession => DeletedFiles.markDeleted(Seq(p)) }
+      DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(p)) }
       val h = new Hooks(chunkRows = 100)
       h.afterStep =
-        Some(RoundRebalanceHandler.Phase.Move -> (() => DB.localTx { implicit autoSession => DeletedFiles.restore(Seq(p)) }))
+        Some(RoundRebalanceHandler.Phase.Move -> (() => DB.localTx { implicit s => DeletedFiles.restore(Seq(p)) }))
       implicit val (service, _) = inline(h)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val st = stateOf(job.id)
@@ -417,7 +415,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       // active jurors only x has them; file 3 is deleted on Commons, its rows set aside
       sql"UPDATE users SET wiki_account = 'Juror_A' WHERE id = ${a.getId}".update()
       sql"UPDATE images SET author = 'Juror A' WHERE page_id IN (2, 3)".update()
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN (2, 3)".update()
         ImageJdbc.moveVotesAsideInRound(r, Seq(3L))
@@ -443,7 +441,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val Seq(x, a, b) = js
       // files 1-3 deleted on Commons, their rows set aside; b paused
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         ImageJdbc.moveVotesAsideInRound(r, Seq(1L, 2L, 3L))
         sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (1, 2, 3)".update()
@@ -649,12 +647,12 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val h = new Hooks(chunkRows = 3)
       h.sleepMs = 20
       h.gate = new CountDownLatch(js.size) // each voter's first vote
-      val s = new JobScheduler(Seq(h),
+      val sched = new JobScheduler(Seq(h),
         JobScheduler.Settings(workers = 1, pollInterval = 20.millis,
           heartbeatInterval = 200.millis, lease = 60.seconds))
-      schedulers += s
-      s.start()
-      val service = new RoundRebalanceService(s)
+      schedulers += sched
+      sched.start()
+      val service = new RoundRebalanceService(sched)
       val job = queued(service.reassign(round, x.getId, admin, service.preview(round, 0L).signature, js.tail.map(_.getId)))
       val cast = mutable.Map.empty[(Long, Long), Int]
       // the jurors vote from before the job's first step (each has voted once: the gate) until it is done
@@ -672,7 +670,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         })
       }
       voters.foreach(_.start())
-      val done = try s.await(job.id, 60.seconds)
+      val done = try sched.await(job.id, 60.seconds)
       finally finished.set(true)
       voters.foreach(_.join())
       val stored =
@@ -692,7 +690,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   /** One vote row deleted from each of `pages` (the last assigned), the files' rows synced: they wait
     * for a juror.
     */
-  private def makeWaiting(r: Long, pages: Seq[Long]): Unit = DB.localTx { implicit autoSession =>
+  private def makeWaiting(r: Long, pages: Seq[Long]): Unit = DB.localTx { implicit s =>
     RoundWrites.lock(Seq(r))
     pages.foreach(p => sql"DELETE FROM vote WHERE round_id = $r AND page_id = $p ORDER BY id DESC LIMIT 1".update())
     RoundImageJdbc.syncPairs(pages.map(r -> _))
@@ -843,7 +841,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       held.foreach(p => asideFor(r, p, b))
       val h = new Hooks(chunkRows = 100)
       h.afterStep = Some(RoundRebalanceHandler.Phase.Aside -> (() =>
-        DB.localTx { implicit autoSession =>
+        DB.localTx { implicit s =>
           RoundWrites.lock(Seq(r))
           sql"DELETE FROM round_image WHERE round_id = $r AND page_id IN ($held)".update()
         }))
@@ -882,7 +880,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       // after the last move, before verify: the waiting file deleted on Commons. The round, paused by the
       // job, is still open, so its votes go aside and its row becomes `deleted`
       h.afterStep = Some(RoundRebalanceHandler.Phase.Aside -> (() =>
-        DB.localTx { implicit autoSession => DeletedFiles.markDeleted(held) }))
+        DB.localTx { implicit s => DeletedFiles.markDeleted(held) }))
       implicit val (service, _) = inline(h)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
       val done = JobJdbc.findById(job.id).get

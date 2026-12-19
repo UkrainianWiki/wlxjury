@@ -22,8 +22,6 @@ import scala.concurrent.{Await, Future}
   */
 class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   "removing a member [D1, D6]" should {
 
     "refuse the second of two admins removing each other at once: it waits, then finds the last admin [D2, D8]" in {

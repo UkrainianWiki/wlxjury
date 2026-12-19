@@ -39,7 +39,6 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     * without a contest; and a user in no contest.
     */
   private def setUp(): Unit = {
-    implicit val session: DBSession = AutoSession
     TestData.insertContest(Some(10), "Wiki Loves Monuments", 2025, "Ukraine")
     TestData.insertContest(Some(20), "Wiki Loves Earth", 2025, "Ukraine")
     TestData.insertContest(Some(30), "Photo contest", 2025, "Ukraine")

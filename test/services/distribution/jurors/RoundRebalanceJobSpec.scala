@@ -29,8 +29,6 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   */
 class RoundRebalanceJobSpec extends DbSpec with AfterEach {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
 
@@ -1013,7 +1011,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
   /** One vote row deleted from each of `pages` (the last assigned), the files' rows synced: they wait
     * for a juror (fewer rows than N).
     */
-  private def makeWaiting(r: Long, pages: Seq[Long]): Unit = DB.localTx { implicit autoSession =>
+  private def makeWaiting(r: Long, pages: Seq[Long]): Unit = DB.localTx { implicit s =>
     RoundWrites.lock(Seq(r))
     pages.foreach(p => sql"DELETE FROM vote WHERE round_id = $r AND page_id = $p ORDER BY id DESC LIMIT 1".update())
     RoundImageJdbc.syncPairs(pages.map(r -> _))
@@ -1073,13 +1071,13 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val Seq(coi, aside, p3, p4) = rows(r, js.head.getId).take(4).map(_._1)
       makeWaiting(r, Seq(coi, aside, p3, p4))
       // a conflict of interest disqualified: its votes aside, no longer waiting
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         ImageJdbc.moveVotesAsideInRound(r, Seq(coi))
         sql"UPDATE round_image SET status = 'dq', dq_code = 'coi', dq_at = NOW(3) WHERE round_id = $r AND page_id = $coi".update()
       }
       // the new juror holds a row of `aside` set aside (a deletion or disqualification restored since)
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         TestData.insertVote(aside, 0, y.getId, r)
         sql"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r AND page_id = $aside AND jury_id = ${y.getId}".update()
         sql"DELETE FROM vote WHERE round_id = $r AND page_id = $aside AND jury_id = ${y.getId}".update()
@@ -1258,7 +1256,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val Seq(_, b, _) = js
       // b's rows of files 1 and 2 removed: both lack only b; b authored file 1
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${b.getId} AND page_id IN (1, 2)".update()
         RoundImageJdbc.syncPairs(Seq(r -> 1L, r -> 2L))

@@ -47,7 +47,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     @volatile var atChunk: Option[(Int, () => Unit)] = None
     val watchedActive: mutable.Buffer[Boolean] = mutable.Buffer.empty
 
-    override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit = {
+    override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit = {
       val n = chunks.incrementAndGet()
       watchedActive.synchronized(watchedActive ++= watch.flatMap(id => Round.findById(id).map(_.active)))
       if (sleepMs > 0) Thread.sleep(sleepMs)
@@ -56,7 +56,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       if (failBeforeChunk.contains(n)) {
         failBeforeChunk = None; throw new RuntimeException(s"simulated failure in chunk $n")
       }
-      atPage.filter { case (p, _) => images.exists(_.pageId == p) }.foreach { case (_, f) => atPage = None; f(session) }
+      atPage.filter { case (p, _) => images.exists(_.pageId == p) }.foreach { case (_, f) => atPage = None; f(s) }
       if (failBeforePage.exists(p => images.exists(_.pageId == p))) {
         failBeforePage = None; throw new RuntimeException(s"simulated failure in chunk $n")
       }
@@ -145,7 +145,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     }
     // one batch in one transaction: VoteJdbc.rate per vote was ~1400 autocommits (9 s)
     val c = VoteJdbc.column
-    DB.localTx { implicit session =>
+    DB.localTx { implicit s =>
       withSQL {
         update(VoteJdbc).set(c.rate -> sqls.?)
           .where.eq(c.pageId, sqls.?).and.eq(c.juryId, sqls.?).and.eq(c.roundId, sqls.?)

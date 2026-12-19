@@ -54,11 +54,11 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     /** A step of this phase crashes once. */
     @volatile var crashAtPhase: Option[String] = None
 
-    override protected def afterWindow(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = {
+    override protected def afterWindow(roundId: Long, pageIds: Seq[Long])(implicit s: DBSession): Unit = {
       val n = windows.incrementAndGet()
       during.synchronized(during += sql"SELECT active, freeze_count FROM round WHERE id = $roundId"
         .map(rs => (rs.boolean(1), rs.int(2))).single().get)
-      tamperAtWindow.remove(n).foreach(_(roundId, pageIds, session))
+      tamperAtWindow.remove(n).foreach(_(roundId, pageIds, s))
       if (crashAtWindow.contains(n)) { crashAtWindow = None; throw new RuntimeException(s"simulated crash in window $n") }
     }
 

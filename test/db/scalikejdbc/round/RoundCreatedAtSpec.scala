@@ -15,21 +15,19 @@ import testkit.TestData
   */
 class RoundCreatedAtSpec extends DbSpec {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val Past = "2020-01-02 03:04:05"
 
   /** A round of a new contest, its `created_at` set to [[Past]]. */
   private def pastRound(): Long = {
     val contest = createContests(10).head
     val id = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = true)).getId
-    DB.autoCommit(implicit autoSession => sql"UPDATE round SET created_at = $Past WHERE id = $id".update())
+    DB.autoCommit(implicit s => sql"UPDATE round SET created_at = $Past WHERE id = $id".update())
     id
   }
 
   /** `created_at` back to [[Past]], "Leave out conflicts of interest" off: so the next write changes the flag. */
   private def reset(id: Long): Unit =
-    DB.autoCommit(implicit autoSession =>
+    DB.autoCommit(implicit s =>
       sql"UPDATE round SET created_at = $Past, exclude_coi = 0 WHERE id = $id".update())
 
   /** An admin of the round's contest (the disqualify's `by`). */
@@ -49,20 +47,20 @@ class RoundCreatedAtSpec extends DbSpec {
         .map(_.string(1)).single()
       // proven by an UPDATE that doesn't set it, too
       val id = pastRound()
-      DB.autoCommit(implicit autoSession => sql"UPDATE round SET name = 'moved' WHERE id = $id".update())
+      DB.autoCommit(implicit s => sql"UPDATE round SET name = 'moved' WHERE id = $id".update())
       (extra must beSome(contain("on update current_timestamp"))) and (createdAt(id) must not(beEqualTo(Past)))
     }
 
     "stay as it was through a freeze and its release, a nested one too" in {
       val id = pastRound()
-      DB.localTx(implicit autoSession => Round.freeze(Seq(id)))
+      DB.localTx(implicit s => Round.freeze(Seq(id)))
       val frozen = createdAt(id)
-      DB.localTx(implicit autoSession => Round.freeze(Seq(id)))
-      DB.localTx(implicit autoSession => Round.release(Seq(id), close = false))
-      DB.localTx(implicit autoSession => Round.release(Seq(id), close = false))
+      DB.localTx(implicit s => Round.freeze(Seq(id)))
+      DB.localTx(implicit s => Round.release(Seq(id), close = false))
+      DB.localTx(implicit s => Round.release(Seq(id), close = false))
       val released = createdAt(id)
-      DB.localTx(implicit autoSession => Round.freeze(Seq(id)))
-      DB.localTx(implicit autoSession => Round.release(Seq(id), close = true))
+      DB.localTx(implicit s => Round.freeze(Seq(id)))
+      DB.localTx(implicit s => Round.release(Seq(id), close = true))
       (frozen === Past) and (released === Past) and (createdAt(id) === Past) and
         (Round.findById(id).map(r => (r.freezeCount, r.active)) must beSome((0, false)))
     }
@@ -107,7 +105,7 @@ class RoundCreatedAtSpec extends DbSpec {
       val id = pastRound()
       TestData.setRoundActive(id, active = false)
       reset(id)
-      DB.autoCommit(implicit autoSession => RoundCriterion.insert(id, Seq(1L, 2L)))
+      DB.autoCommit(implicit s => RoundCriterion.insert(id, Seq(1L, 2L)))
       val set = (createdAt(id), Round.findById(id).map(_.hasCriteria))
       reset(id)
       val cleared = RoundCriterion.update(id, Nil)

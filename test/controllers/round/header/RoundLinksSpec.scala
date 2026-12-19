@@ -20,8 +20,6 @@ import scala.concurrent.Future
   */
 class RoundLinksSpec extends AppDbSpec {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val contestId = 10L
 
   /** Rounds 1 "First" → 2 "Second" → 3 "Third" (and 4, cancelled, from 2), 5 with no edge; its admin,

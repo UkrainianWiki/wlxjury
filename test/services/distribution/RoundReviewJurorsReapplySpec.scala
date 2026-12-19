@@ -250,17 +250,17 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
     @volatile var failAt: Option[Int] = None
     @volatile var extraRow: Option[Long] = None
     private val inserts = new java.util.concurrent.atomic.AtomicInteger()
-    override protected def beforePrune(round: Round, pageIds: Seq[Long])(implicit session: DBSession): Unit =
+    override protected def beforePrune(round: Round, pageIds: Seq[Long])(implicit s: DBSession): Unit =
       for (juror <- voteBy; page <- pageIds.headOption) {
         voteBy = None
         TestData.insertVote(page, 0, juror, round.getId)
       }
-    override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit =
+    override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit =
       failAt.foreach { n =>
         if (inserts.incrementAndGet() == n) throw new RuntimeException(s"simulated failure at insert $n")
       }
     override protected def afterInsert(round: Round, rows: Seq[org.intracer.wmua.Vote])(
-        implicit session: DBSession): Unit =
+        implicit s: DBSession): Unit =
       extraRow.foreach { page =>
         extraRow = None
         sql"""INSERT INTO round_image (round_id, page_id, status, added_how, added_at)

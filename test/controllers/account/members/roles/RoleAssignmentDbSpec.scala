@@ -82,7 +82,7 @@ private[members] object RoleAssignmentFixture {
 
   /** Every membership and every account's root flag: what a refused save must not change. */
   def state(): (List[(Long, Long, String)], List[(Long, Boolean)]) =
-    DB.readOnly { implicit session =>
+    DB.readOnly { implicit s =>
       (
         sql"SELECT user_id, contest_id, role FROM user_contest ORDER BY user_id, contest_id"
           .map(rs => (rs.long(1), rs.long(2), rs.string(3))).list(),

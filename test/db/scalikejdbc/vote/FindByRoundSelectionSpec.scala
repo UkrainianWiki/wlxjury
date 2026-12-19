@@ -12,9 +12,9 @@ import testkit.TestData
 class FindByRoundSelectionSpec extends DbSpec {
 
   private def withCleanDb[A](body: DBSession => A): A = {
-    DB.autoCommit { implicit session =>
+    DB.autoCommit { implicit s =>
       insertImagesFor(1L to 99L: _*) // the images of the tests' vote rows (page ids < 100)
-      body(session)
+      body(s)
     }
   }
 
@@ -24,7 +24,7 @@ class FindByRoundSelectionSpec extends DbSpec {
   "findByRoundSelection" should {
 
     "be empty for a round without selections" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         val contest = TestData.insertContest(Some(10), "contest10", 2010, "country10")
         val round = TestData.insertRound(mkRound(contest.getId))
         User.findByRoundSelection(round.getId) must beEmpty
@@ -32,7 +32,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     }
 
     "return each juror with selections in the round once, ordered by id" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = TestData.insertContest(Some(20), "contest20", 2020, "country20")
         val round = TestData.insertRound(mkRound(contest.getId))
         val other = TestData.insertRound(mkRound(contest.getId, 2))
@@ -52,7 +52,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     }
 
     "include a juror no longer in the round's contest" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = TestData.insertContest(Some(30), "contest30", 2030, "country30")
         val later = TestData.insertContest(Some(31), "contest31", 2031, "country31")
         val round = TestData.insertRound(mkRound(contest.getId))
@@ -69,7 +69,7 @@ class FindByRoundSelectionSpec extends DbSpec {
   "roundsJuredIn" should {
 
     "be, in one query, the rounds isRoundJuror accepts: votes only, assigned (active or not), not neither nor a missing user" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = TestData.insertContest(Some(50), "contest50", 2050, "country50")
         val Seq(votesOnly, assigned, inactive, neither) =
           (1 to 4).map(n => TestData.insertRound(mkRound(contest.getId, n)))
@@ -96,7 +96,7 @@ class FindByRoundSelectionSpec extends DbSpec {
   "findRoundJurors" should {
 
     "return the jurors with selections, not round_user, when there are selections" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = TestData.insertContest(Some(40), "contest40", 2040, "country40")
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
@@ -108,7 +108,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     }
 
     "fall back to round_user for a round without selections" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = TestData.insertContest(Some(50), "contest50", 2050, "country50")
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2, 3)
@@ -123,7 +123,7 @@ class FindByRoundSelectionSpec extends DbSpec {
   "distributionJurors" should {
 
     "be the round's active jurors in round_user, also when it has selections" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = TestData.insertContest(Some(60), "contest60", 2060, "country60")
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2, 3)
@@ -137,7 +137,7 @@ class FindByRoundSelectionSpec extends DbSpec {
     }
 
     "fall back to the jurors with selections for a round without round_user rows" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = TestData.insertContest(Some(70), "contest70", 2070, "country70")
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
@@ -150,7 +150,7 @@ class FindByRoundSelectionSpec extends DbSpec {
 
   "findRoundJurors, for a round without selections," should {
     "leave out a stopped juror of a round without selections" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = TestData.insertContest(Some(80), "contest80", 2080, "country80")
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)

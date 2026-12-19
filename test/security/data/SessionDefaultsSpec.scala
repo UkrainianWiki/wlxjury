@@ -55,8 +55,6 @@ class SessionDefaultsSpec extends Specification {
     "app/db/scalikejdbc/RoundImageInvariants.scala" -> 4,
     "app/db/scalikejdbc/RoundImageJdbc.scala" -> 20,
     "app/db/scalikejdbc/RoundStatLinks.scala" -> 2,
-    "app/db/scalikejdbc/SeriesAdminJdbc.scala" -> 17,
-    "app/db/scalikejdbc/SeriesJdbc.scala" -> 4,
     "app/db/scalikejdbc/SessionUpgradeWindowJdbc.scala" -> 1,
     "app/db/scalikejdbc/User.scala" -> 22,
     "app/db/scalikejdbc/UserContestJdbc.scala" -> 5,
@@ -90,11 +88,7 @@ class SessionDefaultsSpec extends Specification {
     "app/services/distribution/RoundSourceSnapshot.scala" -> 1,
     "app/services/distribution/RoundStartBlock.scala" -> 2,
     "app/services/distribution/SourcePreview.scala" -> 6,
-    "app/services/jobs/Job.scala" -> 22,
-    "app/services/series/ContestReuse.scala" -> 1,
-    "app/services/series/ContestSeries.scala" -> 5,
-    "app/services/series/ReuseScanHandler.scala" -> 3,
-    "app/services/series/SeriesAdmins.scala" -> 7
+    "app/services/jobs/Job.scala" -> 22
   )
 
   /** Implicit providers of an auto session, per file, from master `35815b4c`. Only shrinks, as

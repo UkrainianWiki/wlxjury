@@ -30,8 +30,6 @@ import scala.concurrent.{Await, Future}
   */
 class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private def member(email: String, role: String = "jury", contestId: Long = 10): User =
     account(email, Some(contestId), role, verified = true)
 
@@ -212,9 +210,10 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val otherRoot = verifiedRoot("root2@example.com")
         UserContestJdbc.createMembership(otherRoot.getId, 10, "jury")
         val holder = member("holder@example.com", "organizer")
-        val s = ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId).toOption.get
-        ContestSeries.setSeries(10, Some(s), r.getId, None) must beRight
-        SeriesAdmins.grant(r, s, holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
+        val series =
+          ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId).toOption.get
+        ContestSeries.setSeries(10, Some(series), r.getId, None) must beRight
+        SeriesAdmins.grant(r, series, holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
         // as an admin: a root account and a series admin are root's only
         val byAdmin = Seq(post(a, otherRoot.getId), post(a, holder.getId)).map(f => status(f) -> reason(f))
         (byAdmin === Seq(CONFLICT -> "protected", CONFLICT -> "protected")) and
@@ -355,9 +354,10 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val r = verifiedRoot()
         val holder = member("holder@example.com", "organizer")
         val target = member("t@example.org")
-        val s = ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId).toOption.get
-        ContestSeries.setSeries(10, Some(s), r.getId, None) must beRight
-        SeriesAdmins.grant(r, s, holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
+        val series =
+          ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId).toOption.get
+        ContestSeries.setSeries(10, Some(series), r.getId, None) must beRight
+        SeriesAdmins.grant(r, series, holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
         (status(post(holder, target.getId)) === SEE_OTHER) and (role(target) must beNone)
       }
     }

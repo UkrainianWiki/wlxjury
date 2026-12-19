@@ -62,14 +62,14 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         c
       }
     }
-    val (s, Seq(cOld, cLast, cNow)) = series("Nepal", 2019, thisYear - 1, thisYear)
+    val (sId, Seq(cOld, cLast, cNow)) = series("Nepal", 2019, thisYear - 1, thisYear)
     val (t, Seq(tNow)) = series("Bhutan", thisYear)
     val sa = member("SeriesAdminS", cNow, "organizer")
     val saT = member("SeriesAdminT", tNow, "organizer")
-    SeriesAdmins.grant(root, s, sa.getId, None, None) must beRight
+    SeriesAdmins.grant(root, sId, sa.getId, None, None) must beRight
     SeriesAdmins.grant(root, t, saT.getId, None, None) must beRight
     TestData.removeMembership(sa.getId, cNow.getId)
-    Fixture(root, s, cOld, cLast, cNow, t, tNow, sa, saT, member("Juror", cNow, "jury"),
+    Fixture(root, sId, cOld, cLast, cNow, t, tNow, sa, saT, member("Juror", cNow, "jury"),
       member("Organizer", cNow, "organizer"),
       member("Admin", cNow, "admin"), member("Candidate", cLast, "jury"))
   }

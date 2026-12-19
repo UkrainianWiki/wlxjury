@@ -25,7 +25,7 @@ class ColumnLengthSpec extends RollbackDbSpec {
 
   "each limit a form checks" should {
     "be its column's length, a utf8mb4 VARCHAR counted in characters" in {
-      val columns = DB.readOnly { implicit s =>
+      val columns = DB.readOnly { implicit session =>
         sql"""SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, CHARACTER_SET_NAME, CHARACTER_MAXIMUM_LENGTH
               FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"""
           .map(rs => (rs.string(1), rs.string(2)) -> (rs.string(3), rs.stringOpt(4), rs.longOpt(5))).list()

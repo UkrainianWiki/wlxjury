@@ -27,8 +27,6 @@ import scala.concurrent.Future
   */
 class RoundFindFilesAgainSpec extends AppDbSpec {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val contestId = 10L
 
   private val cast = AuthzCast(contestId, other = 20, root = false)
@@ -212,12 +210,12 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
             c.getId
           }
         }
-        val (s, Seq(sOld, _, sNow)) = series("Nepal", 2019, thisYear - 1, thisYear)
+        val (sId, Seq(sOld, _, sNow)) = series("Nepal", 2019, thisYear - 1, thisYear)
         val (t, Seq(tNow)) = series("Bhutan", thisYear)
         // series admins of S (from last year, the default) and of T, with no real row
         val sa = member("series-s@example.com", "organizer", contestId = sNow)
         val saT = member("series-t@example.com", "organizer", contestId = tNow)
-        services.series.SeriesAdmins.grant(root, s, sa.getId, None, None) must beRight
+        services.series.SeriesAdmins.grant(root, sId, sa.getId, None, None) must beRight
         services.series.SeriesAdmins.grant(root, t, saT.getId, None, None) must beRight
         UserContestJdbc.delete(sa.getId, sNow)
         UserContestJdbc.delete(saT.getId, tNow)

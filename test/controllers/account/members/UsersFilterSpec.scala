@@ -286,7 +286,7 @@ class UsersFilterSpec extends AppDbSpec {
           country <- countries
         } yield ContestJury(None, name, year, country, None)
         TestData.insertContests(more)
-        DB.localTx { implicit tx =>
+        DB.localTx { implicit s =>
           (1 to 3000).grouped(500).foreach { batch =>
             val rows = batch.map(i => sqls"(${s"Person $i"}, ${s"p$i@example.org"})")
             sql"INSERT INTO users (fullname, email) VALUES ${sqls.csv(rows: _*)}".update.apply()

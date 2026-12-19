@@ -55,8 +55,7 @@ object SeriesAdmins {
     * year up to next year; a series admin from their own start year (their live grant's) up to next
     * year. None: the actor may not grant on the series.
     */
-  def bounds(actor: User, seriesId: Long, thisYear: Int)(implicit session: DBSession =
-        AutoSession): Option[(Int, Int)] =
+  def bounds(actor: User, seriesId: Long, thisYear: Int)(implicit session: DBSession): Option[(Int, Int)] =
     if (isRoot(actor)) Some(EarliestYear -> (thisYear + 1))
     else SeriesAdminJdbc.liveGrant(actor.getId, seriesId).map(g => g.adminFromYear -> (thisYear + 1))
 
@@ -64,7 +63,7 @@ object SeriesAdmins {
     * the actor's own start year for a series admin.
     */
   def defaultYear(actor: User, seriesId: Long, accountId: Long, thisYear: Int)(implicit
-      session: DBSession = AutoSession): Int = {
+      session: DBSession): Int = {
     val computed = SeriesAdminJdbc.defaultFromYear(accountId, seriesId, thisYear)
     bounds(actor, seriesId, thisYear).fold(computed) { case (from, to) => math.min(math.max(computed, from), to) }
   }
@@ -72,7 +71,7 @@ object SeriesAdmins {
   /** Whether `accountId` is an active real member (Juror, Organizer or Admin) of one of the series'
     * live contests.
     */
-  def isMember(accountId: Long, seriesId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def isMember(accountId: Long, seriesId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT EXISTS(SELECT 1 FROM user_contest uc JOIN contest_jury c ON c.id = uc.contest_id
           WHERE uc.user_id = $accountId AND c.series_id = $seriesId AND c.retired_at IS NULL
             AND BINARY uc.role IN (${User.ACCESS_ROLES.toSeq}))""".map(_.boolean(1)).single.apply().getOrElse(false)
@@ -96,7 +95,7 @@ object SeriesAdmins {
     * the security review of #140), but deleted accounts, protected ones (root, series admins, a
     * grant waiting) and the actor (the grant checks each again).
     */
-  def candidates(actor: User, seriesId: Long)(implicit session: DBSession = AutoSession): Seq[User] = {
+  def candidates(actor: User, seriesId: Long)(implicit session: DBSession): Seq[User] = {
     val contests = if (isRoot(actor)) ContestSeries.contestsOf(seriesId).filterNot(_.retired).flatMap(_.id).toSet
     else reachIn(actor, seriesId)
     val ids = if (contests.isEmpty) Nil
@@ -232,7 +231,7 @@ object SeriesAdmins {
     }
 
   /** The unrevoked grants of the series that `userId` added (root's start-year form lists them). */
-  def addedBy(seriesId: Long, userId: Long)(implicit session: DBSession = AutoSession): Seq[SeriesGrant] =
+  def addedBy(seriesId: Long, userId: Long)(implicit session: DBSession): Seq[SeriesGrant] =
     SeriesAdminJdbc.findBySeries(seriesId).filter(g => !g.revoked && g.grantedBy == userId)
 
   /** An account join (J-2), in its transaction after the accounts' rows are locked: each unrevoked
@@ -335,7 +334,7 @@ object SeriesAdmins {
     */
   final case class Reach(contest: ContestJury, admin: Boolean, realAdmin: Boolean, juror: Boolean)
 
-  def reachOf(seriesId: Long, accountId: Long, fromYear: Int)(implicit session: DBSession = AutoSession): Seq[Reach] = {
+  def reachOf(seriesId: Long, accountId: Long, fromYear: Int)(implicit session: DBSession): Seq[Reach] = {
     val contests = ContestSeries.contestsOf(seriesId).filterNot(_.retired)
     val rows = UserContestJdbc.findByUser(accountId).map(m => m.contestId -> m.role).toMap
     contests.map { c =>
@@ -350,6 +349,6 @@ object SeriesAdmins {
       u.getId -> Option(u.fullname).filter(_.trim.nonEmpty).getOrElse(s"#${u.getId}")).toMap
 
   /** The contest's series, if live (the users page's line). */
-  def liveSeriesOf(contestId: Long)(implicit session: DBSession = AutoSession): Option[Series] =
+  def liveSeriesOf(contestId: Long)(implicit session: DBSession): Option[Series] =
     ContestJuryJdbc.findById(contestId).flatMap(_.seriesId).flatMap(SeriesJdbc.findById(_)).filter(_.live)
 }

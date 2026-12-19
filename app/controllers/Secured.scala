@@ -508,7 +508,8 @@ object Secured {
     */
   private def reaches(user: User, contestId: Option[Long]): Boolean =
     user.seriesGranted.nonEmpty && contestId.exists(c =>
-      user.isInContest(Some(c)) && SeriesAdminJdbc.seriesAccountContests(user.getId).contains(c))
+      user.isInContest(Some(c)) && db.scalikejdbc.PoolTxRunner.read(implicit s =>
+        SeriesAdminJdbc.seriesAccountContests(user.getId)).contains(c))
 
   /** Root, or one of the roles in the round's contest; the round is loaded once. With `derived`, a
     * series grant's derived role there counts.
@@ -867,10 +868,10 @@ object Secured {
     */
   def withSeries(user: User, currentContestId: Option[String]): User = {
     val real = inCurrentContest(user, currentContestId)
-    val granted = SeriesAdminJdbc.liveByUser(user.getId).map(_.seriesId)
+    val granted = db.scalikejdbc.PoolTxRunner.read(implicit s => SeriesAdminJdbc.liveByUser(user.getId)).map(_.seriesId)
     if (granted.isEmpty) real
     else {
-      val reach = SeriesAdminJdbc.seriesContests(user.getId)
+      val reach = db.scalikejdbc.PoolTxRunner.read(implicit s => SeriesAdminJdbc.seriesContests(user.getId))
       val withReach = real.copy(seriesContests = reach, seriesGranted = granted)
       currentContestId.flatMap(_.toLongOption)
         .filterNot(id => withReach.contestId.contains(id))
@@ -904,7 +905,8 @@ object Secured {
     if (user.seriesGranted.isEmpty) Nil
     else {
       val inTarget = denial.contestId.flatMap(c => user.seriesContests.find(_.contestId == c))
-      db.scalikejdbc.SeriesJdbc.findByIds(user.seriesGranted).filter(_.live).sortBy(_.name)
+      db.scalikejdbc.PoolTxRunner.read(implicit s => db.scalikejdbc.SeriesJdbc.findByIds(user.seriesGranted)).filter(
+        _.live).sortBy(_.name)
         .map(s => s.name -> inTarget.filter(_.seriesId == s.id).map(_.role))
     }
 

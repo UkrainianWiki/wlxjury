@@ -51,7 +51,7 @@ class RoundHoldSpec extends DbSpec with AfterEach {
     @volatile var crashAt: Option[Int] = None
 
     override def step(job: Job, ctx: StepContext): StepResult = {
-      implicit val session: DBSession = ctx.session
+      implicit val s: DBSession = ctx.session
       val n = (job.state \ "step").asOpt[Int].getOrElse(0) + 1
       before.remove(n).foreach(_())
       val r = roundOf(job)
@@ -71,7 +71,7 @@ class RoundHoldSpec extends DbSpec with AfterEach {
     override def onRetry(job: Job, ctx: StepContext): JsObject = release(job, ctx)
 
     private def release(job: Job, ctx: StepContext): JsObject = {
-      implicit val session: DBSession = ctx.session
+      implicit val s: DBSession = ctx.session
       Round.lock(Seq(roundOf(job)))
       Round.release(frozenOf(job), close = false)
       job.state ++ Json.obj("frozen" -> Seq.empty[Long])
@@ -100,12 +100,12 @@ class RoundHoldSpec extends DbSpec with AfterEach {
   }
 
   /** A job of `kind` holding `f`'s round's key, created and started (inline: run to its end, or as far as it gets). */
-  private def run(s: JobScheduler, kind: String, f: Fixture): Job = {
-    val job = DB.localTx(implicit tx =>
-      s.enqueue(NewJob(kind, Some(f.contest.getId), Some(RoundDistributionHandler.SubjectType), Some(f.r),
+  private def run(scheduler: JobScheduler, kind: String, f: Fixture): Job = {
+    val job = DB.localTx(implicit s =>
+      scheduler.enqueue(NewJob(kind, Some(f.contest.getId), Some(RoundDistributionHandler.SubjectType), Some(f.r),
         Some(RoundDistributionHandler.dedupeKey(f.r)), params = Json.obj("roundId" -> f.r), createdBy = f.admin.id)))
       .toOption.get
-    s.started(job.id)
+    scheduler.started(job.id)
     JobJdbc.findById(job.id).get
   }
 
@@ -123,7 +123,7 @@ class RoundHoldSpec extends DbSpec with AfterEach {
   /** The round as its jurors meet it: held, paused for them (the paused page's rule), and a vote's gate. */
   private def jurorsView(f: Fixture): (Boolean, Boolean, Boolean, Round.VoteGate) =
     (Round.isHeldByJob(f.r), Round.isPaused(f.r), new GalleryService().pausedFor(f.jurorInContest, f.round),
-      DB.localTx(implicit tx => Round.voteGate(f.r, PageRates)))
+      DB.localTx(implicit s => Round.voteGate(f.r, PageRates)))
 
   private val PausedView = (true, true, true, Round.VoteGate.Paused)
   private val HeldStoppedView = (true, false, false, Round.VoteGate.Closed)

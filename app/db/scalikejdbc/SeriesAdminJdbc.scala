@@ -86,35 +86,35 @@ object SeriesAdminJdbc {
     sqls"""JOIN series s ON s.id = sa.series_id AND s.retired_at IS NULL AND ${liveGrantCondition(sqls"sa")}
            JOIN users u ON u.id = sa.user_id AND u.deleted_at IS NULL"""
 
-  def findById(id: Long)(implicit session: DBSession = AutoSession): Option[SeriesGrant] =
+  def findById(id: Long)(implicit session: DBSession): Option[SeriesGrant] =
     sql"SELECT $columns FROM series_admin sa WHERE sa.id = $id".map(extract).single.apply()
 
   /** Every grant of the series, revoked ones too, the oldest first (root's view). */
-  def findBySeries(seriesId: Long)(implicit session: DBSession = AutoSession): Seq[SeriesGrant] =
+  def findBySeries(seriesId: Long)(implicit session: DBSession): Seq[SeriesGrant] =
     sql"SELECT $columns FROM series_admin sa WHERE sa.series_id = $seriesId ORDER BY sa.granted_at, sa.id"
       .map(extract).list.apply()
 
   /** The live grants of the series (its series admins), the oldest first. None of a retired series. */
-  def liveBySeries(seriesId: Long)(implicit session: DBSession = AutoSession): Seq[SeriesGrant] =
+  def liveBySeries(seriesId: Long)(implicit session: DBSession): Seq[SeriesGrant] =
     sql"""SELECT $columns FROM series_admin sa $liveJoin
           WHERE sa.series_id = $seriesId ORDER BY sa.granted_at, sa.id"""
       .map(extract).list.apply()
 
   /** The live grants of the series, in one query (a move's confirmation, §3.5). */
-  def liveInSeries(seriesIds: Seq[Long])(implicit session: DBSession = AutoSession): Seq[SeriesGrant] =
+  def liveInSeries(seriesIds: Seq[Long])(implicit session: DBSession): Seq[SeriesGrant] =
     if (seriesIds.isEmpty) Nil
     else
       sql"""SELECT $columns FROM series_admin sa $liveJoin
             WHERE sa.series_id IN (${seriesIds.distinct}) ORDER BY sa.granted_at, sa.id""".map(extract).list.apply()
 
   /** The account's live grants, one per series at most (the key). */
-  def liveByUser(userId: Long)(implicit session: DBSession = AutoSession): Seq[SeriesGrant] =
+  def liveByUser(userId: Long)(implicit session: DBSession): Seq[SeriesGrant] =
     sql"""SELECT $columns FROM series_admin sa $liveJoin
           WHERE sa.user_id = $userId ORDER BY sa.series_id"""
       .map(extract).list.apply()
 
   /** The account's live grant on the series, if any. */
-  def liveGrant(userId: Long, seriesId: Long)(implicit session: DBSession = AutoSession): Option[SeriesGrant] =
+  def liveGrant(userId: Long, seriesId: Long)(implicit session: DBSession): Option[SeriesGrant] =
     liveByUser(userId).find(_.seriesId == seriesId)
 
   /** The account's grant on the series not revoked, whatever the series' or account's state (the
@@ -128,7 +128,7 @@ object SeriesAdminJdbc {
   /** Whether the account's latest revoked grant on the series was revoked by root (CA19: then only
     * root grants it again).
     */
-  def lastRevokedByRoot(userId: Long, seriesId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def lastRevokedByRoot(userId: Long, seriesId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT revoked_by_root FROM series_admin
           WHERE user_id = $userId AND series_id = $seriesId AND revoked_at IS NOT NULL
           ORDER BY revoked_at DESC, id DESC LIMIT 1""".map(_.boolean(1)).single.apply().getOrElse(false)
@@ -136,7 +136,7 @@ object SeriesAdminJdbc {
   /** The live grants of the series added in the last `hours` hours, the newest first (root's
     * 24-hour view, CA22).
     */
-  def recentBySeries(seriesIds: Seq[Long], hours: Int)(implicit session: DBSession = AutoSession): Seq[SeriesGrant] =
+  def recentBySeries(seriesIds: Seq[Long], hours: Int)(implicit session: DBSession): Seq[SeriesGrant] =
     if (seriesIds.isEmpty) Nil
     else
       sql"""SELECT $columns FROM series_admin sa
@@ -146,7 +146,7 @@ object SeriesAdminJdbc {
   /** The grants series admins (not root) added in the last `days` days, the newest first: root's
     * in-app notices of them (CA19).
     */
-  def recentBySeriesAdmins(days: Int, limit: Int)(implicit session: DBSession = AutoSession): Seq[SeriesGrant] =
+  def recentBySeriesAdmins(days: Int, limit: Int)(implicit session: DBSession): Seq[SeriesGrant] =
     sql"""SELECT $columns FROM series_admin sa JOIN users g ON g.id = sa.granted_by
           WHERE g.is_root = FALSE AND sa.granted_at > NOW(3) - INTERVAL $days DAY
           ORDER BY sa.granted_at DESC, sa.id DESC LIMIT $limit""".map(extract).list.apply()
@@ -205,7 +205,7 @@ object SeriesAdminJdbc {
     * count; retired contests and other roles don't), capped at `thisYear - 1`; with none,
     * `thisYear - 1`.
     */
-  def defaultFromYear(userId: Long, seriesId: Long, thisYear: Int)(implicit session: DBSession = AutoSession): Int = {
+  def defaultFromYear(userId: Long, seriesId: Long, thisYear: Int)(implicit session: DBSession): Int = {
     val earliest = sql"""SELECT MIN(c.year) FROM user_contest uc JOIN contest_jury c ON c.id = uc.contest_id
                          WHERE uc.user_id = $userId AND BINARY uc.role = ${User.ADMIN_ROLE}
                            AND c.series_id = $seriesId AND c.retired_at IS NULL"""
@@ -218,7 +218,7 @@ object SeriesAdminJdbc {
     * not a contest where the account holds a real Juror row (CA7: the series doesn't apply there).
     * One query.
     */
-  def seriesContests(userId: Long)(implicit session: DBSession = AutoSession): Seq[SeriesContest] =
+  def seriesContests(userId: Long)(implicit session: DBSession): Seq[SeriesContest] =
     sql"""SELECT c.id, c.series_id, c.year, c.year >= sa.admin_from_year
           FROM series_admin sa $liveJoin
           JOIN contest_jury c ON c.series_id = sa.series_id AND c.retired_at IS NULL
@@ -238,7 +238,7 @@ object SeriesAdminJdbc {
     * session: an invitation's acceptance ([[services.AccountTokenService]]) gets the same answer as
     * its issue. The account rules' only input from the series (the guard spec allows it there only).
     */
-  def seriesAccountContests(userId: Long)(implicit session: DBSession = AutoSession): Set[Long] =
+  def seriesAccountContests(userId: Long)(implicit session: DBSession): Set[Long] =
     seriesContests(userId).filter(_.admin).map(_.contestId).toSet
 
   /** A grant its holder keeps until root revokes it (`alias`, a `series_admin` alias): not revoked,
@@ -251,12 +251,12 @@ object SeriesAdminJdbc {
   /** Whether the account holds an unrevoked grant, live or not ([[heldGrantCondition]]): with root, a
     * protected target ([[User.isProtectedTarget]]).
     */
-  def hasHeldGrant(userId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def hasHeldGrant(userId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT EXISTS(SELECT 1 FROM series_admin sa WHERE sa.user_id = $userId AND ${heldGrantCondition(sqls"sa")})"""
       .map(_.boolean(1)).single.apply().getOrElse(false)
 
   /** Those of the accounts that hold an unrevoked grant ([[hasHeldGrant]]), in one query. */
-  def withHeldGrant(userIds: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] =
+  def withHeldGrant(userIds: Seq[Long])(implicit session: DBSession): Set[Long] =
     if (userIds.isEmpty) Set.empty
     else
       sql"""SELECT DISTINCT sa.user_id FROM series_admin sa
@@ -266,7 +266,7 @@ object SeriesAdminJdbc {
   /** Whether the account holds an unrevoked grant ([[heldGrantCondition]], live or not) on the
     * contest's series ([[User.seriesProtected]], the role writes' rule).
     */
-  def holdsGrantOnContest(userId: Long, contestId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def holdsGrantOnContest(userId: Long, contestId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT EXISTS(SELECT 1 FROM series_admin sa JOIN contest_jury c ON c.series_id = sa.series_id
           WHERE sa.user_id = $userId AND c.id = $contestId AND ${heldGrantCondition(sqls"sa")})"""
       .map(_.boolean(1)).single.apply().getOrElse(false)
@@ -277,7 +277,7 @@ object SeriesAdminJdbc {
     * retirement row in the account change log, a password or share link, an identity linked, or
     * the email verified or set by an admin. Root's confirmation is refused then.
     */
-  def accountChangedWhileWaiting(grantId: Long)(implicit session: DBSession = AutoSession): Boolean = {
+  def accountChangedWhileWaiting(grantId: Long)(implicit session: DBSession): Boolean = {
     val fields = Seq(AccountChangeJdbc.Email, AccountChangeJdbc.Password, AccountChangeJdbc.WikiAccount,
       AccountChangeJdbc.Root, AccountChangeJdbc.AccountJoined, AccountChangeJdbc.AccountRetired,
       AccountChangeJdbc.PasswordLink, AccountChangeJdbc.ShareLink)
@@ -312,7 +312,7 @@ object SeriesAdminJdbc {
     sql"UPDATE series_admin SET user_id = $toUserId WHERE user_id = $fromUserId AND revoked_at IS NOT NULL".update.apply()
 
   /** The live series admins of the contest's live series (the users page's "Series admins" line). */
-  def liveForContest(contestId: Long)(implicit session: DBSession = AutoSession): Seq[SeriesGrant] =
+  def liveForContest(contestId: Long)(implicit session: DBSession): Seq[SeriesGrant] =
     sql"""SELECT $columns FROM series_admin sa $liveJoin JOIN contest_jury c ON c.series_id = sa.series_id
           WHERE c.id = $contestId ORDER BY sa.granted_at, sa.id"""
       .map(extract).list.apply()

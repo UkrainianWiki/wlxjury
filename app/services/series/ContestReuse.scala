@@ -98,7 +98,7 @@ object ContestReuse {
     * `known`: every contest, if the caller has them already (the reuse report's catalog), else read.
     */
   def checkAll(contests: Seq[ContestJury], settings: Settings = Settings(), files: Boolean = true,
-      known: Option[Seq[ContestJury]] = None)(implicit session: DBSession = AutoSession): Map[Long, Seq[Sign]] = {
+      known: Option[Seq[ContestJury]] = None)(implicit session: DBSession): Map[Long, Seq[Sign]] = {
     val ids = contests.flatMap(_.id).distinct
     if (ids.isEmpty) Map.empty
     else {

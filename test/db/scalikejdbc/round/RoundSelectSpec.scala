@@ -30,7 +30,7 @@ class RoundSelectSpec extends DbSpec {
     finally GlobalSettings.queryCompletionListener = previous
   }
 
-  private def diskTables(implicit session: DBSession): Long =
+  private def diskTables(implicit s: DBSession): Long =
     sql"SHOW SESSION STATUS LIKE 'Created_tmp_disk_tables'".map(_.long(2)).single().getOrElse(0L)
 
   /** Three rounds of contest 10 with their TEXT columns set, each with three jurors in round_user, and a round
@@ -83,7 +83,7 @@ class RoundSelectSpec extends DbSpec {
 
     "make no on-disk temporary table, reading round alone (not a check for a join: the first two are)" in {
       val (created, _) = rounds()
-      DB.autoCommit { implicit session =>
+      DB.autoCommit { implicit s =>
         val before = diskTables
         Round.findById(created.head.getId)
         Round.findAll()

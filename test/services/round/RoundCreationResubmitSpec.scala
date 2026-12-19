@@ -32,7 +32,7 @@ class RoundCreationResubmitSpec extends DbSpec {
     @volatile private var remaining = failures
     val previousActive: mutable.Buffer[Boolean] = mutable.Buffer.empty
 
-    override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit = {
+    override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit = {
       previousActive ++= watch.flatMap(id => Round.findById(id).map(_.active))
       if (remaining > 0) {
         remaining -= 1

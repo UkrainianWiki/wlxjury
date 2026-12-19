@@ -74,6 +74,16 @@ load does one of these, or builds its own `GuiceApplicationBuilder`. *Why:* pars
 | `testkit.DbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`), `BeforeEach` (`SharedTestDb.truncateAll()`), `sequential` | a spec through services or `autoSession` without the app, or one whose examples commit their data (§2.1) |
 | `testkit.RollbackDbSpec` | `Specification` with `TestDb`, `BeforeAll` (`SharedTestDb.init()`); no truncation, not `sequential` | a DAO spec whose examples roll back (`new AutoRollbackDb { }`) or read only the schema (§2.1) |
 
+The database bases give a spec's reads and writes outside a transaction an implicit auto session,
+as the DAOs' defaults once did (the explicit-sessions plan's `readers-no-default`): `s` in `DbSpec`
+and `PlayTestDb` (so `AppDbSpec` and `ReadOnlyFixtureSpec`), `session` in `RollbackDbSpec` (the name
+of `AutoRollbackDb`'s). A spec's own transaction names its session the same (`DB.localTx { implicit s => }`,
+`implicit session =>` in a `RollbackDbSpec`), and so does a hook's parameter (`(implicit s: DBSession)`),
+so that it shadows the base's: under another name the two are ambiguous, since Scala 2 gives an
+inner implicit no priority. For the same reason a spec declares no implicit session of its own beside
+the base's, and names no other local value `s` where it reads (a series id is `sid`, a fixture `fx`,
+a scheduler `scheduler`): it would hide the base's.
+
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
 before each example overrides `before` and calls `super.before`; more before the first, `beforeAll`
 and `super.beforeAll()`; a rolling-back spec whose examples must not overlap says `sequential`

@@ -3,6 +3,7 @@ package testkit
 import db.scalikejdbc.{SharedTestDb, TestDb}
 import org.specs2.mutable.Specification
 import org.specs2.specification.{BeforeAll, BeforeEach}
+import scalikejdbc.{AutoSession, DBSession}
 
 /** The base of a spec on the shared test database without a Play app, through services or
   * `autoSession`: the container and the migrations before the first example
@@ -20,6 +21,14 @@ abstract class DbSpec extends Specification with TestDb with BeforeAll with Befo
 
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()
+
+  /** The session of the spec's own reads and writes outside a transaction: the auto session, which each
+    * DAO method once defaulted to (the explicit-sessions plan's `readers-no-default`: the app's methods take
+    * the caller's session, a spec passes this one; the maintainer's decision of 2026-12-19). Named `s`, as
+    * the specs' own transactions name theirs (`DB.localTx { implicit s => }`): a local `s` shadows this one,
+    * where another name would make the two ambiguous.
+    */
+  implicit val s: DBSession = AutoSession
 }
 
 /** The base of a DAO spec on the shared test database whose examples clean up after themselves:
@@ -32,4 +41,11 @@ abstract class DbSpec extends Specification with TestDb with BeforeAll with Befo
   */
 abstract class RollbackDbSpec extends Specification with TestDb with BeforeAll {
   override def beforeAll(): Unit = SharedTestDb.init()
+
+  /** The session of the spec's own reads outside an example's transaction: the auto session, which each
+    * DAO method once defaulted to (the explicit-sessions plan's `readers-no-default`; the maintainer's
+    * decision of 2026-12-19). Named `session`, as `AutoRollbackDb`'s is: inside `new AutoRollbackDb { }`
+    * the example's own transaction shadows this one.
+    */
+  implicit val session: DBSession = AutoSession
 }

@@ -209,9 +209,9 @@ class SeriesControllerSpec extends AppDbSpec {
         val old = TestData.insertContest(None, "Wiki Loves Monuments", year - 4, "Nepal")
         val loose = TestData.insertContest(None, "Wiki Loves Earth", year, "Nepal")
         val gone = TestData.insertContest(None, "Wiki Loves Earth", year - 1, "Nepal")
-        val s = ContestSeries.createSeriesTx("Wiki Loves Monuments in Nepal", Some("wlm"), Some("Nepal"), None,
+        val series = ContestSeries.createSeriesTx("Wiki Loves Monuments in Nepal", Some("wlm"), Some("Nepal"), None,
           root.getId).toOption.get
-        Seq(now, last, old).foreach(c => ContestSeries.setSeries(c.getId, Some(s), root.getId, None))
+        Seq(now, last, old).foreach(c => ContestSeries.setSeries(c.getId, Some(series), root.getId, None))
         val admin = member("admin", now)
         Seq(last, old, loose, gone).foreach(c => TestData.addMembership(admin.getId, c.getId, "admin"))
         ContestSeries.retireContest(gone.getId, root.getId, None)

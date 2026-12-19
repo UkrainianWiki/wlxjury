@@ -46,7 +46,8 @@ object JurorContests {
     */
   def seriesEntries(user: User): Seq[db.scalikejdbc.Series] =
     if (user.seriesGranted.isEmpty) Nil
-    else db.scalikejdbc.SeriesJdbc.findByIds(user.seriesGranted).filter(_.live)
+    else db.scalikejdbc.PoolTxRunner.read(implicit s => db.scalikejdbc.SeriesJdbc.findByIds(user.seriesGranted)).filter(
+      _.live)
       .sortBy(_.name.toLowerCase(java.util.Locale.ROOT))
 
   /** The contest the session is in through a series grant only (no real membership opens it), with
@@ -74,7 +75,8 @@ object JurorContests {
     * group without a heading (as before series). One query for the series' names.
     */
   def switcherGroups(user: User, thisYear: Int = java.time.Year.now().getValue): Seq[MenuGroup] =
-    groups(switcherEntries(user), ids => db.scalikejdbc.SeriesJdbc.findByIds(ids), thisYear)
+    groups(switcherEntries(user),
+      ids => db.scalikejdbc.PoolTxRunner.read(implicit s => db.scalikejdbc.SeriesJdbc.findByIds(ids)), thisYear)
 
   def groups(entries: Seq[(UserContest, ContestJury)], seriesOf: Seq[Long] => Seq[db.scalikejdbc.Series],
       thisYear: Int): Seq[MenuGroup] =

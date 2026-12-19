@@ -22,8 +22,6 @@ import scala.concurrent.duration._
   */
 class RoundJuryChangesSpec extends DbSpec with AfterEach {
 
-  private implicit val autoSession: scalikejdbc.DBSession = scalikejdbc.AutoSession
-
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
 
@@ -147,7 +145,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
 
     "write its end when its job is cancelled, by who pressed Cancel" in {
       val (contest, round, _, y, admin) = setUp()
-      val other = createUsers("admin", 201)(contest, autoSession).head
+      val other = createUsers("admin", 201)(contest, s).head
       // a handler whose first "give" fails: the job stops failed after its "stop", then Cancel
       val h = new RoundRebalanceHandler(play.api.Configuration("jobs.roundRebalance.chunkRows" -> 2)) {
         @volatile var failed = false
@@ -201,7 +199,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
             ctx.afterCommit {
               import scalikejdbc._
               sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${y.getId} AND page_id = 4".update.apply()(
-                autoSession): Unit
+                s): Unit
             }
           }
           result
@@ -225,7 +223,7 @@ class RoundJuryChangesSpec extends DbSpec with AfterEach {
 
     "write its end when its job fails (the job's reference) and when it is then cancelled, by who pressed Cancel" in {
       val (contest, round, js, _, admin) = setUp(n = 6, perFile = 1)
-      val other = createUsers("admin", 201)(contest, autoSession).head
+      val other = createUsers("admin", 201)(contest, s).head
       val h = new RoundRebalanceHandler(play.api.Configuration()) {
         @volatile var failed = false
         override protected def beforeReassign(roundId: Long, voteIds: Seq[Long])(

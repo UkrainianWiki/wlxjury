@@ -40,8 +40,6 @@ import scala.jdk.CollectionConverters._
   */
 class RoundQuorumAuthorizationSpec extends AppDbSpec {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   "the jurors per file page's texts" should {
 
     "word the number, the stale hint and paused jurors' tasks, the Reassign hint only on a running round (F35–F37)" in {
@@ -140,7 +138,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
         sql"UPDATE contest_jury SET retired_at = NOW() WHERE id = ${f.now}".update()
         val retired = status(post(app, f, Some("admin@example.com"), r, body(f.round, 1)))
         sql"UPDATE contest_jury SET retired_at = NULL WHERE id = ${f.now}".update()
-        DB.localTx { implicit autoSession => Round.setStatus(r, Round.Status.Finalized) }
+        DB.localTx { implicit s => Round.setStatus(r, Round.Status.Finalized) }
         val finished = post(app, f, Some("admin@example.com"), r, body(f.round, 1))
         (staleStatus === CONFLICT) and (stalePage must contain("round-quorum-notice")) and
           (retired must beOneOf(CONFLICT, FORBIDDEN)) and (status(finished) === CONFLICT) and
@@ -297,7 +295,7 @@ class RoundQuorumAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
-        DB.localTx { implicit autoSession => Round.setStatus(r, Round.Status.Finalized) }
+        DB.localTx { implicit s => Round.setStatus(r, Round.Status.Finalized) }
         val finished = get(app, f, Some("admin@example.com"), form(r, f.now))
         (status(finished) === OK) and (contentAsString(finished) must not(contain(FormLink))) and
           (contentAsString(finished) must not(contain("You are a juror of this round")))
