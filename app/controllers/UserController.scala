@@ -641,7 +641,7 @@ class UserController @Inject() (cc: ControllerComponents,
             formUser <- bound.value
             if !bound.hasErrors && !boundExtras.hasErrors && User.mayAssignRoles(user, formUser.roles)
           } yield editSave(user, account, formUser, bound, shownContest)
-          val refusal = edit.flatMap(_.reads).map(_.passwordRefusal)
+          val refusal = edit.flatMap(_.outcome.toOption).map(_.passwordRefusal)
             .orElse(edited.filter(_ => !own).map(setPasswordRefusal(user, _)))
           (edited, edit, refusal.exists(_.isEmpty))
         }
@@ -719,18 +719,19 @@ class UserController @Inject() (cc: ControllerComponents,
               }
             } else {
               edit.fold[Result](accountNotFound) {
-                case UserController.EditSave(editedUser, refusal, saved, rootChange, reads) =>
-                  (refusal, reads) match {
-                    case (Some("root_change"), _) =>
+                case UserController.EditSave(editedUser, saved, rootChange, outcome) =>
+                  outcome match {
+                    case Right(checks) => updateUser(user, editedUser, saved, rootChange, extras, checks)
+                    case Left(refusal @ UserController.EditRefusal.RootChange) =>
                       onUnAuthorized(user, request,
                         Secured.Denial(pageContestOf(user, editedUser), Some(s"account:$userId"),
-                          Set(User.ROOT_ROLE), Some("root_change")))
-                    case (Some("root.own.unchanged"), _) => formErrors(bound.withError("root", "root.own.unchanged"))
-                    case (None, Some(checks)) => updateUser(user, editedUser, saved, rootChange, extras, checks)
-                    case _                    =>
+                          Set(User.ROOT_ROLE), Some(refusal.key)))
+                    case Left(refusal @ UserController.EditRefusal.RootOwnUnchanged) =>
+                      formErrors(bound.withError("root", refusal.key))
+                    case Left(refusal @ UserController.EditRefusal.EmailChangedMeanwhile) =>
                       // shown again with the stored address as the one the page showed: a resubmit is current
                       formErrors(bound.copy(data = bound.data + ("emailWas" -> editedUser.emailLo))
-                        .withError("email", "user.email.changed.meanwhile"))
+                        .withError("email", refusal.key))
                   }
               }
             }
@@ -760,18 +761,18 @@ class UserController @Inject() (cc: ControllerComponents,
     val staleEmail = emailWas.exists(_ != editedUser.emailLo)
     val emailEdited = !emailWas.contains(LoginText.email(formUser.email))
     val refusal =
-      if (staleEmail && emailEdited) Some("user.email.changed.meanwhile")
+      if (staleEmail && emailEdited) Some(UserController.EditRefusal.EmailChangedMeanwhile)
       // only a crafted request: nobody else's page has the field
-      else if (toggle.nonEmpty && !user.hasRole(User.ROOT_ROLE)) Some("root_change")
-      else if (toggle.nonEmpty && own) Some("root.own.unchanged")
+      else if (toggle.nonEmpty && !user.hasRole(User.ROOT_ROLE)) Some(UserController.EditRefusal.RootChange)
+      else if (toggle.nonEmpty && own) Some(UserController.EditRefusal.RootOwnUnchanged)
       else None
     // the role is of the contest the page showed: none is written if that isn't the account's here
     // (one's own profile after leaving the contest; an account shown in none that has joined one)
     val roles = if (shownContest.forall(_ == editedUser.contestId)) formUser.roles else Set.empty[String]
     val saved = formUser.copy(roles = roles, isRoot = rootGiven.getOrElse(editedRoot),
       email = if (staleEmail) Option(editedUser.email).getOrElse("") else formUser.email)
-    UserController.EditSave(editedUser, refusal, saved, toggle.filter(_ != editedRoot),
-      Option.when(refusal.isEmpty)(saveReads(user, editedUser, saved)))
+    UserController.EditSave(editedUser, saved, toggle.filter(_ != editedRoot),
+      refusal.toLeft(saveReads(user, editedUser, saved)))
   }
 
   /** What [[updateUser]]'s checks read, before anything is written: another account's password
@@ -1834,11 +1835,28 @@ object UserController {
       wikiTakenBy: Option[(String, Seq[User])], newRole: Option[String], contest: Option[ContestJury],
       mayEdit: Boolean, emailTaken: Boolean, currentHash: Option[String])
 
-  /** What saving the edit form of `account` does ([[UserController.editSave]]): the key it is refused with, or the
-    * account as saved, root's change of it and what [[UserController.updateUser]] checks with.
+  /** What saving the edit form of `account` does ([[UserController.editSave]]): the account as saved, root's change of
+    * it, and why it is refused ([[EditRefusal]]) or what [[UserController.updateUser]] checks with.
     */
-  private final case class EditSave(account: User, refusal: Option[String], saved: User, rootChange: Option[Boolean],
-      reads: Option[SaveReads])
+  private final case class EditSave(account: User, saved: User, rootChange: Option[Boolean],
+      outcome: Either[EditRefusal, SaveReads])
+
+  /** Why [[UserController.editSave]] refuses a save before reading its checks: `key`, the message key (the denial's
+    * reason for [[EditRefusal.RootChange]]).
+    */
+  private sealed abstract class EditRefusal(val key: String)
+
+  private object EditRefusal {
+
+    /** Another account's address, changed since the page showed it, edited too: the form again with the stored one. */
+    case object EmailChangedMeanwhile extends EditRefusal("user.email.changed.meanwhile")
+
+    /** Root changed by anyone but root (only a crafted request: nobody else's page has the field): denied. */
+    case object RootChange extends EditRefusal("root_change")
+
+    /** Root's own root changed: the form with the error. */
+    case object RootOwnUnchanged extends EditRefusal("root.own.unchanged")
+  }
 
   /** A page the own profile may send back to after a save: a local path
     * ([[Secured.safeLocalPath]]), not the profile's or another account action's (`/users/...`,
