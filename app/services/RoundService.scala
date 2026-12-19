@@ -28,6 +28,7 @@ import services.distribution.{DistributionSource, RoundDistributionHandler, Roun
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, NewJob, Progress}
 
 import javax.inject.Inject
+import scala.util.Try
 
 class RoundService @Inject() (
     dao: RoundRepo,
@@ -375,6 +376,9 @@ class RoundService @Inject() (
       if (round.inReview) false
       else if (round.distributing) RoundService.creationIntent(latest)
       else true
+    // its previous rounds, checked in their place below: read in Round's own session (its provider, until the rounds'
+    // area), so before the read, not on a second connection inside it
+    val previousChecked = Try(RoundDistributionHandler.previousRounds(round))
     // the checks before queueing, in one read
     val latest = tx.read { implicit s =>
       // not while a change of its files is half applied (R4: its source edit failed after saving it): its Retry first
@@ -391,7 +395,7 @@ class RoundService @Inject() (
           // nor while a previous round is having a juror added (the job's onRetry refuses it too)
           if (!RoundDistributionHandler.listOnly(j)) RoundDistributionHandler.requireNoPreviousRebalance(round)
         case _ =>
-          RoundDistributionHandler.previousRounds(round)
+          previousChecked.get
           RoundDistributionHandler.requireNoExcluderBusy(round)
           RoundDistributionHandler.excludedRounds(round)
           // the jurors only where the files go to them now: a fill held in review needs none yet
@@ -412,7 +416,7 @@ class RoundService @Inject() (
               s"a previous round of round $roundId is having a juror added: distribute again when that has finished")
           // a source edit or a quorum change failed after its commit since the check above (the job's onRetry reads
           // it under the round's lock): its refusal, as the check's
-          case Left(refused) if services.distribution.RoundJobGate.HalfAppliedKeys(refused.messageKey) =>
+          case Left(refused) if RoundJobGate.HalfAppliedKeys(refused.messageKey) =>
             throw RoundDistributionHandler.ExcludeRoundsRefused(
               RoundDistributionHandler.ExcludeRoundsRefusal(refused.messageKey, refused.args),
               s"round $roundId: a change of its files or tasks failed after saving it, retry it first")

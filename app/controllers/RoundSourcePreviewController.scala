@@ -6,6 +6,7 @@ import modules.BlockingExecutionContext
 import org.intracer.wmua.Image
 import play.api.Logging
 import play.api.data.Form
+import play.api.data.Forms.{optional, single, text}
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import scalikejdbc.DBSession
@@ -98,11 +99,14 @@ class RoundSourcePreviewController @Inject() (
                 rid =>
                   Option.when(rid == stored.getId)(rid).flatMap(RoundSourceSnapshot.inputOf(_)))
             implicit val request: Request[AnyContent] = listed
+            // the "Preview again" preview's number, taken before the read (the round form's constraints, which
+            // binding it would run, read on connections of their own)
+            val againId = againPreviewId
             // the action's read: why the round can't be previewed, the "Preview again" preview, its proposed list
             // version and its apply, and the round's source mode
             val read = tx.read { implicit s =>
               refusal(stored).toLeft {
-                val againJob = againPreviewOf(stored)
+                val againJob = againPreviewOf(stored, againId)
                 val againVersion = againJob.flatMap(j => RoundSourceSnapshot.proposedOf(j.id))
                 val applied = againJob.filter(_ => againVersion.isEmpty).flatMap(j =>
                   JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind,
@@ -270,13 +274,18 @@ class RoundSourcePreviewController @Inject() (
     }
   }
 
-  /** The list preview "Preview again" names ([[AgainPreviewField]]), if it is a list preview of this round in its
+  /** The number "Preview again" posts ([[AgainPreviewField]]), as the round form's data has it, read without the
+    * round form's constraints ([[AgainPreviewForm]]).
+    */
+  private def againPreviewId(implicit request: Request[AnyContent]): Option[Long] =
+    AgainPreviewForm.bindFromRequest().data.get(AgainPreviewField).flatMap(_.trim.toLongOption)
+
+  /** The list preview "Preview again" names (`id`, [[againPreviewId]]), if it is a list preview of this round in its
     * contest; None for anything else (another round's or contest's job, another kind, no number): its lines are
     * then never read.
     */
-  private def againPreviewOf(stored: Round)(implicit request: Request[AnyContent], session: DBSession): Option[Job] =
-    editRoundForm.bindFromRequest().data.get(AgainPreviewField).flatMap(_.trim.toLongOption).flatMap(
-      JobJdbc.findById(_))
+  private def againPreviewOf(stored: Round, id: Option[Long])(implicit session: DBSession): Option[Job] =
+    id.flatMap(JobJdbc.findById(_))
       .filter(j => isPreviewOf(j, stored) && SourcePreview.sourceModeOf(j).contains("list"))
 
   private def isPreviewOf(job: Job, round: Round): Boolean =
@@ -767,6 +776,9 @@ object RoundSourcePreviewController {
     * server, never posted back).
     */
   val AgainPreviewField = "againPreview"
+
+  /** [[AgainPreviewField]] alone, without the round form's constraints, which read the database. */
+  private val AgainPreviewForm = Form(single(AgainPreviewField -> optional(text)))
 
   /** "Preview again" of a list preview whose proposed version a newer preview replaced: its list is gone. */
   val AgainReplacedKey = "round.source.preview.again.replaced"

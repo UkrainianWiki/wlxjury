@@ -174,7 +174,12 @@ object RoundStartBlock {
     without.toSet -- User.roundsWithJurors(without)
   }
 
-  /** [[mayFindFilesAgain]] with the round's latest distribution job and jurors read now. */
+  /** [[mayFindFilesAgain]] with the round's latest distribution job and jurors read now: the job in the caller's
+    * session, the jurors in `object User`'s own (`User.findRoundJurors`, until the accounts' area). No app caller: the
+    * specs' oracle for one round, which the Rounds page's batch ([[mayFindFilesAgainOf]]) and the header's action are
+    * checked against (RoundsPageReadsSpec, RoundActionsParitySpec); the app asks the three-argument one with what it
+    * read.
+    */
   def mayFindFilesAgain(round: Round)(implicit session: DBSession): Boolean =
     round.id.exists { id =>
       mayFindFilesAgain(round,
