@@ -253,7 +253,8 @@ class GalleryController @Inject() (
 
     // the page's files' comments in the contest, for their badges (one grouped query)
     def commentCounts(files: Seq[ImageWithRating]): Map[Long, Int] =
-      CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds)
+      db.scalikejdbc.PoolTxRunner.read(implicit s =>
+        CommentJdbc.countsByRoom(round.contestId, files.map(_.pageId), list.hiddenCommentRounds))
 
     lazy val jurors =
       if (user.canViewOrgInfo(round) && asUserId == 0) User.findByRoundSelection(round.getId)
@@ -287,7 +288,12 @@ class GalleryController @Inject() (
         // written in (all the contest's), for their badges: the organisers' only, as in the large
         // view (LargeViewController.showsCommentRounds); a juror's own report names no round
         val staff = user.canViewOrgInfo(round)
-        val comments = list.commentsOf(files)
+        val shown = files // read first: the files' reads keep their own connection until the files' area is done
+        // the page's comments and the filtered author's name, in one read
+        // (the filter by author's name, from their comments in the contest: [[CommentJdbc.authorName]])
+        val (comments, commenter) = db.scalikejdbc.PoolTxRunner.read { implicit s =>
+          (list.commentsOf(shown), list.commentsBy.map(id => id -> CommentJdbc.authorName(round.contestId, id)))
+        }
         val otherRounds =
           if (!staff) Nil else comments.values.flatten.map(_.roundId).filter(_ != round.getId).toSeq.distinct
         val commentRounds =
@@ -295,8 +301,6 @@ class GalleryController @Inject() (
           else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
         // a criteria round's results drawn per criterion, as by rate: the round with its number
         // of criteria (withCriteria), else a 3-criteria 4/4/4 vote would be 12 stars
-        // the filter by author's name, from their comments in the contest ([[CommentJdbc.authorName]])
-        val commenter = list.commentsBy.map(id => id -> CommentJdbc.authorName(round.contestId, id))
         // the Comments menu's "Comments by" authors and counts: the organisers' only; the report's
         // total is theirs (all of them, or the filtered author's: the same as commentCount, one
         // query fewer), a juror's report counts its own

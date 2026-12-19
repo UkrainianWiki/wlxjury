@@ -260,7 +260,8 @@ class LargeViewController @Inject() (
     // (decision 1 = A of the round filters proposal): the card's line into the list filtered by it
     lazy val monumentLine = list.monumentLine(hood.file)
 
-    val comments = LargeViewController.visibleComments(list, CommentJdbc.findBySubjectAndContest(pageId, round.contestId))
+    val comments = LargeViewController.visibleComments(list,
+      db.scalikejdbc.PoolTxRunner.read(implicit s => CommentJdbc.findBySubjectAndContest(pageId, round.contestId)))
     // the other rounds the comments were written in, for their badges (views.CommentRound), where the
     // viewer is shown them (LargeViewController.showsCommentRounds)
     lazy val otherRounds =
@@ -270,8 +271,8 @@ class LargeViewController @Inject() (
       if (otherRounds.isEmpty) Map.empty[Long, Round]
       else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
     // the comments of the files the strip shows, for their badges (one grouped query)
-    lazy val commentCounts =
-      CommentJdbc.countsByRoom(round.contestId, hood.following.map(_.pageId), list.hiddenCommentRounds)
+    lazy val commentCounts = db.scalikejdbc.PoolTxRunner.read(implicit s =>
+      CommentJdbc.countsByRoom(round.contestId, hood.following.map(_.pageId), list.hiddenCommentRounds))
 
     render {
       case Accepts.Html() =>

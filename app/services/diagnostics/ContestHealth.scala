@@ -192,7 +192,7 @@ object ContestHealth {
   }
 
   /** The contest's import jobs (files and monument ids), the newest first, at most `limit`. */
-  def importJobs(contestId: Long, limit: Int)(implicit session: DBSession = AutoSession): Seq[Job] =
+  def importJobs(contestId: Long, limit: Int)(implicit session: DBSession): Seq[Job] =
     JobJdbc.ofContest(contestId, Seq(ImageImportHandler.Kind), limit)
 
   /** H2's read: the countries of the contest's files (one query of its files' links to its
@@ -200,7 +200,8 @@ object ContestHealth {
     * by country, the most first; and the files in none ([[Countries]]: `recordedFiles`, the files
     * that imports recording countries brought).
     */
-  def countries(contest: ContestJury, files: Long, recordedFiles: Long): Option[Countries] =
+  def countries(contest: ContestJury, files: Long, recordedFiles: Long)(
+      implicit session: DBSession): Option[Countries] =
     for {
       categoryId <- contest.categoryId
       if ContestCountries.ofManyCountries(contest)
@@ -214,7 +215,7 @@ object ContestHealth {
     }
 
   /** The category's files deleted on Commons (V63), by the deleted files' index (V64): few. */
-  private def deletedFiles(categoryId: Long)(implicit session: DBSession = AutoSession): Set[Long] =
+  private def deletedFiles(categoryId: Long)(implicit session: DBSession): Set[Long] =
     sql"""SELECT i.page_id FROM images i STRAIGHT_JOIN category_members cm
             ON cm.category_id = $categoryId AND cm.page_id = i.page_id
           WHERE i.deleted_at IS NOT NULL""".map(_.long(1)).list().toSet
@@ -260,8 +261,8 @@ object ContestHealth {
     "health.filter.mediaType", "health.filter.excludeCategory")
 
   /** The report on the contest for `viewer` (root, or one of its admins: the controller checks). */
-  def report(contest: ContestJury, viewer: User, settings: Settings = Settings(), now: Instant = Instant.now())
-      : Report = {
+  def report(contest: ContestJury, viewer: User, settings: Settings = Settings(), now: Instant = Instant.now())(implicit
+      session: DBSession): Report = {
     val contestId = contest.getId
     val files = ImageJdbc.countByContest(contest)
     val identity = ContestIdentity.of(contest)
@@ -449,7 +450,7 @@ object ContestHealth {
   /** A job of the contest, a new round or a round's status change in the last `days` (the
     * database's clock, as the rows' times).
     */
-  private def recentActivity(contestId: Long, days: Int)(implicit session: DBSession = AutoSession): Boolean =
+  private def recentActivity(contestId: Long, days: Int)(implicit session: DBSession): Boolean =
     sql"""SELECT EXISTS(SELECT 1 FROM job WHERE contest_id = $contestId AND created_at >= NOW() - INTERVAL $days DAY)
             OR EXISTS(SELECT 1 FROM round WHERE contest_id = $contestId
                       AND COALESCE(status_changed_at, created_at) >= NOW() - INTERVAL $days DAY)"""
@@ -458,22 +459,21 @@ object ContestHealth {
   /** The contest's rounds by whether their status changed (or, with no change recorded, they were
     * created) in the last `days`.
     */
-  private def recentlyChanged(contestId: Long, days: Int)(implicit session: DBSession =
-        AutoSession): Map[Long, Boolean] =
+  private def recentlyChanged(contestId: Long, days: Int)(implicit session: DBSession): Map[Long, Boolean] =
     sql"""SELECT id, COALESCE(status_changed_at, created_at) >= NOW() - INTERVAL $days DAY FROM round
           WHERE contest_id = $contestId""".map(rs => rs.long(1) -> rs.boolean(2)).list().toMap.withDefaultValue(false)
 
   /** The jobs' creators as `viewer` may see them: members of the contest by name (masked), others
     * by name for root only.
     */
-  private def creatorsOf(contestId: Long, ids: Seq[Long], viewer: User): Map[Long, Creator] =
+  private def creatorsOf(contestId: Long, ids: Seq[Long], viewer: User)(
+      implicit session: DBSession): Map[Long, Creator] =
     if (ids.isEmpty) Map.empty
     else {
       val distinct = ids.distinct
       val members = User.contestMembers(contestId, ids = Some(distinct)).flatMap(u => u.id.map(_ -> u)).toMap
       val others = if (viewer.isRoot)
-        db.scalikejdbc.PoolTxRunner.read(implicit s => User.findByIds(distinct.filterNot(members.contains)))
-          .flatMap(u => u.id.map(_ -> u)).toMap
+        User.findByIds(distinct.filterNot(members.contains)).flatMap(u => u.id.map(_ -> u)).toMap
       else Map.empty[Long, User]
       distinct.map { id =>
         id -> members.get(id).map(u => Creator(Some(services.AccountSearch.maskEmailsIn(u.fullname)), member = true))

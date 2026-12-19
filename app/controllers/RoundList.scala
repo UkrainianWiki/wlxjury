@@ -711,7 +711,8 @@ final case class RoundList(
     * the order written: everyone's, also with the filter by author ([[commentsBy]]), whose
     * comments the report shows, the others' folded under them (commentsReport).
     */
-  def commentsOf(files: Seq[ImageWithRating]): Map[Long, Seq[org.intracer.wmua.Comment]] =
+  def commentsOf(files: Seq[ImageWithRating])(implicit
+      session: scalikejdbc.DBSession): Map[Long, Seq[org.intracer.wmua.Comment]] =
     org.intracer.wmua.CommentJdbc.findByRooms(round.contestId, files.map(_.pageId), commentsRound,
       excludeRounds = hiddenCommentRounds).groupBy(_.room)
 

@@ -101,13 +101,13 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
       createdAt = createdAt)
   }
 
-  def findAll()(implicit session: DBSession = autoSession): List[Comment] = withSQL {
+  def findAll()(implicit session: DBSession): List[Comment] = withSQL {
     select.from(CommentJdbc as c)
       //      .where.append(isNotDeleted)
       .orderBy(c.id)
   }.map(CommentJdbc(c)).list()
 
-  def findByRound(roundId: Long)(implicit session: DBSession = autoSession): List[Comment] = withSQL {
+  def findByRound(roundId: Long)(implicit session: DBSession): List[Comment] = withSQL {
     select.from(CommentJdbc as c)
       .where // .append(isNotDeleted)
       // .and
@@ -115,8 +115,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
       .orderBy(c.id)
   }.map(CommentJdbc(c)).list()
 
-  def findByRoundAndSubject(roundId: Long, subject: Long)(implicit session: DBSession =
-        autoSession): List[Comment] = withSQL {
+  def findByRoundAndSubject(roundId: Long, subject: Long)(implicit session: DBSession): List[Comment] = withSQL {
     select.from(CommentJdbc as c)
       .where // .append(isNotDeleted)
       // .and
@@ -125,7 +124,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
       .orderBy(c.id)
   }.map(CommentJdbc(c)).list()
 
-  def findBySubject(subject: Long)(implicit session: DBSession = autoSession): List[Comment] = withSQL {
+  def findBySubject(subject: Long)(implicit session: DBSession): List[Comment] = withSQL {
     select.from(CommentJdbc as c)
       .where // .append(isNotDeleted)
       // .and
@@ -138,7 +137,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
     * index (V101); a file without comments is absent.
     */
   def countsByRoom(contestId: Long, rooms: Seq[Long], excludeRounds: Seq[Long] = Nil)(implicit
-      session: DBSession = autoSession
+      session: DBSession
   ): Map[Long, Int] =
     if (rooms.isEmpty) Map.empty
     else
@@ -167,7 +166,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
     * rate) once: independent of the round's size, where starting from the round's vote rows
     * would read all its index entries.
     */
-  def roundCounts(contestId: Long, roundId: Long)(implicit session: DBSession = autoSession): RoundCounts =
+  def roundCounts(contestId: Long, roundId: Long)(implicit session: DBSession): RoundCounts =
     sql"""SELECT COALESCE(SUM(c.round_id = $roundId), 0), COUNT(DISTINCT CASE WHEN c.round_id = $roundId THEN c.room END),
                  COUNT(*), COUNT(DISTINCT c.room)
           FROM comment c
@@ -183,7 +182,7 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
     */
   def findByRooms(contestId: Long, rooms: Seq[Long], roundId: Option[Long] = None, userId: Option[Long] = None,
       excludeRounds: Seq[Long] = Nil)(implicit
-      session: DBSession = autoSession
+      session: DBSession
   ): List[Comment] =
     if (rooms.isEmpty) Nil
     else
@@ -207,13 +206,12 @@ object CommentJdbc extends SQLSyntaxSupport[Comment] {
     * without comments in the contest reads the whole table (production's copy: 20,822 rows,
     * 7 ms, against 1,943 index rows, 1.9 ms).
     */
-  def authorName(contestId: Long, userId: Long)(implicit session: DBSession = autoSession): Option[String] =
+  def authorName(contestId: Long, userId: Long)(implicit session: DBSession): Option[String] =
     sql"""select username from comment where id =
             (select max(id) from comment where contest_id = $contestId and user_id = $userId)"""
       .map(_.string(1)).single()
 
-  def findBySubjectAndContest(subject: Long, contestId: Long)(implicit session: DBSession =
-        autoSession): List[Comment] = withSQL {
+  def findBySubjectAndContest(subject: Long, contestId: Long)(implicit session: DBSession): List[Comment] = withSQL {
     select.from(CommentJdbc as c)
       .where
       .eq(c.room, subject).and

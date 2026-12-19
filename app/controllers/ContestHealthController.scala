@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, User}
+import db.scalikejdbc.{ContestJuryJdbc, TxRunner, User}
 import modules.BlockingExecutionContext
 import play.api.Configuration
 import play.api.i18n.I18nSupport
@@ -17,7 +17,7 @@ import javax.inject.Inject
   * contest's files' country links (H2).
   */
 class ContestHealthController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext,
-    config: Configuration)
+    config: Configuration, tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
 
@@ -26,11 +26,10 @@ class ContestHealthController @Inject() (cc: ControllerComponents, blocking: Blo
   def page(contestId: Long): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) {
       user => implicit request =>
-        ContestJuryJdbc.findById(contestId).fold[Result](
-          NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-        ) { contest =>
-          Ok(views.html.contestHealth(user, ContestHealth.report(contest, user, settings)))
-            .withHeaders(CACHE_CONTROL -> "no-store")
-        }
+        // the contest and its report in one read, then the page
+        tx.read(implicit s => ContestJuryJdbc.findById(contestId).map(ContestHealth.report(_, user, settings)))
+          .fold[Result](NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))) {
+            report => Ok(views.html.contestHealth(user, report)).withHeaders(CACHE_CONTROL -> "no-store")
+          }
     }
 }

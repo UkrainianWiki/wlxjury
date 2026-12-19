@@ -14,6 +14,9 @@ import testkit.TestData
   */
 object PlanScenarios {
 
+  /** The auto session of the fixture's reads and writes outside a transaction (the test bases' `s`). */
+  private implicit val s: scalikejdbc.DBSession = scalikejdbc.AutoSession
+
   private val gallery = new GalleryService
 
   /** The juror's gallery in every order and tab (first and last page), a region, a file's

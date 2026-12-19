@@ -341,7 +341,9 @@ class RoundReviewController @Inject() (
               val monument = files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
               val following = read.drop(index + 1).take(Neighbourhood.Following)
               // the file's comments in the contest, as a round's large view shows them, with the form
-              val comments = CommentJdbc.findBySubjectAndContest(pageId, round.contestId)
+              val comments =
+                db.scalikejdbc.PoolTxRunner.read(implicit s =>
+                  CommentJdbc.findBySubjectAndContest(pageId, round.contestId))
               val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
               val commentRounds =
                 if (otherRounds.isEmpty) Map.empty[Long, Round]

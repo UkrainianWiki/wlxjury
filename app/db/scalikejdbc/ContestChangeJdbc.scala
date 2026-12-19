@@ -127,7 +127,7 @@ object ContestChangeJdbc {
     ()
   }
 
-  def findByContest(contestId: Long, limit: Int)(implicit session: DBSession = AutoSession): Seq[ContestChange] =
+  def findByContest(contestId: Long, limit: Int)(implicit session: DBSession): Seq[ContestChange] =
     sql"SELECT $columns FROM contest_change WHERE contest_id = $contestId ORDER BY id DESC LIMIT $limit"
       .map(extract).list.apply()
 
@@ -135,7 +135,7 @@ object ContestChangeJdbc {
     * most `limit`: the change log reads its rounds' entries and the others each with a limit of its own.
     */
   def findByContestOf(contestId: Long, kinds: Seq[String], limit: Int, except: Boolean = false)(implicit
-      session: DBSession = AutoSession): Seq[ContestChange] =
+      session: DBSession): Seq[ContestChange] =
     if (kinds.isEmpty) { if (except) findByContest(contestId, limit) else Nil }
     else {
       val kindCond = if (except) sqls"kind NOT IN ($kinds)" else sqls"kind IN ($kinds)"
@@ -155,7 +155,7 @@ object ContestChangeJdbc {
     * `(contest_id, id)` index (the Rounds page's held, stopped rounds); a round with no such entry has no key.
     */
   def latestRoundPathsSinceJobs(contestId: Long, held: Seq[(Long, Long)], paths: Seq[String])(implicit
-      session: DBSession = AutoSession): Map[Long, String] =
+      session: DBSession): Map[Long, String] =
     if (paths.isEmpty || held.isEmpty) Map.empty
     else {
       // the rounds and their jobs as a derived table, every value bound
@@ -176,18 +176,18 @@ object ContestChangeJdbc {
         .groupBy(_._1).map { case (roundId, rows) => roundId -> rows.maxBy(_._2)._3 }
     }
 
-  def findBySeries(seriesId: Long, limit: Int)(implicit session: DBSession = AutoSession): Seq[ContestChange] =
+  def findBySeries(seriesId: Long, limit: Int)(implicit session: DBSession): Seq[ContestChange] =
     sql"SELECT $columns FROM contest_change WHERE series_id = $seriesId ORDER BY id DESC LIMIT $limit"
       .map(extract).list.apply()
 
-  def findByBatch(batchId: Long)(implicit session: DBSession = AutoSession): Seq[ContestChange] =
+  def findByBatch(batchId: Long)(implicit session: DBSession): Seq[ContestChange] =
     sql"SELECT $columns FROM contest_change WHERE batch_id = $batchId ORDER BY id".map(extract).list.apply()
 
   /** A contest's change log: its latest `perList` entries of its own kinds and its latest `perList`
     * of its rounds' ([[RoundKinds]]), merged, the newest first: many round entries never push the
     * contest's own out.
     */
-  def changeLog(contestId: Long, perList: Int)(implicit session: DBSession = AutoSession): Seq[ContestChange] =
+  def changeLog(contestId: Long, perList: Int)(implicit session: DBSession): Seq[ContestChange] =
     (findByContestOf(contestId, RoundKinds, perList, except = true) ++ findByContestOf(contestId, RoundKinds, perList))
       .sortBy(-_.id)
 
@@ -195,7 +195,7 @@ object ContestChangeJdbc {
     * statistics page reads its juror entries and its settings entries each with a limit of its own.
     */
   def findByRound(contestId: Long, roundId: Long, limit: Int, kinds: Seq[String] = RoundKinds)(implicit
-      session: DBSession = AutoSession): Seq[ContestChange] =
+      session: DBSession): Seq[ContestChange] =
     if (kinds.isEmpty) Nil
     else
       sql"""SELECT $columns FROM contest_change WHERE contest_id = $contestId AND kind IN ($kinds)
@@ -206,8 +206,7 @@ object ContestChangeJdbc {
     * picker's basis), whatever entries of other kinds or paths followed it (a jury's change writes two per add): its
     * basis. One read bounded by the contest's entries (the `(contest_id, id)` index), as [[findByRound]].
     */
-  def latestTopImagesBasis(contestId: Long, roundId: Long)(implicit session: DBSession =
-        AutoSession): Option[JsObject] =
+  def latestTopImagesBasis(contestId: Long, roundId: Long)(implicit session: DBSession): Option[JsObject] =
     sql"""SELECT $columns FROM contest_change WHERE contest_id = $contestId AND kind IN ($RoundSettingKinds)
           AND CAST(JSON_VALUE(detail, '$$.round') AS UNSIGNED) = $roundId
           AND JSON_EXTRACT(detail, '$$.topImagesBasis') IS NOT NULL ORDER BY id DESC LIMIT 1"""
@@ -216,7 +215,7 @@ object ContestChangeJdbc {
   /** The latest change of each of the contests (its id), of the contest's own kinds (not its
     * rounds'), for an undo to tell what changed since.
     */
-  def latestOf(contestIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, ContestChange] =
+  def latestOf(contestIds: Seq[Long])(implicit session: DBSession): Map[Long, ContestChange] =
     if (contestIds.isEmpty) Map.empty
     else
       sql"""SELECT $columns FROM contest_change WHERE id IN (
@@ -232,7 +231,7 @@ object ContestChangeJdbc {
   /** The latest bulk assignments, the newest first, at most `limit`: the batches of
     * `series_assigned` rows, and of each the undo's batch (its rows' `undoOf`).
     */
-  def recentBatches(limit: Int)(implicit session: DBSession = AutoSession): Seq[Batch] = {
+  def recentBatches(limit: Int)(implicit session: DBSession): Seq[Batch] = {
     val batches = sql"""SELECT batch_id, MIN(actor_id), UNIX_TIMESTAMP(MIN(created_at)), COUNT(*) FROM contest_change
           WHERE batch_id IS NOT NULL AND kind = $SeriesAssigned GROUP BY batch_id ORDER BY batch_id DESC LIMIT $limit"""
       .map(rs => (rs.long(1), rs.long(2), DbTime.fromEpochSeconds(rs.bigDecimal(3)), rs.int(4))).list.apply()
@@ -241,7 +240,7 @@ object ContestChangeJdbc {
   }
 
   /** Of the batches, those undone: batch -> the undo's batch. */
-  def undoneBatches(batchIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Long] =
+  def undoneBatches(batchIds: Seq[Long])(implicit session: DBSession): Map[Long, Long] =
     if (batchIds.isEmpty) Map.empty
     else
       sql"""SELECT CAST(JSON_VALUE(detail, '$$.undoOf') AS UNSIGNED) AS undo_of, MIN(batch_id) FROM contest_change

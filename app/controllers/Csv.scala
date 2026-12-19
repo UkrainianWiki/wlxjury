@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ImageJdbc, Round, User, VoteJdbc}
+import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round, User, VoteJdbc}
 import de.siegmar.fastcsv.writer.CsvWriter
 import org.apache.pekko.NotUsed
 import org.apache.pekko.http.scaladsl.model.ContentTypes
@@ -151,9 +151,11 @@ object Csv {
       Source.fromIterator(() => pageIds.grouped(chunk))
         .mapAsync(1)(ids =>
           Future {
-            (ids, ImageJdbc.findByPageIds(ids),
-              CommentJdbc.findByRooms(list.round.contestId, ids, list.commentsRound, list.commentsBy,
-                list.hiddenCommentRounds).groupBy(_.room))
+            PoolTxRunner.read { implicit s =>
+              (ids, ImageJdbc.findByPageIds(ids),
+                CommentJdbc.findByRooms(list.round.contestId, ids, list.commentsRound, list.commentsBy,
+                  list.hiddenCommentRounds).groupBy(_.room))
+            }
           })
         .mapConcat { case (ids, images, comments) =>
           for {

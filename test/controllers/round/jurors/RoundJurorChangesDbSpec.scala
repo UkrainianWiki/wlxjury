@@ -61,6 +61,9 @@ class RoundJurorChangesDbSpec extends DbSpec {
 /** The contest, round and accounts of [[RoundJurorChangesSpec]] and [[RoundJurorChangesDbSpec]], and what they read. */
 private[jurors] object RoundJurorChangesFixture extends TestDb {
 
+  /** The auto session of the fixture's reads and writes outside a transaction (the test bases' `s`). */
+  private implicit val s: scalikejdbc.DBSession = scalikejdbc.AutoSession
+
   case class Fixture(contest: ContestJury, round: Round, adminJ: User, admin: User, juror: User)
 
   /** An open binary round R with 20 files, judged by a juror and an admin of the contest
