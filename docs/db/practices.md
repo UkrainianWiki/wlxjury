@@ -308,8 +308,9 @@ would hide a pool misconfiguration from `/ready`.
 **5.2 `AutoSession` defaults are for reads.** A DAO method defaulting to `AutoSession` runs
 each call on its own autocommit connection. Inside a transaction pass the session; writers
 take `(implicit session: DBSession)` without a default, and so do the readers of an area the
-explicit-sessions plan's `readers-no-default` has done (the series' so far): a request reads them in
-one `tx.read`, a single read outside a transaction in the runner's `read`, a spec in its base's
+explicit-sessions plan's `readers-no-default` has done (the series' so far): a page reads them in
+one `tx.read` and renders after it (its templates' own reads, the navbar's, then take their connection
+once this one is back), a single read outside a transaction in the runner's `read`, a spec in its base's
 session (testing §1.4); the ORM's inherited finders (`findById`, `findAll`, `where`, `countBy`, …)
 keep the library's default, a residual the maintainer accepted (2026-12-19). A writer's caller outside a transaction takes
 the runner's `autoCommit` (or `localTx`, when the writes must commit together). An implicit provider of an auto session

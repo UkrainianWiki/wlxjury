@@ -80,10 +80,16 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
   /** [[SeriesController.grantTree]]. */
   def grantTree(grants: Seq[SeriesGrant]): Seq[(SeriesGrant, Int)] = SeriesController.grantTree(grants)
 
+  /** A page's reads in one `tx.read`, its rendering after it: `read` reads everything into values and gives
+    * the rendering, which reads nothing, so the templates' own reads (the navbar's) take their connection once
+    * this one is back in the pool, not beside it.
+    */
+  private def readThenRender(read: DBSession => () => Result): Result = tx.read(read)()
+
   // ── /admin/series ─────────────────────────────────────────────────────────
 
   def list(): EssentialAction = withAuth(root) { user => implicit request =>
-    tx.read { implicit session =>
+    readThenRender { implicit session =>
       val series = SeriesJdbc.findAll()
       val contests = ContestJuryJdbc.findAll()
       val batches = ContestChangeJdbc.recentBatches(20)
@@ -95,11 +101,12 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
       val names = User.findByIds((batches.map(_.actorId) ++ series.flatMap(_.createdBy) ++
         (recent ++ bySeriesAdmins).flatMap(g => Seq(g.userId, g.grantedBy))).distinct)
         .map(u => u.getId -> u.fullname).toMap
-      Ok(views.html.series.adminSeries(user, series, contests.groupBy(_.seriesId.getOrElse(0L)), batches, names,
-        (ContestType.all.map(SeriesIdentity.of) ++ series.flatMap(_.contestType).map(
-          SeriesIdentity.typeOfCode)).distinctBy(_.code),
-        contests.count(c => c.seriesId.isEmpty && !c.retired), recent.groupBy(_.seriesId), bySeriesAdmins))
-        .withHeaders(CACHE_CONTROL -> "no-store")
+      () =>
+        Ok(views.html.series.adminSeries(user, series, contests.groupBy(_.seriesId.getOrElse(0L)), batches, names,
+          (ContestType.all.map(SeriesIdentity.of) ++ series.flatMap(_.contestType).map(
+            SeriesIdentity.typeOfCode)).distinctBy(_.code),
+          contests.count(c => c.seriesId.isEmpty && !c.retired), recent.groupBy(_.seriesId), bySeriesAdmins))
+          .withHeaders(CACHE_CONTROL -> "no-store")
     }
   }
 
@@ -111,8 +118,8 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
   }
 
   def series(id: Long): EssentialAction = withAuth(root) { user => implicit request =>
-    tx.read { implicit session =>
-      SeriesJdbc.findById(id).fold[Result](
+    readThenRender { implicit session =>
+      SeriesJdbc.findById(id).fold[() => Result](() =>
         NotFound(views.html.errorPage(Some(user), "error.title", "series.not.found"))
       ) { s =>
         val contests = ContestSeries.contestsOf(id)
@@ -125,9 +132,11 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
         // each live grant's recomputed default start year (useful after a join, CA20)
         val defaults =
           grants.filterNot(_.revoked).map(g => g.id -> SeriesAdminJdbc.defaultFromYear(g.userId, id, thisYear)).toMap
-        Ok(views.html.series.seriesPage(user, s, contests, ContestSeries.previousIn(contests, contests), changes, names,
-          grantTree(grants), grants.filter(_.revoked).reverse, defaults, thisYear))
-          .withHeaders(CACHE_CONTROL -> "no-store")
+        () =>
+          Ok(
+            views.html.series.seriesPage(user, s, contests, ContestSeries.previousIn(contests, contests), changes, names,
+              grantTree(grants), grants.filter(_.revoked).reverse, defaults, thisYear))
+            .withHeaders(CACHE_CONTROL -> "no-store")
       }
     }
   }
@@ -190,18 +199,19 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     * else is denied (CY-3 opens a part of it to the Admins of its recent contests).
     */
   def seriesHome(id: Long): EssentialAction = withAuth(Secured.SeriesPermission(id)) { user => implicit request =>
-    tx.read { implicit session =>
-      SeriesJdbc.findById(id).fold(seriesNotFound(user)) { s =>
+    readThenRender { implicit session =>
+      SeriesJdbc.findById(id).fold[() => Result](() => seriesNotFound(user)) { s =>
         val contests = ContestSeries.contestsOf(id).filterNot(_.retired)
         val grants = SeriesAdminJdbc.liveBySeries(id)
         val admins = contests.flatMap(_.id).map(c => c -> User.findByContestAndRoles(c, Seq(User.ADMIN_ROLE))).toMap
         val names = SeriesAdmins.names(grants.flatMap(g => Seq(g.userId, g.grantedBy)))
         val reach = Secured.seriesReachOf(user).map(sc => sc.contestId -> sc.role).toMap
         val real = user.userContests.filter(_.opens).map(m => m.contestId -> m.role).toMap
-        Ok(views.html.series.seriesHome(user, s, contests, admins, grants, names, reach, real,
-          s.live && (isRoot(user) || Secured.seriesGrantedTo(user).contains(id)),
-          if (s.live) SeriesAdmins.candidates(user, id) else Nil))
-          .withHeaders(CACHE_CONTROL -> "no-store")
+        val candidates = if (s.live) SeriesAdmins.candidates(user, id) else Nil
+        () =>
+          Ok(views.html.series.seriesHome(user, s, contests, admins, grants, names, reach, real,
+            s.live && (isRoot(user) || Secured.seriesGrantedTo(user).contains(id)), candidates))
+            .withHeaders(CACHE_CONTROL -> "no-store")
       }
     }
   }
@@ -215,21 +225,22 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     */
   def grantPage(id: Long, account: Option[Long], fromYear: Option[Int]): EssentialAction =
     withAuth(Secured.SeriesPermission(id)) { user => implicit request =>
-      tx.read { implicit session =>
-        SeriesJdbc.findById(id).fold(seriesNotFound(user)) { s =>
+      readThenRender { implicit session =>
+        SeriesJdbc.findById(id).fold[() => Result](() => seriesNotFound(user)) { s =>
           val thisYear = java.time.Year.now().getValue
           // a series admin sees only the series' members (whom they may pick); any other id, as one no
           // account has, is not found: the page names no account outside the series
           account.flatMap(User.findById).filter(_.deletedAt.isEmpty)
             .filter(a => isRoot(user) || SeriesAdmins.isMember(a.getId, id) && !User.isProtectedTarget(a)) match {
-            case None          => NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
+            case None => () => NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
             case Some(grantee) =>
               val (from, to) = SeriesAdmins.bounds(user, id, thisYear).getOrElse(thisYear - 1 -> (thisYear + 1))
               val default = SeriesAdmins.defaultYear(user, id, grantee.getId, thisYear)
               val year = fromYear.filter(y => y >= from && y <= to).getOrElse(default)
-              Ok(views.html.series.grantPage(user, s, grantee, year, default, from, to,
-                SeriesAdmins.reachOf(id, grantee.getId, year)))
-                .withHeaders(CACHE_CONTROL -> "no-store")
+              val reach = SeriesAdmins.reachOf(id, grantee.getId, year)
+              () =>
+                Ok(views.html.series.grantPage(user, s, grantee, year, default, from, to, reach))
+                  .withHeaders(CACHE_CONTROL -> "no-store")
           }
         }
       }
@@ -290,11 +301,13 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
   }
 
   def proposalsPage(): EssentialAction = withAuthOn(blocking)(root) { user => implicit request =>
-    tx.read { implicit session =>
+    readThenRender { implicit session =>
       val result = proposals(None)
-      Ok(views.html.series.seriesProposals(user, result,
-        p => affectedGrants(p.existing.map(_.id), p.contests.flatMap(_.id))))
-        .withHeaders(CACHE_CONTROL -> "no-store")
+      val affected =
+        result.proposals.map(p => p -> affectedGrants(p.existing.map(_.id), p.contests.flatMap(_.id))).toMap
+      () =>
+        Ok(views.html.series.seriesProposals(user, result, p => affected.getOrElse(p, Nil)))
+          .withHeaders(CACHE_CONTROL -> "no-store")
     }
   }
 
@@ -360,8 +373,8 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
   // ── a contest's series ────────────────────────────────────────────────────
 
   def contestPage(contestId: Long): EssentialAction = withAuthOn(blocking)(root) { user => implicit request =>
-    tx.read { implicit session =>
-      ContestJuryJdbc.findById(contestId).fold[Result](
+    readThenRender { implicit session =>
+      ContestJuryJdbc.findById(contestId).fold[() => Result](() =>
         NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
       ) { contest =>
         val all = SeriesJdbc.findAll()
@@ -373,10 +386,14 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
         val names = users.map(u => u.getId -> u.fullname).toMap
         val accounts = views.RoundChangeText.accountNames(users)
         val reuse = ContestReuse.check(contest, reuseSettings)
-        Ok(views.html.series.contestSeries(user, contest, all, ContestSeries.previous(contest),
-          all.filter(s => s.live && !SeriesIdentity.mismatch(s, contest)).map(_.id).toSet, reuse, changes, names,
-          ContestSeries.liveRoundRefusal(contestId), movedGrants(contest, all), accounts))
-          .withHeaders(CACHE_CONTROL -> "no-store")
+        val previous = ContestSeries.previous(contest)
+        val refusal = ContestSeries.liveRoundRefusal(contestId)
+        val moved = movedGrants(contest, all)
+        () =>
+          Ok(views.html.series.contestSeries(user, contest, all, previous,
+            all.filter(s => s.live && !SeriesIdentity.mismatch(s, contest)).map(_.id).toSet, reuse, changes, names,
+            refusal, moved, accounts))
+            .withHeaders(CACHE_CONTROL -> "no-store")
       }
     }
   }

@@ -868,10 +868,13 @@ object Secured {
     */
   def withSeries(user: User, currentContestId: Option[String]): User = {
     val real = inCurrentContest(user, currentContestId)
-    val granted = db.scalikejdbc.PoolTxRunner.read(implicit s => SeriesAdminJdbc.liveByUser(user.getId)).map(_.seriesId)
+    // one read: the grants, and the contests they reach only if there is one
+    val (granted, reach) = db.scalikejdbc.PoolTxRunner.read { implicit s =>
+      val granted = SeriesAdminJdbc.liveByUser(user.getId).map(_.seriesId)
+      (granted, if (granted.isEmpty) Nil else SeriesAdminJdbc.seriesContests(user.getId))
+    }
     if (granted.isEmpty) real
     else {
-      val reach = db.scalikejdbc.PoolTxRunner.read(implicit s => SeriesAdminJdbc.seriesContests(user.getId))
       val withReach = real.copy(seriesContests = reach, seriesGranted = granted)
       currentContestId.flatMap(_.toLongOption)
         .filterNot(id => withReach.contestId.contains(id))

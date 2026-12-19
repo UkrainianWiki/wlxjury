@@ -30,7 +30,7 @@ trait PlayTestDb extends TestDb {
     * the specs' own transactions name theirs (`DB.localTx { implicit s => }`): a local `s` shadows this one,
     * where another name would make the two ambiguous.
     */
-  implicit val s: DBSession = AutoSession
+  protected implicit val s: DBSession = AutoSession
 
   /** Run `body` with a Play application.
     *
