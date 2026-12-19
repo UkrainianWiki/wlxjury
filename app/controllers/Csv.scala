@@ -118,6 +118,7 @@ object Csv {
       Source.fromIterator(() => pageKeys.map(_._1).grouped(chunk))
         .mapAsync(1)(ids =>
           Future {
+            // a read per chunk: no connection held while the rows stream
             PoolTxRunner.read { implicit s =>
               val averages = if (criteria.isEmpty) Map.empty[Long, Map[Long, BigDecimal]]
               else CriteriaRate.averages(list.round.getId, ids, juror)
@@ -155,6 +156,7 @@ object Csv {
       Source.fromIterator(() => pageIds.grouped(chunk))
         .mapAsync(1)(ids =>
           Future {
+            // a read per chunk: no connection held while the rows stream
             PoolTxRunner.read { implicit s =>
               (ids, ImageJdbc.findByPageIds(ids),
                 CommentJdbc.findByRooms(list.round.contestId, ids, list.commentsRound, list.commentsBy,
