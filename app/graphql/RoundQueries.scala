@@ -254,9 +254,10 @@ object RoundQueries {
     // n + 2 rows: the cursor's own file is left out wherever it is among them (the first row if its key
     // is unchanged; further on, or past them, if a vote moved it on: then a later page shows it again),
     // and the one after the page tells whether a page follows
-    val rows = query
-      .copy(keyset = cursor.map(c => Keyset(c.values, before = false)), limit = Some(Limit(Some(size + 2), Some(0))))
-      .listKeyed()
+    val rows = PoolTxRunner.read(implicit s =>
+      query
+        .copy(keyset = cursor.map(c => Keyset(c.values, before = false)), limit = Some(Limit(Some(size + 2), Some(0))))
+        .listKeyed())
       .filterNot { case (file, _) => cursor.exists(_.pageId == file.pageId) }
       .take(size + 1)
     val page = rows.take(size)
@@ -266,7 +267,8 @@ object RoundQueries {
       endCursor = page.lastOption.map { case (file, key) =>
         ImageCursor.encode(round.getId, order, filter, asUserId, key.values, file.pageId)
       },
-      total = { ctx.checkDeadline(); query.count() })
+      // read when asked, in a read of its own
+      total = { ctx.checkDeadline(); PoolTxRunner.read(implicit s => query.count()) })
   }
 
   /** `image(roundId, pageId)`: one file of the list `roundImages` gives with the same arguments
@@ -276,7 +278,8 @@ object RoundQueries {
     val GalleryAccess(round, _, asUserId) = galleryAccess(ctx, roundId, userId)
     val id = pageId.toLongOption.getOrElse(throw GraphQLError.missing("image"))
     ctx.checkDeadline()
-    RoundList(round, asUserId).query.copy(pageIds = Some(Seq(id)), limit = Some(Limit(Some(1), Some(0)))).list()
+    PoolTxRunner.read(implicit s =>
+      RoundList(round, asUserId).query.copy(pageIds = Some(Seq(id)), limit = Some(Limit(Some(1), Some(0)))).list())
       .headOption.map(RoundImageView(_, round))
       .getOrElse(throw GraphQLError.missing("image"))
   }

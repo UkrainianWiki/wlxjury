@@ -9,7 +9,7 @@ object FirstUploadJdbc {
   final case class Checked(at: Option[Instant], uploader: Option[String])
 
   /** Only checked rows are returned; a checked row may have unknown fields. */
-  def find(pageIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Checked] =
+  def find(pageIds: Seq[Long])(implicit session: DBSession): Map[Long, Checked] =
     pageIds.distinct.grouped(1000).flatMap { ids =>
       sql"""SELECT page_id, first_upload_ms, original_uploader FROM images
         WHERE page_id IN ($ids) AND first_upload_checked = TRUE"""

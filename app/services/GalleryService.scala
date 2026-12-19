@@ -2,6 +2,7 @@ package services
 
 import controllers.RateDistribution
 import db.scalikejdbc.{ImageJdbc, Round, User}
+import scalikejdbc.DBSession
 
 class GalleryService {
 
@@ -107,7 +108,7 @@ class GalleryService {
     }
   }
 
-  def rateDistribution(user: User, round: Round): RateDistribution = {
+  def rateDistribution(user: User, round: Round)(implicit session: DBSession): RateDistribution = {
     val rateMap = ImageJdbc.rateDistribution(user.getId, round.getId)
     new RateDistribution(rateMap)
   }

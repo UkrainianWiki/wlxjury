@@ -3,11 +3,12 @@ package org.intracer.wmua.cmd
 import db.ImageRepo
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.Image
-import org.intracer.wmua.cmd.DistributeImagesSpec.{di, files, image, juror, round, video}
+import org.intracer.wmua.cmd.DistributeImagesSpec.{di, files, image, juror, noReads, round, video}
 import org.intracer.wmua.cmd.InMemoryDistribution._
 import org.specs2.mock.Mockito
 import org.specs2.mock.Mockito.{mock, theStubbed}
 import org.specs2.mutable.Specification
+import scalikejdbc.{DBSession, NoSession}
 
 class DistributeImagesSpec extends Specification with Mockito {
 
@@ -56,6 +57,9 @@ object DistributeImagesSpec {
   private val video = Image(1L, "File:1.ogv", mime = Some("application/ogg"), mediaType = Some("VIDEO"))
   private val files = List(image, video)
   private val juror = User("Juror", "juror@example.com", id = Some(10L), roles = Set("jury"))
+
+  /** The repository is a mock: nothing reads the database, so the session it is given is none. */
+  private[cmd] implicit val noReads: DBSession = NoSession
 
   private def di(images: List[Image]) = new DistributeImages(mockRepo(images))
 

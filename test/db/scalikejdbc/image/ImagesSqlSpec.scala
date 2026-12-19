@@ -26,7 +26,8 @@ class ImagesSqlSpec extends FunSuite with AutoRollbackMunitDb {
       q: SelectionQuery,
       expectedTemplate: String,
       expectedParams: Seq[Any] = Seq.empty,
-      f: SelectionQuery => SQLSyntax = _.query()
+      // built, never run: this query reads nothing to build it
+      f: SelectionQuery => SQLSyntax = _.query()(NoSession)
   ): Unit = {
     val syntax = f(q)
     assertEquals(foldSpace(syntax.value), foldSpace(expectedTemplate))

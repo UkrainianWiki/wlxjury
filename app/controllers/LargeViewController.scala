@@ -103,7 +103,7 @@ class LargeViewController @Inject() (
           case Some(Some(shown)) =>
             val list = RoundList.of(round, user, user.getId, region, GalleryView.of(request))
             // the file's place, and where the vote goes on to, before the vote changes the list
-            val hood = list.around(pageId)
+            val hood = PoolTxRunner.read(implicit s => list.around(pageId))
 
             // the juror's own vote of the file in the round, or of one of the round's criteria; a
             // file the juror has no vote for in the round, or a criterion the round hasn't,
@@ -146,7 +146,9 @@ class LargeViewController @Inject() (
               // if it has no other
               val stays = voted.exists(_ > 1)
               val next = hood.flatMap(h => if (stays) Some(h.file) else h.next)
-              val moved = hood.filter(_ => !stays).flatMap(h => list.voteMoved(pageId, h.position, select))
+              // read after the vote's own transaction
+              val moved = hood.filter(_ => !stays).flatMap(h =>
+                PoolTxRunner.read(implicit s => list.voteMoved(pageId, h.position, select)))
               Redirect(next.fold(list.pageUrl(1))(file => list.largeUrl(file.pageId))).flashing(
                 moved.map(_.flash).toSeq: _*)
             }
@@ -218,7 +220,7 @@ class LargeViewController @Inject() (
     * region), the list's first page.
     */
   private def showRound(pageId: Long, user: User, list: RoundList)(implicit request: Request[Any]): Result =
-    list.around(pageId).fold(Redirect(list.pageUrl(1)))(showFile(_, user, list))
+    PoolTxRunner.read(implicit s => list.around(pageId)).fold(Redirect(list.pageUrl(1)))(showFile(_, user, list))
 
   private def showFile(hood: Neighbourhood, user: User, viewed: RoundList)(implicit request: Request[Any]): Result = {
     val asUserId = viewed.asUserId
@@ -253,12 +255,13 @@ class LargeViewController @Inject() (
     val jurorCriteria = JurorCriteria(roundCriteria,
       if (roundCriteria.isEmpty || votes.isEmpty) Map.empty else CriteriaRate.ratesOfFile(round.getId, pageId))
 
-    val monument = hood.file.image.monumentId.flatMap(id => if (id.trim.nonEmpty) MonumentJdbc.find(id) else None)
+    val monument = hood.file.image.monumentId.filter(_.trim.nonEmpty)
+      .flatMap(id => PoolTxRunner.read(implicit s => MonumentJdbc.find(id)))
     // the card names a nomination's own monument after it (RegionScheme.monumentRegion)
     val regions = monument.flatMap(_ => ContestJuryJdbc.findById(round.contestId)).map(RegionScheme.of)
     // the monument's files in this list, from the file's monument id even without a monument row
     // (decision 1 = A of the round filters proposal): the card's line into the list filtered by it
-    lazy val monumentLine = list.monumentLine(hood.file)
+    lazy val monumentLine = PoolTxRunner.read(implicit s => list.monumentLine(hood.file))
 
     val comments = LargeViewController.visibleComments(list,
       PoolTxRunner.read(implicit s => CommentJdbc.findBySubjectAndContest(pageId, round.contestId)))

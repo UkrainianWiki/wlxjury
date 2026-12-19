@@ -21,6 +21,7 @@ import play.api.data.Forms.{boolean, mapping, number, of, optional, seq, single,
 import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
+import scalikejdbc.DBSession
 import services.RoundService
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.{Job, JobJdbc}
@@ -123,13 +124,15 @@ class RoundReviewController @Inject() (
                       // the pager's total: of the place chosen, as its menu counts it (placeCounts), else the tab's
                       lazy val listCount = (list, view.region) match {
                         case (ImageJdbc.FileList.RoundImages(roundId, st, country @ Some(_)), _) =>
-                          ImageJdbc.roundImageCount(roundId, st, country)
-                        case (_, Some(r)) => ImageJdbc.regionCounts(list).getOrElse(r, 0)
-                        case _            => counts.getOrElse(status, 0)
+                          PoolTxRunner.read(implicit s => ImageJdbc.roundImageCount(roundId, st, country))
+                        case (_, Some(r)) =>
+                          PoolTxRunner.read(implicit s => ImageJdbc.regionCounts(list)).getOrElse(r, 0)
+                        case _ => counts.getOrElse(status, 0)
                       }
                       val pager = lines.fold(if (dqTab) Pager(1, 0) else Pager(math.max(page, 1), listCount))(_.pager)
                       val files = if (dqTab || lines.isDefined) Nil
-                      else ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
+                      else PoolTxRunner.read(implicit s =>
+                        ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset))
                       // the round's header and menu (round/menu, design D step 3), Matching files current: read for the user the
                       // action's builder passes (a series grant's derived role: RoundViewers.of), the facts only where it shows
                       // a button; with the Rounds page's whole filter (the page's own tabs of files are `tab`, which its buttons
@@ -213,7 +216,8 @@ class RoundReviewController @Inject() (
                         // step 2's heading once the matching has ended: the contest's files (a count over its
                         // category), read only then, not on each view while the files are being matched
                         contestFiles =
-                          if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest)
+                          if (nextStep.exists(_.state != RoundNextStep.Matching))
+                            PoolTxRunner.read(implicit s => ImageJdbc.countByContest(view.contest))
                           else 0L,
                         source = source,
                         // a list's or Commons category's files not eligible by why (V124), of the version the summary shows, once
@@ -303,7 +307,8 @@ class RoundReviewController @Inject() (
             _ => NotFound(Json.obj("error" -> "not_found")),
             { view =>
               val messages: Messages = messagesApi.preferred(request)
-              placeCounts(view.contest, round, view.reviewStatus.get, view.countries).fold(
+              PoolTxRunner.read(implicit s =>
+                placeCounts(view.contest, round, view.reviewStatus.get, view.countries)).fold(
                 Ok(PlaceMenu.json(None, messages("region.all"), view.regionUrl("all"), Nil, view.regionUrl))) {
                 case (scheme, counts) =>
                   val places = scheme.places(counts.map { case (place, n) => place -> Some(n) })(messages)
@@ -333,18 +338,22 @@ class RoundReviewController @Inject() (
           notFound(user, _),
           { view =>
             val list = view.list.get
-            val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
-            val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
+            // the file's place and the files around it, in one read
+            val (offset, read) = PoolTxRunner.read { implicit s =>
+              val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
+              (offset, ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset))
+            }
             val files = read.take(Neighbourhood.Window)
             val index = files.indexWhere(_.image.pageId == pageId)
             if (index < 0) Redirect(view.listUrl(1))
             else {
-              val monument = files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_))
               val following = read.drop(index + 1).take(Neighbourhood.Following)
-              // the file's comments in the contest, as a round's large view shows them, with the form
-              val comments =
-                PoolTxRunner.read(implicit s =>
+              // the file's monument and its comments in the contest, as a round's large view shows them, with the form:
+              // in one read
+              val (monument, comments) = PoolTxRunner.read { implicit s =>
+                (files(index).image.monumentId.filter(_.trim.nonEmpty).flatMap(MonumentJdbc.find(_)),
                   CommentJdbc.findBySubjectAndContest(pageId, round.contestId))
+              }
               val otherRounds = comments.map(_.roundId).filter(_ != round.getId).distinct
               val commentRounds =
                 if (otherRounds.isEmpty) Map.empty[Long, Round]
@@ -703,7 +712,8 @@ class RoundReviewController @Inject() (
     if (!tabs.contains(status)) Left("error.not.found")
     else
       ContestJuryJdbc.findById(round.contestId).toRight("error.contest.not.found").flatMap { contest =>
-        val countries = country.filter(_ => PlaceScheme.byCountries(contest)).flatMap(_ => PlaceScheme.countries(contest))
+        val countries = country.filter(_ => PlaceScheme.byCountries(contest))
+          .flatMap(_ => PoolTxRunner.read(implicit s => PlaceScheme.countries(contest)))
         val chosen = country.filter(_ => countries.isDefined)
         if (chosen.exists(c => !countries.exists(_.has(c)))) Left("error.not.found")
         else Right(ContestFilesView(contest, deletedOnly = false, Some(round), Some(region).filter(_ != "all"),
@@ -775,7 +785,7 @@ object RoundReviewController {
       SettingLock.Locked(e.key, e.args, round +: contestRounds))
     // the images that passed the filters, and per place: only once the fill ended
     val places = if (!ready) None
-    else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
+    else PoolTxRunner.read(implicit s => placeCounts(contest, round, RoundImageJdbc.Status.In, None)).map {
       case (scheme, counts) => (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
     }
     JurorsFormView(
@@ -1037,8 +1047,8 @@ object RoundReviewController {
     * round's files, `countries` if already read), regions by the round's files' monument ids
     * ([[ImageJdbc.regionCounts]]); None for a contest of neither.
     */
-  def placeCounts(contest: ContestJury, round: Round, status: String, countries: Option[PlaceScheme.Countries])
-      : Option[(PlaceScheme, Map[String, Int])] =
+  def placeCounts(contest: ContestJury, round: Round, status: String, countries: Option[PlaceScheme.Countries])(
+      implicit session: DBSession): Option[(PlaceScheme, Map[String, Int])] =
     countries.orElse(Option.when(PlaceScheme.byCountries(contest))(PlaceScheme.countries(contest)).flatten) match {
       case Some(cs)                               => Some(cs -> cs.counts(RoundImageJdbc.pageIds(round.getId, status)))
       case None if PlaceScheme.byRegions(contest) =>

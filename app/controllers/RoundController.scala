@@ -19,7 +19,6 @@ import play.api.mvc.{
   Result
 }
 import play.twirl.api.Html
-import services.RoundService
 import services.distribution.RoundStartBlock
 import services.distribution.{RoundConflictsHandler, RoundConflictsService}
 import services.distribution.{
@@ -33,6 +32,7 @@ import services.distribution.{
 }
 import services.imports.{FileTitles, ImportSource, WikiTitle}
 import services.jobs.{Job, JobError, JobJdbc}
+import services.{ImageService, RoundService}
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
@@ -85,7 +85,7 @@ class RoundController @Inject() (
               views.html.rounds(
                 user,
                 rounds,
-                RoundImageCounts.get(rounds.flatMap(_.id))(ImageJdbc.imageCountByRounds),
+                tx.read(implicit s => RoundImageCounts.get(rounds.flatMap(_.id))(ImageJdbc.imageCountByRounds)),
                 jobs,
                 contest,
                 // root's all-rounds check: not shown to a contest's admins
@@ -352,7 +352,7 @@ class RoundController @Inject() (
         waitFor = RoundFormWait.of(form, contestId, waitKey),
         summaryHeading = summaryHeading,
         cutPicker = cutPicker,
-        contestFileCount = contest.map(ImageJdbc.countByContest),
+        contestFileCount = contest.map(c => tx.read(implicit s => ImageJdbc.countByContest(c))),
         contest = contest,
         storedUpload = stored.flatMap(_.uploadWindow),
         // File rules' sections, open or read by flow.RoundActions for the viewer (the user the action's builder passes),
@@ -367,7 +367,7 @@ class RoundController @Inject() (
         posted = request.attrs.get(RoundRulesPage.Posted),
         // "Also add these files to the contest's files": what it would do to the contest's files (Q9), and whether the
         // round has it on already (no confirmation asked then)
-        toContest = Some(RoundController.ToContestView(services.ImageService.linkPlan(contestId),
+        toContest = Some(RoundController.ToContestView(tx.read(implicit s => ImageService.linkPlan(contestId)),
           stored.exists(_.alsoToContest))))
     )
   }
@@ -1053,7 +1053,7 @@ class RoundController @Inject() (
           // box's note and the review page say). The field of the confirmation missing, if any
           // `sourcePosted`: the save writes the posted source and with it the setting, exactly when the service does
           // (a new round; a re-apply with a source mode posted, RoundService.reapplyFilters' `explicitSource`)
-          lazy val toContestPlan = services.ImageService.linkPlan(contestId)
+          lazy val toContestPlan = tx.read(implicit s => ImageService.linkPlan(contestId))
           def toContestUnconfirmed(stored: Option[Round], sourcePosted: Boolean): Option[String] = {
             val settingOn =
               if (sourcePosted) RoundService.alsoToContest(editForm.toContest, editForm.sourceMode)
