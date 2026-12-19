@@ -177,9 +177,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       .map(_.long(1)).list().flatMap(JobJdbc.findById(_)).filter(RoundDistributionHandler.fillOnly)
 
   private def cast(r: Long, page: Long, juror: User, rate: Int = 1): Unit =
-    DB.autoCommit(implicit s =>
-      sql"UPDATE vote SET rate = $rate WHERE round_id = $r AND page_id = $page AND jury_id = ${juror.getId}"
-        .update(): Unit)
+    sql"UPDATE vote SET rate = $rate WHERE round_id = $r AND page_id = $page AND jury_id = ${juror.getId}"
+      .update(): Unit
 
   /** Votes cast on files 2 (voted, to leave) and 6 (stays), and the edit leaving files 1-4 out. */
   private val minSize: Round => Round = _.copy(minMpx = Some(1))
@@ -269,15 +268,15 @@ class RoundMembershipHandlerSpec extends DbSpec {
         dedupe_key, status, params, state) VALUES (${RoundRebalanceHandler.Kind}, ${contest.getId}, 'round', $r,
         ${RoundDistributionHandler.dedupeKey(r)}, 'queued', '{}', '{}')""".updateAndReturnGeneratedKey())
       val busy = apply(pv)
-      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE id = $held".update())
+      sql"UPDATE job SET status = 'cancelled' WHERE id = $held".update()
       // finalized
-      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'finalized' WHERE id = $r".update())
+      sql"UPDATE round SET status = 'finalized' WHERE id = $r".update()
       val finalized = apply(pv)
-      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'active' WHERE id = $r".update())
+      sql"UPDATE round SET status = 'active' WHERE id = $r".update()
       // no active juror: the added file has no one to go to
-      DB.autoCommit(implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $r".update())
+      sql"UPDATE round_user SET active = FALSE WHERE round_id = $r".update()
       val noJury = apply(pv)
-      DB.autoCommit(implicit s => sql"UPDATE round_user SET active = TRUE WHERE round_id = $r".update())
+      sql"UPDATE round_user SET active = TRUE WHERE round_id = $r".update()
       // its settings changed since the preview
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(minImageSize = Some(100))))
       val changed = apply(pv)
@@ -413,9 +412,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
           TestData.rateVote(2, jurors.head.getId, r, 1)
           if (stopped) stop(r)
           val pv = previewOf(fx, r, minSize, by = admin)
-          DB.autoCommit(implicit s =>
-            sql"""UPDATE job SET state = JSON_SET(state, '$$.diff.categories.unvoted.ids',
-          JSON_ARRAY()) WHERE id = ${pv.id}""".update())
+          sql"""UPDATE job SET state = JSON_SET(state, '$$.diff.categories.unvoted.ids',
+          JSON_ARRAY()) WHERE id = ${pv.id}""".update()
           val cleared = JobJdbc.findById(pv.id).get
           val before = (rows(r), aside(r), round(r).minMpx, DistributionSource.currentSource(r))
           fx.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () =>
@@ -556,11 +554,9 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val r = openRound(fx, contest, jurors)
       val inside = Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
       val early = Instant.parse("2026-04-10T12:00:00Z").toEpochMilli
-      DB.autoCommit { implicit s =>
-        sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
-        sql"UPDATE images SET first_upload_ms = $early WHERE page_id = 10".update()
-        sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN (2, 11)".update()
-      }
+      sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
+      sql"UPDATE images SET first_upload_ms = $early WHERE page_id = 10".update()
+      sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN (2, 11)".update()
       val may = UploadWindow.of(UploadWindow.Custom,
         LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
@@ -580,10 +576,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val plain = new Setup()
       val r = openRound(plain, contest, jurors)
       val inside = Instant.parse("2026-05-10T12:00:00Z")
-      DB.autoCommit { implicit s =>
-        sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE".update()
-        sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id = 11".update()
-      }
+      sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE".update()
+      sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id = 11".update()
       val may = UploadWindow.of(UploadWindow.Custom,
         LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
@@ -630,7 +624,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val r = openRound(fx, contest, jurors)
       val pv = previewOf(fx, r, minSize, by = admin)
       // file 6 leaves the contest's category: it would be removed too, which the preview didn't show
-      DB.autoCommit(implicit s => sql"DELETE FROM category_members WHERE page_id = 6".update())
+      sql"DELETE FROM category_members WHERE page_id = 6".update()
       val before = (rows(r), votes(r), round(r).minMpx)
       val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (job.status === JobStatus.Done) and
@@ -662,7 +656,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
         params, state) VALUES (${RoundDistributionHandler.Kind}, ${contest.getId}, 'round', $later,
         ${RoundDistributionHandler.dedupeKey(later)}, 'queued', '{"mode": "fill"}', '{}')""".updateAndReturnGeneratedKey())
       val refused = fx.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why")
-      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE id = $held".update())
+      sql"UPDATE job SET status = 'cancelled' WHERE id = $held".update()
       // while it runs, between two steps: the later round's "Distribute new files" refused
       val whileRunning = mutable.Buffer.empty[Option[String]]
       fx.membership.afterPhase = Some(RoundMembershipHandler.Phase.Commit -> (() =>
@@ -820,9 +814,9 @@ class RoundMembershipHandlerSpec extends DbSpec {
         job
       }
       val first = failedOn(r)
-      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'finalized' WHERE id = $r".update())
+      sql"UPDATE round SET status = 'finalized' WHERE id = $r".update()
       val finalized = fx.scheduler.retry(first.id)
-      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'active' WHERE id = $r".update())
+      sql"UPDATE round SET status = 'active' WHERE id = $r".update()
       previewOf(fx, r, minSize, by = admin)
       val superseded = fx.scheduler.retry(first.id)
       // the other round: the Retry checks again from the pause and applies the change
@@ -896,9 +890,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       fx.membership.failAtRemove = Some(2)
       val failed = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       // a failure that needn't repeat (not a crash, nor its final check): its Retry would finish it
-      DB.autoCommit(implicit s =>
-        sql"""UPDATE job SET error = ${JobError(
-            RoundMembershipHandler.MissingKey, Seq(r.toString)).encode} WHERE id = ${failed.id}""".update())
+      sql"""UPDATE job SET error = ${JobError(
+          RoundMembershipHandler.MissingKey, Seq(r.toString)).encode} WHERE id = ${failed.id}""".update()
       val asAdmin = fx.edits.abandon(admin, failed.id, "Stuck")
       // its Retry still possible: refused
       val whileRetryable = fx.edits.abandon(root, failed.id, "Stuck")
@@ -943,8 +936,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
           // its final check fails: a vote row of a file the change removed (invariant 1), after the change was saved
           else fx.membership.afterPhases(RoundMembershipHandler.Phase.Remove) = () =>
             // by hand, as a broken writer would (the guarded writers refuse a vote of a disqualified file)
-            DB.autoCommit(implicit s =>
-              sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, ${jurors.head.getId}, $r, 0)".update(): Unit)
+            sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, ${jurors.head.getId}, $r, 0)".update(): Unit
           val first = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
           // a single crash: refused, a Retry first; it crashes again at its next window, then Abandon is the way out
           val afterOneCrash = Option.when(how == "crashed") {
@@ -954,7 +946,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
             (refused, retried)
           }
           val failed = JobJdbc.findById(first.id).get
-          val retryPossible = DB.readOnly(implicit s => RoundMembershipHandler.retryPossible(failed, round(r)))
+          val retryPossible = RoundMembershipHandler.retryPossible(failed, round(r))
           val abandoned = fx.edits.abandon(root, failed.id, "It keeps failing")
           val crashSteps = afterOneCrash.map { case (refused, retried) =>
             (refused, retried.status, RoundMembershipHandler.stateOf(retried).retriesAfterCommit)
@@ -1033,12 +1025,10 @@ class RoundMembershipHandlerSpec extends DbSpec {
       // preview's check of the cut after its lookup keeps it
       val r = openRound(fx, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(2)))
       val inside = Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
-      DB.autoCommit { implicit s =>
-        sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
-        // file 12 by the board member, its first upload not checked
-        sql"""UPDATE images SET author = 'Board member', first_upload_ms = NULL, first_upload_checked = FALSE
-              WHERE page_id = 12""".update()
-      }
+      sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
+      // file 12 by the board member, its first upload not checked
+      sql"""UPDATE images SET author = 'Board member', first_upload_ms = NULL, first_upload_checked = FALSE
+            WHERE page_id = 12""".update()
       val may = UploadWindow.of(UploadWindow.Custom,
         LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
       DB.localTx { implicit s =>
@@ -1084,9 +1074,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val r = fx.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
         jurors.map(_.getId), createdBy = admin.id, review = false, explicitSource = Some("list"),
         sourceList = Some(titles(5, 6, 7))).round.getId
-      def versions = DB.readOnly(implicit s =>
-        sql"SELECT id, preview_job_id FROM round_source WHERE round_id = $r ORDER BY id".map(rs =>
-          rs.long(1) -> rs.longOpt(2)).list())
+      def versions = sql"SELECT id, preview_job_id FROM round_source WHERE round_id = $r ORDER BY id".map(rs =>
+        rs.long(1) -> rs.longOpt(2)).list()
       val v1 = versions.head._1
       // two more applied versions: three kept
       DB.localTx { implicit s =>
@@ -1133,8 +1122,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val r = silent.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
         jurors.map(_.getId), createdBy = admin.id, review = false, explicitSource = Some("list"),
         sourceList = Some(titles(5, 6))).round.getId
-      DB.autoCommit(implicit s =>
-        sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE".update())
+      sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE".update()
       val may = UploadWindow.of(UploadWindow.Custom,
         LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
@@ -1143,12 +1131,11 @@ class RoundMembershipHandlerSpec extends DbSpec {
           .asInstanceOf[SourcePreviewService.Started].job.id)
           .get
       val version = RoundSourceSnapshot.proposedOf(pv.id).get
-      def dispositions = DB.readOnly(implicit s =>
+      def dispositions =
         sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $version AND page_id IN (13, 14) ORDER BY page_id"
-          .map(rs => rs.long(1) -> rs.string(2)).list())
-      def sharedRows = DB.readOnly(implicit s =>
-        sql"SELECT page_id, first_upload_checked FROM images WHERE page_id IN (13, 14) ORDER BY page_id"
-          .map(rs => rs.long(1) -> rs.boolean(2)).list())
+          .map(rs => rs.long(1) -> rs.string(2)).list()
+      def sharedRows = sql"SELECT page_id, first_upload_checked FROM images WHERE page_id IN (13, 14) ORDER BY page_id"
+        .map(rs => rs.long(1) -> rs.boolean(2)).list()
       val atPreview = (dispositions, sharedRows, SourcePreview.stateOf(pv).unchecked)
       val job = started(answering.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "New files"))
       val fill = fills(r).last
@@ -1175,8 +1162,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
     def file(i: Long, at: Option[Instant]) = FakeFile(images(Seq(i)).head,
       firstUpload = at.map(a => CommonsSource.FirstUpload(Some(a), Some("Uploader"))))
     def firstUpload(ids: Seq[Long], at: Option[Instant], checked: Boolean = true): Unit =
-      DB.autoCommit(implicit s => sql"""UPDATE images SET first_upload_ms = ${at.map(_.toEpochMilli)},
-        first_upload_checked = $checked WHERE page_id IN ($ids)""".update(): Unit)
+      sql"""UPDATE images SET first_upload_ms = ${at.map(_.toEpochMilli)},
+        first_upload_checked = $checked WHERE page_id IN ($ids)""".update(): Unit
 
     /** The source edit's change log entry's upload dates: (from, to), JSON null as None. */
     def uploadDatesChange(r: Long): Option[(Option[String], Option[String])] =
@@ -1438,8 +1425,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val r = openRound(fx, contest, jurors)
       firstUpload(1L to 12L, Some(inside))
       // 5: a conflict of interest's file, early; 6: one, inside; 7: early only; 2: small and early
-      DB.autoCommit(implicit s =>
-        sql"UPDATE images SET author = 'Board member' WHERE page_id IN (5, 6)".update())
+      sql"UPDATE images SET author = 'Board member' WHERE page_id IN (5, 6)".update()
       firstUpload(Seq(5L, 7L, 2L), Some(early))
       DB.localTx(implicit s => Round.writeExcludeCoi(r, excludeCoi = true))
       val pst = SourcePreview.stateOf(previewOf(fx, r, minSize.andThen(_.copy(uploadWindow = Some(may))), by = admin))

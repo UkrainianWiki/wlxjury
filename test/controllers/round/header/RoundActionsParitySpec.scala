@@ -158,7 +158,7 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       val candidate =
         TestData.createAccount(
           User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
-      def update(q: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => q.update(): Unit)
+      def update(q: SQL[Nothing, NoExtractor]): Unit = q.update(): Unit
       // an open and a stopped round whose jurors are all paused, each of whom would take files once resumed
       val paused = Seq(Phase.Open, Phase.Stopped).map { phase =>
         val r = roundIn(c, phase)
@@ -240,7 +240,7 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       val c = phaseContest()
       val rounds =
         (Phase.givenOut ++ Phase.held).toSeq.sortBy(Phase.all.indexOf(_)).map(phase => phase -> roundIn(c, phase))
-      DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
+      sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update()
       val all = casesOf(c, c.jurors.head, rounds)
       // what the page posts (snippets/startStop): a Stop of a round open, or held to open again when its job ends
       // (RoundJobHold, the state it takes then); a Start of any other (a frozen round is inactive: Round.freeze).
@@ -342,7 +342,7 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       // the same phases with the box on, and a stopped round with a change half applied
       val on = Phase.all.map { phase =>
         val r = roundIn(c, phase)
-        DB.autoCommit(implicit s => TestData.setExcludeCoi(r.getId, excludeCoi = true))
+        TestData.setExcludeCoi(r.getId, excludeCoi = true)
         phase -> Round.findById(r.getId).get
       }
       val half = roundIn(c, Phase.Stopped)
@@ -389,11 +389,9 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       // a round given out with no juror (its jurors' rows and votes taken out): the "no jurors" refusal
       // (round.new.files.locked; distributeNewFiles' DistributeImages.checkJury) compared too (fix round G6)
       val bare = roundIn(c, Phase.Stopped)
-      DB.autoCommit { implicit s =>
-        sql"DELETE FROM criteria_rate WHERE vote_id IN (SELECT id FROM vote WHERE round_id = ${bare.getId})".update()
-        sql"DELETE FROM vote WHERE round_id = ${bare.getId}".update()
-        sql"DELETE FROM round_user WHERE round_id = ${bare.getId}".update(): Unit
-      }
+      sql"DELETE FROM criteria_rate WHERE vote_id IN (SELECT id FROM vote WHERE round_id = ${bare.getId})".update()
+      sql"DELETE FROM vote WHERE round_id = ${bare.getId}".update()
+      sql"DELETE FROM round_user WHERE round_id = ${bare.getId}".update(): Unit
       val half = roundIn(c, Phase.Stopped)
       halfApplied(c, half)
       val all = casesOf(c, c.jurors.head,
@@ -411,7 +409,7 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
           JobScheduler.Settings(mode = JobScheduler.Mode.Background)),
         TestRoundServices.handler(), PoolTxRunner)
       def lastId(table: SQLSyntax): Long =
-        DB.readOnly(implicit s => sql"SELECT COALESCE(MAX(id), 0) FROM $table".map(_.long(1)).single().get)
+        sql"SELECT COALESCE(MAX(id), 0) FROM $table".map(_.long(1)).single().get
       // the press as RoundController's save makes it ("Distribute new files" ticked, nothing listed), read as the page
       // reads an answer: a job queued or resumed, offered; any refusal by its key (a require's text by its own, so that a
       // refusal of another kind shows as a difference); the job and the change log's rows it wrote taken out, so that each
@@ -434,10 +432,8 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
                     String.valueOf(e.getMessage).contains("empty jury") => Refused("round.new.files.locked")
               case e: IllegalArgumentException => Refused(s"require: ${e.getMessage}")
             }
-          DB.autoCommit { implicit s =>
-            sql"DELETE FROM contest_change WHERE id > $changes".update()
-            sql"DELETE FROM job WHERE id > $jobs".update(): Unit
-          }
+          sql"DELETE FROM contest_change WHERE id > $changes".update()
+          sql"DELETE FROM job WHERE id > $jobs".update(): Unit
           answer
         }
       }

@@ -23,7 +23,7 @@ class VoteTableSpec extends DbSpec {
       Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = 1L))
       Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 1, juryId = juror.getId, roundId = 2L))
 
-      DB.autoCommit(implicit s => sql"DELETE FROM images WHERE page_id = 1".execute.apply())
+      sql"DELETE FROM images WHERE page_id = 1".execute.apply()
 
       selectionDao.findAll().map(_.pageId).toSet === Set(2L)
     }
@@ -34,11 +34,9 @@ class VoteTableSpec extends DbSpec {
     }
 
     "have the same columns as vote_aside, in the same order" in {
-      def columns(table: String): List[String] = DB.readOnly { implicit s =>
-        sql"""SELECT COLUMN_NAME FROM information_schema.COLUMNS
+      def columns(table: String): List[String] = sql"""SELECT COLUMN_NAME FROM information_schema.COLUMNS
               WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = $table ORDER BY ORDINAL_POSITION"""
-          .map(_.string(1)).list()
-      }
+        .map(_.string(1)).list()
       (columns("vote") must not(beEmpty)) and (columns("vote_aside") === columns("vote"))
     }
   }

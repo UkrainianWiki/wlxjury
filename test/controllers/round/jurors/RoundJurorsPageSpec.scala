@@ -219,7 +219,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val all = text(page(app, c.admin, round), "round-jurors-share-line")
-        DB.autoCommit { implicit s => sql"UPDATE round SET distribution = 2 WHERE id = ${round.getId}".update() }
+        sql"UPDATE round SET distribution = 2 WHERE id = ${round.getId}".update()
         // juror1, juror2 and the admin juror are active: 8 files × 2 ÷ 3
         val some = text(page(app, c.admin, round), "round-jurors-share-line")
         (c.jurors :+ c.adminJuror).foreach(j =>
@@ -468,11 +468,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val open = roundIn(c, Phase.Open)
         val held = roundIn(c, Phase.HeldOpen)
         // a vote of each kind cast by the first juror, so that the cells have something to hide
-        Seq(open, held).foreach(r =>
-          DB.autoCommit { implicit s =>
-            sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
-            sql"UPDATE vote SET rate = -1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} AND rate = 0 ORDER BY page_id LIMIT 1".update()
-          })
+        Seq(open, held).foreach { r =>
+          sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+          sql"UPDATE vote SET rate = -1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} AND rate = 0 ORDER BY page_id LIMIT 1".update()
+        }
         def cells(d: Document, css: String) = d.select(s"#round-jurors-jurors $css").eachText().asScala.toSeq
         def links(d: Document, juror: Long) = d.select(s"#round-jurors-jurors table a[href*=/user/$juror/]").size
         def hidden(d: Document) = {
@@ -511,10 +510,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         TestData.setRoundDetails(round.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
-        def votes = DB.readOnly { implicit s =>
-          sql"SELECT id, page_id, jury_id, rate FROM vote WHERE round_id = ${round.getId} ORDER BY id"
-            .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()
-        }
+        def votes = sql"SELECT id, page_id, jury_id, rate FROM vote WHERE round_id = ${round.getId} ORDER BY id"
+          .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()
         val before = votes
         val result = post(app, Some(c.admin), round, texts("", "Kept note", ""))
         val code = status(result)
@@ -710,14 +707,12 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     route(app, signed(FakeRequest(POST, path).withFormUrlEncodedBody(body: _*), Some(user), None).withCSRFToken).get
 
   private def votes(r: Round, u: User): Long =
-    DB.readOnly(implicit s =>
-      sql"SELECT COUNT(*) FROM vote WHERE round_id = ${r.getId} AND jury_id = ${u.getId}"
-        .map(_.long(1)).single().getOrElse(0L))
+    sql"SELECT COUNT(*) FROM vote WHERE round_id = ${r.getId} AND jury_id = ${u.getId}"
+      .map(_.long(1)).single().getOrElse(0L)
 
   private def rebalanceJobs(): Long =
-    DB.readOnly(implicit s =>
-      sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind}"
-        .map(_.long(1)).single().getOrElse(0L))
+    sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind}"
+      .map(_.long(1)).single().getOrElse(0L)
 
   private def jury(r: Round): String = RoundRebalanceService.signature(
     RoundRebalanceService.juryOf(roundDao.findById(r.getId).get).jurors)
@@ -726,7 +721,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
   private def path(location: Option[String]): String = location.getOrElse("").takeWhile(_ != '#')
 
   private def perFileOne(r: Round): Boolean =
-    DB.autoCommit(implicit s => sql"UPDATE round SET distribution = 1 WHERE id = ${r.getId}".update()) == 1
+    sql"UPDATE round SET distribution = 1 WHERE id = ${r.getId}".update() == 1
 
   private def en(app: Application): Messages =
     MessagesImpl(Lang("en"), app.injector.instanceOf[MessagesApi])
@@ -887,7 +882,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val messages = en(app)
         val api = app.injector.instanceOf[MessagesApi]
         def in(lang: String) = MessagesImpl(Lang(lang), api)
-        def update(q: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => q.update(): Unit)
+        def update(q: SQL[Nothing, NoExtractor]): Unit = q.update(): Unit
         // the fixture's open round as it is: its admin who judges it is a juror of the round in the contest's jury by no
         // membership (it takes no files), none paused
         val judged = page(app, c.admin, roundIn(c, Phase.Open))
@@ -1028,7 +1023,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        DB.autoCommit { implicit s => sql"UPDATE round SET name = 'Finale' WHERE id = ${round.getId}".update() }
+        sql"UPDATE round SET name = 'Finale' WHERE id = ${round.getId}".update()
         // the service's refusal: an active juror of the round (RoundRebalanceService, job.error.rebalance.already.juror)
         val refused =
           postTo(app, c.admin, s"/admin/rounds/${round.getId}/add-juror", "juror" -> c.jurors.head.getId.toString,
@@ -1044,9 +1039,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val cand = candidate(c)
-        DB.autoCommit { implicit s =>
-          sql"UPDATE vote SET rate = 1 WHERE round_id = ${round.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
-        }
+        sql"UPDATE vote SET rate = 1 WHERE round_id = ${round.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
         // the add is theirs; the jury changed since the preview: the page again with the add's reason
         val refused =
           postTo(app, c.adminJuror, s"/admin/rounds/${round.getId}/add-juror", "juror" -> cand.getId.toString,
@@ -1104,8 +1097,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val cand = candidate(c)
         job(c, busy, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
         job(c, half, RoundMembershipHandler.Kind, Some("failed"), "roundId" -> half.getId)
-        DB.autoCommit(implicit s =>
-          sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${RoundMembershipHandler.Kind}""".update())
+        sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${RoundMembershipHandler.Kind}""".update()
         val jobs = rebalanceJobs()
         val results = Seq(busy, half).map { r =>
           val added =
@@ -1475,9 +1467,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val legacy = rated(roundIn(c, Phase.Stopped))
         DB.localTx(implicit s => RoundCriterion.insert(legacy.getId, Seq(a)))
         val yesNo = roundIn(c, Phase.Stopped)
-        DB.autoCommit { implicit s =>
-          sql"UPDATE round SET worst_mark = 1 WHERE id IN (${legacy.getId}, ${yesNo.getId})".update(): Unit
-        }
+        sql"UPDATE round SET worst_mark = 1 WHERE id IN (${legacy.getId}, ${yesNo.getId})".update(): Unit
         val other = AverageRule.all.find(_ != legacy.averageRule).get
         val savedLegacy = postRating(app, Some(c.admin), legacy,
           Seq("voteType" -> "rated", "maxRate" -> "5",
@@ -1512,9 +1502,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val voted = messages("round.rates.locked.voted")
         val seen = for (phase <- Seq(Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)) yield {
           val r = roundIn(c, phase)
-          DB.autoCommit { implicit s =>
-            sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
-          }
+          sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
           val d = page(app, c.adminJuror, r)
           val admin = page(app, c.admin, r)
           val note = d.select("#round-jurors-rates-note").text
@@ -1675,9 +1663,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         override def getRoundStat(roundId: Long, round: Round, withDeletedFiles: Boolean): RoundStat = {
           if (armed.compareAndSet(roundId, 0L)) {
             Round.setActiveOutcome(roundId, active = true, c.get.admin.id)
-            DB.autoCommit { implicit s =>
-              sql"UPDATE vote SET rate = 1 WHERE round_id = $roundId AND jury_id = ${c.get.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
-            }
+            sql"UPDATE vote SET rate = 1 WHERE round_id = $roundId AND jury_id = ${c.get.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
           }
           super.getRoundStat(roundId, round, withDeletedFiles)
         }
@@ -1738,9 +1724,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
             Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen)
           r = roundIn(c, phase)
           // a comment on a file of the round: the statistics' link to its comments report
-          _ = DB.autoCommit { implicit s =>
-            sql"SELECT page_id FROM vote WHERE round_id = ${r.getId} ORDER BY page_id LIMIT 1".map(_.long(1)).single()
-          }.foreach(page =>
+          _ = sql"SELECT page_id FROM vote WHERE round_id = ${r.getId} ORDER BY page_id LIMIT 1".map(
+            _.long(1)).single().foreach(page =>
             TestData.insertComment(c.jurors.head.getId, "juror", r.getId, Some(c.id), page, "x"))
           (who, account) <- Seq("admin" -> c.admin, "root" -> c.root, "admin-juror" -> c.adminJuror,
             "organizer" -> c.organizer, "juror" -> c.jurors.head)

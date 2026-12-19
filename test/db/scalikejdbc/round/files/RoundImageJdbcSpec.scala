@@ -43,7 +43,7 @@ class RoundImageJdbcSpec extends DbSpec {
 
   private def clean(rounds: Long*) = forall(rounds)(r => RoundImageInvariants.violations(r) must beEmpty)
 
-  private def exec(statement: SQLSyntax): Unit = DB.autoCommit(implicit s => sql"$statement".update(): Unit)
+  private def exec(statement: SQLSyntax): Unit = sql"$statement".update(): Unit
 
   "a vote insert" should {
 
@@ -54,8 +54,7 @@ class RoundImageJdbcSpec extends DbSpec {
         (statuses(r2) === Seq(1L -> "in", 2L -> "in")) and
         ((row.addedHow, row.addedByJobId, row.monumentId, row.region) === (("manual", None, Some("07-101-0001"),
           Some("07")))) and
-        (DB.readOnly(implicit s =>
-          sql"SELECT COUNT(*) FROM round_image WHERE added_at IS NULL".map(_.int(1)).single()) === Some(0)) and
+        (sql"SELECT COUNT(*) FROM round_image WHERE added_at IS NULL".map(_.int(1)).single() === Some(0)) and
         clean(r1, r2)
     }
 
@@ -271,10 +270,9 @@ class RoundImageJdbcSpec extends DbSpec {
         exec(sqls"INSERT INTO round_image (round_id, page_id, monument_id) VALUES ($r, $p, $m)")
       }
       val regionOf = SQLSyntax.createUnsafely(ImageDbNew.regionOf("ri.monument_id"))
-      DB.readOnly { implicit s =>
-        sql"SELECT ri.region <=> $regionOf, ri.region FROM round_image ri WHERE ri.round_id = $r ORDER BY ri.page_id"
-          .map(rs => rs.boolean(1) -> rs.stringOpt(2)).list()
-      } === List(true -> Some("xxx"), true -> Some("UA"), true -> None, true -> Some("123"))
+      sql"SELECT ri.region <=> $regionOf, ri.region FROM round_image ri WHERE ri.round_id = $r ORDER BY ri.page_id"
+        .map(rs => rs.boolean(1) -> rs.stringOpt(2)).list() === List(true -> Some("xxx"), true -> Some("UA"),
+        true -> None, true -> Some("123"))
     }
   }
 }

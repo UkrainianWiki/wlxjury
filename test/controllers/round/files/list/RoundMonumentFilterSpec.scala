@@ -41,10 +41,8 @@ class RoundMonumentFilterSpec extends AppDbSpec {
     def user(name: String, role: String) =
       TestData.createAccount(User(name, s"$name@example.com", None, Set(role), contestId = contest.id))
     val (juror, juror2, organizer) = (user("juror", "jury"), user("juror2", "jury"), user("organizer", "organizer"))
-    DB.autoCommit { implicit s =>
-      sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
-      TestData.insertMonuments(Seq(Monument(page = "Lists", id = M, name = "Castle")))
-    }
+    sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
+    TestData.insertMonuments(Seq(Monument(page = "Lists", id = M, name = "Castle")))
     val monuments =
       Map(1L -> M, 2L -> M, 3L -> M, 7L -> M, 4L -> "07-101-0002", 5L -> "07-101-9999", 6L -> "07-101-9999")
     val images =
@@ -128,7 +126,7 @@ class RoundMonumentFilterSpec extends AppDbSpec {
         status(get(f.large(f.juror2.getId, 7L, q), f.juror)) === FORBIDDEN
         // never another juror's file of the monument in their own list
         tiles(page(f.gallery(f.juror.getId, q), f.juror)) must not contain 7L
-        DB.autoCommit { implicit s => sql"UPDATE round SET distributing = 1 WHERE id = ${f.round.getId}".update() }
+        sql"UPDATE round SET distributing = 1 WHERE id = ${f.round.getId}".update()
         // its juror: the round's state page, without its files (DG7 of the support diagnostics plan)
         val creating = get(f.gallery(f.juror.getId, q), f.juror)
         status(creating) === OK
@@ -179,7 +177,7 @@ class RoundMonumentFilterSpec extends AppDbSpec {
     "send a vote in a stopped round to the first page of the same list, its tab, order and monument kept" in {
       testDbApp { implicit app =>
         val f = fixture()
-        DB.autoCommit { implicit s => sql"UPDATE round SET active = 0 WHERE id = ${f.round.getId}".update() }
+        sql"UPDATE round SET active = 0 WHERE id = ${f.round.getId}".update()
         val vote = route(app,
           FakeRequest(POST,
             s"/large/round/${f.round.getId}/pageid/1/select/1?filter=unrated&monument=$M&sort=latest-vote")

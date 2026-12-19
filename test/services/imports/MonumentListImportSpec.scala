@@ -54,7 +54,7 @@ class MonumentListImportSpec extends DbSpec {
     /** The jobs of a kind, of any contest. */
     def jobs(kind: String): Int = {
       import scalikejdbc._
-      DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = $kind".map(_.int(1)).single()).getOrElse(0)
+      sql"SELECT COUNT(*) FROM job WHERE kind = $kind".map(_.int(1)).single().getOrElse(0)
     }
 
     /** An import of the contest's files, as "Import files" queues it. */
@@ -181,10 +181,8 @@ class MonumentListImportSpec extends DbSpec {
       Seq("01-101-0001", "01-101-0002", "01-101-0003", "01-101-0004", "01-101-0005", "01-101-0006").map(wikidata) ===
         Seq(Some("Q42"), Some("Q7"), None, None, None, None)
       // the column as stored: only the normalized item
-      DB.readOnly { implicit s =>
-        SQL("SELECT id, wikidata FROM monument WHERE wikidata IS NOT NULL ORDER BY id")
-          .map(rs => rs.string(1) -> rs.string(2)).list()
-      } === List("01-101-0001" -> "Q42", "01-101-0002" -> "Q7")
+      SQL("SELECT id, wikidata FROM monument WHERE wikidata IS NOT NULL ORDER BY id")
+        .map(rs => rs.string(1) -> rs.string(2)).list() === List("01-101-0001" -> "Q42", "01-101-0002" -> "Q7")
 
       // imported again: a changed item replaces it, a removed one clears it
       run(Seq(withWikidata("01-101-0001", Some("Q43")), withWikidata("01-101-0002", None)))

@@ -23,7 +23,7 @@ class FirstUploadBackfillSpec extends DbSpec {
       TestData.insertImages((1L to 5L).map(id => Image(id, s"File:$id.jpg", None, None, 640, 480, author = Some("Credit"))))
       DB.localTx(implicit s => FirstUploadJdbc.recordIfUnchecked(4L, Some(first), Some("Previous")))
       // 5: marked deleted on Commons, never asked
-      DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = CURRENT_TIMESTAMP(3) WHERE page_id = 5".update())
+      sql"UPDATE images SET deleted_at = CURRENT_TIMESTAMP(3) WHERE page_id = 5".update()
       // 3: Commons answers no history for it (deleted there meanwhile, or a page it can't give)
       val commons =
         new FakeCommonsSource(Seq(answered(1L), answered(2L), FakeFile(Image(3L, "File:3.jpg", None, None, 640, 480))))

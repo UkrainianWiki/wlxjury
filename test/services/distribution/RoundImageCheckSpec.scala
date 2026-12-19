@@ -23,7 +23,7 @@ class RoundImageCheckSpec extends DbSpec {
   private val distribution = TestRoundServices.handler()
   private val scheduler = TestRoundServices.inlineScheduler(handler, distribution)
 
-  private def exec(statement: SQLSyntax): Unit = DB.autoCommit(implicit s => sql"$statement".update(): Unit)
+  private def exec(statement: SQLSyntax): Unit = sql"$statement".update(): Unit
 
   private def run(job: NewJob): Job = {
     val queued = DB.localTx(implicit s => scheduler.enqueue(job)).toOption.get
@@ -90,9 +90,8 @@ class RoundImageCheckSpec extends DbSpec {
         (RoundImageJdbc.find(r1, 5L).map(_.status) === Some("deleted")) and
         (Seq(6L, 7L).map(p => RoundImageJdbc.find(r1, p).map(_.status)) === Seq(Some("in"), Some("in"))) and
         (RoundImageJdbc.byRound(r2).size === 4) and
-        (DB.readOnly(implicit s =>
-          sql"SELECT vote_id, criteria, rate, reason FROM criteria_rate_orphan ORDER BY vote_id"
-            .map(rs => (rs.long(1), rs.long(2), rs.int(3), rs.string(4))).list()) ===
+        (sql"SELECT vote_id, criteria, rate, reason FROM criteria_rate_orphan ORDER BY vote_id"
+          .map(rs => (rs.long(1), rs.long(2), rs.int(3), rs.string(4))).list() ===
           List((99998L, 6L, 3, "orphan"), (99999L, 7L, 2, "orphan")))
     }
 
@@ -152,7 +151,7 @@ class RoundImageCheckSpec extends DbSpec {
       (job.status === JobStatus.Done) and ((bounded.details(job) \ "orphansArchived").as[Long] === 600L) and
         (steps.map(_._1).max === RoundImageCheckHandler.OrphanBatch.toLong) and
         (steps.map(_._1).filter(_ > 0).toSeq === Seq(250L, 250L, 100L)) and
-        (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM criteria_rate".map(_.int(1)).single()) must beSome(1))
+        (sql"SELECT COUNT(*) FROM criteria_rate".map(_.int(1)).single() must beSome(1))
     }
 
     "leave out a round whose distribution is queued or running" in {

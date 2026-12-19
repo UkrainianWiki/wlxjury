@@ -13,7 +13,7 @@ import controllers.round.header.RoundFrameFixture.{
   url
 }
 import org.jsoup.nodes.Element
-import scalikejdbc.{DB, SQL}
+import scalikejdbc.SQL
 import testkit.AppDbSpec
 
 import java.nio.charset.StandardCharsets
@@ -113,10 +113,8 @@ class RoundFrameSpec extends AppDbSpec {
         val t = three()
         val id = t.open.getId
         // a contest of monuments: its files by region, Matching files' place menu (the region menu)
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ?").bind(
-            t.c.id).update.apply()
-        }
+        SQL("UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ?").bind(
+          t.c.id).update.apply()
         def files(tab: String) = page(app, t.c.admin, s"/admin/rounds/$id/files?tab=$tab")
         val in = files("in")
         val tools = Option(in.selectFirst("#round-frame > #round-tab-help + nav#round-tools.navbar.wlx-round-tools"))
@@ -151,11 +149,9 @@ class RoundFrameSpec extends AppDbSpec {
       testDbApp { app =>
         val t = three()
         // two tracks: the open and the stopped round on Quality, the one held in review on Main
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE round SET track = 'Quality' WHERE id IN (?, ?)").bind(t.open.getId,
-            t.stopped.getId).update.apply()
-          SQL("UPDATE round SET track = 'Main' WHERE id = ?").bind(t.ready.getId).update.apply()
-        }
+        SQL("UPDATE round SET track = 'Quality' WHERE id IN (?, ?)").bind(t.open.getId,
+          t.stopped.getId).update.apply()
+        SQL("UPDATE round SET track = 'Main' WHERE id = ?").bind(t.ready.getId).update.apply()
         val seen = for (tab <- AdminTabs) yield {
           val u = url(tab, t.open)
           val d =

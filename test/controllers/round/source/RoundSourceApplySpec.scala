@@ -68,8 +68,7 @@ class RoundSourceApplySpec extends AppDbSpec {
     val review = service.submit(Round(None, 0, Some("Review"), contestId, active = true), Seq(juror.getId), None,
       review = true).round
     val judging = member("admin-juror@example.com", "admin", contestId)
-    DB.autoCommit(implicit s =>
-      sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, ${open.getId}, 'jury', TRUE)".update())
+    sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, ${open.getId}, 'jury', TRUE)".update()
     (open, review)
   }
 
@@ -109,31 +108,29 @@ class RoundSourceApplySpec extends AppDbSpec {
     narrowed.filterNot(f => f._1 == "sourceMode" || f._1 == "minMpx") ++
       Seq("sourceMode" -> "list", "sourceFileList" -> list, "minMpx" -> "No")
 
-  private def memberships(r: Long): Seq[(Long, String)] = DB.readOnly(implicit s =>
+  private def memberships(r: Long): Seq[(Long, String)] =
     sql"SELECT id, status FROM job WHERE kind = ${RoundMembershipHandler.Kind} AND subject_id = $r ORDER BY id"
-      .map(rs => rs.long(1) -> rs.string(2)).list())
+      .map(rs => rs.long(1) -> rs.string(2)).list()
 
   /** The round's rows (page, status, dq code), its votes and aside rows, its settings and the change log: what an
     * apply writes.
     */
-  private def snapshot(r: Long) = DB.readOnly { implicit s =>
-    (
-      sql"SELECT page_id, status, dq_code FROM round_image WHERE round_id = $r ORDER BY page_id"
-        .map(rs => (rs.long(1), rs.string(2), rs.stringOpt(3))).list(),
-      sql"SELECT page_id, jury_id, rate FROM vote WHERE round_id = $r ORDER BY page_id, jury_id"
-        .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list(),
-      sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r".map(_.long(1)).single(),
-      Round.findById(r).map(x => (x.minMpx, x.minImageSize, x.active, x.lifecycle)),
-      sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single(),
-      memberships(r))
-  }
+  private def snapshot(r: Long) = (
+    sql"SELECT page_id, status, dq_code FROM round_image WHERE round_id = $r ORDER BY page_id"
+      .map(rs => (rs.long(1), rs.string(2), rs.stringOpt(3))).list(),
+    sql"SELECT page_id, jury_id, rate FROM vote WHERE round_id = $r ORDER BY page_id, jury_id"
+      .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list(),
+    sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r".map(_.long(1)).single(),
+    Round.findById(r).map(x => (x.minMpx, x.minImageSize, x.active, x.lifecycle)),
+    sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single(),
+    memberships(r))
 
-  private def dqCodes(r: Long): Map[Long, Option[String]] = DB.readOnly(implicit s =>
+  private def dqCodes(r: Long): Map[Long, Option[String]] =
     sql"SELECT page_id, dq_code FROM round_image WHERE round_id = $r".map(rs =>
-      rs.long(1) -> rs.stringOpt(2)).list().toMap)
+      rs.long(1) -> rs.stringOpt(2)).list().toMap
 
   private def vote(r: Long, pageId: Long, rate: Int): Unit =
-    DB.autoCommit(implicit s => sql"UPDATE vote SET rate = $rate WHERE round_id = $r AND page_id = $pageId".update())
+    sql"UPDATE vote SET rate = $rate WHERE round_id = $r AND page_id = $pageId".update()
 
   /** An apply of the preview `pv` that ended out of date (a vote since the preview, found by its recheck), as the
     * job leaves it: Done, nothing changed (RoundMembershipHandlerSpec runs the real race).
@@ -192,8 +189,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           val pv = previewed(app, r)
           val result = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "  Only 1 Mpx and up  ")
           val code = status(result)
-          val entry = DB.readOnly(implicit s => sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')), comment
-          FROM contest_change ORDER BY id DESC LIMIT 1""".map(rs => (rs.stringOpt(1), rs.stringOpt(2))).single())
+          val entry = sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')), comment
+          FROM contest_change ORDER BY id DESC LIMIT 1""".map(rs => (rs.stringOpt(1), rs.stringOpt(2))).single()
           val shown = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
           val codes = dqCodes(r)
           (code === SEE_OTHER) and (redirectLocation(result) must beSome(page(r, pv))) and
@@ -222,9 +219,9 @@ class RoundSourceApplySpec extends AppDbSpec {
         status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Size"))
         // as a Retry leaves it after file 3 got its first vote while the round was open again (the handler's spec
         // runs that)
-        DB.autoCommit(implicit s => sql"""UPDATE job SET state = JSON_SET(state,
+        sql"""UPDATE job SET state = JSON_SET(state,
           '$$.votedAfter', JSON_OBJECT('deltas', '3', 'last', 3, 'count', 1), '$$.counts.votedAfterCheck', 1)
-          WHERE kind = ${RoundMembershipHandler.Kind}""".update())
+          WHERE kind = ${RoundMembershipHandler.Kind}""".update()
         def shown(email: String) = Jsoup.parse(contentAsString(get(app, Some(email), page(r, pv))))
         forall(Seq("admin@example.com", "organizer@example.com")) { email =>
           val doc = shown(email)
@@ -247,9 +244,8 @@ class RoundSourceApplySpec extends AppDbSpec {
         val code =
           status(post(app, Some("admin@example.com"), apply(r, pv), "voted" -> "disqualify", "reason" -> "Small files"))
         val codes = dqCodes(r)
-        val aside = DB.readOnly(implicit s =>
-          sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r AND page_id = 1"
-            .map(_.long(1)).single().get)
+        val aside = sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r AND page_id = 1"
+          .map(_.long(1)).single().get
         val radios = Jsoup.parse(shown).select("input[name=voted]").asScala.toSeq
         (radios.map(_.attr("value")) === Seq("keep", "disqualify")) and
           (radios.filter(_.hasAttr("checked")) must beEmpty) and (radios.forall(
@@ -453,7 +449,7 @@ class RoundSourceApplySpec extends AppDbSpec {
         require(status(post(app, Some("admin@example.com"), submit(r),
           narrowed.filterNot(_._1 == "minMpx") :+ ("minMpx" -> "No"): _*)) == SEE_OTHER)
         val pv = SourcePreview.latestPreview(r).get
-        DB.autoCommit(implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $r".update())
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = $r".update()
         val before = snapshot(r)
         val result = post(app, Some("admin@example.com"), apply(r, pv.id), "reason" -> "Jury")
         (SourcePreview.stateOf(pv).diff.count(SourcePreview.Category.Added) === 2L) and
@@ -798,8 +794,7 @@ class RoundSourceApplySpec extends AppDbSpec {
           val (open, _) = setUp()
           val juror = User.findByEmail("juror@example.com").head
           // file 3 approved in the open round: it ranks first, the others tie at 0 below it
-          DB.autoCommit(implicit s =>
-            sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update())
+          sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update()
           val next = TestRoundServices.roundService().createNewRound(
             Round(None, 0, Some("Next"), contestId, active = true,
               previous = Some(open.getId.toString), topImages = Some(1),
@@ -970,8 +965,7 @@ class RoundSourceApplySpec extends AppDbSpec {
         val r = open.getId
         val pv = previewed(app, r)
         val juror = User.findByEmail("juror@example.com").head
-        DB.autoCommit(implicit s =>
-          sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id = 1 AND jury_id = ${juror.getId}".update())
+        sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id = 1 AND jury_id = ${juror.getId}".update()
         val html = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
         (html must contain("data-stale=\"round.source.preview.stale.votes\"")) and
           (html must contain("id=\"round-source-preview-again\"")) and
@@ -1034,8 +1028,7 @@ class RoundSourceApplySpec extends AppDbSpec {
           val others = running(root.getId)
           val refused = post(app, Some("admin@example.com"), submit(r), narrowed: _*)
           val refusedHtml = contentAsString(refused)
-          val jobsAfter = DB.readOnly(implicit s =>
-            sql"SELECT COUNT(*) FROM job WHERE kind = ${SourcePreview.Kind}".map(_.int(1)).single())
+          val jobsAfter = sql"SELECT COUNT(*) FROM job WHERE kind = ${SourcePreview.Kind}".map(_.int(1)).single()
           DB.localTx(implicit s => sql"DELETE FROM job WHERE id = $others".update())
           val own = running(admin.getId)
           val shown = post(app, Some("admin@example.com"), submit(r), narrowed: _*)
@@ -1269,9 +1262,9 @@ class RoundSourceApplySpec extends AppDbSpec {
       /** A list of a contest file and file 7. */
       val WithOutside = Seq("File:Image3.jpg", "File:Image7.jpg").mkString("\n")
 
-      def outsideLinked: Boolean = DB.readOnly(implicit s =>
+      def outsideLinked: Boolean =
         sql"""SELECT 1 FROM category_members cm JOIN contest_jury c ON c.category_id = cm.category_id
-            WHERE c.id = $contestId AND cm.page_id = 7""".map(_.int(1)).single().isDefined)
+            WHERE c.id = $contestId AND cm.page_id = 7""".map(_.int(1)).single().isDefined
 
       /** The edit page's box as a File list posts it (the page had the box), and its "Yes, add them". */
       def box(on: Boolean, confirmed: Boolean = false): Seq[(String, String)] =
@@ -1323,8 +1316,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           val pv = listPreview(app, r, WithOutside, box(on = true, confirmed = true))
           val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside"))
           val logged =
-            DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%'
-          ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
+            sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%'
+          ORDER BY id DESC LIMIT 1""".map(_.string(1)).single()
           (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
             (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
             (logged must beSome(contain("alsoToContest"))) and
@@ -1353,13 +1346,12 @@ class RoundSourceApplySpec extends AppDbSpec {
         testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
-          DB.autoCommit(implicit s => sql"DELETE FROM round_user WHERE round_id = $r".update())
+          sql"DELETE FROM round_user WHERE round_id = $r".update()
           val pv = JobJdbc.findById(listPreview(app, r, TwoFiles, box(on = true, confirmed = true))).get
           val code = status(post(app, Some("admin@example.com"), apply(r, pv.id), "reason" -> "Link them"))
-          val fills = DB.readOnly(implicit s =>
-            sql"""SELECT status, JSON_VALUE(params, '$$.mode') FROM job
+          val fills = sql"""SELECT status, JSON_VALUE(params, '$$.mode') FROM job
           WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r AND id > ${pv.id} ORDER BY id"""
-              .map(rs => rs.string(1) -> rs.string(2)).list())
+            .map(rs => rs.string(1) -> rs.string(2)).list()
           (SourcePreview.stateOf(pv).diff.count(SourcePreview.Category.Added) === 0) and (code === SEE_OTHER) and
             (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
             (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
@@ -1392,8 +1384,8 @@ class RoundSourceApplySpec extends AppDbSpec {
           DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
           val pv = listPreview(app, r, TwoFiles, box(on = false))
           // a job queued before the box moved: none of its params
-          DB.autoCommit(implicit s => sql"""UPDATE job SET params = JSON_REMOVE(params, '$$.alsoToContest',
-          '$$.alsoToContestConfirmed', '$$.baseAlsoToContest') WHERE id = $pv""".update())
+          sql"""UPDATE job SET params = JSON_REMOVE(params, '$$.alsoToContest',
+          '$$.alsoToContestConfirmed', '$$.baseAlsoToContest') WHERE id = $pv""".update()
           val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Two files"))
           (SourcePreview.toContestOf(JobJdbc.findById(pv).get) must beNone) and (code === SEE_OTHER) and
             (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
@@ -1422,7 +1414,7 @@ class RoundSourceApplySpec extends AppDbSpec {
         testDbAppFaking(Fakes.commons(withOutside)) { app =>
           val (open, _) = setUp()
           val r = open.getId
-          val shared = DB.autoCommit { implicit s =>
+          val shared = {
             val id = sql"INSERT INTO category (title) VALUES ('Category:Shared')".updateAndReturnGeneratedKey()
             sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, 1)".update()
             id

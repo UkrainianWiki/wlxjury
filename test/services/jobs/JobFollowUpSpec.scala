@@ -33,7 +33,7 @@ class JobFollowUpSpec extends DbSpec {
     JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
 
   private def kinds: List[(String, String)] =
-    DB.readOnly(implicit s => sql"SELECT kind, status FROM job ORDER BY id".map(rs => rs.string(1) -> rs.string(2)).list())
+    sql"SELECT kind, status FROM job ORDER BY id".map(rs => rs.string(1) -> rs.string(2)).list()
 
   "a follow-up job" should {
 
@@ -50,8 +50,8 @@ class JobFollowUpSpec extends DbSpec {
     "not be queued while another job holds its key: no callback, the job still done" in {
       queuedCallbacks.set(0); followUpsRun.set(0)
       val s = scheduler
-      DB.autoCommit(implicit session => sql"""INSERT INTO job (kind, dedupe_key, status, params, state)
-        VALUES ('second', 'follow:1', 'queued', '{}', '{}')""".update())
+      sql"""INSERT INTO job (kind, dedupe_key, status, params, state)
+        VALUES ('second', 'follow:1', 'queued', '{}', '{}')""".update()(AutoSession)
       val first =
         DB.localTx(implicit session => s.enqueue(NewJob(kind = "first", dedupeKey = Some("first:1")))).toOption.get
       s.started(first.id)

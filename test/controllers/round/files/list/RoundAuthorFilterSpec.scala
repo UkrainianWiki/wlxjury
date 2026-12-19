@@ -55,10 +55,8 @@ class RoundAuthorFilterSpec extends AppDbSpec {
     val (organizer, admin) = (user("organizer", "organizer"), user("admin", "admin"))
     val otherOrganizer = user("orgb", "organizer", Some(other))
     val root = user("root", "root", None)
-    DB.autoCommit { implicit s =>
-      sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
-      TestData.insertMonuments(Seq(Monument(page = "Lists", id = M, name = "Castle")))
-    }
+    sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
+    TestData.insertMonuments(Seq(Monument(page = "Lists", id = M, name = "Castle")))
     val authors = Map(1L -> A, 2L -> A, 3L -> A, 7L -> A, 4L -> "o'brien", 5L -> "Ivan")
     val monuments = Map(1L -> M, 2L -> M, 4L -> M, 5L -> M, 7L -> M, 3L -> "07-101-0002")
     val images = (1L to 7L).map(id =>

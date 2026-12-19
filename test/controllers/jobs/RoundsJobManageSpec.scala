@@ -88,8 +88,8 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** Root a juror of every round the admin who judges is a juror of, with a juror's membership of the contest. */
   private def rootJudges(c: PhaseContest): Unit = {
     TestData.addMembership(c.root.getId, c.id, User.JURY_ROLE)
-    DB.autoCommit(implicit s => sql"""INSERT INTO round_user (user_id, round_id, role, active)
-        SELECT ${c.root.getId}, round_id, role, active FROM round_user WHERE user_id = ${c.adminJuror.getId}""".update())
+    sql"""INSERT INTO round_user (user_id, round_id, role, active)
+        SELECT ${c.root.getId}, round_id, role, active FROM round_user WHERE user_id = ${c.adminJuror.getId}""".update()
   }
 
   private def signed[A](who: Who, r: FakeRequest[A]) =
@@ -122,9 +122,9 @@ class RoundsJobManageSpec extends AppDbSpec with RoundPhaseFixtures {
     * failed again: the 404 of a job not the viewer's, or the 303 back.
     */
   private def acts(app: Application, who: Who, id: Long): (Int, Int) = {
-    DB.autoCommit(implicit s => sql"UPDATE job SET status = ${JobStatus.Done} WHERE id = $id".update())
+    sql"UPDATE job SET status = ${JobStatus.Done} WHERE id = $id".update()
     try (status(post(app, who, s"/admin/jobs/$id/cancel")), status(post(app, who, s"/admin/jobs/$id/retry")))
-    finally DB.autoCommit(implicit s => sql"UPDATE job SET status = ${JobStatus.Failed} WHERE id = $id".update())
+    finally sql"UPDATE job SET status = ${JobStatus.Failed} WHERE id = $id".update()
   }
 
   /** One cell of the table: a viewer, a kind of job, a round's phase; what the page offered and what the endpoints said. */

@@ -116,11 +116,11 @@ class StyleSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         setUp()
         forall(Seq(Style.Spring, Style.Codex, Style.Autumn)) { set =>
-          DB.autoCommit(implicit s => User.updateStyle(idOf(email), Some(set)))
+          User.updateStyle(idOf(email), Some(set))
           val result = page(app, email, Some("20"))
           (shown(result) === set.value) and (styleCookie(result).map(_.value) === Some(set.value))
         }
-        DB.autoCommit(implicit s => User.updateStyle(idOf(email), None))
+        User.updateStyle(idOf(email), None)
         shown(page(app, email, Some("20"))) === "spring"
       }
     }
@@ -302,7 +302,7 @@ class StyleSpec extends AppDbSpec with Mockito {
       withCsrfApp { app =>
         setUp()
         val sessionToken = token(app)
-        DB.autoCommit(implicit s => User.updateStyle(idOf(email), Some(Style.Spring)))
+        User.updateStyle(idOf(email), Some(Style.Spring))
         forall(Seq(Some("purple"), Some("\"><script>alert(1)</script>"), Some("SPRING"), Some("wle"), Some(" autumn"),
           Some(""), Some("dark"), None)) { value =>
           val result = post(app, sessionToken,
@@ -383,7 +383,7 @@ class StyleSpec extends AppDbSpec with Mockito {
         setUp()
         forall(Seq(Style.Codex -> "Wikimedia Codex", Style.Spring -> "Spring", Style.Autumn -> "Autumn")) {
           case (set, name) =>
-            DB.autoCommit(implicit s => User.updateStyle(idOf(email), Some(set)))
+            User.updateStyle(idOf(email), Some(set))
             val d = doc(page(app, email, Some("20"), Seq(Cookie(Theme.CookieName, "light"))))
             (d.select("#theme-menu").attr("title") === s"Appearance: Light, $name") and
               (menuItems(d).map(_._2).head === "As the contest (Spring)") and
@@ -396,7 +396,7 @@ class StyleSpec extends AppDbSpec with Mockito {
     "name Wikimedia Codex for As the contest of root without a contest, and of a user in no contest" in {
       testDbApp { implicit app =>
         setUp()
-        DB.autoCommit(implicit s => User.updateStyle(idOf(rootEmail), Some(Style.Autumn)))
+        User.updateStyle(idOf(rootEmail), Some(Style.Autumn))
         val root = doc(page(app, rootEmail, None))
         val lone = doc(page(app, loneEmail, None))
         (menuItems(root).head === (("contest", "As the contest (Wikimedia Codex)", false))) and
@@ -462,7 +462,7 @@ class StyleSpec extends AppDbSpec with Mockito {
             ("codex", "Wikimedia Codex", false),
             ("spring", "Spring", false),
             ("autumn", "Autumn", false)))
-        DB.autoCommit(implicit s => User.updateStyle(idOf(email), Some(Style.Spring)))
+        User.updateStyle(idOf(email), Some(Style.Spring))
         val chosen = radios(doc(page(app, email, Some("10")))).filter(_._3).map(_._1) === Seq("spring")
 
         // another user's edit page has none
@@ -493,7 +493,7 @@ class StyleSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         setUp()
         val tina = User.findByEmail(email).head
-        DB.autoCommit(implicit s => User.updateStyle(tina.getId, Some(Style.Spring)))
+        User.updateStyle(tina.getId, Some(Style.Spring))
         forall(Seq(Some("purple"), Some("SPRING"), Some(""), Some("wle"), None)) { value =>
           val result = save(app, email, tina, value.map("style" -> _).toSeq: _*)
           (status(result) === SEE_OTHER) and (styleOf(email) === Some("spring"))
@@ -508,7 +508,7 @@ class StyleSpec extends AppDbSpec with Mockito {
           TestData.createAccount(
             User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
         val omar = User.findByEmail(otherEmail).head
-        DB.autoCommit(implicit s => User.updateStyle(omar.getId, Some(Style.Spring)))
+        User.updateStyle(omar.getId, Some(Style.Spring))
         forall(Seq("autumn", "contest")) { value =>
           // a new name too: the save went through (a refusal is a redirect as well)
           val result = save(app, admin.email, omar.copy(fullname = s"Omar $value"), "style" -> value)

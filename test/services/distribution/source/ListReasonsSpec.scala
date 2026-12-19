@@ -55,8 +55,7 @@ class ListReasonsSpec extends DbSpec {
     */
   private def setUp(): (ContestJury, Seq[User], Long) = {
     implicit val contest: ContestJury = createContests(10).head
-    DB.autoCommit(implicit s =>
-      sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update())
+    sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
     val stored = ids.map(i => image(i).copy(author = Some(if (byBoard(i)) "Board_member" else s"Author$i")))
     addContestFiles(contest.getId, stored)
     TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
@@ -79,9 +78,9 @@ class ListReasonsSpec extends DbSpec {
   private def titles: String = ids.map(i => image(i).title).mkString("\n")
 
   /** The version's files: page id, disposition, reason. */
-  private def files(sourceId: Long): Seq[(Long, String, Option[String])] = DB.readOnly(implicit s =>
+  private def files(sourceId: Long): Seq[(Long, String, Option[String])] =
     sql"SELECT page_id, disposition, reason FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"
-      .map(rs => (rs.long(1), rs.string(2), rs.stringOpt(3))).list())
+      .map(rs => (rs.long(1), rs.string(2), rs.stringOpt(3))).list()
 
   private val expected: Seq[(Long, String, Option[String])] = Seq(
     (1L, "eligible", None), (2L, "ineligible", Some("coi")), (3L, "ineligible", Some("excluded_round")),

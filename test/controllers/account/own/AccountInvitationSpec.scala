@@ -95,10 +95,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
   private def reloaded(user: User): User = User.findById(user.getId).get
 
   private def tokenRows: List[(String, String, Option[String])] =
-    DB.readOnly { implicit s =>
-      sql"SELECT token_hash, purpose, role FROM account_token ORDER BY id".map(rs =>
-        (rs.string(1), rs.string(2), rs.stringOpt(3))).list()
-    }
+    sql"SELECT token_hash, purpose, role FROM account_token ORDER BY id".map(rs =>
+      (rs.string(1), rs.string(2), rs.stringOpt(3))).list()
 
   "sign-up" should {
     "be gone: no route, and no link on the login page" in {
@@ -133,9 +131,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         mail.recipients === Seq("new@example.com")
         val token = mail.lastToken
         tokenRows === List((AccountTokenService.hash(token), AccountTokenJdbc.Invitation, None))
-        DB.readOnly(implicit s =>
-          sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
-            .map(_.long(1)).single()) === Some(0L)
+        sql"SELECT COUNT(*) FROM account_token WHERE token_hash = $token"
+          .map(_.long(1)).single() === Some(0L)
         User.login("new@example.com", "") must beNone
       }
     }
@@ -200,12 +197,9 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         Seq("a@example.com", "b@example.com", "c@example.com").foreach(e => status(add(mail, admin, 10, e)))
         val Seq(expired, revoked, moved) =
           mail.sent.toSeq.map(m => RecordingMail.Link.findFirstMatchIn(m._4).get.group(2))
-        DB.autoCommit { implicit s =>
-          sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE token_hash = ${AccountTokenService.hash(expired)}".update.apply()
-          sql"UPDATE account_token SET revoked_at = NOW(3) WHERE token_hash = ${AccountTokenService.hash(revoked)}".update.apply()
-        }
-        DB.autoCommit(implicit s =>
-          User.setEmail(User.findByEmail("c@example.com").head.getId, "c2@example.com", verified = false))
+        sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE token_hash = ${AccountTokenService.hash(expired)}".update.apply()
+        sql"UPDATE account_token SET revoked_at = NOW(3) WHERE token_hash = ${AccountTokenService.hash(revoked)}".update.apply()
+        User.setEmail(User.findByEmail("c@example.com").head.getId, "c2@example.com", verified = false)
 
         val bodies = Seq(expired, revoked, moved, AccountTokenService.generate(), "short").map { t =>
           val result = accept(t, "new-password")
@@ -366,18 +360,14 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         // no password: it signs in with Google only (the identity linked by its verified address)
         val google = account("google@example.com", None, "no", password = None, verified = true)
-        DB.autoCommit(implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.com"))))
+        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some("google@example.com")))
         // a password and an identity: greeted with "the password you already use", as before
         val both = account("both@example.com", None, "no", verified = true)
-        DB.autoCommit(implicit s =>
-          UserIdentityJdbc.create(UserIdentity("wikimedia", "w-sub", both.getId, Some("both@example.com"))))
+        UserIdentityJdbc.create(UserIdentity("wikimedia", "w-sub", both.getId, Some("both@example.com")))
         // an unlinked identity (a tombstone) signs in no more: an invitation sets a password
         val unlinked = account("unlinked@example.com", None, "no", password = None, verified = true)
-        DB.autoCommit { implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "g-gone", unlinked.getId, Some("unlinked@example.com")))
-          UserIdentityJdbc.deleteByUser(unlinked.getId)
-        }
+        UserIdentityJdbc.create(UserIdentity("google", "g-gone", unlinked.getId, Some("unlinked@example.com")))
+        UserIdentityJdbc.deleteByUser(unlinked.getId)
         val mail = new RecordingMail
 
         val r = addWithGoogle(mail, admin, 10, "google@example.com", Seq("localhost"))
@@ -417,7 +407,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         def googleOnly(email: String) = {
           val a = account(email, None, "no", password = None, verified = true)
-          DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-" + email, a.getId, Some(email))))
+          UserIdentityJdbc.create(UserIdentity("google", "g-" + email, a.getId, Some(email)))
           a
         }
         val off = googleOnly("off@example.com")
@@ -724,10 +714,8 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val retired = account("retired@example.com", Some(10), "jury", verified = true)
         val elsewhere = account("elsewhere@example.com", Some(20), "jury", verified = true)
         val withPassword = account("current@example.com", Some(10), "jury", verified = true)
-        DB.autoCommit { implicit s =>
-          sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id IN (${retired.getId}, ${elsewhere.getId})"
-            .update.apply()
-        }
+        sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id IN (${retired.getId}, ${elsewhere.getId})"
+          .update.apply()
         val mail = new RecordingMail
         def reinvite(id: Long) =
           call(userController(mail).reinvite(id, 10),
@@ -817,9 +805,7 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         mail.sent must beEmpty
 
         val (_, token) = TestData.createLink(juror.getId, AccountTokenJdbc.PasswordReset, juror.email)
-        DB.autoCommit { implicit s =>
-          sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND".update.apply()
-        }
+        sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND".update.apply()
         status(accept(token, "new-password")) === NOT_FOUND
         User.login("juror@example.com", "old-password") must beSome
       }

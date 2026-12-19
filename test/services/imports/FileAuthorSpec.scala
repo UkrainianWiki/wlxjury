@@ -144,9 +144,7 @@ class FileAuthorSpec extends DbSpec {
       importFiles(c, commons)
       val imported = authors
       // stored by an older import as wikitext, then refreshed with the page's text
-      DB.autoCommit { implicit s =>
-        sql"UPDATE images SET author = CONCAT('[[User:', page_id, '|x]]')".update(): Unit
-      }
+      sql"UPDATE images SET author = CONCAT('[[User:', page_id, '|x]]')".update(): Unit
       importFiles(c, commons)
       (imported === expected) and (authors === expected) and
         (authors.values.flatten.filter(StoredAuthors.hasMarkup) must beEmpty)

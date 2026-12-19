@@ -13,7 +13,7 @@ import play.api.i18n.{Lang, MessagesApi}
 import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
-import scalikejdbc.{DB, SQL}
+import scalikejdbc.SQL
 import services.PasswordHasher
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
@@ -316,9 +316,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         implicit val mat: Materializer = app.materializer
         val root = TestData.createAccount(User("root", "versioned@dot.com",
           password = Some(PasswordHasher.default.hash("strong")), isRoot = true))
-        DB.autoCommit { implicit s =>
-          SQL("UPDATE users SET auth_version = 3 WHERE id = ?").bind(root.getId).update.apply()
-        }
+        SQL("UPDATE users SET auth_version = 3 WHERE id = ?").bind(root.getId).update.apply()
         val result = login.auth().apply(
           FakeRequest().withFormUrlEncodedBody("login" -> "versioned@dot.com", "password" -> "strong").withCSRFToken)
         session(result).get(Secured.AuthVersion) === Some("3")

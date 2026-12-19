@@ -22,12 +22,11 @@ import java.time.Instant
 class JobNumberFlashSpec extends AppDbSpec {
 
   /** A finished job at id 1233, so the next one queued is past 999. */
-  private def pastJob999(): Unit = DB.autoCommit { implicit s =>
+  private def pastJob999(): Unit =
     sql"""INSERT INTO job (id, kind, status, params, state) VALUES (1233, 'job_number_flash_spec', 'done', '{}', '{}')"""
       .update()
-  }
 
-  private def lastJobId(): Long = DB.readOnly(implicit s => sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get)
+  private def lastJobId(): Long = sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
 
   private def queue(app: Application, root: User, path: String): Option[String] = {
     val result = route(app,

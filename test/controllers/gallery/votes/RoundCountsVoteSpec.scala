@@ -74,9 +74,8 @@ class RoundCountsVoteSpec extends AppDbSpec {
       LargeViewController.RatesField -> f.round.rates.id.toString)
 
   private def entries(roundId: Long): Seq[Long] =
-    DB.readOnly(implicit s =>
-      sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
-        .map(_.long(1)).list())
+    sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
+      .map(_.long(1)).list()
 
   private def counts(f: Fixture): Seq[Counts] = f.pages.map(p => RoundCounts.of(f.round.getId, p).get)
 

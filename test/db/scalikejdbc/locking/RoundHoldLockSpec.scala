@@ -28,10 +28,8 @@ class RoundHoldLockSpec extends DbSpec {
 
   /** The round's active flag, freeze count and saved flag. */
   private def state(r: Long): (Boolean, Int, Option[Boolean]) =
-    DB.readOnly { implicit s =>
-      sql"SELECT active, freeze_count, active_before_freeze FROM round WHERE id = $r"
-        .map(rs => (rs.boolean(1), rs.int(2), rs.booleanOpt(3))).single().get
-    }
+    sql"SELECT active, freeze_count, active_before_freeze FROM round WHERE id = $r"
+      .map(rs => (rs.boolean(1), rs.int(2), rs.booleanOpt(3))).single().get
 
   "a start or stop of a round a job of its own is freezing [F11]" should {
 

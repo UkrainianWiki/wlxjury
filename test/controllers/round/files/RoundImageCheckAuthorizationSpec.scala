@@ -44,10 +44,9 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
     (round, other)
   }
 
-  private def jobs(): Seq[(Option[Long], Option[Long])] = DB.readOnly { implicit s =>
+  private def jobs(): Seq[(Option[Long], Option[Long])] =
     sql"SELECT contest_id, subject_id FROM job WHERE kind = ${RoundImageCheckHandler.Kind} ORDER BY id"
       .map(rs => rs.longOpt(1) -> rs.longOpt(2)).list()
-  }
 
   /** A signed-in POST, in the user's own contest (another contest's admin's is 20). */
   private def post(app: Application, email: Option[String], path: String): Future[Result] = {
@@ -55,9 +54,8 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
     route(app, request.signedInTo(cast, email).withCSRFToken).get
   }
 
-  private def jobIds(): Seq[Long] = DB.readOnly { implicit s =>
+  private def jobIds(): Seq[Long] =
     sql"SELECT id FROM job WHERE kind = ${RoundImageCheckHandler.Kind} ORDER BY id".map(_.long(1)).list()
-  }
 
   private def checkRound(round: Long) = s"/admin/rounds/$round/check-images"
   private val checkAll = "/admin/round-images/check"
@@ -81,7 +79,7 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
             s"Repair of the round's file list queued (job ${jobIds().last})")) and
           (status(post(app, Some("root@example.com"), checkRound(other.getId))) === SEE_OTHER) and
           (jobs() === Seq(Some(contestId) -> Some(r), Some(20L) -> Some(other.getId))) and
-          (DB.readOnly(implicit s => sql"SELECT DISTINCT status FROM job".map(_.string(1)).list()) === List("done")) and
+          (sql"SELECT DISTINCT status FROM job".map(_.string(1)).list() === List("done")) and
           // from Matching files, where the button is (design D, step 4, task 7): back there with the filter
           (redirectLocation(route(app,
             FakeRequest(POST, checkRound(r)).withFormUrlEncodedBody("from" -> "review", "type" -> "rated")
@@ -136,7 +134,7 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
         (status(as("admin@example.com", GET, s"/admin/jobs/$id")) === NOT_FOUND) and
           (status(as("admin@example.com", POST, s"/admin/jobs/$id/cancel")) === NOT_FOUND) and
           (status(as("root@example.com", GET, s"/admin/jobs/$id")) === OK) and
-          (DB.readOnly(implicit s => sql"SELECT status FROM job WHERE id = $id".map(_.string(1)).single()) must beSome(
+          (sql"SELECT status FROM job WHERE id = $id".map(_.string(1)).single() must beSome(
             "queued"))
       }
     }

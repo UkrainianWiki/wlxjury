@@ -166,10 +166,10 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         val holder = account("holder@example.com", contest.id, "organizer", verified = true)
         series(verifiedRoot(), holder, Some(contest.year))
         def refusedWith(change: SQLSyntax) = {
-          DB.autoCommit(s => sql"UPDATE series_admin SET $change".update()(s))
+          sql"UPDATE series_admin SET $change".update()
           val outcome = (status(save(a, 10, form(a, 10, "no"))), role(a))
-          DB.autoCommit(s => sql"""UPDATE series_admin SET admin_from_year = ${contest.year}, revoked_at = NULL,
-                                   confirm_needed_at = NULL""".update()(s))
+          sql"""UPDATE series_admin SET admin_from_year = ${contest.year}, revoked_at = NULL,
+                confirm_needed_at = NULL""".update()
           outcome
         }
         (refusedWith(sqls"admin_from_year = ${contest.year + 1}") === ((BAD_REQUEST, Some("admin")))) and

@@ -80,13 +80,11 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     give(shares, juror1, 1L -> 1, 2L -> 0, 3L -> 0)
     give(shares, juror2, 4L -> -1, 5L -> 0, 6L -> 0)
     give(shares, judge, 7L -> 1, 8L -> 0)
-    DB.autoCommit { implicit s =>
-      sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (9, 10)".update()
-      sql"""INSERT INTO round_image (round_id, page_id, status) VALUES (${shares.getId}, 9, 'deleted'),
-            (${shares.getId}, 10, 'deleted'), (${shares.getId}, 11, 'in')""".update()
-      sql"""INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (9, ${juror1.getId}, ${shares.getId}, 1),
-            (10, ${juror1.getId}, ${shares.getId}, 0)""".update()
-    }
+    sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (9, 10)".update()
+    sql"""INSERT INTO round_image (round_id, page_id, status) VALUES (${shares.getId}, 9, 'deleted'),
+          (${shares.getId}, 10, 'deleted'), (${shares.getId}, 11, 'in')""".update()
+    sql"""INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (9, ${juror1.getId}, ${shares.getId}, 1),
+          (10, ${juror1.getId}, ${shares.getId}, 0)""".update()
     val rated = round(3, "Rated", 0, Round.ratesById(5))
     give(rated, juror1, 1L -> 4, 2L -> 5, 3L -> 0)
     give(rated, juror2, 1L -> 0, 2L -> 0, 3L -> 0)
@@ -141,7 +139,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
   private def said(result: Future[Result]): String = s"${status(result)} ${flash(result).get("success").getOrElse("")}"
 
   private def latestJob(): Long =
-    DB.readOnly(implicit s => sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get)
+    sql"SELECT MAX(id) FROM job".map(_.long(1)).single().get
 
   private val Ids = Set("roundId", "jurorId", "fromId")
 
@@ -164,18 +162,17 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
   }
 
   /** A `round_rebalance` job of the round, running as its row says (never run here). */
-  private def jobRow(r: Round, by: User, params: JsObject, state: JsObject, progress: Progress): Long = DB.autoCommit {
-    implicit s =>
-      val id = JobJdbc.insert(
-        NewJob(RoundRebalanceHandler.Kind, Some(contestId), Some(RoundDistributionHandler.SubjectType), r.id,
-          Some(RoundDistributionHandler.dedupeKey(r.getId)), params = params, state = state, progress = progress,
-          createdBy = by.id),
-        owner = None)
-      sql"UPDATE job SET status = 'running' WHERE id = $id".update()
-      id
+  private def jobRow(r: Round, by: User, params: JsObject, state: JsObject, progress: Progress): Long = {
+    val id = JobJdbc.insert(
+      NewJob(RoundRebalanceHandler.Kind, Some(contestId), Some(RoundDistributionHandler.SubjectType), r.id,
+        Some(RoundDistributionHandler.dedupeKey(r.getId)), params = params, state = state, progress = progress,
+        createdBy = by.id),
+      owner = None)
+    sql"UPDATE job SET status = 'running' WHERE id = $id".update()
+    id
   }
 
-  private def pages(r: Round, u: User, aside: Boolean = false): Seq[Long] = DB.readOnly { implicit s =>
+  private def pages(r: Round, u: User, aside: Boolean = false): Seq[Long] = {
     val from = if (aside) sqls"vote_aside" else sqls"vote"
     sql"SELECT page_id FROM $from WHERE round_id = ${r.getId} AND jury_id = ${u.getId} ORDER BY page_id".map(
       _.long(1)).list()
@@ -306,12 +303,10 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     * admin, `x` is no eligible receiver of files (not in the contest's jury), so the changes' figures compare.
     */
   private def inJudgesPlace(fx: Fx, x: User): Unit = if (x.getId != fx.judge.getId) {
-    DB.autoCommit { implicit s =>
-      sql"UPDATE round_user SET user_id = ${x.getId} WHERE user_id = ${fx.judge.getId}".update()
-      sql"UPDATE vote SET jury_id = ${x.getId} WHERE jury_id = ${fx.judge.getId}".update()
-      sql"UPDATE users SET fullname = 'spare' WHERE id = ${fx.judge.getId}".update()
-      sql"UPDATE users SET fullname = 'judge' WHERE id = ${x.getId}".update()
-    }
+    sql"UPDATE round_user SET user_id = ${x.getId} WHERE user_id = ${fx.judge.getId}".update()
+    sql"UPDATE vote SET jury_id = ${x.getId} WHERE jury_id = ${fx.judge.getId}".update()
+    sql"UPDATE users SET fullname = 'spare' WHERE id = ${fx.judge.getId}".update()
+    sql"UPDATE users SET fullname = 'judge' WHERE id = ${x.getId}".update()
   }
 
   /** The words of a change log's entries, without their times (`time — what`), the viewer's own name as "VIEWER" (the
@@ -340,11 +335,10 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     JobJdbc.latestBySubjects(kind, RoundDistributionHandler.SubjectType, Seq(r.getId)).get(r.getId).map(_.id)
 
   /** A failed job of `kind` on the round as stored (never run), asked by `by`. */
-  private def failedRow(by: User, r: Round, kind: String, params: JsObject): Long = DB.autoCommit { implicit s =>
+  private def failedRow(by: User, r: Round, kind: String, params: JsObject): Long =
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state, created_by)
           VALUES ($kind, $contestId, ${RoundDistributionHandler.SubjectType}, ${r.getId}, 'failed', ${Json.stringify(params)},
             '{}', ${by.getId})""".updateAndReturnGeneratedKey()
-  }
 
   /** What each of the six changes shows `walker`'s viewer of the open rounds, in the order an admin meets them, and
     * what of the votes they are shown. The contest: files 1-3 and 8 large, 4-7 small, all in its category; file 4 by a
@@ -356,12 +350,10 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     inJudgesPlace(fx, walker.judging(fx))
     val seen = Map.newBuilder[String, String]
     def see(name: String, text: String): Unit = seen += name -> text
-    DB.autoCommit { implicit s =>
-      // given out by a fill (not added by hand, which a change of the source keeps)
-      sql"UPDATE round_image SET added_how = ${RoundImageJdbc.AddedHow.Fill} WHERE round_id = ${all.getId}".update()
-      sql"UPDATE images SET width = 3000, height = 2000 WHERE page_id IN (1, 2, 3, 8)".update()
-      sql"UPDATE images SET author = 'Board member' WHERE page_id = 4".update()
-    }
+    // given out by a fill (not added by hand, which a change of the source keeps)
+    sql"UPDATE round_image SET added_how = ${RoundImageJdbc.AddedHow.Fill} WHERE round_id = ${all.getId}".update()
+    sql"UPDATE images SET width = 3000, height = 2000 WHERE page_id IN (1, 2, 3, 8)".update()
+    sql"UPDATE images SET author = 'Board member' WHERE page_id = 4".update()
     addToContestCategory(contestId, ImageJdbc.findByPageIds(1L to 8L).values.toSeq)
     TestData.createAccount(User("board", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), Some(contestId),
       wikiAccount = Some("Board member")))

@@ -492,7 +492,7 @@ class CommentsReportSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val gone = 987654L
-        DB.autoCommit(implicit s => sql"UPDATE comment SET round_id = $gone WHERE body = 'five, earlier'".update())
+        sql"UPDATE comment SET round_id = $gone WHERE body = 'five, earlier'".update()
         val doc = page(app, f.organizer, path(f, 0, "?scope=contest&sort=latest-comment"))
         val five = doc.getElementById("5").select(".msg").asScala
         val large = Jsoup.parse(contentAsString(get(app, f.organizer, s"/large/round/${f.round.getId}/user/0/pageid/5")))

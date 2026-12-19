@@ -52,7 +52,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
     Secured.sessionUserOf(FakeRequest().withSession(session(result).data.toSeq: _*)).flatMap(_.id)
 
   private def storedEmails: List[Option[String]] =
-    DB.readOnly(implicit s => sql"SELECT email FROM users ORDER BY id".map(_.stringOpt(1)).list())
+    sql"SELECT email FROM users ORDER BY id".map(_.stringOpt(1)).list()
 
   "sign-in" should {
     "accept an email with a leading space, a trailing tab or non-breaking spaces, and the next request too" in {
@@ -164,9 +164,8 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
           "email" -> s"${Nbsp}New@Example.com$Nbsp", "currentPassword" -> "pw-juror")
         status(changed) === SEE_OTHER
         mail.recipients === Seq("new@example.com")
-        DB.readOnly(implicit s =>
-          sql"SELECT email FROM account_token WHERE purpose = ${AccountTokenJdbc.EmailChange}".map(
-            _.string(1)).list()) ===
+        sql"SELECT email FROM account_token WHERE purpose = ${AccountTokenJdbc.EmailChange}".map(
+          _.string(1)).list() ===
           List("new@example.com")
       }
     }
@@ -177,7 +176,7 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true,
           wikiAccount = Some("Legacy wiki"))
         val padded = s"${Nbsp}Legacy wiki"
-        DB.autoCommit(implicit s => sql"UPDATE users SET wiki_account = $padded WHERE id = ${juror.getId}".update.apply())
+        sql"UPDATE users SET wiki_account = $padded WHERE id = ${juror.getId}".update.apply()
         def stored = User.findById(juror.getId).get
         val version = stored.authVersion
         val mail = new RecordingMail

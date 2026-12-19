@@ -14,13 +14,11 @@ import scala.util.Try
 class AccountTokenJdbcSpec extends DbSpec {
 
   private def insertToken(userId: Long, purpose: String, role: Option[String], hash: String): Unit =
-    DB.autoCommit { implicit s =>
-      sql"""INSERT INTO account_token (user_id, purpose, token_hash, email, role, expires_at)
+    sql"""INSERT INTO account_token (user_id, purpose, token_hash, email, role, expires_at)
             VALUES ($userId, $purpose, $hash, 'x@example.com', $role, NOW(3) + INTERVAL 1 DAY)""".update.apply()
-    }
 
   private def count(): Option[Int] =
-    DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM account_token".map(_.int(1)).single())
+    sql"SELECT COUNT(*) FROM account_token".map(_.int(1)).single()
 
   "the account_token table" should {
 
@@ -38,7 +36,7 @@ class AccountTokenJdbcSpec extends DbSpec {
     "delete a deleted account's links with it" in {
       val user = TestData.createAccount(User("User", "user@example.com"))
       insertToken(user.getId, "invitation", None, "c" * 64)
-      DB.autoCommit(implicit s => sql"DELETE FROM users WHERE id = ${user.getId}".update.apply())
+      sql"DELETE FROM users WHERE id = ${user.getId}".update.apply()
       count() === Some(0)
     }
   }

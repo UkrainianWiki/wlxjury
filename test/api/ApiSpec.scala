@@ -154,11 +154,9 @@ class ApiSpec extends AppDbSpec with JsonFormat {
       testDbApp { app =>
         setUp()
         val revoked = tokenOf(rootEmail)
-        DB.autoCommit(implicit s => ApiTokenJdbc.revoke(tokenId(revoked), userId(rootEmail)))
+        ApiTokenJdbc.revoke(tokenId(revoked), userId(rootEmail))
         val expired = tokenOf(rootEmail, Some(30))
-        DB.autoCommit { implicit s =>
-          sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE id = ${tokenId(expired)}".update.apply()
-        }
+        sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE id = ${tokenId(expired)}".update.apply()
         val unknown = ApiTokenService.generate()
         val basic = Base64.getEncoder.encodeToString(s"$rootEmail:secret".getBytes)
         val authorizations = Seq(
@@ -192,9 +190,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
       testDbApp { app =>
         setUp()
         val token = tokenOf(rootEmail)
-        DB.autoCommit { implicit s =>
-          sql"UPDATE users SET deleted_at = NOW() WHERE id = ${userId(rootEmail)}".update.apply()
-        }
+        sql"UPDATE users SET deleted_at = NOW() WHERE id = ${userId(rootEmail)}".update.apply()
         val (result, lines) = withLog(done(send(app, endpoints.head, Seq(bearer(token)))))
         isUnauthorized(result)
         lines must contain(s"WARN api_token_refused reason=user_missing tokenId=${tokenId(token)}")

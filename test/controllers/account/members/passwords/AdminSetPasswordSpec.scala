@@ -66,10 +66,9 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true,
           wikiAccount = Some("Juror wiki"))
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${juror.getId}".update.apply())
+        sql"UPDATE users SET wiki_account_verified_at = NOW(3) WHERE id = ${juror.getId}".update.apply()
         val apiToken = TestData.createApiToken(juror.getId, "tool", Some(30))
-        DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId)))
+        UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId))
         TestData.createLink(juror.getId, AccountTokenJdbc.PasswordReset, juror.email)
         val oldVersion = Some(reloaded(juror).authVersion.toString)
         Secured.sessionUser(juror.email, Some("10"), oldVersion, juror.id.map(_.toString)) must beSome
@@ -257,7 +256,7 @@ class AdminSetPasswordSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val root = verifiedRoot()
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
-        DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW(3) WHERE id = ${juror.getId}".update.apply())
+        sql"UPDATE users SET deleted_at = NOW(3) WHERE id = ${juror.getId}".update.apply()
         val before = reloaded(juror)
 
         val refused = save(root, None, form(juror, None, "no", "password" -> "taken-over"): _*)

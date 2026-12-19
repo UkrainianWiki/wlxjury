@@ -83,7 +83,7 @@ class GroupedListSpec extends DbSpec {
     TestData.insertImages(images)
     TestData.insertMonuments(
       images.flatMap(_.monumentId).distinct.map(id => new Monument(id = id, name = id, page = "Test")))
-    DB.autoCommit(implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update())
+    sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update()
     TestData.insertVotes(images.zip(votes).flatMap { case (image, (_, _, rates)) =>
       users.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
     })
@@ -205,11 +205,9 @@ class GroupedListSpec extends DbSpec {
       val (round, jurors) = rated(2, (1L, Some("07-101-0001"), Seq(3, 3)), (2L, Some("07-102-0002"), Seq(4, 4)),
         (3L, Some("14-101-0003"), Seq(5, 5)), (4L, None, Seq(2, 2)), (5L, Some("071-01-0005"), Seq(1, 1)))
       // two votes without a file (`vote.page_id` is nullable) in region 07, which no list has
-      DB.autoCommit { implicit s =>
-        jurors.foreach { j =>
-          sql"""INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id)
+      jurors.foreach { j =>
+        sql"""INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id)
                 VALUES (NULL, 5, ${j.getId}, ${round.getId}, '07-101-9999')""".update()
-        }
       }
       def inRegion(region: String) = byRate(round, region = Some(region))
       bothSources(inRegion("07"))(l => (ids(l) must_== Seq(2L, 1L)) and (l.position(1L) must beSome(1))) and
@@ -266,7 +264,7 @@ class GroupedListSpec extends DbSpec {
     "read the votes while a recount is pending" in {
       val (round, _) = ratedRound()
       // a bulk write's mark: the round is read from its votes until recounted
-      DB.autoCommit(implicit s => sql"UPDATE round SET counts_gen = counts_gen + 1 WHERE id = ${round.getId}".update())
+      sql"UPDATE round SET counts_gen = counts_gen + 1 WHERE id = ${round.getId}".update()
       bothSources(byRate(round), countsUsed = false)(ids(_) must_== Seq(1L, 2L, 4L, 6L, 5L, 9L, 7L))
     }
 

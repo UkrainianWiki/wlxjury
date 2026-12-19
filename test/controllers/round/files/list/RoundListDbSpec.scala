@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import org.scalawiki.wlx.dto.Monument
 import play.api.mvc.Flash
-import scalikejdbc.{DB, SQL}
+import scalikejdbc.SQL
 import testkit.DbSpec
 import testkit.TestData
 
@@ -338,11 +338,9 @@ class RoundListDbSpec extends DbSpec {
       val (round, jurors, ids) = setUpRated()
       val juror = jurors.head
       // `vote.page_id` is nullable: such a vote, the juror's highest rate, in region 12
-      DB.autoCommit { implicit s =>
-        SQL(
-          "INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 5, ?, ?, '12-345-99')")
-          .bind(juror.getId, round.getId).update()
-      }
+      SQL(
+        "INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 5, ?, ?, '12-345-99')")
+        .bind(juror.getId, round.getId).update()
       // the juror's rates 1, 5, 2, 3, -1, 2: F1, F3, F2 and F5 (in file order), F0, F4
       val ordered = Seq(1, 3, 2, 5, 0, 4).map(ids)
       forall(Seq(None -> ordered, Some("12") -> Seq(ids(1), ids(0)))) { case (region, expected) =>
@@ -398,9 +396,7 @@ class RoundListDbSpec extends DbSpec {
       TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new Monument(id = id, name = s"Monument $id", page = "Test")))
-      DB.autoCommit { implicit s =>
-        SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update()
-      }
+      SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update()
       val other = TestData.createAccount(User("fullname1", "email1", None, Set("jury"), contestId = contest.id))
       val votes = Seq(Seq(3, 0), Seq(0, 2), Seq(5, 5), Seq(1, 1))
       TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>

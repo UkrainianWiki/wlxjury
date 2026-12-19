@@ -107,7 +107,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     implicit val contest: ContestJury = createContests(10).head
     val images = (1L to 6L).map(image)
     addContestFiles(contest.getId, images)
-    DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update())
+    sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
     (contest, createUsers("jury", 1, 2).sortBy(_.getId))
   }
 
@@ -122,33 +122,33 @@ class CommonsCategoryIntakeSpec extends DbSpec {
 
   private def inRound(roundId: Long): Set[Long] = RoundImageJdbc.byRound(roundId).map(_.pageId).toSet
 
-  private def lines(sourceId: Long): Seq[(String, String, Option[Long])] = DB.readOnly(implicit s =>
+  private def lines(sourceId: Long): Seq[(String, String, Option[Long])] =
     sql"SELECT submitted, outcome, page_id FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
-      .map(rs => (rs.string(1), rs.string(2), rs.longOpt(3))).list())
+      .map(rs => (rs.string(1), rs.string(2), rs.longOpt(3))).list()
 
-  private def dispositions(sourceId: Long): Map[Long, String] = DB.readOnly(implicit s =>
+  private def dispositions(sourceId: Long): Map[Long, String] =
     sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $sourceId"
-      .map(rs => rs.long(1) -> rs.string(2)).list().toMap)
+      .map(rs => rs.long(1) -> rs.string(2)).list().toMap
 
-  private def reasons(sourceId: Long): Map[Long, String] = DB.readOnly(implicit s =>
+  private def reasons(sourceId: Long): Map[Long, String] =
     sql"SELECT page_id, reason FROM round_source_file WHERE source_id = $sourceId AND reason IS NOT NULL"
-      .map(rs => rs.long(1) -> rs.string(2)).list().toMap)
+      .map(rs => rs.long(1) -> rs.string(2)).list().toMap
 
   private def contestFiles(contest: ContestJury, ids: Seq[Long]): Set[Long] = {
     val category = contestDao.findById(contest.getId).get.categoryId.get
-    DB.readOnly(implicit s => linkedIn(category, ids))
+    linkedIn(category, ids)
   }
 
   /** The round's change log entries of what its searches added to the contest's files (path `to_contest`), in order. */
   private def toContestAdded(r: Long): Seq[Long] =
-    DB.readOnly(implicit s => sql"SELECT detail FROM contest_change ORDER BY id".map(_.string(1)).list())
+    sql"SELECT detail FROM contest_change ORDER BY id".map(_.string(1)).list()
       .map(Json.parse)
       .filter(d => (d \ "round").asOpt[Long].contains(r) && (d \ "path").asOpt[String].contains("to_contest"))
       .flatMap(d => (d \ "changed" \ "toContestAdded" \ "to").asOpt[Long])
 
-  private def fills(r: Long): Seq[Job] = DB.readOnly(implicit s =>
+  private def fills(r: Long): Seq[Job] =
     sql"SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r ORDER BY id DESC"
-      .map(_.long(1)).list()).flatMap(JobJdbc.findById(_)).filterNot(RoundDistributionHandler.distributeMode)
+      .map(_.long(1)).list().flatMap(JobJdbc.findById(_)).filterNot(RoundDistributionHandler.distributeMode)
 
   "a Commons category source" should {
 
@@ -330,7 +330,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       val failure = summary
       // its fill queued or running again (a Retry): under way; cancelled: not read
       def setStatus(status: String) =
-        DB.autoCommit(implicit s => sql"UPDATE job SET status = $status WHERE id = ${fill.id}".update())
+        sql"UPDATE job SET status = $status WHERE id = ${fill.id}".update()
       setStatus(JobStatus.Running)
       val underway = summary
       setStatus(JobStatus.Cancelled)
@@ -366,11 +366,11 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       // the last one read is kept
       (1 to RoundSourceSnapshot.KeptVersions + 1).foreach { _ =>
         val failed = fills(round.getId).head
-        DB.autoCommit(implicit s => sql"UPDATE job SET status = ${JobStatus.Cancelled} WHERE id = ${failed.id}".update())
+        sql"UPDATE job SET status = ${JobStatus.Cancelled} WHERE id = ${failed.id}".update()
         service.distributeNewFiles(round.getId, createdBy = Some(jurors.head.getId))
       }
       val kept =
-        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source WHERE id = $read".map(_.int(1)).single().get)
+        sql"SELECT COUNT(*) FROM round_source WHERE id = $read".map(_.int(1)).single().get
       (newest must be_>(read)) and (after.id must beSome(newest)) and (after.shownId must beSome(read)) and
         (after.eligible === before.eligible) and (after.notFound === before.notFound) and
         (after.reading.collect { case Reading.Failed(e, _) => e.key } must beSome(
@@ -410,10 +410,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       commons.members = Map(Intake -> Seq(1L, 100L))
       val round = submit(categoryRound(contest), jurors, toContest = true)
       // as a job that failed after a committed `link` chunk: its files linked, no entry written yet
-      DB.autoCommit { implicit s =>
-        sql"DELETE FROM contest_change WHERE detail LIKE '%to_contest%'".update()
-        sql"""UPDATE job SET state = JSON_SET(state, '$$.passes.toContestLogged', 0) WHERE id = ${fills(round.getId).head.id}""".update()
-      }
+      sql"DELETE FROM contest_change WHERE detail LIKE '%to_contest%'".update()
+      sql"""UPDATE job SET state = JSON_SET(state, '$$.passes.toContestLogged', 0) WHERE id = ${fills(round.getId).head.id}""".update()
       val job = fills(round.getId).head
       val state = DB.localTx(implicit s => distribution.onFailed(job, new StepContext(s)))
       val again =
@@ -435,11 +433,9 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       val job = fills(round.getId).head
       val logged = toContestAdded(round.getId)
       // its final check failed, as a count mismatch leaves it: its Retry goes over the round again, `link` included
-      DB.autoCommit { implicit s =>
-        sql"""UPDATE job SET status = 'failed', error = '{"key": "job.error.count.mismatch", "args": []}',
+      sql"""UPDATE job SET status = 'failed', error = '{"key": "job.error.count.mismatch", "args": []}',
                 state = JSON_SET(state, '$$.verifyFailed', JSON_EXTRACT('true', '$$'), '$$.phase', 'verify')
               WHERE id = ${job.id}""".update()
-      }
       val retried = scheduler.retry(job.id)
       (logged === Seq(2L)) and (retried must beRight) and
         (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
@@ -553,8 +549,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       }
       val summary = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
       val kept =
-        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source WHERE id = $c1".map(_.int(1)).single().get)
-      (DB.readOnly(implicit s => RoundSourceSnapshot.lastRead(round.getId)) must beNone) and
+        sql"SELECT COUNT(*) FROM round_source WHERE id = $c1".map(_.int(1)).single().get
+      (RoundSourceSnapshot.lastRead(round.getId) must beNone) and
         (summary.shownId must beNone) and (summary.unread must beTrue) and (summary.eligible === 0) and (kept === 0)
     }
 

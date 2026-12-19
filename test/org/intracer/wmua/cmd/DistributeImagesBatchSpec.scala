@@ -21,7 +21,7 @@ class DistributeImagesBatchSpec extends DbSpec {
 
     "insert a distribution larger than max_allowed_packet in one batch" in {
       implicit val contest: ContestJury = createContests(10).head
-      val packet = DB.readOnly(implicit s => sql"SELECT @@max_allowed_packet".map(_.long(1)).single().get)
+      val packet = sql"SELECT @@max_allowed_packet".map(_.long(1)).single().get
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, distribution = 0, createdAt = now))
       val jurors = createUsers("jury", (1 to 10): _*)
       val images = (1 to 4000).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
@@ -29,8 +29,7 @@ class DistributeImagesBatchSpec extends DbSpec {
 
       distributor.distributeImages(round, images, jurors) === 40000
       ImageJdbc.imageCountByRounds(Seq(round.getId)).values.sum === 4000
-      DB.readOnly(implicit s =>
-        sql"SELECT COUNT(*) FROM vote WHERE round_id = ${round.getId}".map(_.int(1)).single().get) === 40000
+      sql"SELECT COUNT(*) FROM vote WHERE round_id = ${round.getId}".map(_.int(1)).single().get === 40000
       packet must be_<=(1024L * 1024) // the container's limit the batch must fit
     }
 
@@ -44,8 +43,7 @@ class DistributeImagesBatchSpec extends DbSpec {
       TestData.insertVote(images.last.pageId, rate = 0, juryId = jurors.sorted.last.getId, roundId = round.getId)
 
       distributor.distributeImages(round, images, jurors) must throwA[Exception]
-      DB.readOnly(implicit s =>
-        sql"SELECT COUNT(*) FROM vote WHERE round_id = ${round.getId}".map(_.int(1)).single().get) === 1
+      sql"SELECT COUNT(*) FROM vote WHERE round_id = ${round.getId}".map(_.int(1)).single().get === 1
     }
   }
 }

@@ -9,7 +9,7 @@ import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
-import scalikejdbc.{DB, scalikejdbcSQLInterpolationImplicitDef}
+import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.oauth._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
@@ -219,7 +219,7 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
           post("/oauth/choose", ps, "flow" -> flow, "option" -> optionOf(ps, juror), "proof" -> "mail"))
         flash(sent).get(OAuthController.FlashSuccess) === Some("oauth.choose.mail.sent")
         val token = """/oauth/choose/confirm/([A-Za-z0-9_-]{43})""".r.findFirstMatchIn(mail.sent.last._4).get.group(1)
-        DB.autoCommit(implicit s => sql"UPDATE users SET is_root = 1 WHERE id = ${juror.getId}".update.apply())
+        sql"UPDATE users SET is_root = 1 WHERE id = ${juror.getId}".update.apply()
 
         val confirmed = chooser(mail).confirm()(post("/oauth/choose/confirm", ps, "token" -> token))
         flash(confirmed).get(OAuthController.FlashError) === Some("oauth.choose.expired")

@@ -46,20 +46,16 @@ class RoundJobHoldSpec extends AppDbSpec {
   /** The job done and the round released, as its end leaves them. */
   private def finish(r: Round, job: Long): Unit = {
     DB.localTx { implicit s => Round.lock(Seq(r.getId)); Round.release(Seq(r.getId), close = false) }
-    DB.autoCommit { implicit s => sql"UPDATE job SET status = 'done' WHERE id = $job".update() }
+    sql"UPDATE job SET status = 'done' WHERE id = $job".update()
   }
 
   /** The round's flags and status as stored. */
   private def stored(r: Round): (Boolean, Int, Option[Boolean], Option[String]) =
-    DB.readOnly { implicit s =>
-      sql"SELECT active, freeze_count, active_before_freeze, status FROM round WHERE id = ${r.getId}"
-        .map(rs => (rs.boolean(1), rs.int(2), rs.booleanOpt(3), rs.stringOpt(4))).single().get
-    }
+    sql"SELECT active, freeze_count, active_before_freeze, status FROM round WHERE id = ${r.getId}"
+      .map(rs => (rs.boolean(1), rs.int(2), rs.booleanOpt(3), rs.stringOpt(4))).single().get
 
   private def changes(f: Fixture): Long =
-    DB.readOnly { implicit s =>
-      sql"SELECT COUNT(*) FROM contest_change WHERE contest_id = ${f.contest.getId}".map(_.long(1)).single().get
-    }
+    sql"SELECT COUNT(*) FROM contest_change WHERE contest_id = ${f.contest.getId}".map(_.long(1)).single().get
 
   private def roundsPage(app: Application, f: Fixture): String = {
     val result = route(app,
@@ -95,13 +91,11 @@ class RoundJobHoldSpec extends AppDbSpec {
 
   /** The round's change log entries' paths and their "open when the job ends" change, from and to. */
   private def logged(r: Round): Seq[(String, Option[(Boolean, Boolean)])] =
-    DB.readOnly { implicit s =>
-      sql"""SELECT detail FROM contest_change WHERE JSON_EXTRACT(detail, '$$.round') = ${r.getId} ORDER BY id"""
-        .map(rs => Json.parse(rs.string(1))).list().map { d =>
-          val change = d \ "changed" \ Round.ActiveWhenJobEndsField
-          ((d \ "path").asOpt[String].getOrElse(""), (change \ "from").asOpt[Boolean].zip((change \ "to").asOpt[Boolean]))
-        }
-    }
+    sql"""SELECT detail FROM contest_change WHERE JSON_EXTRACT(detail, '$$.round') = ${r.getId} ORDER BY id"""
+      .map(rs => Json.parse(rs.string(1))).list().map { d =>
+        val change = d \ "changed" \ Round.ActiveWhenJobEndsField
+        ((d \ "path").asOpt[String].getOrElse(""), (change \ "from").asOpt[Boolean].zip((change \ "to").asOpt[Boolean]))
+      }
 
   private val kinds: Seq[(String, (Fixture, Round) => Long, String)] = Seq(
     ("add", addJob, "a juror is being added"),

@@ -114,7 +114,7 @@ class CutPickerRankingSpec extends DbSpec {
 
     "be what the fill takes with a region filter" in {
       val (contest, jurors) = setUp(8, 3)
-      DB.autoCommit(implicit s => sql"UPDATE images SET monument_id = '13-345-1' WHERE page_id IN (1, 5)".update())
+      sql"UPDATE images SET monument_id = '13-345-1' WHERE page_id IN (1, 5)".update()
       val prev = prevRound(contest, Round.ratesById(10), jurors)(ratedVotes: _*)
       val service = TestRoundServices.roundService()
       val regional = next(contest, prev, _.copy(regions = Some("12")))
@@ -146,10 +146,8 @@ class CutPickerRankingSpec extends DbSpec {
       val prev = prevRound(contest, Round.ratesById(10), jurors)(ratedVotes: _*)
       val service = TestRoundServices.roundService()
       val held = service.submit(next(contest, prev, _.copy(topImages = Some(4))), Nil, None, review = true).round
-      DB.autoCommit { implicit s =>
-        sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = ${held.getId} AND page_id = 1"
-          .update()
-      }
+      sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = ${held.getId} AND page_id = 1"
+        .update()
       val stored = roundDao.findById(held.getId).get
       val picker = service.cutPicker(stored, None, skipDqOf = held.id).get
       // without file 1: 2–4 (8), 5 (7), 6–7 (6), 8 (5): valid 3, 4, 6, 7
@@ -368,7 +366,7 @@ class CutPickerRankingSpec extends DbSpec {
         val (contest, jurors) = setUp(8, 4)
         val prev = prevRound(contest, Round.ratesById(10), jurors, rule)(
           ruleVotes.map { case (p, j, r) => (p, j, if (r > 0) r * 3 - (p % 2).toInt else r) }: _*)
-        DB.autoCommit(implicit s => sql"UPDATE round SET has_criteria = 1 WHERE id = ${prev.getId}".update())
+        sql"UPDATE round SET has_criteria = 1 WHERE id = ${prev.getId}".update()
         val criteria = roundDao.findById(prev.getId).get
         (criteria.hasCriteria must beTrue) and sameCuts(next(contest, criteria), criteria)
       }
@@ -394,12 +392,10 @@ class CutPickerRankingSpec extends DbSpec {
       val clean = RoundDistributionHandler.cutViewData(prev.getId, None, all)
       val held = service.submit(next(contest, prev, _.copy(topImages = Some(4))), Nil, None, review = true).round
       val beforeDq = RoundDistributionHandler.cutViewData(prev.getId, held.id, all)
-      DB.autoCommit { implicit s =>
-        sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = ${held.getId} AND page_id = 1"
-          .update()
-      }
+      sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = ${held.getId} AND page_id = 1"
+        .update()
       val afterDq = RoundDistributionHandler.cutViewData(prev.getId, held.id, all)
-      DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 8".update())
+      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 8".update()
       val picker = service.cutPicker(next(contest, prev), None).get
       (clean must beTrue) and (beforeDq must beTrue) and (afterDq must beFalse) and
         (RoundDistributionHandler.cutViewData(prev.getId, None, picker.ranking) must beFalse) and
@@ -416,8 +412,8 @@ class CutPickerRankingSpec extends DbSpec {
       val round = next(contest, prev, _.copy(excludeCoi = true))
       val none = service.cutPicker(round, None).get
       // a juror of the contest who is file 1's author: a conflict of interest, left out by the picker
-      DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Coiauthor' WHERE page_id = 1".update())
-      DB.autoCommit(implicit s => User.setWikiAccount(jurors.head.getId, Some("Coiauthor")))
+      sql"UPDATE images SET author = 'Coiauthor' WHERE page_id = 1".update()
+      User.setWikiAccount(jurors.head.getId, Some("Coiauthor"))
       val some = service.cutPicker(round, None).get
       (none.m === 8) and (service.cutViewable(round, none, None) must beTrue) and (some.ranking.listed === 8) and
         (some.m === 7) and (service.cutViewable(round, some, None) must beFalse)

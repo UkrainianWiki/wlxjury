@@ -131,9 +131,8 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
 
   /** Sets the end of the legacy grace period (V81) `days` from now; back to V81's 3 months after `f`. */
   private def withGraceEnd[T](days: Int)(f: => T): T = {
-    def set(interval: String) = DB.autoCommit { implicit s =>
+    def set(interval: String) =
       SQL(s"UPDATE legacy_password_retirement SET retire_at = NOW(3) + INTERVAL $interval WHERE id = 1").update.apply()
-    }
     set(s"$days DAY")
     try f
     finally set("3 MONTH")
@@ -155,7 +154,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "never be retired without the grace period's row (V81 undone)" in {
       testDbApp { implicit app =>
         val user = root(hash = legacy("strong"))
-        val saved = DB.autoCommit { implicit s =>
+        val saved = {
           val at = sql"SELECT retire_at FROM legacy_password_retirement WHERE id = 1".map(_.string(1)).single.apply()
           sql"DELETE FROM legacy_password_retirement".update.apply()
           at
@@ -164,9 +163,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
           retireNow() === 0
           stored(user.getId) === Some(legacy("strong"))
           signedIn(signIn(user.email, "strong")) must beTrue
-        } finally DB.autoCommit { implicit s =>
-            sql"INSERT INTO legacy_password_retirement (id, retire_at) VALUES (1, ${saved.get})".update.apply()
-          }
+        } finally sql"INSERT INTO legacy_password_retirement (id, retire_at) VALUES (1, ${saved.get})".update.apply()
       }
     }
 
@@ -174,16 +171,13 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         val user = root(hash = legacy("strong"))
         withGraceEnd(-1) {
-          DB.autoCommit(implicit s =>
-            sql"RENAME TABLE legacy_password_retirement TO legacy_password_retirement_saved".update.apply())
+          sql"RENAME TABLE legacy_password_retirement TO legacy_password_retirement_saved".update.apply()
           try {
             LegacyPasswordRetirementJdbc.over() must beFalse
             retireNow() === 0
             stored(user.getId) === Some(legacy("strong"))
             signedIn(signIn(user.email, "strong")) must beTrue
-          } finally DB.autoCommit { implicit s =>
-              sql"RENAME TABLE legacy_password_retirement_saved TO legacy_password_retirement".update.apply()
-            }
+          } finally sql"RENAME TABLE legacy_password_retirement_saved TO legacy_password_retirement".update.apply()
         }
       }
     }
@@ -403,8 +397,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "one's own profile come back as the profile, with its cards, and Retry-After" in {
       testDbApp { implicit app =>
         val user = root()
-        DB.autoCommit(implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "busy-subject", user.getId)))
+        UserIdentityJdbc.create(UserIdentity("google", "busy-subject", user.getId))
         val before = stored(user.getId)
         val result = withEveryTurnTaken {
           val r = saveProfile(user, "new-password")
@@ -515,9 +508,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         val old = root("legacy@example.com", legacy("legacy-password"))
         signedIn(signIn(old.email, "legacy-password")) must beTrue
 
-        val passwords = DB.readOnly { implicit s =>
-          sql"SELECT email, password FROM users".map(rs => rs.string(1) -> rs.stringOpt(2)).list.apply()
-        }
+        val passwords = sql"SELECT email, password FROM users".map(rs => rs.string(1) -> rs.stringOpt(2)).list.apply()
         passwords.size === 3 // first, given, legacy
         passwords.collect { case (email, Some(p)) if p.matches(Legacy) => email } must beEmpty
         passwords.collect { case (email, p) if !p.exists(_.matches(Bcrypt4)) => email } must beEmpty

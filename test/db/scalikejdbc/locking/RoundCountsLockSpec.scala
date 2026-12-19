@@ -45,9 +45,8 @@ class RoundCountsLockSpec extends DbSpec {
   }
 
   private def entries(roundId: Long): Seq[Long] =
-    DB.readOnly(implicit s =>
-      sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
-        .map(_.long(1)).list())
+    sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
+      .map(_.long(1)).list()
 
   /** A binary round of files 1 and 2, each with an unrated vote of each juror, its counts clean. */
   private def setUp(jurorCount: Int)(implicit contest: ContestJury): (Long, Seq[User]) = {
@@ -253,9 +252,9 @@ class RoundCountsLockSpec extends DbSpec {
       val (r, Seq(j1)) = setUp(1)
       TestData.rateVote(1L, j1.getId, r, 1)
       def window() = WriteTx.write(implicit s => RoundCounts.fileWindow(r, 10))
-      DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 1 WHERE id = $r".update())
+      sql"UPDATE round SET distributing = 1 WHERE id = $r".update()
       val creating = window()
-      DB.autoCommit(implicit s => sql"UPDATE round SET distributing = 0 WHERE id = $r".update())
+      sql"UPDATE round SET distributing = 0 WHERE id = $r".update()
       val live = window()
       (creating.skipped === Some(RoundCounts.InDistribution)) and
         (live.skipped must beNone) and (live.cleared === 1) and
@@ -291,7 +290,7 @@ class RoundCountsLockSpec extends DbSpec {
 
   /** Server deadlocks so far (the status counter, global). */
   private def deadlocks(): Long =
-    DB.readOnly(implicit s => sql"SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'".map(_.long(2)).single()).getOrElse(0L)
+    sql"SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'".map(_.long(2)).single().getOrElse(0L)
 
   "20 jurors voting on one file while the recompute runs" should {
     "lose no vote: the counts equal the votes afterwards, with no failure but retried deadlocks" in {

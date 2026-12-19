@@ -71,7 +71,7 @@ class RoundNumberSpec extends DbSpec {
       val two = jurors(contest, 1, 2)
       create(contest, "First", two)
       val second = create(contest, "Second", two)
-      DB.autoCommit(implicit s => sql"UPDATE round SET deleted_at = NOW() WHERE id = ${second.getId}".update())
+      sql"UPDATE round SET deleted_at = NOW() WHERE id = ${second.getId}".update()
       create(contest, "Third", two).number === 3L
     }
   }

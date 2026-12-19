@@ -85,6 +85,12 @@ the base's, and names no other local value `s` where it reads (a series id is `s
 a scheduler `scheduler`): it would hide the base's. A spec without a database (a statement built but not
 run, a mocked repository) gives what takes a session `scalikejdbc.NoSession`, which fails if anything reads.
 
+A spec's own statements use its base's session: a single statement is never wrapped in
+`DB.autoCommit(implicit s => …)` (or `DB.readOnly`), since on the auto session that is what the bare
+statement does: its own connection, committed at once. A wrapper only where it does something:
+`DB.localTx` around writes that must commit together, or a deliberate second connection inside an open
+transaction (a lock spec, a hook), where a local `implicit s` would otherwise take the write.
+
 Other traits follow the base (`extends AppDbSpec with AccountTestSupport`). A spec that needs more
 before each example overrides `before` and calls `super.before`; more before the first, `beforeAll`
 and `super.beforeAll()`; a rolling-back spec whose examples must not overlap says `sequential`

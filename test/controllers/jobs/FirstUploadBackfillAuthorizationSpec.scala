@@ -47,10 +47,9 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
     fake
   }
 
-  private def jobs(): Seq[(Long, String)] = DB.readOnly { implicit s =>
+  private def jobs(): Seq[(Long, String)] =
     sql"SELECT id, status FROM job WHERE kind = ${FirstUploadBackfillHandler.Kind} ORDER BY id".map(rs =>
       rs.long(1) -> rs.string(2)).list()
-  }
 
   private def signedIn[A](request: FakeRequest[A], email: Option[String]): FakeRequest[A] =
     email.fold(request)(e => request.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contestId.toString))

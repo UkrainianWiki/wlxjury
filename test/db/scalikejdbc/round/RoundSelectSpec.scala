@@ -86,14 +86,12 @@ class RoundSelectSpec extends DbSpec {
 
     "make no on-disk temporary table, reading round alone (not a check for a join: the first two are)" in {
       val (created, _) = rounds()
-      DB.autoCommit { implicit s =>
-        val before = diskTables
-        Round.findById(created.head.getId)
-        Round.findAll()
-        Round.findByContestIn(10)
-        Round.findAllBy(sqls.eq(Round.r.contestId, 10L))
-        diskTables - before === 0L
-      }
+      val before = diskTables
+      Round.findById(created.head.getId)
+      Round.findAll()
+      Round.findByContestIn(10)
+      Round.findAllBy(sqls.eq(Round.r.contestId, 10L))
+      diskTables - before === 0L
     }
   }
 }

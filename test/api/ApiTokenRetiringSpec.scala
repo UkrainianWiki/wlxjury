@@ -32,11 +32,10 @@ class ApiTokenRetiringSpec extends AppDbSpec {
     TestData.createApiToken(userId(email), "cli", Some(90), scope = scope)
 
   /** A running join of root's account (kept) with the retiring one (joined). */
-  private def holdJoin(): Unit = DB.autoCommit { implicit s =>
+  private def holdJoin(): Unit =
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
           VALUES (${AccountJoinJdbc.Kind}, 10, 'user', ${userId(rootEmail)}, 'join-test', 'running',
             ${s"""{"joinedId": ${userId(retiringEmail)}}"""}, '{}')""".update()
-  }
 
   private def tokenId(token: String): Long = ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id
 

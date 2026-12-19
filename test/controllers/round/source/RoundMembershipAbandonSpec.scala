@@ -80,8 +80,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
 
   private def jobStatus(id: Long): String = JobJdbc.findById(id).get.status
 
-  private def changeCount: Long = DB.readOnly(implicit s =>
-    sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single().get)
+  private def changeCount: Long = sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single().get
 
   private def abandon(app: Application, f: Fixture, email: Option[String], id: Long, reason: String = "Stuck")
       : Future[Result] = {
@@ -100,10 +99,9 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
         val result = abandon(app, f, Some("root@example.com"), id, "Settings changed by hand")
         // done before anything is read
         val code = status(result)
-        val entry = DB.readOnly(implicit s =>
-          sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')), comment, actor_id
+        val entry = sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')), comment, actor_id
           FROM contest_change ORDER BY id DESC LIMIT 1""".map(rs =>
-            (rs.stringOpt(1), rs.stringOpt(2), rs.long(3))).single())
+          (rs.stringOpt(1), rs.stringOpt(2), rs.long(3))).single()
         def page(url: String) = contentAsString(route(app,
           FakeRequest(GET, url).withSession(Secured.UserName -> "root@example.com",
             Secured.CurrentContestId -> f.contest.toString).withCSRFToken)
@@ -305,14 +303,12 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
             Round(None, 0, Some("Taking"), f.contest, active = true,
               rates = Round.ratesById(5)),
             Seq(juror.getId))
-          DB.autoCommit(implicit s =>
-            sql"UPDATE round SET previous = ${held.getId.toString} WHERE id = ${taking.getId}".update())
+          sql"UPDATE round SET previous = ${held.getId.toString} WHERE id = ${taking.getId}".update()
           job(f, round = taking.getId)
           val stored = Round.findById(held.getId).get
           val other = if (stored.averageRule == AverageRule.Sum) AverageRule.Rated
           else AverageRule.Sum
-          def jobsOf(r: Long) = DB.readOnly(implicit s =>
-            sql"SELECT COUNT(*) FROM job WHERE subject_id = $r".map(_.long(1)).single().getOrElse(0L))
+          def jobsOf(r: Long) = sql"SELECT COUNT(*) FROM job WHERE subject_id = $r".map(_.long(1)).single().getOrElse(0L)
           val jobsBefore = jobsOf(held.getId)
           val before = changeCount
           // the round form's "Re-apply filters": its writes (alsoWrite) refused, the re-apply rolled back

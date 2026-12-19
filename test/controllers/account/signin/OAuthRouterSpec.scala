@@ -107,7 +107,7 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
         status(
           route(app, FakeRequest(GET, "/oauth/google/login").withHeaders(HOST -> "evil.example")).get) === BAD_REQUEST
 
-        DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId)))
+        UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
         val signedIn = Session(Secured.signedInSession(alice, alice.emailLo, keep = false).toMap)
         val refused =
           route(app, request(POST, "/oauth/google/unlink", signedIn).withFormUrlEncodedBody("subject" -> "g-1")).get

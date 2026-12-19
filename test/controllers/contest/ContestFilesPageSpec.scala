@@ -68,9 +68,7 @@ class ContestFilesPageSpec extends AppDbSpec {
 
   /** Makes the contest one of monuments, whose files pages have regions, as its galleries do. */
   private def byMonuments(contest: ContestJury): Unit =
-    DB.autoCommit { implicit s =>
-      sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
-    }
+    sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
 
   /** Files 3 to 8 in the contest's category: the odd ones in region 07, the even ones in 14;
     * 5 and 6 deleted on Commons.
@@ -185,7 +183,7 @@ class ContestFilesPageSpec extends AppDbSpec {
         val account = "Board <i>x</i> & y"
         TestData.createAccount(
           User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some(account)))
-        DB.autoCommit { implicit s => sql"UPDATE images SET author = $account WHERE page_id = 3".update() }
+        sql"UPDATE images SET author = $account WHERE page_id = 3".update()
         val (_, page) = get(s"/contest/${f.contest.getId}/files?coi=true", f.admin)
 
         // the attribute as the browser decodes it is html: unitegallery's text panels insert it
@@ -281,7 +279,7 @@ class ContestFilesPageSpec extends AppDbSpec {
         // 3 and 4 by the board member: region 07 and 14
         TestData.createAccount(
           User("Board", "", None, Set(User.BOARD_ROLE), None, f.contest.id, wikiAccount = Some("Board member")))
-        DB.autoCommit { implicit s => sql"UPDATE images SET author = 'Board member' WHERE page_id IN (3, 4)".update() }
+        sql"UPDATE images SET author = 'Board member' WHERE page_id IN (3, 4)".update()
         val base = s"/contest/${f.contest.getId}/files"
 
         val (_, coi) = get(s"$base?coi=true", f.admin)
@@ -299,10 +297,8 @@ class ContestFilesPageSpec extends AppDbSpec {
     "show the regions of a Wiki Loves Earth contest without a template of its own" in {
       testDbApp { implicit app =>
         val f = fixture()
-        DB.autoCommit { implicit s =>
-          sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'Ukraine', year = 2025,
+        sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'Ukraine', year = 2025,
                 monument_id_template = NULL WHERE id = ${f.contest.getId}""".update()
-        }
         addFiles(f.contest,
           Seq(
             image(3L, "Lake").copy(monumentId = Some("26-103-0021")),
@@ -316,10 +312,8 @@ class ContestFilesPageSpec extends AppDbSpec {
     "name a special nomination's region after it, after the regions" in {
       testDbApp { implicit app =>
         val f = fixture()
-        DB.autoCommit { implicit s =>
-          sql"""UPDATE contest_jury SET name = 'Wiki Loves Monuments', country = 'Ukraine', year = 2025
+        sql"""UPDATE contest_jury SET name = 'Wiki Loves Monuments', country = 'Ukraine', year = 2025
                 WHERE id = ${f.contest.getId}""".update()
-        }
         addFiles(f.contest,
           Seq(
             image(3L, "Synagogue").copy(monumentId = Some("99-141-2306")),
@@ -334,14 +328,10 @@ class ContestFilesPageSpec extends AppDbSpec {
     "list a contest of many countries' countries in its country menu, and a country's files" in {
       testDbApp { implicit app =>
         val f = fixture()
-        DB.autoCommit { implicit s =>
-          sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'international', year = 2026,
+        sql"""UPDATE contest_jury SET name = 'Wiki Loves Earth', country = 'international', year = 2026,
                 monument_id_template = NULL WHERE id = ${f.contest.getId}""".update()
-        }
         val prefix = ContestCountries.prefixes(ContestJuryJdbc.findById(f.contest.getId).get).head
-        DB.autoCommit { implicit s =>
-          CategoryLinkJdbc.addCountries(Seq(1L -> (prefix + "Armenia"), 2L -> (prefix + "Bénin")))
-        }
+        CategoryLinkJdbc.addCountries(Seq(1L -> (prefix + "Armenia"), 2L -> (prefix + "Bénin")))
         val base = s"/contest/${f.contest.getId}/files"
 
         val (_, page) = get(base, f.admin)
@@ -532,9 +522,7 @@ class ContestFilesPageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         addFiles(f.contest, Seq(image(3L, "Linked").copy(author = Some("[[User:Петро_Грушко|Петро]]"))))
-        DB.autoCommit { implicit s =>
-          sql"UPDATE images SET author = '[[User:Liliia2022|Liliia]]' WHERE page_id = 2".update()
-        }
+        sql"UPDATE images SET author = '[[User:Liliia2022|Liliia]]' WHERE page_id = 2".update()
         val (_, live) = get(s"/contest/${f.contest.getId}/files/3", f.organizer)
         val (_, deleted) = get(s"/contest/${f.contest.getId}/files/2?deleted=true", f.organizer)
         (live must contain("Петро Грушко")) and (live must not(contain("[[User:"))) and

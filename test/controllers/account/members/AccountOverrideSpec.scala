@@ -86,7 +86,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   private def log(userId: Long): Seq[AccountChange] = AccountChangeJdbc.findByUser(userId, None, 100)
 
   private def authVersion(id: Long): Int =
-    DB.readOnly(implicit s => sql"SELECT auth_version FROM users WHERE id = $id".map(_.int(1)).single().get)
+    sql"SELECT auth_version FROM users WHERE id = $id".map(_.int(1)).single().get
 
   "the users page's links to Commons" should {
     "open in a new tab, the user page's with Commons' mark, the talk and email buttons unmarked" in {
@@ -109,10 +109,9 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         createContests(10)
         val admin = account("admin@example.com", Some(10), "admin", verified = true).copy(fullname = "Anna Admin")
-        DB.autoCommit(implicit s => User.updateUser(admin.getId, "Anna Admin", None))
+        User.updateUser(admin.getId, "Anna Admin", None)
         val juror = account("placeholder@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
-        DB.autoCommit(implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "g-1", juror.getId, Some("placeholder@example.com"), None)))
+        UserIdentityJdbc.create(UserIdentity("google", "g-1", juror.getId, Some("placeholder@example.com"), None))
         val version = authVersion(juror.getId)
         val mail = new RecordingMail
 
@@ -229,7 +228,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
           reloaded(shared).email === "shared@example.com"
           User.login("juror@example.com", "pw-juror") must beSome
           mail.sent must beEmpty
-          DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM account_change".map(_.long(1)).single()) === Some(0L)
+          sql"SELECT COUNT(*) FROM account_change".map(_.long(1)).single() === Some(0L)
         }
       }
   }
@@ -348,8 +347,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
           form(juror, Some(10), "jury", "email" -> "j.new@example.com",
             "comment" -> "typo fixed"): _*)) === SEE_OTHER
         // root's change outside a contest: not in the contest's log
-        DB.autoCommit(implicit s =>
-          AccountChangeJdbc.create(juror.getId, root.getId, None, AccountChangeJdbc.SessionsEnded))
+        AccountChangeJdbc.create(juror.getId, root.getId, None, AccountChangeJdbc.SessionsEnded)
 
         val forAdmin = changesPage(admin, 10, Some(10))
         status(forAdmin) === OK
@@ -436,10 +434,8 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         val rootAccount = account("chief@example.com", None, "no", root = true, verified = true)
         TestData.addMembership(rootAccount.getId, 10, "jury")
         val past = account("past@example.com", Some(10), "jury", password = Some("pw"), verified = true)
-        DB.autoCommit { implicit s =>
-          sql"INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (900, 1, 20, 1, NOW())".update.apply()
-          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${past.getId}, 900, 'jury', 0)".update.apply()
-        }
+        sql"INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (900, 1, 20, 1, NOW())".update.apply()
+        sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${past.getId}, 900, 'jury', 0)".update.apply()
         val mail = new RecordingMail
 
         val forRoot = save(mail, admin, Some(10), form(rootAccount, Some(10), "jury", "email" -> "x@example.com"): _*)
@@ -450,7 +446,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         reloaded(rootAccount).email === "chief@example.com"
         reloaded(past).email === "past@example.com"
         mail.sent must beEmpty
-        DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM account_change".map(_.long(1)).single()) === Some(0L)
+        sql"SELECT COUNT(*) FROM account_change".map(_.long(1)).single() === Some(0L)
       }
     }
 
@@ -470,13 +466,12 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         log(juror.getId) must beEmpty
 
         // only users.email's duplicate key reads as a taken address, not any integrity violation
-        val duplicate = Try(DB.autoCommit(implicit s =>
-          sql"UPDATE users SET email = ${other.email} WHERE id = ${juror.getId}".update.apply()))
+        val duplicate = Try(sql"UPDATE users SET email = ${other.email} WHERE id = ${juror.getId}".update.apply())
           .failed.get
         UserController.isDuplicateKey(duplicate) must beTrue
-        val foreignKey = Try(DB.autoCommit(implicit s =>
-          sql"INSERT INTO account_change (user_id, actor_id, field) VALUES (999999, 1, 'email')".update.apply()))
-          .failed.get
+        val foreignKey =
+          Try(sql"INSERT INTO account_change (user_id, actor_id, field) VALUES (999999, 1, 'email')".update.apply())
+            .failed.get
         UserController.isDuplicateKey(foreignKey) must beFalse
       }
     }
@@ -505,8 +500,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw"), verified = true)
         val mail = new RecordingMail
         // the page showed juror@example.com; someone else changed it since
-        DB.autoCommit(implicit s =>
-          sql"UPDATE users SET email = 'moved@example.com' WHERE id = ${juror.getId}".update.apply())
+        sql"UPDATE users SET email = 'moved@example.com' WHERE id = ${juror.getId}".update.apply()
         status(save(mail, admin, Some(10),
           form(juror, Some(10), "jury", "fullname" -> "Renamed",
             "emailWas" -> "juror@example.com"): _*)) === SEE_OTHER
@@ -530,8 +524,7 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         val adminA = account("a@example.com", Some(10), "admin", verified = true)
         // accepted with Google: no password, an identity
         val adminB = account("b@example.com", Some(10), "admin", password = None, verified = true)
-        DB.autoCommit(implicit s =>
-          UserIdentityJdbc.create(UserIdentity("google", "b-subject", adminB.getId, Some("b@example.com"), None)))
+        UserIdentityJdbc.create(UserIdentity("google", "b-subject", adminB.getId, Some("b@example.com"), None))
         val mail = new RecordingMail
 
         val changed = save(mail, adminA, Some(10),
