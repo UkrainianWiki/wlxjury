@@ -1,7 +1,7 @@
 package modules
 
-import db.scalikejdbc.LegacyPasswordRetirementJdbc
 import db.scalikejdbc.LegacyPasswordRetirementJdbc.RetireFailed
+import db.scalikejdbc.{LegacyPasswordRetirementJdbc, PoolTxRunner}
 import play.api.inject.ApplicationLifecycle
 import play.api.{Configuration, Logger}
 
@@ -26,7 +26,7 @@ import scala.util.control.NonFatal
   */
 class LegacyPasswordRetirement(
     retire: () => Int = () => LegacyPasswordRetirementJdbc.retire(),
-    graceLeft: () => Option[Long] = () => LegacyPasswordRetirementJdbc.secondsLeft()
+    graceLeft: () => Option[Long] = () => PoolTxRunner.read(implicit s => LegacyPasswordRetirementJdbc.secondsLeft())
 ) {
 
   private val logger = Logger("security.password")

@@ -150,7 +150,7 @@ private[duplicates] object DuplicateAccountsFixture {
   /** The account with its memberships, as a signed-in request loads it ([[Secured]]). */
   def loaded(user: User): User = User.withMemberships(Seq(user)).head
 
-  def groups(by: User, contestId: Option[Long]): Seq[Seq[Long]] =
+  def groups(by: User, contestId: Option[Long])(implicit session: DBSession): Seq[Seq[Long]] =
     DuplicateAccounts.report(loaded(by), contestId).groups.map(_.found.ids)
 
   def delete(user: User): Unit =

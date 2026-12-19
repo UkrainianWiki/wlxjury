@@ -72,8 +72,9 @@ class AccountJoinHandler @Inject() (mail: AccountJoinMail) extends JobHandler {
   /** Its performer's rule over both accounts (the joined one only while it is not retired). */
   override def mayManage(job: Job, user: User): Boolean = {
     val p = paramsOf(job)
-    AccountJoin.mayPerform(user,
-      PoolTxRunner.read(implicit s => User.findByIds(Seq(p.keptId, p.joinedId))).filter(_.deletedAt.isEmpty))
+    PoolTxRunner.read { implicit s =>
+      AccountJoin.mayPerform(user, User.findByIds(Seq(p.keptId, p.joinedId)).filter(_.deletedAt.isEmpty))
+    }
   }
 
   override def onCancelled(job: Job, ctx: StepContext): JsObject =

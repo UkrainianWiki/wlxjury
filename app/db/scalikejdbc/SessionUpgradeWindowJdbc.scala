@@ -15,7 +15,7 @@ object SessionUpgradeWindowJdbc {
     * NOW(3) and compared here with this connection's: both must use the same time zone (today both
     * use the server's default; a per-connection `time_zone` would shift the window by its offset).
     */
-  def secondsLeft()(implicit session: DBSession = AutoSession): Option[Long] =
+  def secondsLeft()(implicit session: DBSession): Option[Long] =
     try
       sql"SELECT TIMESTAMPDIFF(SECOND, NOW(3), until_at) FROM session_upgrade_window WHERE id = 1"
         .map(_.long(1)).single.apply()

@@ -5,6 +5,7 @@ import modules.BlockingExecutionContext
 import play.api.Logger
 import play.api.i18n.I18nSupport
 import play.api.mvc._
+import scalikejdbc.DBSession
 import services.oauth._
 
 import javax.inject.Inject
@@ -33,7 +34,7 @@ class OAuthController @Inject() (
     blocking: BlockingExecutionContext,
     cc: ControllerComponents,
     val themeCookies: ThemeCookies,
-    tx: TxRunner
+    val tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
     with LoginResults {
@@ -103,7 +104,7 @@ class OAuthController @Inject() (
     * yet. The name comes from the identity (`subject`, the user's own), never from a form.
     */
   def wikiAccountPage(subject: String): EssentialAction = withAuth(_ => true) { user => implicit request =>
-    ownWikimediaName(user, subject) match {
+    tx.read(implicit s => ownWikimediaName(user, subject)) match {
       case Some(name) if user.wikiAccount.forall(_.trim.isEmpty) =>
         noStore(Ok(views.html.oauthWikiAccount(user, subject, name)))
       case _ =>
@@ -119,7 +120,7 @@ class OAuthController @Inject() (
   def setWikiAccount(): EssentialAction = withAuthOn(blocking)(_ => true) { user => implicit request =>
     val subject = request.body.asFormUrlEncoded.flatMap(_.get("subject")).flatMap(_.headOption).getOrElse("")
     val back = Redirect(routes.UserController.editUser(user.getId))
-    ownWikimediaName(user, subject).fold(back.flashing(FlashError -> "oauth.failed")) { name =>
+    tx.read(implicit s => ownWikimediaName(user, subject)).fold(back.flashing(FlashError -> "oauth.failed")) { name =>
       tx.localTx(implicit s => User.setVerifiedWikiAccount(user.getId, name)) match {
         case Left(refusal)  => back.flashing(FlashError -> refusal.messageKey)
         case Right(version) =>
@@ -130,7 +131,7 @@ class OAuthController @Inject() (
   }
 
   /** The username of the user's own linked Wikimedia identity `subject`, normalised. */
-  private def ownWikimediaName(user: User, subject: String): Option[String] =
+  private def ownWikimediaName(user: User, subject: String)(implicit session: DBSession): Option[String] =
     UserIdentityJdbc.find(OAuthProviders.Wikimedia, subject).filter(_.userId == user.getId)
       .flatMap(_.username).flatMap(User.normalizeWikiAccount(_).toOption.flatten)
 

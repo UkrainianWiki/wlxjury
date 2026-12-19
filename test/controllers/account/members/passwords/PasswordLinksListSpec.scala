@@ -1,7 +1,7 @@
 package controllers
 package account.members.passwords
 
-import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountTokenJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountTokenJdbc, PoolTxRunner, User, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -92,7 +92,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
 
   private def changesPage(by: User, contestId: Long, session: Option[Long])(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
-    call(new AccountChangeController(app.injector.instanceOf[ControllerComponents]).changes(contestId),
+    call(new AccountChangeController(app.injector.instanceOf[ControllerComponents], PoolTxRunner).changes(contestId),
       FakeRequest(GET, s"/admin/account-changes?contestId=$contestId").signedInAs(by, session).withCSRFToken)
   }
 

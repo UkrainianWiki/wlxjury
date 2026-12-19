@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{Round, User}
+import db.scalikejdbc.{Round, User, WriteTx}
 import modules.BlockingExecutionContext
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import scalikejdbc.DB
@@ -51,7 +51,7 @@ class RoundImageCheckController @Inject() (
     val back = Redirect(
       Secured.safeLocalPath(request.body.asFormUrlEncoded.flatMap(_.get("returnTo")).flatMap(_.headOption))
         .getOrElse(fallback))
-    db.scalikejdbc.WriteTx.write(implicit session => jobs.enqueue(job)) match {
+    WriteTx.write(implicit session => jobs.enqueue(job)) match {
       case Right(queued) =>
         jobs.started(queued.id)
         back.flashing(

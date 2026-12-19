@@ -46,7 +46,7 @@ object AccountJoinJdbc {
     * latest committed. The callers that must not race a join's start read it after a lock the
     * start takes too (the accounts' users rows, [[User.lockLive]] in a `round_user` insert).
     */
-  def holding(ids: Seq[Long])(implicit session: DBSession = AutoSession): Seq[Holding] =
+  def holding(ids: Seq[Long])(implicit session: DBSession): Seq[Holding] =
     if (ids.isEmpty) Nil
     else {
       val wanted = ids.toSet
@@ -57,15 +57,15 @@ object AccountJoinJdbc {
     }
 
   /** Of `ids`, the accounts some join holds (kept or joined). */
-  def joining(ids: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] =
+  def joining(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
     holding(ids).flatMap(_.accounts).toSet.intersect(ids.toSet)
 
   /** Of `ids`, the accounts some join retires (its joined account). */
-  def retiring(ids: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] =
+  def retiring(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
     holding(ids).map(_.joinedId).toSet.intersect(ids.toSet)
 
   /** The queued or running `round_rebalance` jobs that add one of `ids` (`params.add`). */
-  def rebalancesAdding(ids: Seq[Long])(implicit session: DBSession = AutoSession): Seq[Long] =
+  def rebalancesAdding(ids: Seq[Long])(implicit session: DBSession): Seq[Long] =
     if (ids.isEmpty) Nil
     else {
       val active = JobStatus.active.toSeq.sorted
@@ -77,20 +77,20 @@ object AccountJoinJdbc {
   /** The rounds where the account has a `vote`, `vote_aside` or `round_user` row, ascending
     * (a `vote` or `vote_aside` round id may name a round that no longer exists: no foreign key).
     */
-  def roundsOf(accountId: Long)(implicit session: DBSession = AutoSession): Seq[Long] =
+  def roundsOf(accountId: Long)(implicit session: DBSession): Seq[Long] =
     sql"""SELECT round_id FROM vote WHERE jury_id = $accountId
           UNION SELECT round_id FROM vote_aside WHERE jury_id = $accountId
           UNION SELECT round_id FROM round_user WHERE user_id = $accountId
           ORDER BY 1""".map(_.long(1)).list.apply()
 
   /** The contests of the rounds, distinct, ascending. */
-  def contestsOfRounds(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Seq[Long] =
+  def contestsOfRounds(roundIds: Seq[Long])(implicit session: DBSession): Seq[Long] =
     if (roundIds.isEmpty) Nil
     else
       sql"SELECT DISTINCT contest_id FROM round WHERE id IN ($roundIds) ORDER BY contest_id".map(_.long(1)).list.apply()
 
   /** Of `roundIds`, those that exist. */
-  def existing(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] =
+  def existing(roundIds: Seq[Long])(implicit session: DBSession): Set[Long] =
     if (roundIds.isEmpty) Set.empty
     else sql"SELECT id FROM round WHERE id IN ($roundIds)".map(_.long(1)).list.apply().toSet
 
@@ -99,7 +99,7 @@ object AccountJoinJdbc {
     */
   final case class InRound(votes: Long = 0, rated: Long = 0, aside: Long = 0, assigned: Option[Boolean] = None)
 
-  def inRounds(accountId: Long, roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, InRound] =
+  def inRounds(accountId: Long, roundIds: Seq[Long])(implicit session: DBSession): Map[Long, InRound] =
     if (roundIds.isEmpty) Map.empty
     else {
       val votes = sql"""SELECT round_id, COUNT(*), SUM(rate <> 0 OR voted_at IS NOT NULL) FROM vote
@@ -139,7 +139,7 @@ object AccountJoinJdbc {
     * round if empty), by plain reads: the preview's. The joined account's rows lead (its index),
     * the kept account's row is found by the unique key.
     */
-  def pairs(kept: Long, joined: Long, roundIds: Seq[Long] = Nil)(implicit session: DBSession = AutoSession): Seq[Pair] = {
+  def pairs(kept: Long, joined: Long, roundIds: Seq[Long] = Nil)(implicit session: DBSession): Seq[Pair] = {
     val inRounds = if (roundIds.isEmpty) sqls"TRUE" else sqls"j.round_id IN ($roundIds)"
     def of(jt: SQLSyntax, kt: SQLSyntax): Seq[Pair] = {
       sql"""SELECT j.round_id, j.page_id, k.rate, j.rate, ${unrated(sqls"k")}, ${unrated(sqls"j")}
@@ -275,7 +275,7 @@ object AccountJoinJdbc {
     * its votes set aside, and its comments' contests (the join's performer rule covers everything
     * the join moves).
     */
-  def contestsTouchedBy(ids: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Seq[Long]] =
+  def contestsTouchedBy(ids: Seq[Long])(implicit session: DBSession): Map[Long, Seq[Long]] =
     if (ids.isEmpty) Map.empty
     else {
       val distinct = ids.distinct
@@ -309,7 +309,7 @@ object AccountJoinJdbc {
   /** Of `roundIds`, those being distributed: `distributing = 1` (being created, held in review
     * (P3), or a creation that failed) or a job holding the round's key. Plain reads.
     */
-  def distributing(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Seq[Long] =
+  def distributing(roundIds: Seq[Long])(implicit session: DBSession): Seq[Long] =
     if (roundIds.isEmpty) Nil
     else {
       val flagged = sql"SELECT id FROM round WHERE id IN ($roundIds) AND distributing = TRUE".map(_.long(1)).list.apply()
@@ -386,25 +386,25 @@ object AccountJoinJdbc {
                WHERE user_id IN ($ids) AND used_at IS NULL AND revoked_at IS NULL""".update.apply()
 
   /** The account's live (unused, unrevoked, unexpired) links. */
-  def liveLinks(accountId: Long)(implicit session: DBSession = AutoSession): Long =
+  def liveLinks(accountId: Long)(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM account_token WHERE user_id = $accountId AND used_at IS NULL AND revoked_at IS NULL
           AND expires_at > NOW(3)""".map(_.long(1)).single.apply().getOrElse(0L)
 
   /** The account's usable API tokens. */
-  def liveApiTokens(accountId: Long)(implicit session: DBSession = AutoSession): Long =
+  def liveApiTokens(accountId: Long)(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM api_token WHERE user_id = $accountId AND revoked_at IS NULL
           AND (expires_at IS NULL OR expires_at > NOW(3))""".map(_.long(1)).single.apply().getOrElse(0L)
 
-  def comments(accountId: Long)(implicit session: DBSession = AutoSession): Long =
+  def comments(accountId: Long)(implicit session: DBSession): Long =
     sql"SELECT COUNT(*) FROM comment WHERE user_id = $accountId".map(_.long(1)).single.apply().getOrElse(0L)
 
-  def orphans(accountId: Long)(implicit session: DBSession = AutoSession): Long =
+  def orphans(accountId: Long)(implicit session: DBSession): Long =
     sql"SELECT COUNT(*) FROM vote_orphan WHERE jury_id = $accountId".map(_.long(1)).single.apply().getOrElse(0L)
 
   /** Whether the account's email is verified by its owner: proven (`email_verified_at`) and not set
     * by an admin (V96: an address an admin set counts as unverified until its owner proves it).
     */
-  def ownerVerifiedEmail(accountId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def ownerVerifiedEmail(accountId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT email IS NOT NULL AND email_verified_at IS NOT NULL AND email_set_by_admin_at IS NULL
           FROM users WHERE id = $accountId""".map(_.boolean(1)).single.apply().contains(true)
 

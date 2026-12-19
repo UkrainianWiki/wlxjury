@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, Round, User, UserContest}
+import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, SeriesJdbc, User, UserContest}
 import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
 import play.api.mvc.{RequestHeader, Result, Results}
@@ -46,7 +46,7 @@ object JurorContests {
     */
   def seriesEntries(user: User): Seq[db.scalikejdbc.Series] =
     if (user.seriesGranted.isEmpty) Nil
-    else db.scalikejdbc.PoolTxRunner.read(implicit s => db.scalikejdbc.SeriesJdbc.findByIds(user.seriesGranted)).filter(
+    else PoolTxRunner.read(implicit s => SeriesJdbc.findByIds(user.seriesGranted)).filter(
       _.live)
       .sortBy(_.name.toLowerCase(java.util.Locale.ROOT))
 
@@ -76,7 +76,7 @@ object JurorContests {
     */
   def switcherGroups(user: User, thisYear: Int = java.time.Year.now().getValue): Seq[MenuGroup] =
     groups(switcherEntries(user),
-      ids => db.scalikejdbc.PoolTxRunner.read(implicit s => db.scalikejdbc.SeriesJdbc.findByIds(ids)), thisYear)
+      ids => PoolTxRunner.read(implicit s => SeriesJdbc.findByIds(ids)), thisYear)
 
   def groups(entries: Seq[(UserContest, ContestJury)], seriesOf: Seq[Long] => Seq[db.scalikejdbc.Series],
       thisYear: Int): Seq[MenuGroup] =
