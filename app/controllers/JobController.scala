@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PoolTxRunner, User}
+import db.scalikejdbc.{TxRunner, User}
 import modules.BlockingExecutionContext
 import play.api.i18n.Messages
 import play.api.libs.json.{JsObject, Json}
@@ -12,8 +12,8 @@ import javax.inject.Inject
 /** Status, Cancel and Retry of background jobs (services.jobs), for any job kind: the
   * admins of the job's contest only (a job without a contest: root).
   */
-class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blocking: BlockingExecutionContext)
-    extends Secured(cc) {
+class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blocking: BlockingExecutionContext,
+    tx: TxRunner) extends Secured(cc) {
 
   /** The job's status as JSON, polled by public/javascripts/job-status.js: a few primary
     * key lookups, so on Play's default dispatcher, not queued behind slow gallery pages on
@@ -23,13 +23,18 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
   def status(id: Long): EssentialAction =
     Action { request =>
       userFromRequest(request).fold[Result](Unauthorized(Json.obj("error" -> "unauthenticated"))) { user =>
-        withJob(user, id, request, json = true)(job => Ok(JobController.json(job, jobs)(cc.messagesApi.preferred(request))))
+        // the job and a queued one's position in one read; the permission check after it, on the job it read
+        val read = tx.read { implicit s =>
+          JobJdbc.findById(id).map(j => j -> Option.when(j.status == JobStatus.Queued)(JobJdbc.queuePosition(j.id)))
+        }
+        withJob(user, read.map(_._1), request, json = true)(job =>
+          Ok(JobController.json(job, read.flatMap(_._2), jobs)(cc.messagesApi.preferred(request))))
       }
     }
 
   def cancel(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
-      withJob(user, id, request) { job =>
+      withJob(user, tx.read(implicit s => JobJdbc.findById(id)), request) { job =>
         jobs.cancelOrRefuse(job.id, user.id) match {
           // what the cancelled job left, if its handler says (a reassign stopped part-way)
           case Right(cancelled) =>
@@ -45,7 +50,7 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
 
   def retry(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
-      withJob(user, id, request) { job =>
+      withJob(user, tx.read(implicit s => JobJdbc.findById(id)), request) { job =>
         jobs.retry(job.id, by = user.id) match {
           case Right(_)      => back(request, job)
           case Left(refused) =>
@@ -54,13 +59,14 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
       }
     }
 
-  /** Runs `f` with the job if `user` administers its contest, checked in that contest (one
-    * of the user's others than the session's, too); the session's contest stays as it is.
+  /** Runs `f` with the job (`found`: the action's read of it) if `user` administers its contest, checked in that contest
+    * (one of the user's others than the session's, too); the session's contest stays as it is.
     * A job of a contest the user does not administer is answered exactly as a missing one,
     * so that its id says nothing of it; the denial is still logged ([[Secured.logDenial]]).
     */
-  private def withJob(user: User, id: Long, request: RequestHeader, json: Boolean = false)(f: Job => Result): Result =
-    PoolTxRunner.read(implicit s => JobJdbc.findById(id)) match {
+  private def withJob(user: User, found: Option[Job], request: RequestHeader, json: Boolean = false)(
+      f: Job => Result): Result =
+    found match {
       case Some(job) if JobController.mayManage(user, job, jobs.handler(job.kind)) => f(job)
       case Some(job)                                                               =>
         Secured.logDenial(user, request, Secured.Denial(job.contestId, Some(s"job:${job.id}"), User.ADMIN_ROLES))
@@ -108,9 +114,10 @@ object JobController {
     realAdmin && handler.forall(_.mayManage(job, user))
 
   /** `title` only for a job whose title names no round ([[services.jobs.JobTitle.Plain]]). `error` is the failure's message (a key and a log reference: [[services.jobs.JobError]]),
-    * `errorKey` and `errorReference` the same as data; never an exception's text.
+    * `errorKey` and `errorReference` the same as data; never an exception's text. `queuePosition`: a queued job's
+    * ([[JobJdbc.queuePosition]]), read by the caller.
     */
-  def json(job: Job, jobs: JobScheduler)(implicit messages: Messages): JsObject =
+  def json(job: Job, queuePosition: Option[Int], jobs: JobScheduler)(implicit messages: Messages): JsObject =
     Json.obj(
       "id" -> job.id,
       "kind" -> job.kind,
@@ -128,9 +135,7 @@ object JobController {
       "error" -> job.failure.map(_.message),
       "errorKey" -> job.failure.map(_.key),
       "errorReference" -> job.failure.flatMap(_.reference),
-      "queuePosition" -> (if (job.status == JobStatus.Queued)
-                            Some(PoolTxRunner.read(implicit s => JobJdbc.queuePosition(job.id)))
-                          else None),
+      "queuePosition" -> queuePosition,
       "subjectType" -> job.subjectType,
       "subjectId" -> job.subjectId,
       "createdAt" -> job.createdAt.toString,

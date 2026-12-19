@@ -166,7 +166,7 @@ class RoundChangesServiceSpec extends DbSpec {
       val handler = TestRoundServices.handler()
       val scheduler = new services.jobs.JobScheduler(Seq(handler),
         services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Background))
-      val service = new RoundService(Round, scheduler, handler)
+      val service = new RoundService(Round, scheduler, handler, PoolTxRunner)
       val r = TestRoundServices.roundService().submit(newRound(contest, "R"), jurors.map(_.getId), None,
         review = true).round.getId
       val first = service.distributeReviewed(r, Some(admin.getId))

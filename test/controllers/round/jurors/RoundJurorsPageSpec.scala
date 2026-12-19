@@ -1654,7 +1654,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       // the counts' read (RoundService.getRoundStat), with the round reopened and another juror's vote cast just before
       // it, once: the order of one request's two reads, held deterministically
       val distribution = services.TestRoundServices.handler()
-      val stub = new services.RoundService(Round, services.TestRoundServices.inlineScheduler(distribution), distribution) {
+      val stub = new services.RoundService(Round, services.TestRoundServices.inlineScheduler(distribution), distribution,
+        PoolTxRunner) {
         override def getRoundStat(roundId: Long, round: Round, withDeletedFiles: Boolean): RoundStat = {
           if (armed.compareAndSet(roundId, 0L)) {
             Round.setActiveOutcome(roundId, active = true, c.get.admin.id)

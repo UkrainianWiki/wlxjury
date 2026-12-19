@@ -50,7 +50,8 @@ class RoundCountsRecompute(settings: RoundCountsRecompute.Settings = RoundCounts
     def timeLeft = deadline.forall(_.hasTimeLeft())
     var summary = Summary()
     try {
-      // 1. files marked by votes: cheap, and what jurors' work changes
+      // 1. files marked by votes: cheap, and what jurors' work changes (a read of its own, closed before the
+      // pass's window transactions)
       val marked = guarded(PoolTxRunner.read(implicit s => RoundCounts.roundsWithDirtyFiles()))(Nil)
       marked.foreach { roundId =>
         var more = true
@@ -70,7 +71,8 @@ class RoundCountsRecompute(settings: RoundCountsRecompute.Settings = RoundCounts
         } { more = false }
       }
 
-      // 2. full recounts: those under way first, then open rounds, then the newest
+      // 2. full recounts: those under way first, then open rounds, then the newest (read after the first pass's
+      // transactions committed)
       val due = guarded(PoolTxRunner.read(implicit s => RoundCounts.roundsToRecount()))(Nil)
       val order = recounts.keys.toSeq.filter(due.contains) ++ due.filterNot(recounts.contains)
       recounts.keys.toSeq.filterNot(due.contains).foreach(recounts.remove) // finished elsewhere or gone

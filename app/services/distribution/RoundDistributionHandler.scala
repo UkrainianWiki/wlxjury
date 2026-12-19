@@ -334,9 +334,11 @@ class RoundDistributionHandler @Inject() (
     // a Commons category version still to list (R6b): its file counts asked before the context reads any
     // category; refused (over the limit, Commons failing): nothing else prepared, the step fails the job
     val counted = stateOf(job).phase == Phase.Resolve && (job.params \ "sourceId").asOpt[Long].exists { sourceId =>
-      Round.findById(roundIdOf(job)).exists { round =>
-        val pending = !intakeChunks.get(job.id).exists(_.sourceId == sourceId) &&
-          DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId))
+      // the round and whether the version still needs listing in one read, closed before Commons is asked
+      PoolTxRunner.read { implicit s =>
+        Round.findById(roundIdOf(job)).map(round =>
+          (round, !intakeChunks.get(job.id).exists(_.sourceId == sourceId) && DistributionSource.needsIntake(sourceId)))
+      }.exists { case (round, pending) =>
         if (pending) intakeCount(round, sourceId, None).foreach(intakeChunks.put(job.id, _))
         pending
       }
@@ -632,7 +634,8 @@ class RoundDistributionHandler @Inject() (
     */
   private[distribution] def freshCategoryIds(round: Round, sourceId: Option[Long]): (Iterable[Long], Iterable[Long]) = {
     round.categoryRule.requireValid()
-    val rule = RoundDistributionHandler.filterRuleOf(round.categoryRule, sourceId)
+    // a read of its own, closed before Commons is asked
+    val rule = PoolTxRunner.read(implicit s => RoundDistributionHandler.filterRuleOf(round.categoryRule, sourceId))
     (distributeImages.categoryFileIds(rule.first), distributeImages.categoryFileIds(rule.second))
   }
 
@@ -664,8 +667,10 @@ class RoundDistributionHandler @Inject() (
     // a job's run refuses a round to leave out that is being distributed itself (its files still
     // coming); "Count new files" only reads, and counts by the files it has now
     // a distribute (P3) reads no candidates and adds no row: neither check applies to it
-    // the checks in one read of their own (also inside countNew's and the cut picker's read: the plan's residual)
-    val excluded = PoolTxRunner.read { implicit s =>
+    // the checks, the jurors, the list's version and the conflicts of interest in one read of their own, closed
+    // before the categories are read on Commons (also inside countNew's and the cut picker's read, and a step's
+    // transaction: the plan's residual)
+    val (excluded, jurors, listSource, filterRule, coi) = PoolTxRunner.read { implicit s =>
       val excluded = if (distribute) Nil else RoundDistributionHandler.excludedRounds(round, checkBusy = !countOnly)
       // and the reverse: a round leaving out this one's files being distributed now (its job reads
       // them as they are) refuses this run; the service checks it before queueing, this is the backstop
@@ -673,21 +678,21 @@ class RoundDistributionHandler @Inject() (
       // and a previous round having a juror added (its votes moving): the service checks it before
       // queueing, this is the backstop (a distribute reads no votes of them)
       if (!countOnly && checkPrevious) RoundDistributionHandler.requireNoPreviousRebalance(round)
-      excluded
+      val listSource = if (jobSource) sourceId else round.id.flatMap(id => DistributionSource.currentList(id))
+      (excluded,
+        round.id.fold(IndexedSeq.empty[User])(id => User.distributionJurors(id).sortBy(_.getId).toIndexedSeq),
+        listSource,
+        // a Commons category version's files are its categories' (R6b): only "in both"'s or "leave out"'s second
+        // category is read
+        RoundDistributionHandler.filterRuleOf(round.categoryRule, listSource),
+        // read once per job run: a membership changed later applies to the next distribution
+        if (round.excludeCoi) CoiMembers.forContest(round.contestId) else Map.empty[String, CoiMembers.Member])
     }
-    val jurors = round.id.fold(IndexedSeq.empty[User])(id =>
-      PoolTxRunner.read(implicit s => User.distributionJurors(id)).sortBy(_.getId).toIndexedSeq)
     // a fill (P3) gives no file to a juror: a round held in review may have none yet (they are
     // chosen before its Distribute, which checks them); "Count new files" only counts
     if (checkJurors && !countOnly) DistributeImages.checkJury(round, jurors)
     val categoryRule = round.categoryRule
     if (!distribute) categoryRule.requireValid()
-    val listSource =
-      if (jobSource) sourceId
-      else round.id.flatMap(id => PoolTxRunner.read(implicit s => DistributionSource.currentList(id)))
-    // a Commons category version's files are its categories' (R6b): only "in both"'s or "leave out"'s second
-    // category is read
-    val filterRule = RoundDistributionHandler.filterRuleOf(categoryRule, listSource)
     // from Commons: a distribute applies no filter, so it fetches none (and runs while Commons is down)
     val (firstCategoryIds, secondCategoryIds) =
       if (distribute) (Nil, Nil)
@@ -695,9 +700,6 @@ class RoundDistributionHandler @Inject() (
         (distributeImages.categoryFileIds(filterRule.first), distributeImages.categoryFileIds(filterRule.second)))
     val prev = prevRounds.headOption
     val perImage = if (round.distribution == 0) jurors.size else round.distribution
-    // read once per job run: a membership changed later applies to the next distribution
-    val coi = if (round.excludeCoi) PoolTxRunner.read(implicit s => CoiMembers.forContest(round.contestId))
-    else Map.empty[String, CoiMembers.Member]
     val votes = PrevVotes(
       rated = prev.isDefined && round.selectedByFilter.isDefined,
       // Historical worst marks still count. "Only" with a source that cannot reject keeps no files.
@@ -811,7 +813,8 @@ class RoundDistributionHandler @Inject() (
     val pages = commons.filesByTitles(titles, info = true, text = true)
     val images = ImageText.imagesWithAuthors(pages, contest, template, commons)
     val found = images.map(_.pageId).toSet
-    // by the listed titles and the fetched ones: a file renamed since is stored under either
+    // by the listed titles and the fetched ones: a file renamed since is stored under either (a read of its own after
+    // the Commons fetch, whose titles it looks up)
     val stored =
       PoolTxRunner.read(implicit s => ImageJdbc.findByTitles((titles ++ images.map(_.title)).distinct)).distinctBy(
         _.pageId)
@@ -1955,10 +1958,10 @@ class RoundDistributionHandler @Inject() (
     */
   private[distribution] def pickerCategoryIds(round: Round): (Iterable[Long], Iterable[Long]) = {
     round.categoryRule.requireValid()
-    // by the rule its context filters with: its current version's ([[contextFor]] without a job's source)
-    val rule =
-      RoundDistributionHandler.filterRuleOf(round.categoryRule,
-        round.id.flatMap(id => PoolTxRunner.read(implicit s => DistributionSource.currentList(id))))
+    // by the rule its context filters with: its current version's ([[contextFor]] without a job's source), in a read
+    // of its own, closed before Commons is asked
+    val rule = PoolTxRunner.read(implicit s =>
+      RoundDistributionHandler.filterRuleOf(round.categoryRule, round.id.flatMap(id => DistributionSource.currentList(id))))
     (cachedCategoryIds(rule.first), cachedCategoryIds(rule.second))
   }
 
@@ -2334,9 +2337,8 @@ object RoundDistributionHandler {
   /** The category rule that filters the files of the version `sourceId` ([[RoundSourceSnapshot.filterRule]]; none:
     * the round's rule).
     */
-  def filterRuleOf(rule: CategoryRule, sourceId: Option[Long]): CategoryRule =
-    RoundSourceSnapshot.filterRule(rule,
-      sourceId.flatMap(id => PoolTxRunner.read(implicit s => DistributionSource.sourceMode(id))))
+  def filterRuleOf(rule: CategoryRule, sourceId: Option[Long])(implicit session: DBSession): CategoryRule =
+    RoundSourceSnapshot.filterRule(rule, sourceId.flatMap(id => DistributionSource.sourceMode(id)))
 
   /** What one step of a Commons category version's intake did ([[RoundDistributionHandler.intakeStep]]): the
     * version needs none (it has its lines), the listed files were not prepared, they were written as that many

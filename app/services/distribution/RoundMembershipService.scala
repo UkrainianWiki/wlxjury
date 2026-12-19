@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{PoolTxRunner, Round, RoundChanges, User, WriteTx}
+import db.scalikejdbc.{Round, RoundChanges, User, WriteTx}
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Logging
 import play.api.libs.json.Json
@@ -47,7 +47,7 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       logger.info(s"round_membership_queued roundId=$roundId jobId=${job.id} previewJobId=$previewJobId " +
         s"accountId=${user.getId} $summary")
       jobs.started(job.id)
-      Started(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
+      Started(jobs.current(job))
     } catch {
       case RefusedBy(outcome) => outcome
     }
@@ -100,7 +100,7 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       jobs.handler(job.kind).foreach(_.forget(jobId))
       val what = if (job.kind == Kind) "round_membership_abandoned" else "round_quorum_abandoned"
       logger.info(s"$what roundId=${job.subjectId.getOrElse(0L)} jobId=$jobId accountId=${user.getId}")
-      Started(PoolTxRunner.read(implicit s => JobJdbc.findById(jobId)).getOrElse(job))
+      Started(jobs.current(job))
     } catch {
       case RefusedBy(outcome) => outcome
     }

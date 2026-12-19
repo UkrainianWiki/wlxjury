@@ -100,15 +100,18 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     */
   private def countIntake(job: Job): Boolean =
     SourcePreview.sourceModeOf(job).contains(RoundSourceSnapshot.CommonsCategory) &&
-      PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(job.id)).exists { sourceId =>
-        Round.findById(SourcePreview.roundIdOf(job)).exists { stored =>
-          val pending = !intakeChunks.get(job.id).exists(_.sourceId == sourceId) &&
-            DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId))
-          if (pending)
-            distribution.intakeCount(SourcePreview.proposedOf(job, stored), sourceId, None).foreach(
-              intakeChunks.put(job.id, _))
-          pending
-        }
+      // the version, its round and whether it still needs listing in one read, closed before Commons is asked
+      PoolTxRunner.read { implicit s =>
+        for {
+          sourceId <- RoundSourceSnapshot.proposedOf(job.id)
+          stored <- Round.findById(SourcePreview.roundIdOf(job))
+        } yield (sourceId, stored,
+          !intakeChunks.get(job.id).exists(_.sourceId == sourceId) && DistributionSource.needsIntake(sourceId))
+      }.exists { case (sourceId, stored, pending) =>
+        if (pending)
+          distribution.intakeCount(SourcePreview.proposedOf(job, stored), sourceId, None).foreach(
+            intakeChunks.put(job.id, _))
+        pending
       }
 
   override def forget(jobId: Long): Unit = {
@@ -123,9 +126,12 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     */
   private def build(job: Job): Either[JobError, Prepared] = {
     val roundId = SourcePreview.roundIdOf(job)
-    val stored = Round.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
     val list = SourcePreview.sourceModeOf(job).exists(RoundSourceSnapshot.Checked)
-    val source = if (list) PoolTxRunner.read(implicit s => RoundSourceSnapshot.proposedOf(job.id)) else None
+    // the round and a list's version in one read, closed before `prepare` (which may read Commons)
+    val (stored, source) = PoolTxRunner.read { implicit s =>
+      (Round.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found")),
+        if (list) RoundSourceSnapshot.proposedOf(job.id) else None)
+    }
     if (list && source.isEmpty) {
       logger.warn(s"Job ${job.id} (${job.kind}): round $roundId's proposed list version is no longer kept")
       Left(JobError(SourcePreview.ListGoneKey))

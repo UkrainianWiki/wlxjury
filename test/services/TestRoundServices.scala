@@ -1,6 +1,6 @@
 package services
 
-import db.scalikejdbc.{ImageJdbc, Round}
+import db.scalikejdbc.{ImageJdbc, PoolTxRunner, Round}
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Configuration
 import services.distribution.RoundDistributionHandler
@@ -35,5 +35,5 @@ object TestRoundServices {
     new JobScheduler(handlers, JobScheduler.Settings(mode = JobScheduler.Mode.Inline))
 
   def roundService(distribution: RoundDistributionHandler = handler()): RoundService =
-    new RoundService(Round, inlineScheduler(distribution), distribution)
+    new RoundService(Round, inlineScheduler(distribution), distribution, PoolTxRunner)
 }

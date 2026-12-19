@@ -287,7 +287,7 @@ class ExcludeRoundsSpec extends DbSpec {
       }
       val q01Files = roundFiles(fx.q01.getId)
       // Q-00-1 created with a scheduler that runs nothing here: its creation's job stays queued
-      val parked = new RoundService(Round, new JobScheduler(Seq(h), JobScheduler.Settings()), h)
+      val parked = new RoundService(Round, new JobScheduler(Seq(h), JobScheduler.Settings()), h, PoolTxRunner)
       val q001 = parked.submit(fx.q001Settings, fx.jurors.map(_.getId), review = false)
       def excluderBusy(call: => Any) = call must throwA[H.ExcludeRoundsRefused].like { case e: H.ExcludeRoundsRefused =>
         (e.refusal.key === H.ExcludeRoundsExcluderBusy) and (e.refusal.args === Seq(q001.round.number.toString))

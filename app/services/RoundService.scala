@@ -13,6 +13,7 @@ import db.scalikejdbc.{
   RoundImageCounts,
   RoundImageJdbc,
   RoundUser,
+  TxRunner,
   User,
   VoteJdbc,
   WriteTx
@@ -31,7 +32,8 @@ import javax.inject.Inject
 class RoundService @Inject() (
     dao: RoundRepo,
     jobs: JobScheduler,
-    distribution: RoundDistributionHandler
+    distribution: RoundDistributionHandler,
+    tx: TxRunner
 ) extends Logging {
 
   import RoundService._
@@ -103,7 +105,9 @@ class RoundService @Inject() (
         if (!RoundService.validSource(explicitSource, sourceList, canonical, createdBy))
           throw RoundService.SourceRefused()
         val prevRounds = RoundDistributionHandler.previousRounds(canonical)
-        PoolTxRunner.read(implicit s => RoundDistributionHandler.excludedRounds(canonical))
+        // the submit's one read before its transaction (the token's round, the previous rounds and the jurors read in
+        // their objects' sessions until the rounds' and accounts' areas)
+        tx.read(implicit s => RoundDistributionHandler.excludedRounds(canonical))
         val configuredRound = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
           .copy(alsoToContest = RoundService.alsoToContest(toContest, explicitSource))
         val jurors = User.loadJurors(round.contestId, jurorIds).distinct
@@ -124,7 +128,7 @@ class RoundService @Inject() (
                 s"distributing its images (job ${job.id})"
             )
             jobs.started(job.id)
-            Created(created, PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
+            Created(created, jobs.current(job))
         }
     }
 
@@ -145,20 +149,28 @@ class RoundService @Inject() (
     * given up after its attempts: that waits for the job page's Retry); a running one goes on.
     */
   private def resubmitted(existing: Round): Resubmitted =
-    distributionJob(existing.getId) match {
-      // a failed distribute (P3) is retried on its job page or by the review's Distribute, not by
-      // the creation's form posted again
-      case Some(j) if j.isFailed && !RoundDistributionHandler.distributeMode(j) =>
-        // not while a round leaving out its files is being distributed (refused: the form says so)
-        PoolTxRunner.read(implicit s => RoundDistributionHandler.requireNoExcluderBusy(existing))
+    tx.read { implicit s =>
+      val latest = distributionJob(existing.getId)
+      // not while a round leaving out its files is being distributed (refused: the form says so)
+      if (latest.exists(retried)) RoundDistributionHandler.requireNoExcluderBusy(existing)
+      latest
+    } match {
+      case Some(j) if retried(j) =>
         jobs.retry(j.id, explicit = false) match {
           case Right(job) =>
             logger.info(s"Round ${existing.getId}: its form was submitted again; its distribution resumed")
             Resubmitted(existing, Some(job), resumed = true)
-          case Left(_) => Resubmitted(existing, distributionJob(existing.getId), resumed = false)
+          // read after the refused retry's transaction
+          case Left(_) =>
+            Resubmitted(existing, tx.read(implicit s => distributionJob(existing.getId)), resumed = false)
         }
       case other => Resubmitted(existing, other, resumed = false)
     }
+
+  /** A form posted again resumes a failed distribution, but not a failed distribute (P3): that one is retried on its job
+    * page or by the review's Distribute.
+    */
+  private def retried(j: Job): Boolean = j.isFailed && !RoundDistributionHandler.distributeMode(j)
 
   /** Inserts the round (hidden until distributed), its submission token, its jurors and
     * its distribution job, and freezes its previous rounds, in one transaction; or
@@ -322,9 +334,8 @@ class RoundService @Inject() (
   }
 
   /** The round's latest distribution job, if it ever had one. */
-  def distributionJob(roundId: Long): Option[Job] =
-    PoolTxRunner.read(implicit s =>
-      JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId)))
+  def distributionJob(roundId: Long)(implicit session: DBSession): Option[Job] =
+    JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId))
       .get(roundId)
 
   /** Authorization is the caller's: only the round's contest's admins and root may call it
@@ -356,21 +367,41 @@ class RoundService @Inject() (
       extrasToContest: Boolean = false
   ): DistributionStart = {
     val round = dao.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
-    // not while a change of its files is half applied (R4: its source edit failed after saving it): its Retry first
-    PoolTxRunner.read(implicit s => RoundJobGate.requireNotHalfApplied(round))
-    val latest = distributionJob(roundId)
-    latest match {
-      case Some(j) if j.isActive => AlreadyRunning(j)
-      // a failed distribute (P3) is retried on its job page or by the review's Distribute, never
-      // from here: in review "Distribute new files" only fills (round-editing plan §6.2)
-      case Some(j) if j.isFailed && !RoundDistributionHandler.distributeMode(j) =>
-        // not while a round leaving out its files is being distributed (refused: the form says so;
-        // the job checks again as it runs)
-        PoolTxRunner.read { implicit s =>
+    // a round in review gets the new files only: distributing stays the review's action
+    // (round-editing plan §6.2). A creation never completed keeps its intent: held in review
+    // after its fill, or distributed after it (D4); a cancelled one is so reinstated (round
+    // lineage decision 7), by `createdBy`. A distributed round gets them distributed after.
+    def distributesAfter(latest: Option[Job]) =
+      if (round.inReview) false
+      else if (round.distributing) RoundService.creationIntent(latest)
+      else true
+    // the checks before queueing, in one read
+    val latest = tx.read { implicit s =>
+      // not while a change of its files is half applied (R4: its source edit failed after saving it): its Retry first
+      RoundJobGate.requireNotHalfApplied(round)
+      val latest = distributionJob(roundId)
+      latest match {
+        case Some(j) if j.isActive => ()
+        // a failed distribute (P3) is retried on its job page or by the review's Distribute, never
+        // from here: in review "Distribute new files" only fills (round-editing plan §6.2)
+        case Some(j) if retried(j) =>
+          // not while a round leaving out its files is being distributed (refused: the form says so;
+          // the job checks again as it runs)
           RoundDistributionHandler.requireNoExcluderBusy(round)
           // nor while a previous round is having a juror added (the job's onRetry refuses it too)
           if (!RoundDistributionHandler.listOnly(j)) RoundDistributionHandler.requireNoPreviousRebalance(round)
-        }
+        case _ =>
+          RoundDistributionHandler.previousRounds(round)
+          RoundDistributionHandler.requireNoExcluderBusy(round)
+          RoundDistributionHandler.excludedRounds(round)
+          // the jurors only where the files go to them now: a fill held in review needs none yet
+          if (distributesAfter(latest)) DistributeImages.checkJury(round, User.distributionJurors(roundId))
+      }
+      latest
+    }
+    latest match {
+      case Some(j) if j.isActive => AlreadyRunning(j)
+      case Some(j) if retried(j) =>
         jobs.retry(j.id, explicit = false) match {
           case Right(job)                                                             => Resumed(job)
           case Left(refused) if refused.messageKey == JobScheduler.AttemptsRefusedKey => GivenUp(j)
@@ -385,25 +416,11 @@ class RoundService @Inject() (
             throw RoundDistributionHandler.ExcludeRoundsRefused(
               RoundDistributionHandler.ExcludeRoundsRefusal(refused.messageKey, refused.args),
               s"round $roundId: a change of its files or tasks failed after saving it, retry it first")
-          case Left(_) => AlreadyRunning(distributionJob(roundId).getOrElse(j))
+          // read after the refused retry's transaction
+          case Left(_) => AlreadyRunning(tx.read(implicit s => distributionJob(roundId)).getOrElse(j))
         }
       case _ =>
-        RoundDistributionHandler.previousRounds(round)
-        PoolTxRunner.read { implicit s =>
-          RoundDistributionHandler.requireNoExcluderBusy(round)
-          RoundDistributionHandler.excludedRounds(round)
-        }
-        // a round in review gets the new files only: distributing stays the review's action
-        // (round-editing plan §6.2). A creation never completed keeps its intent: held in review
-        // after its fill, or distributed after it (D4); a cancelled one is so reinstated (round
-        // lineage decision 7), by `createdBy`. A distributed round gets them distributed after.
-        val distributeAfter =
-          if (round.inReview) false
-          else if (round.distributing) RoundService.creationIntent(latest)
-          else true
-        // the jurors only where the files go to them now: a fill held in review needs none yet
-        if (distributeAfter)
-          DistributeImages.checkJury(round, PoolTxRunner.read(implicit s => User.distributionJurors(roundId)))
+        val distributeAfter = distributesAfter(latest)
         // the top-up alone: a distribute (its `assign`, then `topup`), no fill reading new files
         val topUpOnly = topUpWaiting && !newFiles && titles.isEmpty
         if (topUpOnly)
@@ -474,7 +491,7 @@ class RoundService @Inject() (
             logger.info(s"Round $roundId: reinstated from cancelled by user ${createdBy.orNull} (job ${job.id}, " +
               (if (distributeAfter) "distributed after its fill)" else "held for review after its fill)"))
           jobs.started(job.id)
-          Started(PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
+          Started(jobs.current(job))
         } catch {
           case AlreadyDistributing(active) => AlreadyRunning(active)
         }
@@ -601,13 +618,16 @@ class RoundService @Inject() (
           logger.info(s"Round $roundId: distributing its reviewed images (job ${job.id}), by user ${createdBy.orNull}")
           jobs.started(job.id)
           RoundService.ReviewDistribution.Started(
-            PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
+            jobs.current(job))
         } catch {
           case AlreadyDistributing(active) => RoundService.ReviewDistribution.Running(active)
           case NotInReviewRefused          => RoundService.ReviewDistribution.NotInReview
           case ReviewRefused(key, args)    => RoundService.ReviewDistribution.Refused(key, args)
-          case StaleRound                  =>
-            distributionJob(roundId).fold[RoundService.ReviewDistribution](RoundService.ReviewDistribution.NotInReview)(
+          // read after the write transaction rolled back
+          case StaleRound =>
+            tx.read(implicit s => distributionJob(roundId)).fold[RoundService.ReviewDistribution](
+              RoundService.ReviewDistribution.NotInReview
+            )(
               RoundService.ReviewDistribution.Running(_))
           // a previous round having a juror added (its rebalance would fail on the freeze)
           case refused: RoundDistributionHandler.ExcludeRoundsRefused =>
@@ -698,11 +718,13 @@ class RoundService @Inject() (
       case None         => RoundService.ReviewDistribution.NotInReview
       case Some(stored) =>
         val roundId = stored.getId
-        // not while a change of its files is half applied (R4): its settings must stay as that change saved them
-        PoolTxRunner.read(implicit s => RoundJobGate.requireNotHalfApplied(stored))
-        // a list round whose creation's fill failed: not in review, but its list may be checked and
-        // applied again (its creation completes as a re-apply's fill does, held in review)
-        val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)
+        val failedCreation = tx.read { implicit s =>
+          // not while a change of its files is half applied (R4): its settings must stay as that change saved them
+          RoundJobGate.requireNotHalfApplied(stored)
+          // a list round whose creation's fill failed: not in review, but its list may be checked and
+          // applied again (its creation completes as a re-apply's fill does, held in review)
+          !stored.inReview && RoundService.failedListCreation(stored)
+        }
         // the upload-date rule as the re-apply's form resolved it (V121); not part of withFilters, whose callers each
         // take a window of their own (the source preview its posted one, R4's apply the preview's)
         val canonical = RoundService.withFilters(stored, updated).copy(uploadWindow = updated.uploadWindow)
@@ -776,7 +798,7 @@ class RoundService @Inject() (
             logger.info(s"Round $roundId: filters re-applied in review (job ${job.id}), by user ${createdBy.orNull}")
             jobs.started(job.id)
             RoundService.ReviewDistribution.Started(
-              PoolTxRunner.read(implicit s => JobJdbc.findById(job.id)).getOrElse(job))
+              jobs.current(job))
           } catch {
             case AlreadyDistributing(active)   => RoundService.ReviewDistribution.Running(active)
             case NotInReviewRefused            => RoundService.ReviewDistribution.NotInReview
@@ -805,8 +827,9 @@ class RoundService @Inject() (
   /** The job, waited for, and then the distribute its fill queued as it ended (D4), if any. */
   private def awaitWithFollowUp(roundId: Long, jobId: Long): Job = {
     val done = jobs.await(jobId)
+    // read after the job's end committed
     if (done.isDone && RoundDistributionHandler.distributeAfter(done))
-      distributionJob(roundId).filter(_.id > jobId).fold(done)(next => jobs.await(next.id))
+      tx.read(implicit s => distributionJob(roundId)).filter(_.id > jobId).fold(done)(next => jobs.await(next.id))
     else done
   }
 
@@ -850,10 +873,10 @@ class RoundService @Inject() (
     * ([[CutPicker.viewable]] and the data it can't see, [[RoundDistributionHandler.cutViewData]]): the
     * caller adds the viewer's rule (GalleryService.othersVotesVisible).
     */
-  def cutViewable(round: Round, picker: CutPicker, skipDqOf: Option[Long]): Boolean =
+  def cutViewable(round: Round, picker: CutPicker, skipDqOf: Option[Long])(implicit session: DBSession): Boolean =
     CutPicker.viewable(round, picker.ranking) &&
       picker.ranking.prevRounds.headOption.flatMap(_.id).exists(id =>
-        PoolTxRunner.read(implicit s => RoundDistributionHandler.cutViewData(id, skipDqOf, picker.ranking)))
+        RoundDistributionHandler.cutViewData(id, skipDqOf, picker.ranking))
 
   /** The round's previous rounds, in its order, looked up in the round's own contest
     * only: another contest's rounds would be frozen and their images copied. An id not
@@ -1046,15 +1069,15 @@ object RoundService {
     // a binary round's files with at least one vote of each rate: the stat table's footer
     val totalByRate =
       if (round.isBinary) dao.imageCountsByRate(roundId) else Map.empty[Int, Int]
-    // the round's files and those deleted on Commons, in one read
-    val (total, (deletedFiles, deletedCounted)) = PoolTxRunner.read { implicit s =>
+    // the round's files and those deleted on Commons, its memberships and the contest's members, in one read (the
+    // rounds and the votes above read in the rounds' provider session until the rounds' area)
+    val (total, (deletedFiles, deletedCounted), roundUsers, members) = PoolTxRunner.read { implicit s =>
       (RoundImageCounts.get(Seq(roundId))(ImageJdbc.imageCountByRounds).getOrElse(roundId, 0),
-        if (withDeletedFiles) ImageJdbc.roundDeletedFileCounts(roundId) else (0, 0))
+        if (withDeletedFiles) ImageJdbc.roundDeletedFileCounts(roundId) else (0, 0),
+        RoundUser.byRoundId(roundId).groupBy(_.userId),
+        User.findByContest(round.contestId))
     }
-
-    val roundUsers = PoolTxRunner.read(implicit s => RoundUser.byRoundId(roundId)).groupBy(_.userId)
-    val jurors = User
-      .findByContest(round.contestId)
+    val jurors = members
       .filter(_.id.exists(byUserCount.contains))
       .map(u => u.copy(active = roundUsers.get(u.getId).flatMap(_.headOption.map(_.active))))
 
@@ -1099,9 +1122,8 @@ object RoundService {
   val PreviousSelfKey = "round.reapply.previous.self"
 
   /** The round's latest distribution job, if any. */
-  def latestJob(round: Round): Option[Job] =
-    PoolTxRunner.read(implicit s =>
-      JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(round.getId)))
+  def latestJob(round: Round)(implicit session: DBSession): Option[Job] =
+    JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(round.getId))
       .get(round.getId)
 
   /** A source chosen without what it needs (a list with no file name, a category or previous round
@@ -1358,33 +1380,30 @@ object RoundService {
   /** The round's latest fill, if its latest distribution job is one, done: what the review shows of
     * it (the re-apply diff, the previous rounds' fingerprint).
     */
-  def latestFill(round: Round): Option[Job] =
+  def latestFill(round: Round)(implicit session: DBSession): Option[Job] =
     latestJob(round).filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
 
   /** The round's latest fill of its current source version, whatever came after it (the distribute it
     * queued, a top-up, an "Add files" fill, which reads no source): the one whose left-out files the
     * review page lists. A round without a recorded source: its latest fill.
     */
-  def latestFillJob(round: Round): Option[Job] =
-    PoolTxRunner.read { implicit s =>
-      JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
-        RoundDistributionHandler.Mode.Fill, DistributionSource.currentSource(round.getId).map(_._1))
-    }
+  def latestFillJob(round: Round)(implicit session: DBSession): Option[Job] =
+    JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
+      RoundDistributionHandler.Mode.Fill, DistributionSource.currentSource(round.getId).map(_._1))
 
   /** The round's latest fill of any kind (of its source, or of extra files alone, which pins no version), done
     * or not: the job whose "Also add these files to the contest's files" (R6a) the review page reports; the
     * distribute a fill queues links nothing ([[RoundDistributionHandler.distributeParams]] drops the choice).
     */
-  def latestAnyFill(round: Round): Option[Job] =
-    PoolTxRunner.read(implicit s =>
-      JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
-        RoundDistributionHandler.Mode.Fill))
+  def latestAnyFill(round: Round)(implicit session: DBSession): Option[Job] =
+    JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
+      RoundDistributionHandler.Mode.Fill)
 
   /** The round's jurors as the review page shows them, active and stopped ids
     * ([[services.distribution.RoundRebalanceService.signature]]'s form): its Distribute posts it back.
     */
-  def jurySignature(roundId: Long): String = {
-    val (active, stopped) = PoolTxRunner.read(implicit s => RoundUser.byRoundId(roundId)).partition(_.active)
+  def jurySignature(roundId: Long)(implicit session: DBSession): String = {
+    val (active, stopped) = RoundUser.byRoundId(roundId).partition(_.active)
     active.map(_.userId).distinct.sorted.mkString(",") + "|" + stopped.map(_.userId).distinct.sorted.mkString(",")
   }
 

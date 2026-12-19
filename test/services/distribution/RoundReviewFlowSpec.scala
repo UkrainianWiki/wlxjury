@@ -152,7 +152,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val (contest, jurors) = setUp(5)
       val handler = TestRoundServices.handler()
       val scheduler = TestRoundServices.inlineScheduler(handler)
-      val service = new RoundService(Round, scheduler, handler)
+      val service = new RoundService(Round, scheduler, handler, PoolTxRunner)
       val d4 = service.createNewRound(newRound(contest, "D4"), jurors.map(_.getId)).getId
       // a creation queued before P3: no mode, as a job of the old binary
       val old = TestData.insertRound(newRound(contest, "Old").copy(number = 2, active = false, distributing = true))
@@ -199,7 +199,7 @@ class RoundReviewFlowSpec extends DbSpec {
   private def failing(chunkRows: Int) = {
     val h = new FailingHandler(chunkRows)
     val scheduler = TestRoundServices.inlineScheduler(h)
-    (h, scheduler, new RoundService(Round, scheduler, h))
+    (h, scheduler, new RoundService(Round, scheduler, h, PoolTxRunner))
   }
 
   /** A previous round with every image to every juror, all rated yes. */
@@ -506,7 +506,7 @@ class RoundReviewFlowSpec extends DbSpec {
           if (prevId > 0) seen += sql"SELECT freeze_count, active_before_freeze, active FROM round WHERE id = $prevId"
             .map(rs => (rs.int(1), rs.booleanOpt(2), rs.boolean(3))).single().get
       }
-      val service = new RoundService(Round, TestRoundServices.inlineScheduler(h), h)
+      val service = new RoundService(Round, TestRoundServices.inlineScheduler(h), h, PoolTxRunner)
       val prev = prevRound(contest, jurors, service)
       val r = service.createNewRound(newRound(contest, "R").copy(previous = Some(prev.getId.toString)),
         jurors.map(_.getId)).getId
@@ -535,7 +535,7 @@ class RoundReviewFlowSpec extends DbSpec {
           }
         }
       }
-      val svc = new RoundService(Round, TestRoundServices.inlineScheduler(hooked), hooked)
+      val svc = new RoundService(Round, TestRoundServices.inlineScheduler(hooked), hooked, PoolTxRunner)
       svc.distributeReviewed(r, None)
       (VoteJdbc.byRound(r).count(_.pageId == 1L) === 2) and noDuplicates(r, 6, 2) and
         (RoundDistributionHandler.stateOf(job(r)).rescanned must beTrue) and (round(r).openToJurors must beTrue)
@@ -619,7 +619,7 @@ class RoundReviewFlowSpec extends DbSpec {
         }
       }
       val scheduler = TestRoundServices.inlineScheduler(h)
-      val service = new RoundService(Round, scheduler, h)
+      val service = new RoundService(Round, scheduler, h, PoolTxRunner)
       val prev = prevRound(contest, jurors, service)
       def selectInPrev(rate: Int) = DB.autoCommit(implicit s =>
         sql"UPDATE vote SET rate = $rate WHERE round_id = ${prev.getId} AND page_id IN (5, 6, 7, 8)".update())

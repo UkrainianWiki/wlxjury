@@ -1,7 +1,8 @@
 package controllers
 
-import db.scalikejdbc.{PoolTxRunner, Round}
+import db.scalikejdbc.Round
 import play.api.data.Form
+import scalikejdbc.DBSession
 import services.RoundService
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{Job, JobJdbc}
@@ -31,7 +32,8 @@ object RoundFormWait {
     * distribution job; else the first posted previous round with a juror add or reassign queued or
     * running. None if the job can't be found (finished meanwhile: the next save may pass).
     */
-  def of(form: Form[_], contestId: Long, waitKey: Option[String] = None): Option[RoundFormWait] = {
+  def of(form: Form[_], contestId: Long, waitKey: Option[String] = None)(implicit
+      session: DBSession): Option[RoundFormWait] = {
     // `waitKey`: a wait named apart from the form's errors (a saved edit's refused distribution,
     // whose error is "Could not distribute new files: ...")
     val keys = form.errors.map(FormRefusal.messageKey).toSet ++ waitKey
@@ -43,13 +45,12 @@ object RoundFormWait {
       lazy val rounds = Round.findByContest(contestId)
       def roundOf(id: Long) = rounds.find(_.id.contains(id))
       def busy = Option.when(keys(RoundDistributionHandler.ExcludeRoundsBusy))(
-        ids("excludeRounds").flatMap(roundOf).filter(r =>
-          PoolTxRunner.read(implicit s => RoundDistributionHandler.distributingNow(r)))
+        ids("excludeRounds").flatMap(roundOf).filter(RoundDistributionHandler.distributingNow(_))
           .flatMap(r => RoundService.latestJob(r).map(RoundFormWait(r, _, rebalancing = false))).headOption)
         .flatten
       def rebalancing = Option.when(keys(RoundDistributionHandler.PreviousRebalancing))(
         ids("previousRound").flatMap(id =>
-          PoolTxRunner.read(implicit s => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)))
+          JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id))
             .filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind)).flatMap(j =>
               roundOf(id).map(RoundFormWait(_, j, rebalancing = true))))
           .headOption)

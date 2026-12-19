@@ -413,7 +413,7 @@ object WritePathStress {
     val conflicts = new TimedConflicts()
     val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler(), conflicts),
       services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline))
-    val service = new RoundService(Round, scheduler, handler)
+    val service = new RoundService(Round, scheduler, handler, PoolTxRunner)
     val ids = jurors.map(_.getId)
     def round(n: Long, r: Round) = service.createNewRound(r, ids).getId
     val base = Round(None, 1, Some("Binary"), contest.getId, distribution = perImage, active = true)
