@@ -567,6 +567,9 @@ production with the code that logs.
 - A role without access (`board`, `auditor`, `staff`, `no`) given by wiki account alone joins the
   matched account directly; a later Edit user change to an access role follows only the email rule,
   so an access role can reach an unverified wiki account in two steps.
+- Whoever controls an unverified account that is a juror or organizer (a shared link that reached the
+  wrong person, a password an admin set) becomes an organizer or admin at once when an admin changes
+  the role: no mailed link stands in between. The change log shows the change and who made it.
 - For an admin, a match that is only a root account keeps the "add them by email" message, which
   tells them that some account has that wiki account.
 - A join can't be undone in the tool.
@@ -581,7 +584,10 @@ password and an invitation (`services.AccountTokenService`, table `account_token
 Accepting it (`/invitation/:token`, POST with CSRF) sets the password, sets
 `users.email_verified_at`, bumps `users.auth_version` (§15), revokes the account's API tokens and
 applies pending invitations. An edit-form role change that the email rule doesn't allow becomes
-an invitation (O2). One's own new email takes effect via a link mailed to it. An admin who may
+an invitation (O2), unless the member holds an access role in that contest already
+(`UserController.roleNeedsInvitation`; the maintainer's decision of 2026-12-19): it is then given at
+once, decided again under the account's row lock, the password and the unverified email as they were.
+A role without access, or a role in another contest, vouches for nothing. One's own new email takes effect via a link mailed to it. An admin who may
 edit the account (`UserController.canEditAccount`), or root, changes another account's email at
 once, password or not (`UserService.changeEmailByAdmin`: unverified, password kept, sessions
 ended, identities unlinked, a notice to a verified former address). Invitations on an add, an
