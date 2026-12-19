@@ -42,8 +42,8 @@ class RoundDetailsSpec extends AppDbSpec {
       juror: User, adminB: User, inactive: User)
 
   private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
-    val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
+    val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Ukraine")
+    val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
     // the inactive member: an admin of the other contest whose membership in this one has no role
     val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
       root = false).create()
@@ -53,10 +53,10 @@ class RoundDetailsSpec extends AppDbSpec {
     val rated =
       TestData.insertRound(Round(None, 2, Some("Rating"), contest.getId, active = true, rates = Round.ratesById(5)))
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     Seq(binary, rated).foreach { r =>
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
-      selectionDao.batchInsert(images.map(i => Vote(i, juror, r, if (i.pageId == 1L && r.isBinary) 1 else 0)))
+      TestData.insertVotes(images.map(i => Vote(i, juror, r, if (i.pageId == 1L && r.isBinary) 1 else 0)))
     }
     Fixture(contest, binary, rated, cast.admin.get, cast.organizer, juror, cast.otherAdmin, cast.inactive.get)
   }
@@ -479,7 +479,7 @@ class RoundDetailsSpec extends AppDbSpec {
         val criteria = TestData.insertRound(Round(None, 3, Some("Criteria"), f.contest.getId, active = true,
           rates = Round.ratesById(5), criterionIds = Seq(6L, 7L)))
         TestData.addRoundUsers(criteria, Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
-        selectionDao.batchInsert((1L to 2L).map(id =>
+        TestData.insertVotes((1L to 2L).map(id =>
           Vote(
             Image(id, s"File:Image$id.jpg", None, None, 640, 480,
               Some(s"12-345-$id")),

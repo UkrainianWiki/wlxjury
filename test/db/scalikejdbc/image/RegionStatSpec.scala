@@ -6,6 +6,7 @@ import org.intracer.wmua.{Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc._
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 class RegionStatSpec extends RollbackDbSpec {
 
@@ -16,10 +17,10 @@ class RegionStatSpec extends RollbackDbSpec {
     new Monument(id = id, name = s"Monument $id", page = "Test")
 
   private def insertImages(images: Seq[Image])(implicit session: DBSession): Unit =
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
 
   private def insertMonuments(monuments: Seq[Monument])(implicit session: DBSession): Unit =
-    monumentDao.batchInsert(monuments)
+    TestData.insertMonuments(monuments)
 
   /** The votes, in their rounds: a vote adds its file to its round (round_image, V84) only if
     * the round exists, and the whole round's regions are read from those rows.
@@ -28,7 +29,7 @@ class RegionStatSpec extends RollbackDbSpec {
     selections.map(_.roundId).distinct.foreach { id =>
       sql"INSERT IGNORE INTO round (id, number, contest_id, rates) VALUES ($id, 1, 1, 1)".update()
     }
-    selectionDao.batchInsert(selections)
+    TestData.insertVotes(selections)
   }
 
   private def selection(pageId: Long, userId: Long, roundId: Long, monumentId: Option[String]): Vote =

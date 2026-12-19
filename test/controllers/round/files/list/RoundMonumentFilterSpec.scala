@@ -42,18 +42,18 @@ class RoundMonumentFilterSpec extends AppDbSpec {
     val (juror, juror2, organizer) = (user("juror", "jury"), user("juror2", "jury"), user("organizer", "organizer"))
     DB.autoCommit { implicit s =>
       sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${contest.getId}".update()
-      MonumentJdbc.batchInsert(Seq(Monument(page = "Lists", id = M, name = "Castle")))
+      TestData.insertMonuments(Seq(Monument(page = "Lists", id = M, name = "Castle")))
     }
     val monuments =
       Map(1L -> M, 2L -> M, 3L -> M, 7L -> M, 4L -> "07-101-0002", 5L -> "07-101-9999", 6L -> "07-101-9999")
     val images =
       (1L to 7L).map(id => id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id))).toMap
-    imageDao.batchInsert(images.values.toSeq.sortBy(_.pageId))
+    TestData.insertImages(images.values.toSeq.sortBy(_.pageId))
     val round =
       TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, rates = Round.binaryRound, active = true))
     TestData.addRoundUsers(round, Seq(juror, juror2).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     // each vote with its file's monument id, as the distribution writes it (vote.monument_id, V48)
-    selectionDao.batchInsert(Seq(1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0).map { case (p, r) =>
+    TestData.insertVotes(Seq(1L -> 0, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0).map { case (p, r) =>
       Vote(images(p), juror, round, r)
     } ++ Seq(Vote(images(1L), juror2, round, 0), Vote(images(7L), juror2, round, 0)))
     Fixture(contest, round, juror, juror2, organizer)

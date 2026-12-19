@@ -27,13 +27,13 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
   /** A round of the contest with one juror and one vote of `rate` on its file. */
   private def setUp(rate: Int, rates: Int = 5, rule: AverageRule = AverageRule.Rated): Round = {
     createContests(contestId)
-    imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
+    TestData.insertImages(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = member("juror@example.com", "jury", contestId)
     member("admin@example.com", "admin", contestId)
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(rates), active = true,
       averageRule = rule))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    VoteJdbc.create(1, rate, juror.getId, round.getId)
+    TestData.insertVote(1, rate, juror.getId, round.getId)
     round
   }
 
@@ -101,10 +101,10 @@ class RoundScoreRuleWarningSpec extends AppDbSpec {
         val worstOnly =
           TestData.insertRound(Round(None, 3, Some("W"), contestId, rates = Round.ratesById(5), active = true,
             worstMark = true))
-        VoteJdbc.create(1, -1, User.findByEmail("juror@example.com").head.getId, worstOnly.getId)
+        TestData.insertVote(1, -1, User.findByEmail("juror@example.com").head.getId, worstOnly.getId)
         val newForm = page(app, s"/admin/rounds/new?contestId=$contestId")
         val binary = TestData.insertRound(Round(None, 2, Some("B"), contestId, rates = Round.binaryRound, active = true))
-        VoteJdbc.create(1, 1, User.findByEmail("juror@example.com").head.getId, binary.getId)
+        TestData.insertVote(1, 1, User.findByEmail("juror@example.com").head.getId, binary.getId)
         val absent = (doc: Document) =>
           (doc.getElementById("averageRule") must not(beNull)) and
             (doc.getElementById("averageRule_warning_row") must beNull) and

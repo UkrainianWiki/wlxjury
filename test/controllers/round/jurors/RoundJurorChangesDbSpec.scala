@@ -80,7 +80,7 @@ private[jurors] object RoundJurorChangesFixture extends TestDb {
     val round =
       TestData.insertRound(Round(None, 1, Some("R"), contestId = c.getId, rates = Round.binaryRound, active = true))
     TestData.addRoundUsers(round, Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    selectionDao.batchInsert(for (j <- Seq(juror, adminJ); image <- images) yield Vote(image, j, round, rate = 1))
+    TestData.insertVotes(for (j <- Seq(juror, adminJ); image <- images) yield Vote(image, j, round, rate = 1))
     Fixture(contestDao.findById(c.getId).get, round, adminJ, admin, juror)
   }
 

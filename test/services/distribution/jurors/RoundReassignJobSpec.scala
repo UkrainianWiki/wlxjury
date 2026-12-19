@@ -145,7 +145,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
 
   /** A row of `juror` for the page set aside (as a deletion or disqualification left it), unrated. */
   private def asideFor(r: Long, page: Long, juror: User): Unit = DB.localTx { implicit autoSession =>
-    VoteJdbc.create(page, 0, juror.getId, r)
+    TestData.insertVote(page, 0, juror.getId, r)
     sql"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r AND page_id = $page AND jury_id = ${juror.getId}".update()
     sql"DELETE FROM vote WHERE round_id = $r AND page_id = $page AND jury_id = ${juror.getId}".update()
   }
@@ -188,9 +188,9 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         val others = js.tail.map(_.getId)
         // X rated some (✓ and ✗), others rated some too
         val xRated = rows(r, x.getId).take(4).zipWithIndex.map { case ((p, _), i) =>
-          VoteJdbc.rate(p, x.getId, r, if (i % 2 == 0) 1 else -1); p -> (if (i % 2 == 0) 1 else -1)
+          TestData.rateVote(p, x.getId, r, if (i % 2 == 0) 1 else -1); p -> (if (i % 2 == 0) 1 else -1)
         }
-        js.tail.foreach(j => rows(r, j.getId).take(1).foreach { case (p, _) => VoteJdbc.rate(p, j.getId, r, 1) })
+        js.tail.foreach(j => rows(r, j.getId).take(1).foreach { case (p, _) => TestData.rateVote(p, j.getId, r, 1) })
         val pagesBefore = perPage(r)
         val originsBefore = origins(r)
         val xUnrated = unrated(r, Seq(x.getId)).getOrElse(x.getId, 0L)
@@ -221,8 +221,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         val x = js.head
         sql"UPDATE round SET worst_mark = TRUE WHERE id = $r".update()
         val Seq(p1, p2) = rows(r, x.getId).take(2).map(_._1)
-        VoteJdbc.rate(p1, x.getId, r, -1)
-        VoteJdbc.rate(p2, x.getId, r, 4)
+        TestData.rateVote(p1, x.getId, r, -1)
+        TestData.rateVote(p2, x.getId, r, 4)
         implicit val (service, _) = inline(new Hooks(chunkRows = 10))
         queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(js(1).getId)))
         (rows(r, x.getId) === Seq(p1 -> -1, p2 -> 4)) and (RoundImageInvariants.violations(r) must beEmpty)
@@ -342,7 +342,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val Seq(x, a, b) = js
       val Seq(p1, p2, p3) = rows(r, x.getId).take(3).map(_._1)
-      VoteJdbc.rate(p3, x.getId, r, 1)
+      TestData.rateVote(p3, x.getId, r, 1)
       // p1 and p3 deleted on Commons (their votes aside); p2 set aside as if disqualified
       DB.localTx { implicit autoSession => DeletedFiles.markDeleted(Seq(p1, p3)) }
       DB.localTx { implicit autoSession =>
@@ -396,7 +396,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val (round, js, admin) = setUp(6, 0, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
-      VoteJdbc.rate(1, x.getId, r, 1)
+      TestData.rateVote(1, x.getId, r, 1)
       val aBefore = rows(r, a.getId)
       implicit val (service, _) = inline(new Hooks(chunkRows = 2))
       val preview = service.reassignPreview(round, x.getId)
@@ -485,7 +485,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val frozen = refusedKey(service.reassign(Round.findById(r).get, x.getId, admin, sig, Seq(a.getId, b.getId)))
       DB.localTx { s => Round.release(Seq(r), close = false)(s) }
       val legacy = TestData.insertRound(Round(None, 2, Some("Legacy"), round.contestId, active = true, distribution = 1))
-      VoteJdbc.create(1, 0, x.getId, legacy.getId)
+      TestData.insertVote(1, 0, x.getId, legacy.getId)
       val legacyKey = refusedKey(service.reassign(legacy, x.getId, admin, "|", Seq(a.getId)))
       JobJdbc.insert(
         NewJob(RoundDistributionHandler.Kind, Some(round.contestId), Some("round"), Some(r),
@@ -666,7 +666,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
           while (first || !finished.get) {
             val page = 1L + rnd.nextInt(60)
             val rate = rnd.nextInt(3) - 1
-            if (VoteJdbc.rate(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
+            if (TestData.rateVote(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
             if (first) { first = false; h.gate.countDown() }
           }
         })
@@ -785,7 +785,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val waiting = waitingNow(r)
       val fresh = Image(17L, "File:Image17.jpg", None, None, 640, 480, monumentId = Some("12-345-17"))
       val listed = Image(18L, "File:Image18.jpg", None, None, 640, 480, monumentId = Some("12-345-18"))
-      imageDao.batchInsert(Seq(fresh, listed))
+      TestData.insertImages(Seq(fresh, listed))
       addToContestCategory(round.contestId, Seq(fresh))
       val start = roundService.distributeNewFiles(r, titles = if (list) Seq(listed.title) else Nil, newFiles = newFiles,
         topUpWaiting = true)

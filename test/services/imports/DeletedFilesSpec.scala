@@ -20,9 +20,9 @@ class DeletedFilesSpec extends DbSpec {
       TestData.insertRound(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     val images = Seq(image(1L), image(2L))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     for (img <- images; r <- rounds; j <- jurors)
-      selectionDao.create(img.pageId, rate = 1, juryId = j, roundId = r, monumentId = img.monumentId)
+      TestData.insertVote(img.pageId, rate = 1, juryId = j, roundId = r, monumentId = img.monumentId)
     (rounds, jurors)
   }
 
@@ -71,7 +71,7 @@ class DeletedFilesSpec extends DbSpec {
       val (Seq(r1, r2), jurors) = setUp()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
       DB.localTx(implicit s => DeletedFiles.restore(Seq(1L)))
-      jurors.foreach(j => VoteJdbc.rate(1L, j, r2, 5))
+      jurors.foreach(j => TestData.rateVote(1L, j, r2, 5))
 
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L))).toSet === Set(r1, r2)
 
@@ -147,7 +147,7 @@ class DeletedFilesSpec extends DbSpec {
 
     "keep a juror's vote in the target round over the moved one, also those moved aside" in {
       val (Seq(r1, r2), Seq(j1, _)) = setUp()
-      VoteJdbc.rate(1L, j1, r2, 5)
+      TestData.rateVote(1L, j1, r2, 5)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L))) // both rounds open: all aside
 
       TestVoteWrites.setRound(1L, r1, r2)
@@ -229,7 +229,7 @@ class DeletedFilesSpec extends DbSpec {
       val (Seq(r1, r2), _) = setUp()
       implicit val contest: ContestJury = ContestJuryJdbc.findAll().head
       val j3 = createUsers("jury", 3).head.getId
-      selectionDao.create(1L, rate = 3, juryId = j3, roundId = r2)
+      TestData.insertVote(1L, rate = 3, juryId = j3, roundId = r2)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
       TestVoteWrites.setRound(1L, r2, r1)
 
@@ -255,8 +255,8 @@ class DeletedFilesSpec extends DbSpec {
       val (Seq(r1, _), Seq(j1, j2)) = setUp()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
       // Distributed again meanwhile: j1 hasn't voted yet, j2 has
-      selectionDao.create(1L, rate = 0, juryId = j1, roundId = r1)
-      selectionDao.create(1L, rate = -1, juryId = j2, roundId = r1)
+      TestData.insertVote(1L, rate = 0, juryId = j1, roundId = r1)
+      TestData.insertVote(1L, rate = -1, juryId = j2, roundId = r1)
 
       DB.localTx(implicit s => DeletedFiles.restore(Seq(1L))) must contain(r1)
 
@@ -276,7 +276,7 @@ class DeletedFilesSpec extends DbSpec {
 
     /** Image 3 in both rounds with no votes, as a fill leaves it (`in`, added `fill`). */
     def voteless(rounds: Seq[Long]): Unit = {
-      imageDao.batchInsert(Seq(image(3L)))
+      TestData.insertImages(Seq(image(3L)))
       rounds.foreach { r =>
         DB.autoCommit(implicit s =>
           sql"""INSERT INTO round_image (round_id, page_id, status, added_how, monument_id)

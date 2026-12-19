@@ -65,7 +65,7 @@ class CategoryClauseSpec extends DbSpec {
         val created = service.createNewRound(settings, jurors.map(_.getId))
         VoteJdbc.byRound(created.getId).map(_.pageId).toSet === expected.filter(_ <= 4)
         VoteJdbc.byRound(created.getId).headOption.foreach { vote =>
-          VoteJdbc.rate(vote.pageId, vote.juryId, created.getId, 1)
+          TestData.rateVote(vote.pageId, vote.juryId, created.getId, 1)
         }
         val original = VoteJdbc.byRound(created.getId).toSet
         add(contest, 5 to 8)
@@ -99,7 +99,7 @@ class CategoryClauseSpec extends DbSpec {
       val round = TestData.insertRound(Round(None, 1, Some("Legacy"), contest.getId,
         category = categoryA, categoryClause = Some("-1"), active = true))
       TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-      for (pageId <- Seq(1L, 3L); juror <- jurors) VoteJdbc.create(pageId, 1, juror.getId, round.getId)
+      for (pageId <- Seq(1L, 3L); juror <- jurors) TestData.insertVote(pageId, 1, juror.getId, round.getId)
       add(contest, 5 to 8)
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
         distributor, TestRoundServices.config(3), TestRoundServices.emptyCommons))
@@ -117,7 +117,7 @@ class CategoryClauseSpec extends DbSpec {
       val round = TestData.insertRound(Round(None, 1, Some("Older"), contest.getId,
         excludeCategory = categoryB, active = true))
       TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-      for (pageId <- Seq(1L, 2L); juror <- jurors) VoteJdbc.create(pageId, 1, juror.getId, round.getId)
+      for (pageId <- Seq(1L, 2L); juror <- jurors) TestData.insertVote(pageId, 1, juror.getId, round.getId)
       add(contest, 5 to 8)
       val di = distributor
       val service = TestRoundServices.roundService(new RoundDistributionHandler(
@@ -139,7 +139,7 @@ class CategoryClauseSpec extends DbSpec {
           rates = Round.ratesById(5)),
         jurors.map(_.getId))
       VoteJdbc.byRound(previous.getId).foreach { row =>
-        VoteJdbc.rate(row.pageId, row.juryId, previous.getId, 6 - row.pageId.toInt)
+        TestData.rateVote(row.pageId, row.juryId, previous.getId, 6 - row.pageId.toInt)
       }
       val created = service.createNewRound(
         Round(None, 0, Some("Union top"), contest.getId,

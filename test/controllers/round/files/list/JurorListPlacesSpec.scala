@@ -37,15 +37,15 @@ class JurorListPlacesSpec extends DbSpec {
     val images = (files.map { case (id, m, _) => id -> m } :+ (60L -> Some("07-101-0003"))).map { case (id, m) =>
       Image(id, s"File:Image$id.jpg", None, None, 640, 480, m)
     }
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     val byId = images.map(i => i.pageId -> i).toMap
-    selectionDao.batchInsert(files.map { case (id, _, rate) => Vote(byId(id), juror, round, rate) } ++
+    TestData.insertVotes(files.map { case (id, _, rate) => Vote(byId(id), juror, round, rate) } ++
       Seq(12L -> 5, 10L -> 4, 60L -> 4).map { case (id, rate) => Vote(byId(id), other, round, rate) })
     Fixture(round, juror)
   }
 
   private def roundOf(rates: Rates, jurors: Int): (Round, Seq[User]) = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true))
     (round,
       (1 to jurors).map(n =>
@@ -128,8 +128,8 @@ class JurorListPlacesSpec extends DbSpec {
       val (round, jurors) = roundOf(Round.ratesById(5), 1)
       val juror = jurors.head
       val images = (1 to 5).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i")))
-      imageDao.batchInsert(images)
-      selectionDao.batchInsert(images.zip(Seq(3, 3, 3, 2, 0)).map { case (image, rate) =>
+      TestData.insertImages(images)
+      TestData.insertVotes(images.zip(Seq(3, 3, 3, 2, 0)).map { case (image, rate) =>
         Vote(image, juror, round, rate)
       })
       // 1 at 10:00:00.000, 3 at .001, 2 at .002; 4 rated before vote times were kept (V97), 5 unrated
@@ -153,7 +153,7 @@ class JurorListPlacesSpec extends DbSpec {
       val f = ratedFiles()
       val r07 = list(f, region = Some("07"))
       val before = r07.position(40L)
-      VoteJdbc.rate(40L, f.juror.getId, f.round.getId, 5)
+      TestData.rateVote(40L, f.juror.getId, f.round.getId, 5)
       // 40's 5 ties with 50, whose monument id comes first: from the last of four to the second
       (before must beSome(3)) and (r07.voteMoved(40L, 3, 5) must beSome(MovedVote(40L, out = false, 5))) and
         (r07.position(40L) must beSome(1))
@@ -163,14 +163,14 @@ class JurorListPlacesSpec extends DbSpec {
       val (round, jurors) = roundOf(Round.binaryRound, 1)
       val juror = jurors.head
       val images = (1 to 4).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i")))
-      imageDao.batchInsert(images)
-      selectionDao.batchInsert(images.zip(Seq(1, -1, 0, 1)).map { case (image, rate) =>
+      TestData.insertImages(images)
+      TestData.insertVotes(images.zip(Seq(1, -1, 0, 1)).map { case (image, rate) =>
         Vote(image, juror, round, rate)
       })
       val byRate = RoundList(round, juror.getId)
       val selected = RoundList(round, juror.getId, filter = VoteFilter.Rate(1), order = ListOrder.FileOrder)
       val placesBefore = places(byRate, Seq(1L, 4L, 3L, 2L)) and places(selected, Seq(1L, 4L))
-      VoteJdbc.rate(4L, juror.getId, round.getId, -1)
+      TestData.rateVote(4L, juror.getId, round.getId, -1)
       placesBefore and
         (selected.voteMoved(4L, 1, -1) must beSome(MovedVote(4L, out = true, -1))) and
         (byRate.voteMoved(4L, 1, -1) must beSome(MovedVote(4L, out = false, -1))) and

@@ -28,10 +28,10 @@ class RoundImageJdbcSpec extends DbSpec {
     val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
     val jurors = createUsers("jury", 1, 2).map(_.getId)
     val images = (1L to 3L).map(image(_))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     for (img <- images; j <- jurors)
-      selectionDao.create(img.pageId, rate = 0, juryId = j, roundId = r1, monumentId = img.monumentId)
-    for (p <- Seq(1L, 2L)) selectionDao.create(p, rate = 0, juryId = jurors.head, roundId = r2)
+      TestData.insertVote(img.pageId, rate = 0, juryId = j, roundId = r1, monumentId = img.monumentId)
+    for (p <- Seq(1L, 2L)) TestData.insertVote(p, rate = 0, juryId = jurors.head, roundId = r2)
     (r1, r2, jurors)
   }
 
@@ -58,13 +58,13 @@ class RoundImageJdbcSpec extends DbSpec {
 
     "add nothing when its transaction rolls back, and record a batch's origin" in {
       val (r1, _, jurors) = setUp()
-      imageDao.batchInsert(Seq(image(4L)))
+      TestData.insertImages(Seq(image(4L)))
       DB.localTx { implicit s =>
-        VoteJdbc.batchInsert(Seq(Vote(4L, jurors.head, r1, 0)), Origin(RoundImageJdbc.AddedHow.Fill, Some(77L)))
+        TestData.insertVotes(Seq(Vote(4L, jurors.head, r1, 0)), Origin(RoundImageJdbc.AddedHow.Fill, Some(77L)))
         s.connection.rollback()
       }
       val rolledBack = RoundImageJdbc.find(r1, 4L)
-      VoteJdbc.batchInsert(Seq(Vote(4L, jurors.head, r1, 0), Vote(4L, jurors(1), r1, 0)),
+      TestData.insertVotes(Seq(Vote(4L, jurors.head, r1, 0), Vote(4L, jurors(1), r1, 0)),
         Origin(RoundImageJdbc.AddedHow.NewFiles, Some(78L)))
       (rolledBack must beNone) and
         (RoundImageJdbc.find(r1, 4L).map(r => (r.status, r.addedHow, r.addedByJobId)) === Some(
@@ -84,7 +84,7 @@ class RoundImageJdbcSpec extends DbSpec {
 
     "keep the files with a rated vote left when the unrated votes go (removeUnrated)" in {
       val (r1, _, jurors) = setUp()
-      VoteJdbc.rate(2L, jurors.head, r1, 1)
+      TestData.rateVote(2L, jurors.head, r1, 1)
       TestVoteWrites.removeUnrated(r1)
       // the others keep their rows with no votes (P3-1)
       (statuses(r1) === Seq(1L -> "in", 2L -> "in", 3L -> "in")) and
@@ -150,7 +150,7 @@ class RoundImageJdbcSpec extends DbSpec {
 
     "set each pair's row from its votes: in, deleted (dq kept); keep a vote-less one as it is (P3-1); add a missing one as its origin" in {
       val (r1, _, _) = setUp()
-      imageDao.batchInsert(Seq(image(4L), image(5L)))
+      TestData.insertImages(Seq(image(4L), image(5L)))
       exec(sqls"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r1 AND page_id = 1")
       exec(sqls"DELETE FROM vote WHERE round_id = $r1 AND page_id IN (1, 2)")
       exec(sqls"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (4, 1, $r1, 0), (5, 1, $r1, 0)")
@@ -237,7 +237,7 @@ class RoundImageJdbcSpec extends DbSpec {
 
     def oneRound(): Long = {
       implicit val contest: ContestJury = createContests(10).head
-      imageDao.batchInsert(Seq(image(1)))
+      TestData.insertImages(Seq(image(1)))
       TestData.insertRound(Round(None, 1, None, contest.getId)).getId
     }
 
@@ -262,7 +262,7 @@ class RoundImageJdbcSpec extends DbSpec {
 
     "store the region the galleries compute (ImageDbNew.regionOf), for long and odd monument ids" in {
       val r = oneRound()
-      imageDao.batchInsert((2L to 4L).map(image(_)))
+      TestData.insertImages((2L to 4L).map(image(_)))
       val ids = Seq(1L -> "x" * 190, 2L -> "UA-12", 3L -> "-", 4L -> "1234-5")
       ids.foreach { case (p, m) =>
         exec(sqls"INSERT INTO round_image (round_id, page_id, monument_id) VALUES ($r, $p, $m)")

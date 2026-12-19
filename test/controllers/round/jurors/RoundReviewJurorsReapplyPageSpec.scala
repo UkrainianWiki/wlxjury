@@ -193,7 +193,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val (round, jurors) = setUp()
         DB.localTx { implicit session =>
           Round.updateRates(round.getId, Round.ratesById(5))
-          VoteJdbc.create(1L, 3, jurors.head.getId, round.getId)
+          TestData.insertVote(1L, 3, jurors.head.getId, round.getId)
         }
         val page =
           org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
@@ -310,7 +310,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         }
         // a file given to its juror by a distribution that didn't finish: a row of rate 0, no vote
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, jurors.head.getId, "jury", active = true)))
-        VoteJdbc.create(1L, 0, jurors.head.getId, round.getId)
+        TestData.insertVote(1L, 0, jurors.head.getId, round.getId)
         // the criteria selects as a client without the script posts them (the stored ones): dropped all the same
         val result = post(app, "admin@example.com", distribute(round.getId), "voteType" -> "binary",
           "criteriaShown" -> "true", "criteria[0]" -> a.toString, "criteria[1]" -> b.toString)
@@ -353,11 +353,11 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         SharedTestDb.truncateAll()
         val (given, givenJurors) = setUp()
         TestData.addRoundUsers(given, Seq(RoundUser(given.getId, givenJurors.head.getId, "jury", active = true)))
-        VoteJdbc.create(1L, 0, givenJurors.head.getId, given.getId)
+        TestData.insertVote(1L, 0, givenJurors.head.getId, given.getId)
         val givenPage = page(given)
         // and with a cast vote: refused with that reason (the page then has no juror picker: the form posts the rating
         // alone)
-        VoteJdbc.rate(1L, givenJurors.head.getId, given.getId, 1)
+        TestData.rateVote(1L, givenJurors.head.getId, given.getId, 1)
         val votedPage = page(given)
         val votedFlash = flash(post(app, "admin@example.com", distribute(given.getId), "voteType" -> "rated",
           "maxRate" -> "7"))
@@ -503,7 +503,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val other = post(app, "other-admin@example.com", "/admin/rounds/save",
           edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
         val refusedStatuses = (status(organizer), status(other))
-        scalikejdbc.DB.localTx { implicit s => RoundWrites.lock(Seq(r)); VoteJdbc.create(5L, 0, jurors.head.getId, r) }
+        scalikejdbc.DB.localTx { implicit s => RoundWrites.lock(Seq(r)); TestData.insertVote(5L, 0, jurors.head.getId, r) }
         val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/rules"))
         // a refused re-apply saves nothing of the form: its name neither
         val voted = post(app, "admin@example.com", "/admin/rounds/save",

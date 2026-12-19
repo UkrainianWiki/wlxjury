@@ -75,11 +75,11 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
     val images = (1 to 6).map(i =>
       Image(i.toLong, s"File:Image$i.jpg", Some(s"https://upload.wikimedia.org/wikipedia/commons/a/ab/Image$i.jpg"),
         None, 640, 480, Some(f"80-361-${(i + 1) / 2}%04d")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     def votes(r: Round, juror: User, rates: Seq[Int]) = images.zip(rates).map { case (image, rate) =>
       Vote(image, juror, r, rate)
     }
-    selectionDao.batchInsert(
+    TestData.insertVotes(
       votes(binary, a, Seq(1, -1, 0, 1, 0, 0)) ++ votes(binary, b, Seq(1, 1, -1, 0, 0, 0)) ++
         votes(rated, a, Seq(5, 3, -1, 0, 0, 0)) ++ votes(distributing, a, Seq.fill(6)(0)) ++
         votes(other20, outsider, Seq.fill(6)(0)))
@@ -202,9 +202,9 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
       Image(i.toLong, s"File:P$i.jpg", None, None, 800, 600,
         if (i == 104 || i == 109) None else Some(f"80-361-${(i - 101) / 3}%04d"))
     }
-    imageDao.batchInsert(files)
+    TestData.insertImages(files)
     val rates = Seq(5, 5, 3, 0, 3, 5, -1, 0, 0, 3, 5, -1, 0)
-    selectionDao.batchInsert(files.zip(rates).map { case (image, rate) => Vote(image, a, round, rate) })
+    TestData.insertVotes(files.zip(rates).map { case (image, rate) => Vote(image, a, round, rate) })
     def at(time: String, pages: Int*) = DB.autoCommit(implicit s =>
       sql"UPDATE vote SET voted_at = TIMESTAMP($time) WHERE round_id = ${round.getId} AND page_id IN ($pages)".update.apply())
     at("2026-11-01 10:00:00.123", 101, 102, 105)

@@ -29,7 +29,7 @@ class RoundImageCountsDbSpec extends DbSpec {
     val round = TestData.insertRound(
       Round(None, 1, Some("R1"), contest.getId, distribution = 0, active = true, createdAt = now))
     val imgs = (1 to images).map(i => image(i.toLong))
-    imageDao.batchInsert(imgs)
+    TestData.insertImages(imgs)
     (contest, round, imgs, createUsers("jury", (1 to jurors): _*))
   }
 
@@ -73,7 +73,7 @@ class RoundImageCountsDbSpec extends DbSpec {
       count(round.getId) === 3
       TestVoteWrites.removeImage(images.head.pageId, round.getId)
       count(round.getId) === 3
-      VoteJdbc.rate(images(1).pageId, jurors.head.getId, round.getId, 1)
+      TestData.rateVote(images(1).pageId, jurors.head.getId, round.getId, 1)
       TestVoteWrites.removeUnrated(round.getId)
       count(round.getId) === 3
     }
@@ -94,7 +94,7 @@ class RoundImageCountsDbSpec extends DbSpec {
       val (_, round, images, jurors) = setUp(2)
       distributor.distributeImages(round, images, jurors)
       count(round.getId) === 2
-      VoteJdbc.rate(images.head.pageId, jurors.head.getId, round.getId, 1)
+      TestData.rateVote(images.head.pageId, jurors.head.getId, round.getId, 1)
       count(round.getId) === ImageJdbc.imageCountByRounds(Seq(round.getId))(round.getId)
     }
   }

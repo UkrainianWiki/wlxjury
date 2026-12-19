@@ -27,11 +27,11 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
 
   private def setUp(rates: Rates = Round.ratesById(5)): Round = {
     createContests(contestId, 20)
-    imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
+    TestData.insertImages(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = AuthzCast(contestId, other = 20, root = false).create().juror
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    VoteJdbc.create(1, 0, juror.getId, round.getId)
+    TestData.insertVote(1, 0, juror.getId, round.getId)
     round
   }
 
@@ -141,7 +141,7 @@ class RoundWorstMarkFormSpec extends AppDbSpec {
         val criteriaRound = TestData.insertRound(Round(None, 2, Some("C"), contestId, rates = Round.ratesById(10),
           criterionIds = CriterionJdbc.all().take(2).map(_.id)))
         val juror = User.findRoundJurors(rated.getId).head
-        VoteJdbc.rate(1, juror.getId, rated.getId, -1) // the file's ✗, which "only" keeps
+        TestData.rateVote(1, juror.getId, rated.getId, -1) // the file's ✗, which "only" keeps
         def newRound(previous: Seq[Round], mode: String) =
           Seq("number" -> "3", "name" -> "Next", "contest" -> contestId.toString, "roles" -> "jury",
             "distributeAfter" -> "true", "distribution" -> "0", "rates" -> "5", "minMpx" -> "", "minSize" -> "",

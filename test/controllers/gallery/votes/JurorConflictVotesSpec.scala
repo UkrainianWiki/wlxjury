@@ -34,7 +34,7 @@ class JurorConflictVotesSpec extends AppDbSpec {
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
     val year = java.time.Year.now().getValue
-    val c = contestDao.create(None, "WLE", year, "Ukraine")
+    val c = TestData.insertContest(None, "WLE", year, "Ukraine")
     val round =
       TestData.insertRound(Round(None, 1, Some("R"), contestId = c.getId, rates = Round.binaryRound, active = true))
     val other =
@@ -56,12 +56,12 @@ class JurorConflictVotesSpec extends AppDbSpec {
     SeriesAdmins.grant(root, s, seriesJ.getId, None, None) must beRight
     TestData.removeMembership(seriesJ.getId, c.getId)
     val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     val jurorsOfR = Seq(juror2, adminJ, orgJ, seriesJ, rootJ)
     TestData.addRoundUsers(round, jurorsOfR.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    selectionDao.batchInsert(for (j <- jurorsOfR; image <- images) yield Vote(image, j, round, rate = 1))
+    TestData.insertVotes(for (j <- jurorsOfR; image <- images) yield Vote(image, j, round, rate = 1))
     TestData.addRoundUsers(other, Seq(RoundUser(other.getId, juror2.getId, "jury", active = true)))
-    selectionDao.batchInsert(for (image <- images) yield Vote(image, juror2, other, rate = 1))
+    TestData.insertVotes(for (image <- images) yield Vote(image, juror2, other, rate = 1))
     Fixture(round, other, juror2, adminJ, orgJ, seriesJ, rootJ, root, images)
   }
 

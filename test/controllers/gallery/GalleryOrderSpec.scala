@@ -22,13 +22,13 @@ class GalleryOrderSpec extends AppDbSpec {
 
   /** A round of `rates` with 20 of the juror's files, unrated, page ids 1..20 in file order. */
   private def fixture(rates: Rates = Round.ratesById(5)): Fixture = {
-    val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
     val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     val images = (1 to 20).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
-    imageDao.batchInsert(images)
-    selectionDao.batchInsert(images.map(image => Vote(image, juror, round, 0)))
+    TestData.insertImages(images)
+    TestData.insertVotes(images.map(image => Vote(image, juror, round, 0)))
     Fixture(contest, juror, round, images.map(_.pageId))
   }
 
@@ -69,7 +69,7 @@ class GalleryOrderSpec extends AppDbSpec {
       // the pager renders them (the other links, the page box) is views.gallery.PagerNavViewSpec's
       testDbApp { implicit app =>
         val f = fixture()
-        VoteJdbc.rate(f.pageIds(0), f.juror.getId, f.round.getId, 5)
+        TestData.rateVote(f.pageIds(0), f.juror.getId, f.round.getId, 5)
         val first = page(gallery(f), f)
         first must contain("1–15 of 20")
         first must contain(
@@ -83,7 +83,7 @@ class GalleryOrderSpec extends AppDbSpec {
     "see a file they rate keep its place, which by rate moved to the top" in {
       testDbApp { implicit app =>
         val f = fixture()
-        VoteJdbc.rate(f.pageIds(9), f.juror.getId, f.round.getId, 5)
+        TestData.rateVote(f.pageIds(9), f.juror.getId, f.round.getId, 5)
 
         tiles(page(gallery(f), f)) === f.pageIds.take(15).toList
         tiles(page(gallery(f, "?sort=rate"), f)).head === f.pageIds(9)
@@ -93,7 +93,7 @@ class GalleryOrderSpec extends AppDbSpec {
     "have their chosen order remembered, and kept when the URL names none" in {
       testDbApp { implicit app =>
         val f = fixture()
-        VoteJdbc.rate(f.pageIds(9), f.juror.getId, f.round.getId, 5)
+        TestData.rateVote(f.pageIds(9), f.juror.getId, f.round.getId, 5)
 
         val chosen = get(gallery(f, "?sort=rate"), f)
         val cookie = cookies(chosen).get(RoundList.SortCookie)
@@ -125,7 +125,7 @@ class GalleryOrderSpec extends AppDbSpec {
     "have Votes choices for all, unrated and rated files, and a choice of order, keeping the order" in {
       testDbApp { implicit app =>
         val f = fixture()
-        VoteJdbc.rate(f.pageIds(9), f.juror.getId, f.round.getId, 5)
+        TestData.rateVote(f.pageIds(9), f.juror.getId, f.round.getId, 5)
         val html = page(gallery(f, "?filter=unrated"), f).replace("&amp;", "&")
         val base = s"/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/1"
 
@@ -151,8 +151,8 @@ class GalleryOrderSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture(Round.binaryRound)
         // selected: 5, 2 and 12 (file order 2, 5, 12); rejected: 3
-        Seq(4, 1, 11).foreach(i => VoteJdbc.rate(f.pageIds(i), f.juror.getId, f.round.getId, 1))
-        VoteJdbc.rate(f.pageIds(2), f.juror.getId, f.round.getId, -1)
+        Seq(4, 1, 11).foreach(i => TestData.rateVote(f.pageIds(i), f.juror.getId, f.round.getId, 1))
+        TestData.rateVote(f.pageIds(2), f.juror.getId, f.round.getId, -1)
         def html(query: String) = page(gallery(f, query), f).replace("&amp;", "&")
         def hasRateOrder(h: String) = h.contains("By my rating")
         // the plain "In file order" in the menu's place, not a menu: the unrated tab's (the
@@ -206,7 +206,7 @@ class GalleryOrderSpec extends AppDbSpec {
     "keep By my rating on a rated round's all and rated files, not its unrated ones, and carry it" in {
       testDbApp { implicit app =>
         val f = fixture()
-        VoteJdbc.rate(f.pageIds(9), f.juror.getId, f.round.getId, 5)
+        TestData.rateVote(f.pageIds(9), f.juror.getId, f.round.getId, 5)
         val base = s"/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/1"
         val unrated = page(gallery(f, "?filter=unrated&sort=rate"), f).replace("&amp;", "&")
         val back = page(gallery(f, "?sort=rate"), f).replace("&amp;", "&")
@@ -229,8 +229,8 @@ class GalleryOrderSpec extends AppDbSpec {
     "have a binary round's Votes choices: all, unrated, selected and rejected" in {
       testDbApp { implicit app =>
         val f = fixture(Round.binaryRound)
-        VoteJdbc.rate(f.pageIds(0), f.juror.getId, f.round.getId, 1)
-        VoteJdbc.rate(f.pageIds(1), f.juror.getId, f.round.getId, -1)
+        TestData.rateVote(f.pageIds(0), f.juror.getId, f.round.getId, 1)
+        TestData.rateVote(f.pageIds(1), f.juror.getId, f.round.getId, -1)
         val html = page(gallery(f), f).replace("&amp;", "&")
         val base = s"/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/1"
 
@@ -248,9 +248,9 @@ class GalleryOrderSpec extends AppDbSpec {
         val f = fixture()
         val binary = TestData.insertRound(Round(None, 2, None, f.contest.getId, rates = Round.binaryRound, active = true))
         TestData.addRoundUsers(binary, Seq(RoundUser(binary.getId, f.juror.getId, "jury", active = true)))
-        selectionDao.batchInsert(f.pageIds.map(id => Vote(id, f.juror.getId, binary.getId)))
-        VoteJdbc.rate(f.pageIds(0), f.juror.getId, binary.getId, 1)
-        VoteJdbc.rate(f.pageIds(0), f.juror.getId, f.round.getId, 5)
+        TestData.insertVotes(f.pageIds.map(id => Vote(id, f.juror.getId, binary.getId)))
+        TestData.rateVote(f.pageIds(0), f.juror.getId, binary.getId, 1)
+        TestData.rateVote(f.pageIds(0), f.juror.getId, f.round.getId, 5)
         def base(r: Round) = s"/gallery/round/${r.getId}/user/${f.juror.getId}/page/1"
         // the Votes menu's current choice: its name
         def activeTabs(html: String) = NavMenus.current(org.jsoup.Jsoup.parse(html), "votes-menu").map(_.name).toList
@@ -347,7 +347,7 @@ class GalleryOrderSpec extends AppDbSpec {
           val round =
             TestData.insertRound(Round(None, 2, None, f.contest.getId, rates = Round.binaryRound, active = true))
           TestData.addRoundUsers(round, Seq(RoundUser(round.getId, u, "jury", active = true)))
-          selectionDao.batchInsert(Seq(Vote(p, u, round.getId, 0)))
+          TestData.insertVotes(Seq(Vote(p, u, round.getId, 0)))
           round.getId
         }
         Seq(

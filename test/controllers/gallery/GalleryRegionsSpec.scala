@@ -35,7 +35,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
   /** A contest with a binary round whose juror has a file of each of `monumentIds`, page ids 1, 2, ... */
   private def fixture(name: String, country: String, year: Int, template: Option[String], monumentIds: Seq[String])
       : Fixture = {
-    val contest = contestDao.create(None, name, year, country, monumentIdTemplate = template)
+    val contest = TestData.insertContest(None, name, year, country, monumentIdTemplate = template)
     def user(
         role: String) = TestData.createAccount(User(role, s"$role@example.com", None, Set(role), contestId = contest.id))
     val Seq(admin, juror) = Seq("admin", "jury").map(user)
@@ -43,8 +43,8 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
     val images = monumentIds.zipWithIndex.map { case (id, i) =>
       Image(i + 1L, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(id))
     }
-    imageDao.batchInsert(images)
-    selectionDao.batchInsert(images.map(image => Vote(image, juror, round, 0)))
+    TestData.insertImages(images)
+    TestData.insertVotes(images.map(image => Vote(image, juror, round, 0)))
     Fixture(contest, admin, juror, round)
   }
 
@@ -114,7 +114,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
         val second =
           TestData.createAccount(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
         val image = imageDao.findById(1L).get
-        selectionDao.batchInsert(Seq(Vote(image, second, f.round, 1)))
+        TestData.insertVotes(Seq(Vote(image, second, f.round, 1)))
         val url = s"/byrate/round/${f.round.getId}/user/0/page/1"
         regionNames(url, f.admin) === List("Volyn O. (2)", "Donetsk O. (1)")
         // a binary round's own filter: `rated` is a rated round's, read there as all files
@@ -128,7 +128,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
         val second =
           TestData.createAccount(User("Second", "second@example.com", None, Set("jury"), contestId = f.contest.id))
-        selectionDao.batchInsert(Seq(Vote(imageDao.findById(1L).get, second, f.round, 1)))
+        TestData.insertVotes(Seq(Vote(imageDao.findById(1L).get, second, f.round, 1)))
         val url = s"/byrate/round/${f.round.getId}/user/0/page/1?filter=unrated"
         regionNames(url, f.admin) === List("Volyn O. (2)", "Donetsk O. (1)")
         val volyn = get(s"/byrate/round/${f.round.getId}/user/0/region/07/page/1?filter=unrated", f.admin)

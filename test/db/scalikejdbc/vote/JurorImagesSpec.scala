@@ -14,7 +14,7 @@ class JurorImagesSpec extends RollbackDbSpec {
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
   private def setUp(rates: Rates = Round.binaryRound)(implicit session: DBSession): (ContestJury, Round, User) = {
-    val contest = contestDao.create(None, "WLE", 2015, "Ukraine", None, None, None)
+    val contest = TestData.insertContest(None, "WLE", 2015, "Ukraine", None, None, None)
     val round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
@@ -31,7 +31,7 @@ class JurorImagesSpec extends RollbackDbSpec {
   )(implicit session: DBSession): Seq[Image] = {
     val images =
       (startId until number + startId).map(id => contestImage(id, contestId))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     images
   }
 
@@ -44,7 +44,7 @@ class JurorImagesSpec extends RollbackDbSpec {
     val selections = images.zipWithIndex.map { case (image, _) =>
       Vote(image, user, round, rate)
     }
-    selectionDao.batchInsert(selections)
+    TestData.insertVotes(selections)
     selections
   }
 
@@ -182,7 +182,7 @@ class JurorImagesSpec extends RollbackDbSpec {
       val selections = images.zipWithIndex.map { case (image, rate) =>
         Vote(image, user, round, rate)
       }
-      selectionDao.batchInsert(selections)
+      TestData.insertVotes(selections)
 
       val query = ImageDbNew.SelectionQuery(
         userId = user.id,
@@ -225,7 +225,7 @@ class JurorImagesSpec extends RollbackDbSpec {
       }
 
       val selectedByX = (0 to 3).flatMap(x => selectedBy(x, images(x)))
-      selectionDao.batchInsert(selectedByX)
+      TestData.insertVotes(selectedByX)
 
       val query = ImageDbNew.SelectionQuery(
         roundId = round.id,
@@ -272,7 +272,7 @@ class JurorImagesSpec extends RollbackDbSpec {
         rateN(0, Seq(1, -1, -1)) ++
           rateN(1, Seq(0, 0, 0))
 
-      selectionDao.batchInsert(selections)
+      TestData.insertVotes(selections)
 
       val query =
         ImageDbNew.SelectionQuery(roundId = round.id, groupWithDetails = true,
@@ -291,7 +291,7 @@ class JurorImagesSpec extends RollbackDbSpec {
       val images = createImages(2, contest.getId)
       val jurors = (1 to 3).map(contestUser(_)).map(TestData.createAccountIn(_))
 
-      selectionDao.batchInsert(
+      TestData.insertVotes(
         Seq(1, 1, -1).zip(jurors).map { case (r, j) => Vote(images(0), j, round, r) } ++
           Seq(1, 0, 0).zip(jurors).map { case (r, j) => Vote(images(1), j, round, r) })
 
@@ -335,7 +335,7 @@ class JurorImagesSpec extends RollbackDbSpec {
       }
 
       val selectedByX = (0 to 3).flatMap(x => selectedBy(x, images(x)))
-      selectionDao.batchInsert(selectedByX)
+      TestData.insertVotes(selectedByX)
 
       val query =
         ImageDbNew.SelectionQuery(roundId = round.id, groupWithDetails = true,

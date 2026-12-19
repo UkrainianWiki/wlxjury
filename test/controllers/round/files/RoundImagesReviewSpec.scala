@@ -41,7 +41,9 @@ class RoundImagesReviewSpec extends AppDbSpec {
     val service = TestRoundServices.roundService()
     val round = service.submit(Round(None, 0, Some("R"), contestId, distribution = 1, active = true), Seq(juror.getId),
       None, review = true).round
-    DB.localTx { implicit s => RoundWrites.lock(Seq(round.getId)); VoteJdbc.create(1L, 0, juror.getId, round.getId) }
+    DB.localTx { implicit s =>
+      RoundWrites.lock(Seq(round.getId)); TestData.insertVote(1L, 0, juror.getId, round.getId)
+    }
     val other = TestData.insertRound(Round(None, 1, Some("O"), 20, active = true))
     (roundDao.findById(round.getId).get, other, juror)
   }

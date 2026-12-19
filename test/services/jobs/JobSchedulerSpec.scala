@@ -418,7 +418,7 @@ class JobSchedulerSpec extends DbSpec with AfterEach {
       (1 to 5).foreach { i =>
         sql"UPDATE job SET status = 'running', owner = ${s"deploy-$i"}, attempts = attempts + 1 WHERE id = ${job.id}"
           .update()(AutoSession)
-        JobJdbc.requeueOwned(s"deploy-$i", Seq(job.id))
+        JobJdbc.requeueOwned(s"deploy-$i", Seq(job.id))(AutoSession)
       }
       JobJdbc.findById(job.id).get.attempts === 0
       sql"""UPDATE job SET status = 'running', owner = 'crashed', attempts = attempts + 1,

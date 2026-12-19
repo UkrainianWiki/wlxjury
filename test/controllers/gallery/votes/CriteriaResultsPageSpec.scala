@@ -39,8 +39,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     * 3's vote of file 0 (2) is rated: file 0's average is 16 / 3, file 1's 5.
     */
   private def fixture(single: Boolean = false): Fixture = {
-    val a = contestDao.create(None, "WLE", 2024, "Ukraine")
-    val b = contestDao.create(None, "WLM", 2024, "Poland")
+    val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val b = TestData.insertContest(None, "WLM", 2024, "Poland")
     val custom = CriterionJdbc.add(hostileName, None).toOption.get
     val round =
       TestData.insertRound(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),
@@ -53,10 +53,10 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     val admin = user("Admin", "admin", a)
     val jurorB = user("Juror B", "jury", b)
     val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.addRoundUsers(round,
       Seq(juror1, juror2, juror3).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    selectionDao.batchInsert(
+    TestData.insertVotes(
       for (j <- Seq(juror1, juror2, juror3); image <- images) yield Vote(image, j, round, rate = 0))
     def rate(image: Image, juror: User, rates: (Long, Int)*): Unit = {
       val vote = VoteJdbc.findBy(image.pageId, juror.getId, round.getId).get
@@ -329,8 +329,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
 
         // a file assigned only to another juror (juror 1): a 404, their vote unchanged
         val other = Image(2L, "File:Image2.jpg", None, None, 640, 480, Some("12-345-2"))
-        imageDao.batchInsert(Seq(other))
-        val otherVote = VoteJdbc.create(other.pageId, 0, f.juror1.getId, f.round.getId)
+        TestData.insertImages(Seq(other))
+        val otherVote = TestData.insertVote(other.pageId, 0, f.juror1.getId, f.round.getId)
         status(tileVote(f, other.pageId, 5, "?criteria=1")) === NOT_FOUND
         VoteJdbc.findBy(other.pageId, f.juror2.getId, f.round.getId) must beNone
         VoteJdbc.findBy(other.pageId, f.juror1.getId, f.round.getId).map(_.rate) must beSome(0)

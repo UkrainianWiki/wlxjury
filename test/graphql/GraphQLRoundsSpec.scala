@@ -81,7 +81,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val organizer = User.findByEmail(organizerEmail).head
         TestData.addRoundUsers(Round.findById(f.binary).get,
           Seq(RoundUser(f.binary, organizer.getId, "organizer", active = true)))
-        selectionDao.batchInsert(Seq(Vote(1, organizer.getId, f.binary, 1), Vote(2, organizer.getId, f.binary, 0)))
+        TestData.insertVotes(Seq(Vote(1, organizer.getId, f.binary, 1), Vote(2, organizer.getId, f.binary, 0)))
         val (a, b) = (userId(jurorAEmail), userId(jurorBEmail))
         val open = stat(app, organizerEmail, f.binary)
         jurorRows(open) === Map(
@@ -134,7 +134,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
       val root = account(rootEmail, root = true)
       val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
         .toOption.get
-      val now = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
+      val now = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
       services.series.ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
       val seriesAdmin = account("seriesadmin@example.com")
       TestData.addMembership(seriesAdmin.getId, now, "organizer")
@@ -150,8 +150,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
       val free = round(1, Seq(juror))
       val coi = round(2, Seq(seriesAdmin, juror))
       val images = (1 to 3).map(i => Image(i.toLong, s"File:S$i.jpg", None, None, 640, 480, None))
-      imageDao.batchInsert(images)
-      selectionDao.batchInsert(images.flatMap(i =>
+      TestData.insertImages(images)
+      TestData.insertVotes(images.flatMap(i =>
         Seq(Vote(i, juror, free, 1), Vote(i, juror, coi, -1),
           Vote(i, seriesAdmin, coi, 0))))
       Series(seriesAdmin, juror, free.getId, coi.getId)
@@ -289,8 +289,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
         TestData.addRoundUsers(large, Seq(RoundUser(large.getId, juror.getId, "jury", active = true)))
         val total = RoundQueries.MaxImagePage + 5
         val files = (1 to total).map(i => Image(5000L + i, s"File:L$i.jpg", None, None, 800, 600, Some(f"80-361-$i%04d")))
-        imageDao.batchInsert(files)
-        selectionDao.batchInsert(files.map(image => Vote(image, juror, large, 0)))
+        TestData.insertImages(files)
+        TestData.insertVotes(files.map(image => Vote(image, juror, large, 0)))
         val big = images(app, jurorAEmail, large.getId, first = Some(1000), query = idsQuery)
         val next = images(app, jurorAEmail, large.getId, first = Some(1000), after = pageInfo(big)._1, query = idsQuery)
         (RoundQueries.MaxImagePage === 200) and (GraphQLSchema.MaxPageSize === 200) and
@@ -309,7 +309,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val organizer = User.findByEmail(organizerEmail).head
         TestData.addRoundUsers(Round.findById(f.binary).get,
           Seq(RoundUser(f.binary, organizer.getId, "organizer", active = true)))
-        selectionDao.batchInsert(Seq(Vote(1, organizer.getId, f.binary, 1)))
+        TestData.insertVotes(Seq(Vote(1, organizer.getId, f.binary, 1)))
         ratesOf(images(app, organizerEmail, f.binary)) === Seq(1L -> 1)
         deniedAs("roundImages", "FORBIDDEN")(images(app, organizerEmail, f.binary, user = Some(userId(jurorAEmail))))
         DB.autoCommit(implicit s => sql"UPDATE round SET active = FALSE WHERE id = ${f.binary}".update.apply())
@@ -403,7 +403,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         TestData.addRoundUsers(Round.findById(f.binary).get,
           Seq(RoundUser(f.binary, root.getId, "jury", active = true),
             RoundUser(f.binary, organizer.getId, "organizer", active = true)))
-        selectionDao.batchInsert(Seq(Vote(1, root.getId, f.binary, -1), Vote(1, organizer.getId, f.binary, 1)))
+        TestData.insertVotes(Seq(Vote(1, root.getId, f.binary, -1), Vote(1, organizer.getId, f.binary, 1)))
         val a = userId(jurorAEmail)
         ratesOf(images(app, rootEmail, f.binary)) === Seq(1L -> -1)
         deniedAs("roundImages", "FORBIDDEN")(images(app, rootEmail, f.binary, user = Some(a)))
@@ -433,7 +433,7 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val seriesId =
           services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
-        val now = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
+        val now = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal").getId
         services.series.ContestSeries.setSeries(now, Some(seriesId), root.getId, None)
         val seriesAdmin = account("seriesadmin@example.com")
         TestData.addMembership(seriesAdmin.getId, now, "organizer")
@@ -449,8 +449,8 @@ class GraphQLRoundsSpec extends AppDbSpec {
         val free = round(1, Seq(juror))
         val coi = round(2, Seq(seriesAdmin, juror))
         val files = (1 to 3).map(i => Image(i.toLong, s"File:S$i.jpg", None, None, 640, 480, None))
-        imageDao.batchInsert(files)
-        selectionDao.batchInsert(files.flatMap(i =>
+        TestData.insertImages(files)
+        TestData.insertVotes(files.flatMap(i =>
           Seq(Vote(i, juror, free, 1), Vote(i, juror, coi, -1),
             Vote(i, seriesAdmin, coi, 0))))
         val session = Some(Seq(Secured.UserName -> seriesAdmin.email, Secured.CurrentContestId -> now.toString))

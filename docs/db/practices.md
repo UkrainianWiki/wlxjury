@@ -316,9 +316,9 @@ counts, per file in `app/`, the `DBSession` parameters defaulting to an auto ses
 of one, each against its own allowance, and fails when a file has more than its allowance, or
 fewer (its entry is then lowered in the same change: the allowances only shrink, as the
 explicit-sessions plan moves the rest). It also refuses a call of the writers a wrapped mapper
-inherits, which default to an auto session that an override can't take away (`User`'s from
-`CRUDMapper`: `updateById`, `deleteById`, `createWith…`, …; `UserContestJdbc`'s from `JoinTable`:
-`updateBy`, `deleteBy`, `deleteAll`, `createWith…`), on the mapper or a name for it in `app/` and
+inherits, which default to an auto session that an override can't take away (`User`'s, `Round`'s and
+`ContestJuryJdbc`'s from `CRUDMapper`: `updateById`, `deleteById`, `createWith…`, …; `UserContestJdbc`'s and
+`RoundUser`'s from `JoinTable`: `updateBy`, `deleteBy`, `deleteAll`, `createWith…`), on the mapper or a name for it in `app/` and
 `test/`, directly or through a chain, and a bare one in its file outside a method taking the
 caller's session. The round-first
 guard (`RoundWrites.requireRounds`) refuses a structural write outside a transaction.
@@ -1004,14 +1004,17 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   into `category.title` (`VARCHAR(190)`, `_ci`, unique): case variants collapse into one row,
   a longer title is truncated with a warning, and the following `SELECT … WHERE title = ?`
   then finds another row or none (`.get` throws).
-- **V8 (5.1):** plain `DB.localTx` (no retry), outside the vote tables, not yet the runner's
-  `localTx`: `CriterionJdbc.add`, `DuplicateAccounts.keepSeparate`,
-  `CommentJdbc.createLive`, `ImageService.updateMonuments` and `start`, `ContestService.createContest`,
-  `ContestSeries.createSeriesTx`, `rename`, `retireSeries`, `unretireSeries`, `inTx` and `confirm`,
-  `SeriesAdmins.grant`, `revoke`, `setFromYear` and `confirm`. `RoundWrites.inRounds` is
-  unused. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
-  plan): `UserService`, `UserController` and `OAuthController` take the injected runner,
-  `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`. `User`'s
+- **V8 (5.1): fixed for the services and DAOs** (2026-12-18, the explicit-sessions plan's `writers-no-default`):
+  their plain transactions run on the runner, each as before (the runner's `localTx` is `DB.localTx`, its `write`
+  the retried `DB.localTx`). `ContestService.createContest` and `ImageService`'s `updateMonuments` and `start` take
+  the injected runner's `localTx`; the objects take `PoolTxRunner`'s: `CriterionJdbc.add`,
+  `DuplicateAccounts.keepSeparate`, `CommentJdbc.createLive`, `ContestSeries.createSeriesTx`, `rename`,
+  `retireSeries`, `unretireSeries`, `inTx` and `confirm`, `SeriesAdmins.grant`, `revoke`, `setFromYear` and
+  `confirm` its `localTx`, and `RoundCriterion.update` its `write` (it was `DbErrors.retryOnDeadlock(DB.localTx)`).
+  The unused `RoundWrites.inRounds` is gone. Left: `JobScheduler`'s step transactions (plain `DB.localTx`, the
+  scheduler's, §3.1 of the plan), which the plan's `tests-tx-runner` moves with its poll, heartbeat and stop. The accounts' services and controllers moved (`writers-no-default`, the explicit-sessions
+  plan): `UserService`, `UserController` and `OAuthController` take the injected runner (so do `ImageController`
+  and `RoundController`, since `ContestJuryJdbc`'s writers moved), `ApiTokenService`, `AccountTokenService` and `ShareLinkService` (objects) `PoolTxRunner`. `User`'s
   own transactions (`endSessions`, `setVerifiedWikiAccount`, `quietTx`) are its callers' now: they
   take the caller's session (a `QuietSession` for a hash), the callers run `localTx` or the quiet
   runner's. `UserContestJdbc`'s writers (`createMembership`, `setMembership`, `updateRole`, `delete`)
@@ -1020,7 +1023,15 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
   `IdentityLinker.link`): a caller outside a transaction runs them in the runner's `autoCommit`.
   `Round`'s writers take the caller's session too (`updateRound`, `setTrack`, `setDetails`,
   `deleteUser`, `setActive`, `RoundUser.setActive`, and `create` with `RoundRepo.create`); their app callers were
-  already in their transactions.
+  already in their transactions. So do `ContestJuryJdbc`'s: a single write outside a transaction (the upload period,
+  the source of files, the greeting) runs in the runner's `autoCommit`. `JobJdbc`'s `claim`, `heartbeat` and
+  `requeueOwned` take the caller's session; `JobScheduler` runs each in `PoolTxRunner.autoCommit`.
+  `VoteJdbc`'s `create`, `batchInsert` and `rate` take the caller's session: the app's callers are in their job
+  steps' transactions; `create` and `batchInsert` still open a retried transaction for an `AutoSession`
+  (`RoundImageJdbc.inTransaction`), and `rate` runs in the caller's (the specs' `TestData.rateVote` opens one).
+  `ImageJdbc.batchInsert`, test-only, takes the caller's session too (the specs' `TestData.insertImages`).
+  So do `CategoryJdbc.findOrInsert`, `CategoryLinkJdbc`'s `addToCategory` and `batchInsert`, `MonumentJdbc`'s
+  `batchInsert` and `batchInsertFresh` and `CommentJdbc.create`; their app callers were in their transactions.
   `Round.addUsers`, a test-only `DB.localTx`, is gone: the specs' `TestData.addRoundUsers` runs `addUsersIn` in
   the runner's `localTx`.
 - **V9 (5.6):** `ImageProxyController.serveThumbnail` runs its JDBC lookup on Play's default pool

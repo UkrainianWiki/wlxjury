@@ -34,11 +34,11 @@ class RoundImageCheckAuthorizationSpec extends AppDbSpec {
     */
   private def setUp(): (Round, Round) = {
     createContests(contestId, 20)
-    imageDao.batchInsert(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
+    TestData.insertImages(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val juror = cast.create().juror
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, active = true))
     val other = TestData.insertRound(Round(None, 1, Some("O"), 20, active = true))
-    Seq(1L, 2L).foreach(p => VoteJdbc.create(p, 0, juror.getId, round.getId))
+    Seq(1L, 2L).foreach(p => TestData.insertVote(p, 0, juror.getId, round.getId))
     (round, other)
   }
 

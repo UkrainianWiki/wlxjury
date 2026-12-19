@@ -31,7 +31,7 @@ class ContestFilesDbSpec extends RollbackDbSpec {
       if (id == 11) Some("123-456-0001")
       else if (id == 12) None
       else Some(f"${if (id % 2 == 1) "07" else "14"}-101-$id%04d")
-    imageDao.batchInsert((1L to 12L).map(id => image(id, region(id))) :+ image(13L, Some("07-101-0013")))
+    TestData.insertImages((1L to 12L).map(id => image(id, region(id))) :+ image(13L, Some("07-101-0013")))
     val categoryId = sql"INSERT INTO category (title) VALUES ('Category:Files')".updateAndReturnGeneratedKey()
     val other = sql"INSERT INTO category (title) VALUES ('Category:Other')".updateAndReturnGeneratedKey()
     (1L to 12L).foreach(id => sql"INSERT INTO category_members (category_id, page_id) VALUES ($categoryId, $id)".update())
@@ -166,7 +166,7 @@ class ContestFilesDbSpec extends RollbackDbSpec {
       val juror = TestData.createAccountIn(contestUser(1))
       val roundId = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = false)).getId
       // 2 and 3 voted on, 3's votes moved aside; 5 not in the round; 4 not deleted
-      Seq(2L, 3L, 4L).foreach(id => selectionDao.create(id, rate = 1, juryId = juror.getId, roundId = roundId))
+      Seq(2L, 3L, 4L).foreach(id => TestData.insertVote(id, rate = 1, juryId = juror.getId, roundId = roundId))
       ImageJdbc.archiveVotes(Seq(3L), Set(roundId))
       val round = FileList.RoundDeleted(roundId)
 

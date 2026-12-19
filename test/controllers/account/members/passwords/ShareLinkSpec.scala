@@ -1,6 +1,7 @@
 package controllers
 package account.members.passwords
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContest, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.mvc.{ControllerComponents, Result}
@@ -452,7 +453,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val mail = new RecordingMail
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], userService(mail),
-          app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings)
+          app.injector.instanceOf[modules.BlockingExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
           with OfflineWikiAccounts
 
         val page = contentAsString(call(controller.users(Some(10)),
@@ -479,7 +480,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val settings = new OAuthSettings(Configuration.from(Map(
           "oauth.wikimedia.clients" -> Seq(Map("host" -> "jury.example", "clientId" -> "wm", "clientSecret" -> "secret")))))
         val login = new LoginController(userService(mail), app.injector.instanceOf[ControllerComponents],
-          app.injector.instanceOf[modules.SignInExecutionContext], ThemeCookies.default, settings)
+          app.injector.instanceOf[modules.SignInExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
 
         status(call(login.invitation(token), FakeRequest(GET, s"/invitation/$token").withCSRFToken)) === NOT_FOUND
         status(call(login.acceptInvitation(),

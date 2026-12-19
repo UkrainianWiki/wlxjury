@@ -39,7 +39,7 @@ class MonumentControllerSpec extends AppDbSpec {
     val juror2 = createUser("jury2", "jury", contest.id)
     val root = createUser("root", "root", None)
     DB.autoCommit { implicit s =>
-      MonumentJdbc.batchInsert(Seq(
+      TestData.insertMonuments(Seq(
         Monument(page = "Вікіпедія:Вікі любить пам'ятки/Волинська область", id = Id, name = "[[Замок Любарта]]",
           city = Some("[[Луцьк]]"), place = Some("вул. Кафедральна, 1"), year = Some("XIV ст."), typ = Some("А-нац"),
           gallery = Some("Lubart's Castle"), otherParams = Map("wikidata" -> "Q1229950")),
@@ -49,15 +49,15 @@ class MonumentControllerSpec extends AppDbSpec {
     def image(id: Long, monument: String) =
       Image(id, s"File:F$id.jpg", None, None, 800, 600, monumentId = Some(monument), author = Some(Author))
     val images = Seq(image(1, Id), image(2, Id), image(3, "07-101-0002"), image(5, Id))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     val round = TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, createdAt = now, active = true))
     addJurors(round, juror, juror2)
     Seq(1L -> juror, 3L -> juror, 5L -> juror2).foreach { case (p, j) =>
-      selectionDao.create(p, rate = 0, juryId = j.getId, roundId = round.getId)
+      TestData.insertVote(p, rate = 0, juryId = j.getId, roundId = round.getId)
     }
     val otherRound = TestData.insertRound(Round(None, 2, Some("Other"), contest.getId, createdAt = now, active = true))
     addJurors(otherRound, juror2)
-    selectionDao.create(5L, rate = 0, juryId = juror2.getId, roundId = otherRound.getId)
+    TestData.insertVote(5L, rate = 0, juryId = juror2.getId, roundId = otherRound.getId)
     val foreign = createContests(20).head
     val foreignRound = TestData.insertRound(Round(None, 1, None, foreign.getId, createdAt = now, active = true))
     addToContestCategory(contest.getId, images)
@@ -259,7 +259,7 @@ class MonumentControllerSpec extends AppDbSpec {
             User("both", "both@example.com", None, Set("jury"), contestId = createContests(30).head.id))
         TestData.addMembership(both.getId, f.contest.getId, "jury")
         TestData.addRoundUsers(Round.findById(f.round).get, Seq(RoundUser(f.round, both.getId, "jury", active = true)))
-        selectionDao.create(1L, rate = 0, juryId = both.getId, roundId = f.round)
+        TestData.insertVote(1L, rate = 0, juryId = both.getId, roundId = f.round)
         val result = route(app,
           FakeRequest(GET, s"/monuments/id/$Id${contestQuery(f, Some(f.round))}")
             .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> "30"))

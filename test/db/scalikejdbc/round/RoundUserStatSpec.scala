@@ -30,7 +30,7 @@ class RoundUserStatSpec extends DbSpec {
       active = true, createdAt = TestDb.now)
 
   private def mkContest(id: Long)(implicit session: DBSession): ContestJury = {
-    val c = ContestJuryJdbc.create(Some(id), s"contest$id", (2000 + id).toInt, s"country$id")
+    val c = TestData.insertContest(Some(id), s"contest$id", (2000 + id).toInt, s"country$id")
     TestDb.setSource(id, Some(s"source$id"))
     c
   }
@@ -54,9 +54,9 @@ class RoundUserStatSpec extends DbSpec {
         val juror = createUsers("jury", 1).head
 
         // juror votes select(1) twice and reject(-1) once
-        selectionDao.create(pageId = 10L, rate = 1, juryId = juror.getId, roundId = round.getId)
-        selectionDao.create(pageId = 11L, rate = 1, juryId = juror.getId, roundId = round.getId)
-        selectionDao.create(pageId = 12L, rate = -1, juryId = juror.getId, roundId = round.getId)
+        TestData.insertVote(pageId = 10L, rate = 1, juryId = juror.getId, roundId = round.getId)
+        TestData.insertVote(pageId = 11L, rate = 1, juryId = juror.getId, roundId = round.getId)
+        TestData.insertVote(pageId = 12L, rate = -1, juryId = juror.getId, roundId = round.getId)
 
         val stat = Round.roundUserStat(round.getId).sortBy(r => (r.juror, r.rate))
         stat must_== Seq(
@@ -74,9 +74,9 @@ class RoundUserStatSpec extends DbSpec {
         val juror1 = jurors(0)
         val juror2 = jurors(1)
 
-        selectionDao.create(pageId = 20L, rate = 1, juryId = juror1.getId, roundId = round.getId)
-        selectionDao.create(pageId = 21L, rate = 1, juryId = juror2.getId, roundId = round.getId)
-        selectionDao.create(pageId = 22L, rate = 1, juryId = juror2.getId, roundId = round.getId)
+        TestData.insertVote(pageId = 20L, rate = 1, juryId = juror1.getId, roundId = round.getId)
+        TestData.insertVote(pageId = 21L, rate = 1, juryId = juror2.getId, roundId = round.getId)
+        TestData.insertVote(pageId = 22L, rate = 1, juryId = juror2.getId, roundId = round.getId)
 
         val stat = Round.roundUserStat(round.getId).sortBy(r => (r.juror, r.rate))
         stat must_== Seq(
@@ -93,9 +93,9 @@ class RoundUserStatSpec extends DbSpec {
         val round2 = TestData.insertRound(mkRound(contest.getId).copy(number = 2))
         val juror = createUsers("jury", 1).head
 
-        selectionDao.create(pageId = 30L, rate = 1, juryId = juror.getId, roundId = round1.getId)
-        selectionDao.create(pageId = 31L, rate = 1, juryId = juror.getId, roundId = round2.getId)
-        selectionDao.create(pageId = 32L, rate = 1, juryId = juror.getId, roundId = round2.getId)
+        TestData.insertVote(pageId = 30L, rate = 1, juryId = juror.getId, roundId = round1.getId)
+        TestData.insertVote(pageId = 31L, rate = 1, juryId = juror.getId, roundId = round2.getId)
+        TestData.insertVote(pageId = 32L, rate = 1, juryId = juror.getId, roundId = round2.getId)
 
         val stat = Round.roundUserStat(round1.getId)
         stat must_== Seq(Round.RoundStatRow(juror.getId, 1, 1))
@@ -122,13 +122,13 @@ class RoundUserStatSpec extends DbSpec {
         val other = TestData.insertRound(mkRound(contest.getId).copy(number = 2))
         val jurors = createUsers("jury", 1, 2)
 
-        selectionDao.create(pageId = 60L, rate = 1, juryId = jurors(0).getId, roundId = round.getId)
-        selectionDao.create(pageId = 60L, rate = 1, juryId = jurors(1).getId, roundId = round.getId)
-        selectionDao.create(pageId = 61L, rate = 1, juryId = jurors(0).getId, roundId = round.getId)
-        selectionDao.create(pageId = 61L, rate = -1, juryId = jurors(1).getId, roundId = round.getId)
-        selectionDao.create(pageId = 62L, rate = -1, juryId = jurors(0).getId, roundId = round.getId)
-        selectionDao.create(pageId = 63L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
-        selectionDao.create(pageId = 64L, rate = 1, juryId = jurors(0).getId, roundId = other.getId)
+        TestData.insertVote(pageId = 60L, rate = 1, juryId = jurors(0).getId, roundId = round.getId)
+        TestData.insertVote(pageId = 60L, rate = 1, juryId = jurors(1).getId, roundId = round.getId)
+        TestData.insertVote(pageId = 61L, rate = 1, juryId = jurors(0).getId, roundId = round.getId)
+        TestData.insertVote(pageId = 61L, rate = -1, juryId = jurors(1).getId, roundId = round.getId)
+        TestData.insertVote(pageId = 62L, rate = -1, juryId = jurors(0).getId, roundId = round.getId)
+        TestData.insertVote(pageId = 63L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
+        TestData.insertVote(pageId = 64L, rate = 1, juryId = jurors(0).getId, roundId = other.getId)
 
         Round.selectedImageCount(round.getId) must_== 2
       }

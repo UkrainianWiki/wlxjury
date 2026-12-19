@@ -38,7 +38,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
   /** Thumbnails are for signed-in users only: a juror of a contest. */
   private def thumbRequest(path: String) = {
     if (User.byUserName(JurorEmail).isEmpty) {
-      val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+      val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
       TestData.createAccount(User("Juror", JurorEmail, None, Set("jury"), contestId = contest.id))
     }
     FakeRequest("GET", path).withSession(Secured.UserName -> JurorEmail)
@@ -121,7 +121,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
       try {
         testDbApp { implicit app =>
           implicit val materializer: org.apache.pekko.stream.Materializer = app.materializer
-          imageDao.batchInsert(Seq(image))
+          TestData.insertImages(Seq(image))
 
           // the registry's startup scan, a background Future over a single-file dir, has found the file
           val cache = app.injector.instanceOf[services.LocalImageCacheService]

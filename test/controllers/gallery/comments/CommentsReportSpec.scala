@@ -304,7 +304,7 @@ class CommentsReportSpec extends AppDbSpec {
       * 6 + 9 by juror 2; file 2 5 + 5 by juror 1.
       */
     def results() = {
-      val a = contestDao.create(None, "WLE", 2026, "Ukraine")
+      val a = TestData.insertContest(None, "WLE", 2026, "Ukraine")
       val rated = TestData.insertRound(Round(None, 1, Some("Rated"), contestId = a.getId, rates = Round.ratesById(5),
         active = true))
       val criteria =
@@ -316,12 +316,12 @@ class CommentsReportSpec extends AppDbSpec {
       val Seq(juror1, juror2) = Seq("Juror 1", "Juror 2").map(user(_, "jury"))
       val organizer = user("Org", "organizer")
       val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       for (r <- Seq(rated, criteria)) {
         TestData.addRoundUsers(r, Seq(juror1, juror2).map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-        images.foreach(i => CommentJdbc.create(1, "Org", r.getId, Some(a.getId), i.pageId, s"on ${i.pageId}"))
+        images.foreach(i => TestData.insertComment(1, "Org", r.getId, Some(a.getId), i.pageId, s"on ${i.pageId}"))
       }
-      selectionDao.batchInsert(Seq(Vote(images(0), juror1, rated, 4), Vote(images(0), juror2, rated, 2),
+      TestData.insertVotes(Seq(Vote(images(0), juror1, rated, 4), Vote(images(0), juror2, rated, 2),
         Vote(images(1), juror1, rated, 5), Vote(images(1), juror2, rated, 0)) ++
         (for (j <- Seq(juror1, juror2); i <- images) yield Vote(i, j, criteria, 0)))
       def rate(image: Image, juror: User, rates: (Long, Int)*): Unit = {
@@ -404,7 +404,7 @@ class CommentsReportSpec extends AppDbSpec {
     "be refused for another contest's round, to its organizers and admins" in {
       testDbApp { app =>
         val f = fixture()
-        CommentJdbc.create(1, "B", f.roundB.getId, Some(f.roundB.contestId), 2, "secret of B")
+        TestData.insertComment(1, "B", f.roundB.getId, Some(f.roundB.contestId), 2, "secret of B")
         forall(Seq(f.organizer, f.admin)) { viewer =>
           forall(Seq(s"/comments/round/${f.roundB.getId}/user/0/page/1",
             s"/comments/round/${f.roundB.getId}/user/0/region/all/csv")) { p =>

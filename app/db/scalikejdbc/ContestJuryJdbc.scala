@@ -60,7 +60,7 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
     * @return whether a stored value changed
     */
   def setUploadPeriod(id: Long, firstDay: Option[java.time.LocalDate], lastDay: Option[java.time.LocalDate],
-      timezone: String)(implicit session: DBSession = AutoSession): Boolean =
+      timezone: String)(implicit session: DBSession): Boolean =
     sql"""UPDATE contest_jury SET upload_first_day = $firstDay, upload_last_day = $lastDay, timezone = $timezone
           WHERE id = $id AND NOT (upload_first_day <=> $firstDay AND upload_last_day <=> $lastDay
             AND timezone <=> $timezone)""".update() > 0
@@ -70,21 +70,45 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
     * (the empty title), share one list. Only an import sets it, to the contest's own
     * ([[setCategory]], services.ImageService.importFiles).
     */
-  def setImagesSource(id: Long, images: Option[String])(implicit session: DBSession = AutoSession): Int =
+  def setImagesSource(id: Long, images: Option[String])(implicit session: DBSession): Int =
     updateById(id).withAttributes("images" -> images)
 
   /** Sets the contest's category, its list of files: its own (services.ImageService.ownCategory),
     * as its import makes it.
     */
-  def setCategory(id: Long, categoryId: Long)(implicit session: DBSession = AutoSession): Int =
+  def setCategory(id: Long, categoryId: Long)(implicit session: DBSession): Int =
     updateById(id).withAttributes("categoryId" -> categoryId)
 
-  def updateGreeting(id: Long, greeting: Greeting): Int =
+  /** The contest's greeting of new jurors, in the caller's session. */
+  def updateGreeting(id: Long, greeting: Greeting)(implicit session: DBSession): Int =
     updateById(id)
       .withAttributes(
         "greeting" -> greeting.text,
         "use_greeting" -> greeting.use
       )
+
+  /** The contest's identity as `contest` has it (its name, year, country, source of files, monument id template and
+    * campaign), in the caller's session: the contest form's edit ([[services.ContestService.updateContest]], in
+    * [[services.series.ContestSeries.editIdentity]]'s transaction). The inherited `updateById` runs in it (the
+    * explicit-sessions plan's `writers-no-default`: `CRUDMapper`'s writers are wrapped, never called directly,
+    * `security.data.SessionDefaultsSpec`).
+    */
+  def updateIdentity(id: Long, contest: ContestJury)(implicit session: DBSession): Unit =
+    updateById(id)
+      .withAttributes(
+        "name" -> contest.name,
+        "year" -> contest.year,
+        "country" -> contest.country,
+        "images" -> contest.images,
+        "monumentIdTemplate" -> contest.monumentIdTemplate,
+        "campaign" -> contest.campaign
+      ): Unit
+
+  /** The contest's row deleted, in the caller's session: specs only (no page deletes a contest; the inherited
+    * `deleteById`, wrapped).
+    */
+  def deleteContest(id: Long)(implicit session: DBSession): Unit =
+    deleteById(id): Unit
 
   def create(
       id: Option[Long],
@@ -95,7 +119,7 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
       categoryId: Option[Long] = None,
       monumentIdTemplate: Option[String] = None,
       campaign: Option[String] = None
-  )(implicit session: DBSession = AutoSession): ContestJury = {
+  )(implicit session: DBSession): ContestJury = {
     val dbId = withSQL {
       insert
         .into(ContestJuryJdbc)
@@ -124,7 +148,7 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
     )
   }
 
-  def batchInsert(contests: Seq[ContestJury])(implicit session: DBSession = AutoSession): Seq[Int] = {
+  def batchInsert(contests: Seq[ContestJury])(implicit session: DBSession): Seq[Int] = {
     val column = ContestJuryJdbc.column
     val batchParams: Seq[Seq[Any]] = contests.map(c =>
       Seq(

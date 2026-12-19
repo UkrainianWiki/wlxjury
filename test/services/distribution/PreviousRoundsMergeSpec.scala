@@ -42,7 +42,7 @@ class PreviousRoundsMergeSpec extends DbSpec {
     val round = TestData.insertRound(Round(None, 1, Some(name), contest.getId, rates = rates, active = false,
       averageRule = rule, criterionIds = criteria))
     TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
-    votes.foreach { case (page, juror, rate) => VoteJdbc.create(page, rate, juror.getId, round.getId) }
+    votes.foreach { case (page, juror, rate) => TestData.insertVote(page, rate, juror.getId, round.getId) }
     roundDao.findById(round.getId).get
   }
 

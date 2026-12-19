@@ -28,7 +28,7 @@ class HelpLinksPageSpec extends AppDbSpec {
       juror: User)
 
   private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
     val previous = TestData.insertRound(Round(None, 1, Some("Round 1"), contest.getId, rates = Round.binaryRound))
     val round =
       TestData.insertRound(Round(None, 2, Some("Round 2"), contest.getId, active = true, rates = Round.ratesById(5)))
@@ -38,12 +38,12 @@ class HelpLinksPageSpec extends AppDbSpec {
     val organizer = user("Org", "organizer")
     val juror = user("Juror", "jury")
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     DB.autoCommit { implicit session =>
-      MonumentJdbc.batchInsert(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
+      TestData.insertMonuments(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
     }
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    selectionDao.batchInsert(images.map(i => Vote(i, juror, round, 0)))
+    TestData.insertVotes(images.map(i => Vote(i, juror, round, 0)))
     Fixture(contest, previous, round, admin, organizer, juror)
   }
 

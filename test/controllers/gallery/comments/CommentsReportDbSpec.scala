@@ -6,6 +6,7 @@ import org.intracer.wmua._
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData._
 
 /** The organisers' comments report ([[GalleryView.Comments]]) as a list on the database: its files in a scope
@@ -96,10 +97,10 @@ class CommentsReportDbSpec extends DbSpec {
       val f = fixture()
       // 22 more files of juror 2 with a comment each in this round: 26 in all
       val more = (101L to 122L).map(id => Image(id, s"File:More$id.jpg", None, None, 640, 480, Some(s"12-999-$id")))
-      imageDao.batchInsert(more)
-      selectionDao.batchInsert(more.map(i => Vote(i, f.juror2, f.round, 0)))
+      TestData.insertImages(more)
+      TestData.insertVotes(more.map(i => Vote(i, f.juror2, f.round, 0)))
       more.foreach(i =>
-        CommentJdbc.create(1, "Juror 2", f.round.getId, Some(f.contest.getId), i.pageId, s"on ${i.pageId}"))
+        TestData.insertComment(1, "Juror 2", f.round.getId, Some(f.contest.getId), i.pageId, s"on ${i.pageId}"))
       val l = report(f)
       l.pageSize === 20
       val pager = Pager(2, l.count(), l.pageSize)
@@ -234,7 +235,7 @@ private[comments] object CommentsReportFixture extends TestDb {
     saveVotes(votes(round, juror1, images.take(6), 1, 1, 0, 0, -1, -1), votes(round, juror2, images.drop(4), 1, 0, 1, 0))
     // comments under a shown name only, by account 1, as an older client wrote them
     def comment(by: String, r: Round, pageId: Long, text: String, at: String = "2026-11-12T14:05:00+02:00") =
-      CommentJdbc.create(1, by, r.getId, Some(r.contestId), pageId, text, at)
+      TestData.insertComment(1, by, r.getId, Some(r.contestId), pageId, text, at)
     comment("Juror 1", round, 5, "five, this round")
     comment("Org", earlier, 3, "three, earlier", "2016-10-05T12:34:56+03:00[Europe/Kiev]")
     comment("Juror 1", round, 1, "one, first")

@@ -1,6 +1,6 @@
 package services.jobs
 
-import db.scalikejdbc.SqlLogging
+import db.scalikejdbc.{PoolTxRunner, SqlLogging}
 import play.api.{Configuration, Logging}
 import scalikejdbc.DB
 import services.jobs.FetchingJobHandler.Step
@@ -145,7 +145,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       if (!workers.awaitTermination(settings.lease.toSeconds / 2 max 1, TimeUnit.SECONDS))
         logger.warn(s"Job scheduler $instanceId: steps still running at shutdown")
       try {
-        val n = JobJdbc.requeueOwned(instanceId, heldJobs.toSeq)
+        val n = PoolTxRunner.autoCommit(implicit s => JobJdbc.requeueOwned(instanceId, heldJobs.toSeq))
         if (n > 0) logger.info(s"Job scheduler $instanceId: $n running jobs handed back to the queue")
       } catch { case NonFatal(e) => logger.warn(s"Job scheduler $instanceId: could not requeue its jobs", e) }
       timer = null
@@ -160,7 +160,8 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
         val ids = JobJdbc.claimable(handlers.keys.toSeq, settings.lease.toSeconds, limit = 200)
         val known = lock.synchronized(held.keySet.toSet)
         ids.filterNot(known.contains).foreach { id =>
-          if (JobJdbc.claim(id, instanceId, settings.lease.toSeconds, settings.maxAttempts))
+          if (PoolTxRunner.autoCommit(implicit s =>
+              JobJdbc.claim(id, instanceId, settings.lease.toSeconds, settings.maxAttempts)))
             JobJdbc.findById(id).foreach { j =>
               lock.synchronized(hold(id, j.kind, j.contestId))
             }
@@ -195,8 +196,10 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     }
 
   private def heartbeat(): Unit =
-    try { if (!stopping && tableReady()) JobJdbc.heartbeat(instanceId, heldJobs.toSeq) }
-    catch { case NonFatal(e) => logger.warn(s"Job scheduler $instanceId: heartbeat failed", e) }
+    try {
+      if (!stopping && tableReady())
+        PoolTxRunner.autoCommit(implicit s => JobJdbc.heartbeat(instanceId, heldJobs.toSeq))
+    } catch { case NonFatal(e) => logger.warn(s"Job scheduler $instanceId: heartbeat failed", e) }
 
   private def limit(kind: String): Int = settings.kindLimits.getOrElse(kind, settings.defaultKindLimit)
 
@@ -628,10 +631,23 @@ object JobScheduler {
       heartbeatInterval: FiniteDuration = 10.seconds,
       lease: FiniteDuration = 60.seconds,
       transientRetries: Int = 3,
-      maxAttempts: Int = 5
+      maxAttempts: Int = 5,
+      statusPollInterval: FiniteDuration = Settings.DefaultStatusPoll
   )
 
   object Settings {
+
+    /** How often a page polls a job it shows, by default (`jobs.statusPollInterval`). */
+    val DefaultStatusPoll: FiniteDuration = 3.seconds
+
+    /** The shortest `jobs.statusPollInterval` the app starts with: a page's polls are requests of every viewer. */
+    val MinStatusPoll: FiniteDuration = 250.millis
+
+    /** The longest `jobs.statusPollInterval` the app starts with: a page's `setTimeout` runs a delay of 2^31 ms or more
+      * at once, and a job page that asks less than once a minute looks stuck. The scripts keep their own 3 s for a
+      * `pollMs` outside these bounds (job-status.js's `nextPollDelay`).
+      */
+    val MaxStatusPoll: FiniteDuration = 60.seconds
 
     /** `jobs.*` in application.conf. */
     def from(config: Configuration): Settings = {
@@ -653,7 +669,14 @@ object JobScheduler {
         pollInterval = dur("pollInterval", d.pollInterval),
         heartbeatInterval = dur("heartbeatInterval", d.heartbeatInterval),
         lease = dur("lease", d.lease),
-        maxAttempts = c.getOptional[Int]("maxAttempts").getOrElse(d.maxAttempts)
+        maxAttempts = c.getOptional[Int]("maxAttempts").getOrElse(d.maxAttempts),
+        statusPollInterval = {
+          val poll = dur("statusPollInterval", d.statusPollInterval)
+          require(poll >= MinStatusPoll && poll <= MaxStatusPoll,
+            s"jobs.statusPollInterval must be from ${MinStatusPoll.toMillis} ms to ${MaxStatusPoll.toMillis} ms, " +
+              s"not ${poll.toMillis} ms")
+          poll
+        }
       )
     }
   }

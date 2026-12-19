@@ -13,7 +13,7 @@ class RoundListDbSpec extends DbSpec {
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
   private def setUp(rates: Rates): (ContestJury, Round, User) = {
-    val contest = contestDao.create(None, "WLE", 2015, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2015, "Ukraine")
     val round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
@@ -30,7 +30,7 @@ class RoundListDbSpec extends DbSpec {
 
   private def createImages(number: Long, startId: Long = 0): Seq[Image] = {
     val images = (startId until number + startId).map(contestImage)
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     images
   }
 
@@ -41,7 +41,7 @@ class RoundListDbSpec extends DbSpec {
       round: Round
   ): Seq[Vote] = {
     val selections = images.map(img => Vote(img, user, round, rate))
-    selectionDao.batchInsert(selections)
+    TestData.insertVotes(selections)
     selections
   }
 
@@ -106,7 +106,7 @@ class RoundListDbSpec extends DbSpec {
       val selections = images.zipWithIndex.map { case (image, rate) =>
         Vote(image, user, round, rate)
       }
-      selectionDao.batchInsert(selections)
+      TestData.insertVotes(selections)
 
       val result = files(round, user.getId)
 
@@ -132,7 +132,7 @@ class RoundListDbSpec extends DbSpec {
       }
 
       val selectedByX = (0 to 3).flatMap(x => selectedBy(x, images(x)))
-      selectionDao.batchInsert(selectedByX)
+      TestData.insertVotes(selectedByX)
 
       val result = files(round, 0)
 
@@ -158,7 +158,7 @@ class RoundListDbSpec extends DbSpec {
       val selections =
         rateN(0, Seq(1, -1, -1)) ++
           rateN(1, Seq(0, 0, 0))
-      selectionDao.batchInsert(selections)
+      TestData.insertVotes(selections)
 
       val result = files(round, 0, view = GalleryView.FileList)
 
@@ -182,7 +182,7 @@ class RoundListDbSpec extends DbSpec {
       }
 
       val selectedByX = (0 to 3).flatMap(x => selectedBy(x, images(x)))
-      selectionDao.batchInsert(selectedByX)
+      TestData.insertVotes(selectedByX)
 
       val result = files(round, 0, view = GalleryView.FileList)
 
@@ -210,7 +210,7 @@ class RoundListDbSpec extends DbSpec {
       val jurors = user +: (1 to 4).map(i =>
         TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id)))
       val votes = Seq(Seq(1, 1, 1, -1, -1), Seq(1, 1, 0, 0, 0), Seq(1, 1, 1, 0, 0), Seq(0, 0, 0, 1, 1))
-      selectionDao.batchInsert(images.zip(votes).flatMap { case (image, rates) =>
+      TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>
         jurors.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
       })
       (round, images.map(_.pageId))
@@ -290,7 +290,7 @@ class RoundListDbSpec extends DbSpec {
       // sums 3, 5, 6, 4; each file's first vote row ordered otherwise (1, 5, 2, 4), as the
       // selection column `rate` would order them in place of the sum
       val votes = Seq(Seq(1, 1, 1), Seq(5, 0, 0), Seq(2, 2, 2), Seq(4, 0, 0))
-      selectionDao.batchInsert(images.zip(votes).flatMap { case (image, rates) =>
+      TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>
         jurors.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
       })
       val byRate = RoundList(round.copy(averageRule = org.intracer.wmua.AverageRule.Sum), 0, view = GalleryView.ByRate)
@@ -319,13 +319,13 @@ class RoundListDbSpec extends DbSpec {
       val (contest, round, user) = setUp(Round.ratesById(5))
       val images = (0 until 6).map(id =>
         Image(id.toLong, s"File:Image$id.jpg", None, None, 640, 480, Some(s"${if (id < 2) 12 else 14}-345-$id")))
-      imageDao.batchInsert(images)
-      monumentDao.batchInsert(images.flatMap(_.monumentId).map(id =>
+      TestData.insertImages(images)
+      TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new org.scalawiki.wlx.dto.Monument(id = id, name = s"Monument $id", page = "Test")))
       val jurors = user +: (1 to 2).map(i =>
         TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id)))
       val votes = Seq(Seq(1, 1, 1), Seq(5, 0, 0), Seq(2, 2, 2), Seq(3, -1, 0), Seq(-1, 0, 0), Seq(2, 0, 0))
-      selectionDao.batchInsert(images.zip(votes).flatMap { case (image, rates) =>
+      TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>
         jurors.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
       })
       (round, jurors, images.map(_.pageId))
@@ -392,15 +392,15 @@ class RoundListDbSpec extends DbSpec {
       val images = Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004").zipWithIndex.map { case (id, n) =>
         Image(n.toLong, s"File:Image$n.jpg", None, None, 640, 480, Some(id))
       }
-      imageDao.batchInsert(images)
-      monumentDao.batchInsert(images.flatMap(_.monumentId).map(id =>
+      TestData.insertImages(images)
+      TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new org.scalawiki.wlx.dto.Monument(id = id, name = s"Monument $id", page = "Test")))
       scalikejdbc.DB.autoCommit { implicit s =>
         scalikejdbc.SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update()
       }
       val other = TestData.createAccount(User("fullname1", "email1", None, Set("jury"), contestId = contest.id))
       val votes = Seq(Seq(3, 0), Seq(0, 2), Seq(5, 5), Seq(1, 1))
-      selectionDao.batchInsert(images.zip(votes).flatMap { case (image, rates) =>
+      TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>
         Seq(user, other).zip(rates).map { case (j, r) => Vote(image, j, round, r) }
       })
       val lists = for {
@@ -437,7 +437,7 @@ class RoundListDbSpec extends DbSpec {
         TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id)))
       // approvals and rejections 2 1, 1 2, 0 3, 3 0; no unrated vote, so that filter lists none
       val votes = Seq(Seq(1, 1, -1), Seq(1, -1, -1), Seq(-1, -1, -1), Seq(1, 1, 1))
-      selectionDao.batchInsert(images.zip(votes).flatMap { case (image, rates) =>
+      TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>
         jurors.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
       })
       val lists = for {
@@ -528,7 +528,7 @@ class RoundListDbSpec extends DbSpec {
 
     "keep a file the filter now leaves out, where its new rate puts it" in {
       val (round, user, order) = setUpN(10)
-      VoteJdbc.rate(order(5), user.getId, round.getId, 4)
+      TestData.rateVote(order(5), user.getId, round.getId, 4)
       val hood = RoundList(round, user.getId, filter = VoteFilter.Unrated).around(order(5)).get
       // by rate, first: the unrated files after it
       hood.file.pageId === order(5)
@@ -547,7 +547,7 @@ class RoundListDbSpec extends DbSpec {
 
     "show in the strip the files after one the filter now leaves out" in {
       val (round, user, order) = setUpN(10)
-      VoteJdbc.rate(order(5), user.getId, round.getId, 4)
+      TestData.rateVote(order(5), user.getId, round.getId, 4)
       val hood = RoundList(round, user.getId, filter = VoteFilter.Unrated).around(order(5)).get
       hood.following.map(_.pageId) === order.filterNot(_ == order(5)).take(5)
     }
@@ -564,7 +564,7 @@ class RoundListDbSpec extends DbSpec {
     /** The vote for the file, as the large view casts it: its place first, then the vote. */
     def vote(list: RoundList, pageId: Long, rate: Int): Option[MovedVote] = {
       val before = list.position(pageId).get
-      VoteJdbc.rate(pageId, list.asUserId, list.roundId, rate)
+      TestData.rateVote(pageId, list.asUserId, list.roundId, rate)
       list.voteMoved(pageId, before, rate)
     }
 

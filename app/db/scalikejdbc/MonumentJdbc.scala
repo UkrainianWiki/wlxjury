@@ -129,7 +129,7 @@ object MonumentJdbc extends SQLSyntaxSupport[Monument] {
     *  Use for production data refresh (MonumentListImportHandler).
     *  More efficient than REPLACE INTO: no delete step, no auto-increment side-effects.
     */
-  def batchInsert(monuments: Seq[Monument])(implicit session: DBSession = AutoSession): Unit =
+  def batchInsert(monuments: Seq[Monument])(implicit session: DBSession): Unit =
     withSQL {
       insertInto
         .into(MonumentJdbc)
@@ -141,7 +141,7 @@ object MonumentJdbc extends SQLSyntaxSupport[Monument] {
     *  Use when the target table is known to be empty (e.g., Gatling fixture load).
     *  Avoids the update overhead of ON DUPLICATE KEY UPDATE when no conflicts exist.
     */
-  def batchInsertFresh(monuments: Seq[Monument])(implicit session: DBSession = AutoSession): Unit =
+  def batchInsertFresh(monuments: Seq[Monument])(implicit session: DBSession): Unit =
     withSQL {
       insertIgnore
         .into(MonumentJdbc)

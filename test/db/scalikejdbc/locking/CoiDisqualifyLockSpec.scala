@@ -37,7 +37,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
     */
   private def setUp(): (Long, User, User) = {
     implicit val contest: ContestJury = createContests(10).head
-    imageDao.batchInsert((1L to 4L).map(i =>
+    TestData.insertImages((1L to 4L).map(i =>
       Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"),
         author = Option.when(i != 3)("Board member"))))
     val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id))
@@ -45,7 +45,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
     TestData.createAccount(
       User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id, wikiAccount = Some("Board member")))
     val round = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = false)).getId
-    (1L to 3L).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = round))
+    (1L to 3L).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = round))
     (round, juror, admin)
   }
 
@@ -98,7 +98,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
         // the gallery's vote (VoteJdbc.rateIfOpen) in its transaction: the gate's shared lock on the round, then the rate
         val vote = Future(DB.localTx { implicit s =>
           val gate = Round.voteGate(round, PageRates)
-          val rated = VoteJdbc.rate(1L, juror.getId, round, 1)
+          val rated = TestData.rateVote(1L, juror.getId, round, 1)
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
           gate -> rated
@@ -193,7 +193,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
         val voter = new LockWaits.Connection
         val vote = Future(DB.localTx { implicit s =>
           voter.record()
-          val rated = VoteJdbc.rate(1L, juror.getId, round, 5)
+          val rated = TestData.rateVote(1L, juror.getId, round, 5)
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
           rated
@@ -224,7 +224,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
       services.TestConflicts.disqualify(round, admin)
       // the gallery's vote, refused in the closed round by its gate; the ungated writer finds nothing to change
       (VoteJdbc.rateIfOpen(1L, juror.getId, round, 5, PageRates) === Left(Round.VoteGate.Closed)) and
-        (VoteJdbc.rate(1L, juror.getId, round, 5) === 0) and (asideRate(round, 1L) === Some(0)) and
+        (TestData.rateVote(1L, juror.getId, round, 5) === 0) and (asideRate(round, 1L) === Some(0)) and
         (RoundImageInvariants.violations(round) must beEmpty)
     }
 
@@ -235,7 +235,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
         val go = new CountDownLatch(1)
         // a chunk's vote insert: the round for update first (RoundWrites), then the votes, then round_image
         val chunk = Future(DB.localTx { implicit s =>
-          VoteJdbc.batchInsert(Seq(Vote(4L, juror.getId, round, 0)), Origin(AddedHow.NewFiles, Some(1L)))
+          TestData.insertVotes(Seq(Vote(4L, juror.getId, round, 0)), Origin(AddedHow.NewFiles, Some(1L)))
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
         })
@@ -267,7 +267,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       val chunk = Future(DB.localTx { implicit s =>
-        VoteJdbc.batchInsert(Seq(Vote(4L, juror.getId, round, 0)), Origin(AddedHow.NewFiles, Some(1L)))
+        TestData.insertVotes(Seq(Vote(4L, juror.getId, round, 0)), Origin(AddedHow.NewFiles, Some(1L)))
         held.countDown()
         go.await(30, TimeUnit.SECONDS)
       })

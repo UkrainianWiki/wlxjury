@@ -1,6 +1,7 @@
 package controllers
 package site.assets
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{AccountTokenJdbc, ContestJuryJdbc, SeriesJdbc, SharedTestDb, User, UserContestJdbc}
 import play.api.Application
 import play.api.mvc.{Cookie, Result}
@@ -39,10 +40,10 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
     */
   private def setUp(): Unit = {
     implicit val session: DBSession = AutoSession
-    ContestJuryJdbc.create(Some(10), "Wiki Loves Monuments", 2025, "Ukraine")
-    ContestJuryJdbc.create(Some(20), "Wiki Loves Earth", 2025, "Ukraine")
-    ContestJuryJdbc.create(Some(30), "Photo contest", 2025, "Ukraine")
-    ContestJuryJdbc.create(Some(40), "Photo contest", 2026, "Ukraine")
+    TestData.insertContest(Some(10), "Wiki Loves Monuments", 2025, "Ukraine")
+    TestData.insertContest(Some(20), "Wiki Loves Earth", 2025, "Ukraine")
+    TestData.insertContest(Some(30), "Photo contest", 2025, "Ukraine")
+    TestData.insertContest(Some(40), "Photo contest", 2026, "Ukraine")
     val hash = Some(testkit.TestPasswords.secretHash)
     val root = TestData.createAccountIn(User(rootEmail, rootEmail, password = hash, isRoot = true))
     val series = SeriesJdbc.create("Nature photos", Some("wle"), Some("Ukraine"), None, root.getId)
@@ -518,8 +519,8 @@ class StyleSpec extends AppDbSpec with org.specs2.mock.Mockito {
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
-          new services.UserService(mock[services.SMTPOrWikiMail], app.configuration),
-          app.injector.instanceOf[modules.BlockingExecutionContext])
+          new services.UserService(mock[services.SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
+          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")

@@ -279,7 +279,7 @@ class CriteriaRateSpec extends DbSpec {
         })
         changed.await(30, TimeUnit.SECONDS) must beTrue
         // the round read before the change: no criteria, so the caller sends a plain vote
-        val voting = Future(VoteJdbc.rate(1, juror.getId, plain.getId, 5))
+        val voting = Future(TestData.rateVote(1, juror.getId, plain.getId, 5))
         LockWaits.rowLockWaits("vote", id, Seq("X"), voting) === "LOCK WAIT"
         commit.countDown()
         Await.result(change, 30.seconds) must beRight(true)
@@ -287,7 +287,7 @@ class CriteriaRateSpec extends DbSpec {
         DB.readOnly(implicit s => sql"SELECT rate FROM vote WHERE round_id = ${plain.getId}".map(_.int(1)).single()) ===
           Some(0)
         // and refused afterwards too
-        VoteJdbc.rate(1, juror.getId, plain.getId, 5) === 0
+        TestData.rateVote(1, juror.getId, plain.getId, 5) === 0
       } finally pool.shutdownNow(): Unit
     }
 

@@ -78,13 +78,13 @@ object PlanScenarios {
         val unrated = corner.pageId + 1
         val hood = byRate.around(unrated)
         RoundUser.isStopped(corner.roundId, jurorId)
-        VoteJdbc.rate(unrated, jurorId, corner.roundId, 3)
+        TestData.rateVote(unrated, jurorId, corner.roundId, 3)
         hood.foreach(h => byRate.voteMoved(unrated, h.position, 3))
         // and from the unrated tab
         val next = unrated + 1
         val tab = list(ListOrder.FileOrder, VoteFilter.Unrated)
         val hood2 = tab.around(next)
-        VoteJdbc.rate(next, jurorId, corner.roundId, 2)
+        TestData.rateVote(next, jurorId, corner.roundId, 2)
         hood2.foreach(h => tab.voteMoved(next, h.position, 2))
         ()
       }),
@@ -111,7 +111,7 @@ object PlanScenarios {
       "vote in monument filter" -> (() => {
         val tab = list(ListOrder.FileOrder, VoteFilter.Unrated).withMonument(Some(monumentOf(inMonument)))
         val hood = tab.around(inMonument)
-        VoteJdbc.rate(inMonument, jurorId, corner.roundId, 4)
+        TestData.rateVote(inMonument, jurorId, corner.roundId, 4)
         hood.foreach(h => tab.voteMoved(inMonument, h.position, 4))
         ()
       })
@@ -136,7 +136,7 @@ object PlanScenarios {
       "vote in author filter" -> (() => {
         val tab = list(ListOrder.FileOrder, VoteFilter.Unrated).withAuthor(Some(PlanSeed.HeavyAuthor))
         val hood = tab.around(inAuthor)
-        VoteJdbc.rate(inAuthor, jurorId, corner.roundId, 4)
+        TestData.rateVote(inAuthor, jurorId, corner.roundId, 4)
         hood.foreach(h => tab.voteMoved(inAuthor, h.position, 4))
         ()
       }),
@@ -279,7 +279,7 @@ object PlanScenarios {
     val files = (PlanSeed.Images - 299 to PlanSeed.Images).map(id =>
       Image(id.toLong, s"File:Query plan $id.jpg", None, None, 4000, 3000, None))
     // the link alone (not TestData.addToContestCategory): its lookup and update would join the captured statements
-    CategoryLinkJdbc.addToCategory(contest.categoryId.get, files)
+    TestData.addToCategory(contest.categoryId.get, files)
     val others = (1 to 2).map(i =>
       TestData.createAccount(
         User(s"Distribution juror $i", s"distribution-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))

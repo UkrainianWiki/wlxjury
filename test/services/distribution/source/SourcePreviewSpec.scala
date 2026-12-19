@@ -138,7 +138,7 @@ class SourcePreviewSpec extends DbSpec {
         service.createNewRound(newRound(contest, "Prev").copy(rates = Round.binaryRound), jurors.map(_.getId)).getId
       // files 7-12: one yes; 1-6: all no
       for (p <- 1L to 12L; (j, k) <- jurors.zipWithIndex)
-        VoteJdbc.rate(p, j.getId, prev, if (p >= 7 && k == 0) 1 else -1)
+        TestData.rateVote(p, j.getId, prev, if (p >= 7 && k == 0) 1 else -1)
       val r = service.submit(newRound(contest, "R").copy(previous = Some(prev.toString)), jurors.map(_.getId), None,
         review = true).round.getId
       val x = decorate(r, contest)
@@ -156,7 +156,7 @@ class SourcePreviewSpec extends DbSpec {
         service.createNewRound(newRound(contest, "Prev").copy(rates = Round.binaryRound), jurors.map(_.getId)).getId
       val yes = Map(6L -> 3, 5L -> 2, 4L -> 1)
       for (p <- 1L to 6L; (j, k) <- jurors.zipWithIndex)
-        VoteJdbc.rate(p, j.getId, prev, if (k < yes.getOrElse(p, 0)) 1 else -1)
+        TestData.rateVote(p, j.getId, prev, if (k < yes.getOrElse(p, 0)) 1 else -1)
       val r = service.submit(newRound(contest, "Top").copy(previous = Some(prev.toString), topImages = Some(2)),
         jurors.map(_.getId), None, review = true).round.getId
       sql1(sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = 6")
@@ -177,7 +177,8 @@ class SourcePreviewSpec extends DbSpec {
           service.createNewRound(newRound(contest, "Prev").copy(rates = Round.binaryRound), jurors.map(_.getId)).getId
         // 12: three yes; 4 and 11: none; the others one: the top 10 are 12, then 1-3 and 5-10 by page id
         def yes(p: Long) = if (p == 12) 3 else if (p == 4 || p == 11) 0 else 1
-        for (p <- 1L to 12L; (j, k) <- jurors.zipWithIndex) VoteJdbc.rate(p, j.getId, prev, if (k < yes(p)) 1 else -1)
+        for (p <- 1L to 12L; (j, k) <- jurors.zipWithIndex)
+          TestData.rateVote(p, j.getId, prev, if (k < yes(p)) 1 else -1)
         val r = service.submit(newRound(contest, "Top").copy(previous = Some(prev.toString), topImages = Some(10)),
           jurors.map(_.getId), None, review = true).round.getId
         val x = decorate(r, contest)
@@ -192,7 +193,7 @@ class SourcePreviewSpec extends DbSpec {
       val prev =
         service.createNewRound(newRound(contest, "Prev").copy(rates = Round.ratesById(5)), jurors.map(_.getId)).getId
       def rate(p: Long) = if (p == 12) 5 else if (p == 4 || p == 11) 1 else 3
-      for (p <- 1L to 12L; j <- jurors) VoteJdbc.rate(p, j.getId, prev, rate(p))
+      for (p <- 1L to 12L; j <- jurors) TestData.rateVote(p, j.getId, prev, rate(p))
       val r = service.submit(newRound(contest, "Top").copy(previous = Some(prev.toString), topImages = Some(10)),
         jurors.map(_.getId), None, review = true).round.getId
       val x = decorate(r, contest)
@@ -260,11 +261,11 @@ class SourcePreviewSpec extends DbSpec {
       val (contest, jurors) = setUp(8)
       val prev =
         service.createNewRound(newRound(contest, "Prev").copy(rates = Round.binaryRound), jurors.map(_.getId)).getId
-      for (p <- 1L to 8L; j <- jurors) VoteJdbc.rate(p, j.getId, prev, 1)
+      for (p <- 1L to 8L; j <- jurors) TestData.rateVote(p, j.getId, prev, 1)
       val r = service.createNewRound(newRound(contest, "Open").copy(previous = Some(prev.toString)),
         jurors.map(_.getId)).getId
       // 1: a vote; the other files: open tasks only (rate 0)
-      VoteJdbc.rate(1L, jurors.head.getId, r, 1)
+      TestData.rateVote(1L, jurors.head.getId, r, 1)
       val before = (snapshot(r, Seq(prev)), round(prev), rows(prev), VoteJdbc.byRound(prev).size)
       val started = previews.start(proposed(round(r), _.copy(minMpx = Some(1))), "previous", Some(1L))
       val job = started.asInstanceOf[SourcePreviewService.Started].job
@@ -350,11 +351,11 @@ class SourcePreviewSpec extends DbSpec {
         val st = preview.computeAll(round(r), p)
         fp.copy(jobId = None, digests = st.diff.digests)
       }
-      VoteJdbc.rate(6L, jurors.head.getId, r, 1)
+      TestData.rateVote(6L, jurors.head.getId, r, 1)
       val afterUnchangedVote = SourcePreview.matches(fp, now())
       addImages(contest, Seq(9L))
       val afterNewFile = SourcePreview.matches(fp, now())
-      VoteJdbc.rate(2L, jurors.head.getId, r, 1)
+      TestData.rateVote(2L, jurors.head.getId, r, 1)
       val afterRemovalVote = SourcePreview.matches(fp, now())
       (afterUnchangedVote must beTrue) and (afterNewFile must beTrue) and (afterRemovalVote must beFalse) and
         (SourcePreview.matches(fp, fp.copy(baseSettings = "other")) must beFalse)
@@ -408,15 +409,15 @@ class SourcePreviewSpec extends DbSpec {
     "tell a vote since on a file the preview removes as having none; not one on a voted removal or a kept file" in {
       val (contest, jurors) = setUp(8)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
-      VoteJdbc.rate(2L, jurors.head.getId, r, 1)
+      TestData.rateVote(2L, jurors.head.getId, r, 1)
       val job = previews.start(proposed(round(r), _.copy(minMpx = Some(1))), "all", Some(1L))
         .asInstanceOf[SourcePreviewService.Started].job
       def stale() = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
       val fresh = stale()
-      VoteJdbc.rate(2L, jurors(1).getId, r, -1) // another vote on the voted removal
-      VoteJdbc.rate(6L, jurors.head.getId, r, 1) // a kept file
+      TestData.rateVote(2L, jurors(1).getId, r, -1) // another vote on the voted removal
+      TestData.rateVote(6L, jurors.head.getId, r, 1) // a kept file
       val otherVotes = stale()
-      VoteJdbc.rate(3L, jurors.head.getId, r, 1) // an unvoted removal
+      TestData.rateVote(3L, jurors.head.getId, r, 1) // an unvoted removal
       (SourcePreview.stateOf(JobJdbc.findById(job.id).get).diff.ids(Category.Unvoted) === Seq(1L, 3L, 4L)) and
         (fresh must beEmpty) and (otherVotes must beEmpty) and (stale() === Seq(SourcePreview.Stale.Votes))
     }

@@ -27,7 +27,7 @@ class ViewMenuSpec extends AppDbSpec {
 
   /** A yes/no and a rated round, two jurors voting on three files in each. */
   private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
     val binary =
       TestData.insertRound(Round(None, 1, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = true))
     val rated =
@@ -36,10 +36,10 @@ class ViewMenuSpec extends AppDbSpec {
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
     val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
     val images = (1 to 3).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     Seq(binary, rated).foreach { r =>
       TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-      selectionDao.batchInsert(for ((j, ji) <- jurors.zipWithIndex; image <- images) yield {
+      TestData.insertVotes(for ((j, ji) <- jurors.zipWithIndex; image <- images) yield {
         val i = image.pageId.toInt
         Vote(image, j, r, if (r.isBinary) (if ((i + ji) % 2 == 0) 1 else -1) else i + ji)
       })

@@ -73,7 +73,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
       roundId: Long,
       createdAt: Option[ZonedDateTime] = None,
       monumentId: Option[String] = None
-  )(implicit session: DBSession = AutoSession): Vote = {
+  )(implicit session: DBSession): Vote = {
     // the vote and its file's row in the round commit together (RoundImageJdbc.addVoted);
     // the round first, for update: a structural write (RoundWrites)
     val id = RoundImageJdbc.inTransaction(session) { implicit session =>
@@ -114,7 +114,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * write, and round_image's foreign key would otherwise lock them after the votes.
     */
   def batchInsert(selections: Iterable[Vote], origin: RoundImageJdbc.Origin = RoundImageJdbc.Origin.Manual)(implicit
-      session: DBSession = AutoSession
+      session: DBSession
   ): Unit = if (selections.nonEmpty) RoundImageJdbc.inTransaction(session) { implicit session =>
     RoundWrites.lock(selections.map(_.roundId).toSeq)
     val column = VoteJdbc.column
@@ -199,7 +199,8 @@ object VoteJdbc extends CRUDMapper[Vote] {
 
   /** A juror's vote on the file in the round (W1/h4 of
     * docs/plans/2026-11-03-write-path-simplification.md): the number of votes rated, 0 or 1.
-    * One transaction, retried on a deadlock ([[WriteTx]]): the vote's id by a plain read, then its row
+    * In the caller's transaction (the specs' `testkit.TestData.rateVote` opens one, retried on a deadlock, for
+    * an `AutoSession`; the app's votes go through [[rateIfOpen]]): the vote's id by a plain read, then its row
     * locked by its primary key (so the juror locks the clustered row first, as every delete or
     * move of it does, not its unique secondary entry first: one row, two indexes, deadlocked);
     * then, read with a lock, whether the juror is stopped on the round (an inactive round_user
@@ -215,11 +216,8 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * restored row inserted with its own id) is found again by a second plain read, which at
     * READ COMMITTED sees the restore's commit, and that row is rated: by its id, as before.
     */
-  def rate(pageId: Long, juryId: Long, roundId: Long, rate: Int = 1)(implicit session: DBSession = AutoSession): Int =
-    session match {
-      case _: AutoSession => WriteTx.write(tx => rateFound(pageId, juryId, roundId, rate)(tx))
-      case s              => rateFound(pageId, juryId, roundId, rate)(s) // the caller's transaction
-    }
+  def rate(pageId: Long, juryId: Long, roundId: Long, rate: Int = 1)(implicit session: DBSession): Int =
+    rateFound(pageId, juryId, roundId, rate)(session)
 
   /** A juror's vote from the gallery or the large view: [[rate]] in one transaction that first reads the round
     * share-locked ([[Round.voteGate]], the airtight pause): written only while the round is open to its jurors as

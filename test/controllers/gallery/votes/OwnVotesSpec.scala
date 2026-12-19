@@ -40,8 +40,8 @@ class OwnVotesSpec extends AppDbSpec {
     * B's juror is in B's round. And a root.
     */
   private def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLE", 2024, "Ukraine")
-    val b = contestDao.create(None, "WLM", 2024, "Poland")
+    val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val b = TestData.insertContest(None, "WLM", 2024, "Poland")
     val roundA =
       TestData.insertRound(
         Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
@@ -63,11 +63,11 @@ class OwnVotesSpec extends AppDbSpec {
     val root =
       TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     Seq(roundA -> Seq(juror1, juror2), orgViewRound -> Seq(juror1, juror2), roundB -> Seq(jurorB)).foreach {
       case (r, jurors) =>
         TestData.addRoundUsers(r, jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
-        selectionDao.batchInsert(for (j <- jurors; (image, i) <- images.zipWithIndex)
+        TestData.insertVotes(for (j <- jurors; (image, i) <- images.zipWithIndex)
           yield Vote(image, j, r, rate = i + 3))
     }
     Fixture(roundA, orgViewRound, juror1, juror2, member, jurorB, organizer, admin, root, images)
@@ -153,7 +153,7 @@ class OwnVotesSpec extends AppDbSpec {
         TestData.addRoundUsers(binary,
           Seq(f.juror1, f.juror2).map(j => RoundUser(binary.getId, j.getId, "jury", active = true)))
         val image = f.images.head
-        selectionDao.batchInsert(Seq(Vote(image, f.juror1, binary, rate = -1), Vote(image, f.juror2, binary, rate = 0)))
+        TestData.insertVotes(Seq(Vote(image, f.juror1, binary, rate = -1), Vote(image, f.juror2, binary, rate = 0)))
         def votes(viewer: User, asUserId: Long) =
           org.jsoup.Jsoup.parse(contentAsString(get(app, viewer, largePath(binary, asUserId, image.pageId))))
             .select(".large-line li").asScala.toList.map(li => (li.select("a").text, li.select(".visually-hidden").text))
@@ -256,10 +256,10 @@ class OwnVotesSpec extends AppDbSpec {
       val votesOnly = round(6, "Juror 1's votes only", Round.ratesById(5))
       Seq(rated, binary).foreach { r =>
         TestData.addRoundUsers(r, Seq(RoundUser(r.getId, f.juror2.getId, "jury", active = true)))
-        selectionDao.batchInsert(f.images.map(image => Vote(image, f.juror2, r, rate = 1)))
+        TestData.insertVotes(f.images.map(image => Vote(image, f.juror2, r, rate = 1)))
       }
       TestData.addRoundUsers(assigned, Seq(RoundUser(assigned.getId, f.juror1.getId, "jury", active = true)))
-      selectionDao.batchInsert(f.images.map(image => Vote(image, f.juror1, votesOnly, rate = 2)))
+      TestData.insertVotes(f.images.map(image => Vote(image, f.juror1, votesOnly, rate = 2)))
       (rated, binary, assigned, votesOnly)
     }
 

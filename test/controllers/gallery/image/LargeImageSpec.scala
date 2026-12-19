@@ -27,7 +27,7 @@ class LargeImageSpec extends AppDbSpec {
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
   private def setUp(rates: Rates = Round.binaryRound): Unit = {
-    contest = contestDao.create(None, "WLE", 2015, "Ukraine")
+    contest = TestData.insertContest(None, "WLE", 2015, "Ukraine")
     round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
@@ -39,7 +39,7 @@ class LargeImageSpec extends AppDbSpec {
 
   private def createImages(number: Long, startId: Long = 0): Seq[Image] = {
     val images = (startId until number + startId).map(contestImage)
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     images
   }
 
@@ -50,7 +50,7 @@ class LargeImageSpec extends AppDbSpec {
     val selections = images.zipWithIndex.map { case (image, i) =>
       Vote(image, user, round, rate)
     }
-    selectionDao.batchInsert(selections)
+    TestData.insertVotes(selections)
     selections
   }
 
@@ -655,8 +655,8 @@ class LargeImageSpec extends AppDbSpec {
     // vote on two files in their round; A's organizer and admin, a root, and a juror of B
     // whose membership of A is deactivated, still listed in A's round
     def setUpContests() = {
-      val a = contestDao.create(None, "WLE", 2024, "Ukraine")
-      val b = contestDao.create(None, "WLM", 2024, "Poland")
+      val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+      val b = TestData.insertContest(None, "WLM", 2024, "Poland")
       val roundA =
         TestData.insertRound(
           Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
@@ -864,7 +864,7 @@ class LargeImageSpec extends AppDbSpec {
     "be a page saying so without an active round, not a server error" in {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
-        val contestC = contestDao.create(None, "WLE", 2024, "Ukraine")
+        val contestC = TestData.insertContest(None, "WLE", 2024, "Ukraine")
         val idle = TestData.createAccount(User("Idle", "idle@example.com", None, Set("jury"), contestId = contestC.id))
         val req = FakeRequest(GET, s"/large/user/${idle.getId}/pageid/1").withSession(Secured.UserName -> idle.email)
 
@@ -1155,7 +1155,7 @@ class LargeImageSpec extends AppDbSpec {
         setUp()
         createSelection(createImages(40))
         val order = RoundList(round, user.getId).query.list().map(_.pageId)
-        VoteJdbc.rate(order(20), user.getId, round.getId, 1)
+        TestData.rateVote(order(20), user.getId, round.getId, 1)
 
         // 20 unrated files before it: page 2, where the juror was, not page 1
         redirectLocation(back(app, order(20), "?rate=0")) ===
@@ -1185,7 +1185,7 @@ class LargeImageSpec extends AppDbSpec {
         val images = createImages(5)
         createSelection(images)
         val order = RoundList(round, user.getId).query.list().map(_.pageId)
-        VoteJdbc.rate(order(3), user.getId, round.getId, -1)
+        TestData.rateVote(order(3), user.getId, round.getId, -1)
 
         val result = controller.large(user.getId, order(3), "all", round.getId)
           .apply(request(s"/large/round/${round.getId}/user/${user.getId}/pageid/${order(3)}?rate=0"))

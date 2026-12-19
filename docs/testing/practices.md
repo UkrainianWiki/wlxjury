@@ -415,7 +415,17 @@ error, with the build's own exception. A spec that mixes reads and writes splits
   changed: api_token; Handler_update +1, …)". So does a transaction of another
   connection left open with rows written (`INNODB_TRX`, which needs root; it is a cache, filled
   again at most every 100 ms, so the baseline waits for a fresh read and an example's check may
-  miss one opened in the last 100 ms; its commit is then seen at the next check). The fixture is
+  miss one opened in the last 100 ms; its commit is then seen at the next check). InnoDB's own
+  transactions (connection 0) don't count: the one that writes is the statistics thread's save of
+  a table's persistent statistics, in the `mysql` schema, never the database's tables, after a
+  table's rows changed by a tenth (each build); a CI runner short of CPU held one open for a
+  second, which failed two read-only specs (`DbWrites.InnoDbOwnConnection`). A residual, not
+  seen on CI: such a save also moves the redo log, so a baseline (`WriteCheck.reset`, which wants
+  the counters still) taken while one runs right after the build may refuse it, failing the
+  spec's examples. The fix, if it shows: wait out connection 0's work before the baseline, or set
+  `innodb_stats_auto_recalc=OFF` on the test server (`SharedTestDb.forTests`). The latter's cost:
+  the specs' queries would be planned on stale statistics (those of a table's first open or its
+  last `ANALYZE`); `QueryPlanSpec` has its own server (`PlanDb`) and keeps them. The fixture is
   then built again, so the next example starts from it; a change between two examples (a thread
   left running) fails the next one, before it runs. A write rolled back changes nothing and passes.
   A rebuild restores rows, not a schema: after an example changed a definition or created or
@@ -1226,9 +1236,29 @@ contest's Rounds page, as root (it lost the fixture contest's page to such a rel
 contest's page calls `holdJobPolls(page or context)` (`lib/actions.js`) before opening it: the job polls get the
 server's answer with an ended job still running, so the page stays as loaded (`round-layout.spec.js`'s 320 px test
 lost its `page.evaluate` to such a reload, "Execution context was destroyed"; `rounds-filter.spec.js`,
-`organizer.spec.js`, `pages.spec.js` hold them too). Never in a test that waits for a job to end. A
-`waitForLoadState` doesn't help: the reload comes after the load, when the first poll sees the job ended. What still
-opens the fixture contest's Rounds page without either: §12, T9.
+`organizer.spec.js`, `pages.spec.js` hold them too). A held answer asks for the next poll in a minute, so a held page
+polls once after its load, and a test waits for that poll before it leaves the page (`heldPollsIn`): WebKit reports a
+fetch the page drops by leaving it as "Fetch API cannot load … due to access control checks", a console error that
+Playwright's WebKit driver raises as a page error (`rounds-filter.spec.js`'s Rounds pages, CI, 2026-12-19). Never in a
+test that waits for a job to end. A
+`waitForLoadState` doesn't help: the reload comes after the load, when the first poll sees the job ended. A test that
+waits for its own job to end waits on the page as it is, for the page's own reload or for where the job leads (a
+distribute from the review: the round's statistics), and opens no page meanwhile (`source-apply.spec.js`'s
+`afterJob`, `matched` of `review.spec.js` and `round-menu.spec.js`). The fixture server's pages poll a job every
+500 ms, not every 3 s (`-Djobs.statusPollInterval=500ms`, `fixture-server.mjs`), so that wait is short. A `page.goto` in a loop cancels that reload
+when the two meet, and Firefox reports such a cancel as `<unknown error>` or `NS_ERROR_FAILURE` instead of
+`NS_BINDING_ABORTED` once the response has begun, a failed request for §10.2 (CI, 2026-12-18). A page that polls
+no job (a juror's gallery, the statistics), or one without script (`criteria-form.spec.js`'s tests without script),
+navigates nowhere by itself: a reload loop there is safe. A request a page makes after its load is the same: the
+statistics page asks for its links' counts (`roundstat-counts.js`), and a test waits for them before it opens
+another page (`statCountsIn` in `lib/actions.js`, also at the end of `signIn`, where an organizer lands on the
+statistics). What still
+opens the fixture contest's Rounds page without either: §12, T9. The fixture contest's bar of rounds grows with the rounds other specs
+add, so its round pages' header sits lower the longer a server has run: a test that reads something below the header
+in the window (`round-frame.spec.js`'s help tooltip, which ran out of a 700 px window and read as covered) first gives
+it room. Where a page lands after its load is read once (`wholeInWindow` in `gallery-back.spec.js`), not with
+`toBeInViewport`, which retries and so passes a scroll that arrives late or misses why one stopped short
+(`file-anchor.js`'s scroll inherited the root's smooth `scroll-behavior`, WebKit, CI, 2026-12-19).
 
 **10.5 Accessibility.** In Chromium each page of the tour gets an axe-core scan (WCAG 2.1 A and
 AA rules; axe is injected from `node_modules` by `@axe-core/playwright`, never a CDN); its
@@ -1273,7 +1303,7 @@ Linux only a process that is verifiably this checkout's start, elsewhere through
 alone) and
 clears a `server.json` whose server was killed. On CI (`CI` set and not `0`, `false`, `no` or
 `off`) each job is alone on its runner and sbt starts without the lock. Stop a server started by `ui-shots.py` first: it lacks
-`-Dui.csrf=on`, `-Dui.images=stub` and `-Dwlxjury.session.touchMinutes=1440`. Flags: `--project=<engine>`, `--headed`, `--debug`,
+`-Dui.csrf=on`, `-Dui.images=stub`, `-Dwlxjury.session.touchMinutes=1440` and `-Djobs.statusPollInterval=500ms`. Flags: `--project=<engine>`, `--headed`, `--debug`,
 `-g <title>`, `--trace on`; `WLX_CHROMIUM_BFCACHE=off` runs the routeless Chromium without its
 back/forward cache (U23). A failed test keeps its trace and screenshot under
 `target/browser-test/results/` (`npx playwright show-trace <zip>`); the routeless browser's pages

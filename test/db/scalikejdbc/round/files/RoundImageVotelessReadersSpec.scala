@@ -32,9 +32,9 @@ class RoundImageVotelessReadersSpec extends DbSpec {
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true))
     val r = round.getId
     val jurors = createUsers("jury", 1, 2).map(_.getId)
-    imageDao.batchInsert((1L to 3L).map(i =>
+    TestData.insertImages((1L to 3L).map(i =>
       Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"), author = Some(s"Author$i"))))
-    VoteJdbc.batchInsert(for (p <- Seq(1L, 2L); j <- jurors) yield Vote(p, j, r, if (p == 1L) 1 else 0))
+    TestData.insertVotes(for (p <- Seq(1L, 2L); j <- jurors) yield Vote(p, j, r, if (p == 1L) 1 else 0))
     exec(sqls"""INSERT INTO round_image (round_id, page_id, status, added_how, monument_id)
                 SELECT $r, page_id, 'in', 'fill', monument_id FROM images WHERE page_id = 3""")
     new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false)).untilClean()
@@ -72,7 +72,7 @@ class RoundImageVotelessReadersSpec extends DbSpec {
         (DistributionSource.previousCount(Seq(r), PrevVotes(), Nil),
           DistributionSource.previousCount(Seq(r), PrevVotes(rated = true), Nil))
       }
-      imageDao.batchInsert(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("07-101-0004"))))
+      TestData.insertImages(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("07-101-0004"))))
       exec(sqls"INSERT INTO category (id, title) VALUES (77, 'Images of the contest')")
       exec(sqls"INSERT INTO category_members (category_id, page_id) VALUES (77, 1), (77, 2), (77, 3), (77, 4)")
       // given to no juror there: not one of its files for a next round (the candidates read votes)

@@ -43,7 +43,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         wikiAccount = Some(if (r == User.BOARD_ROLE) "Board member" else s"$r account")))
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, active = true))
     LegacyJuryOrgView.set(round.getId)
-    images.foreach(i => VoteJdbc.create(i.pageId, 0, juror.getId, round.getId))
+    images.foreach(i => TestData.insertVote(i.pageId, 0, juror.getId, round.getId))
     round
   }
 
@@ -279,7 +279,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         roundDao.findById(round.getId).get.excludeCoi must beTrue
 
         val other = TestData.insertRound(Round(None, 2, Some("R2"), contestId, active = false))
-        VoteJdbc.create(1L, 0, User.findByEmail("juror@example.com").head.getId, other.getId)
+        TestData.insertVote(1L, 0, User.findByEmail("juror@example.com").head.getId, other.getId)
         TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
         status(save(app, "root@example.com", saveRound(other, excludeCoi = true))) === SEE_OTHER
         VoteJdbc.byRound(other.getId) must beEmpty
@@ -319,7 +319,7 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         setUp()
         val juror = User.findByEmail("juror@example.com").head
         val clean = TestData.insertRound(Round(None, 2, Some("R2"), contestId, active = false))
-        VoteJdbc.create(3L, 0, juror.getId, clean.getId)
+        TestData.insertVote(3L, 0, juror.getId, clean.getId)
         DB.autoCommit { implicit s =>
           services.jobs.JobJdbc.insert(
             services.jobs.NewJob(services.distribution.RoundDistributionHandler.Kind,
@@ -375,11 +375,13 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
         createContests(contestId)
-        ContestJuryJdbc.updateGreeting(contestId, Greeting(Some("Hello {{RecipientName}}"), use = true))
+        TestData.setGreeting(contestId, Greeting(Some("Hello {{RecipientName}}"), use = true))
         val admin = member("admin@example.com", "admin", contestId)
         val mail = mock[SMTPOrWikiMail]
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mail, app.configuration), app.injector.instanceOf[modules.BlockingExecutionContext])
+          new UserService(mail, app.configuration, tx = PoolTxRunner),
+          app.injector.instanceOf[modules.BlockingExecutionContext],
+          tx = PoolTxRunner)
 
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
@@ -402,8 +404,8 @@ class CoiAuthorizationSpec extends AppDbSpec with Mockito {
         createContests(contestId)
         val admin = member("admin@example.com", "admin", contestId)
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
-          new UserService(mock[SMTPOrWikiMail], app.configuration),
-          app.injector.instanceOf[modules.BlockingExecutionContext])
+          new UserService(mock[SMTPOrWikiMail], app.configuration, tx = PoolTxRunner),
+          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
         val result = call(controller.importUsers(Some(contestId)),
           FakeRequest(POST, s"/admin/importusers?contestId=$contestId")
             .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> contestId.toString)

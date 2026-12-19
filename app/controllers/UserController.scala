@@ -5,7 +5,6 @@ import db.scalikejdbc.{
   AccountTokenJdbc,
   ApiTokenJdbc,
   ContestJuryJdbc,
-  PoolTxRunner,
   TxRunner,
   User,
   UserContestJdbc,
@@ -45,7 +44,7 @@ class UserController @Inject() (cc: ControllerComponents,
     themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
     commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
-    tx: TxRunner = PoolTxRunner)
+    tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
 
@@ -1387,7 +1386,7 @@ class UserController @Inject() (cc: ControllerComponents,
                   views.html.importUsers(user, importUsersForm, contestId)),
               formGreeting => {
 
-                ContestJuryJdbc.updateGreeting(contestId, formGreeting)
+                tx.autoCommit(implicit s => ContestJuryJdbc.updateGreeting(contestId, formGreeting))
                 Redirect(routes.UserController.users(Some(contestId)))
               }
             )

@@ -59,7 +59,7 @@ class RoundStatCountsSpec extends AppDbSpec {
       4L -> Some("{{Unknown|author}}"), 5L -> Some("  "), 6L -> None, 7L -> Some(OrgAccount), 8L -> Some(OrgAccount),
       9L -> Some(OrgAccount), 20L -> Some("Someone"), 30L -> Some(OrgAccount))
     val images = authors.map { case (id, author) => Image(id, s"File:F$id.jpg", None, None, 640, 480, author = author) }
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     def img(id: Long) = images.find(_.pageId == id).get
     val pre = createRound(a, 1, "Pre-screening", active = false)
     val round = createRound(a, 2, "R")
@@ -77,7 +77,7 @@ class RoundStatCountsSpec extends AppDbSpec {
                    (${history.getId}, 1, 'requalify', 'mistaken_match', 'dq', 'in', ${admin.getId})""".update()
     }
     def comment(r: Round, contest: ContestJury, room: Long) =
-      CommentJdbc.create(admin.getId, "Admin", r.getId, contest.id, room, s"on $room")
+      TestData.insertComment(admin.getId, "Admin", r.getId, contest.id, room, s"on $room")
     Seq(1L, 1L, 2L, 8L).foreach(comment(round, a, _))
     Seq(1L, 3L, 20L).foreach(comment(pre, a, _))
     comment(roundB, b, 1L)
@@ -311,7 +311,7 @@ class RoundStatCountsSpec extends AppDbSpec {
         val controller = new RoundController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[ContestController], app.injector.instanceOf[RoundService], blocking,
           app.injector.instanceOf[FormFileParser], app.injector.instanceOf[services.CriteriaSwitch],
-          app.injector.instanceOf[services.distribution.RoundConflictsService])
+          app.injector.instanceOf[services.distribution.RoundConflictsService], tx = PoolTxRunner)
         val result = controller.roundStatCounts(f.round.getId)
           .apply(request(s"/roundstat/${f.round.getId}/counts", Some(f.organizer), script = true)).run()
         (status(result) === OK) and ((contentAsJson(result) \ "conflicts").as[Int] === 2) and

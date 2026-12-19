@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import services.TestImportServices
 import testkit.DbSpec
+import testkit.TestData
 
 /** The author an import stores (`images.author`), as scalawiki determines it: the user the
   * page's author links to, else its text without markup, else the original uploader (not a
@@ -23,7 +24,7 @@ class FileAuthorSpec extends DbSpec {
     FakeFile(image(id), text = Some(text), uploaders = uploaders)
 
   /** A contest without a monument id template (Wiki Loves Earth). */
-  private def contest(): ContestJury = contestDao.create(Some(1), "Wiki Loves Earth", 2026, "Nowhere",
+  private def contest(): ContestJury = TestData.insertContest(Some(1), "Wiki Loves Earth", 2026, "Nowhere",
     images = Some(category))
 
   private def importFiles(c: ContestJury, commons: FakeCommonsSource): Unit =
@@ -98,10 +99,10 @@ class FileAuthorSpec extends DbSpec {
       val c = contest()
       // a file of the contest's that another contest's import stored with its monument id
       val shared = image(1).copy(monumentId = Some("12-345-0001"), description = Some("old"))
-      imageDao.batchInsert(Seq(shared))
+      TestData.insertImages(Seq(shared))
       // in the contest's own category, not yet its files' one (not TestData.addToContestCategory): the import makes it so
-      db.scalikejdbc.CategoryLinkJdbc.addToCategory(
-        db.scalikejdbc.CategoryJdbc.findOrInsert(services.ImageService.ownCategory(c.getId)), Seq(shared))
+      TestData.addToCategory(
+        TestData.findOrInsertCategory(services.ImageService.ownCategory(c.getId)), Seq(shared))
       importFiles(c, new FakeCommonsSource(Seq(file(1, info("[[User:Example|Example]]")))))
       val stored = ImageJdbc.findById(1L).get
       stored.monumentId === Some("12-345-0001")
@@ -110,13 +111,13 @@ class FileAuthorSpec extends DbSpec {
     }
 
     "resolve the stale author of a file another contest stored, on this contest's first import" in {
-      val other = contestDao.create(Some(2), "Wiki Loves Earth", 2026, "Elsewhere", images = Some(category))
+      val other = TestData.insertContest(Some(2), "Wiki Loves Earth", 2026, "Elsewhere", images = Some(category))
       // stored by the other contest's import before authors were resolved
       val shared = Seq(image(1).copy(author = Some("[[User:Example|Example]]")), image(2).copy(author = Some("Kept")))
-      imageDao.batchInsert(shared)
+      TestData.insertImages(shared)
       // in the other contest's own category, its source left as given (not TestData.addToContestCategory)
-      db.scalikejdbc.CategoryLinkJdbc.addToCategory(
-        db.scalikejdbc.CategoryJdbc.findOrInsert(services.ImageService.ownCategory(other.getId)), shared)
+      TestData.addToCategory(
+        TestData.findOrInsertCategory(services.ImageService.ownCategory(other.getId)), shared)
 
       // file 2 comes back without its text: it keeps what is stored
       importFiles(contest(), new FakeCommonsSource(Seq(file(1, info("[[User:Example|Example]]")), FakeFile(image(2)))))

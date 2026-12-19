@@ -57,7 +57,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
     def series(name: String, years: Int*) = {
       val id = ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
       id -> years.map { y =>
-        val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, name)
+        val c = TestData.insertContest(None, "Wiki Loves Monuments", y, name)
         ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
         c
       }
@@ -261,7 +261,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         TestData.addMembership(otherRoot.getId, f.cNow.getId, "admin")
         TestData.addMembership(f.saT.getId, f.cNow.getId, "jury")
         val c = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
-          app.injector.instanceOf[services.UserService], app.injector.instanceOf[modules.BlockingExecutionContext])
+          app.injector.instanceOf[services.UserService], app.injector.instanceOf[modules.BlockingExecutionContext],
+          tx = PoolTxRunner)
         (c.canEditAccount(session, f.juror) must beTrue) and
           (c.canEditAccount(session, f.candidate) must beTrue) and
           (c.canEditAccount(session, elsewhere) must beFalse) and
@@ -366,7 +367,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         ContestSeries.retireSeries(f.s, f.root.getId, None) must beRight
         ContestSeries.unretireSeries(f.s, f.root.getId, None) must beRight
         val c = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
-          app.injector.instanceOf[services.UserService], app.injector.instanceOf[modules.BlockingExecutionContext])
+          app.injector.instanceOf[services.UserService], app.injector.instanceOf[modules.BlockingExecutionContext],
+          tx = PoolTxRunner)
         writes and (UserController.seriesRoleWriteAllowed(f.admin, inLast, User.JURY_ROLE) must beFalse) and
           (c.canEditAccount(Secured.inCurrentContest(User.findById(f.admin.getId).get, Some(f.cNow.getId.toString)),
             f.sa) must beFalse)

@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.jobs.{JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.addContestFiles
 
 /** A round held in review (P3; P3-5 of docs/plans/2026-11-16-round-editing.md): jurors optional until
@@ -46,7 +47,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
     RoundImageJdbc.byRound(roundId).map(r => (r.pageId, r.status, r.addedHow))
   private def roundUsers(roundId: Long): Seq[Long] = RoundUser.byRoundId(roundId).map(_.userId).sorted
   private def vote(roundId: Long, pageId: Long, jurorId: Long, rate: Int = 0): Unit =
-    DB.localTx { implicit s => RoundWrites.lock(Seq(roundId)); VoteJdbc.create(pageId, rate, jurorId, roundId) }
+    DB.localTx { implicit s => RoundWrites.lock(Seq(roundId)); TestData.insertVote(pageId, rate, jurorId, roundId) }
 
   "a round created for review without jurors" should {
 
@@ -190,7 +191,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       // file 6: three yes; 5: two; 4: one; the rest no
       val yes = Map(6L -> 3, 5L -> 2, 4L -> 1)
       for (p <- 1L to 6L; (j, k) <- jurors.zipWithIndex)
-        VoteJdbc.rate(p, j.getId, prev, if (k < yes.getOrElse(p, 0)) 1 else -1)
+        TestData.rateVote(p, j.getId, prev, if (k < yes.getOrElse(p, 0)) 1 else -1)
       val r = service.submit(newRound(contest, "Top").copy(previous = Some(prev.toString), topImages = Some(2)),
         jurors.map(_.getId), None, review = true).round.getId
       val first = rows(r).map(_._1)
@@ -225,7 +226,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       val r = service.submit(newRound(contest, "Next").copy(previous = Some(prev.toString)), jurors.map(_.getId), None,
         review = true).round.getId
       val before = RoundService.prevChanged(round(r))
-      VoteJdbc.rate(1L, jurors.head.getId, prev, 1)
+      TestData.rateVote(1L, jurors.head.getId, prev, 1)
       val after = RoundService.prevChanged(round(r))
       val refused = service.distributeReviewed(r, Some(1L))
       val confirmed = service.distributeReviewed(r, Some(1L), confirmPrevChanged = true)
@@ -252,7 +253,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
     override protected def beforePrune(round: Round, pageIds: Seq[Long])(implicit session: DBSession): Unit =
       for (juror <- voteBy; page <- pageIds.headOption) {
         voteBy = None
-        VoteJdbc.create(page, 0, juror, round.getId)
+        TestData.insertVote(page, 0, juror, round.getId)
       }
     override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit =
       failAt.foreach { n =>
@@ -328,7 +329,7 @@ class RoundReviewJurorsReapplySpec extends DbSpec {
       val (contest, jurors) = setUp(8)
       val (h, scheduler, service) = hooked(chunkRows = 3)
       val r = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
-      imageDao.batchInsert(Seq(Image(20L, "File:Image20.jpg", None, None, 3000, 2000, Some("14-101-20"))))
+      TestData.insertImages(Seq(Image(20L, "File:Image20.jpg", None, None, 3000, 2000, Some("14-101-20"))))
       h.extraRow = Some(20L)
       service.reapplyFilters(round(r).copy(minMpx = Some(1)), Some(1L))
       val failed = job(r)

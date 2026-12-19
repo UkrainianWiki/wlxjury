@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -112,7 +113,7 @@ class AuthorNormalizeSpec extends DbSpec {
   }
 
   private def setUp(): Unit = {
-    imageDao.batchInsert(stored.map { case (id, author) => image(id, author) })
+    TestData.insertImages(stored.map { case (id, author) => image(id, author) })
     DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (8, 14)".update(): Unit)
   }
 

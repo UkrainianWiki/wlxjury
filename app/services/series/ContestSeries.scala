@@ -1,7 +1,7 @@
 package services.series
 
 import controllers.Secured
-import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, DbErrors, Series, SeriesJdbc}
+import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, DbErrors, PoolTxRunner, Series, SeriesJdbc}
 import org.intracer.wmua.ContestJury
 import play.api.Logger
 import play.api.libs.json.{JsObject, Json}
@@ -129,10 +129,10 @@ object ContestSeries {
 
   def createSeriesTx(name: String, contestType: Option[String], country: Option[String], campaign: Option[String],
       actorId: Long): Either[Refusal, Long] =
-    DB.localTx(implicit s => createSeries(name, contestType, country, campaign, actorId))
+    PoolTxRunner.localTx(implicit s => createSeries(name, contestType, country, campaign, actorId))
 
   def rename(seriesId: Long, name: String, actorId: Long): Either[Refusal, Unit] =
-    DB.localTx { implicit s =>
+    PoolTxRunner.localTx { implicit s =>
       SeriesJdbc.lock(seriesId) match {
         case None         => Left("series.not.found")
         case Some(series) =>
@@ -155,7 +155,7 @@ object ContestSeries {
     * created in it; CY-2's grants on it give no access. Logged.
     */
   def retireSeries(seriesId: Long, actorId: Long, comment: Option[String]): Either[Refusal, Unit] =
-    DB.localTx { implicit s =>
+    PoolTxRunner.localTx { implicit s =>
       SeriesJdbc.lock(seriesId) match {
         case None                   => Left("series.not.found")
         case Some(se) if se.retired => Left("series.already.retired")
@@ -171,7 +171,7 @@ object ContestSeries {
     * no grants before it.
     */
   def unretireSeries(seriesId: Long, actorId: Long, comment: Option[String]): Either[Refusal, Unit] =
-    DB.localTx { implicit s =>
+    PoolTxRunner.localTx { implicit s =>
       SeriesJdbc.lock(seriesId) match {
         case None                                                 => Left("series.not.found")
         case Some(se) if se.live                                  => Left("series.not.retired")
@@ -279,7 +279,7 @@ object ContestSeries {
   /** Runs `f` in a transaction, rolled back on a refusal. */
   private def inTx[T](f: DBSession => Either[Refusal, T]): Either[Refusal, T] = {
     final case class Refused(key: Refusal) extends RuntimeException(key, null, false, false)
-    try Right(DB.localTx(s => f(s).fold(k => throw Refused(k), identity)))
+    try Right(PoolTxRunner.localTx(s => f(s).fold(k => throw Refused(k), identity)))
     catch { case Refused(k) => Left(k) }
   }
 
@@ -383,7 +383,7 @@ object ContestSeries {
     val nonEmpty = choices.filter(_.contestIds.nonEmpty)
     if (nonEmpty.isEmpty) Left(("series.assign.none", None))
     else
-      try DB.localTx { implicit s =>
+      try PoolTxRunner.localTx { implicit s =>
           var batch: Option[Long] = None
           def started(id: Long): Unit = if (batch.isEmpty) { ContestChangeJdbc.startBatch(id); batch = Some(id) }
           nonEmpty.foreach { choice =>

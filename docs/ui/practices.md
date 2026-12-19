@@ -61,7 +61,9 @@ a form marked `data-submit-once` is sent once (`submit-once.js`) (secure-coding 
 queued or running job holds what the button starts (read by the job's dedupe key,
 `JobJdbc.activeByDedupeKey`, not from "the latest job" of the page), the page renders the button
 `disabled` with `aria-describedby` naming the reason beside it (`snippets.jobWait`), and
-`job-wait.js` polls that job and gives the button back when it has ended in any way (done, failed,
+`job-wait.js` polls that job (as `job-status.js` and `round-form-wait.js` do: again after the `pollMs` of each
+answer, `jobs.statusPollInterval`, 3 s; a `pollMs` below 250 ms or above 60 s, which `setTimeout` could
+overflow, leaves a script at its own 3 s, and the app refuses to start with such a setting) and gives the button back when it has ended in any way (done, failed,
 cancelled), without a reload. What was typed is kept after a failed or cancelled job; after a job
 that ends done the files page is loaded again by `job-status.js`, to show the import's counts, and
 what was typed is lost (as before this rule). A page with no form to lose is loaded again by
@@ -193,6 +195,9 @@ help line's tooltip, while shown, is one layer above the row.
 `topbar.js` only keeps two heights on the root: `--wlx-topbar-height`, the bar's, and `--wlx-sticky-height`, the bar's
 and the tools row's together (the bar's alone on a page without the row), which is the root's `scroll-padding-top`
 from 576 px: a focused element, a fragment's target or Back to gallery's file lands below both (WCAG 2.4.11).
+A script's scroll to where a page opens (`file-anchor.js`'s file or cut) is `behavior: 'instant'`, as a fragment's
+jump: the root's `scroll-behavior: smooth` (Bootstrap's reboot) would animate it, and `file-anchor.js`'s check at the
+load, meant for a layout that moved the file since, would take its own animation for the user's scroll.
 Something else sticky at the top of such a page must sit below them. A menu in the bar or the tools row stays above
 the content (z-index), fits the window (`menu-fit.js` fits it inside its `.navbar`, and both rows are as wide as the
 window) and scrolls inside itself (main.css); a tools row's menu while the row is not stuck (at the page's top, or on a

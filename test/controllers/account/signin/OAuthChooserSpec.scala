@@ -1,6 +1,7 @@
 package controllers
 package account.signin
 
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{User, UserContestJdbc, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
@@ -39,7 +40,7 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
   private def oauth(implicit app: Application) =
     new OAuthController(settings, new OAuthProviders(Seq(FakeWikimedia)),
       app.injector.instanceOf[BlockingExecutionContext],
-      app.injector.instanceOf[ControllerComponents], ThemeCookies.default)
+      app.injector.instanceOf[ControllerComponents], ThemeCookies.default, tx = PoolTxRunner)
 
   private def chooser(mail: RecordingMail)(implicit app: Application) =
     new OAuthChooserController(app.injector.instanceOf[BlockingExecutionContext],

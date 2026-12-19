@@ -88,7 +88,7 @@ class RoundOriginSpec extends AppDbSpec {
   private case class Fixture(a: ContestJury, stars: Round, admin: User, juror: User)
 
   private def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val a = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val stars =
       TestData.insertRound(
         Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.rateRounds.find(_.id == 5).get,
@@ -98,9 +98,9 @@ class RoundOriginSpec extends AppDbSpec {
     val admin = user("Admin", "admin")
     val juror = user("Juror", "jury")
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.addRoundUsers(stars, Seq(RoundUser(stars.getId, juror.getId, "jury", active = true)))
-    selectionDao.batchInsert(images.map(i => Vote(i, juror, stars, 0)))
+    TestData.insertVotes(images.map(i => Vote(i, juror, stars, 0)))
     Fixture(a, stars, admin, juror)
   }
 

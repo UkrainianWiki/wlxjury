@@ -31,15 +31,15 @@ class RoundChangesSpec extends AppDbSpec {
   /** A rated round R, open, voted by its juror and by an admin who judges it (`adminj`). */
   private def setUp(): Round = {
     createContests(contestId, 20)
-    imageDao.batchInsert(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
+    TestData.insertImages(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
     val juror = member("juror@example.com", "jury", contestId)
     val adminJ = member("adminj@example.com", "admin", contestId)
     member("organizer@example.com", "organizer", contestId)
     member("admin@example.com", "admin", contestId)
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
     TestData.addRoundUsers(round, Seq(juror, adminJ).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    VoteJdbc.create(1, 0, juror.getId, round.getId)
-    VoteJdbc.create(1, 0, adminJ.getId, round.getId)
+    TestData.insertVote(1, 0, juror.getId, round.getId)
+    TestData.insertVote(1, 0, adminJ.getId, round.getId)
     round
   }
 

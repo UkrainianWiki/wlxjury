@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, User}
+import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.Configuration
@@ -25,7 +25,8 @@ class ImageController @Inject() (
     imageService: ImageService,
     localImageCacheService: LocalImageCacheService,
     blocking: BlockingExecutionContext,
-    config: Configuration
+    config: Configuration,
+    tx: TxRunner
 )(implicit ec: ExecutionContext)
     extends Secured(cc)
     with I18nSupport {
@@ -245,7 +246,7 @@ class ImageController @Inject() (
                 user, 0, ImageJdbc.countByContest(contest), importJobs(contestId), periodForm = Some(refused),
                 busy = imageService.busy(contest)))
             case Right((first, last, zone)) =>
-              val changed = ContestJuryJdbc.setUploadPeriod(contestId, first, last, zone)
+              val changed = tx.autoCommit(implicit s => ContestJuryJdbc.setUploadPeriod(contestId, first, last, zone))
               // ids only, never a name (secure coding §13)
               if (changed)
                 ImageController.periodLogger.info(s"contest_upload_period contestId=$contestId by=${user.getId} " +

@@ -4,6 +4,7 @@ package image
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import org.intracer.wmua.{Image, Vote}
 import testkit.RollbackDbSpec
+import testkit.TestData
 
 class ImageDbNewDbSpec extends RollbackDbSpec {
 
@@ -32,8 +33,8 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     //   rate=1, mon=13-002 → pageId=2  (B)
     //   rate=0, mon=01-001 → pageId=3  (C)
     "return images in rate DESC, monument_id ASC, page_id ASC order" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(img(1L, "13-001"), img(2L, "13-002"), img(3L, "01-001")))
-      selectionDao.batchInsert(Seq(sel(1L, 1, "13-001"), sel(2L, 1, "13-002"), sel(3L, 0, "01-001")))
+      TestData.insertImages(Seq(img(1L, "13-001"), img(2L, "13-002"), img(3L, "01-001")))
+      TestData.insertVotes(Seq(sel(1L, 1, "13-001"), sel(2L, 1, "13-002"), sel(3L, 0, "01-001")))
 
       val result = SelectionQuery(userId = Some(userId), roundId = Some(roundId),
         order = galleryOrder).list()
@@ -44,8 +45,8 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     // Two images with rate=1; C (mon=01-001) < A (mon=13-001) alphabetically
     // so C must appear first when sorted monument_id ASC
     "sort by monument_id ASC when rates are equal" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(img(10L, "13-001"), img(11L, "01-001")))
-      selectionDao.batchInsert(Seq(sel(10L, 1, "13-001"), sel(11L, 1, "01-001")))
+      TestData.insertImages(Seq(img(10L, "13-001"), img(11L, "01-001")))
+      TestData.insertVotes(Seq(sel(10L, 1, "13-001"), sel(11L, 1, "01-001")))
 
       val result = SelectionQuery(userId = Some(userId), roundId = Some(roundId),
         order = galleryOrder).list()
@@ -55,8 +56,8 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
 
     // Two images same rate and monument_id → tie-break by page_id ASC
     "sort by page_id ASC as tie-breaker within same rate and monument" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(img(20L, "13-001"), img(21L, "13-001")))
-      selectionDao.batchInsert(Seq(sel(20L, 1, "13-001"), sel(21L, 1, "13-001")))
+      TestData.insertImages(Seq(img(20L, "13-001"), img(21L, "13-001")))
+      TestData.insertVotes(Seq(sel(20L, 1, "13-001"), sel(21L, 1, "13-001")))
 
       val result = SelectionQuery(userId = Some(userId), roundId = Some(roundId),
         order = galleryOrder).list()
@@ -66,8 +67,8 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
 
     "respect LIMIT and OFFSET" in new AutoRollbackDb {
       val images = (30L to 34L).map(id => img(id, s"13-0${id}"))
-      imageDao.batchInsert(images)
-      selectionDao.batchInsert(images.map(i => sel(i.pageId, 1, i.monumentId.get)))
+      TestData.insertImages(images)
+      TestData.insertVotes(images.map(i => sel(i.pageId, 1, i.monumentId.get)))
 
       val result = SelectionQuery(
         userId = Some(userId),
@@ -88,15 +89,15 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
   "SelectionQuery.count" should {
 
     "return the number of matching selections" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(img(40L, "13-001"), img(41L, "13-002"), img(42L, "07-001")))
-      selectionDao.batchInsert(Seq(sel(40L, 1, "13-001"), sel(41L, 0, "13-002"), sel(42L, 1, "07-001")))
+      TestData.insertImages(Seq(img(40L, "13-001"), img(41L, "13-002"), img(42L, "07-001")))
+      TestData.insertVotes(Seq(sel(40L, 1, "13-001"), sel(41L, 0, "13-002"), sel(42L, 1, "07-001")))
 
       SelectionQuery(userId = Some(userId), roundId = Some(roundId)).count() === 3
     }
 
     "agree with list().size" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(img(50L, "13-001"), img(51L, "07-001")))
-      selectionDao.batchInsert(Seq(sel(50L, 1, "13-001"), sel(51L, 1, "07-001")))
+      TestData.insertImages(Seq(img(50L, "13-001"), img(51L, "07-001")))
+      TestData.insertVotes(Seq(sel(50L, 1, "13-001"), sel(51L, 1, "07-001")))
 
       val q = SelectionQuery(userId = Some(userId), roundId = Some(roundId))
       q.count() === q.list().size
@@ -111,8 +112,8 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
 
     // Single short region → LIKE branch: i.monument_id like '07%'
     "return only images whose monument_id starts with the given region prefix" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(img(200L, "07-001"), img(201L, "07-002"), img(202L, "08-001")))
-      selectionDao.batchInsert(Seq(sel(200L, 1, "07-001"), sel(201L, 1, "07-002"), sel(202L, 1, "08-001")))
+      TestData.insertImages(Seq(img(200L, "07-001"), img(201L, "07-002"), img(202L, "08-001")))
+      TestData.insertVotes(Seq(sel(200L, 1, "07-001"), sel(201L, 1, "07-002"), sel(202L, 1, "08-001")))
 
       val result = SelectionQuery(
         userId = Some(userId), roundId = Some(roundId),
@@ -124,8 +125,8 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     }
 
     "return no images when region matches nothing" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(img(210L, "07-001")))
-      selectionDao.batchInsert(Seq(sel(210L, 1, "07-001")))
+      TestData.insertImages(Seq(img(210L, "07-001")))
+      TestData.insertVotes(Seq(sel(210L, 1, "07-001")))
 
       SelectionQuery(
         userId = Some(userId), roundId = Some(roundId),
@@ -167,8 +168,8 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     val expectedOrder = Seq(306L, 302L, 304L, 300L, 301L, 305L, 307L, 303L)
 
     def insertRows()(implicit session: scalikejdbc.DBSession): Unit = {
-      imageDao.batchInsert(rows.map { case (p, _, m) => img(p, m) })
-      selectionDao.batchInsert(rows.map { case (p, r, m) => sel(p, r, m) })
+      TestData.insertImages(rows.map { case (p, _, m) => img(p, m) })
+      TestData.insertVotes(rows.map { case (p, r, m) => sel(p, r, m) })
     }
 
     def page(size: Int, offset: Int, regions: Set[String] = Set.empty) = SelectionQuery(
@@ -246,9 +247,9 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     }
 
     "count distinct images when the round isn't fixed" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(img(410L, "07-001"), img(411L, "07-002")))
+      TestData.insertImages(Seq(img(410L, "07-001"), img(411L, "07-002")))
       // the juror has image 410 in two rounds
-      selectionDao.batchInsert(Seq(sel(410L, 1, "07-001"), sel(411L, 0, "07-002"),
+      TestData.insertVotes(Seq(sel(410L, 1, "07-001"), sel(411L, 0, "07-002"),
         sel(410L, 0, "07-001").copy(roundId = roundId + 1)))
       val q = SelectionQuery(userId = Some(userId))
       q.query(count = true).value must contain("COUNT(DISTINCT s.page_id)")
@@ -257,8 +258,8 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     }
 
     "count a region on vote alone, matching the list" in new AutoRollbackDb {
-      imageDao.batchInsert(Seq(img(400L, "07-001"), img(401L, "07-002"), img(402L, "08-001")))
-      selectionDao.batchInsert(Seq(sel(400L, 1, "07-001"), sel(401L, 0, "07-002"), sel(402L, 1, "08-001")))
+      TestData.insertImages(Seq(img(400L, "07-001"), img(401L, "07-002"), img(402L, "08-001")))
+      TestData.insertVotes(Seq(sel(400L, 1, "07-001"), sel(401L, 0, "07-002"), sel(402L, 1, "08-001")))
       val q = SelectionQuery(userId = Some(userId), roundId = Some(roundId), regions = Set("07"))
       q.query(count = true).value must not(contain("images"))
       q.count() === 2
@@ -274,9 +275,9 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
       * unrated, C (63) 3 unrated.
       */
     def votes(): Unit = {
-      imageDao.batchInsert(Seq(img(61L, "13-001"), img(62L, "13-002"), img(63L, "13-003")))
+      TestData.insertImages(Seq(img(61L, "13-001"), img(62L, "13-002"), img(63L, "13-003")))
       val rates = Map(61L -> Seq(1, 1, -1), 62L -> Seq(0, 0, 1), 63L -> Seq(0, 0, 0))
-      selectionDao.batchInsert(rates.toSeq.flatMap { case (pageId, rs) =>
+      TestData.insertVotes(rates.toSeq.flatMap { case (pageId, rs) =>
         rs.zipWithIndex.map { case (rate, j) =>
           Vote(pageId = pageId, juryId = 9100L + j, roundId = round, rate = rate)
         }

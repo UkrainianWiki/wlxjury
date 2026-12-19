@@ -30,7 +30,7 @@ class RegionMenuSpec extends AppDbSpec {
     */
   private def fixture(name: String = "Wiki Loves Monuments", country: String = "Ukraine",
       specialNomination: Option[String] = None): Fixture = {
-    val contest = contestDao.create(None, name, 2026, country)
+    val contest = TestData.insertContest(None, name, 2026, country)
     def user(role: String, n: Int = 0) =
       TestData.createAccount(User(s"$role$n", s"$role$n@example.com", None, Set(role), contestId = contest.id))
     val (admin, juror, other) = (user("admin"), user("jury", 1), user("jury", 2))
@@ -44,12 +44,12 @@ class RegionMenuSpec extends AppDbSpec {
     val images = monuments.zipWithIndex.map { case (m, i) =>
       Image(i + 1L, s"File:Image${i + 1}.jpg", None, None, 640, 480, Some(m).filter(_.nonEmpty))
     }
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     def votes(r: Round, u: User, shift: Int) = images.zipWithIndex.map { case (image, i) =>
       val rate = if (r.isBinary) Seq(-1, 0, 1)((i + shift) % 3) else (i + shift) % 6
       Vote(image.pageId, u.getId, r.getId, rate, monumentId = image.monumentId)
     }
-    selectionDao.batchInsert(Seq(binary, rated).flatMap(r => votes(r, juror, 0) ++ votes(r, other, 1).take(5)))
+    TestData.insertVotes(Seq(binary, rated).flatMap(r => votes(r, juror, 0) ++ votes(r, other, 1).take(5)))
     Fixture(contest, admin, juror, other, binary, rated)
   }
 
@@ -192,7 +192,7 @@ class RegionMenuSpec extends AppDbSpec {
     "refuse a round of a contest the user isn't in, and never switch the session's contest" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val elsewhere = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
+        val elsewhere = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Ukraine")
         val outsider =
           TestData.createAccount(User("outsider", "outsider@example.com", None, Set("jury"), contestId = elsewhere.id))
         val result =
@@ -219,7 +219,7 @@ class RegionMenuSpec extends AppDbSpec {
     "list a Віа Регіа round's sub-regions, without counts" in {
       testDbApp { implicit app =>
         val f = fixture(specialNomination = Some("Віа Регіа"))
-        monumentDao.batchInsert(
+        TestData.insertMonuments(
           Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004", "14-101-0005", "99-141-2306")
             .map(id => new Monument(id = id, name = s"Monument $id", page = "Test")))
         DB.autoCommit { implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update() }

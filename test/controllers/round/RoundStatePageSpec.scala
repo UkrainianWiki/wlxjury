@@ -27,14 +27,14 @@ class RoundStatePageSpec extends AppDbSpec {
     * they are a juror too (a round_user row and a vote).
     */
   private def fixture(round: Long => Round): Fixture = {
-    val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
-    imageDao.batchInsert(Seq(Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some("UA-1"))))
+    TestData.insertImages(Seq(Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some("UA-1"))))
     val open = TestData.insertRound(Round(None, 1, Some("Open one"), contestId = contest.getId, active = true))
     val tested = TestData.insertRound(round(contest.getId))
     Seq(open, tested).foreach { r =>
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
-      VoteJdbc.create(pageId, 0, juror.getId, r.getId)
+      TestData.insertVote(pageId, 0, juror.getId, r.getId)
     }
     Fixture(contest.getId, juror, open, tested)
   }
@@ -239,7 +239,7 @@ class RoundStatePageSpec extends AppDbSpec {
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
         val stranger =
           TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = Some(f.contestId)))
-        val elsewhere = contestDao.create(None, "WLM", 2024, "Poland")
+        val elsewhere = TestData.insertContest(None, "WLM", 2024, "Poland")
         val foreign =
           TestData.createAccount(User("Foreign", "foreign@example.com", None, Set("jury"), contestId = elsewhere.id))
         val (codes, logs) = LogCapture("round.access", "security.authz") {

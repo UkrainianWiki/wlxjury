@@ -13,8 +13,21 @@
   var MAX_DELAY = 30000;
   var MAX_ERRORS = 10;
 
+  // the bounds of an answer's pollMs (JobScheduler.Settings), outside which the page keeps INTERVAL:
+  // never sooner than MIN_POLL_MS, and nothing setTimeout would overflow (2^31 ms or more runs at once)
+  var MIN_POLL_MS = 250;
+  var MAX_POLL_MS = 60000;
+
   function active(status) {
     return status === 'queued' || status === 'running';
+  }
+
+  // the next poll after an answer: the server's pollMs (jobs.statusPollInterval) if it is a number from
+  // MIN_POLL_MS to MAX_POLL_MS, else INTERVAL (job-status.js's nextPollDelay; the same cases test both,
+  // javascript-test/fixtures/poll-delays.js)
+  function nextPoll(p) {
+    var ms = p && p.pollMs;
+    return typeof ms === 'number' && ms >= MIN_POLL_MS && ms <= MAX_POLL_MS ? ms : INTERVAL;
   }
 
   function init() {
@@ -79,7 +92,7 @@
               .replace('{1}', count(p.progressTotal)).replace('{2}', p.progressUnit || '');
           }
           show(p.status);
-          if (active(p.status)) setTimeout(update, INTERVAL);
+          if (active(p.status)) setTimeout(update, nextPoll(p));
         })
         .catch(function () {
           errors += 1;
@@ -94,7 +107,7 @@
 
   if (typeof module !== 'undefined') {
     // Jest (javascript-test/round-form-wait.test.js): init on its own document
-    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, MAX_ERRORS: MAX_ERRORS };
+    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, MAX_ERRORS: MAX_ERRORS, MIN_POLL_MS: MIN_POLL_MS, MAX_POLL_MS: MAX_POLL_MS, nextPoll: nextPoll };
   } else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

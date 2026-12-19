@@ -3,6 +3,7 @@ package image
 
 import org.intracer.wmua.Image
 import testkit.RollbackDbSpec
+import testkit.TestData
 import testkit.TestData.addToContestCategory
 
 class ImageSpec extends RollbackDbSpec {
@@ -23,7 +24,7 @@ class ImageSpec extends RollbackDbSpec {
 
       val image =
         Image(id, "File:Image.jpg", None, None, 640, 480, Some("12-345-6789"))
-      imageDao.batchInsert(Seq(image))
+      TestData.insertImages(Seq(image))
       addToContestCategory(contestId, Seq(image))
 
       imageDao.findById(id) === Some(image)
@@ -37,7 +38,7 @@ class ImageSpec extends RollbackDbSpec {
       val images1 = (11 to 19).map(id => image(id))
       val images2 = (21 to 29).map(id => image(id))
 
-      imageDao.batchInsert(images1 ++ images2)
+      TestData.insertImages(images1 ++ images2)
       addToContestCategory(contest1, images1)
       addToContestCategory(contest2, images2)
 
@@ -53,7 +54,7 @@ class ImageSpec extends RollbackDbSpec {
       val images2 = (21 to 29).map(id => image(id))
       val commonImages = (31 to 39).map(id => image(id))
 
-      imageDao.batchInsert(images1 ++ images2 ++ commonImages)
+      TestData.insertImages(images1 ++ images2 ++ commonImages)
       addToContestCategory(contest1, images1)
       addToContestCategory(contest2, images2)
       addToContestCategory(contest1, commonImages)

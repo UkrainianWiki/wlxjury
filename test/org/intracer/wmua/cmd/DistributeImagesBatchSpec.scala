@@ -25,7 +25,7 @@ class DistributeImagesBatchSpec extends DbSpec {
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, distribution = 0, createdAt = now))
       val jurors = createUsers("jury", (1 to 10): _*)
       val images = (1 to 4000).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
 
       distributor.distributeImages(round, images, jurors) === 40000
       ImageJdbc.imageCountByRounds(Seq(round.getId)).values.sum === 4000
@@ -39,9 +39,9 @@ class DistributeImagesBatchSpec extends DbSpec {
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, distribution = 0, createdAt = now))
       val jurors = createUsers("jury", (1 to 2): _*)
       val images = (1 to 6000).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None))
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       // a row already there makes the last chunk violate the unique index
-      selectionDao.create(images.last.pageId, rate = 0, juryId = jurors.sorted.last.getId, roundId = round.getId)
+      TestData.insertVote(images.last.pageId, rate = 0, juryId = jurors.sorted.last.getId, roundId = round.getId)
 
       distributor.distributeImages(round, images, jurors) must throwA[Exception]
       DB.readOnly(implicit s =>

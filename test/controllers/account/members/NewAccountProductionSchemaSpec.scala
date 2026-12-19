@@ -2,6 +2,7 @@ package controllers
 package account.members
 
 import db.UsersPasswordNullableMigration
+import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{User, UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
@@ -164,13 +165,13 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val admin = adminContest().admin
         val mail = new RecordingMail
-        val failingFlag = new services.UserService(mail, app.configuration) {
+        val failingFlag = new services.UserService(mail, app.configuration, tx = PoolTxRunner) {
           override protected def mailInBackground(send: => Unit): Unit = send
           override protected def recordMailSent(changeId: Long, sent: Boolean): Unit =
             throw new java.sql.SQLException("flag of flagged@example.com", new java.io.IOException("connection reset"))
         }
         val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], failingFlag,
-          app.injector.instanceOf[modules.BlockingExecutionContext])
+          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
         val (result, entries) = accountLogWithThrowables {
           val r = call(controller.saveUser(),
             FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))

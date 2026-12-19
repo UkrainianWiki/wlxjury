@@ -35,7 +35,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       id: Option[Long] = Some(contestId),
       images: Option[String] = Some(category)
   ): ContestJury =
-    contestDao.create(
+    TestData.insertContest(
       id = id,
       name = "WLE",
       year = 2015,
@@ -136,7 +136,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
 
       val updated = contestDao.findById(contest.getId).get
       updated.images === Some(category) // a list doesn't change the source
-      updated.categoryId === Some(CategoryJdbc.findOrInsert(ImageService.ownCategory(contest.getId)))
+      updated.categoryId === Some(TestData.findOrInsertCategory(ImageService.ownCategory(contest.getId)))
     }
 
     "not add to another contest with the same source" in {
@@ -156,14 +156,14 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       val listed = image(21).copy(monumentId = None)
       val contest = createContest()
       // as before own categories: the contest's category is its source's, by title
-      val shared = CategoryJdbc.findOrInsert(category)
-      contestDao.setCategory(contest.getId, shared)
-      imageDao.batchInsert(images)
-      db.scalikejdbc.CategoryLinkJdbc.addToCategory(shared, images)
+      val shared = TestData.findOrInsertCategory(category)
+      TestData.setContestCategory(contest.getId, shared)
+      TestData.insertImages(images)
+      TestData.addToCategory(shared, images)
       stored(contest) === images
 
       importListed(Seq(listed), contest) === ImageService.ListCopy.Copied(
-        CategoryJdbc.findOrInsert(ImageService.ownCategory(contest.getId)))
+        TestData.findOrInsertCategory(ImageService.ownCategory(contest.getId)))
       stored(contest) === images :+ listed
       imageDao.findByCategory(shared).map(_.pageId).sorted === images.map(_.pageId) // left as it was
     }
@@ -171,23 +171,23 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     "not start a contest's own category from a blank-titled one, nor from one of several contests" in {
       val images = (11 to 13).map(id => image(id).copy(monumentId = None))
       val listed = image(21).copy(monumentId = None)
-      imageDao.batchInsert(images)
+      TestData.insertImages(images)
       // the row every unnamed import once shared (production's category 248), and a category two
       // contests have as theirs (a source set by title)
       val blank =
         DB.autoCommit(implicit s => sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply())
-      val shared = CategoryJdbc.findOrInsert(category)
-      Seq(blank, shared).foreach(db.scalikejdbc.CategoryLinkJdbc.addToCategory(_, images))
+      val shared = TestData.findOrInsertCategory(category)
+      Seq(blank, shared).foreach(TestData.addToCategory(_, images))
       val (a, b, c) = (createContest(), createContest(id = Some(contestId + 1)), createContest(id = Some(contestId + 2)))
-      contestDao.setCategory(a.getId, blank)
-      contestDao.setCategory(b.getId, shared)
-      contestDao.setCategory(c.getId, shared)
+      TestData.setContestCategory(a.getId, blank)
+      TestData.setContestCategory(b.getId, shared)
+      TestData.setContestCategory(c.getId, shared)
 
       forall(Seq(a, b)) { contest =>
         importListed(Seq(listed), contest) === ImageService.ListCopy.NotCopied
         stored(contest) === Seq(listed) // only what it imports: the old list is not copied
         contestDao.findById(contest.getId).get.categoryId === Some(
-          CategoryJdbc.findOrInsert(ImageService.ownCategory(contest.getId)))
+          TestData.findOrInsertCategory(ImageService.ownCategory(contest.getId)))
         importListed(Seq(listed), contest) === ImageService.ListCopy.Own // its own list now
       }
       // the old rows are left as they were, and so is the contest still on the shared one
@@ -250,7 +250,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       importFiles(images, contest)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
       val juror = createUsers("jury", 1).head.getId
-      selectionDao.create(11L, rate = 1, juryId = juror, roundId = round)
+      TestData.insertVote(11L, rate = 1, juryId = juror, roundId = round)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(11L)))
       stored(contest).map(_.pageId) === Seq(12L, 13L)
 
@@ -382,17 +382,17 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
     Fragment.foreach(cases) { case (name, before, source, identities) =>
       s"give each its own category, $name" in {
         val old = (1 to 3).map(id => image(id).copy(monumentId = None))
-        imageDao.batchInsert(old)
+        TestData.insertImages(old)
         val shared = before.map { title =>
           val id = DB.autoCommit(implicit s =>
             sql"INSERT INTO category (title) VALUES ($title)".updateAndReturnGeneratedKey.apply())
-          db.scalikejdbc.CategoryLinkJdbc.addToCategory(id, old)
+          TestData.addToCategory(id, old)
           id
         }
         val contests = identities.zipWithIndex.map { case ((n, y, c), i) =>
-          contestDao.create(Some(contestId + i), n, y, c, images = Some(source))
+          TestData.insertContest(Some(contestId + i), n, y, c, images = Some(source))
         }
-        shared.foreach(id => contests.foreach(c => contestDao.setCategory(c.getId, id)))
+        shared.foreach(id => contests.foreach(c => TestData.setContestCategory(c.getId, id)))
 
         val imported = contests.zipWithIndex.map { case (contest, i) =>
           val added = image(21 + i).copy(monumentId = None)
@@ -400,7 +400,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
           added
         }
         val categories = contests.map(c => contestDao.findById(c.getId).get.categoryId)
-        categories === contests.map(c => Some(CategoryJdbc.findOrInsert(ImageService.ownCategory(c.getId))))
+        categories === contests.map(c => Some(TestData.findOrInsertCategory(ImageService.ownCategory(c.getId))))
         categories.distinct must haveSize(2)
         contests.map(stored) === imported.map(Seq(_)) // nothing copied from the row they had
         shared.map(imageDao.findByCategory(_).map(_.pageId).sorted) === shared.map(_ => old.map(_.pageId))

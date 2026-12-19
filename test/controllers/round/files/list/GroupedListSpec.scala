@@ -73,18 +73,18 @@ class GroupedListSpec extends DbSpec {
   /** The files with their monuments and the jurors' votes, in the jurors' order. */
   private def seeded(rates: Rates, jurors: Int, votes: Seq[(Long, Option[String], Seq[Int])],
       specialNomination: Option[String] = None, criteria: Boolean = false): (Round, Seq[User]) = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true,
       worstMark = rates != Round.binaryRound, specialNomination = specialNomination,
       criterionIds = if (criteria) Seq(1L, 2L) else Nil))
     val users = (1 to jurors).map(n =>
       TestData.createAccount(User(s"Juror $n", s"juror$n@example.org", None, Set("jury"), contestId = contest.id)))
     val images = votes.map { case (id, monument, _) => Image(id, s"File:Image$id.jpg", None, None, 640, 480, monument) }
-    imageDao.batchInsert(images)
-    monumentDao.batchInsert(
+    TestData.insertImages(images)
+    TestData.insertMonuments(
       images.flatMap(_.monumentId).distinct.map(id => new Monument(id = id, name = id, page = "Test")))
     DB.autoCommit(implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update())
-    selectionDao.batchInsert(images.zip(votes).flatMap { case (image, (_, _, rates)) =>
+    TestData.insertVotes(images.zip(votes).flatMap { case (image, (_, _, rates)) =>
       users.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
     })
     (round, users)
@@ -252,13 +252,13 @@ class GroupedListSpec extends DbSpec {
       val (round, jurors) = ratedRound()
       val (second, third) = (jurors(1), jurors(2))
       // 2 rated 4 and 5 (average 4.5); 1 given a ✗ (4, 4, ✗: 8 over 3)
-      VoteJdbc.rate(2L, second.getId, round.getId, 5)
-      VoteJdbc.rate(1L, third.getId, round.getId, -1)
+      TestData.rateVote(2L, second.getId, round.getId, 5)
+      TestData.rateVote(1L, third.getId, round.getId, -1)
       val marked = RoundCounts.state(round.getId).map(_.dirtyFiles)
       val withMark = bothSources(byRate(round))(l =>
         l.files(Pager(1, 7)).map(f => (f.pageId, f.worstMarks)) must_==
           Seq(2L -> 0, 4L -> 0, 6L -> 0, 1L -> 1, 5L -> 1, 9L -> 0, 7L -> 1))
-      VoteJdbc.rate(1L, third.getId, round.getId, 0)
+      TestData.rateVote(1L, third.getId, round.getId, 0)
       (marked must beSome(2L)) and withMark and
         bothSources(byRate(round))(ids(_) must_== Seq(2L, 1L, 4L, 6L, 5L, 9L, 7L))
     }
@@ -280,7 +280,7 @@ class GroupedListSpec extends DbSpec {
       val first = byRate(round).withCountsRead(true)
       first.countsSession.beforeRead = () => {
         first.countsSession.beforeRead = () => ()
-        selectionDao.batchInsert(Seq(Vote(7L, newcomer.getId, round.getId, 5, monumentId = Some("80-102-0007"))))
+        TestData.insertVotes(Seq(Vote(7L, newcomer.getId, round.getId, 5, monumentId = Some("80-102-0007"))))
       }
       val firstIds = ids(first)
       // a list after it, until the recount
@@ -347,7 +347,7 @@ class GroupedListSpec extends DbSpec {
     "read the counts with the files later votes mark" in {
       val (round, jurors) = binaryRound()
       // 4 approved by the two jurors who hadn't voted: (2, 2), after 1 by page id
-      jurors.drop(2).foreach(j => VoteJdbc.rate(4L, j.getId, round.getId, 1))
+      jurors.drop(2).foreach(j => TestData.rateVote(4L, j.getId, round.getId, 1))
       bothSources(binary(round))(ids(_) must_== Seq(3L, 1L, 4L, 2L, 5L)) and
         bothSources(binary(round, filter = VoteFilter.Unrated))(ids(_) must_== Seq(3L, 2L, 5L))
     }

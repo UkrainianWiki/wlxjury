@@ -35,9 +35,9 @@ class RoundTrackSpec extends AppDbSpec {
       admin: User, organizer: User, juror: User, adminB: User)
 
   private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:Images from Wiki Loves Monuments 2026 in Ukraine"))
-    val other = contestDao.create(None, "WLE", 2026, "Ukraine")
+    val other = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     def round(n: Int, name: String, previous: Seq[Round] = Nil, category: Option[String] = None,
         active: Boolean = false) =
       TestData.insertRound(Round(None, n, Some(name), contest.getId, active = active, category = category,
@@ -49,9 +49,9 @@ class RoundTrackSpec extends AppDbSpec {
     val cast = AuthzCast(contest.getId, other.getId, root = false).create()
     val juror = cast.juror
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     TestData.addRoundUsers(merge, Seq(RoundUser(merge.getId, juror.getId, "jury", active = true)))
-    selectionDao.batchInsert(images.map(i => Vote(i, juror, merge, 0)))
+    TestData.insertVotes(images.map(i => Vote(i, juror, merge, 0)))
     Fixture(contest, q00, qn00, q01, merge, cast.admin.get, cast.organizer, juror, cast.otherAdmin)
   }
 
@@ -300,7 +300,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "not group by default where every track has one round, the toggle off; ungrouped tabs say their track" in {
       testDbApp { app =>
-        val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
+        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
         TestDb.setSource(contest.getId, Some("Category:Images from Wiki Loves Monuments 2026 in Ukraine"))
         val org = TestData.createAccount(User("OrgS", "orgs@example.com", None, Set("organizer"), contestId = contest.id))
         val q = TestData.insertRound(Round(None, 1, Some("Q-00"), contest.getId, category = Some(Prefix + "Quality")))
@@ -357,7 +357,7 @@ class RoundTrackSpec extends AppDbSpec {
     "not group a contest with one track, and offer no grouping there" in {
       testDbApp { app =>
         val f = fixture()
-        val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Nepal")
+        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Nepal")
         val org = TestData.createAccount(User("OrgN", "orgn@example.com", None, Set("organizer"), contestId = contest.id))
         val first = TestData.insertRound(Round(None, 1, Some("WLM 2026 Primary"), contest.getId))
         val second =
@@ -667,7 +667,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "show a chip on every round of a contest with two tracks, a first round named after itself too, but none for a round alone on a track named after it" in {
       testDbApp { app =>
-        val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Testland")
+        val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Testland")
         val admin =
           TestData.createAccount(User("AdminT", "admint@example.com", None, Set("admin"), contestId = contest.id))
         val first = TestData.insertRound(Round(None, 1, Some("First round"), contest.getId))
@@ -685,7 +685,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "call the first round's track Main in a contest without one, in the chips and the Track menu, its key and old links kept (WLA Thatch Ireland 2026)" in {
       testDbApp { app =>
-        val contest = contestDao.create(None, "Wiki Loves A Future for Thatch", 2026, "Ireland",
+        val contest = TestData.insertContest(None, "Wiki Loves A Future for Thatch", 2026, "Ireland",
           Some("Category:Images from Wiki Loves A Future for Thatch 2026"))
         val admin =
           TestData.createAccount(User("AdminI", "admini@example.com", None, Set("admin"), contestId = contest.id))
@@ -738,7 +738,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "show a category-first contest's chips and Track menu as before, nothing called Main" in {
       testDbApp { app =>
-        val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Testland",
+        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Testland",
           Some("Category:Images from Wiki Loves Monuments 2026 in Testland"))
         val admin =
           TestData.createAccount(User("AdminC", "adminc@example.com", None, Set("admin"), contestId = contest.id))
@@ -774,7 +774,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "show no chips and no Track menu where every round is alone on a track named after it (WLM Serbia 2026)" in {
       testDbApp { app =>
-        val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Serbia",
+        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Serbia",
           Some("Category:Prejury selection for Wiki Loves Monuments 2026 in Serbia/Second round"))
         val admin =
           TestData.createAccount(User("AdminS", "admins@example.com", None, Set("admin"), contestId = contest.id))
@@ -796,7 +796,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "drop only the chips of rounds alone on a track named after them (WLE Kyrgyzstan 2026)" in {
       testDbApp { app =>
-        val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Kyrgyzstan",
+        val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Kyrgyzstan",
           Some("Category:Images from Wiki Loves Earth 2026 in Kyrgyzstan"))
         val admin =
           TestData.createAccount(User("AdminK", "admink@example.com", None, Set("admin"), contestId = contest.id))
@@ -833,7 +833,7 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         def contestOf(name: String, country: String, images: String,
             rounds: Seq[(String, Boolean, Option[String], Option[String])]) = {
-          val contest = contestDao.create(None, name, 2026, country, Some(images))
+          val contest = TestData.insertContest(None, name, 2026, country, Some(images))
           val admin =
             TestData.createAccount(
               User(s"Admin $country", s"admin-${country.toLowerCase}@example.com", None, Set("admin"),

@@ -53,7 +53,7 @@ trait TestDb {
       else sql"SELECT page_id FROM images WHERE page_id IN ($ids)".map(_.long(1)).list().toSet
     val missing = ids.filterNot(existing.contains)
     if (missing.nonEmpty)
-      imageDao.batchInsert(missing.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None)))
+      TestData.insertImages(missing.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None)))
   }
 
   def createContests(contestIds: Long*)(implicit in: SessionOrAuto): Seq[ContestJury] = {
@@ -62,7 +62,7 @@ trait TestDb {
       // a contest of one country (a real one without regions in scalawiki, so its regions are named
       // by their ids): "country10" would make every test contest international
       // (services.places.PlaceScheme.byCountries), with countries for places
-      val contest = ContestJuryJdbc.create(Some(id), s"contest$id", 2000 + id.toInt, TestDb.Country)
+      val contest = TestData.insertContest(Some(id), s"contest$id", 2000 + id.toInt, TestDb.Country)
       TestDb.setSource(id, Some(s"Images from ${contest.name}"))
       contest
     }
@@ -114,9 +114,9 @@ object TestDb {
     * @return the category's id
     */
   def setSource(contestId: Long, source: Option[String])(implicit session: DBSession = AutoSession): Long = {
-    ContestJuryJdbc.setImagesSource(contestId, source)
-    val categoryId = CategoryJdbc.findOrInsert(_root_.services.ImageService.ownCategory(contestId))
-    ContestJuryJdbc.setCategory(contestId, categoryId)
+    TestData.setContestSource(contestId, source)
+    val categoryId = TestData.findOrInsertCategory(_root_.services.ImageService.ownCategory(contestId))
+    TestData.setContestCategory(contestId, categoryId)
     categoryId
   }
 }

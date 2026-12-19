@@ -39,10 +39,9 @@ test.describe('an admin', () => {
       await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
       const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
       const jurorsPath = `/admin/rounds/${roundId}/jurors`;
-      await expect(async () => {
-        await page.goto(`/admin/rounds/${roundId}/files`);
-        await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 1_000 });
-      }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+      // its files found (a background job): the review page reloads itself as the job ends (job-status.js) and then
+      // says how many match; no page is opened meanwhile (testing practices §10.4)
+      await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 90_000 });
 
       // given out, yes/no (the new round's rating), to the fresh juror and one juror no test signs in as, every file to each
       await page.goto(jurorsPath);

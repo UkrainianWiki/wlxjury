@@ -61,7 +61,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
 
   /** The files stored with the contest, those with a first upload recorded on their shared row. */
   private def contestWithFiles(images: Seq[Image], recorded: Map[Long, Instant]): (ContestJury, User) = {
-    val contest = contestDao.create(None, "WLE", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     if (images.nonEmpty) {
       addContestFiles(contest.getId, images)
@@ -220,7 +220,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val commons = new Commons(images.map(FakeFile(_)))
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 2L -> june))
-        ContestJuryJdbc.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)),
+        TestData.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)),
           "Europe/Kyiv")
         status(postAs(app, Some(admin), "/admin/rounds/save",
           baseFields(contest.getId) ++ upload("contest"))) must_== SEE_OTHER
@@ -290,7 +290,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new Commons(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil, Map.empty)
         val none = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
-        ContestJuryJdbc.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)),
+        TestData.setUploadPeriod(contest.getId, Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)),
           "Europe/Kyiv")
         val some = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
         (none.select("#upload-rule-none[checked]").size === 1) and (none.select(
@@ -463,7 +463,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
           TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 7, 4L -> 6); j <- jurors)
-          db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
+          TestData.insertVote(page, rate, j.getId, prev.getId)
         val fields =
           baseFields(contest.getId, "previous") ++ Seq("previousRound[0]" -> prev.getId.toString, "topImages" -> "1")
         val list = route(app,
@@ -508,7 +508,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
           TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
         TestData.addRoundUsers(prev, jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
         for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8); j <- jurors)
-          db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
+          TestData.insertVote(page, rate, j.getId, prev.getId)
         val fields =
           baseFields(contest.getId, "previous") ++ Seq("previousRound[0]" -> prev.getId.toString, "topImages" -> "2") ++
             upload("custom", "2026-05-01", "2026-05-31")
@@ -530,7 +530,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val images = Seq(file(1L))
       testDbAppFaking(Fakes.commons(new Commons(images.map(FakeFile(_))))) { implicit app =>
         val (contest, _) = contestWithFiles(images, Map(1L -> inside))
-        val other = contestDao.create(None, "WLE", 2026, "Nepal")
+        val other = TestData.insertContest(None, "WLE", 2026, "Nepal")
         // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
         val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
           root = false, admin = false).create()

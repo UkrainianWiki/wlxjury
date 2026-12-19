@@ -32,12 +32,12 @@ class MonumentCardRegionSpec extends AppDbSpec {
     * round with the juror's votes on both files.
     */
   private def setUp(): (Round, Round, User) = {
-    val contest: ContestJury = ContestJuryJdbc.create(Some(contestId), "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest: ContestJury = TestData.insertContest(Some(contestId), "Wiki Loves Monuments", 2026, "Ukraine")
     TestDb.setSource(contestId, Some("Images from Wiki Loves Monuments 2026 in Ukraine"))
     val imgs = Seq(Image(1L, "File:Radolivka.jpg", None, None, 640, 480, Some(Nominated)),
       Image(2L, "File:Church.jpg", None, None, 640, 480, Some(Regional)))
     addContestFiles(contestId, imgs)
-    MonumentJdbc.batchInsert(Seq(
+    TestData.insertMonuments(Seq(
       Monument(page = "Вікіпедія:Вікі любить пам'ятки/Болгарська спадщина/Запорізька область", id = Nominated,
         name = "Стара церква", city = Some("[[Радолівка]]")),
       Monument(page = "Вікіпедія:Вікі любить пам'ятки/Запорізька область/Приморський район", id = Regional,
@@ -53,7 +53,7 @@ class MonumentCardRegionSpec extends AppDbSpec {
       .round
     val open = TestData.insertRound(Round(None, 1, Some("Open"), contestId, active = true))
     TestData.addRoundUsers(open, Seq(RoundUser(open.getId, juror.getId, "jury", active = true)))
-    Seq(1L, 2L).foreach(p => selectionDao.create(p, rate = 0, juryId = juror.getId, roundId = open.getId))
+    Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = open.getId))
     (roundDao.findById(review.getId).get, open, juror)
   }
 

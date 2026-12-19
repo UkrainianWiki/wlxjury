@@ -1,5 +1,6 @@
 package services
 
+import db.scalikejdbc.PoolTxRunner
 import play.api.Configuration
 import services.imports._
 import services.jobs.JobScheduler
@@ -26,5 +27,5 @@ class TestImportServices(
 
   val scheduler: JobScheduler = TestRoundServices.inlineScheduler(imageImport, monumentLists)
 
-  val imageService: ImageService = new ImageService(scheduler, imageImport, monumentLists)
+  val imageService: ImageService = new ImageService(scheduler, imageImport, monumentLists, tx = PoolTxRunner)
 }

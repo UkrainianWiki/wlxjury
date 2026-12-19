@@ -247,7 +247,7 @@ class RoundReapplySourceSpec extends AppDbSpec {
 
   /** A contest with files 1-3 in its category, and its admin. */
   private def contestWithFiles() = {
-    val contest = contestDao.create(None, "WLE", 2026, "Nepal")
+    val contest = TestData.insertContest(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     addContestFiles(contest.getId, images)
     (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))

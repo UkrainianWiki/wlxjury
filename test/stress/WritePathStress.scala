@@ -393,7 +393,7 @@ object WritePathStress {
   private def seedFixture(): Fixture = {
     implicit val session: DBSession = AutoSession
     val rnd = new Random(seed)
-    val contest = ContestJuryJdbc.create(Some(1L), "Stress", 2026, "Ukraine")
+    val contest = TestData.insertContest(Some(1L), "Stress", 2026, "Ukraine")
     TestDb.setSource(1L, Some("Images from Stress"))
     val categoryId = ContestJuryJdbc.findById(1L).flatMap(_.categoryId).get
     val jurors = (1 to jurorCount).map { i =>
@@ -406,7 +406,7 @@ object WritePathStress {
       Image(i.toLong, s"File:Stress $i.jpg", Some(s"https://upload.example/$i.jpg"), None, 640, 480,
         Some(monument(rnd, i.toLong)), author = if (i % 40 == 0) Some("Juror 1") else Some(s"Author ${i % 97}"))
     }
-    images.grouped(1000).foreach { g => ImageJdbc.batchInsert(g); CategoryLinkJdbc.addToCategory(categoryId, g) }
+    images.grouped(1000).foreach { g => TestData.insertImages(g); TestData.addToCategory(categoryId, g) }
 
     // the list phase reads Commons: every file, 1 px wider than stored (a changed stored file)
     val commonsFiles = images.map(i => FakeFile(i.copy(width = 641)))
@@ -503,7 +503,7 @@ object WritePathStress {
         "request: GalleryController.selectWS / LargeViewController.rateByPageId",
         (_, rnd) =>
           caches(f.binary).pick(rnd).exists { case (_, p, j) =>
-            VoteJdbc.rate(p, j, f.binary, rnd.nextInt(3) - 1) > 0
+            TestData.rateVote(p, j, f.binary, rnd.nextInt(3) - 1) > 0
           }),
       // the open conflicts round's votes through the gallery's gate (VoteJdbc.rateIfOpen): taken, or round_paused while
       // the conflicts job holds it (a no-op here)
@@ -519,7 +519,7 @@ object WritePathStress {
           }),
       Path("vote_rated", voteThreads, voteThinkMs, "request: VoteJdbc.rate on a rated round",
         (_, rnd) =>
-          caches(f.rated).pick(rnd).exists { case (_, p, j) => VoteJdbc.rate(p, j, f.rated, rnd.nextInt(6)) > 0 }),
+          caches(f.rated).pick(rnd).exists { case (_, p, j) => TestData.rateVote(p, j, f.rated, rnd.nextInt(6)) > 0 }),
       Path("vote_criteria", voteThreads, voteThinkMs,
         "request: CriteriaRate.updateRate (the pool's isolation, 3 attempts on a deadlock: WriteTx)",
         (_, rnd) =>

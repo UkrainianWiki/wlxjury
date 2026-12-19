@@ -31,7 +31,7 @@ class AverageRulePagesSpec extends AppDbSpec {
 
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, Some("Rated"), contestId = contest.getId, rates = Round.ratesById(10),
       active = true))
     def user(name: String, role: String) =
@@ -41,8 +41,8 @@ class AverageRulePagesSpec extends AppDbSpec {
     val organizer = user("Org", "organizer")
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val images = Seq(1L, 2L).map(id => Image(id, s"File:F$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
-    selectionDao.batchInsert(Seq(
+    TestData.insertImages(images)
+    TestData.insertVotes(Seq(
       Vote(images(0), jurors(0), round, 7), Vote(images(0), jurors(1), round, 8), Vote(images(0), jurors(2), round, 0),
       Vote(images(1), jurors(0), round, 6), Vote(images(1), jurors(1), round, 6), Vote(images(1), jurors(2), round, 6)))
     recompute.untilClean()
@@ -132,7 +132,7 @@ class AverageRulePagesSpec extends AppDbSpec {
     "show a vote made after the recount at once from the counts, its file marked dirty" in {
       testDbApp { app =>
         val f = fixture()
-        VoteJdbc.rate(1, f.jurors(2).getId, f.round.getId, 10) must be_>(0)
+        TestData.rateVote(1, f.jurors(2).getId, f.round.getId, 10) must be_>(0)
         val dirty = RoundCounts.state(f.round.getId).map(_.dirtyFiles)
         (dirty must beSome(1L)) and agree(views(app, f),
           (Seq("1" -> "8.33 (25 / 3 jurors)", "2" -> "6.00 (18 / 3 jurors)"), "(25 / 3 jurors)",

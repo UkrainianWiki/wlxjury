@@ -66,9 +66,9 @@ class VoteTimeOrderDbSpec extends DbSpec {
       val f = fixture(Round.ratesById(5), starRates)
       val l = list(f, ListOrder.LatestVote)
       val before = l.position(7L).get
-      VoteJdbc.rate(7L, f.juror.getId, f.round.getId, 4)
+      TestData.rateVote(7L, f.juror.getId, f.round.getId, 4)
       // the same rate again keeps its time and place
-      VoteJdbc.rate(1L, f.juror.getId, f.round.getId, 3)
+      TestData.rateVote(1L, f.juror.getId, f.round.getId, 3)
       (ids(l).take(3) === Seq(7L, 1L, 5L)) and
         (l.voteMoved(7L, before, 4) === Some(MovedVote(7L, out = false, 4))) and
         (l.voteMoved(1L, 1, 3) must beNone)
@@ -87,14 +87,14 @@ private[votes] object VoteTimeOrderFixture extends TestDb {
     * 7 untimed, 8 timed +3 s. `rate(i)` is file i's rate.
     */
   def fixture(rates: Rates, rate: Int => Int): Fixture = {
-    val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
     val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, rates = rates, active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     val images = (1 to 8).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     val times = Map(1 -> time(5), 3 -> time(1), 5 -> time(5), 8 -> time(3))
-    selectionDao.batchInsert(images.map(image =>
+    TestData.insertVotes(images.map(image =>
       Vote(image, juror, round, rate(image.pageId.toInt)).copy(votedAt = times.get(image.pageId.toInt).flatten)))
     // the untimed votes: rated before V97
     DB.autoCommit { implicit s =>

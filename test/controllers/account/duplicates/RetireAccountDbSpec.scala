@@ -106,13 +106,13 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       val round = roundOf(10)
       val (voted, aside, orphan, assigned, commented, linked, tokened) =
         (juror(1), juror(2), juror(3), juror(4), juror(5), juror(6), juror(7))
-      selectionDao.batchInsert(Seq(Vote(image().pageId, voted.getId, round.getId, 0)))
+      TestData.insertVotes(Seq(Vote(image().pageId, voted.getId, round.getId, 0)))
       sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${image().pageId}, ${aside.getId}, ${round.getId}, 1)"
         .update()
       sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (987654, ${orphan.getId}, ${round.getId}, 1)"
         .update()
       TestData.addRoundUsers(round, Seq(RoundUser(round.getId, assigned.getId, "jury", active = true)))
-      CommentJdbc.create(commented.getId, commented.fullname, round.getId, Some(10), image().pageId, "a comment")
+      TestData.insertComment(commented.getId, commented.fullname, round.getId, Some(10), image().pageId, "a comment")
       sql"INSERT INTO user_identity (provider, subject, user_id) VALUES ('wikimedia', 'sub-6', ${linked.getId})".update()
       sql"""INSERT INTO api_token (user_id, name, token_hash, prefix)
             VALUES (${tokened.getId}, 'tool', ${"a" * 64}, 'wlx_aaaa')""".update()
@@ -237,7 +237,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       val commenting = Future {
         DB.localTx { s =>
           User.lockLive(Seq(extra.getId))(s) must contain(extra.getId)
-          CommentJdbc.create(extra.getId, extra.fullname, round.getId, Some(10), pageId, "a comment")(s)
+          TestData.insertComment(extra.getId, extra.fullname, round.getId, Some(10), pageId, "a comment")(s)
           held.countDown()
           release.await(60, TimeUnit.SECONDS)
         }
@@ -357,7 +357,7 @@ private[duplicates] object RetireAccountFixture extends TestDb {
   def image(): Image = {
     nextPage += 1
     val i = Image(nextPage, s"File:Retire$nextPage.jpg", None, None, 640, 480, None)
-    imageDao.batchInsert(Seq(i))
+    TestData.insertImages(Seq(i))
     i
   }
 }

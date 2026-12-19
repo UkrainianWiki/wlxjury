@@ -36,8 +36,8 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
   )
 
   def build(): Fixture = {
-    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
-    val b = contestDao.create(None, "WLE", 2026, "Ukraine")
+    val a = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val b = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     def round(c: ContestJury, n: Int, name: String, rates: Rates, active: Boolean) =
       TestData.insertRound(Round(None, n, Some(name), contestId = c.getId, rates = rates, active = active))
     val pre = round(a, 1, "Pre", Round.binaryRound, active = false)
@@ -49,10 +49,10 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
     val cast = AuthzCast(a.getId, b.getId, root = false).create()
     val juror = cast.juror
     val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
+    TestData.insertImages(images)
     for (r <- Seq(pre, stars, fin)) {
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
-      selectionDao.batchInsert(images.map(i => Vote(i, juror, r, 0)))
+      TestData.insertVotes(images.map(i => Vote(i, juror, r, 0)))
     }
     Fixture(a, b, pre, stars, criteria, comments, fin, roundB, cast.admin.get, cast.organizer, juror, cast.otherAdmin)
   }

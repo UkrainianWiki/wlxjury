@@ -84,7 +84,7 @@ class AuthorsSpec extends AppDbSpec {
         val criteria = TestData.insertRound(Round(None, 2, Some("Criteria"), contestId = f.contest.getId,
           rates = Round.ratesById(10), active = true, criterionIds = Seq(1L, 2L)))
         TestData.addRoundUsers(criteria, Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
-        selectionDao.batchInsert(Seq(Vote(1L, f.juror.getId, criteria.getId)))
+        TestData.insertVotes(Seq(Vote(1L, f.juror.getId, criteria.getId)))
         val vote = VoteJdbc.findBy(1L, f.juror.getId, criteria.getId).get
         // 10 + 10 stored as 20: 10 stars a criterion
         val rated = Seq(1L, 2L).map(c => CriteriaRate.updateRate(vote.getId, c, 10))

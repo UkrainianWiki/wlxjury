@@ -173,7 +173,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         // a distribute that failed after giving 3 of the 8 files to both jurors: the round's jurors fixed
         DB.localTx { implicit s =>
           RoundWrites.lock(Seq(r))
-          for (p <- 1L to 3L; j <- jurorIds) VoteJdbc.create(p, 0, j, r)
+          for (p <- 1L to 3L; j <- jurorIds) TestData.insertVote(p, 0, j, r)
           jurorIds.foreach(j =>
             sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES ($j, $r, 'jury', TRUE)".update())
         }
@@ -205,7 +205,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val topUp = distributionJob(contest, open, "done", "mode" -> RoundDistributionHandler.Mode.Distribute,
           "topUpWaiting" -> true)
         // a round of another contest, distributed, its done distribute
-        val elsewhere = contestDao.create(None, "WLM", 2025, "Armenia")
+        val elsewhere = TestData.insertContest(None, "WLM", 2025, "Armenia")
         val otherRound = TestData.insertRound(Round(None, 0, Some("Elsewhere"), elsewhere.getId, active = true))
         val otherJob = distributionJob(elsewhere, otherRound, "done", DistributeParams: _*)
         def notices(jobId: Long) =

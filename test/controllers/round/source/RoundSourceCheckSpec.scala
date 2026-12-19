@@ -118,7 +118,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         // 101 stored with the contest's files, and in a round of another contest
         val (contest, admin) = contestWithFiles(Seq(image))
-        val other = contestDao.create(None, "WLM", 2025, "Armenia")
+        val other = TestData.insertContest(None, "WLM", 2025, "Armenia")
         val otherRound = TestData.insertRound(Round(None, 1, Some("O"), other.getId, active = true))
         DB.autoCommit(implicit s =>
           sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 101, 'in')".update())
@@ -543,7 +543,7 @@ class RoundSourceCheckSpec extends AppDbSpec {
       val one = Image(101L, "File:One.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(one))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
-        imageDao.batchInsert(Seq(one))
+        TestData.insertImages(Seq(one))
         DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 101".update())
         status(postAs(app, Some(admin.email), "/admin/rounds/save",
           listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
@@ -625,11 +625,11 @@ class RoundSourceCheckSpec extends AppDbSpec {
   }
 
   private def twoContests()(implicit app: Application) =
-    (contestDao.create(None, "WLE", 2026, "Nepal"), contestDao.create(None, "WLM", 2026, "Nepal"))
+    (TestData.insertContest(None, "WLE", 2026, "Nepal"), TestData.insertContest(None, "WLM", 2026, "Nepal"))
 
   /** A contest with `images` in its category, and its admin. */
   private def contestWithFiles(images: Seq[Image]) = {
-    val contest = contestDao.create(None, "WLE", 2026, "Nepal")
+    val contest = TestData.insertContest(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     if (images.nonEmpty) {
       addContestFiles(contest.getId, images)

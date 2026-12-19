@@ -128,10 +128,6 @@ object RoundWrites {
   def lockFiles(pageIds: Seq[Long])(implicit session: DBSession): Unit =
     if (pageIds.nonEmpty) ImageJdbc.lockFiles(pageIds.distinct.sorted)
 
-  /** A transaction that locks the rounds first, then runs `f`. */
-  def inRounds[A](roundIds: Seq[Long])(f: DBSession => A): A =
-    DB.localTx { implicit session => lock(roundIds); f(session) }
-
   private def refuse(what: String): Nothing =
     throw new IllegalStateException(s"A structural write $what without its round lock (RoundWrites): " +
       "lock the rounds first, in the writer's transaction")

@@ -44,7 +44,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
   private def image(): Image = {
     nextPage += 1
     val i = Image(nextPage, s"File:Join$nextPage.jpg", None, None, 640, 480, None)
-    imageDao.batchInsert(Seq(i))
+    TestData.insertImages(Seq(i))
     i
   }
 
@@ -55,7 +55,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
     TestData.addRoundUsers(round, users.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
 
   private def vote(round: Round, user: User, pageId: Long, rate: Int): Long = {
-    selectionDao.batchInsert(Seq(Vote(pageId, user.getId, round.getId, rate)))
+    TestData.insertVotes(Seq(Vote(pageId, user.getId, round.getId, rate)))
     VoteJdbc.findBy(pageId, user.getId, round.getId).get.getId
   }
 
@@ -272,7 +272,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r1, kept, p2, 0)
         vote(r1, joined, p2, 0) // one assignment: merges
         vote(r1, joined, p3, 1)
-        CommentJdbc.create(joined.getId, joined.fullname, r1.getId, Some(10), p3, "a comment")
+        TestData.insertComment(joined.getId, joined.fullname, r1.getId, Some(10), p3, "a comment")
 
         val html = contentAsString(preview(root, Some(10), Seq(kept, joined), Some(kept)))
         val doc = Jsoup.parse(html)
@@ -455,7 +455,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         val rated = vote(r2, j, e, 7)
         DB.autoCommit(implicit autoSession =>
           sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($rated, 1, 3), ($rated, 2, 4)".update())
-        CommentJdbc.create(j.getId, j.fullname, r2.getId, Some(20), e, "a comment")
+        TestData.insertComment(j.getId, j.fullname, r2.getId, Some(20), e, "a comment")
         sql"INSERT INTO vote_orphan (page_id, jury_id, round_id, rate) VALUES (987655, ${j.getId}, 999999, 1)".update()
 
         val mail = new RecordingMail
@@ -592,7 +592,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r2, j, p2, 0)
         val h = new TestJoin(new RecordingMail)
         // during round 1's step, J's vote in round 2 commits (another connection): round 2's step moves it
-        h.atRound = Some(roundId => if (roundId == r1.getId) VoteJdbc.rate(p2, j.getId, r2.getId, 1)(AutoSession))
+        h.atRound = Some(roundId => if (roundId == r1.getId) TestData.rateVote(p2, j.getId, r2.getId, 1)(AutoSession))
         // during the last step, a row of J lands in round 1 (moved already): the sweep moves it too
         h.atFinish = Some(() =>
           DB.autoCommit { implicit autoSession =>
@@ -704,7 +704,7 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
         vote(r2, k, p2, 0); vote(r2, j, p2, 1)
         val h = new TestJoin(new RecordingMail)
         // during round 1's step the kept account rates its assignment in round 2: two votes now
-        h.atRound = Some(roundId => if (roundId == r1.getId) VoteJdbc.rate(p2, k.getId, r2.getId, -1)(AutoSession))
+        h.atRound = Some(roundId => if (roundId == r1.getId) TestData.rateVote(p2, k.getId, r2.getId, -1)(AutoSession))
         val failed = startedJob(serviceStart(h, root, Some(10), k, j)._1)
         failed.status === JobStatus.Failed
         failed.failure.map(_.key) === Some(AccountJoinHandler.CollisionKey)

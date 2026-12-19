@@ -50,7 +50,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
 
   private def setUp(): Fx = {
     createContests(contestId)
-    imageDao.batchInsert((1L to 11L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
+    TestData.insertImages((1L to 11L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"))))
     val admin = member("admin", "admin")
     // an admin of the contest with a row among each round's jurors and files of their own
     val judge = member("judge", "admin")
@@ -66,7 +66,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
       roundDao.findById(r.getId).get
     }
     def give(r: Round, u: User, rates: (Long, Int)*): Unit =
-      rates.foreach { case (page, rate) => VoteJdbc.create(page, rate, u.getId, r.getId) }
+      rates.foreach { case (page, rate) => TestData.insertVote(page, rate, u.getId, r.getId) }
     val all = round(1, "All", 0, Round.binaryRound)
     give(all, juror1, (1L to 8L).map(p => p -> (if (p <= 2) 1 else if (p == 3) -1 else 0)): _*)
     give(all, juror2, (1L to 8L).map(p => p -> (if (p == 1) 1 else 0)): _*)
@@ -365,7 +365,7 @@ class OwnVotesJurorChangesSpec extends AppDbSpec {
     TestData.addRoundUsers(fresh,
       Seq(juror1, juror2, walker.judging(fx)).map(u => RoundUser(fresh.getId, u.getId, "jury", active = true)))
     Seq(juror1, juror2, walker.judging(fx)).foreach(u =>
-      (1L to 3L).foreach(p => VoteJdbc.create(p, 0, u.getId, fresh.getId)))
+      (1L to 3L).foreach(p => TestData.insertVote(p, 0, u.getId, fresh.getId)))
     def inRound(r: Round) = RoundImageJdbc.pageIds(r.getId, RoundImageJdbc.Status.In).sorted.mkString(",")
 
     // the jurors per file's effect on the scores of the yes/no `all` and the rated `rated`, before anything changes

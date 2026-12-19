@@ -163,7 +163,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         val (root, admin) = (ac.root, ac.admin)
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
         val voter = person("Voter", "voter@example.org", Some(10))
-        selectionDao.batchInsert(Seq(Vote(image().pageId, voter.getId, roundOf(10).getId, 1)))
+        TestData.insertVotes(Seq(Vote(image().pageId, voter.getId, roundOf(10).getId, 1)))
         val adminTarget = person("Other Admin", "other.admin@example.org", Some(10), "admin")
         val mail = new RecordingMail
 

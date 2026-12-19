@@ -111,7 +111,7 @@ class RoundInfoPageSpec extends AppDbSpec {
       testDbApp { app =>
         val f = setUp()
         val r = f.running.getId
-        ImageJdbc.batchInsert(
+        TestData.insertImages(
           (101L to 103L).map(id => org.intracer.wmua.Image(id, s"File:Info$id.jpg", None, None, 640, 480, None)))
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL(

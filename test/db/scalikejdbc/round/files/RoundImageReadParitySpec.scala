@@ -87,7 +87,7 @@ class RoundImageReadParitySpec extends DbSpec {
     * files to 1-3 jurors with random rates; then the app's bulk writers.
     */
   private def setUp(seed: Int): Seq[Long] = {
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val rounds = (1 to 4).map(n =>
       TestData.insertRound(Round(None, n, contestId = contest.getId, active = n != 4)).getId)
     val jurors = (1 to 5).map(n =>
@@ -102,8 +102,8 @@ class RoundImageReadParitySpec extends DbSpec {
       Image(n.toLong, s"File:Image$n.jpg", None, None, 640, 480, monument,
         author = if (n % 5 == 0) Some(authors(n % 2)) else None)
     }
-    imageDao.batchInsert(images)
-    monumentDao.batchInsert(images.flatMap(_.monumentId).map(id => new Monument(id = id, name = s"M $id", page = "T")))
+    TestData.insertImages(images)
+    TestData.insertMonuments(images.flatMap(_.monumentId).map(id => new Monument(id = id, name = s"M $id", page = "T")))
     DB.autoCommit(implicit s => sql"UPDATE monument SET adm1 = SUBSTR(id, 1, 6)".update())
     val random = new Random(seed)
     rounds.foreach { roundId =>
@@ -111,7 +111,7 @@ class RoundImageReadParitySpec extends DbSpec {
       val votes = images.filter(_ => random.nextInt(4) > 0).flatMap { image =>
         random.shuffle(jurors).take(1 + random.nextInt(3)).map(j => Vote(image, j, round, random.nextInt(3) - 1))
       }
-      selectionDao.batchInsert(votes)
+      TestData.insertVotes(votes)
     }
     // votes no read lists: without a page id, and of a round that doesn't exist
     DB.autoCommit { implicit s =>

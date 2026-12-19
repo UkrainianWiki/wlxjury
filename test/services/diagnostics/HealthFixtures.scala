@@ -31,12 +31,12 @@ object HealthFixtures {
       : ContestJury = {
     // category ids are reused after a truncation: the country cache must not keep another's
     CountryFilesCache.clear()
-    val contest = ContestJuryJdbc.create(None, name, year, country)
-    val categoryId = CategoryJdbc.findOrInsert(ImageService.ownCategory(contest.getId))
-    ContestJuryJdbc.setImagesSource(contest.getId, source)
-    ContestJuryJdbc.setCategory(contest.getId, categoryId)
+    val contest = TestData.insertContest(None, name, year, country)
+    val categoryId = TestData.findOrInsertCategory(ImageService.ownCategory(contest.getId))
+    TestData.setContestSource(contest.getId, source)
+    TestData.setContestCategory(contest.getId, categoryId)
     val stored = DB.readOnly(implicit s => ImageJdbc.existingIds(files.toSet)).toSet
-    ImageJdbc.batchInsert(files.filterNot(stored).map(id => Image(id, s"File:Health $id.jpg", None, None, 640, 480, None)))
+    TestData.insertImages(files.filterNot(stored).map(id => Image(id, s"File:Health $id.jpg", None, None, 640, 480, None)))
     DB.autoCommit(implicit s => CategoryLinkJdbc.linkIgnore(categoryId, files))
     ContestJuryJdbc.findById(contest.getId).get
   }
@@ -44,7 +44,7 @@ object HealthFixtures {
   /** Adds the files to the contest's category, as an import does. */
   def addFiles(contest: ContestJury, files: Seq[Long]): Unit = {
     val stored = DB.readOnly(implicit s => ImageJdbc.existingIds(files.toSet)).toSet
-    ImageJdbc.batchInsert(files.filterNot(stored).map(id => Image(id, s"File:Health $id.jpg", None, None, 640, 480, None)))
+    TestData.insertImages(files.filterNot(stored).map(id => Image(id, s"File:Health $id.jpg", None, None, 640, 480, None)))
     DB.autoCommit(implicit s => CategoryLinkJdbc.linkIgnore(contest.categoryId.get, files))
     CountryFilesCache.clear()
   }

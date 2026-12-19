@@ -37,8 +37,8 @@ class CommentAuthorizationSpec extends AppDbSpec {
     * a member of A not in the round; B's juror; A's organizer and admin; and root.
     */
   private def fixture(): Fixture = {
-    val a = contestDao.create(None, "WLE", 2024, "Ukraine")
-    val b = contestDao.create(None, "WLM", 2024, "Poland")
+    val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val b = TestData.insertContest(None, "WLM", 2024, "Poland")
     val round = TestData.insertRound(Round(None, 1, Some("A round"), contestId = a.getId, active = true))
     def user(name: String, role: String, contest: ContestJury) =
       TestData.createAccount(
@@ -53,9 +53,9 @@ class CommentAuthorizationSpec extends AppDbSpec {
     val root =
       TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     val image = Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))
-    imageDao.batchInsert(Seq(image))
+    TestData.insertImages(Seq(image))
     TestData.addRoundUsers(round, Seq(juror, both).map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    selectionDao.batchInsert(Seq(juror, both).map(j => Vote(image, j, round)))
+    TestData.insertVotes(Seq(juror, both).map(j => Vote(image, j, round)))
     Fixture(a, b, round, image, juror, member, both, jurorB, organizer, admin, root)
   }
 

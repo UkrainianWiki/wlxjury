@@ -1,10 +1,10 @@
 package services
 
-import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, RegionCountCache}
+import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, RegionCountCache, TxRunner}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Logging
 import play.api.i18n.Messages
-import scalikejdbc.{AutoSession, DB, DBSession}
+import scalikejdbc.{AutoSession, DBSession}
 import services.imports.ImageImportHandler.Mode
 import services.imports.{ImageImportHandler, ImportParams, ImportSource, MonumentListImportHandler}
 import services.jobs.{Job, JobJdbc, JobScheduler}
@@ -19,7 +19,8 @@ import javax.inject.Inject
 class ImageService @Inject() (
     jobs: JobScheduler,
     imageImport: ImageImportHandler,
-    monumentLists: MonumentListImportHandler
+    monumentLists: MonumentListImportHandler,
+    tx: TxRunner
 ) extends Logging {
 
   /** Starts adding to the contest's files those of `source` (a category, a template or a
@@ -94,7 +95,7 @@ class ImageService @Inject() (
     ContestKind.monumentIdTemplate(contest).toSeq.flatMap { template =>
       val params = ImportParams(contest.getId, Mode.MonumentIds, source, monumentIdTemplate = Some(template))
       val created: Seq[Either[Job, Job]] =
-        try DB.localTx { implicit session =>
+        try tx.localTx { implicit session =>
             val queued = (monumentLists.newJob(contest, createdBy).toSeq :+ imageImport.newJob(params, createdBy))
               .map(jobs.enqueue)
             val running = queued.collect { case Left(job) => job }
@@ -128,7 +129,7 @@ class ImageService @Inject() (
 
   /** Creates the job in a transaction, and starts it once that has committed. */
   private def start(create: DBSession => Either[Job, Job]): Either[Job, Job] = {
-    val job = DB.localTx(create)
+    val job = tx.localTx(create)
     job.foreach(j => jobs.started(j.id))
     job
   }

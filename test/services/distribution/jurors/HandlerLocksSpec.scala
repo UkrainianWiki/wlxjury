@@ -9,6 +9,7 @@ import scalikejdbc._
 import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
@@ -65,7 +66,7 @@ class HandlerLocksSpec extends DbSpec {
     implicit val contest: ContestJury = createContests(11).head
     val images = (9001L to 9003L).map(i =>
       Image(i, s"File:Other$i.jpg", None, None, 640, 480, monumentId = Some(s"46-101-$i")))
-    imageDao.batchInsert(images :+ Image(9004L, "File:Other9004.jpg", None, None, 640, 480, None))
+    TestData.insertImages(images :+ Image(9004L, "File:Other9004.jpg", None, None, 640, 480, None))
     addToContestCategory(contest.getId, images)
     val juror = createUsers("jury", 50).head
     val round = roundService.createNewRound(

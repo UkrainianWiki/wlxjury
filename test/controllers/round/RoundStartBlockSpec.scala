@@ -31,7 +31,7 @@ class RoundStartBlockSpec extends AppDbSpec {
   private case class Fixture(contestId: Long, admin: User, organizer: User)
 
   private def fixture(): Fixture = {
-    val contest = contestDao.create(None, "WLE", 2024, "Serbia")
+    val contest = TestData.insertContest(None, "WLE", 2024, "Serbia")
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
     Fixture(contest.getId, admin, organizer)
@@ -72,7 +72,7 @@ class RoundStartBlockSpec extends AppDbSpec {
   /** `round`'s files matched: `in` it, as its fill leaves them (two of the contest's files). */
   private def matched(round: Round): Unit = {
     if (db.scalikejdbc.ImageJdbc.findById(1L).isEmpty)
-      imageDao.batchInsert(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, None)))
+      TestData.insertImages(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, None)))
     WriteTx.write { implicit s =>
       Round.lock(Seq(round.getId))
       RoundImageJdbc.addFilled(round.getId, Seq(1L, 2L), RoundImageJdbc.Origin.Manual)

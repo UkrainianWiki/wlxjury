@@ -96,9 +96,9 @@ object PlanSeed {
 
   /** Creates the contests, accounts, rounds and votes; returns the corner and the timings. */
   def seed(c: Connection, mode: Mode = SeedMode, fillerRounds: Int = FillerRounds): (Corner, Timings) = {
-    val contest = ContestJuryJdbc.create(None, "Query plans: corner", 2026, "Corner")
+    val contest = TestData.insertContest(None, "Query plans: corner", 2026, "Corner")
     db.scalikejdbc.TestDb.setSource(contest.getId, Some("Category:Query plan corner"))
-    val fillerContest = ContestJuryJdbc.create(None, "Query plans: filler", 2026, "Filler")
+    val fillerContest = TestData.insertContest(None, "Query plans: filler", 2026, "Filler")
 
     val juror =
       TestData.createAccount(User("Corner juror", "corner-juror@plans.test", None, Set("jury"), contestId = contest.id))
@@ -221,7 +221,7 @@ object PlanSeed {
     import org.intracer.wmua.{Image, Vote}
     import scalikejdbc.DB
 
-    val contest = ContestJuryJdbc.create(None, "Query plans: vote moves", 2026, "Moves")
+    val contest = TestData.insertContest(None, "Query plans: vote moves", 2026, "Moves")
     val jurors = (1 to 3).map(i =>
       TestData.createAccount(
         User(s"Moves juror $i", s"moves-juror-$i@plans.test", None, Set("jury"), contestId = contest.id)))
@@ -234,9 +234,9 @@ object PlanSeed {
       (round(1, active = false), round(2, active = true), round(3, active = false), round(4, active = true))
     val (nAside, nBack, nArchive, nRestore) = MoveWindows
     val files = (1 to nAside + nBack + nArchive + nRestore).map(i => (Images + i).toLong)
-    ImageJdbc.batchInsert(files.map(id => Image(id, s"File:Query plan move $id.jpg", None, None, 4000, 3000, None)))
+    TestData.insertImages(files.map(id => Image(id, s"File:Query plan move $id.jpg", None, None, 4000, 3000, None)))
     (for (r <- Seq(a, b, c, d); p <- files; j <- jurors) yield Vote(p, j.getId, r, 0)).grouped(5000)
-      .foreach(VoteJdbc.batchInsert(_))
+      .foreach(TestData.insertVotes(_))
 
     val (aside, rest) = files.splitAt(nAside)
     val (back, rest2) = rest.splitAt(nBack)
@@ -250,12 +250,12 @@ object PlanSeed {
     moveAside(c, aside.take(5) ++ back.take(5))
     // an older row aside of each vote of the first file, under another id
     moveAside(a, aside.take(1))
-    VoteJdbc.batchInsert(jurors.map(j => Vote(aside.head, j.getId, a, 0)))
+    TestData.insertVotes(jurors.map(j => Vote(aside.head, j.getId, a, 0)))
     // the back window: the first file's first juror rated, then all aside; then that juror's unrated row again and
     // the second juror's rated one
-    VoteJdbc.rate(back.head, jurors.head.getId, a, 3)
+    TestData.rateVote(back.head, jurors.head.getId, a, 3)
     moveAside(a, back)
-    VoteJdbc.batchInsert(Seq(Vote(back.head, jurors.head.getId, a, 0), Vote(back.head, jurors(1).getId, a, 4)))
+    TestData.insertVotes(Seq(Vote(back.head, jurors.head.getId, a, 0), Vote(back.head, jurors(1).getId, a, 4)))
     // criteria rates of 0 of the first archive file's votes in round `a` (no vote is rated by them), and three of
     // votes that are in neither table: rows for the check's rates of no vote (PlanScenarios.handlerLocks)
     DB.localTx { implicit s =>
@@ -277,9 +277,9 @@ object PlanSeed {
     import db.scalikejdbc.VoteJdbc
     import org.intracer.wmua.Vote
     import scalikejdbc.DB
-    VoteJdbc.rate(m.restore.head, m.jurors.head, m.b, 3)
+    TestData.rateVote(m.restore.head, m.jurors.head, m.b, 3)
     DB.localTx { implicit s => services.imports.DeletedFiles.markDeleted(m.restore); () }
-    VoteJdbc.batchInsert(Seq(Vote(m.restore.head, m.jurors.head, m.b, 0), Vote(m.restore.head, m.jurors(1), m.b, 4)))
+    TestData.insertVotes(Seq(Vote(m.restore.head, m.jurors.head, m.b, 0), Vote(m.restore.head, m.jurors(1), m.b, 4)))
   }
 
   /** vote's secondary indexes as `INDEX name (columns)` clauses, by name, from the server. */

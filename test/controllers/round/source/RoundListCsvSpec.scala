@@ -366,7 +366,7 @@ class RoundListCsvSpec extends AppDbSpec {
       val files = Seq(FakeFile(Image(101L, "File:=SUM(A1).jpg", None, None, 1000, 800)))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
-        val other = contestDao.create(None, "WLM", 2026, "Nepal")
+        val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
         // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
         val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
           root = false, admin = false).create()
@@ -408,7 +408,7 @@ class RoundListCsvSpec extends AppDbSpec {
           Image(3L, "File:Three.jpg", None, None, 1000, 800))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
-        val other = contestDao.create(None, "WLM", 2026, "Nepal")
+        val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
         // the admin is contestWithFiles'
         val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false).create()
         val (organizer, juror, outsider) = (cast.organizer, cast.juror, cast.otherAdmin)
@@ -689,7 +689,7 @@ class RoundListCsvSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         contestWithFiles(images)
         val counted = DB.localTx { implicit s =>
-          val category = db.scalikejdbc.CategoryJdbc.findOrInsert("Category:Counted")
+          val category = TestData.findOrInsertCategory("Category:Counted")
           (CategoryLinkJdbc.linkCounted(category, Seq(2L, 1L, 2L)), CategoryLinkJdbc.linkCounted(category, Seq(3L, 2L)),
             CategoryLinkJdbc.linkCounted(category, Nil))
         }
@@ -708,7 +708,7 @@ class RoundListCsvSpec extends AppDbSpec {
             sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, 1)".update()
             id
           }
-          db.scalikejdbc.ContestJuryJdbc.setCategory(contest.getId, legacy)
+          TestData.setContestCategory(contest.getId, legacy)
           // the form says the switch before it is made: which category's files, how many
           val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/new?contestId=${contest.getId}")))
           val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
@@ -735,13 +735,13 @@ class RoundListCsvSpec extends AppDbSpec {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           // the contest's files are a category another contest has too (from before contests had their own)
-          val other = contestDao.create(None, "WLM", 2026, "Nepal")
+          val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
           val shared = DB.autoCommit { implicit s =>
             val id = sql"INSERT INTO category (title) VALUES ('Category:Shared')".updateAndReturnGeneratedKey()
             sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, 1)".update()
             id
           }
-          Seq(contest.getId, other.getId).foreach(db.scalikejdbc.ContestJuryJdbc.setCategory(_, shared))
+          Seq(contest.getId, other.getId).foreach(TestData.setContestCategory(_, shared))
           val category = contestDao.findById(contest.getId).get.categoryId
           // the box says nothing would be added, and asks no confirmation
           val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/new?contestId=${contest.getId}")))
@@ -761,7 +761,7 @@ class RoundListCsvSpec extends AppDbSpec {
     "be refused with the form for an organizer, a juror and another contest's admin" in {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, _) = contestWithFiles(Nil)
-        val other = contestDao.create(None, "WLM", 2026, "Nepal")
+        val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
         // the admin is contestWithFiles'
         val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false).create()
         val csv = Some("filename\nA.jpg\n".getBytes(StandardCharsets.UTF_8))
@@ -796,7 +796,7 @@ class RoundListCsvSpec extends AppDbSpec {
       .map(_.long(1)).list().toSet
 
   private def contestWithFiles(images: Seq[Image]) = {
-    val contest = contestDao.create(None, "WLE", 2026, "Nepal")
+    val contest = TestData.insertContest(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     if (images.nonEmpty) {
       addContestFiles(contest.getId, images)

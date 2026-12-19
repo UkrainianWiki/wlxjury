@@ -96,7 +96,7 @@ class NavbarMenusSpec extends AppDbSpec {
           // a gallery-type page whose bar happens to be empty (the contest files of a contest
           // without files: one page, no region menu) keeps the menu alone: pagesInline
           {
-            val empty = contestDao.create(None, "WLE", 2026, "Ukraine")
+            val empty = TestData.insertContest(None, "WLE", 2026, "Ukraine")
             val files = page(app, f.root, s"/contest/${empty.getId}/files")
             (files.select(".wlx-nav-filters, .wlx-nav-order, .wlx-nav-pager").size === 0) and
               (files.select(".wlx-nav-pages-inline, .wlx-page-link").size === 0) and
@@ -115,7 +115,7 @@ class NavbarMenusSpec extends AppDbSpec {
         val f = build()
         val c = f.contest.getId
         // the organizer of contest A is a juror of contest B: on B's pages a juror, no Statistics
-        val b = contestDao.create(None, "WLE", 2026, "Ukraine")
+        val b = TestData.insertContest(None, "WLE", 2026, "Ukraine")
         val rb =
           TestData.insertRound(Round(None, 1, Some("B 1"), contestId = b.getId, rates = Round.binaryRound, active = true))
         TestData.addMembership(f.organizer.getId, b.getId, "jury")

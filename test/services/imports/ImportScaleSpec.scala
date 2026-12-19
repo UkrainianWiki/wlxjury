@@ -1,12 +1,14 @@
 package services.imports
 
 import db.scalikejdbc.ImageJdbc
+import db.scalikejdbc.PoolTxRunner
 import gatling.setup.HeapWatcher
 import org.intracer.wmua.Image
 import play.api.Configuration
 import services.ImageService
 import services.jobs.{JobScheduler, JobStatus}
 import testkit.DbSpec
+import testkit.TestData
 
 import java.io.File
 import java.lang.management.ManagementFactory
@@ -84,7 +86,7 @@ class ImportScaleSpec extends DbSpec {
           super.files(pageIds, info, text)
         }
       }
-      val contest = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine",
+      val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine",
         monumentIdTemplate = Some("Monument Ukraine"))
       val handler = new ImageImportHandler(commons, Configuration("jobs.commonsImport.pageSize" -> pageSize))
       val scheduler = new JobScheduler(Seq(handler),
@@ -93,7 +95,7 @@ class ImportScaleSpec extends DbSpec {
       scheduler.start()
       try {
         val service = new ImageService(scheduler, handler,
-          new MonumentListImportHandler(new FakeMonumentListSource(), Configuration.empty))
+          new MonumentListImportHandler(new FakeMonumentListSource(), Configuration.empty), tx = PoolTxRunner)
         val baseline = heapUsedAfterGcMb() // the fake Commons holds the whole fixture
         HeapWatcher.start("import")
         val started = System.nanoTime()

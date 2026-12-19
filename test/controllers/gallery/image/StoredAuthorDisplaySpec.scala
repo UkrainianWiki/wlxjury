@@ -24,7 +24,7 @@ class StoredAuthorDisplaySpec extends AppDbSpec {
 
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
-    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, Some("R"), contestId = contest.getId, active = true))
     def user(name: String, role: String) =
       TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))
@@ -35,8 +35,8 @@ class StoredAuthorDisplaySpec extends AppDbSpec {
       Image(1L, "File:F1.jpg", None, None, 640, 480, author = Some("[[User:Петро_Грушко|Петро]]")),
       Image(2L, "File:F2.jpg", None, None, 640, 480, author = Some("{{SergiyBobokPhotos}}"))
     )
-    imageDao.batchInsert(images)
-    selectionDao.batchInsert(images.map(i => Vote(i, juror, round, 0)))
+    TestData.insertImages(images)
+    TestData.insertVotes(images.map(i => Vote(i, juror, round, 0)))
     Fixture(round, organizer, juror)
   }
 

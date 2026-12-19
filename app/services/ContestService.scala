@@ -1,6 +1,6 @@
 package services
 
-import db.scalikejdbc.ContestJuryJdbc
+import db.scalikejdbc.{ContestJuryJdbc, TxRunner}
 import org.intracer.wmua.ContestJury
 import org.scalawiki.MwBot
 import org.scalawiki.dto.Namespace
@@ -10,7 +10,7 @@ import spray.util.pimpFuture
 
 import javax.inject.Inject
 
-class ContestService @Inject() (val commons: MwBot) {
+class ContestService @Inject() (val commons: MwBot, tx: TxRunner) {
 
   def importContests(formContest: String, actorId: Option[Long] = None): Iterable[ContestJury] = {
     val imported =
@@ -62,7 +62,7 @@ class ContestService @Inject() (val commons: MwBot) {
     * its creation (V109: `created_at`, `created_by` and a `contest_change` row), in one transaction.
     */
   def createContest(contest: ContestJury, actorId: Option[Long] = None, how: String = "api"): ContestJury =
-    scalikejdbc.DB.localTx { implicit session =>
+    tx.localTx { implicit session =>
       val created = ContestJuryJdbc.create(
         contest.id,
         contest.name,
@@ -87,16 +87,7 @@ class ContestService @Inject() (val commons: MwBot) {
   def updateContest(contest: ContestJury, actorId: Option[Long] = None): Either[String, Unit] =
     contest.id.fold[Either[String, Unit]](Left("error.contest.not.found")) { id =>
       services.series.ContestSeries.editIdentity(id, contest, actorId) { implicit session =>
-        ContestJuryJdbc.updateById(id)
-          .withAttributes(
-            "name" -> contest.name,
-            "year" -> contest.year,
-            "country" -> contest.country,
-            "images" -> contest.images,
-            "monumentIdTemplate" -> contest.monumentIdTemplate,
-            "campaign" -> contest.campaign
-          )
-        ()
+        ContestJuryJdbc.updateIdentity(id, contest)
       }.left.map(k => if (k == "contest.not.found") "error.contest.not.found" else k)
     }
 

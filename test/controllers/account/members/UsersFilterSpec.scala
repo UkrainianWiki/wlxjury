@@ -51,11 +51,11 @@ class UsersFilterSpec extends AppDbSpec {
     *  - Gus: admin of WLE International 2025, juror of WLM Ukraine 2025.
     */
   private def fixture(): Fixture = {
-    val wlmUa2024 = contestDao.create(None, WLM, 2024, "Ukraine")
-    val wlmUa2025 = contestDao.create(None, WLM, 2025, "Ukraine")
-    val wleAm2025 = contestDao.create(None, WLE, 2025, "Armenia")
-    val wleIntl2025 = contestDao.create(None, WLE, 2025, "International")
-    val wleAnimals2025 = contestDao.create(None, WLE, 2025, "Ukraine, Animals")
+    val wlmUa2024 = TestData.insertContest(None, WLM, 2024, "Ukraine")
+    val wlmUa2025 = TestData.insertContest(None, WLM, 2025, "Ukraine")
+    val wleAm2025 = TestData.insertContest(None, WLE, 2025, "Armenia")
+    val wleIntl2025 = TestData.insertContest(None, WLE, 2025, "International")
+    val wleAnimals2025 = TestData.insertContest(None, WLE, 2025, "Ukraine, Animals")
     val root =
       TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
     def account(name: String, memberships: (ContestJury, String)*): User = {
@@ -184,7 +184,7 @@ class UsersFilterSpec extends AppDbSpec {
     "name the countries and sort them in the page's language" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val wleSe2025 = contestDao.create(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
+        val wleSe2025 = TestData.insertContest(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
         val sven = TestData.createAccount(User("Sven", "sven@example.com", password = Some("hash")))
         TestData.addMembership(sven.getId, wleSe2025.getId, "jury")
         def ukPage(path: String) = Jsoup.parse(contentAsString(route(app,
@@ -285,7 +285,7 @@ class UsersFilterSpec extends AppDbSpec {
           name <- Seq(WLM, WLE, "Wiki Loves Folklore")
           country <- countries
         } yield ContestJury(None, name, year, country, None)
-        contestDao.batchInsert(more)
+        TestData.insertContests(more)
         DB.localTx { implicit tx =>
           (1 to 3000).grouped(500).foreach { batch =>
             val rows = batch.map(i => sqls"(${s"Person $i"}, ${s"p$i@example.org"})")

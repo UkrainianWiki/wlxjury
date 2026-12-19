@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PoolTxRunner, TxRunner, User, UserIdentityJdbc}
+import db.scalikejdbc.{TxRunner, User, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import play.api.Logger
 import play.api.i18n.I18nSupport
@@ -33,7 +33,7 @@ class OAuthController @Inject() (
     blocking: BlockingExecutionContext,
     cc: ControllerComponents,
     val themeCookies: ThemeCookies,
-    tx: TxRunner = PoolTxRunner
+    tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport
     with LoginResults {

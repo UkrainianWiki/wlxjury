@@ -29,15 +29,15 @@ class AllJurorsListSpec extends AppDbSpec {
     * two and leaves the others unrated.
     */
   private def fixture(files: Int, firstSelects: Int): Fixture = {
-    val contest = contestDao.create(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, rates = Round.binaryRound, active = true))
     val jurors = (1 to 2).map(i =>
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
     val images = (1 to files).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, Some(f"80-361-$i%04d")))
-    imageDao.batchInsert(images)
-    selectionDao.batchInsert(images.flatMap { image =>
+    TestData.insertImages(images)
+    TestData.insertVotes(images.flatMap { image =>
       val i = image.pageId
       Seq(Vote(image, jurors(0), round, if (i <= firstSelects) 1 else -1),
         Vote(image, jurors(1), round, if (i <= 2) 1 else 0))

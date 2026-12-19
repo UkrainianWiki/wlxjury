@@ -31,8 +31,8 @@ private[contest] object AuthorsFixture {
     * tables.
     */
   def build(): Fixture = {
-    val a = ContestJuryJdbc.create(None, "WLM", 2026, "Ukraine")
-    val b = ContestJuryJdbc.create(None, "WLE", 2026, "Ukraine")
+    val a = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val b = TestData.insertContest(None, "WLE", 2026, "Ukraine")
     def user(name: String, role: String, contest: Option[ContestJury], account: Option[String] = None) =
       TestData.createAccount(
         User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.flatMap(_.id),
@@ -51,7 +51,7 @@ private[contest] object AuthorsFixture {
     val binary = TestData.insertRound(Round(None, 1, Some("Yes-no"), contestId = a.getId, active = true))
     val otherRound = TestData.insertRound(Round(None, 1, Some("B"), contestId = b.getId, active = true))
     TestData.addRoundUsers(binary, Seq(RoundUser(binary.getId, juror.getId, "jury", active = true)))
-    VoteJdbc.batchInsert(Seq(1L -> 1, 2L -> -1, 3L -> 0, 4L -> 1, 6L -> 0, 7L -> -1).map { case (id, rate) =>
+    TestData.insertVotes(Seq(1L -> 1, 2L -> -1, 3L -> 0, 4L -> 1, 6L -> 0, 7L -> -1).map { case (id, rate) =>
       Vote(images.find(_.pageId == id).get, juror, binary, rate)
     })
     Fixture(a, binary, otherRound, admin, organizer, juror, otherOrganizer, root)

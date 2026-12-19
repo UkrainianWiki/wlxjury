@@ -33,7 +33,7 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
 
   private def setUp(): Unit = {
     createContests(contestId, 11L)
-    imageDao.batchInsert(Seq(Image(1L, "File:One.jpg", None, None, 640, 480)))
+    TestData.insertImages(Seq(Image(1L, "File:One.jpg", None, None, 640, 480)))
     cast.create()
   }
 

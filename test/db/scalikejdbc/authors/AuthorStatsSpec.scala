@@ -24,7 +24,7 @@ class AuthorStatsSpec extends RollbackDbSpec {
 
   /** Files by `authors` (page id -> stored author). */
   private def files(authors: (Long, Option[String])*)(implicit session: DBSession): Unit =
-    imageDao.batchInsert(authors.map { case (id, author) =>
+    TestData.insertImages(authors.map { case (id, author) =>
       Image(id, s"File:F$id.jpg", None, None, 640, 480,
         author = author)
     })
@@ -40,7 +40,7 @@ class AuthorStatsSpec extends RollbackDbSpec {
   private def round(round: Round)(implicit session: DBSession): Round = TestData.insertRound(round)
 
   private def votes(round: Round, rates: (Long, Long, Int)*)(implicit session: DBSession): Unit =
-    selectionDao.batchInsert(rates.map { case (page, juror, rate) => Vote(page, juror, round.getId, rate) })
+    TestData.insertVotes(rates.map { case (page, juror, rate) => Vote(page, juror, round.getId, rate) })
 
   private def byAuthor(rows: Seq[AuthorStats.Row]): Map[Option[String], AuthorStats.Row] = {
     rows.map(_.author).distinct.size === rows.size

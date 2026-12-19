@@ -208,7 +208,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val h = new Hooks(chunkRows = 10)
       // committed on its own connection between the window's read and the rows' lock
       h.onLock = Some(_ =>
-        DB.localTx { implicit autoSession => VoteJdbc.rate(1L, a.getId, r, 1); VoteJdbc.rate(1L, b.getId, r, -1) })
+        DB.localTx { implicit autoSession => TestData.rateVote(1L, a.getId, r, 1); TestData.rateVote(1L, b.getId, r, -1) })
       implicit val (service, _) = inline(h)
       val job = queued(change(service, round, 1, admin))
       (job.status === JobStatus.Done) and (rows(r, 1L) === Seq(a.getId -> 1, b.getId -> -1)) and
@@ -271,7 +271,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       // p1 in the round, b's row only aside (as a restore can leave it); p2 deleted on Commons, its rows aside;
       // p3 disqualified, b's row aside
       DB.localTx { implicit autoSession =>
-        VoteJdbc.create(p1, 0, b.getId, r)
+        TestData.insertVote(p1, 0, b.getId, r)
         Seq(p1, p3).foreach { p =>
           sql"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r AND page_id = $p AND jury_id = ${b.getId}".update()
           sql"DELETE FROM vote WHERE round_id = $r AND page_id = $p AND jury_id = ${b.getId}".update()
@@ -306,7 +306,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     "go from every juror to N and back (0 ↔ 2)" in {
       val (round, js, admin) = setUp(4, 0, jurors = 3)
       val r = round.getId
-      VoteJdbc.rate(1L, js.head.getId, r, 1)
+      TestData.rateVote(1L, js.head.getId, r, 1)
       implicit val (service, _) = inline(new Hooks(chunkRows = 2))
       val down = queued(change(service, round, 2, admin))
       val afterDown = perPage(r)
@@ -343,7 +343,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
           Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
           ready.countDown()
           go.await(30, java.util.concurrent.TimeUnit.SECONDS)
-          VoteJdbc.rate(1L, a.getId, r, 1)(tx)
+          TestData.rateVote(1L, a.getId, r, 1)(tx)
         })
         ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
         val changing = scala.concurrent.Future(queued(change(service, round, 1, admin)))
@@ -376,8 +376,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
           }
         }
         h.first = Some(() => {
-          VoteJdbc.rate(2L, js.head.getId, r, 1)
-          if (rateBoth) VoteJdbc.rate(2L, js(1).getId, r, -1)
+          TestData.rateVote(2L, js.head.getId, r, 1)
+          if (rateBoth) TestData.rateVote(2L, js(1).getId, r, -1)
         })
         implicit val (service, _) = inline(h)
         val job = queued(change(service, round, 1, admin))
@@ -399,14 +399,14 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       implicit val (service, _) = inline(new Hooks(chunkRows = 10))
       val before = shown(round, 1)
       // one juror rates file 1: its other row still goes, the same tasks removed
-      VoteJdbc.rate(1L, a.getId, r, 1)
+      TestData.rateVote(1L, a.getId, r, 1)
       val passed = service.quorum(Round.findById(r).get, 2, 1, admin, before._1, before._2)
       SharedTestDb.truncateAll()
       val (round2, js2, admin2) = setUp(3, 2, jurors = 2)
       val r2 = round2.getId
       val shown2 = shown(round2, 1)
       // both rate file 2: nothing removed from it, now above N
-      VoteJdbc.rate(2L, js2.head.getId, r2, 1); VoteJdbc.rate(2L, js2(1).getId, r2, -1)
+      TestData.rateVote(2L, js2.head.getId, r2, 1); TestData.rateVote(2L, js2(1).getId, r2, -1)
       val refreshed = service.quorum(Round.findById(r2).get, 2, 1, admin2, shown2._1, shown2._2)
       (passed must beAnInstanceOf[RoundRebalanceService.Queued]) and (b.getId must be_>(0L)) and
         (refreshed === RoundRebalanceService.JuryChanged) and (distribution(r2) === 2) and
@@ -435,10 +435,10 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val Seq(a, b, _) = js
       // stars on some files, a ✗ only (rate -1, no grade) on others, nothing on the rest
-      Seq(1L, 2L, 3L).foreach(p => VoteJdbc.rate(p, a.getId, r, 4))
-      VoteJdbc.rate(4L, a.getId, r, 3); VoteJdbc.rate(4L, b.getId, r, 5)
+      Seq(1L, 2L, 3L).foreach(p => TestData.rateVote(p, a.getId, r, 4))
+      TestData.rateVote(4L, a.getId, r, 3); TestData.rateVote(4L, b.getId, r, 5)
       sql"UPDATE round SET worst_mark = TRUE WHERE id = $r".update()
-      VoteJdbc.rate(5L, a.getId, r, -1)
+      TestData.rateVote(5L, a.getId, r, -1)
       def changed(before: Map[Long, Option[Long]], after: Map[Long, Option[Long]], up: Boolean) =
         before.count { case (p, k) =>
           (k, after(p)) match {
@@ -471,8 +471,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val (round, js, admin) = setUp(6, 3, jurors = 3)
       val r = round.getId
       val Seq(a, b, _) = js
-      VoteJdbc.rate(1L, a.getId, r, 1); VoteJdbc.rate(1L, b.getId, r, -1)
-      VoteJdbc.rate(2L, a.getId, r, 1)
+      TestData.rateVote(1L, a.getId, r, 1); TestData.rateVote(1L, b.getId, r, -1)
+      TestData.rateVote(2L, a.getId, r, 1)
       val rated = keys(r, AverageRule.Rated)
       val down = plan(round, 1)
       implicit val (service, _) = inline(new Hooks(chunkRows = 2))
@@ -669,14 +669,14 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val a = js.head
       val p = jurorPages(r, a.getId).last
-      VoteJdbc.rate(p, a.getId, r, 1)
+      TestData.rateVote(p, a.getId, r, 1)
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
       val (service, scheduler) = inline(h)
       val job = queued(change(service, round, 1, admin))
       val atEnd = RoundRebalanceHandler.quorumStateOf(job).ratedAtEnd
       // the round is open again: the juror clears the rating
-      VoteJdbc.rate(p, a.getId, r, 0)
+      TestData.rateVote(p, a.getId, r, 0)
       val retried = scheduler.retry(job.id)
       val after = JobJdbc.findById(job.id).get
       (job.status === JobStatus.Failed) and (atEnd must beSome(1L)) and (retried must beRight) and

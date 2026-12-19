@@ -5,7 +5,6 @@ import db.scalikejdbc.{
   AccountChangeJdbc,
   AccountTokenJdbc,
   ContestJuryJdbc,
-  PoolTxRunner,
   TxRunner,
   User,
   UserContestJdbc,
@@ -22,7 +21,7 @@ import scala.util.control.NonFatal
 
 class UserService @Inject() (val sendMail: SMTPOrWikiMail,
     configuration: Configuration,
-    tx: TxRunner = PoolTxRunner) {
+    tx: TxRunner) {
 
   import UserService._
 

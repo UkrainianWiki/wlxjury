@@ -435,7 +435,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val april = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Contest, day("2026-04-01"),
           day("2026-04-30"), kyiv)
         DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(uploadWindow = Some(april))))
-        ContestJuryJdbc.setUploadPeriod(contestId, Some(day("2026-05-01")), Some(day("2026-05-31")), "Europe/Kyiv")
+        TestData.setUploadPeriod(contestId, Some(day("2026-05-01")), Some(day("2026-05-31")), "Europe/Kyiv")
         val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
         val code = status(post(app, Some("admin@example.com"), submit(r), dated("contest"): _*))
         val job = JobJdbc.findById(previews(r).head._1).get
@@ -467,11 +467,11 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val m = messages(app)
         val juror = User.findByEmail("juror@example.com").head
         // file 5 (June) voted: outside the dates only
-        VoteJdbc.rate(5, juror.getId, r, 1)
+        TestData.rateVote(5, juror.getId, r, 1)
         require(status(post(app, Some("admin@example.com"), submit(r), may: _*)) == SEE_OTHER)
         val onlyDates = shown(app, r, latest(r).id, "outside")
         // file 1 (small) voted too, and the filter of at least 1 Mpx: a voted file of each kind
-        VoteJdbc.rate(1, juror.getId, r, 1)
+        TestData.rateVote(1, juror.getId, r, 1)
         require(status(post(app, Some("admin@example.com"), submit(r),
           (may.filterNot(_._1 == "minMpx") :+ ("minMpx" -> "1")): _*)) == SEE_OTHER)
         val both = shown(app, r, latest(r).id, "outside")
@@ -728,7 +728,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
             services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
               .toOption.get
           val Seq(old, now) = Seq(2019, thisYear).map { y =>
-            val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
+            val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
             services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
             TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
             val imgs = Seq(Image(c.getId * 100 + 1, s"File:C${c.getId}.jpg", None, None, 3000, 2000, Some("12-345-1")))

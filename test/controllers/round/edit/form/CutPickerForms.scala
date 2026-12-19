@@ -31,7 +31,7 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
       TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
     TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
     for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8, 4L -> 8, 5L -> 7, 6L -> 6, 7L -> 6, 8L -> 5); j <- jurors)
-      VoteJdbc.create(page, rate, j.getId, prev.getId)
+      TestData.insertVote(page, rate, j.getId, prev.getId)
     (contestDao.findById(contest.getId).get, roundDao.findById(prev.getId).get)
   }
 
@@ -93,7 +93,7 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
     val (contest, prev) = setUp()
     val binary =
       TestData.insertRound(Round(None, 2, Some("Yes/no"), contest.getId, rates = Round.binaryRound, active = false))
-    val third = contestDao.create(None, "WLM", 2027, "Ukraine")
+    val third = TestData.insertContest(None, "WLM", 2027, "Ukraine")
     val elsewhere = TestData.insertRound(Round(None, 1, Some("Elsewhere"), third.getId, rates = Round.ratesById(10),
       previous = Some(prev.getId.toString)))
     val stored = TestData.insertRound(Round(None, 2, Some("Old"), contest.getId, rates = Round.ratesById(10),
@@ -102,9 +102,9 @@ private[form] object CutPickerForms extends TestDb with RoundPhaseFixtures {
       active = true, previous = Some(prev.getId.toString), topImages = Some(5),
       prevMinAvgRate = Some(BigDecimal("7.5"))))
     val more = (9L to 28L).map(i => Image(i, s"File:More$i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))
-    imageDao.batchInsert(more)
+    TestData.insertImages(more)
     val jurors = User.findByContest(contest.getId).filter(_.roles.contains("jury"))
-    for (img <- more; j <- jurors) VoteJdbc.create(img.pageId, if (img.pageId <= 18) 4 else 2, j.getId, prev.getId)
+    for (img <- more; j <- jurors) TestData.insertVote(img.pageId, if (img.pageId <= 18) 4 else 2, j.getId, prev.getId)
     ReadFixture(contest, prev, binary, elsewhere, stored, both)
   }
 }

@@ -43,7 +43,48 @@ object TestData {
   /** A contest, by default "WLM" of 2026 in Ukraine (a national contest with regions). */
   def createContest(name: String = "WLM", year: Int = 2026, country: String = "Ukraine")(implicit session: DBSession =
         AutoSession): ContestJury =
-    ContestJuryJdbc.create(None, name, year, country)
+    insertContest(None, name, year, country)
+
+  /** A contest inserted as given ([[ContestJuryJdbc.create]]), in the caller's session, else the auto session. */
+  def insertContest(id: Option[Long], name: String, year: Int, country: String, images: Option[String] = None,
+      categoryId: Option[Long] = None, monumentIdTemplate: Option[String] = None, campaign: Option[String] = None)(
+      implicit session: DBSession = AutoSession): ContestJury =
+    ContestJuryJdbc.create(id, name, year, country, images, categoryId, monumentIdTemplate, campaign)
+
+  /** Contests inserted as given, in one batch ([[ContestJuryJdbc.batchInsert]]), in the caller's session, else the auto
+    * session.
+    */
+  def insertContests(contests: Seq[ContestJury])(implicit session: DBSession = AutoSession): Seq[Int] =
+    ContestJuryJdbc.batchInsert(contests)
+
+  /** The contest's eligible upload period and timezone ([[ContestJuryJdbc.setUploadPeriod]]), in the caller's session,
+    * else the auto session.
+    */
+  def setUploadPeriod(contestId: Long, firstDay: Option[java.time.LocalDate], lastDay: Option[java.time.LocalDate],
+      timezone: String)(implicit session: DBSession = AutoSession): Boolean =
+    ContestJuryJdbc.setUploadPeriod(contestId, firstDay, lastDay, timezone)
+
+  /** The contest's source of files, the text only ([[ContestJuryJdbc.setImagesSource]]), in the caller's session, else
+    * the auto session.
+    */
+  def setContestSource(contestId: Long, images: Option[String])(implicit session: DBSession = AutoSession): Int =
+    ContestJuryJdbc.setImagesSource(contestId, images)
+
+  /** The contest's category, its list of files ([[ContestJuryJdbc.setCategory]]), in the caller's session, else the
+    * auto session.
+    */
+  def setContestCategory(contestId: Long, categoryId: Long)(implicit session: DBSession = AutoSession): Int =
+    ContestJuryJdbc.setCategory(contestId, categoryId)
+
+  /** The contest's greeting of new jurors ([[ContestJuryJdbc.updateGreeting]]), in the caller's session, else the auto
+    * session.
+    */
+  def setGreeting(contestId: Long, greeting: controllers.Greeting)(implicit session: DBSession = AutoSession): Int =
+    ContestJuryJdbc.updateGreeting(contestId, greeting)
+
+  /** The contest's row deleted ([[ContestJuryJdbc.deleteContest]]), in the caller's session, else the auto session. */
+  def deleteContest(contestId: Long)(implicit session: DBSession = AutoSession): Unit =
+    ContestJuryJdbc.deleteContest(contestId)
 
   /** An account for a spec's setup outside a transaction, with a password hash or without
     * ([[User.createWithHash]]): committed at once, in a quiet auto-commit session of its own
@@ -235,6 +276,42 @@ object TestData {
   def votes(round: Round, juror: User, images: Seq[Image], rates: Int*): Seq[Vote] =
     images.zip(rates).map { case (image, rate) => Vote(image, juror, round, rate) }
 
+  /** A vote inserted as given ([[VoteJdbc.create]]: its file added to the round with it), in the caller's session, else
+    * the auto session (then `create` opens a retried transaction of its own, as its default did).
+    */
+  def insertVote(pageId: Long, rate: Int, juryId: Long, roundId: Long,
+      createdAt: Option[java.time.ZonedDateTime] = None, monumentId: Option[String] = None)(implicit
+      session: DBSession = AutoSession): Vote =
+    VoteJdbc.create(pageId, rate, juryId, roundId, createdAt, monumentId)
+
+  /** Vote rows inserted in one batch ([[VoteJdbc.batchInsert]]: their files added to their rounds as `origin` added
+    * them), in the caller's session, else the auto session (then `batchInsert` opens a retried transaction of its own,
+    * as its default did).
+    */
+  def insertVotes(selections: Iterable[Vote],
+      origin: db.scalikejdbc.RoundImageJdbc.Origin = db.scalikejdbc.RoundImageJdbc.Origin.Manual)(implicit
+      session: DBSession = AutoSession): Unit =
+    VoteJdbc.batchInsert(selections, origin)
+
+  /** A juror's vote on the file in the round rated ([[VoteJdbc.rate]]): in the caller's session; with none in scope (the
+    * auto session) in a transaction of its own, retried on a deadlock ([[db.scalikejdbc.WriteTx]]), as `rate`'s former
+    * default did. The specs rely on that retried transaction: `rateVote(page, juror, round, 5)` outside a transaction is
+    * one vote committed at once, retried like a juror's vote, beside the requests of a running app; the app never calls
+    * `rate` (the gallery and the large view vote through `VoteJdbc.rateIfOpen`, a transaction of its own).
+    */
+  def rateVote(pageId: Long, juryId: Long, roundId: Long, rate: Int = 1)(implicit
+      session: DBSession = AutoSession): Int =
+    session match {
+      case _: AutoSession => db.scalikejdbc.WriteTx.write(tx => VoteJdbc.rate(pageId, juryId, roundId, rate)(tx))
+      case s              => VoteJdbc.rate(pageId, juryId, roundId, rate)(s)
+    }
+
+  /** The files' rows inserted as given ([[ImageJdbc.batchInsert]]), in the caller's session, else the auto session
+    * (then each statement commits at once, as `batchInsert`'s former default did).
+    */
+  def insertImages(images: Seq[Image])(implicit session: DBSession = AutoSession): Unit =
+    ImageJdbc.batchInsert(images)
+
   /** The votes written in one batch, in their order. */
   def saveVotes(votes: Seq[Vote]*)(implicit session: DBSession = AutoSession): Unit =
     VoteJdbc.batchInsert(votes.flatten)
@@ -243,4 +320,44 @@ object TestData {
   def addComment(by: User, round: Round, pageId: Long, text: String, at: String = CommentJdbc.now(),
       name: Option[String] = None)(implicit session: DBSession = AutoSession): Comment =
     CommentJdbc.create(by.getId, name.getOrElse(by.fullname), round.getId, Some(round.contestId), pageId, text, at)
+
+  /** A comment inserted as given ([[CommentJdbc.create]]), in the caller's session, else the auto session (then it
+    * commits at once, as `create`'s former default did).
+    */
+  def insertComment(userId: Long, username: String, roundId: Long, contestId: Option[Long], room: Long, body: String,
+      createdAt: String = CommentJdbc.now())(implicit session: DBSession = AutoSession): Comment =
+    CommentJdbc.create(userId, username, roundId, contestId, room, body, createdAt)
+
+  /** The id of the category of `title`, added if there is none ([[CategoryJdbc.findOrInsert]]), in the caller's
+    * session, else the auto session (each statement committing at once, as `findOrInsert`'s former default did).
+    */
+  def findOrInsertCategory(title: String)(implicit session: DBSession = AutoSession): Long =
+    CategoryJdbc.findOrInsert(title)
+
+  /** The files put into the category ([[CategoryLinkJdbc.addToCategory]]), in the caller's session, else the auto
+    * session.
+    */
+  def addToCategory(categoryId: Long, images: Seq[Image])(implicit session: DBSession = AutoSession): Unit =
+    CategoryLinkJdbc.addToCategory(categoryId, images)
+
+  /** The category links inserted as given ([[CategoryLinkJdbc.batchInsert]]), in the caller's session, else the auto
+    * session.
+    */
+  def insertCategoryLinks(links: Seq[org.intracer.wmua.CategoryLink])(implicit
+      session: DBSession = AutoSession): Unit =
+    CategoryLinkJdbc.batchInsert(links)
+
+  /** The monuments upserted ([[db.scalikejdbc.MonumentJdbc.batchInsert]]), in the caller's session, else the auto
+    * session.
+    */
+  def insertMonuments(monuments: Seq[org.scalawiki.wlx.dto.Monument])(implicit
+      session: DBSession = AutoSession): Unit =
+    db.scalikejdbc.MonumentJdbc.batchInsert(monuments)
+
+  /** The monuments inserted, duplicates ignored ([[db.scalikejdbc.MonumentJdbc.batchInsertFresh]]), in the caller's
+    * session, else the auto session.
+    */
+  def insertFreshMonuments(monuments: Seq[org.scalawiki.wlx.dto.Monument])(implicit
+      session: DBSession = AutoSession): Unit =
+    db.scalikejdbc.MonumentJdbc.batchInsertFresh(monuments)
 }

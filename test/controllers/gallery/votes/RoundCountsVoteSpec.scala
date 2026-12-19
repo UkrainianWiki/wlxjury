@@ -33,7 +33,7 @@ class RoundCountsVoteSpec extends AppDbSpec {
   /** A round of `rates` with two jurors and three files, each juror assigned every file. */
   private def fixture(rates: Rates, halfStar: Boolean = false, criteria: Seq[Long] = Nil,
       worstMark: Boolean = false): Fixture = {
-    val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     val round =
       TestData.insertRound(Round(None, 1, Some("Round"), contestId = contest.getId, rates = rates, active = true,
         halfStar = halfStar, criterionIds = criteria, worstMark = worstMark))
@@ -44,8 +44,8 @@ class RoundCountsVoteSpec extends AppDbSpec {
     }
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
     val images = (1L to 3L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    imageDao.batchInsert(images)
-    selectionDao.batchInsert(for (j <- jurors; image <- images) yield Vote(image, j, round, rate = 0))
+    TestData.insertImages(images)
+    TestData.insertVotes(for (j <- jurors; image <- images) yield Vote(image, j, round, rate = 0))
     recompute.untilClean()
     Fixture(contest, round, jurors, images.map(_.pageId))
   }

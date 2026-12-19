@@ -33,7 +33,7 @@ class SeriesAdminsSpec extends DbSpec {
       ContestSeries.createSeriesTx(s"Wiki Loves Monuments in Nepal ${System.nanoTime()}", Some("wlm"), Some("Nepal"),
         None, actor.getId).toOption.get
     val contests = years.map { y =>
-      val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
+      val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
       ContestSeries.setSeries(c.getId, Some(s), actor.getId, None) must beRight
       c
     }
