@@ -43,7 +43,7 @@ Scala, sbt and JDK before choosing it, and read its sources in `target/dep-sourc
 per full Scala version, so sbt-scoverage moves with `scalaVersion`: 2.3.1 while the build was on
 2.13.15 (2.4.x starts at 2.13.16; 2.1.0 couldn't resolve at all, CI plan, "Test coverage"), 2.4.4
 with 2.13.17 (dependency-updates batch, 2026-11-04) and 2.13.18 (its compiler plugin 2.5.2 has a
-`_2.13.18` build; the sbt 1.13.2 update, 2026-12-18).
+`_2.13.18` build; the sbt 1.13 update, #498).
 
 **1.2b The compiler is never older than the scala-library a dependency needs.** Scala 2.13's
 library is backward but not forward binary compatible: a jar built against 2.13.18 may call a
@@ -53,7 +53,7 @@ classpath, and sbt refuses a 2.13 compiler older than it (SIP-51); sbt 1.9.6 put
 own library there instead, which hid the mismatch. So `scalaVersion` follows the newest 2.13.x
 the dependency graph asks for, and the build never pins `scala-library` down with
 `dependencyOverrides` (`sbt evicted` shows who asks for which). Play 3.0.12 asks for **2.13.18**
-(released 2025-11-17), which the build uses since the move to sbt 1.13.2 (2026-12-18); the build
+(released 2025-11-17), which the build uses since the move to sbt 1.13.1 (#498); the build
 had been held at 2.13.17 for the miscompile below, on sbt 1.9.6.
 
 **A known miscompile in 2.13.18, avoided by the code's shape.** 2.13.18 miscompiles a numeric
@@ -187,7 +187,7 @@ read from, so updating it moves the range); Python tools at exact versions where
 plugin (2.6.2, released 2026-07-17), and `version` in `.scalafmt.conf` pins scalafmt itself
 (3.11.5, released 2026-07-27), which the plugin fetches from Maven Central through coursier;
 IntelliJ and Metals read the same `version`. sbt-scalafmt 2.6.x refuses to run on sbt below
-1.12.9 (the build is on 1.13.2), so the plugin was held at 2.5.6 until the sbt update; a plugin
+1.12.9 (the build is on 1.13.1), so the plugin was held at 2.5.6 until the sbt update; a plugin
 update leaves `.scalafmt.conf` and the code as they are (2.6.2's `fmtCheck` passed with no
 reformat). A new scalafmt version
 reformats code: its PR runs `sbt fmt` and carries the reformat (workflow §5.5). *Why:* the
@@ -254,11 +254,15 @@ was an exact hit that saved nothing and fetched the application's jars from Mave
 Maven Central answered HTTP 429 to `sbt dist`, `Docker/publishLocal`, the browser fixture and
 `sbt test` several times a day. Its key also changed with every `project/*.scala` edit, with no
 fallback. sbt 1.9.6's Coursier (lm-coursier 2.1.1) did not retry a failed download and read no
-retry setting. sbt 1.13.2's (lm-coursier 2.1.16, Coursier 2.1.27) retries HTTP 429, 408 and
-the 5xx answers curl retries itself, with backoff and `Retry-After` (Coursier 2.1.25 and 2.1.26); it is not enough on
-CI: on #498 a 429 for `scala-library` 2.13.18's POM outlasted Coursier's own retries (the step
-failed after 490 s). So `sbt-resolve`'s retries stay, and the step also counts Coursier 2.1.27's
-`retryable HTTP error: <url> (HTTP 429)` as a download error (so does `agent-check.py`'s summary). *Example:* adding a library to `build.sbt` gives a new key; the PR's first run
+retry setting. The build's sbt 1.13.1 (lm-coursier 2.1.13, Coursier 2.1.23) doesn't either: it reports a
+429 as `download error: Caught java.io.IOException (Server returned HTTP response code: 429 …)`,
+the same wording as 1.9.6's. sbt 1.13.2 (lm-coursier 2.1.16, Coursier 2.1.27) retries HTTP 429,
+408 and the 5xx answers curl retries itself, with backoff and `Retry-After` (Coursier 2.1.25 and
+2.1.26), and reports a 429 that outlasts them as `retryable HTTP error: <url> (HTTP 429)`; that is
+not enough on CI either: on #498's 1.13.2 run a 429 for `scala-library` 2.13.18's POM outlasted
+Coursier's own retries (the step failed after 490 s). So `sbt-resolve`'s retries stay, and the
+step counts both wordings as a download error (so does `agent-check.py`'s summary), ready for
+1.13.2. *Example:* adding a library to `build.sbt` gives a new key; the PR's first run
 restores master's cache and fetches only the new jars, its saver job saves the PR's own cache, and
 after the merge master's saver does the same for everyone.
 
