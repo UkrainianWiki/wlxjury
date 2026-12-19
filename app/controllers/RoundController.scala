@@ -2445,7 +2445,7 @@ object RoundController {
     */
   def jurorsChosen(user: User, round: Round): Option[Int] =
     Option.when(round.distributing && user.canViewOrgInfo(round))(
-      RoundUser.byRoundId(round.getId).map(_.userId).distinct.size)
+      PoolTxRunner.read(implicit s => RoundUser.byRoundId(round.getId)).map(_.userId).distinct.size)
       .filter(_ > 0)
 
   /** The statistics' rating line: the vote type and highest rate; a rated round's worst mark and criteria, by name. */

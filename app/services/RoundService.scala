@@ -402,7 +402,8 @@ class RoundService @Inject() (
           else if (round.distributing) RoundService.creationIntent(latest)
           else true
         // the jurors only where the files go to them now: a fill held in review needs none yet
-        if (distributeAfter) DistributeImages.checkJury(round, User.distributionJurors(roundId))
+        if (distributeAfter)
+          DistributeImages.checkJury(round, PoolTxRunner.read(implicit s => User.distributionJurors(roundId)))
         // the top-up alone: a distribute (its `assign`, then `topup`), no fill reading new files
         val topUpOnly = topUpWaiting && !newFiles && titles.isEmpty
         if (topUpOnly)
@@ -1051,7 +1052,7 @@ object RoundService {
         if (withDeletedFiles) ImageJdbc.roundDeletedFileCounts(roundId) else (0, 0))
     }
 
-    val roundUsers = RoundUser.byRoundId(roundId).groupBy(_.userId)
+    val roundUsers = PoolTxRunner.read(implicit s => RoundUser.byRoundId(roundId)).groupBy(_.userId)
     val jurors = User
       .findByContest(round.contestId)
       .filter(_.id.exists(byUserCount.contains))
@@ -1383,7 +1384,7 @@ object RoundService {
     * ([[services.distribution.RoundRebalanceService.signature]]'s form): its Distribute posts it back.
     */
   def jurySignature(roundId: Long): String = {
-    val (active, stopped) = RoundUser.byRoundId(roundId).partition(_.active)
+    val (active, stopped) = PoolTxRunner.read(implicit s => RoundUser.byRoundId(roundId)).partition(_.active)
     active.map(_.userId).distinct.sorted.mkString(",") + "|" + stopped.map(_.userId).distinct.sorted.mkString(",")
   }
 

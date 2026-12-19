@@ -387,8 +387,8 @@ object RoundJurorsPage {
         edit = edit,
         snapshot = RoundChanges.values(round, criteria.map(_.name)),
         criteria = criteria,
-        share = Share(PoolTxRunner.read(implicit s => RoundNextStep.inCount(round)), round.distribution,
-          User.distributionJurors(round.getId).size),
+        share = PoolTxRunner.read(implicit s =>
+          Share(RoundNextStep.inCount(round), round.distribution, User.distributionJurors(round.getId).size)),
         texts = textsForm.fill(RoundService.Details(round.directions, round.coordinatorNote, round.deadline)),
         textsDraft = textsDraft(sessionUser.getId, round, actions),
         jury = add.map(_.jury).orElse(

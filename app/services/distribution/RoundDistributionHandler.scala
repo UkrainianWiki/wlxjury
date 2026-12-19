@@ -675,7 +675,8 @@ class RoundDistributionHandler @Inject() (
       if (!countOnly && checkPrevious) RoundDistributionHandler.requireNoPreviousRebalance(round)
       excluded
     }
-    val jurors = round.id.fold(IndexedSeq.empty[User])(User.distributionJurors(_).sortBy(_.getId).toIndexedSeq)
+    val jurors = round.id.fold(IndexedSeq.empty[User])(id =>
+      PoolTxRunner.read(implicit s => User.distributionJurors(id)).sortBy(_.getId).toIndexedSeq)
     // a fill (P3) gives no file to a juror: a round held in review may have none yet (they are
     // chosen before its Distribute, which checks them); "Count new files" only counts
     if (checkJurors && !countOnly) DistributeImages.checkJury(round, jurors)

@@ -210,7 +210,8 @@ class RoundReviewController @Inject() (
                         mayEdit = mayDistribute(user, round),
                         // its coordinator note (V119): for those who see the round's organisation info
                         showNote = user.canViewOrgInfo(round),
-                        roundJurors = User.distributionJurors(round.getId).sortBy(_.getId),
+                        roundJurors = PoolTxRunner.read(implicit s => User.distributionJurors(round.getId)).sortBy(
+                          _.getId),
                         prevChanged = mainView && round.inReview && RoundService.prevChanged(round),
                         reapplied = lastFill.filter(RoundDistributionHandler.reapplyMode).map { j =>
                           val st = RoundDistributionHandler.stateOf(j)
@@ -786,7 +787,7 @@ object RoundReviewController {
       PoolTxRunner.read(implicit s => RoundImageJdbc.statusCounts(round.getId)).getOrElse(RoundImageJdbc.Status.In, 0)
     else 0
     val criterionIds = db.scalikejdbc.RoundCriterion.idsOf(round.getId)
-    val roundJurors = User.distributionJurors(round.getId).sortBy(_.getId)
+    val roundJurors = PoolTxRunner.read(implicit s => User.distributionJurors(round.getId)).sortBy(_.getId)
     val contestJurors = if (ready) User.loadJurors(round.contestId).filter(_.deletedAt.isEmpty) else Nil
     val chosen = if (roundJurors.nonEmpty) roundJurors.flatMap(_.id) else contestJurors.flatMap(_.id)
     val contestRounds = Round.findByContest(round.contestId)
@@ -975,8 +976,8 @@ object RoundReviewController {
     */
   def distributedNotice(round: Round, jobId: Long): Option[DistributedNotice] =
     distributedJob(round, jobId).map(_ =>
-      DistributedNotice(round, PoolTxRunner.read(implicit s => RoundImageJdbc.givenOutCount(round.getId)),
-        User.distributionJurors(round.getId).size))
+      PoolTxRunner.read(implicit s =>
+        DistributedNotice(round, RoundImageJdbc.givenOutCount(round.getId), User.distributionJurors(round.getId).size)))
 
   /** Where the review page's job status goes when the round's distribute ends: the round's statistics with its
     * notice; None for any other job (a fill, a re-apply, a distributed round's top-up: the page reloads).

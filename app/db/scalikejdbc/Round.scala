@@ -1154,10 +1154,10 @@ object RoundUser extends JoinTable[RoundUser] {
   def apply(r: Round, u: User): Option[RoundUser] =
     for (rId <- r.id; uId <- u.id) yield RoundUser(rId, uId, u.contestRole.getOrElse(User.JURY_ROLE), active = true)
 
-  def activeJurors(roundId: Long): List[RoundUser] =
+  def activeJurors(roundId: Long)(implicit session: DBSession): List[RoundUser] =
     where("roundId" -> roundId, "active" -> true).apply()
 
-  def byRoundId(roundId: Long): List[RoundUser] =
+  def byRoundId(roundId: Long)(implicit session: DBSession): List[RoundUser] =
     where("roundId" -> roundId).apply()
 
   /** A round_user row `ru` (of round `r`) of a juror who can vote: `active` TRUE, the account
