@@ -16,10 +16,13 @@ import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, File}
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, CyclicBarrier}
 import javax.imageio.ImageIO
+import scala.concurrent.Promise
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
+import scala.util.Try
 
 class LocalImageCacheServiceSpec extends Specification {
 
@@ -688,7 +691,7 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "stay stopped when a download in flight finishes after the stream failed" in {
       val tmpDir = Files.createTempDirectory("contest-cache-late").toFile
-      val slow = scala.concurrent.Promise[Unit]()
+      val slow = Promise[Unit]()
       val tasks = new TrackingEc
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system)(tasks) {
         override private[services] def downloadAndResize(image: Image) =
@@ -711,7 +714,7 @@ class LocalImageCacheServiceSpec extends Specification {
 
     "not overwrite a newer run's progress with a late update" in {
       val tmpDir = Files.createTempDirectory("contest-cache-newer").toFile
-      val slow = scala.concurrent.Promise[Unit]()
+      val slow = Promise[Unit]()
       val svc = new LocalImageCacheService(mkConfig(tmpDir), system) {
         override private[services] def downloadAndResize(image: Image) = slow.future
       }
@@ -1176,7 +1179,7 @@ class LocalImageCacheServiceSpec extends Specification {
       val tmpDir = Files.createTempDirectory("fetch-large").toFile
       val img = mkImage()
       val px = ImageUtil.resizeTo(SW, SH, 1100) // 1466, the large view's 1x
-      val requested = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+      val requested = new ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
           requested.add(req.uri.path.toString)
@@ -1205,7 +1208,7 @@ class LocalImageCacheServiceSpec extends Specification {
     "pass a large view size that is one of Wikimedia's on as Wikimedia sent it, not decoded" in {
       val tmpDir = Files.createTempDirectory("fetch-large-step").toFile
       val sent = "\u0089PNG not decodable".getBytes("ISO-8859-1")
-      val requested = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+      val requested = new ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
           requested.add(req.uri.path.toString)
@@ -1230,7 +1233,7 @@ class LocalImageCacheServiceSpec extends Specification {
     "fetch a PDF's size as wide as the file from its thumbnail, not from the file" in {
       val tmpDir = Files.createTempDirectory("fetch-pdf").toFile
       val pdf = mkImage(w = 300, h = 400, filename = "Doc.pdf")
-      val requested = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+      val requested = new ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
           requested.add(req.uri.path.toString)
@@ -1358,7 +1361,7 @@ class LocalImageCacheServiceSpec extends Specification {
       val svc = mkService(dir)
       val img = largeImg
       val src = new BufferedImage(2200, 1650, BufferedImage.TYPE_INT_RGB)
-      val barrier = new java.util.concurrent.CyclicBarrier(20)
+      val barrier = new CyclicBarrier(20)
 
       val futures = (1 to 20).map { _ =>
         Future {
@@ -1370,7 +1373,7 @@ class LocalImageCacheServiceSpec extends Specification {
 
       val corrupt = allWidths.filterNot { px =>
         val f = svc.localFile(img, px)
-        f.exists() && scala.util.Try(ImageIO.read(f)).toOption.exists(_ != null)
+        f.exists() && Try(ImageIO.read(f)).toOption.exists(_ != null)
       }
       corrupt must beEmpty
     }
@@ -1383,7 +1386,7 @@ class LocalImageCacheServiceSpec extends Specification {
       val src = new BufferedImage(2200, 1650, BufferedImage.TYPE_INT_RGB)
       val allWidths = Global.thumbnailWidths(4000, 3000).filter(_ < 4000)
 
-      val barrier = new java.util.concurrent.CyclicBarrier(2)
+      val barrier = new CyclicBarrier(2)
       val f1 = Future { barrier.await(); svc1.saveResized(img, src, 2200) }
       val f2 = Future { barrier.await(); svc2.saveResized(img, src, 2200) }
       Await.result(Future.sequence(Seq(f1, f2)), 30.seconds)
@@ -1393,7 +1396,7 @@ class LocalImageCacheServiceSpec extends Specification {
       // No temp files must be left behind (walk subdirectories recursively)
       val tmpFiles = {
         import scala.jdk.CollectionConverters._
-        java.nio.file.Files.walk(dir.toPath)
+        Files.walk(dir.toPath)
           .iterator().asScala
           .filter(p => p.getFileName.toString.startsWith(".tmp-"))
           .toSeq
@@ -1403,7 +1406,7 @@ class LocalImageCacheServiceSpec extends Specification {
       // All produced files must be valid, non-corrupt JPEGs
       val corrupt = allWidths.filterNot { px =>
         val f = svc1.localFile(img, px)
-        f.exists() && scala.util.Try(ImageIO.read(f)).toOption.exists(_ != null)
+        f.exists() && Try(ImageIO.read(f)).toOption.exists(_ != null)
       }
       corrupt must beEmpty
     }
@@ -1420,7 +1423,7 @@ class LocalImageCacheServiceSpec extends Specification {
       val tmpDir = Files.createTempDirectory("fetch-dedup").toFile
       val img = mkImage()
       val downloadCount = new AtomicInteger(0)
-      val latch = new java.util.concurrent.CountDownLatch(1)
+      val latch = new CountDownLatch(1)
 
       withServer { _ =>
         downloadCount.incrementAndGet()
@@ -1433,9 +1436,9 @@ class LocalImageCacheServiceSpec extends Specification {
       } { port =>
         val svc = mkService(tmpDir, serverPort = Some(port))
         val px = neededWidths.head
-        val barrier = new java.util.concurrent.CyclicBarrier(10)
+        val barrier = new CyclicBarrier(10)
 
-        val called = new java.util.concurrent.CountDownLatch(10)
+        val called = new CountDownLatch(10)
 
         val futs = (1 to 10).map { _ =>
           Future {
@@ -1474,7 +1477,7 @@ class LocalImageCacheServiceSpec extends Specification {
       * (the file's for an original) and refuses non-standard widths ([[asWikimedia]]).
       */
     def requested(fetch: LocalImageCacheService => Image => Future[Any]): Seq[String] = {
-      val paths = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+      val paths = new ConcurrentLinkedQueue[String]()
       val binding = Await.result(
         Http().newServerAt("127.0.0.1", 0).bindSync { req =>
           val path = req.uri.path.toString
@@ -1489,7 +1492,7 @@ class LocalImageCacheServiceSpec extends Specification {
       try {
         files.foreach { file =>
           val svc = mkService(mkTempDir(), maxAttempts = 1, serverPort = Some(binding.localAddress.getPort))
-          scala.util.Try(Await.result(fetch(svc)(file), 30.seconds))
+          Try(Await.result(fetch(svc)(file), 30.seconds))
         }
       } finally Await.result(binding.unbind(), 5.seconds)
       paths.asScala.toSeq

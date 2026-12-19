@@ -12,18 +12,25 @@ import db.scalikejdbc.{
   UserIdentity,
   UserIdentityJdbc
 }
+import db.scalikejdbc.{SeriesAdminJdbc, SeriesJdbc}
 import org.apache.pekko.stream.Materializer
+import org.intracer.wmua.ContestJury
 import play.api.Application
+import play.api.Configuration
+import play.api.i18n.Messages
 import play.api.mvc.Result
 import play.api.test._
 import scalikejdbc._
 import services.{AccountNotices, AddFromContest, UserService}
+import services.{AccountTokenService, LinkHost, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
+import java.security.MessageDigest
+import java.time.ZonedDateTime
 import scala.concurrent.Future
 
 /** "Add people from another of your contests" on the users page ([[AddFromContest]], asked for on
@@ -236,7 +243,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val joined = person("Joined", "joined@example.org", Some(20))
         val mail = new RecordingMail
         val service = userService(mail)
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
 
@@ -491,7 +498,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val second = person("Second", "second@example.org", Some(20))
         val mail = new RecordingMail
         val service = userService(mail)
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
         contest.greeting.use must beTrue
@@ -517,10 +524,10 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
         // Google offered on the configured host (wlxjury.host's: no request here)
         val service = userServiceWith(mail,
-          app.configuration ++ play.api.Configuration(
+          app.configuration ++ Configuration(
             "oauth.google.clientId" -> "google-client", "oauth.google.clientSecret" -> "google-secret",
             "oauth.google.hosts" -> Seq("jury.wle.org.ua")))
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
 
@@ -601,10 +608,10 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       after: UserService.SearchAdded => UserService.SearchAdded = identity)(implicit app: Application): UserService =
     new UserService(mail, app.configuration, tx = PoolTxRunner) {
       override protected def mailInBackground(send: => Unit): Unit = send
-      override def addAccountToContest(creator: User, accountId: Long, contest: org.intracer.wmua.ContestJury,
+      override def addAccountToContest(creator: User, accountId: Long, contest: ContestJury,
           role: String, sendInvitation: Boolean, tellOwner: Boolean, comment: String, keepLiveInvitation: Boolean,
           fromSource: Option[Long])(
-          implicit messages: play.api.i18n.Messages, linkHost: services.LinkHost): UserService.SearchAdded = {
+          implicit messages: Messages, linkHost: LinkHost): UserService.SearchAdded = {
         before(accountId)
         after(super.addAccountToContest(creator, accountId, contest, role, sendInvitation, tellOwner, comment,
           keepLiveInvitation, fromSource))
@@ -615,7 +622,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
 
     /** The unsalted SHA-1 of the password, as hex: a legacy hash (PasswordHasher), still signing in. */
     def legacy(password: String): String =
-      java.security.MessageDigest.getInstance("SHA-1").digest(password.getBytes("UTF-8")).map("%02x".format(_)).mkString
+      MessageDigest.getInstance("SHA-1").digest(password.getBytes("UTF-8")).map("%02x".format(_)).mkString
 
     /** A member of `contestId` with `role` in one account state: the email verified or not, a modern
       * (bcrypt) or legacy hash, or no password (Google or Wikimedia sign-in only), with or without an
@@ -636,21 +643,21 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       }
       val u = TestData.createAccount(User(s"$role $state", mail, None, Set(role), password, Some(contestId),
         wikiAccount = Option.when(mail.isEmpty)(s"Wiki $role $state"),
-        emailVerifiedAt = Option.when(verified)(java.time.ZonedDateTime.now)))
+        emailVerifiedAt = Option.when(verified)(ZonedDateTime.now)))
       def invitation(shared: Boolean) = TestData.createLink(u.getId, AccountTokenJdbc.Invitation,
         email, Some(contestId), None, setter.id, shared = shared, unsent = !shared, logCreated = false)._2
       state match {
         case "fresh-invitee"              => invitation(shared = false)
         case "mailed-invitation-accepted" =>
-          services.AccountTokenService.acceptPasswordLink(invitation(shared = false),
+          AccountTokenService.acceptPasswordLink(invitation(shared = false),
             hash("chosen")).isRight must beTrue
         case "shared-link-accepted" =>
-          services.AccountTokenService.acceptPasswordLink(invitation(shared = true), hash("chosen")).isRight must beTrue
+          AccountTokenService.acceptPasswordLink(invitation(shared = true), hash("chosen")).isRight must beTrue
         case "google-only" =>
           // signed in with Google once: the invitation accepted by the provider, the identity linked
           invitation(shared = false)
-          services.AccountTokenService.acceptByProvider(u.getId, email)((acc, s) => {
-            db.scalikejdbc.UserIdentityJdbc.create(db.scalikejdbc.UserIdentity("google", s"g-$role", acc.getId))(s)
+          AccountTokenService.acceptByProvider(u.getId, email)((acc, s) => {
+            UserIdentityJdbc.create(UserIdentity("google", s"g-$role", acc.getId))(s)
             Right(())
           }).isRight must beTrue
         case _ => ()
@@ -671,7 +678,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
 
     def describeState(u: User): String = {
       val a = User.findById(u.getId).get
-      s"pw=${a.password.map(p => if (services.PasswordHasher.isLegacy(p)) "legacy" else "modern").getOrElse("none")} " +
+      s"pw=${a.password.map(p => if (PasswordHasher.isLegacy(p)) "legacy" else "modern").getOrElse("none")} " +
         s"verified=${a.emailVerified} email=${a.emailLo.nonEmpty}"
     }
 
@@ -738,16 +745,16 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
     /** Contests 10 (the target), 20 (the source) and 30; an admin of 10 and 20; an unverified
       * account with a password, an Admin of 20 (`role`) unless `inSource` is false (an Admin of 30).
       */
-    def setUp(inSource: Boolean = true, role: String = "admin"): (User, User, org.intracer.wmua.ContestJury,
-        org.intracer.wmua.ContestJury) = {
+    def setUp(inSource: Boolean = true, role: String = "admin"): (User, User, ContestJury,
+        ContestJury) = {
       val admin = adminContest(contests = Seq(10, 20, 30), alsoAdminOf = Seq(20, 30), named = true).admin
       val target = person("Target", "target@example.org", Some(if (inSource) 20L else 30L), role, verified = false)
       (admin, target, ContestJuryJdbc.findById(10).get, ContestJuryJdbc.findById(20).get)
     }
 
-    def addAs(service: UserService, actor: User, target: User, contest: org.intracer.wmua.ContestJury,
-        source: org.intracer.wmua.ContestJury)(implicit app: Application): UserService.Added = {
-      implicit val messages: play.api.i18n.Messages = messagesOf
+    def addAs(service: UserService, actor: User, target: User, contest: ContestJury,
+        source: ContestJury)(implicit app: Application): UserService.Added = {
+      implicit val messages: Messages = messagesOf
       service.addAccountToContest(actor, target.getId, contest, "admin", comment = UserService.fromContestComment(20),
         fromSource = source.id).added
     }
@@ -775,7 +782,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
           before = id =>
             DB.autoCommit(implicit s =>
               sql"DELETE FROM user_contest WHERE user_id = $id AND contest_id = 20".update.apply()))
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         AddFromContest.add(stale, admin, source, contest, Seq(target.getId -> "admin"),
           sendInvitation = false).invited === 1
         invitedOnly(target)
@@ -807,7 +814,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         // the admin's Admin row of the source changed after the page checked it (an inactive role)
         DB.autoCommit(implicit s => sql"DELETE FROM account_token WHERE user_id = ${target.getId}".update.apply())
         val raced = serviceWith(new RecordingMail, before = _ => TestData.setMembership(admin.getId, 20, "no"))
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val outcome =
           AddFromContest.add(raced, admin, source, contest, Seq(target.getId -> "admin"), sendInvitation = false)
         (outcome.joined, outcome.invited) === ((0, 1))
@@ -836,8 +843,8 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         // a series admin: root's only, for an admin no such account
         val seriesAdmin = person("Series", "series@example.org", Some(20), "admin", verified = false)
         DB.localTx { implicit s =>
-          val series = db.scalikejdbc.SeriesJdbc.create("A SERIES", None, None, None, admin.getId)
-          db.scalikejdbc.SeriesAdminJdbc.create(series, seriesAdmin.getId, 2020, admin.getId, None)
+          val series = SeriesJdbc.create("A SERIES", None, None, None, admin.getId)
+          SeriesAdminJdbc.create(series, seriesAdmin.getId, 2020, admin.getId, None)
         }
         addAs(service, admin, seriesAdmin, contest, source) must throwA[UserService.AccountNotFound]
         UserContestJdbc.find(seriesAdmin.getId, 10) must beNone
@@ -905,7 +912,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val (admin, target, contest, source) = setUp()
         val mail = new RecordingMail
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         // another add's invitation as Juror, made between this add's check and its add
         val racing = serviceWith(mail,
           before = id => {
@@ -928,7 +935,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val admin = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true).admin
         val gone = person("Gone", "gone@example.org", Some(20), password = None)
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
         // the join committed; the account retired before its invitation (A-4)
@@ -950,7 +957,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val admin = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true).admin
         val unverified = person("Unverified", "unverified@example.org", Some(20), "board", verified = false)
         val mail = new RecordingMail
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
         // the other add's invitation, made between this add's check and its add
@@ -988,7 +995,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
       testDbApp { implicit app =>
         val admin = adminContest(contests = Seq(10, 20), alsoAdminOf = Seq(20), named = true).admin
         val anna = person("Anna", "anna@example.org", Some(20))
-        implicit val messages: play.api.i18n.Messages = messagesOf
+        implicit val messages: Messages = messagesOf
         val contest = ContestJuryJdbc.findById(10).get
         val source = ContestJuryJdbc.findById(20).get
         // an account without an id: the read of its membership after the add fails

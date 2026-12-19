@@ -10,6 +10,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import services.AccountNotices
 import services.UserService
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.{adminContest, verifiedRoot}
@@ -230,7 +231,7 @@ class WikiTakenPanelSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.find(elsewhere.getId, 10) must beSome(UserContest(elsewhere.getId, 10, "organizer"))
         AccountChangeJdbc.findByUser(elsewhere.getId, Some(10), 10).map(c => (c.field, c.newValue, c.comment)) ===
           Seq((AccountChangeJdbc.Role, Some("organizer"), Some(UserService.SearchComment)))
-        services.AccountNotices.pending(elsewhere.getId, 0L).map(_.role) === Seq("organizer")
+        AccountNotices.pending(elsewhere.getId, 0L).map(_.role) === Seq("organizer")
         mail.sent must beEmpty
         // the edited account as it was
         User.findById(edited.getId).flatMap(_.wikiAccount) must beNone

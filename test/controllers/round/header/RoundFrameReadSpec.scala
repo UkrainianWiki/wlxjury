@@ -25,8 +25,10 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
 import testkit.ReadOnlyFixtureSpec
+import views.HelpLinksCheck
 
 import java.nio.charset.StandardCharsets
+import java.nio.file.Paths
 import scala.jdk.CollectionConverters._
 
 /** The round's four tabs as one page, read ([[RoundFrameSpec]]'s plan and tasks): the bar of rounds and its filter, the
@@ -179,7 +181,7 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] {
           val help = Option(d.selectFirst("#round-frame > #round-header + #round-tab-help"))
           val where = s"${who.email}, ${tab.id}"
           Seq(
-            Option.when(!help.exists(h => views.HelpLinksCheck.visibleText(h) == messages(tab.helpKey)))(
+            Option.when(!help.exists(h => HelpLinksCheck.visibleText(h) == messages(tab.helpKey)))(
               s"$where: the help line ${help.map(_.text)}"),
             // an organizer's File rules, read: the guide's section of it (Round info's topic before task B3)
             Option.when(!help.exists(_.select("a.help-link").asScala.map(_.attr("data-help-topic")).toSeq ==
@@ -284,7 +286,7 @@ class RoundFrameReadSpec extends ReadOnlyFixtureSpec[Three] {
           .filter(l => media(l.attr("media"))).map(_.attr("href"))
         val everyMedium = links(m => m.isEmpty || m == "all")
         val codex =
-          new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("public/stylesheets/codex-theme.css")),
+          new String(java.nio.file.Files.readAllBytes(Paths.get("public/stylesheets/codex-theme.css")),
             StandardCharsets.UTF_8)
         val start = codex.indexOf("@media print")
         val print = if (start < 0) "" else codex.substring(start)

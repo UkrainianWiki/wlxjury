@@ -1,9 +1,11 @@
 package gatling.setup
 
 import com.dimafeng.testcontainers.MariaDBContainer
+import db.scalikejdbc.SharedTestDb
 import org.testcontainers.utility.{MountableFile, ThrowingFunction}
 
 import java.io.{File, FileOutputStream, InputStream}
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.MessageDigest
 
@@ -51,7 +53,7 @@ object GatlingDbCache {
     // Hash CSV file sizes (large files; size change is a reliable proxy for content change).
     Seq("data/wlm-ua-monuments.csv", "data/wlm-UA-images-2025.csv").foreach { path =>
       val size = new File(path).length()
-      md.update(java.nio.ByteBuffer.allocate(8).putLong(size).array())
+      md.update(ByteBuffer.allocate(8).putLong(size).array())
     }
 
     // Hash fixture parameters (user count, fraction, max rate).
@@ -63,7 +65,7 @@ object GatlingDbCache {
 
     // The server the dump was made on (-Dwlxjury.test.mariadb-image): a 10.6 dump restored on
     // 10.11 would carry 10.6's index and column definitions (V85, V86).
-    md.update(db.scalikejdbc.SharedTestDb.Image.getBytes("UTF-8"))
+    md.update(SharedTestDb.Image.getBytes("UTF-8"))
 
     md.digest().map("%02x".format(_)).mkString.take(16)
   }
@@ -119,8 +121,8 @@ object GatlingDbCache {
     // Copy the gzipped dump from the container to the host.
     container.container.copyFileFromContainer(
       "/tmp/gatling-fixture.sql.gz",
-      new ThrowingFunction[InputStream, java.lang.Void] {
-        override def apply(stream: InputStream): java.lang.Void = {
+      new ThrowingFunction[InputStream, Void] {
+        override def apply(stream: InputStream): Void = {
           val out = new FileOutputStream(dump)
           try stream.transferTo(out)
           finally out.close()

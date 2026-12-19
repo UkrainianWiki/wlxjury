@@ -1,6 +1,7 @@
 package db.scalikejdbc
 package user
 
+import controllers.Theme
 import testkit.RollbackDbSpec
 import testkit.TestData
 
@@ -38,9 +39,9 @@ class UserDbSpec extends RollbackDbSpec {
 
       val plain = TestData.createAccountIn(User("plain", "plain@example.com"))
       userDao.findById(plain.getId).flatMap(_.theme) === None
-      userDao.updateTheme(plain.getId, controllers.Theme.Auto)
+      userDao.updateTheme(plain.getId, Theme.Auto)
       userDao.findById(plain.getId).flatMap(_.theme) === Some("auto")
-      userDao.updateTheme(plain.getId, controllers.Theme.Light)
+      userDao.updateTheme(plain.getId, Theme.Light)
       userDao.findById(plain.getId).flatMap(_.theme) === Some("light")
     }
 

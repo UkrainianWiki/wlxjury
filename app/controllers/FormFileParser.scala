@@ -1,12 +1,15 @@
 package controllers
 
+import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Sink
 import org.apache.pekko.util.{ByteString, ByteStringBuilder}
+import play.api.http.HeaderNames
 import play.api.http.HttpErrorHandler
 import play.api.http.Status.{REQUEST_ENTITY_TOO_LARGE, SERVICE_UNAVAILABLE}
 import play.api.libs.streams.Accumulator
 import play.api.mvc.MultipartFormData.FilePart
+import play.api.mvc.Request
 import play.api.mvc.{
   AnyContent,
   AnyContentAsFormUrlEncoded,
@@ -54,7 +57,7 @@ import scala.util.control.NonFatal
   */
 @Singleton
 class FormFileParser @Inject() (parsers: PlayBodyParsers, errorHandler: HttpErrorHandler,
-    blocking: modules.BlockingExecutionContext)(implicit mat: Materializer) {
+    blocking: BlockingExecutionContext)(implicit mat: Materializer) {
 
   /** The multipart bodies being read now ([[FormFileParser.MaxInFlight]]); open to the specs. */
   private[controllers] val inFlight = new Semaphore(FormFileParser.MaxInFlight)
@@ -126,7 +129,7 @@ object FormFileParser {
     * at most `maxBytes` ([[apply]]'s small path): one that sends more gets the 413.
     */
   def large(request: RequestHeader, maxBytes: Long): Boolean =
-    request.headers.get(play.api.http.HeaderNames.TRANSFER_ENCODING).isDefined || declared(request).forall(_ > maxBytes)
+    request.headers.get(HeaderNames.TRANSFER_ENCODING).isDefined || declared(request).forall(_ > maxBytes)
 
   /** The 413's message for a body over its whole cap: a file too large if it declared more than the fields' limit
     * (review F42, about 12 MB and more), else the form too large (a typed list; no usable length).
@@ -136,7 +139,7 @@ object FormFileParser {
 
   /** The body's declared length, if usable. */
   def declared(request: RequestHeader): Option[Long] =
-    request.headers.get(play.api.http.HeaderNames.CONTENT_LENGTH).flatMap(_.trim.toLongOption).filter(_ >= 0)
+    request.headers.get(HeaderNames.CONTENT_LENGTH).flatMap(_.trim.toLongOption).filter(_ >= 0)
 
   /** The multipart framing a body may add to its fields and files (boundaries and part headers). */
   private[controllers] val Framing: Long = 64L * 1024
@@ -144,7 +147,7 @@ object FormFileParser {
   /** The action's body is a form: url-encoded fields, as this parser gives a url-encoded or a multipart form. Any
     * other body it lets through (JSON, text, none) is not, and the round form's actions refuse it before reading it.
     */
-  def isForm(request: play.api.mvc.Request[AnyContent]): Boolean = request.body match {
+  def isForm(request: Request[AnyContent]): Boolean = request.body match {
     case AnyContentAsFormUrlEncoded(_) => true
     case _                             => false
   }

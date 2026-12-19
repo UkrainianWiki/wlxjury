@@ -1,6 +1,7 @@
 package views
 package round
 
+import controllers.routes
 import controllers.{RoundActionFacts, RoundHeader, RoundOrigin, RoundPhases, RoundReviewController, RoundsFilter}
 import db.scalikejdbc.Round
 import flow.{Availability, MenuTab, Phase, RoundActions, RoundMenuRule, TabState, Viewer}
@@ -265,7 +266,7 @@ class RoundHeaderViewSpec extends AppSpec {
             "the badge"),
           Option.when((doc.getElementById("round-header-state-after") != null) != held)("what happens next"),
           Option.when(ids.distinct.size != ids.size)(s"ids twice: ${ids.diff(ids.distinct)}"),
-          button(doc, "round-header-start-stop", "/admin/setround", Some(controllers.routes.RoundController.setRound.url),
+          button(doc, "round-header-start-stop", "/admin/setround", Some(routes.RoundController.setRound.url),
             startStop, page, label),
           // Start of a round not open (Stop of one open, or held to open again)
           Option.when(startStop == Availability.Offered && doc.select(
@@ -273,12 +274,12 @@ class RoundHeaderViewSpec extends AppSpec {
             "Start or Stop's action"),
           button(doc, "round-header-release", s"/admin/rounds/$RoundId/",
             Some(
-              controllers.routes.RoundJurorsController.releaseFreeze(RoundId).url),
+              routes.RoundJurorsController.releaseFreeze(RoundId).url),
             expected("round-release-freeze"), page,
             label),
           // the round's latest job, the one its facts found abandonable
           button(doc, "round-header-abandon", "/admin/jobs/",
-            reading.latestJob.map(j => controllers.routes.RoundMembershipJobController.abandon(j.id).url),
+            reading.latestJob.map(j => routes.RoundMembershipJobController.abandon(j.id).url),
             expected("round-job-abandon"), page, label),
           // the facts change nothing where the header does not read them (RoundHeader.factsNeeded)
           Option.when(!RoundHeader.factsNeeded(viewer, phase) &&

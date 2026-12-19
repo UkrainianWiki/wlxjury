@@ -1,6 +1,7 @@
 package db.scalikejdbc
 package round
 
+import org.intracer.wmua.Vote
 import org.intracer.wmua.{Criterion, Image}
 import scalikejdbc._
 import testkit.RollbackDbSpec
@@ -74,7 +75,7 @@ class CriterionJdbcSpec extends RollbackDbSpec {
       TestData.insertImages(Seq(Image(1, "File:1.jpg")))
       val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L)))
       // an unrated vote, as a distribution writes: no vote yet
-      TestData.insertVotes(Seq(org.intracer.wmua.Vote(1, 5, round.getId, 0)))
+      TestData.insertVotes(Seq(Vote(1, 5, round.getId, 0)))
 
       RoundCriterion.updateIn(round.getId, Seq(6L, 7L)) must beRight(false)
       RoundCriterion.updateIn(round.getId, Seq(8L, 6L, 7L)) must beRight(true)
@@ -91,7 +92,7 @@ class CriterionJdbcSpec extends RollbackDbSpec {
       TestData.insertImages(Seq(Image(1, "File:1.jpg"), Image(2, "File:2.jpg")))
       val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
       val other = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
-      TestData.insertVotes(Seq(org.intracer.wmua.Vote(1, 5, round.getId, 0), org.intracer.wmua.Vote(1, 5, other.getId, 0)))
+      TestData.insertVotes(Seq(Vote(1, 5, round.getId, 0), Vote(1, 5, other.getId, 0)))
       val others = voteOf(other.getId)
       // the round's only vote moved aside, with a criterion rate
       sql"""INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate) VALUES (9999, 2, 5, ${round.getId}, 0)""".update()

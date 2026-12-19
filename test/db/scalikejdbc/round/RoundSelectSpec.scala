@@ -6,6 +6,9 @@ import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
 
+import java.time.ZonedDateTime
+import scala.collection.mutable.Buffer
+
 /** The `Round` mapper's finders read the `round` table alone, as in production.
   *
   * The mapper once had a default jurors' association (`hasManyThrough` over `round_user` and `users`) that only
@@ -22,7 +25,7 @@ class RoundSelectSpec extends DbSpec {
 
   /** The statements `body` runs, as ScalikeJDBC reports them. */
   private def statements[T](body: => T): (T, Seq[String]) = {
-    val seen = scala.collection.mutable.Buffer.empty[String]
+    val seen = Buffer.empty[String]
     val previous = GlobalSettings.queryCompletionListener
     GlobalSettings.queryCompletionListener =
       (sql, params, ms) => { seen.synchronized(seen += sql); previous(sql, params, ms) }
@@ -40,7 +43,7 @@ class RoundSelectSpec extends DbSpec {
     implicit val contest: ContestJury = createContests(10).head
     createContests(20)
     // as stored: created_at in whole seconds, the directions trimmed (Round.detailText)
-    val createdAt = java.time.ZonedDateTime.now.withNano(0)
+    val createdAt = ZonedDateTime.now.withNano(0)
     val rounds = (1 to 3).map(i =>
       TestData.insertRound(Round(None, i, Some(s"Round $i"), 10, createdAt = createdAt,
         regions = Some("80,07"), monuments = Some("80-361-0001"),

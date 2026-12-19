@@ -3,6 +3,7 @@ package imports
 package commons
 
 import org.specs2.mutable.Specification
+import play.api.libs.json.Json
 
 /** [[MwMonumentListSource]] against the lists on the live Wikipedia: only with -Dintegration=true
   * (testing §5.3); the default suite reads [[FakeMonumentListSource]].
@@ -16,7 +17,7 @@ class MwMonumentListSourceSpec extends Specification {
       val source = new MwMonumentListSource
       val wle = MonumentListImportHandler.listContest("wle_ua", 2025)
       val template = MonumentListImportHandler.templateTitle(wle.listTemplate.get)
-      val (titles, next) = source.listPages(wle, template, play.api.libs.json.Json.obj(), 3)
+      val (titles, next) = source.listPages(wle, template, Json.obj(), 3)
       titles.size === 3
       next must beSome
       val (more, _) = source.listPages(wle, template, next.get, 3)

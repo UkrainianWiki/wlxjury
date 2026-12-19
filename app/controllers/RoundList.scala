@@ -4,10 +4,12 @@ import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import db.scalikejdbc.rewrite.{ImageDbNew, RoundImageQuery}
 import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundCounts, User, VoteSql}
 import org.intracer.wmua.ImageWithRating.{RankKey, Ranks}
+import org.intracer.wmua.{AverageRule, CommentJdbc}
 import org.intracer.wmua.{BinaryOrder, Comment, ImageWithRating, Vote}
 import play.api.mvc.{Cookie, Flash, RequestHeader}
 import scalikejdbc.DBSession
 import services.places.PlaceScheme
+import services.{CutPicker, TopNCandidates}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -518,7 +520,7 @@ final case class RoundList(
     * cuts. None for anything else: a parameter of another value, or on another list, shows nothing, and
     * the text is the server's own (nothing of the request is echoed).
     */
-  def cutAt(n: Int, counts: Seq[(Seq[Long], Int)]): Option[services.TopNCandidates.Msg] = {
+  def cutAt(n: Int, counts: Seq[(Seq[Long], Int)]): Option[TopNCandidates.Msg] = {
     val plain = view == GalleryView.ByRate && asUserId == 0 && region.isEmpty && filter == VoteFilter.All &&
       !commentsOnly && monument.isEmpty && author.isEmpty && country.isEmpty &&
       (if (round.isBinary) order.isInstanceOf[ListOrder.Binary] else round.isRated && order == ListOrder.ByRate)
@@ -527,10 +529,10 @@ final case class RoundList(
       // a file's score from its rank key: a yes/no round's whole level; a rated round's first column, its
       // average (scaled by AverageRule.KeyScale) or, scored by the sum, the sum
       val scoreOf: Seq[Long] => Seq[Long] = if (round.isBinary) identity else _.take(1)
-      val averaged = round.averageRule.keySql(org.intracer.wmua.AverageRule.VoteTerms).isDefined
+      val averaged = round.averageRule.keySql(AverageRule.VoteTerms).isDefined
       def score(key: Seq[Long]): Double = {
         val k = key.headOption.getOrElse(0L).toDouble
-        if (averaged) k / org.intracer.wmua.AverageRule.KeyScale else k
+        if (averaged) k / AverageRule.KeyScale else k
       }
       // runs of one score, in the list's order, with the place of each run's last file
       val runs = counts.foldLeft(Vector.empty[(Seq[Long], Int)]) { case (acc, (key, c)) =>
@@ -543,10 +545,10 @@ final case class RoundList(
       val ends = runs.scanLeft(0)(_ + _._2).tail
       Some(ends.indexOf(n)).filter(_ >= 0).map { i =>
         if (round.isBinary)
-          services.CutPicker.levelCut(n, services.CutPicker.describe(binaryOrder)(runs(i)._1.map(_.toDouble)))
+          CutPicker.levelCut(n, CutPicker.describe(binaryOrder)(runs(i)._1.map(_.toDouble)))
         else
-          services.CutPicker.scoreCut(n,
-            services.CutPicker.threshold(score(runs(i)._1), runs.lift(i + 1).map(r => score(r._1))))
+          CutPicker.scoreCut(n,
+            CutPicker.threshold(score(runs(i)._1), runs.lift(i + 1).map(r => score(r._1))))
       }
     }
   }
@@ -716,7 +718,7 @@ final case class RoundList(
     */
   def commentsOf(files: Seq[ImageWithRating])(implicit
       session: DBSession): Map[Long, Seq[Comment]] =
-    org.intracer.wmua.CommentJdbc.findByRooms(round.contestId, files.map(_.pageId), commentsRound,
+    CommentJdbc.findByRooms(round.contestId, files.map(_.pageId), commentsRound,
       excludeRounds = hiddenCommentRounds).groupBy(_.room)
 
   /** The comments report of only the comments by the account, or (None) of everyone's. */

@@ -16,6 +16,7 @@ import controllers.round.jurors.RoundQuorumFixture.{
 }
 import db.scalikejdbc._
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.Application
 import scalikejdbc._
 import testkit.ReadOnlyFixtureSpec
@@ -97,7 +98,7 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
         val lower = Jsoup.parse(lowerHtml)
         val raise = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(3)))))
         val all = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(0)))))
-        def summary(d: org.jsoup.nodes.Document) = d.select("#round-quorum-summary > li").asScala.map(_.id).toSeq
+        def summary(d: Document) = d.select("#round-quorum-summary > li").asScala.map(_.id).toSeq
         val (summaryAt, tableAt) =
           (lowerHtml.indexOf("id=\"round-quorum-summary\""), lowerHtml.indexOf("id=\"round-quorum-files\""))
         (lower.getElementById("round-quorum-now").text ===
@@ -164,8 +165,8 @@ class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
       readApp { app =>
         val f = fixture
         val r = f.round.getId
-        val doc = org.jsoup.Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), form(r, f.now))))
-        val stat = org.jsoup.Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), s"/roundstat/$r")))
+        val doc = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), form(r, f.now))))
+        val stat = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), s"/roundstat/$r")))
         (doc.select("select[name=distribution], #distribution_field").size === 0) and
           (stat.select("#round-quorum-line").attr("data-distribution") === f.round.distribution.toString) and
           (doc.text must not(contain("this number changes on its own page")))

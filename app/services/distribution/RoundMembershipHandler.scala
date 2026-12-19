@@ -4,10 +4,13 @@ import db.scalikejdbc._
 import play.api.Logging
 import play.api.libs.json._
 import scalikejdbc._
+import services.RoundLineage
+import services.imports.FirstUploadBackfillHandler
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
 import scala.collection.concurrent.TrieMap
+import scala.collection.mutable.Buffer
 
 /** What R4's apply of a source edit did to the round's files (`job.state.counts`, and the change log's).
   *
@@ -307,7 +310,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       case Some(chunk) if chunk.ids.isEmpty => next
       // Commons answered none of the chunk's requests: failed at this cursor (Retry looks them up again)
       case Some(chunk) if chunk.uploads.allFailed =>
-        failed(job, st, JobError(services.imports.FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference))
+        failed(job, st, JobError(FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference))
       case Some(chunk) =>
         distribution.writeUploads(p.roundId, chunk, p.c)
         continue(st.copy(cursor = chunk.ids.max))
@@ -352,7 +355,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       return endOutOfDate(job, ctx, st, round, pv, Seq(SourcePreview.Stale.Cut))
     }
     // the window's removals (its `unvoted` and `voted` files), every one: kept for "remove"
-    val failing = scala.collection.mutable.Buffer.empty[Long]
+    val failing = Buffer.empty[Long]
     val next = preview.advance(p, st.recheck, collect = Some(failing))
     val removals = st.removals.add(failing.toSeq.sorted)
     next.phase match {
@@ -834,7 +837,7 @@ object RoundMembershipHandler {
     val roundId = round.getId
     val n = round.number.toString
     lazy val rounds = Round.findByContest(round.contestId)
-    lazy val linked = (services.RoundLineage.links(round, rounds).next ++ services.RoundLineage.excluders(round, rounds))
+    lazy val linked = (RoundLineage.links(round, rounds).next ++ RoundLineage.excluders(round, rounds))
       .distinctBy(_.getId).sortBy(_.getId)
     if (pv.kind != SourcePreview.Kind || !pv.subjectId.contains(roundId) || !pv.contestId.contains(round.contestId) ||
         pv.status != JobStatus.Done)

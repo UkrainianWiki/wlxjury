@@ -1,15 +1,19 @@
 package gatling.simulations
 
+import gatling.setup.TopNValid
 import gatling.setup.{GatlingConfig, GatlingTestFixture, HeapWatcher}
 import io.gatling.core.Predef._
 import io.gatling.core.structure.ChainBuilder
+import io.gatling.core.structure.ScenarioBuilder
 import io.gatling.http.Predef._
 import scalikejdbc._
 
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
+import scala.util.{Random, Try}
 
 /** Many admins creating rounds at the same moment, as after a coordination call of the
   * special-nomination admins, or when several contests' deadlines coincide, while jurors
@@ -41,8 +45,8 @@ class ConcurrentRoundCreationSimulation extends Simulation {
   private val contestId = GatlingTestFixture.contestId
   private val binaryId = GatlingTestFixture.roundBinaryId
   private val ratedId = GatlingTestFixture.roundRatingId
-  private lazy val top100 = gatling.setup.TopNValid.atLeast(contestId, ratedId, 100)
-  private lazy val top500 = gatling.setup.TopNValid.atLeast(contestId, ratedId, 500)
+  private lazy val top100 = TopNValid.atLeast(contestId, ratedId, 100)
+  private lazy val top500 = TopNValid.atLeast(contestId, ratedId, 500)
   private val jurorIds = GatlingTestFixture.jurorsIn(Some(binaryId)).map(_._1)
   private val admins = GatlingTestFixture.organizers.take(math.max(cfg.admins, 1))
   private val timeout = cfg.timeoutMinutes.minutes
@@ -71,7 +75,7 @@ class ConcurrentRoundCreationSimulation extends Simulation {
       "number" -> "0", "name" -> name, "contest" -> contestId.toString, "roles" -> "jury",
       "distribution" -> cfg.jurorsPerImage.toString, "rates" -> "1",
       "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
-      "submitToken" -> java.util.UUID.randomUUID().toString
+      "submitToken" -> UUID.randomUUID().toString
     ) ++ extra ++ jurorParams ++ Seq[(String, Any)]("sourceControlsShown" -> "true",
       // the File source (R1): the previous rounds' when given, else all contest files
       "sourceMode" -> (if (extra.exists(_._1.startsWith("previousRound"))) "previous" else "all"))
@@ -106,7 +110,7 @@ class ConcurrentRoundCreationSimulation extends Simulation {
 
   /** None on the code before background jobs (no job table): the submit itself distributed. */
   private def latestJobId(roundId: Long): Option[Long] =
-    scala.util.Try(sql"""SELECT MAX(id) FROM job WHERE kind = 'round_distribution' AND subject_type = 'round'
+    Try(sql"""SELECT MAX(id) FROM job WHERE kind = 'round_distribution' AND subject_type = 'round'
           AND subject_id = $roundId""".map(_.longOpt(1)).single().flatten).toOption.flatten
 
   private def roundFigures(roundId: Long): String =
@@ -249,13 +253,13 @@ class ConcurrentRoundCreationSimulation extends Simulation {
     .feed(jurorFeeder)
     .exec(jurorLogin)
     .repeat(10) {
-      exec(_.set("page", scala.util.Random.nextInt(5) + 1))
+      exec(_.set("page", Random.nextInt(5) + 1))
         .exec(http("gallery page")
           .get(s"/gallery/round/$binaryId/user/#{userId}/page/#{page}")
           .check(status.is(200)))
     }
 
-  private def meanwhile(scn: io.gatling.core.structure.ScenarioBuilder) =
+  private def meanwhile(scn: ScenarioBuilder) =
     scn.inject(
       rampUsers(cfg.voterUsers).during(10.seconds),
       constantUsersPerSec(cfg.voterUsers.toDouble / 10).during(cfg.durationSeconds.seconds)

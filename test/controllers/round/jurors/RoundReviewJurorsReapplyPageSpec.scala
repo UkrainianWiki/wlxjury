@@ -2,11 +2,14 @@ package controllers
 package round.jurors
 
 import db.scalikejdbc._
+import org.jsoup.Jsoup
 import play.api.Application
+import play.api.libs.json.JsObject
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.RoundService
 import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
@@ -105,9 +108,9 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, jurors) = setUp()
         val edit =
-          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId")))
+          Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/new?contestId=$contestId")))
         val page =
-          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+          Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "distribution" -> "0", "voteType" -> "rated", "maxRate" -> "5",
           "averageRule" -> "sum")
@@ -131,7 +134,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, jurors) = setUp()
         val page =
-          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+          Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "5", "averageRule" -> "rated",
           "criteriaShown" -> "true", "criteria[0]" -> "1", "worstMarkShown" -> "true")
@@ -196,7 +199,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           TestData.insertVote(1L, 3, jurors.head.getId, round.getId)
         }
         val page =
-          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+          Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         (page.select("#averageRule_warning").size === 1) and
           (page.select("#averageRule").attr("aria-describedby") must contain("averageRule_warning"))
       }
@@ -205,7 +208,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "refuse a stale jurors page after rating settings changed" in {
       testDbApp { app =>
         val (round, jurors) = setUp()
-        val signature = services.RoundService.ratingSignature(round, RoundCriterion.idsOf(round.getId))
+        val signature = RoundService.ratingSignature(round, RoundCriterion.idsOf(round.getId))
         DB.localTx { implicit s => Round.updateRates(round.getId, Round.ratesById(5)) }
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "ratingSignature" -> signature)
@@ -221,7 +224,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           val result = post(app, "admin@example.com", distribute(round.getId),
             (Seq("jurorsShown" -> "true",
               "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated", "averageRule" -> "sum") ++ max): _*)
-          val page = org.jsoup.Jsoup.parse(contentAsString(result))
+          val page = Jsoup.parse(contentAsString(result))
           val box = page.select("#round-jurors-form input#maxRate")
           val error = if (max.isEmpty) "Enter the highest rate of the rating, a number from 3 to 20."
           else "The highest rate must be a whole number from 3 to 20."
@@ -266,7 +269,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         DB.localTx { implicit s => Round.updateRates(round.getId, Round.ratesById(7)) }
         TestData.insertRound(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
         val page =
-          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+          Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val box = page.select("#round-jurors-form input#maxRate")
         (page.select("#round-jurors-form select#voteType[disabled] option[selected]").attr("value") === "rated") and
           (page.select("#round-jurors-form input[type=hidden][name=voteType]").asScala.map(
@@ -292,7 +295,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
             }
           }
           val box =
-            org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+            Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
               .select("#round-jurors-form input#maxRate")
           (box.attr("value") === expected) and (box.attr("data-prefill") === expected) and
             (box.hasAttr("data-prefilled") must beTrue)
@@ -316,7 +319,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           "criteriaShown" -> "true", "criteria[0]" -> a.toString, "criteria[1]" -> b.toString)
         val code = status(result)
         val logged = ContestChangeJdbc.findByRound(contestId, round.getId, 50, ContestChangeJdbc.RoundSettingKinds)
-          .exists(e => (e.detail \ "changed").asOpt[play.api.libs.json.JsObject].exists(_.keys.contains("rates")))
+          .exists(e => (e.detail \ "changed").asOpt[JsObject].exists(_.keys.contains("rates")))
         (code === SEE_OTHER) and (flash(result).get("error") must beNone) and
           (Round.findById(round.getId).get.rates.id === 1) and (RoundCriterion.idsOf(round.getId) must beEmpty) and
           (logged must beTrue)
@@ -326,7 +329,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "say why the rating is locked, and refuse a change with that reason: a later round (of its criteria alone too), a cast vote, not rows of rate 0 (2026-12-04)" in {
       testDbApp { app =>
         def page(r: Round) =
-          org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
+          Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
         def refused(r: Round, juror: User) = post(app, "admin@example.com", distribute(r.getId), "jurorsShown" -> "true",
           "jurors[0]" -> juror.getId.toString, "voteType" -> "rated", "maxRate" -> "7")
         val taken = "The vote type and the highest rate can’t change: round “Later” takes this round’s files."
@@ -405,7 +408,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           (status(post(app, "other-admin@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
           (status(post(app, "former-admin@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
           (status(signedOut) === SEE_OTHER) and
-          (redirectLocation(signedOut) must beSome(startWith(controllers.routes.LoginController.login(None).url))) and
+          (redirectLocation(signedOut) must beSome(startWith(routes.LoginController.login(None).url))) and
           (Round.findById(round.getId).get.rates === round.rates) and (roundUsers(round.getId) must beEmpty)
       }
     }
@@ -503,7 +506,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
         val other = post(app, "other-admin@example.com", "/admin/rounds/save",
           edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)
         val refusedStatuses = (status(organizer), status(other))
-        scalikejdbc.DB.localTx { implicit s => RoundWrites.lock(Seq(r)); TestData.insertVote(5L, 0, jurors.head.getId, r) }
+        DB.localTx { implicit s => RoundWrites.lock(Seq(r)); TestData.insertVote(5L, 0, jurors.head.getId, r) }
         val form = contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/rules"))
         // a refused re-apply saves nothing of the form: its name neither
         val voted = post(app, "admin@example.com", "/admin/rounds/save",
@@ -520,7 +523,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, jurors) = setUp()
         val r = round.getId
-        scalikejdbc.DB.autoCommit { implicit s =>
+        DB.autoCommit { implicit s =>
           sql"UPDATE users SET wiki_account = 'Juror One' WHERE id = ${jurors.head.getId}".update()
           sql"UPDATE images SET author = 'Juror One' WHERE page_id IN (1, 6)".update()
           sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = 1".update()
@@ -529,7 +532,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           edit(round, "reapply" -> "true", "minMpx" -> "No", "excludeCoi" -> "true"): _*)
         val doneStatus = status(done)
         def row(p: Long) = RoundImageJdbc.find(r, p).map(x => x.status)
-        def code(p: Long) = scalikejdbc.DB.readOnly(implicit s =>
+        def code(p: Long) = DB.readOnly(implicit s =>
           sql"SELECT dq_code FROM round_image WHERE round_id = $r AND page_id = $p".map(_.stringOpt(1)).single().flatten)
         // a form shown again says why (its alert), for the failure's message
         val shownAgain = if (doneStatus == SEE_OTHER) ""

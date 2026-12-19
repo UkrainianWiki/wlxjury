@@ -11,6 +11,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import services.counts.RoundCountsRecompute
 import testkit.AppDbSpec
+import testkit.CsvRows
 import testkit.TestData
 
 import scala.concurrent.Future
@@ -72,7 +73,7 @@ class AverageRulePagesSpec extends AppDbSpec {
       .select(".wlx-overall-rate").text()
     val fileList = Jsoup.parse(contentAsString(get(app, f.organizer, s"/filelist/round/$r/user/0/page/1")))
       .select("tbody tr").asScala.map(_.select("td").asScala.map(_.text).toSeq).map(c => c(1) -> c(2)).toMap
-    val csv = testkit.CsvRows(contentAsString(get(app, f.organizer, s"/query?module=csv&round=$r&user=0")))
+    val csv = CsvRows(contentAsString(get(app, f.organizer, s"/query?module=csv&round=$r&user=0")))
       .tail.filter(_.size > 2).map(row => row(1) -> row(2)).toMap
     (tiles, large, fileList, csv)
   }

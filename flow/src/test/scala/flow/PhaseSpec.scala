@@ -2,6 +2,8 @@ package flow
 
 import org.specs2.mutable.Specification
 
+import java.io.File
+
 class PhaseSpec extends Specification {
 
   "the phases" should {
@@ -56,7 +58,7 @@ class PhaseSpec extends Specification {
 
   "the module" should {
     "run from the repository's root" in {
-      new java.io.File("conf/messages.en").isFile must beTrue
+      new File("conf/messages.en").isFile must beTrue
     }
   }
 }

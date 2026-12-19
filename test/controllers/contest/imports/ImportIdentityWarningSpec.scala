@@ -16,6 +16,7 @@ import testkit.{AppDbSpec, AuthzCast}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
+import java.util.regex.Pattern
 import scala.concurrent.Future
 
 /** The import form's identity warning (support diagnostics plan, DG10): the health page's H1 check
@@ -144,7 +145,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
             .withSession(Secured.UserName -> admin.email).withFlash(ImageController.SourceWarningFlash -> said.get))
           .get)
         html must contain("""id="import-identity-flash"""")
-        html.split(java.util.regex.Pattern.quote(warning), -1).length - 1 === 1
+        html.split(Pattern.quote(warning), -1).length - 1 === 1
         html must beMatching("""(?s).*<div id="source-identity-warning"[^>]*\s+hidden></div>.*""")
         // later, without the flash: the box says it for the contest's source
         contentAsString(get(app, s"/contest/${contest.getId}/images", admin)) must contain(warning)

@@ -1,6 +1,7 @@
 package testkit
 
 import com.typesafe.config.ConfigFactory
+import modules.{BlockingExecutionContext, VoteExecutionContext}
 import org.apache.pekko.actor.ActorSystem
 
 /** The `blocking-dispatcher` and the `vote-dispatcher` for a controller built by hand in a spec without an application
@@ -25,7 +26,7 @@ object TestBlocking {
       |  throughput = 1
       |}""".stripMargin).withFallback(ConfigFactory.load()))
 
-  lazy val ec: modules.BlockingExecutionContext = new modules.BlockingExecutionContext(system)
+  lazy val ec: BlockingExecutionContext = new BlockingExecutionContext(system)
 
-  lazy val votes: modules.VoteExecutionContext = new modules.VoteExecutionContext(system)
+  lazy val votes: VoteExecutionContext = new VoteExecutionContext(system)
 }

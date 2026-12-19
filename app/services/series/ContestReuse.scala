@@ -1,6 +1,7 @@
 package services.series
 
 import db.scalikejdbc.Round
+import db.scalikejdbc.{CategoryJdbc, ContestJuryJdbc}
 import org.intracer.wmua.ContestJury
 import play.api.Configuration
 import scalikejdbc._
@@ -211,10 +212,10 @@ object ContestReuse {
     else {
       val titles = sql"SELECT id, title FROM category WHERE id IN ($categoryIds)"
         .map(rs => rs.long(1) -> rs.string(2)).list.apply()
-      val blank = titles.collect { case (id, title) if db.scalikejdbc.CategoryJdbc.isBlank(title) => id }.toSet
+      val blank = titles.collect { case (id, title) if CategoryJdbc.isBlank(title) => id }.toSet
       val named = categoryIds.toSet -- blank
-      val owners = known.fold[Seq[ContestJury]](db.scalikejdbc.ContestJuryJdbc
-        .findAllBy(sqls.in(db.scalikejdbc.ContestJuryJdbc.defaultAlias.categoryId, categoryIds)))(
+      val owners = known.fold[Seq[ContestJury]](ContestJuryJdbc
+        .findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.categoryId, categoryIds)))(
         _.filter(_.categoryId.exists(categoryIds.toSet)))
       val byContest = owners.filter(_.categoryId.exists(named))
         .flatMap(c => c.categoryId.map(_ -> ContestIdentity.parse(ContestIdentity.describe(c)))).toMap

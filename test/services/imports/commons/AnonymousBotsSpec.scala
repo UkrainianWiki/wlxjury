@@ -7,6 +7,7 @@ import org.scalawiki.MwBot
 import org.specs2.mutable.Specification
 
 import java.io.File
+import scala.io.Source
 
 /** scalawiki's default bots (`MwBot.fromHost(host)`, as `MonumentQuery.create`,
   * `SpecialNomination.getNominationMonuments` and `CampaignList` take them) log in from the
@@ -38,7 +39,7 @@ class AnonymousBotsSpec extends Specification {
         }
       val offending = for {
         file <- scalaFiles(new File("app")) if file.getName != "AnonymousBots.scala"
-        (line, number) <- scala.io.Source.fromFile(file, "UTF-8").getLines().toSeq.zipWithIndex
+        (line, number) <- Source.fromFile(file, "UTF-8").getLines().toSeq.zipWithIndex
         code = line.replaceFirst("//.*$", "")
         if code.matches(".*MwBot\\.(fromHost|fromSite|create)\\(.*") ||
           // MonumentQuery.create(contest) without an explicit bot takes scalawiki's default one

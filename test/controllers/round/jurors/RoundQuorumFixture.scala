@@ -11,11 +11,13 @@ import play.api.test.Helpers._
 import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AuthzCast
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
 
+import java.time.Year
 import scala.concurrent.Future
 
 /** The contests, rounds and accounts, the requests and the counts of [[RoundQuorumAuthorizationSpec]] and
@@ -25,7 +27,7 @@ private[jurors] object RoundQuorumFixture extends TestDb {
 
   private implicit val autoSession: DBSession = AutoSession
 
-  private val thisYear = java.time.Year.now().getValue
+  private val thisYear = Year.now().getValue
 
   /** @param now   the contest of this year, in a series: three jurors, a round of 2 jurors per file
     * @param old   the series' 2019 contest: a round of one juror
@@ -37,11 +39,11 @@ private[jurors] object RoundQuorumFixture extends TestDb {
   def setUp(): Fixture = {
     import org.specs2.matcher.MustThrownMatchers._
     val root = TestData.createAccountIn(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
-    val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+    val seriesId = ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
       .toOption.get
     val Seq(old, now) = Seq(2019, thisYear).map { y =>
       val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
-      services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
+      ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
       TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
       val imgs = (1L to 4L).map(i =>
         Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
@@ -55,7 +57,7 @@ private[jurors] object RoundQuorumFixture extends TestDb {
     val (jurors, otherJuror) = (members.jurors, members.otherJuror.get)
     val oldJuror = member("old-juror@example.com", "jury", old)
     val sa = member("series@example.com", "organizer", now)
-    services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
+    SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
     UserContestJdbc.delete(sa.getId, now)
     val service = TestRoundServices.roundService()
     val round =

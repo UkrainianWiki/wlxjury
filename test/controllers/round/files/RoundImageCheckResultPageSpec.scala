@@ -2,6 +2,8 @@ package controllers
 package round.files
 
 import db.scalikejdbc._
+import org.jsoup.Jsoup
+import play.api.Application
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -34,14 +36,14 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
     id
   }
 
-  private def page(app: play.api.Application, email: String, path: String): String =
+  private def page(app: Application, email: String, path: String): String =
     contentAsString(route(app,
       FakeRequest(GET, path)
         .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken)
       .get)
 
   /** A page's text, as shown (entities decoded). */
-  private def plain(html: String): String = org.jsoup.Jsoup.parse(html).text()
+  private def plain(html: String): String = Jsoup.parse(html).text()
 
   private val root = User("root@example.com", "root@example.com", Some(1L), Set(User.ROOT_ROLE), Some("hash"))
 

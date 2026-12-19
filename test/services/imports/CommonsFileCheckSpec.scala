@@ -7,6 +7,8 @@ import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
 
+import java.time.ZonedDateTime
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -41,7 +43,7 @@ class CommonsFileCheckSpec extends DbSpec {
     SQL(s"SELECT COUNT(*) FROM $table WHERE page_id = ?").bind(pageId).map(_.int(1)).single().getOrElse(0)
   }
 
-  private def deletedAt(pageId: Long): Option[java.time.ZonedDateTime] = DB.readOnly { implicit s =>
+  private def deletedAt(pageId: Long): Option[ZonedDateTime] = DB.readOnly { implicit s =>
     sql"SELECT deleted_at FROM images WHERE page_id = $pageId".map(_.zonedDateTimeOpt(1)).single().flatten
   }
 
@@ -78,7 +80,7 @@ class CommonsFileCheckSpec extends DbSpec {
     "answer Unknown when Commons is slow, and the answer once it comes" in {
       val same = stored(1L, "Same")
       setUp(same)
-      val release = new java.util.concurrent.CountDownLatch(1)
+      val release = new CountDownLatch(1)
       val slow = new FakeCommonsSource(Seq(FakeFile(same))) {
         override def files(pageIds: Seq[Long], info: Boolean, text: Boolean): Seq[Page] = {
           release.await()
@@ -97,7 +99,7 @@ class CommonsFileCheckSpec extends DbSpec {
     "answer Unknown to the checks still waiting when it stops" in {
       val same = stored(1L, "Same")
       setUp(same)
-      val started = new java.util.concurrent.CountDownLatch(1)
+      val started = new CountDownLatch(1)
       val blocked = new FakeCommonsSource(Seq(FakeFile(same))) {
         override def files(pageIds: Seq[Long], info: Boolean, text: Boolean): Seq[Page] = {
           started.countDown()

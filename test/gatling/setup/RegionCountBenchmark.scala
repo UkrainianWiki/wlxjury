@@ -1,10 +1,13 @@
 package gatling.setup
 
+import db.scalikejdbc.rewrite.ImageDbNew
 import scalikejdbc._
 
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{Callable, Executors, TimeUnit}
 import scala.jdk.CollectionConverters._
 
@@ -47,7 +50,7 @@ object RegionCountBenchmark {
   final case class Timing(id: String, dataset: String, title: String, threads: Int, n: Int, p50: Double, p95: Double,
       p99: Double, max: Double, mean: Double)
 
-  private def regionOf(col: String) = db.scalikejdbc.rewrite.ImageDbNew.regionOf(col)
+  private def regionOf(col: String) = ImageDbNew.regionOf(col)
 
   /** A literal query, read to the end. */
   private def literal(id: String, dataset: String, title: String)(sql: Int => String): Bench =
@@ -262,9 +265,9 @@ object RegionCountBenchmark {
   /** `total` runs of `b` shared by `threads` threads, each on its own connection, stopping at
     * the deadline: their times in ms.
     */
-  private def runOn(pool: java.util.concurrent.ExecutorService, threads: Int, total: Int, deadline: Long, b: Bench)
+  private def runOn(pool: ExecutorService, threads: Int, total: Int, deadline: Long, b: Bench)
       : Seq[Double] = {
-    val next = new java.util.concurrent.atomic.AtomicInteger
+    val next = new AtomicInteger
     val tasks = (0 until threads).map { _ =>
       new Callable[Seq[Double]] {
         def call(): Seq[Double] = DB.readOnly { s =>

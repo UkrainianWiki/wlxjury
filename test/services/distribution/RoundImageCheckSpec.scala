@@ -6,8 +6,11 @@ import play.api.libs.json.Json
 import scalikejdbc._
 import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobStatus, NewJob}
+import services.jobs.{StepContext, StepResult}
 import testkit.DbSpec
 import testkit.TestData
+
+import scala.collection.mutable.Buffer
 
 /** The round_image_check job (RoundImageCheckHandler): drift injected by raw SQL, as an older
   * release or a hand edit would leave it, repaired window by window; what it can't repair
@@ -121,16 +124,16 @@ class RoundImageCheckSpec extends DbSpec {
       exec(sqls"INSERT INTO criteria_rate (vote_id, criterion_id, rate) SELECT 900000 + seq, 6, 3 FROM seq_1_to_600")
       // a vote's own rate in the same window: left
       exec(sqls"INSERT INTO criteria_rate (vote_id, criterion_id, rate) SELECT id, 6, 3 FROM vote ORDER BY id LIMIT 1")
-      val steps = scala.collection.mutable.Buffer.empty[(Long, Long)] // rates archived, milliseconds
+      val steps = Buffer.empty[(Long, Long)] // rates archived, milliseconds
       val bounded = new RoundImageCheckHandler(RoundImageCheckHandler.WindowRows, RoundImageCheckHandler.OrphanWindow) {
-        override def step(job: Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
+        override def step(job: Job, ctx: StepContext): StepResult = {
           val before = RoundImageCheckHandler.stateOf(job)
           val t0 = System.nanoTime()
           val result = super.step(job, ctx)
           val after = result match {
-            case c: services.jobs.StepResult.Continue => c.state.validate[ImageCheckState].asOpt
-            case d: services.jobs.StepResult.Done     => d.state.validate[ImageCheckState].asOpt
-            case _                                    => None
+            case c: StepResult.Continue => c.state.validate[ImageCheckState].asOpt
+            case d: StepResult.Done     => d.state.validate[ImageCheckState].asOpt
+            case _                      => None
           }
           if (before.phase == RoundImageCheckHandler.Phase.Orphans)
             steps += ((after.fold(0L)(_.orphansArchived - before.orphansArchived), (System.nanoTime() - t0) / 1000000))

@@ -12,6 +12,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountNotices
+import services.distribution.RoundDistributionHandler
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
@@ -271,13 +272,13 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         // each awaited before the next change: the action may run after its call returns (the blocking dispatcher)
         val inJoin = Future.successful(Await.result(post(a, joining.getId), 30.seconds))
         val job = sql"""INSERT INTO job (kind, contest_id, status, params, state)
-                        VALUES (${services.distribution.RoundDistributionHandler.Kind}, 10, 'running', '{}', '{}')"""
+                        VALUES (${RoundDistributionHandler.Kind}, 10, 'running', '{}', '{}')"""
           .updateAndReturnGeneratedKey()
         val busy = Future.successful(Await.result(post(a, plain.getId), 30.seconds))
         // a job of another contest, or one done, doesn't refuse
         sql"UPDATE job SET status = 'done' WHERE id = $job".update()
         sql"""INSERT INTO job (kind, contest_id, status, params, state)
-              VALUES (${services.distribution.RoundDistributionHandler.Kind}, 20, 'running', '{}', '{}')""".update()
+              VALUES (${RoundDistributionHandler.Kind}, 20, 'running', '{}', '{}')""".update()
         (status(inJoin) === CONFLICT) and (reason(inJoin) === "join") and
           (contentAsString(inJoin) must contain("This account is being joined with another account")) and
           (status(busy) === CONFLICT) and (reason(busy) === "round_job") and (role(plain) must beSome("jury")) and

@@ -6,6 +6,7 @@ import services.counts.RoundCountsRecompute
 import testkit.TestData
 
 import java.io.{File, PrintWriter}
+import java.nio.file.{Files, Paths}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicBoolean
@@ -103,8 +104,8 @@ object RoundCountsBenchmark {
         "ALTER TABLE round_image DROP COLUMN assigned, DROP COLUMN voted, DROP COLUMN approvals, " +
           "DROP COLUMN rejections, DROP COLUMN rate_sum, ALGORITHM = INSTANT")
       val v89 = new String(
-        java.nio.file.Files.readAllBytes(
-          java.nio.file.Paths.get("conf/db/migration/default/V89__Round_image_counts.sql")),
+        Files.readAllBytes(
+          Paths.get("conf/db/migration/default/V89__Round_image_counts.sql")),
         "UTF-8")
         .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(_.nonEmpty).toSeq
       val tBack = rollback.map(st => ms(SQL(st).execute.apply())._2)

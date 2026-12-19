@@ -1,9 +1,11 @@
 package gatling.setup
 
 import com.sun.management.GarbageCollectionNotificationInfo
+import db.scalikejdbc.RoundConflicts
 import db.scalikejdbc.{Round, RoundImageJdbc, User, WriteTx}
 import play.api.Configuration
 import scalikejdbc._
+import services.distribution.ConflictsState
 import services.distribution.{RoundConflictsHandler, RoundConflictsService, RoundDistributionHandler}
 import services.jobs.{Job, JobJdbc, JobScheduler, StepContext, StepResult}
 import testkit.TestData
@@ -95,7 +97,7 @@ object CoiJobBenchmark {
       val roundId = RoundConflictsHandler.roundIdOf(job)
       val before = RoundConflictsHandler.stateOf(job)
       def aside = sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $roundId".map(_.long(1)).single()(ctx.session,
-        scalikejdbc.NoConnectionPoolContext, implicitly).get
+        NoConnectionPoolContext, implicitly).get
       val asideBefore = aside
       val from = uptime
       val t0 = System.nanoTime()
@@ -104,8 +106,8 @@ object CoiJobBenchmark {
       val to = uptime
       val moved = math.abs(aside - asideBefore)
       val after = result match {
-        case StepResult.Continue(st, _) => st.validate[services.distribution.ConflictsState].asOpt
-        case d: StepResult.Done         => d.state.validate[services.distribution.ConflictsState].asOpt
+        case StepResult.Continue(st, _) => st.validate[ConflictsState].asOpt
+        case d: StepResult.Done         => d.state.validate[ConflictsState].asOpt
         case _                          => None
       }
       System.gc()
@@ -175,7 +177,7 @@ object CoiJobBenchmark {
           run(RoundConflictsHandler.Action.Disqualify, RoundConflictsService.Selection.People(Seq(juror.getId)), None)
         val dqFlags = Round.findById(roundId).map(r => (r.active, r.freezeCount)).get
         val (rq, rqTotal) = run(RoundConflictsHandler.Action.Requalify, RoundConflictsService.Selection.All,
-          Some(db.scalikejdbc.RoundConflicts.RequalifyReason.MistakenMatch))
+          Some(RoundConflicts.RequalifyReason.MistakenMatch))
         val rqFlags = Round.findById(roundId).map(r => (r.active, r.freezeCount)).get
         // the GC notifications come asynchronously: let the last ones arrive before they are matched to the steps
         Thread.sleep(1000)

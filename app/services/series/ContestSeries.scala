@@ -1,6 +1,7 @@
 package services.series
 
 import controllers.Secured
+import db.scalikejdbc.DbTime
 import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, DbErrors, PoolTxRunner, Series, SeriesJdbc}
 import org.intracer.wmua.ContestJury
 import play.api.Logger
@@ -52,7 +53,7 @@ object ContestSeries {
     if (contestIds.isEmpty) Map.empty
     else
       sql"SELECT id, created_by, UNIX_TIMESTAMP(created_at) FROM contest_jury WHERE id IN (${contestIds.distinct})"
-        .map(rs => rs.long(1) -> (rs.longOpt(2), db.scalikejdbc.DbTime.instantOpt(rs, 3))).list.apply().toMap
+        .map(rs => rs.long(1) -> (rs.longOpt(2), DbTime.instantOpt(rs, 3))).list.apply().toMap
 
   /** The contests of the series, the newest year first. */
   def contestsOf(seriesId: Long)(implicit session: DBSession): Seq[ContestJury] =

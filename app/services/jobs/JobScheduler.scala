@@ -1,14 +1,20 @@
 package services.jobs
 
+import controllers.Secured
+import db.scalikejdbc.DbErrors
 import db.scalikejdbc.{PoolTxRunner, SqlLogging}
 import play.api.{Configuration, Logging}
 import scalikejdbc.DB
+import scalikejdbc.DBSession
 import services.jobs.FetchingJobHandler.Step
 
+import java.net.InetAddress
+import java.util.UUID
 import java.util.concurrent._
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
 import scala.concurrent.duration._
+import scala.util.Try
 import scala.util.control.NonFatal
 
 /** Runs [[Job]]s in the background: one step at a time, taking turns, on a small pool of
@@ -54,8 +60,8 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
 
   /** This app instance, as the owner of the jobs it runs. */
   val instanceId: String = {
-    val host = scala.util.Try(java.net.InetAddress.getLocalHost.getHostName).getOrElse("host")
-    s"$host-${ProcessHandle.current().pid()}-${java.util.UUID.randomUUID().toString.take(8)}".take(64)
+    val host = Try(InetAddress.getLocalHost.getHostName).getOrElse("host")
+    s"$host-${ProcessHandle.current().pid()}-${UUID.randomUUID().toString.take(8)}".take(64)
   }
 
   private val handlers: Map[String, JobHandler] = handlerList.map(h => h.kind -> h).toMap
@@ -293,7 +299,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     * (Left) if it has one: the unique active dedupe key decides, also between instances.
     * Call [[started]] once the transaction has committed.
     */
-  def enqueue(job: NewJob)(implicit session: scalikejdbc.DBSession): Either[Job, Job] = {
+  def enqueue(job: NewJob)(implicit session: DBSession): Either[Job, Job] = {
     require(handlers.contains(job.kind), s"no handler for job kind ${job.kind}")
     try {
       val id = JobJdbc.insert(job, owner = Option.when(inline)(instanceId))
@@ -437,7 +443,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
             h.forget(jobId)
             None
           case NonFatal(e) =>
-            val reference = controllers.Secured.newReference()
+            val reference = Secured.newReference()
             logger.error(s"job_crashed ${JobScheduler.jobFields(job)} ref=$reference preparing=true", e)
             fail(jobId, JobError.crashed(reference))
             h.forget(jobId)
@@ -504,7 +510,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
               case _: StepResult.Continue => return true
               case f: StepResult.Failed   =>
                 logger.warn(
-                  s"job_failed ${JobScheduler.jobFields(job)} error=${controllers.Secured.logValue(f.error.describe)}")
+                  s"job_failed ${JobScheduler.jobFields(job)} error=${Secured.logValue(f.error.describe)}")
                 h.forget(jobId)
                 return false
               case _ =>
@@ -522,14 +528,14 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
         // a step's own check failed after its writes: thrown, so that the writes and the job's state roll back together;
         // the job fails with the check's key and the reference of this line, which has what it found (ids and counts)
         case failure: JobScheduler.StepCheckFailed =>
-          val reference = controllers.Secured.newReference()
+          val reference = Secured.newReference()
           logger.error(s"job_check_failed ${JobScheduler.jobFields(job)} ref=$reference error=${failure.error.key} " +
-            controllers.Secured.logValue(failure.detail))
+            Secured.logValue(failure.detail))
           fail(jobId, failure.error.copy(reference = Some(reference)))
           h.forget(jobId)
           return false
         case NonFatal(e) =>
-          val reference = controllers.Secured.newReference()
+          val reference = Secured.newReference()
           logger.error(s"job_crashed ${JobScheduler.jobFields(job)} ref=$reference", e)
           fail(jobId, JobError.crashed(reference))
           h.forget(jobId)
@@ -553,7 +559,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       ctx.foreach(runAfterCommit)
     } catch {
       case NonFatal(e) =>
-        logger.error(s"Job $jobId: could not record its failure (${controllers.Secured.logValue(error.describe)})", e)
+        logger.error(s"Job $jobId: could not record its failure (${Secured.logValue(error.describe)})", e)
     }
 
   /** Fails a running job whose lease expired after `maxAttempts` claims instead of claiming
@@ -563,7 +569,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     * without it, so the loop ends either way. A Retry starts the count again.
     */
   private[jobs] def giveUpIfExhausted(jobId: Long): Unit = {
-    val reference = controllers.Secured.newReference()
+    val reference = Secured.newReference()
     def record(cleanup: Boolean): Option[(Job, StepContext)] =
       DB.localTx { implicit s =>
         JobJdbc.lockExhausted(jobId, settings.lease.toSeconds, settings.maxAttempts).map { j =>
@@ -700,7 +706,7 @@ object JobScheduler {
   def progressOf(j: Job): Progress = Progress(j.progressDone, j.progressTotal, j.progressUnit)
 
   /** A database error worth retrying the step for: a deadlock or a lock wait timeout. */
-  def isTransient(e: Throwable): Boolean = db.scalikejdbc.DbErrors.isTransient(e, lockWaitTimeout = true)
+  def isTransient(e: Throwable): Boolean = DbErrors.isTransient(e, lockWaitTimeout = true)
 
   private def threadFactory(prefix: String): ThreadFactory = {
     val n = new AtomicInteger()

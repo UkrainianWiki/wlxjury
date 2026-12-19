@@ -4,10 +4,12 @@ import db.scalikejdbc.{ApiToken, ApiTokenScope}
 import play.api.data.Form
 import play.api.data.Forms._
 import play.api.data.validation.Constraints
+import play.api.i18n.Messages
 import services.ApiTokenService
 
 import java.time.format.DateTimeFormatter
 import java.time.{Instant, ZoneOffset}
+import java.util.UUID
 
 /** The own profile's API tokens card (apiTokens.scala.html): the user's tokens, the create
   * form with its one-time `nonce`, right after creating one the new token, shown in that
@@ -26,7 +28,7 @@ object ApiTokensCard {
   /** The create form's one-time nonce: its field and its session key. */
   val NonceKey = "api_token_nonce"
 
-  def newNonce(): String = java.util.UUID.randomUUID().toString
+  def newNonce(): String = UUID.randomUUID().toString
 
   /** An expiry's form value: its days, or "never". */
   def expiryValue(days: Option[Int]): String = days.fold("never")(_.toString)
@@ -54,7 +56,7 @@ object ApiTokensCard {
   /** A token's scope in the token lists: its short name; a stored value this binary doesn't know
     * (the API refuses such a token) as unknown.
     */
-  def scopeLabel(token: ApiToken)(implicit messages: play.api.i18n.Messages): String =
+  def scopeLabel(token: ApiToken)(implicit messages: Messages): String =
     token.scope.fold(messages("api.token.scope.short.unknown"))(s => messages(s"api.token.scope.short.${s.value}"))
 
   private val dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC)

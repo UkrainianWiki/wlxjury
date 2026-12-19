@@ -1,9 +1,11 @@
 package controllers
 package account.signin
 
+import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{LockWaits, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
 import modules.BlockingExecutionContext
+import modules.SignInExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.i18n.Messages
 import play.api.mvc._
@@ -11,6 +13,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import play.api.{Application, Configuration}
 import scalikejdbc._
+import services.AccountTokenService
 import services.oauth._
 import services.{LinkHost, UserService}
 import testkit.Fixtures.verifiedRoot
@@ -79,7 +82,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
 
   private def loginPageController(implicit app: Application) =
     new LoginController(userService(new RecordingMail), app.injector.instanceOf[ControllerComponents],
-      app.injector.instanceOf[modules.SignInExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
+      app.injector.instanceOf[SignInExecutionContext], ThemeCookies.default, settings, tx = PoolTxRunner)
 
   private def profileController(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService(new RecordingMail),
@@ -282,7 +285,7 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
         createContests(10L)
         val root = verifiedRoot()
         val bob = TestData.createAccount(User("Bob", "bob@example.com", password = None))
-        TestData.createLink(bob.getId, db.scalikejdbc.AccountTokenJdbc.Invitation, "bob@example.com",
+        TestData.createLink(bob.getId, AccountTokenJdbc.Invitation, "bob@example.com",
           Some(10L), Some("organizer"), root.id)
         google.profile = googleProfile("g-5", "bob@example.com")
 
@@ -841,10 +844,10 @@ class OAuthControllerSpec extends AppDbSpec with Results with AccountTestSupport
       val claimed = account("victim@example.com", Some(10L), "jury", verified = false)
       // a pre-S2 pre-claimer's Google account
       DB.autoCommit(implicit s => UserIdentityJdbc.create(UserIdentity("google", "g-attacker", claimed.getId)))
-      val (_, token) = TestData.createLink(claimed.getId, db.scalikejdbc.AccountTokenJdbc.Invitation,
+      val (_, token) = TestData.createLink(claimed.getId, AccountTokenJdbc.Invitation,
         "victim@example.com", Some(10L), Some("jury"), root.id)
 
-      services.AccountTokenService.acceptPasswordLink(token, hash("victims-password")).isRight must beTrue
+      AccountTokenService.acceptPasswordLink(token, hash("victims-password")).isRight must beTrue
 
       UserIdentityJdbc.findByUser(claimed.getId) must beEmpty
       google.profile = googleProfile("g-attacker", "attacker@gmail.com")

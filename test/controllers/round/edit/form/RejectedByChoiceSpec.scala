@@ -4,6 +4,7 @@ package round.edit.form
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.RejectedMode
 import org.jsoup.Jsoup
+import play.api.i18n.Messages
 import play.api.test.Helpers
 import testkit.AppSpec
 
@@ -11,7 +12,7 @@ import scala.jdk.CollectionConverters._
 
 /** The round form's rejection choice and compatibility with the two older fields. */
 class RejectedByChoiceSpec extends AppSpec {
-  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: Messages = Helpers.stubMessages()
 
   private val base = Map(
     "number" -> "0", "name" -> "Final", "contest" -> "1", "roles" -> "jury",
@@ -119,13 +120,13 @@ class RejectedByChoiceSpec extends AppSpec {
     }
 
     "exclude for a client without it (the meaning before V93), keep only with \"only\", none with \"none\"" in {
-      (round(Map("rejectedBy" -> "2")).prevRejectedMode === org.intracer.wmua.RejectedMode.Exclude) and
+      (round(Map("rejectedBy" -> "2")).prevRejectedMode === RejectedMode.Exclude) and
         (round(Map("rejectedBy" -> "2",
           "rejectedMode" -> "exclude"))
-          .prevRejectedMode === org.intracer.wmua.RejectedMode.Exclude) and
+          .prevRejectedMode === RejectedMode.Exclude) and
         (round(Map("rejectedBy" -> "2",
           "rejectedMode" -> "only"))
-          .prevRejectedMode === org.intracer.wmua.RejectedMode.Only) and
+          .prevRejectedMode === RejectedMode.Only) and
         (round(Map("rejectedBy" -> "2", "rejectedMode" -> "only")).prevRejectedBy must beSome(2)) and
         (round(Map("rejectedMode" -> "none")).prevRejectedBy must beNone) and
         (round(Map.empty).prevRejectedBy must beNone)

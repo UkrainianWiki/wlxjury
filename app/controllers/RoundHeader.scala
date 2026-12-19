@@ -1,10 +1,13 @@
 package controllers
 
 import db.scalikejdbc.{Round, User}
+import flow.RoundFacts
 import flow.{Availability, MenuTab, Phase, RoundActions, RoundMenuRule, TabState, Viewer}
+import play.api.i18n.Messages
 import scalikejdbc.{AutoSession, DBSession}
 import services.distribution.{RoundJobHold, RoundStartBlock}
 import services.jobs.Job
+import views.{PageTitle, RoundLabel}
 
 /** The header of a round's pages (design D, step 3; docs/plans/2026-12-04-round-pages-d.md §1): the round's name and
   * state, its Start or Stop, root's release of a round left frozen and root's abandon of a failed change, and the
@@ -57,24 +60,24 @@ final case class RoundHeader(
   /** The browser's title of the page that shows the header: its tab's name and the round, "Statistics: round 3" or
     * "Statistics: round “Final”" (views.RoundLabel); "Add round" for a new one.
     */
-  def pageTitle(implicit messages: play.api.i18n.Messages): String =
+  def pageTitle(implicit messages: Messages): String =
     round.fold(messages("add.round"))(r =>
-      messages(RoundHeader.TitleKey, messages(RoundHeader.labelKey(here)), views.RoundLabel.of(r)))
+      messages(RoundHeader.TitleKey, messages(RoundHeader.labelKey(here)), RoundLabel.of(r)))
 
   /** The page's title for `main` and `mainAdmin`: the navbar names the page by its tab ("Matching files"), the browser
     * by the tab and the round ([[pageTitle]]); a new round's is "Add round" for both. With the round, whose statistics
     * the Pages menu's Statistics opens on the round's pages, and the header's filter ([[views.PageTitle]]).
     */
-  def title(implicit messages: play.api.i18n.Messages): views.PageTitle =
-    round.fold(views.PageTitle("add.round"))(r =>
-      views.PageTitle(RoundHeader.labelKey(here), Some(pageTitle), Some(r), filter))
+  def title(implicit messages: Messages): PageTitle =
+    round.fold(PageTitle("add.round"))(r =>
+      PageTitle(RoundHeader.labelKey(here), Some(pageTitle), Some(r), filter))
 
   /** The title of a page of a tab that is not the tab's own (Round info, ...): the navbar names it
     * by its own name, `nameKey`, the browser by that name and the round ("Round info: round 3"), as [[pageTitle]].
     */
-  def titleOf(nameKey: String)(implicit messages: play.api.i18n.Messages): views.PageTitle =
-    round.fold(views.PageTitle(nameKey))(r =>
-      views.PageTitle(nameKey, Some(messages(RoundHeader.TitleKey, messages(nameKey), views.RoundLabel.of(r))), Some(r),
+  def titleOf(nameKey: String)(implicit messages: Messages): PageTitle =
+    round.fold(PageTitle(nameKey))(r =>
+      PageTitle(nameKey, Some(messages(RoundHeader.TitleKey, messages(nameKey), RoundLabel.of(r))), Some(r),
         filter))
 }
 
@@ -262,7 +265,7 @@ object RoundHeader {
     * files' tab shown, which its buttons post (kept only with the origin `Review`), and `version`, on its lines tab the
     * list version the address named, which they post too.
     */
-  def of(round: Round, viewer: Viewer, reading: RoundPhases.Reading, facts: Option[flow.RoundFacts], here: MenuTab,
+  def of(round: Round, viewer: Viewer, reading: RoundPhases.Reading, facts: Option[RoundFacts], here: MenuTab,
       origin: Option[RoundOrigin], filter: RoundsFilter, tab: Option[String] = None,
       version: Option[Long] = None): Option[RoundHeader] =
     RoundMenuRule.of(reading.phase, viewer).map { menu =>

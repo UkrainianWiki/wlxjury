@@ -187,7 +187,7 @@ class CommentsByPersonSpec extends AppDbSpec {
         // each item's text as read: everyone's the words and the count; a person's (a name may end
         // in digits) the name, a comma and their comments in words ("Juror 1, 3 comments", not
         // "Juror 13"), shown as a pill of its own (snippets/count `spoken`)
-        def read(e: org.jsoup.nodes.Element) = { val c = e.clone(); c.select("[aria-hidden=true]").remove(); c.text }
+        def read(e: Element) = { val c = e.clone(); c.select("[aria-hidden=true]").remove(); c.text }
         doc.select("#comments-menu .wlx-comments-by-item").asScala.map(read).toSeq ===
           items.zipWithIndex.map { case ((name, n, _, _), i) =>
             if (i == 0) s"$name $n" else s"$name, $n ${if (n == 1) "comment" else "comments"}"

@@ -3,8 +3,11 @@ package gallery
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
+import org.jsoup.Jsoup
 import org.scalawiki.wlx.dto.Monument
 import play.api.Application
+import play.api.i18n.{Lang, Messages, MessagesApi, MessagesImpl}
+import play.api.mvc.{Flash, Request}
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc._
@@ -12,6 +15,7 @@ import services.imports.DeletedFiles
 import testkit.AppDbSpec
 import testkit.TestData
 import testkit.TestData._
+import views.ExternalLinksCheck
 
 /** The monument page (decisions D5-D8 of 2026-11-13): the public list data for every signed-in
   * user; the monument's files in a contest and round only where the user may see them, checked
@@ -107,7 +111,7 @@ class MonumentControllerSpec extends AppDbSpec {
         val f = fixture()
         val body = page(f.juror)
         // the name's last character in the span with the link's mark (views.ExternalLinks.marked)
-        org.jsoup.Jsoup.parse(body).select("h1").text must contain("Замок Любарта")
+        Jsoup.parse(body).select("h1").text must contain("Замок Любарта")
         // a link that leaves the tool: a new tab, Wikipedia's mark after its text (snippets/externalMark)
         body must contain(
           """<a href="https://uk.wikipedia.org/wiki/%D0%9B%D1%83%D1%86%D1%8C%D0%BA" target="_blank" rel="noopener">Луць<span class="wlx-ext-nowrap">к<span class="wlx-ext-tail">&nbsp;<span class="wlx-ext-mark" data-site="wikipedia" aria-hidden="true">""")
@@ -127,9 +131,9 @@ class MonumentControllerSpec extends AppDbSpec {
           """id="monument-commons-link" href="https://commons.wikimedia.org/wiki/Category:Lubart%27s_Castle"""")
         body must contain("""id="monument-wikidata-link" href="https://www.wikidata.org/wiki/Q1229950"""")
         // every link that leaves the tool: a new tab, its site's mark (the list's, Commons', Wikidata's)
-        val doc = org.jsoup.Jsoup.parse(body)
-        views.ExternalLinksCheck.problems(doc) must beEmpty
-        views.ExternalLinksCheck.sites(doc) === Set("wikipedia", "commons", "wikidata")
+        val doc = Jsoup.parse(body)
+        ExternalLinksCheck.problems(doc) must beEmpty
+        ExternalLinksCheck.sites(doc) === Set("wikipedia", "commons", "wikidata")
         // no contest: no files
         body must not contain "monument-files"
         body must not contain Author
@@ -306,10 +310,10 @@ class MonumentControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val monument = MonumentJdbc.find(Id)
-        implicit val messages: play.api.i18n.Messages = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"),
-          app.injector.instanceOf[play.api.i18n.MessagesApi])
-        implicit val request: play.api.mvc.Request[Any] = FakeRequest()
-        implicit val flash: play.api.mvc.Flash = play.api.mvc.Flash()
+        implicit val messages: Messages = MessagesImpl(Lang("en"),
+          app.injector.instanceOf[MessagesApi])
+        implicit val request: Request[Any] = FakeRequest()
+        implicit val flash: Flash = Flash()
         val image = Image(1, "File:F1.jpg", None, None, 800, 600, monumentId = Some(Id))
         views.html.large.monumentInfo(image, monument, f.contest.id, Some(f.round)).body must
           contain(s"""<span id="monument-id">07-101-0001</span> &middot; <a id="monument-page" href="/monuments/id/07-101-0001?contest=${f.contest.getId}&amp;round=${f.round}" title="Monument page">Page &rarr;</a></div>""")
@@ -322,10 +326,10 @@ class MonumentControllerSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val monument = MonumentJdbc.find(Id)
-        implicit val messages: play.api.i18n.Messages = play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"),
-          app.injector.instanceOf[play.api.i18n.MessagesApi])
-        implicit val request: play.api.mvc.Request[Any] = FakeRequest()
-        implicit val flash: play.api.mvc.Flash = play.api.mvc.Flash()
+        implicit val messages: Messages = MessagesImpl(Lang("en"),
+          app.injector.instanceOf[MessagesApi])
+        implicit val request: Request[Any] = FakeRequest()
+        implicit val flash: Flash = Flash()
         val image = Image(1, "File:F1.jpg", None, None, 800, 600, monumentId = Some(Id))
         val page =
           s"""<a id="monument-page" href="/monuments/id/07-101-0001?contest=${f.contest.getId}&amp;round=${f.round}" title="Monument page">Page &rarr;</a>"""

@@ -1,5 +1,6 @@
 package controllers
 
+import db.scalikejdbc.AccountToken
 import db.scalikejdbc.{AccountTokenJdbc, TxRunner, User}
 import modules.SignInExecutionContext
 import org.intracer.wmua.LoginText
@@ -9,7 +10,9 @@ import play.api.data._
 import play.api.data.validation.Constraints
 import play.api.i18n.I18nSupport
 import play.api.mvc._
+import play.twirl.api.Html
 import scalikejdbc.DBSession
+import services.ContestStyles
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, PasswordHasher, ShareLinkService, UserService}
 
@@ -60,7 +63,7 @@ class LoginController @Inject() (
     * ([[OAuthSettings.providersFor]]).
     */
   private def loginPage(form: Form[(String, String)], returnTo: Option[String], noAccounts: Boolean = false)(implicit
-      request: RequestHeader): play.twirl.api.Html =
+      request: RequestHeader): Html =
     views.html.index(form, returnTo, noAccounts, oauthSettings.providersFor(request.host))
 
   def login(returnTo: Option[String] = None): Action[AnyContent] = Action { implicit request =>
@@ -86,7 +89,7 @@ class LoginController @Inject() (
     request.body.asFormUrlEncoded.flatMap(_.get(LoginController.KeepField)).exists(_.exists(_.nonEmpty))
 
   /** 503 with the page, asking to try again: too many sign-ins at once. */
-  private def busy(page: play.twirl.api.Html): Result =
+  private def busy(page: Html): Result =
     noStore(ServiceUnavailable(page)).withHeaders(RETRY_AFTER -> "5")
 
   /** `result` on `signIn`, unless [[PasswordHasher.Settings.maxQueued]] sign-ins and
@@ -160,9 +163,9 @@ class LoginController @Inject() (
     * request. A link without a contest (a password link) shows the `style` cookie's, as every other
     * signed-out page, and so does a refused link ([[linkInvalid]]), whatever the reason.
     */
-  private def inLinkContestStyle(link: db.scalikejdbc.AccountToken)(page: Request[AnyContent] => Result)(implicit
+  private def inLinkContestStyle(link: AccountToken)(page: Request[AnyContent] => Result)(implicit
       request: Request[AnyContent]): Result =
-    page(link.contestId.fold(request)(id => request.addAttr(Style.Page, PageStyle.fixed(services.ContestStyles.byId(id)))))
+    page(link.contestId.fold(request)(id => request.addAttr(Style.Page, PageStyle.fixed(ContestStyles.byId(id)))))
 
   /** An account without an email signs in by its wiki account (a shared link's): the page says so. */
   private def wikiLogin(user: User)(implicit session: DBSession): Option[String] =

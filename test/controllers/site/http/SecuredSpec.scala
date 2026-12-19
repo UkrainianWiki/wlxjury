@@ -4,7 +4,9 @@ package site.http
 import db.scalikejdbc.{Round, RoundUser, SharedTestDb, User, UserContest, UserContestJdbc}
 import org.specs2.mock.Mockito
 import org.specs2.specification.{BeforeAll, BeforeEach}
+import play.api.Application
 import play.api.http.HttpEntity
+import play.api.mvc.Result
 import play.api.mvc.{ControllerComponents, RequestHeader, Session}
 import play.api.test.{FakeRequest, Helpers}
 import testkit.AppDbSpec
@@ -40,7 +42,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
     import play.api.mvc.Results.{NotFound, Ok}
     def in(contest: Long) = User("A", "a@example.org", None, Set("organizer"), contestId = Some(contest))
     val page = FakeRequest("GET", "/").withSession(Secured.CurrentContestId -> "1")
-    def contestOf(r: play.api.mvc.Result) = r.newSession.flatMap(_.get(Secured.CurrentContestId))
+    def contestOf(r: Result) = r.newSession.flatMap(_.get(Secured.CurrentContestId))
 
     "keep an action's own switch, marked, over the builder's" in {
       val own = Secured.switchingContest(in(2), in(3))(Ok)(page)
@@ -158,7 +160,7 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
   }
 
   "access denial page [J-35]" should {
-    def page(user: User, denial: Secured.Denial)(implicit app: play.api.Application) = {
+    def page(user: User, denial: Secured.Denial)(implicit app: Application) = {
       val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
       val result = controller.onUnAuthorized(user, FakeRequest("GET", "/admin/rounds?contestId=603"), denial)
       (result.header.status, result.body.asInstanceOf[HttpEntity.Strict].data.utf8String)

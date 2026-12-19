@@ -3,12 +3,16 @@ package round.jurors
 
 import db.scalikejdbc._
 import org.intracer.wmua.Image
+import org.jsoup.Jsoup
 import play.api.Application
+import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.distribution.{ReassignState, RoundDistributionHandler}
 import services.distribution.{RoundReassign, RoundRebalanceHandler}
+import services.jobs.{JobError, JobJdbc, JobStatus, NewJob, Progress}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
@@ -223,7 +227,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         val (round, _, users) = setUp()
         TestData.setRoundActive(round.getId, active = false)
         val result = get(app, Some("admin@example.com"), page(round.getId, users("juror")))
-        val d = org.jsoup.Jsoup.parse(contentAsString(result))
+        val d = Jsoup.parse(contentAsString(result))
         (status(result) === OK) and
           (d.select("#round-jurors-reassign #round-juror-reassign-locked").text must contain("start it first")) and
           (d.select("#round-juror-reassign-form, #round-juror-reassign-choose").size === 0)
@@ -258,7 +262,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        val opened = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
+        val opened = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
           page(r, users("juror")) + "&from=form&type=binary")))
         val choose = opened.select("#round-juror-reassign-choose input[type=hidden]").asScala
           .map(i => i.attr("name") -> i.attr("value")).toSet
@@ -410,23 +414,23 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        val st = services.distribution.ReassignState(phase = "move", stopped = true, movedAny = true,
+        val st = ReassignState(phase = "move", stopped = true, movedAny = true,
           given = Map(users("juror2").getId.toString -> 2L))
-        val id = services.jobs.JobJdbc.insert(
-          services.jobs.NewJob(RoundRebalanceHandler.Kind, Some(contestId), Some("round"),
-            Some(r), Some(services.distribution.RoundDistributionHandler.dedupeKey(r)),
-            params = play.api.libs.json.Json.obj("roundId" -> r, "from" -> users("juror").getId,
+        val id = JobJdbc.insert(
+          NewJob(RoundRebalanceHandler.Kind, Some(contestId), Some("round"),
+            Some(r), Some(RoundDistributionHandler.dedupeKey(r)),
+            params = Json.obj("roundId" -> r, "from" -> users("juror").getId,
               "receivers" -> Seq(users("juror2").getId), "by" -> users("admin").getId),
-            state = play.api.libs.json.Json.toJsObject(st)),
+            state = Json.toJsObject(st)),
           owner = None)
-        services.jobs.JobJdbc.update(id, services.jobs.JobStatus.Failed, play.api.libs.json.Json.toJsObject(st),
-          services.jobs.Progress(), Some(services.jobs.JobError("job.error.reference", reference = Some("ref")).encode))
+        JobJdbc.update(id, JobStatus.Failed, Json.toJsObject(st),
+          Progress(), Some(JobError("job.error.reference", reference = Some("ref")).encode))
         val result = post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel")
         (status(result) === SEE_OTHER) and
           (flash(result).get("success") must beSome(contain("Run “Reassign files…” again to move the rest"))) and
           (flash(result).get("success") must beSome(
             contain("after 2 of the juror's unrated files had been moved or left waiting"))) and
-          (services.jobs.JobJdbc.findById(id).map(_.status) must beSome(services.jobs.JobStatus.Cancelled))
+          (JobJdbc.findById(id).map(_.status) must beSome(JobStatus.Cancelled))
       }
     }
   }

@@ -1,14 +1,20 @@
 package controllers
 
+import db.scalikejdbc.CriterionJdbc
 import db.scalikejdbc.{PoolTxRunner, Round, RoundChanges, RoundCriterion, User}
+import flow.RoundFacts
 import flow.{Availability, Phase, RoundActions, Viewer}
+import org.intracer.wmua.AverageRule
 import org.intracer.wmua.Criterion
 import play.api.data.Form
 import play.api.data.Forms.{boolean, mapping, of, optional, seq, text}
 import play.api.i18n.Messages
+import play.api.mvc.Flash
 import play.api.mvc.RequestHeader
+import scalikejdbc.AutoSession
 import services.RoundService
 import services.distribution.{RoundJobHold, RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
+import views.RoundLabel
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -98,7 +104,7 @@ final case class RoundJurorsPage(
     */
   def actionAt(section: RoundJurorsPage.Section, id: String)(implicit messages: Messages): Availability =
     action(id) match {
-      case Availability.Refused(key) if noticeOf(section).contains(messages(key, views.RoundLabel.of(round))) =>
+      case Availability.Refused(key) if noticeOf(section).contains(messages(key, RoundLabel.of(round))) =>
         Availability.Hidden
       case availability => availability
     }
@@ -178,7 +184,7 @@ object RoundJurorsPage {
 
   val ratingForm: Form[RatingPosted] = Form(mapping(
     "" -> of(RatingChoice.optional),
-    "averageRule" -> optional(text).verifying("error.invalid", _.forall(org.intracer.wmua.AverageRule.parse(_).isDefined)),
+    "averageRule" -> optional(text).verifying("error.invalid", _.forall(AverageRule.parse(_).isDefined)),
     "worstMark" -> boolean,
     "worstMarkShown" -> boolean,
     "criteria" -> seq(text),
@@ -270,7 +276,7 @@ object RoundJurorsPage {
   def succeeded(anchor: String, text: String): Seq[(String, String)] = Seq("success" -> text, SuccessAt -> anchor)
 
   /** The success message of `flash` with the section it landed at, if that is one of [[SuccessAnchors]]. */
-  def successOf(flash: play.api.mvc.Flash): Option[Success] =
+  def successOf(flash: Flash): Option[Success] =
     for {
       text <- flash.get("success")
       anchor <- flash.get(SuccessAt) if SuccessAnchors(anchor)
@@ -362,7 +368,7 @@ object RoundJurorsPage {
     */
   def loadAs(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice], notice: Option[Notice], viewer: Viewer, phase: Phase,
-      facts: => flow.RoundFacts, others: => Boolean)(implicit messages: Messages): Option[RoundJurorsPage] =
+      facts: => RoundFacts, others: => Boolean)(implicit messages: Messages): Option[RoundJurorsPage] =
     Option.when(Viewers(viewer) && Phases(phase)) {
       val rounds = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
@@ -377,7 +383,7 @@ object RoundJurorsPage {
         case Choice.Add(juror, donors) if offered(AddJuror) => rebalance.preview(round, juror, donors)
       }
       val reassignOf = choice.collect { case Choice.Reassign(juror, _) => juror }
-        .filter(RoundRebalanceHandler.isRoundJuror(round.getId, _)(scalikejdbc.AutoSession)).flatMap(User.findById)
+        .filter(RoundRebalanceHandler.isRoundJuror(round.getId, _)(AutoSession)).flatMap(User.findById)
       val addOffered = offered(AddJuror)
       // the share and the jury in one read
       val (share, jury) = PoolTxRunner.read { implicit s =>
@@ -411,7 +417,7 @@ object RoundJurorsPage {
         notice = notice,
         rating = ratingOf(round, criteria.map(_.id)),
         scoreRuleWarning = Option.when(round.isRated)(RoundController.ScoreRuleWarning.of(round.getId, rounds)).flatten,
-        criteriaCatalogue = if (round.isRated) db.scalikejdbc.CriterionJdbc.all() else Nil
+        criteriaCatalogue = if (round.isRated) CriterionJdbc.all() else Nil
       )
     }
 }

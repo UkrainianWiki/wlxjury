@@ -4,6 +4,7 @@ package round.edit.form
 import db.scalikejdbc.{Rates, Round, User}
 import org.intracer.wmua.BinaryOrder
 import org.jsoup.Jsoup
+import play.api.i18n.Messages
 import play.api.test.Helpers
 import testkit.AppSpec
 
@@ -14,7 +15,7 @@ import scala.jdk.CollectionConverters._
   * one), and stored only with a top-N.
   */
 class TopBinaryOrderChoiceSpec extends AppSpec {
-  private implicit val messages: play.api.i18n.Messages = Helpers.stubMessages()
+  private implicit val messages: Messages = Helpers.stubMessages()
 
   private val base = Map(
     "number" -> "0", "name" -> "Final", "contest" -> "1", "roles" -> "jury",

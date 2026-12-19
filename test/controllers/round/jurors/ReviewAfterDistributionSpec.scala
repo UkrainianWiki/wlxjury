@@ -6,15 +6,19 @@ import org.intracer.wmua.{ContestJury, Image}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.RoundService
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
+import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import views.HelpLinksCheck
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -49,13 +53,13 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
   /** A distribution job of `r` with `params` and `status` (queued: never run here). */
   private def distributionJob(contest: ContestJury, r: Round, status: String, params: (String, Json.JsValueWrapper)*)
       : Long =
-    scalikejdbc.DB.autoCommit { implicit s =>
-      val id = services.jobs.JobJdbc.insert(
-        services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+    DB.autoCommit { implicit s =>
+      val id = JobJdbc.insert(
+        NewJob(RoundDistributionHandler.Kind, contest.id,
           Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
           params = Json.obj(params: _*)),
         owner = None)
-      scalikejdbc.SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
+      SQL("UPDATE job SET status = ? WHERE id = ?").bind(status, id).update()
       id
     }
 
@@ -79,7 +83,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
       .get
 
   /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
-  private def text(e: Element): String = views.HelpLinksCheck.visibleText(e)
+  private def text(e: Element): String = HelpLinksCheck.visibleText(e)
 
   private val DistributedText = "The round's files have been given out to its jurors. Follow the voting on Statistics."
 
@@ -118,7 +122,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val firstJob = redirectLocation(distribute(app, first)).get.split("=").last.toLong
         val secondRes = distribute(app, second)
         val secondJob = redirectLocation(secondRes).get.split("=").last.toLong
-        val fill = services.RoundService.latestFillJob(second).map(_.id).get
+        val fill = RoundService.latestFillJob(second).map(_.id).get
         def notices(path: String) = page(app, "admin@example.com", path).select("#round-distributed-notice").size
         (notices(s"/roundstat/${first.getId}?distributed=$firstJob") === 1) and
           // another round's job, its fill, an unknown id
@@ -184,7 +188,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val jobId = location.split("=").last.toLongOption
         val stat = page(app, "admin@example.com", location)
         (location must beMatching(s"/roundstat/$r[?]distributed=[0-9]+")) and
-          (jobId.flatMap(services.jobs.JobJdbc.findById(_)).map(RoundDistributionHandler.imagesAdded) must beSome(
+          (jobId.flatMap(JobJdbc.findById(_)).map(RoundDistributionHandler.imagesAdded) must beSome(
             5L)) and
           (text(stat.selectFirst("#round-distributed-notice")) === "Round “Final”: 8 files given out to 2 jurors.")
       }
@@ -294,7 +298,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         def label(d: Document) = d.selectFirst("#pages-menu .wlx-nav-label")
         // the button's label is the tab's name (the other tabs' names it reserves the room of are aria-hidden: the
         // round's frame, part A's fix round) and cut with the project's truncation class; its whole text in its title
-        def shown(e: org.jsoup.nodes.Element) = { val c = e.clone(); c.select("[aria-hidden=true]").remove(); c.text }
+        def shown(e: Element) = { val c = e.clone(); c.select("[aria-hidden=true]").remove(); c.text }
         (Seq(review, stat, jurors, form).map(d => Option(label(d)).map(shown)) ===
           Seq(Some("Matching files"), Some("Statistics"), Some("Jurors and voting"), Some("File rules"))) and
           (Seq(review, stat, jurors, form).map(d => label(d).hasClass("wlx-truncate")).distinct === Seq(true)) and
@@ -403,10 +407,10 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "say each count by its plural form" in {
       testDbApp { implicit app =>
-        val api = app.injector.instanceOf[play.api.i18n.MessagesApi]
+        val api = app.injector.instanceOf[MessagesApi]
         def notice(lang: String, files: Long, jurors: Int) =
-          DistributedNotice(db.scalikejdbc.Round(None, 3, None, contestId = 1L), files, jurors).text(
-            api.preferred(Seq(play.api.i18n.Lang(lang)))
+          DistributedNotice(Round(None, 3, None, contestId = 1L), files, jurors).text(
+            api.preferred(Seq(Lang(lang)))
           )
         (notice("en", 1, 1) === "Round 3: 1 file given out to 1 juror.") and
           (notice("en", 120, 5) === "Round 3: 120 files given out to 5 jurors.") and

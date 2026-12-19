@@ -1,6 +1,7 @@
 package controllers
 
 import controllers.Secured.{CurrentContestId, UserName}
+import db.scalikejdbc.SeriesContest
 import db.scalikejdbc.{
   AccountJoinJdbc,
   ContestJuryJdbc,
@@ -14,17 +15,23 @@ import db.scalikejdbc.{
 }
 import modules.RequestTiming
 import org.intracer.wmua.ContestJury
+import play.api.Logger
 import play.api.Logging
 import play.api.libs.json.Json
+import play.api.libs.typedmap.TypedKey
 import play.api.mvc._
 import scalikejdbc.DBSession
+import scalikejdbc.sqls
+import services.{ContestStyles, GalleryService}
 
 import java.net.URI
 import java.time.format.DateTimeFormatter
 import java.time.{ZoneOffset, ZonedDateTime}
+import java.util.Locale
 import java.util.UUID
 import scala.concurrent.{ExecutionContext, Future}
 import scala.util.Try
+import scala.util.control.NonFatal
 
 /** Base trait for secured controllers
   */
@@ -100,11 +107,11 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
     * refuses: another user's votes (or all jurors' together) a denial (403); an organiser's
     * view as a user who is not a juror of the round, not found (404).
     */
-  def viewAsRefused(user: User, round: Round, refusal: services.GalleryService.ViewAs, json: Boolean)(implicit
+  def viewAsRefused(user: User, round: Round, refusal: GalleryService.ViewAs, json: Boolean)(implicit
       request: RequestHeader
   ): Result =
     refusal match {
-      case services.GalleryService.ViewAs.NotRoundJuror =>
+      case GalleryService.ViewAs.NotRoundJuror =>
         if (json) Results.NotFound(Json.obj("error" -> "juror_not_found"))
         else
           Results.NotFound(
@@ -114,7 +121,7 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
       case _ =>
         val denial = Secured.Denial
           .round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES)
-          .copy(reason = Some(services.GalleryService.OtherUsersVotesReason))
+          .copy(reason = Some(GalleryService.OtherUsersVotesReason))
         if (json) onUnAuthorizedJson(user, request, denial) else onUnAuthorized(user, request, denial)
     }
 
@@ -126,14 +133,14 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
     * reads) with the state's `reason`. A state, not a denial: no `security.authz` line, but one
     * INFO line on `round.access` ([[services.GalleryService.accessRefusedLine]]).
     */
-  def roundStateResult(user: User, round: Round, state: services.GalleryService.RoundState, openRounds: Seq[Round],
+  def roundStateResult(user: User, round: Round, state: GalleryService.RoundState, openRounds: Seq[Round],
       json: Boolean, back: Option[String] = None, commentLost: Boolean = false)(
       implicit request: RequestHeader): Result = {
-    services.GalleryService.accessLogger.info(services.GalleryService.accessRefusedLine(state, round, user))
+    GalleryService.accessLogger.info(GalleryService.accessRefusedLine(state, round, user))
     if (json) Results.Conflict(Json.obj("error" -> "round_closed", "reason" -> state.reason))
     else {
       // the page to try again: `back` (a comment's file in the large view), else this page if a GET
-      val reload = Option.when(services.GalleryService.RoundState.Transient(state))(
+      val reload = Option.when(GalleryService.RoundState.Transient(state))(
         back.orElse(Option.when(request.method == "GET")(request.uri))).flatten
       Results.Ok(views.html.roundState(user, round, state.reason, openRounds.filterNot(_.id == round.id), reload,
         commentLost)(
@@ -463,7 +470,7 @@ object Secured {
   def orOnFailure[T](event: String, user: User, reference: String, fallback: T)(part: => T): T =
     try part
     catch {
-      case scala.util.control.NonFatal(e) =>
+      case NonFatal(e) =>
         authzLogger.warn(s"$event ref=$reference accountId=${user.getId} error=${logValue(e.getClass.getName)}", e)
         fallback
     }
@@ -471,7 +478,7 @@ object Secured {
   /** The contests of these ids, in one query. */
   def contestsByIds(ids: Seq[Long]): Seq[ContestJury] =
     if (ids.isEmpty) Nil
-    else ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, ids))
+    else ContestJuryJdbc.findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.id, ids))
 
   /** A permission that tells its denial what it requires. */
   sealed trait DescribedPermission extends (User => Boolean) {
@@ -606,7 +613,7 @@ object Secured {
     case _                              => Denial.empty
   }
 
-  private val authzLogger = play.api.Logger("security.authz")
+  private val authzLogger = Logger("security.authz")
 
   /** The permitted user ([[permitted]]), or the denial of the permission as checked for
     * them ([[forUser]]): the check of every action, the API's ([[api.ApiAuth]]) included.
@@ -930,7 +937,7 @@ object Secured {
   def seriesGrantedTo(user: User): Seq[Long] = user.seriesGranted
 
   /** What the user's series grants give in the contests they reach (a session's), by contest id. */
-  def seriesReachOf(user: User): Seq[db.scalikejdbc.SeriesContest] = user.seriesContests
+  def seriesReachOf(user: User): Seq[SeriesContest] = user.seriesContests
 
   /** The ids of the contests the user's series grants reach (a session's; none for a token's user):
     * the contests GraphQL's `contests` lists beside the real memberships
@@ -942,7 +949,7 @@ object Secured {
     * that contest ([[switchingContestAround]]). An attribute of the result, never sent: a session the action merely
     * copies (to add another key) carries the old contest and no mark.
     */
-  val OwnContestSwitch: play.api.libs.typedmap.TypedKey[Long] = play.api.libs.typedmap.TypedKey("ownContestSwitch")
+  val OwnContestSwitch: TypedKey[Long] = TypedKey("ownContestSwitch")
 
   /** An action's own switch: `result`, with `switchedTo`'s contest (its resource's, an [[inContest]] user, after the
     * action's own check passed) as the session's current one, if it is not `sessionUser`'s, the request is a page the
@@ -976,7 +983,7 @@ object Secured {
     * [[modules.StyleCookieFilter]] then writes the `style` cookie if it changed: a POST, a poll or a fragment never
     * writes it. `contestStyle`: the contest's default, read from the database but in a unit spec.
     */
-  def styled[A](user: User, request: Request[A], contestStyle: Long => Style = services.ContestStyles.byId)(
+  def styled[A](user: User, request: Request[A], contestStyle: Long => Style = ContestStyles.byId)(
       action: Request[A] => Result): Result = {
     val page = request.attrs.get(Style.Page).getOrElse(PageStyle(user.style, user.contestId, contestStyle))
     // a script's request (a poll, a fragment) costs no read: should one render a page anyway, the page shows the
@@ -1027,6 +1034,6 @@ object Secured {
 
   private def isPrefetch(request: RequestHeader): Boolean =
     Seq("Sec-Purpose", "Purpose").exists(name =>
-      request.headers.getAll(name).exists(_.toLowerCase(java.util.Locale.ROOT).contains("prefetch"))
+      request.headers.getAll(name).exists(_.toLowerCase(Locale.ROOT).contains("prefetch"))
     )
 }

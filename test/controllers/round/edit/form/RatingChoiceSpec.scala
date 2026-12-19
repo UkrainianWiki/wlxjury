@@ -1,6 +1,7 @@
 package controllers
 package round.edit.form
 
+import db.scalikejdbc.Rates
 import db.scalikejdbc.Round
 import org.specs2.mutable.Specification
 import play.api.data.Forms.{of, single}
@@ -86,7 +87,7 @@ class RatingChoiceSpec extends Specification {
   }
 
   "the box's prefill (2026-12-01)" should {
-    def round(id: Long, rates: db.scalikejdbc.Rates) = Round(Some(id), id, None, contestId = 1, rates = rates)
+    def round(id: Long, rates: Rates) = Round(Some(id), id, None, contestId = 1, rates = rates)
 
     "be 5, or the largest highest rate of the previous rounds that are ratings, if larger" in {
       (RatingChoice.prefill(Nil) === 5) and

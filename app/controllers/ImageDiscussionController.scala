@@ -121,7 +121,7 @@ class ImageDiscussionController @Inject() (cc: ControllerComponents, galleryServ
   private def filesLargeUrl(targetRound: Round, pageId: Long, region: String)(
       implicit request: Request[AnyContent]): String = {
     val status = request.getQueryString(ImageDiscussionController.ReviewParam)
-      .filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)
+      .filter(RoundReviewController.Tabs.contains).getOrElse(RoundImageJdbc.Status.In)
     val country = request.getQueryString(RoundList.CountryParam).filter(_.nonEmpty)
     val way = RoundReviewController.backOf(request.getQueryString(RoundReviewController.BackParam))
     RoundsFilter.fromRequest(request).addTo(

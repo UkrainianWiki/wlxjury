@@ -1,10 +1,12 @@
 package views
 
+import controllers.RoundEditState
 import controllers.RoundRulesPage
 import db.scalikejdbc.RoundChanges
 import db.scalikejdbc.RoundChanges.{AlsoToContestField, TrackField}
 import play.api.i18n.Messages
 import play.api.libs.json.{JsNull, JsValue}
+import services.distribution.RoundSourceSnapshot
 
 /** A round's settings as read rows (round info plan §5; since design D's step 5, task B3 of
   * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, File rules' sections in read mode: the groups Round,
@@ -78,15 +80,15 @@ object RoundInfoRows {
     case "prevRejectedMode"                                                   => stored(s, "prevRejectedBy") != JsNull
     case "topBinaryOrder"                     => stored(s, "topImages") != JsNull && stored(s, field) != JsNull
     case "excludeCategory" | "categoryClause" => stored(s, field) != JsNull
-    case AlsoToContestField => info.source.flatMap(_.mode).exists(services.distribution.RoundSourceSnapshot.Checked)
-    case _                  => true
+    case AlsoToContestField                   => info.source.flatMap(_.mode).exists(RoundSourceSnapshot.Checked)
+    case _                                    => true
   }
 
   /** Whether a row of the Rating group applies to the round ([[shown]]; "Jurors and voting"'s rating too): the score,
     * worst mark and criteria only for a rated round, the criteria not at all while they are turned off for a round
     * that has none (`hasCriteria`).
     */
-  def ratingShown(field: String, round: db.scalikejdbc.Round, edit: controllers.RoundEditState, hasCriteria: Boolean)
+  def ratingShown(field: String, round: db.scalikejdbc.Round, edit: RoundEditState, hasCriteria: Boolean)
       : Boolean =
     field match {
       case "criteria"                  => round.isRated && !(edit.criteriaOff && !hasCriteria)

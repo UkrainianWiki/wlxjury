@@ -1,6 +1,7 @@
 package testkit
 
 import play.api.Application
+import play.filters.csrf.CSRF
 import security.ProductionFilters
 
 /** An app with the CSRF filter on, as in production: the test config
@@ -17,5 +18,5 @@ object CsrfTestApp {
 
   /** A CSRF token the app accepts, to put in the session as a browser's has it. */
   def token(app: Application): String =
-    app.injector.instanceOf[play.filters.csrf.CSRF.TokenProvider].generateToken
+    app.injector.instanceOf[CSRF.TokenProvider].generateToken
 }

@@ -1,6 +1,7 @@
 package services
 
 import com.typesafe.config.ConfigFactory
+import controllers.Global
 import org.apache.pekko.actor.ActorSystem
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity, HttpResponse, StatusCodes}
@@ -10,6 +11,7 @@ import play.api.Configuration
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentLinkedQueue
 import javax.imageio.ImageIO
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext}
@@ -23,7 +25,7 @@ import scala.concurrent.{Await, ExecutionContext}
 trait FakeWikimedia {
 
   /** The paths this Wikimedia was asked for, in order. */
-  val wikimediaRequests = new java.util.concurrent.ConcurrentLinkedQueue[String]()
+  val wikimediaRequests = new ConcurrentLinkedQueue[String]()
 
   implicit lazy val system: ActorSystem = ActorSystem(getClass.getSimpleName)
   implicit lazy val ec: ExecutionContext = system.dispatcher
@@ -87,7 +89,7 @@ object FakeWikimedia {
   def refused(path: String): Boolean =
     path.contains("/thumb/") &&
       !LocalImageCacheService.thumbnailPx(path.substring(path.lastIndexOf('/') + 1))
-        .exists(controllers.Global.wikimediaSteps.contains)
+        .exists(Global.wikimediaSteps.contains)
 
   /** The width of the thumbnail `url` (a path or a full url), if it is one; None for an original. */
   def thumbnailWidth(url: String): Option[Int] =

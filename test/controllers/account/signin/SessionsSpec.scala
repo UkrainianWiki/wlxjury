@@ -1,17 +1,24 @@
 package controllers
 package account.signin
 
+import db.scalikejdbc.SessionUpgradeWindowJdbc
 import db.scalikejdbc.{ApiTokenJdbc, User}
+import modules.{SessionLifetimeFilter, SessionUpgradeWindow}
+import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.http.HeaderNames
 import play.api.mvc.{CookieHeaderEncoding, FlashCookieBaker, Result, SessionCookieBaker}
+import play.api.mvc.{DefaultActionBuilder, Results}
 import play.api.test.FakeRequest
 import scalikejdbc.DB
+import scalikejdbc.SQL
+import security.ProductionFilters
 import services.ApiTokenService
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, TestData}
 
+import java.sql.SQLTransientConnectionException
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
 
@@ -82,8 +89,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
   /** Moves the pre-S3 upgrade window's end (V80) to `days` from now. */
   private def setWindow(days: Int): Unit =
-    scalikejdbc.DB.autoCommit { implicit s =>
-      scalikejdbc.SQL(s"UPDATE session_upgrade_window SET until_at = NOW(3) + INTERVAL $days DAY WHERE id = 1")
+    DB.autoCommit { implicit s =>
+      SQL(s"UPDATE session_upgrade_window SET until_at = NOW(3) + INTERVAL $days DAY WHERE id = 1")
         .update.apply()
     }
 
@@ -397,7 +404,7 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
       }
       // after the window (a fresh app reads it, not the shared one, which has read it open): the
       // old cookie is signed out, an S3 one is not
-      security.ProductionFilters.withApp { implicit app =>
+      ProductionFilters.withApp { implicit app =>
         createContests(10)
         val juror = contestMember("juror@example.com")
         setWindow(-1)
@@ -418,13 +425,13 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
     "sign out a pre-S3 cookie once V80 is undone by dropping its table (R229-1)" in {
       // a fresh app reads the window afresh; the table is renamed away and back (other specs use it)
       def rename(from: String, to: String): Unit =
-        scalikejdbc.DB.autoCommit(implicit s => scalikejdbc.SQL(s"RENAME TABLE $from TO $to").execute.apply())
-      security.ProductionFilters.withApp { implicit app =>
+        DB.autoCommit(implicit s => SQL(s"RENAME TABLE $from TO $to").execute.apply())
+      ProductionFilters.withApp { implicit app =>
         createContests(10)
         val juror = contestMember("juror@example.com")
         rename("session_upgrade_window", "session_upgrade_window_away")
         try {
-          db.scalikejdbc.SessionUpgradeWindowJdbc.secondsLeft() must beNone
+          SessionUpgradeWindowJdbc.secondsLeft() must beNone
           val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10", "csrfToken" -> token(app))
           val (refused, lines) = LogCapture.lines("security.auth") {
             val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r
@@ -443,16 +450,16 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = contestMember("juror@example.com")
         @volatile var down = true
-        val window = new modules.SessionUpgradeWindow(() =>
-          if (down) throw new java.sql.SQLTransientConnectionException("pool warming up") else Some(3600L))
-        implicit val mat: org.apache.pekko.stream.Materializer = app.materializer
+        val window = new SessionUpgradeWindow(() =>
+          if (down) throw new SQLTransientConnectionException("pool warming up") else Some(3600L))
+        implicit val mat: Materializer = app.materializer
         import scala.concurrent.ExecutionContext.Implicits.global
-        val filter = new modules.SessionLifetimeFilter(app.injector.instanceOf[SessionCookieBaker],
+        val filter = new SessionLifetimeFilter(app.injector.instanceOf[SessionCookieBaker],
           SessionLifetime.default, () => SessionLifetime.nowSeconds(), window)
         // the session the action sees, and whether it is signed in by Secured's rules
-        val actions = app.injector.instanceOf[play.api.mvc.DefaultActionBuilder]
+        val actions = app.injector.instanceOf[DefaultActionBuilder]
         val echo = filter(actions { request =>
-          play.api.mvc.Results.Ok(Seq(request.session.get(Secured.UserName).getOrElse("-"),
+          Results.Ok(Seq(request.session.get(Secured.UserName).getOrElse("-"),
             request.session.get(SessionLifetime.IssuedAt).fold("no-times")(_ => "times"),
             Secured.sessionUserOf(request).fold("signed-out")(_ => "signed-in")).mkString(" "))
         })

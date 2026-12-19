@@ -1,6 +1,8 @@
 package controllers
 
+import db.scalikejdbc.VoteMoveIndexes
 import modules.BlockingExecutionContext
+import play.api.Logger
 import play.api.libs.json.{JsObject, JsString, Json}
 import play.api.mvc.{AbstractController, Action, AnyContent, ControllerComponents, RequestHeader}
 import services.ReadinessCheck
@@ -45,7 +47,7 @@ class ReadinessController @Inject() (
         val missing =
           if (isolated && check.schemaVersion().contains(expected)) Some(check.missingMoveIndexes()) else None
         missing.filter(_.nonEmpty).foreach(m =>
-          ReadinessController.logger.error(s"readiness: ${db.scalikejdbc.VoteMoveIndexes.missingText(m)}"))
+          ReadinessController.logger.error(s"readiness: ${VoteMoveIndexes.missingText(m)}"))
         if (missing.exists(_.isEmpty))
           Ok(identity + ("commons" -> JsString(commons.state))).withHeaders(CACHE_CONTROL -> "no-store")
         else ServiceUnavailable(Json.obj("status" -> "unavailable")).withHeaders(CACHE_CONTROL -> "no-store")
@@ -58,7 +60,7 @@ class ReadinessController @Inject() (
 }
 
 object ReadinessController {
-  private val logger = play.api.Logger("readiness")
+  private val logger = Logger("readiness")
 
   /** Literal loopback addresses only: never resolve a forwarded name. */
   def isLocal(request: RequestHeader): Boolean = {

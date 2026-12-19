@@ -1,7 +1,9 @@
 package controllers
 package account.signin
 
+import api.JsonFormat
 import db.scalikejdbc.{ContestJuryJdbc, User}
+import org.intracer.wmua.ContestJury
 import org.specs2.specification.AfterAll
 import play.api.Application
 import play.api.libs.json.Json
@@ -22,7 +24,7 @@ import scala.concurrent.Future
   * email-confirmation forms. The sign-in page sets the token (in the session cookie and the
   * form), which lets the sign-in in. A tool's Bearer request to the API still needs none.
   */
-class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with api.JsonFormat with AfterAll {
+class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat with AfterAll {
 
   private val email = "juror@example.com"
 
@@ -144,7 +146,7 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with api.JsonForma
         val root = verifiedRoot()
         val token = TestData.createApiToken(root.getId, "cli", Some(90))
         val contest =
-          Json.toJson(org.intracer.wmua.ContestJury(None, "created by a tool", 2026, "Ukraine", images = None))
+          Json.toJson(ContestJury(None, "created by a tool", 2026, "Ukraine", images = None))
 
         val tool = route(app,
           FakeRequest(POST, "/api/contests").withHeaders(AUTHORIZATION -> s"Bearer $token")

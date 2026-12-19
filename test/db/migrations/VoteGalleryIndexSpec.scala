@@ -6,6 +6,7 @@ import db.scalikejdbc.SharedTestDb
 import org.specs2.specification.AfterAll
 import testkit.DbSpec
 
+import java.sql.SQLException
 import java.sql.{Connection, DriverManager}
 import scala.util.Using
 
@@ -410,10 +411,10 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
         execute(c, "DELETE FROM images WHERE page_id = 1")
         val left = count(c, "SELECT COUNT(*) FROM vote")
         val refused = execute(c, "INSERT INTO vote (jury_id, round_id, page_id, rate) VALUES (1, 1, 404, 0)") must
-          throwA[java.sql.SQLException](message = "foreign key constraint fails")
+          throwA[SQLException](message = "foreign key constraint fails")
         // the key now on the unique key: it can't be dropped (1553: needed in a foreign key constraint)
         val moved = execute(c, "ALTER TABLE vote DROP INDEX vote_page_jury_round_uidx") must
-          throwA[java.sql.SQLException].like { case e: java.sql.SQLException => e.getErrorCode === 1553 }
+          throwA[SQLException].like { case e: SQLException => e.getErrorCode === 1553 }
         ((before.map(_._1).toSet intersect singles) === singles) and (altered === 1L) and (warnings must beEmpty) and
           (after === before.filterNot(i => singles(i._1))) and (galleryIndexes(c, scratch) === gallery) and
           (Seq("round_id", "jury_id", "page_id").filter(leading(c, scratch, _).isEmpty) must beEmpty) and

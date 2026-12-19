@@ -3,11 +3,14 @@ package round
 package files
 
 import db.scalikejdbc.RoundImageJdbc.{Origin, Status, SyncResult}
+import db.scalikejdbc.rewrite.ImageDbNew
 import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import services.imports.DeletedFiles
 import testkit.DbSpec
 import testkit.TestData
+
+import scala.util.Try
 
 /** round_image (V84) kept in step with the votes by every writer of vote and vote_aside
   * (docs/plans/2026-11-02-round-images-two-step.md, §5, P1), and [[RoundImageInvariants]]
@@ -241,7 +244,7 @@ class RoundImageJdbcSpec extends DbSpec {
       TestData.insertRound(Round(None, 1, None, contest.getId)).getId
     }
 
-    def put(r: Long, column: String, value: String): scala.util.Try[Unit] = scala.util.Try(exec(
+    def put(r: Long, column: String, value: String): Try[Unit] = Try(exec(
       sqls"REPLACE INTO round_image (round_id, page_id, ${SQLSyntax.createUnsafely(column)}) VALUES ($r, 1, $value)"))
 
     "take the statuses and the ways in the app writes, nothing else, byte for byte" in {
@@ -254,9 +257,9 @@ class RoundImageJdbcSpec extends DbSpec {
 
     "refuse a row of no round or no image (its foreign keys; their cascades: \"go with a deleted round or image\")" in {
       val r = oneRound()
-      (scala.util.Try(
+      (Try(
         exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES (${r + 100}, 1)")) must beFailedTry) and
-        (scala.util.Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 7)")) must beFailedTry) and
+        (Try(exec(sqls"INSERT INTO round_image (round_id, page_id) VALUES ($r, 7)")) must beFailedTry) and
         (RoundImageJdbc.byRound(r) must beEmpty)
     }
 
@@ -267,7 +270,7 @@ class RoundImageJdbcSpec extends DbSpec {
       ids.foreach { case (p, m) =>
         exec(sqls"INSERT INTO round_image (round_id, page_id, monument_id) VALUES ($r, $p, $m)")
       }
-      val regionOf = SQLSyntax.createUnsafely(db.scalikejdbc.rewrite.ImageDbNew.regionOf("ri.monument_id"))
+      val regionOf = SQLSyntax.createUnsafely(ImageDbNew.regionOf("ri.monument_id"))
       DB.readOnly { implicit s =>
         sql"SELECT ri.region <=> $regionOf, ri.region FROM round_image ri WHERE ri.round_id = $r ORDER BY ri.page_id"
           .map(rs => rs.boolean(1) -> rs.stringOpt(2)).list()

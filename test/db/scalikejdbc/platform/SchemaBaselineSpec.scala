@@ -2,6 +2,7 @@ package db.scalikejdbc
 package platform
 
 import com.dimafeng.testcontainers.MariaDBContainer
+import db.{TestDbAddress, TestDocker}
 import org.specs2.mutable.Specification
 import org.testcontainers.utility.DockerImageName
 import play.api.inject.guice.GuiceApplicationBuilder
@@ -29,9 +30,9 @@ class SchemaBaselineSpec extends Specification {
         dbPassword = "WLXJURY_DB_PASSWORD"
       ))
 
-      db.TestDocker.start("the baseline database", container)
+      TestDocker.start("the baseline database", container)
       try {
-        val url = db.TestDbAddress.jdbcUrl("the baseline database", container)
+        val url = TestDbAddress.jdbcUrl("the baseline database", container)
         val app = new GuiceApplicationBuilder()
           .configure(Map(
             "db.default.driver" -> container.driverClassName,

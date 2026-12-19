@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.jobs.JobJdbc
 import testkit.DbSpec
 import testkit.TestData
+import views.LinkTimes
 
 import java.time.{Instant, LocalDateTime, ZoneId, ZoneOffset}
 
@@ -96,9 +97,9 @@ class DbTimeZoneSpec extends DbSpec {
         (within(token.expiresAt, now.plusSeconds(week - 60), now.plusSeconds(week)) must beTrue) and
         (within(token.createdAt, now.minusSeconds(60), now) must beTrue) and
         // as the share-link and invitation pages show it (shareLink, linkStatus, editUser)
-        (views.LinkTimes.utc(token.expiresAt) === utcByDb + " UTC") and
+        (LinkTimes.utc(token.expiresAt) === utcByDb + " UTC") and
         (token.status === AccountToken.Active(token.expiresAt)) and
-        (views.LinkTimes.utc(token.status.at) === utcByDb + " UTC")
+        (LinkTimes.utc(token.status.at) === utcByDb + " UTC")
     }
   }
 

@@ -4,6 +4,7 @@ package site.assets
 import db.scalikejdbc.{Series, User}
 import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
+import play.api.mvc.Cookie
 import play.api.mvc.{AnyContentAsEmpty, Request, Results}
 import play.api.test.FakeRequest
 import services.ContestStyles
@@ -187,7 +188,7 @@ class PageStyleSpec extends Specification {
     "never read inside the action for a script request: a page it renders shows the cookie's set (#393 review)" in {
       val reads = new Reads
       val script = FakeRequest("GET", "/x").withHeaders("X-Requested-With" -> "XMLHttpRequest")
-        .withCookies(play.api.mvc.Cookie(Style.CookieName, "spring"))
+        .withCookies(Cookie(Style.CookieName, "spring"))
       var shown = Option.empty[Style]
       Secured.styled(juror1, script, reads) { request => shown = Some(Style.forPage(request)); Results.Ok }
       shown === Some(Style.Spring)
@@ -241,9 +242,9 @@ class PageStyleSpec extends Specification {
 
   "a page without a set (signed out)" should {
     "show the style cookie's" in {
-      Style.forPage(FakeRequest().withCookies(play.api.mvc.Cookie(Style.CookieName, "autumn"))) === Style.Autumn
+      Style.forPage(FakeRequest().withCookies(Cookie(Style.CookieName, "autumn"))) === Style.Autumn
       Style.forPage(FakeRequest()) === Style.Codex
-      Style.forPage(FakeRequest().withCookies(play.api.mvc.Cookie(Style.CookieName, "autumn"))
+      Style.forPage(FakeRequest().withCookies(Cookie(Style.CookieName, "autumn"))
         .addAttr(Style.Page, PageStyle.fixed(Style.Spring))) === Style.Spring
     }
   }

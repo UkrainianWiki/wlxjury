@@ -4,10 +4,14 @@ import db.scalikejdbc.{Round, User}
 import modules.BlockingExecutionContext
 import play.api.data.Form
 import play.api.data.Forms.{boolean, longNumber, nonEmptyText, seq, tuple}
+import play.api.i18n.{I18nSupport, Messages}
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
+import scalikejdbc.AutoSession
+import services.CriteriaSwitch
 import services.RoundService
 import services.distribution.{RoundFreezes, RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
+import views.RoundLabel
 
 import javax.inject.Inject
 
@@ -30,10 +34,10 @@ class RoundJurorsController @Inject() (
     cc: ControllerComponents,
     rebalance: RoundRebalanceService,
     roundsService: RoundService,
-    criteriaSwitch: services.CriteriaSwitch,
+    criteriaSwitch: CriteriaSwitch,
     blocking: BlockingExecutionContext
 ) extends Secured(cc)
-    with play.api.i18n.I18nSupport {
+    with I18nSupport {
 
   import RoundJurorsController.{sharesChanged, sharesWillChange}
   import RoundJurorsPage.{Choice, Notice, Section}
@@ -63,22 +67,22 @@ class RoundJurorsController @Inject() (
                 val text =
                   if (job.isDone) {
                     val given = RoundRebalanceHandler.filesGiven(job)
-                    messages("round.juror.add.done", name, views.RoundLabel.of(round)(messages), given) + sharesChanged(
+                    messages("round.juror.add.done", name, RoundLabel.of(round)(messages), given) + sharesChanged(
                       given > 0
                     )(messages)
                   } else messages("round.juror.add.queued", name,
-                    views.RoundLabel.of(round)(messages)) + sharesWillChange(messages)
+                    RoundLabel.of(round)(messages)) + sharesWillChange(messages)
                 Redirect(RoundJurorsPage.at(round, filter, Section.Add)).flashing(
                   RoundJurorsPage.succeeded(Section.Add.anchor, text): _*)
               case AddedToReview =>
                 val name = User.findById(jurorId).map(_.fullname).getOrElse(jurorId.toString)
                 Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId).url))
-                  .flashing("success" -> messages("round.juror.add.review", name, views.RoundLabel.of(round)(messages)))
+                  .flashing("success" -> messages("round.juror.add.review", name, RoundLabel.of(round)(messages)))
               case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
               case Busy(_)     =>
                 again(Conflict, choice,
-                  JobError(RoundRebalanceHandler.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
-              case Refused(error) => again(Conflict, choice, views.RoundLabel.message(error, Seq(round))(messages))
+                  JobError(RoundRebalanceHandler.BusyKey, Seq(RoundLabel.of(round)(messages))).message(messages))
+              case Refused(error) => again(Conflict, choice, RoundLabel.message(error, Seq(round))(messages))
             }
           }
         )
@@ -93,7 +97,7 @@ class RoundJurorsController @Inject() (
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (user, round) =>
         val messages = messagesApi.preferred(request)
-        def isJuror(juror: Long) = RoundRebalanceHandler.isRoundJuror(round.getId, juror)(scalikejdbc.AutoSession)
+        def isJuror(juror: Long) = RoundRebalanceHandler.isRoundJuror(round.getId, juror)(AutoSession)
         def again(status: Status, choice: Option[Choice], text: String): Result =
           page(status, user, sessionUser, round, choice, Notice(Section.Reassign, text))
         reassignForm.bindFromRequest().fold(
@@ -113,22 +117,22 @@ class RoundJurorsController @Inject() (
                       // every file to every juror: nothing given, the juror's unrated rows removed
                       // (files no other active juror has stay with the juror, Q6)
                       if (round.distribution == 0)
-                        messages("round.juror.reassign.done.all", name, views.RoundLabel.of(round)(messages),
+                        messages("round.juror.reassign.done.all", name, RoundLabel.of(round)(messages),
                           st.removed + st.asideRemoved) +
                           (if (st.kept > 0) " " + messages("round.juror.reassign.done.kept", st.kept) else "") +
                           sharesChanged(st.removed + st.asideRemoved > 0)(messages)
-                      else messages("round.juror.reassign.done", name, views.RoundLabel.of(round)(messages),
+                      else messages("round.juror.reassign.done", name, RoundLabel.of(round)(messages),
                         st.moved + st.asideMoved, st.waiting) +
                         sharesChanged(st.moved + st.asideMoved + st.waiting > 0)(messages)
                     } else messages("round.juror.reassign.queued", name,
-                      views.RoundLabel.of(round)(messages)) + sharesWillChange(messages)
+                      RoundLabel.of(round)(messages)) + sharesWillChange(messages)
                   Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.Reassign))
                     .flashing(RoundJurorsPage.succeeded(Section.Reassign.anchor, text): _*)
                 case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
                 case Busy(_)     =>
                   again(Conflict, choice,
-                    JobError(RoundRebalanceHandler.BusyKey, Seq(views.RoundLabel.of(round)(messages))).message(messages))
-                case Refused(error) => again(Conflict, choice, views.RoundLabel.message(error, Seq(round))(messages))
+                    JobError(RoundRebalanceHandler.BusyKey, Seq(RoundLabel.of(round)(messages))).message(messages))
+                case Refused(error) => again(Conflict, choice, RoundLabel.message(error, Seq(round))(messages))
                 case AddedToReview  => again(Conflict, choice, messages("error.invalid"))
               }
             }
@@ -154,8 +158,8 @@ class RoundJurorsController @Inject() (
           val back = RoundOrigin.of(request).fold(routes.RoundController.rounds(Some(round.contestId)).url)(origin =>
             RoundOrigin.landing(origin, round, request))
           Redirect(back).flashing(
-            if (released > 0) "success" -> messages("round.freeze.released", views.RoundLabel.of(round)(messages))
-            else "error" -> messages("round.freeze.none", views.RoundLabel.of(round)(messages)))
+            if (released > 0) "success" -> messages("round.freeze.released", RoundLabel.of(round)(messages))
+            else "error" -> messages("round.freeze.none", RoundLabel.of(round)(messages)))
       }
     }
 
@@ -217,9 +221,9 @@ object RoundJurorsController {
   /** A success message's last sentence, where the change (an add, a reassign, the jurors per file) moved, gave or
     * removed files, as its job's outcome says: each juror's share changed, and the texts may need a look.
     */
-  def sharesChanged(changed: Boolean)(messages: play.api.i18n.Messages): String =
+  def sharesChanged(changed: Boolean)(messages: Messages): String =
     if (changed) " " + messages(SharesChangedKey) else ""
 
   /** The same for a change queued and not yet done: it is taken to move files, its outcome not known yet. */
-  def sharesWillChange(messages: play.api.i18n.Messages): String = " " + messages(SharesWillChangeKey)
+  def sharesWillChange(messages: Messages): String = " " + messages(SharesWillChangeKey)
 }

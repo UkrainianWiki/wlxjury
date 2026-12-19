@@ -11,12 +11,17 @@ import org.intracer.wmua.{
   Criterion,
   RejectedMode
 }
+import org.intracer.wmua.{ContestJury, UploadWindow}
 import org.scalawiki.wlx.dto.SpecialNomination
 import play.api.data.Forms._
 import play.api.data.validation._
 import play.api.data.{Field, Form, FormError, Mapping}
 import services.distribution.RoundDistributionHandler
+import services.distribution.RoundSourceSnapshot
+import services.imports.WikiTitle
+import services.{CutPicker, RoundService}
 
+import java.time.LocalDate
 import scala.util.Try
 
 /** The round form.
@@ -68,7 +73,7 @@ case class EditRound(
     uploadSaveAnyway: Boolean = false,
     // "Also add these files to the contest's files": `list`, the round's stored setting (V123; File list or Commons
     // category), filled from the round; `extras`, for "Add files" (R6a), unticked
-    toContest: services.RoundService.ToContest = services.RoundService.ToContest(),
+    toContest: RoundService.ToContest = RoundService.ToContest(),
     // "Yes, add them" under the setting's box (the source's panel's) and under the extra files' box: the confirmation
     // a save asks before files join the contest's files (the workflow review's Q9)
     toContestConfirmed: Boolean = false,
@@ -76,7 +81,7 @@ case class EditRound(
 ) {
 
   /** A Commons category is the chosen source (R6b). */
-  def commonsCategory: Boolean = sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)
+  def commonsCategory: Boolean = sourceMode.contains(RoundSourceSnapshot.CommonsCategory)
 
   /** The upload-date choice shown: the posted one, else the round's saved rule. */
   def uploadChoice: EditRound.UploadChoice = upload.getOrElse(EditRound.UploadChoice.of(round.uploadWindow))
@@ -87,13 +92,13 @@ object EditRound {
   /** The round form's upload-date choice (V121): [[org.intracer.wmua.UploadWindow.NoRule]], `contest` or
     * `custom`, and a custom range's days as posted (yyyy-MM-dd).
     */
-  final case class UploadChoice(mode: String = org.intracer.wmua.UploadWindow.NoRule, firstDay: Option[String] = None,
+  final case class UploadChoice(mode: String = UploadWindow.NoRule, firstDay: Option[String] = None,
       lastDay: Option[String] = None)
 
   object UploadChoice {
 
     /** The choice a saved rule shows: its mode and its days. */
-    def of(window: Option[org.intracer.wmua.UploadWindow]): UploadChoice =
+    def of(window: Option[UploadWindow]): UploadChoice =
       window.fold(UploadChoice())(w => UploadChoice(w.mode, Some(w.firstDay.toString), Some(w.lastDay.toString)))
   }
 
@@ -108,8 +113,8 @@ object EditRound {
     * `custom` (both required, the first not after the last, each a valid day). A refusal: the field it
     * belongs to, its message key and arguments.
     */
-  def uploadWindowOf(choice: UploadChoice, contest: Option[org.intracer.wmua.ContestJury])
-      : Either[(String, String, Seq[Any]), Option[org.intracer.wmua.UploadWindow]] = {
+  def uploadWindowOf(choice: UploadChoice, contest: Option[ContestJury])
+      : Either[(String, String, Seq[Any]), Option[UploadWindow]] = {
     import org.intracer.wmua.UploadWindow
     choice.mode match {
       case UploadWindow.NoRule  => Right(None)
@@ -140,7 +145,7 @@ object EditRound {
   /** "Commons category (all its files)" chosen with no category in "Only files in category" (R6b, review F53); a
     * re-apply's check against a recorded source refuses with the same key ([[services.RoundService.sourceRefusal]]).
     */
-  val CommonsCategoryRequiredKey: String = services.RoundService.CommonsCategoryRequiredKey
+  val CommonsCategoryRequiredKey: String = RoundService.CommonsCategoryRequiredKey
 
   def nonEmptySeq[T]: Constraint[Seq[T]] =
     Constraint[Seq[T]]("constraint.required") { o =>
@@ -234,16 +239,16 @@ object EditRound {
   }
 
   /** The informational deadline's earliest and latest dates (V119): a typo such as year 20026 is refused. */
-  val DeadlineMin: java.time.LocalDate = java.time.LocalDate.of(2000, 1, 1)
-  val DeadlineMax: java.time.LocalDate = java.time.LocalDate.of(2099, 12, 31)
+  val DeadlineMin: LocalDate = LocalDate.of(2000, 1, 1)
+  val DeadlineMax: LocalDate = LocalDate.of(2099, 12, 31)
   val DeadlineInvalidKey = "round.deadline.invalid"
 
   /** A posted deadline (an `<input type="date">`'s value, ISO 8601 yyyy-MM-dd) from [[DeadlineMin]] to
     * [[DeadlineMax]]; else none (refused by [[deadlineValid]] with the app's own message, in the page's
     * language, not Play's generic date error).
     */
-  def deadline(text: String): Option[java.time.LocalDate] =
-    Try(java.time.LocalDate.parse(text.trim)).toOption.filter(d => !d.isBefore(DeadlineMin) && !d.isAfter(DeadlineMax))
+  def deadline(text: String): Option[LocalDate] =
+    Try(LocalDate.parse(text.trim)).toOption.filter(d => !d.isBefore(DeadlineMin) && !d.isAfter(DeadlineMax))
 
   private val deadlineValid: Constraint[String] = Constraint[String]("constraint.round.deadline") { s =>
     if (s.trim.isEmpty || deadline(s).isDefined) Valid
@@ -318,9 +323,9 @@ object EditRound {
       // before the rounding, which a huge exponent ("1e100000000") or scale ("1e-100000000") would make
       // take minutes: a value that can't round into range, or of more places than any form posts, is none
       // (cheap: compares by exponent); one just outside the range that rounds into it still counts
-      .filter(x => x.scale <= ThresholdMaxScale && x.abs < services.CutPicker.ThresholdMax + 1)
-      .map(_.setScale(services.CutPicker.ThresholdScale, BigDecimal.RoundingMode.HALF_UP))
-      .filter(x => x >= 0 && x <= services.CutPicker.ThresholdMax)
+      .filter(x => x.scale <= ThresholdMaxScale && x.abs < CutPicker.ThresholdMax + 1)
+      .map(_.setScale(CutPicker.ThresholdScale, BigDecimal.RoundingMode.HALF_UP))
+      .filter(x => x >= 0 && x <= CutPicker.ThresholdMax)
 
   /** The decimal places a posted threshold may have before it is rounded to 4 ([[threshold]]). */
   private val ThresholdMaxScale = 32
@@ -439,15 +444,15 @@ object EditRound {
           trackShown = trackShown, sourceMode = sourceMode,
           sourceFileList = sourceFileList.filter(_.trim.nonEmpty), sourceControlsShown = sourceControlsShown,
           detailsShown = details._4,
-          upload = Option.when(details._8)(UploadChoice(details._5.getOrElse(org.intracer.wmua.UploadWindow.NoRule),
+          upload = Option.when(details._8)(UploadChoice(details._5.getOrElse(UploadWindow.NoRule),
             details._6, details._7)),
           uploadShown = details._8, uploadSaveAnyway = details._9,
-          toContest = services.RoundService.ToContest(
-            if (sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)) details._12
+          toContest = RoundService.ToContest(
+            if (sourceMode.contains(RoundSourceSnapshot.CommonsCategory)) details._12
             else details._10,
             details._11),
           toContestConfirmed =
-            if (sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)) details._14
+            if (sourceMode.contains(RoundSourceSnapshot.CommonsCategory)) details._14
             else details._13,
           extrasToContestConfirmed = details._15)
       })(edit =>
@@ -476,39 +481,39 @@ object EditRound {
             // previous rounds with another source: their own message, at the previous rounds (below), with
             // this one too for a category source with no category the round takes its files from
             case "all" | "list" => true
-            case "category"     => services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
+            case "category"     => RoundSourceSnapshot.includesCategory(edit.round)
             // a Commons category (R6b): chosen; a missing category is said at its box (below, review F53)
-            case services.distribution.RoundSourceSnapshot.CommonsCategory => true
-            case "previous"                                                => edit.round.previousIds.nonEmpty
-            case _                                                         => false
+            case RoundSourceSnapshot.CommonsCategory => true
+            case "previous"                          => edit.round.previousIds.nonEmpty
+            case _                                   => false
           }))
       // a Commons category chosen with no category the round takes its files from: said at "Only files in category"
       .verifying(CommonsCategoryRequiredKey,
         edit =>
-          !edit.sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory) ||
-            services.distribution.RoundSourceSnapshot.includesCategory(edit.round))
+          !edit.sourceMode.contains(RoundSourceSnapshot.CommonsCategory) ||
+            RoundSourceSnapshot.includesCategory(edit.round))
       // previous rounds chosen (a panel the admin left: without a script it still posts them) while
       // another source is: said at the previous rounds, whose panel then shows
       .verifying("round.source.previous.unused",
         edit =>
           edit.round.previousIds.isEmpty ||
             !edit.sourceMode.exists(
-              Set("all", "category", "list", services.distribution.RoundSourceSnapshot.CommonsCategory)))
+              Set("all", "category", "list", RoundSourceSnapshot.CommonsCategory)))
       // all contest files with a category the round only takes files from is the category source
       .verifying("round.source.all.category",
         edit =>
           !(edit.sourceMode.contains("all") &&
-            services.distribution.RoundSourceSnapshot.includesCategory(edit.round)))
+            RoundSourceSnapshot.includesCategory(edit.round)))
       .verifying("round.source.list.required",
         edit =>
           !edit.sourceMode.contains("list") ||
-            edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.readable))
+            edit.sourceFileList.exists(RoundSourceSnapshot.readable))
       // a list over its limits, with them: its own message
       .verifying(Constraint[EditRound]("round.source.list.too.long") { edit =>
         if (edit.sourceMode.contains("list") && edit.sourceFileList.exists(
-            services.distribution.RoundSourceSnapshot.tooLong))
-          Invalid(ValidationError(SourceListTooLongKey, services.distribution.RoundSourceSnapshot.MaxLines,
-            services.distribution.RoundSourceSnapshot.MaxChars))
+            RoundSourceSnapshot.tooLong))
+          Invalid(ValidationError(SourceListTooLongKey, RoundSourceSnapshot.MaxLines,
+            RoundSourceSnapshot.MaxChars))
         else Valid
       })
   )
@@ -581,8 +586,8 @@ object EditRound {
       "previousRound" -> seq(text),
       "minJurors" -> optional(text),
       "minAvgRate" -> optional(text.verifying("error.invalid", s => s.trim.isEmpty || EditRound.threshold(s).isDefined)),
-      "source" -> services.imports.WikiTitle.optionalCategoryMapping,
-      "excludeCategory" -> services.imports.WikiTitle.optionalCategoryMapping,
+      "source" -> WikiTitle.optionalCategoryMapping,
+      "excludeCategory" -> WikiTitle.optionalCategoryMapping,
       "regions" -> seq(text),
       "minSize" -> text,
       jurorsMappingKV,

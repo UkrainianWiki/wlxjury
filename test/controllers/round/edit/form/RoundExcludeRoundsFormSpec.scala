@@ -1,15 +1,21 @@
 package controllers
 package round.edit.form
 
+import db.scalikejdbc.TestDb
 import db.scalikejdbc.{Round, RoundImageJdbc, User, VoteJdbc}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
+import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
+import services.distribution.RoundDistributionHandler
+import services.jobs.{JobJdbc, NewJob}
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 import testkit.{AppDbSpec, RoundFormSource}
 
+import java.util.UUID
 import scala.jdk.CollectionConverters._
 
 /** The round form's "Leave out files that are in round(s)" (V95): the contest's other rounds offered,
@@ -24,7 +30,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
     */
   private def fixture(): (ContestJury, User, Seq[Long], Round, Round, Round) = {
     val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-    db.scalikejdbc.TestDb.setSource(contest.getId, Some("Category:WLE images"))
+    TestDb.setSource(contest.getId, Some("Category:WLE images"))
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)).getId)
@@ -50,7 +56,7 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
         Seq("number" -> "0", "name" -> "Round 3", "contest" -> contestId.toString, "roles" -> "jury",
           "distributeAfter" -> "true", "distribution" -> "1", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
           "mediaType" -> "all",
-          "submitToken" -> java.util.UUID.randomUUID().toString).filterNot(f => extra.exists(_._1 == f._1)) ++ extra ++
+          "submitToken" -> UUID.randomUUID().toString).filterNot(f => extra.exists(_._1 == f._1)) ++ extra ++
           jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }): _*)
       .withCSRFToken
 
@@ -169,14 +175,14 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
           .get)
         val round3 = roundDao.findByContest(contest.getId).find(_.name.contains("Round 3")).get
         // Round 3's distribution queued again (a "Distribute new files" another instance runs)
-        val key = services.distribution.RoundDistributionHandler.dedupeKey(round3.getId)
-        scalikejdbc.DB.localTx(implicit s =>
-          services.jobs.JobJdbc.insert(
-            services.jobs.NewJob(
-              kind = services.distribution.RoundDistributionHandler.Kind, contestId = contest.id,
+        val key = RoundDistributionHandler.dedupeKey(round3.getId)
+        DB.localTx(implicit s =>
+          JobJdbc.insert(
+            NewJob(
+              kind = RoundDistributionHandler.Kind, contestId = contest.id,
               subjectType = Some("round"),
               subjectId = round3.id, dedupeKey = Some(key),
-              params = play.api.libs.json.Json.obj("roundId" -> round3.getId)),
+              params = Json.obj("roundId" -> round3.getId)),
             owner = None))
         val before = VoteJdbc.byRound(second.getId).size
         val result = route(app,
@@ -188,8 +194,8 @@ class RoundExcludeRoundsFormSpec extends AppDbSpec {
           (Jsoup.parse(contentAsString(result)).text must contain(
             "Round “Round 3”, which leaves out this round's files, is still being filled. Distribute again when it has finished.")) and
           (VoteJdbc.byRound(second.getId).size === before) and
-          (services.jobs.JobJdbc.activeByDedupeKey(
-            services.distribution.RoundDistributionHandler.dedupeKey(second.getId)) must beNone)
+          (JobJdbc.activeByDedupeKey(
+            RoundDistributionHandler.dedupeKey(second.getId)) must beNone)
       }
     }
 

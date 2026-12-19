@@ -1,10 +1,13 @@
 package services.distribution
 
 import db.scalikejdbc.{Round, RoundImageJdbc, VoteJdbc}
+import org.intracer.wmua.UploadWindow
 import org.intracer.wmua.{BinaryOrder, RejectedMode}
 import play.api.libs.json._
 import scalikejdbc.DBSession
+import services.jobs.JobStatus
 import services.jobs.{Job, JobJdbc}
+import services.{RoundService, SettingsHash}
 
 /** The preview of a source or filter change on a distributed round (R2b,
   * docs/plans/2026-11-30-round-source-preview.md): what the round's files would be under the
@@ -401,7 +404,7 @@ object SourcePreview {
       .getOrElse(stored.uploadWindow))
 
   /** An upload-date rule as a job's params keep it: its mode, window and zone; null for no rule. */
-  def windowJson(window: Option[org.intracer.wmua.UploadWindow]): JsValue =
+  def windowJson(window: Option[UploadWindow]): JsValue =
     window.fold[JsValue](JsNull)(w =>
       Json.obj("mode" -> w.mode, "startMs" -> w.startMs, "endMs" -> w.endMs,
         "zone" -> w.zone.getId))
@@ -409,10 +412,10 @@ object SourcePreview {
   /** The rule `key` of the job's params: None when the params don't have it (a preview from before it was kept),
     * Some(None) for no rule.
     */
-  def windowParam(job: Job, key: String): Option[Option[org.intracer.wmua.UploadWindow]] =
+  def windowParam(job: Job, key: String): Option[Option[UploadWindow]] =
     (job.params \ key).toOption.map {
       case JsNull => None
-      case js     => org.intracer.wmua.UploadWindow.stored((js \ "mode").asOpt[String], (js \ "startMs").asOpt[Long],
+      case js     => UploadWindow.stored((js \ "mode").asOpt[String], (js \ "startMs").asOpt[Long],
           (js \ "endMs").asOpt[Long], (js \ "zone").asOpt[String])
     }
 
@@ -432,12 +435,12 @@ object SourcePreview {
   /** The round's settings hash now ([[services.RoundService.canonicalSettings]] with its source mode). */
   def settingsHashOf(round: Round)(implicit session: DBSession): String = {
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
-    services.SettingsHash.of(services.RoundService.canonicalSettings(round, previous, currentMode(round)))
+    SettingsHash.of(RoundService.canonicalSettings(round, previous, currentMode(round)))
   }
 
   /** The round's latest done preview, if any (a newer one running, failed or cancelled skipped). */
   def latestDonePreview(roundId: Long)(implicit session: DBSession): Option[Job] =
-    JobJdbc.latestOfSubjectWithStatus(Kind, SubjectType, roundId, services.jobs.JobStatus.Done)
+    JobJdbc.latestOfSubjectWithStatus(Kind, SubjectType, roundId, JobStatus.Done)
 
   /** The round's latest preview job, if any. */
   def latestPreview(roundId: Long)(implicit session: DBSession): Option[Job] =

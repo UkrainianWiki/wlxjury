@@ -8,6 +8,7 @@ import org.intracer.wmua.Vote
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import play.api.Application
+import play.api.i18n.Messages
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
@@ -138,7 +139,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         User.otherAccountsWithWikiAccount(0L, "Old Name") must beEmpty
 
         // its address is free: an add by email creates a new account with it
-        implicit val messages: play.api.i18n.Messages = messagesOf(app)
+        implicit val messages: Messages = messagesOf(app)
         val added = userService(mail).addToContest(admin,
           User("Edited Again", "edited@example.org", None, Set("jury"),
             None, Some(10)),

@@ -1,9 +1,12 @@
 package api
 
 import controllers.Secured
+import controllers.Theme
 import db.scalikejdbc.{ApiTokenJdbc, ContestJuryJdbc, User, UserContestJdbc}
+import org.apache.pekko.stream.Materializer
 import org.intracer.wmua.ContestJury
 import play.api.Application
+import play.api.libs.json.{JsNull, JsObject}
 import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.{Cookie, Result}
 import play.api.test.FakeRequest
@@ -13,8 +16,12 @@ import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.LogCapture
 import testkit.TestData
+import testkit.TestPasswords
 
+import java.util.Base64
+import scala.concurrent.Await
 import scala.concurrent.Future
+import scala.concurrent.duration.Duration
 
 /** The REST API (`/api`, [[Api]]) through the router and the filters, as served: root's
   * session or token lets in; no credentials, a refused token, or a user who is not root
@@ -33,10 +40,10 @@ class ApiSpec extends AppDbSpec with JsonFormat {
   /** Contests 10 and 20; root (no contest), an admin of 10 who is not root and a juror of 10. */
   private def setUp(): Unit = {
     createContests(10, 20)
-    TestData.createAccount(User(rootEmail, rootEmail, password = Some(testkit.TestPasswords.secretHash), isRoot = true))
-    val admin = TestData.createAccount(User(adminEmail, adminEmail, password = Some(testkit.TestPasswords.secretHash)))
+    TestData.createAccount(User(rootEmail, rootEmail, password = Some(TestPasswords.secretHash), isRoot = true))
+    val admin = TestData.createAccount(User(adminEmail, adminEmail, password = Some(TestPasswords.secretHash)))
     TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
-    val juror = TestData.createAccount(User(jurorEmail, jurorEmail, password = Some(testkit.TestPasswords.secretHash)))
+    val juror = TestData.createAccount(User(jurorEmail, jurorEmail, password = Some(TestPasswords.secretHash)))
     TestData.addMembership(juror.getId, 10, User.JURY_ROLE)
   }
 
@@ -84,7 +91,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
 
   /** The result, done, so that the lines it logs are captured. */
   private def done(result: Future[Result]): Future[Result] = {
-    scala.concurrent.Await.ready(result, scala.concurrent.duration.Duration(30, "seconds"))
+    Await.ready(result, Duration(30, "seconds"))
     result
   }
 
@@ -153,7 +160,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
           sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE id = ${tokenId(expired)}".update.apply()
         }
         val unknown = ApiTokenService.generate()
-        val basic = java.util.Base64.getEncoder.encodeToString(s"$rootEmail:secret".getBytes)
+        val basic = Base64.getEncoder.encodeToString(s"$rootEmail:secret".getBytes)
         val authorizations = Seq(
           s"Bearer $revoked", s"Bearer $expired", s"Bearer $unknown", "Bearer wlxj_short", "Bearer ", "Bearer",
           s"Basic $basic", s"Token $unknown"
@@ -253,8 +260,8 @@ class ApiSpec extends AppDbSpec with JsonFormat {
 
         // a body from before `currentRound` was removed still updates, with the other fields as sent
         val stale =
-          Json.toJson(ContestJury(Some(20), "stale", 2026, "Ukraine", images = None)).as[play.api.libs.json.JsObject] +
-            ("currentRound" -> play.api.libs.json.JsNull)
+          Json.toJson(ContestJury(Some(20), "stale", 2026, "Ukraine", images = None)).as[JsObject] +
+            ("currentRound" -> JsNull)
         status(send(app, Req(PUT, "/api/contests", Some(stale)), Seq(bearer(token)))) === OK
         ContestJuryJdbc.findById(20).map(c => (c.name, c.year, c.country)) === Some(("stale", 2026, "Ukraine"))
       }
@@ -342,7 +349,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
     "be served without credentials, with both security schemes, from this server only" in {
       testDbApp { app =>
         // Swagger UI's files are streamed
-        implicit val materializer: org.apache.pekko.stream.Materializer = app.materializer
+        implicit val materializer: Materializer = app.materializer
         val redirect = send(app, Req(GET, "/api/docs"))
         status(redirect) === PERMANENT_REDIRECT
         redirectLocation(redirect) === Some("./docs/")
@@ -444,7 +451,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
 
         // another cookie (the theme's) does not
         val withTheme = send(app, Req(POST, "/api/contests", Some(Json.toJson(newContest.copy(name = "fourth")))),
-          Seq(bearer(token)), cookies = Seq(Cookie(controllers.Theme.CookieName, "dark")))
+          Seq(bearer(token)), cookies = Seq(Cookie(Theme.CookieName, "dark")))
         status(withTheme) === OK
         contestNames must contain("fourth")
 

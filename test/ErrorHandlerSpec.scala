@@ -1,3 +1,5 @@
+import org.jsoup.Jsoup
+import play.api.libs.json.Json
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
 
@@ -50,7 +52,7 @@ class ErrorHandlerSpec extends AppDbSpec {
     "say Back to File rules for a round's File rules, Back to adding a round for Add round, in its words" in {
       testDbApp { implicit app =>
         val handler = app.injector.instanceOf[ErrorHandler]
-        def link(referer: String) = org.jsoup.Jsoup.parse(contentAsString(handler.onClientError(
+        def link(referer: String) = Jsoup.parse(contentAsString(handler.onClientError(
           FakeRequest(POST, "/admin/rounds/save").withHeaders("Host" -> "localhost", "Referer" -> referer),
           REQUEST_ENTITY_TOO_LARGE, "")))
           .select("a.btn-primary")
@@ -93,9 +95,9 @@ class ErrorHandlerSpec extends AppDbSpec {
 
         val tooLarge = handler.onClientError(FakeRequest(POST, "/api/contests"), REQUEST_ENTITY_TOO_LARGE, "<b>raw</b>")
         status(tooLarge) === REQUEST_ENTITY_TOO_LARGE
-        contentAsJson(tooLarge) === play.api.libs.json.Json.obj("error" -> "payload_too_large")
+        contentAsJson(tooLarge) === Json.obj("error" -> "payload_too_large")
         val badRequest = handler.onClientError(FakeRequest(GET, "/api/x"), BAD_REQUEST, "For input string: \"abc\"")
-        contentAsJson(badRequest) === play.api.libs.json.Json.obj("error" -> "bad_request")
+        contentAsJson(badRequest) === Json.obj("error" -> "bad_request")
         val codes = Seq(UNAUTHORIZED, FORBIDDEN, METHOD_NOT_ALLOWED, IM_A_TEAPOT).map { code =>
           (contentAsJson(handler.onClientError(FakeRequest(GET, "/api/x"), code, "")) \ "error").as[String]
         }

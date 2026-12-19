@@ -1,11 +1,16 @@
 package deployment
 
+import ch.qos.logback.classic.joran.JoranConfigurator
+import ch.qos.logback.classic.{Level, LoggerContext}
+import ch.qos.logback.core.status.Status
 import com.typesafe.config.{Config, ConfigException, ConfigFactory, ConfigParseOptions, ConfigResolveOptions}
 import controllers.{GalleryView, RoundList, Theme, ThemeCookies}
+import db.Migrations
 import db.scalikejdbc.{Round, User}
 import modules.AllowedHosts
 import org.apache.pekko.stream.testkit.NoMaterializer
 import org.specs2.mutable.Specification
+import org.w3c.dom.Element
 import play.api.http.{HttpConfiguration, HttpErrorHandler}
 import play.api.libs.crypto.CookieSignerProvider
 import play.api.libs.streams.Accumulator
@@ -21,10 +26,14 @@ import play.api.mvc.{
 }
 import play.api.test.FakeRequest
 import play.api.{Configuration, Environment, Mode}
+import play.filters.csp.CSPConfig
 import play.filters.hosts.AllowedHostsFilter
+import security.ProductionFilters
 
 import java.io.File
 import java.net.URLClassLoader
+import java.nio.file.Files
+import javax.xml.parsers.DocumentBuilderFactory
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
 import scala.jdk.CollectionConverters._
@@ -93,7 +102,7 @@ class ProductionConfigSpec extends Specification {
     }
 
     "be read by db.Migrations as the settings db.migrations.FlywayUpgradeSpec upgrades with" in {
-      db.Migrations.Settings.fromConfig(Configuration(releaseConfig())) mustEqual db.Migrations.Settings(auto = true)
+      Migrations.Settings.fromConfig(Configuration(releaseConfig())) mustEqual Migrations.Settings(auto = true)
     }
   }
 
@@ -167,7 +176,7 @@ class ProductionConfigSpec extends Specification {
 
   "the security headers and CSRF in production (security batch S7)" should {
     "be the release's: production.conf changes none of the filters' settings" in {
-      val release = security.ProductionFilters.release
+      val release = ProductionFilters.release
       // play.filters.csrf as a whole differs: its cookie follows play.http.session.secure
       forall(Seq("play.filters.enabled", "play.filters.disabled", "play.filters.csp", "play.filters.headers",
         "play.filters.csrf.header", "wlxjury.headers")) { path =>
@@ -178,8 +187,8 @@ class ProductionConfigSpec extends Specification {
     "send the content security policy through Play's CSPFilter, not the deprecated key" in {
       releaseConfig().getIsNull("play.filters.headers.contentSecurityPolicy") must beTrue
       releaseConfig().getStringList("play.filters.enabled").asScala must contain("play.filters.csp.CSPFilter")
-      play.filters.csp.CSPConfig.fromConfiguration(Configuration(releaseConfig())).directives
-        .map(d => s"${d.name} ${d.value}").mkString("; ") must_== security.ProductionFilters.cspHeader
+      CSPConfig.fromConfiguration(Configuration(releaseConfig())).directives
+        .map(d => s"${d.name} ${d.value}").mkString("; ") must_== ProductionFilters.cspHeader
     }
 
     "check the CSRF token of every POST, with cookies or without (N6)" in {
@@ -189,10 +198,10 @@ class ProductionConfigSpec extends Specification {
 
   "the production logback (conf/logback-production.xml, shipped in the release)" should {
     val source = new File("conf/logback-production.xml")
-    lazy val xml = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(source)
+    lazy val xml = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(source)
     def elements(name: String) = {
       val nodes = xml.getElementsByTagName(name)
-      (0 until nodes.getLength).map(nodes.item(_).asInstanceOf[org.w3c.dom.Element])
+      (0 until nodes.getLength).map(nodes.item(_).asInstanceOf[Element])
     }
     def text(name: String) = elements(name).map(_.getTextContent.trim)
     lazy val levels = elements("logger").map(e => e.getAttribute("name") -> e.getAttribute("level")).toMap
@@ -220,7 +229,7 @@ class ProductionConfigSpec extends Specification {
       val root = elements("root").head
       root.getAttribute("level") must_== "WARN"
       val refs = root.getElementsByTagName("appender-ref")
-      (0 until refs.getLength).map(refs.item(_).asInstanceOf[org.w3c.dom.Element].getAttribute("ref")) must
+      (0 until refs.getLength).map(refs.item(_).asInstanceOf[Element].getAttribute("ref")) must
         containTheSameElementsAs(Seq("STDOUT", "FILE"))
     }
 
@@ -240,29 +249,29 @@ class ProductionConfigSpec extends Specification {
     }
 
     "be read by logback without errors" in {
-      val directory = java.nio.file.Files.createTempDirectory("logback-production")
+      val directory = Files.createTempDirectory("logback-production")
       val copy = directory.resolve("logback.xml").toFile
-      val content = java.nio.file.Files.readString(source.toPath)
+      val content = Files.readString(source.toPath)
         .replace("/var/log/wlxjury", directory.toString.replace('\\', '/'))
-      java.nio.file.Files.write(copy.toPath, content.getBytes("UTF-8"))
-      val context = new ch.qos.logback.classic.LoggerContext
+      Files.write(copy.toPath, content.getBytes("UTF-8"))
+      val context = new LoggerContext
       try {
-        val configurator = new ch.qos.logback.classic.joran.JoranConfigurator
+        val configurator = new JoranConfigurator
         configurator.setContext(context)
         configurator.doConfigure(copy)
         val errors = context.getStatusManager.getCopyOfStatusList.asScala
-          .filter(_.getLevel >= ch.qos.logback.core.status.Status.WARN).map(_.getMessage)
+          .filter(_.getLevel >= Status.WARN).map(_.getMessage)
         errors must beEmpty
-        context.getLogger("coi").getEffectiveLevel must_== ch.qos.logback.classic.Level.INFO
+        context.getLogger("coi").getEffectiveLevel must_== Level.INFO
         // the class loggers under the packages: the import handler's summary and the scheduler's
         context.getLogger(
-          "services.imports.ImageImportHandler").getEffectiveLevel must_== ch.qos.logback.classic.Level.INFO
-        context.getLogger("services.jobs.JobScheduler").getEffectiveLevel must_== ch.qos.logback.classic.Level.INFO
-        context.getLogger("round.access").getEffectiveLevel must_== ch.qos.logback.classic.Level.INFO
-        context.getLogger("round.counts").getEffectiveLevel must_== ch.qos.logback.classic.Level.WARN
+          "services.imports.ImageImportHandler").getEffectiveLevel must_== Level.INFO
+        context.getLogger("services.jobs.JobScheduler").getEffectiveLevel must_== Level.INFO
+        context.getLogger("round.access").getEffectiveLevel must_== Level.INFO
+        context.getLogger("round.counts").getEffectiveLevel must_== Level.WARN
         context.getLogger("services.distribution.RoundDistributionHandler").getEffectiveLevel must_==
-          ch.qos.logback.classic.Level.WARN
-        context.getLogger("play.api.Play").getEffectiveLevel must_== ch.qos.logback.classic.Level.WARN
+          Level.WARN
+        context.getLogger("play.api.Play").getEffectiveLevel must_== Level.WARN
       } finally context.stop()
     }
   }

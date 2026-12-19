@@ -1,6 +1,7 @@
 package api
 
 import controllers.Secured
+import db.scalikejdbc.SharedTestDb
 import db.scalikejdbc.{ApiTokenScope, Round, User}
 import play.api.Application
 import play.api.libs.json.{JsArray, JsValue}
@@ -17,7 +18,9 @@ import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.createRoot
 
+import scala.concurrent.Await
 import scala.concurrent.Future
+import scala.concurrent.duration.Duration
 
 /** The reuse dry-run report's endpoints (contest series plan §4.3, CY-0) for `wlxjury-diag reuse`:
   * `GET /api/diagnostics/reuse` (the latest scan's totals and contests) and
@@ -35,7 +38,7 @@ class ReuseApiSpec extends AppDbSpec {
         u.contestId.map(Secured.CurrentContestId -> _.toString): _*))
     val withToken = token.fold(signedIn)(t => signedIn.withHeaders(AUTHORIZATION -> s"Bearer $t"))
     val result = route(app, from.fold(withToken)(withToken.withConnection)).get
-    scala.concurrent.Await.ready(result, scala.concurrent.duration.Duration(30, "seconds"))
+    Await.ready(result, Duration(30, "seconds"))
     result
   }
 
@@ -45,7 +48,7 @@ class ReuseApiSpec extends AppDbSpec {
 
     "give root the latest scan and a contest's clusters, by session and by the read-only token from the server" in {
       testDbApp { app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val c = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, (1L to 10L) ++ (101L to 110L))
         HealthFixtures.inCountries("Category:Images from Wiki Loves Earth 2021 in ", "Nepal" -> (101L to 110L))
         val juror = TestData.createAccount(User("Secret Juror", "secret.juror@example.org"))
@@ -99,7 +102,7 @@ class ReuseApiSpec extends AppDbSpec {
 
     "refuse signed out, a contest's admin, and the read-only token from elsewhere or through a proxy" in {
       testDbApp { app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val c = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, 1L to 5L)
         val paths = Seq("/api/diagnostics/reuse", s"/api/diagnostics/reuse/${c.getId}")
         paths.map(p => status(get(app, p))).distinct === Seq(UNAUTHORIZED)

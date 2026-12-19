@@ -9,6 +9,7 @@ import play.filters.csp.CSPConfig
 import java.io.File
 import scala.concurrent.Await
 import scala.concurrent.duration.Duration
+import scala.util.Try
 
 /** The release's filter settings (`conf/application.conf`; the tests' config,
   * `test/resources/application.conf`, runs without the content security policy and with the
@@ -67,7 +68,7 @@ object ProductionFilters {
     SharedTestDb.init()
     val app = build(Map.empty, Nil)
     Runtime.getRuntime.addShutdownHook(new Thread(() => {
-      scala.util.Try(Await.result(app.stop(), Duration(30, "seconds")))
+      Try(Await.result(app.stop(), Duration(30, "seconds")))
     }))
     app
   }

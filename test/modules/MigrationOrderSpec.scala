@@ -1,6 +1,7 @@
 package modules
 
 import com.google.inject.matcher.Matchers
+import com.google.inject.spi.InjectionPoint
 import com.google.inject.spi.ProvisionListener
 import com.google.inject.{AbstractModule, Key}
 import db.scalikejdbc.SharedTestDb
@@ -97,7 +98,7 @@ class MigrationOrderSpec extends Specification {
       // the structural guarantee, independent of the order Guice happened to take
       foreach(Seq(classOf[JobSchedulerProvider], classOf[LegacyPasswordRetirementTask], classOf[RoundCountsTask])) {
         c =>
-          val deps = com.google.inject.spi.InjectionPoint.forConstructorOf(c).getDependencies.asScala.map(_.getKey)
+          val deps = InjectionPoint.forConstructorOf(c).getDependencies.asScala.map(_.getKey)
           deps must contain(Key.get(classOf[DatabaseMigrations]))
       }
     }

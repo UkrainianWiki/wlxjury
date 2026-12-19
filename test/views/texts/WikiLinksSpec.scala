@@ -7,6 +7,7 @@ import org.scalawiki.wlx.dto.Monument
 import org.specs2.mutable.Specification
 import play.api.i18n.{Lang, Messages}
 import play.api.mvc.Flash
+import play.api.mvc.Request
 import play.api.test.{FakeRequest, Helpers}
 
 import scala.jdk.CollectionConverters._
@@ -85,7 +86,7 @@ class WikiLinksSpec extends Specification {
     "show the monument's fields as text and links only" in {
       implicit val messages: Messages = Helpers.stubMessages()
       implicit val flash: Flash = Flash()
-      implicit val request: play.api.mvc.Request[Any] = FakeRequest()
+      implicit val request: Request[Any] = FakeRequest()
       val monument = Monument(id = "01-001", name = "[[Церква|<b>Church</b>]]<script>x()</script>",
         place = Some("<img src=x onerror=y()>"), city = Some("[[Київ]] --> <i>"), typ = Some("--><script>z()</script>"))
       val html = views.html.large.monumentInfo(Image(pageId = 1, title = "File:1.jpg"), Some(monument)).body

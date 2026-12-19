@@ -1,13 +1,18 @@
 package services
 
+import com.typesafe.config.ConfigFactory
 import db.scalikejdbc.Round
+import db.scalikejdbc.{MediaType, User}
 import org.intracer.wmua.ContestJury
+import play.api.i18n.Messages
 import services.regions.RegionScheme
 
 import java.text.Collator
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import scala.collection.mutable
 import scala.jdk.CollectionConverters._
+import scala.util.Try
 
 /** A contest's rounds as a graph (round lineage plan, docs/plans/2026-11-10-round-lineage.md): which
   * track each round is on, by the track rule v4 (§2.3, decision 3) and the manual label (decision 4),
@@ -29,11 +34,11 @@ object RoundLineage {
     * so that no other track reads as Main in any of them ([[Lineage.shownAsMain]]).
     */
   lazy val MainNames: Set[String] = {
-    val langs = scala.util.Try(com.typesafe.config.ConfigFactory.load().getStringList("play.i18n.langs").asScala.toSeq)
+    val langs = Try(ConfigFactory.load().getStringList("play.i18n.langs").asScala.toSeq)
       .getOrElse(Seq("en", "fr", "uk", "ru"))
     val translated = langs.flatMap { lang =>
       Option(getClass.getResource(s"/messages.$lang"))
-        .flatMap(url => play.api.i18n.Messages.parse(play.api.i18n.Messages.UrlMessageSource(url), lang).toOption)
+        .flatMap(url => Messages.parse(Messages.UrlMessageSource(url), lang).toOption)
         .flatMap(_.get("round.track.main"))
     }
     (MainLabel +: translated).map(_.trim.toLowerCase(Locale.ROOT)).toSet
@@ -180,7 +185,7 @@ object RoundLineage {
 
     // what the pages derive from the whole lineage once per key (views.TrackChip's chip texts, per
     // language): not part of the lineage's equality
-    private val memo = new java.util.concurrent.ConcurrentHashMap[Any, Any]()
+    private val memo = new ConcurrentHashMap[Any, Any]()
 
     /** `compute`'s value, computed once for this lineage and `key`. */
     def memoized[A](key: Any)(compute: => A): A =
@@ -291,7 +296,7 @@ object RoundLineage {
 
     /** Only the rounds `user` may see the organisers' pages of ([[db.scalikejdbc.User.canViewOrgInfo]]). */
     def visibleTo(
-        user: db.scalikejdbc.User): Links = Links(from.filter(user.canViewOrgInfo), next.filter(user.canViewOrgInfo))
+        user: User): Links = Links(from.filter(user.canViewOrgInfo), next.filter(user.canViewOrgInfo))
   }
 
   object Links {
@@ -533,10 +538,10 @@ object RoundLineage {
     // (26.11.17.2:) none set counts as images, as contests' files are: a round set to images among
     // others with none set tells nothing apart (WLE Kyrgyzstan 2026's "Финальный раунд" was "Image")
     def mediaOf(r: Round): String =
-      r.mediaType.map(_.trim).filter(m => m.nonEmpty && m != db.scalikejdbc.MediaType.All)
-        .getOrElse(db.scalikejdbc.MediaType.Image)
+      r.mediaType.map(_.trim).filter(m => m.nonEmpty && m != MediaType.All)
+        .getOrElse(MediaType.Image)
     def media(r: Round): Option[String] =
-      r.mediaType.map(_.trim).filter(m => m.nonEmpty && m != db.scalikejdbc.MediaType.All)
+      r.mediaType.map(_.trim).filter(m => m.nonEmpty && m != MediaType.All)
     val severalMedia = roots.map(mediaOf).distinct.sizeIs > 1
 
     // the name tracks' names: the roots' names without the contest's own words at their ends

@@ -1,6 +1,7 @@
 package services
 package site
 
+import at.favre.lib.crypto.bcrypt.BCrypt
 import com.typesafe.config.ConfigFactory
 import org.specs2.mutable.Specification
 import play.api.data.Form
@@ -9,6 +10,7 @@ import play.api.data.Forms.{single, text}
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.duration._
@@ -53,7 +55,7 @@ class PasswordHasherSpec extends Specification {
     }
 
     "accept a $2a$ hash" in {
-      val a = at.favre.lib.crypto.bcrypt.BCrypt.`with`(at.favre.lib.crypto.bcrypt.BCrypt.Version.VERSION_2A)
+      val a = BCrypt.`with`(BCrypt.Version.VERSION_2A)
         .hashToString(4, "pw".toCharArray)
       a must startWith("$2a$04$")
       fast.check(Some(a), "pw") === Accepted(None)
@@ -158,7 +160,7 @@ class PasswordHasherSpec extends Specification {
   }
 
   "the limit on hash computations at once" should {
-    implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(java.util.concurrent.Executors.newCachedThreadPool())
+    implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(Executors.newCachedThreadPool())
 
     "let at most maxConcurrent run, the others waiting for a turn rather than failing" in {
       val limited = hasher(maxConcurrent = 2)

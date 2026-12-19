@@ -1,9 +1,13 @@
 package services.distribution
 
+import db.scalikejdbc.RoundWrites
 import db.scalikejdbc.{Round, RoundImageCounts, WriteTx}
 import play.api.libs.json.JsObject
+import play.api.libs.json.Json
 import scalikejdbc._
 import services.jobs.JobJdbc
+
+import scala.util.Try
 
 /** Rounds left frozen with no job holding them (docs/plans/2026-11-16-round-editing.md, §5 "The
   * pause can't outlive the job"): a round's `freeze_count` counts the jobs that froze it, a
@@ -32,7 +36,7 @@ object RoundFreezes {
       .groupMapReduce(identity)(_ => 1)(_ + _)
 
   private def frozenOf(state: String): Seq[Long] =
-    scala.util.Try(play.api.libs.json.Json.parse(state).as[JsObject]).toOption
+    Try(Json.parse(state).as[JsObject]).toOption
       .flatMap(st => (st \ "frozen").asOpt[Seq[Long]]).getOrElse(Nil)
 
   /** Of `rounds`, those frozen more times than jobs hold them, with the excess. */
@@ -69,13 +73,13 @@ object RoundFreezes {
         .map(rs => rs.long(1) -> frozenOf(rs.string(2))).list().filter(_._2.contains(roundId)).map(_._1).sorted
       val locked = failed.flatMap(id => JobJdbc.lock(id)).filter(j => j.isFailed)
       val count = sql"SELECT freeze_count FROM round WHERE id = $roundId FOR UPDATE".map(_.int(1)).single().getOrElse(0)
-      db.scalikejdbc.RoundWrites.recordRounds(Seq(roundId))
+      RoundWrites.recordRounds(Seq(roundId))
       val excess = count - holders().getOrElse(roundId, 0)
       (1 to excess).foreach(_ => Round.release(Seq(roundId), close = false))
       locked.filter(j => (j.state \ "frozen").asOpt[Seq[Long]].exists(_.contains(roundId))).foreach { j =>
         val frozen = (j.state \ "frozen").as[Seq[Long]].filterNot(_ == roundId)
-        val state = j.state ++ play.api.libs.json.Json.obj("frozen" -> frozen)
-        sql"UPDATE job SET state = ${play.api.libs.json.Json.stringify(state)}, updated_at = NOW(3) WHERE id = ${j.id}".update()
+        val state = j.state ++ Json.obj("frozen" -> frozen)
+        sql"UPDATE job SET state = ${Json.stringify(state)}, updated_at = NOW(3) WHERE id = ${j.id}".update()
       }
       math.max(excess, 0)
     }

@@ -1,5 +1,6 @@
 package graphql
 
+import org.apache.pekko.util.ByteString
 import play.api.Application
 import play.api.libs.json.{JsNull, Json}
 import play.api.test.FakeRequest
@@ -113,7 +114,7 @@ class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Rounds] {
           ct =>
             val result = route(app,
               FakeRequest(POST, "/api/graphql").withSession(signedIn(rootEmail): _*)
-                .withHeaders(CONTENT_TYPE -> ct).withBody(org.apache.pekko.util.ByteString(meQuery)))
+                .withHeaders(CONTENT_TYPE -> ct).withBody(ByteString(meQuery)))
               .get
             status(result) === UNSUPPORTED_MEDIA_TYPE
             codes(result) === Seq("BAD_INPUT")

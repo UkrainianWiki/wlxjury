@@ -2,6 +2,7 @@ package db.scalikejdbc
 
 import scalikejdbc._
 
+import java.sql.DriverManager
 import scala.concurrent.Future
 import scala.concurrent.duration._
 
@@ -46,7 +47,7 @@ object LockWaits {
   def asRoot[T](notBefore: Option[Long] = None, fresh: Boolean = true)(f: java.sql.Connection => T): T = synchronized {
     // the pool's URL without its options: they name the pool's user
     val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
+    val root = DriverManager.getConnection(url, "root", SharedTestDb.password)
     try {
       // instants compared by their difference only (nanoTime may overflow); no instant: no pause
       val starts = (if (fresh) lastRead.map(_ + IdleMillis * 1000000L) else None).toSeq ++ notBefore

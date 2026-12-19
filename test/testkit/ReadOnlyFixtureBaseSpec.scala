@@ -3,6 +3,7 @@ package testkit
 import controllers.Secured
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.ContestJury
+import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
@@ -18,7 +19,7 @@ class ReadOnlyFixtureBaseSpec extends ReadOnlyFixtureSpec[ReadOnlyFixtureBaseDat
 
   private var builds = 0
 
-  override protected def buildFixture(app: play.api.Application): Fixture = {
+  override protected def buildFixture(app: Application): Fixture = {
     builds += 1
     val contest = createContest()
     val organizer = createUser("Organizer", "organizer", contest.id)

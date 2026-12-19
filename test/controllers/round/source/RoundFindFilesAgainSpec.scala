@@ -11,12 +11,15 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
+import services.jobs.JobError
 import services.jobs.{JobJdbc, NewJob}
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, addToContestCategory, createFiles, member}
 import testkit.{AppDbSpec, AuthzCast}
 
+import java.time.Year
 import scala.concurrent.Future
 
 /** "Find the matching files again" (issue #194): a round whose setup was cancelled or didn't finish,
@@ -166,7 +169,7 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
       testDbApp { app =>
         setUp()
         val failed = settingUp(1, Round.Status.Draft, Some("failed"))
-        sql"""UPDATE job SET attempts = 5, error = ${services.jobs.JobError.attemptsExhausted(5, "ref123").encode}
+        sql"""UPDATE job SET attempts = 5, error = ${JobError.attemptsExhausted(5, "ref123").encode}
               WHERE subject_id = ${failed.getId}""".update()
         val jobsBefore = jobs(failed)
         val result = findAgain(app, "admin@example.com", failed)
@@ -194,15 +197,15 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
 
     "find the files again in their series' contests from their start year on; refused below it and in another series" in {
       testDbApp { app =>
-        val thisYear = java.time.Year.now().getValue
+        val thisYear = Year.now().getValue
         val root = TestData.createAccountIn(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         // series S (2019, last year, this year) and T (this year), each contest with 3 files in its category
         def series(name: String, years: Int*): (Long, Seq[Long]) = {
           val id =
-            services.series.ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
+            ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
           id -> years.map { y =>
             val c = TestData.insertContest(None, "Wiki Loves Monuments", y, name)
-            services.series.ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
+            ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
             TestDb.setSource(c.getId, Some(s"Images from ${c.name}"))
             val imgs = (1L to 3L).map(i =>
               Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 640, 480, Some(s"12-345-$i")))
@@ -215,8 +218,8 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
         // series admins of S (from last year, the default) and of T, with no real row
         val sa = member("series-s@example.com", "organizer", contestId = sNow)
         val saT = member("series-t@example.com", "organizer", contestId = tNow)
-        services.series.SeriesAdmins.grant(root, sId, sa.getId, None, None) must beRight
-        services.series.SeriesAdmins.grant(root, t, saT.getId, None, None) must beRight
+        SeriesAdmins.grant(root, sId, sa.getId, None, None) must beRight
+        SeriesAdmins.grant(root, t, saT.getId, None, None) must beRight
         UserContestJdbc.delete(sa.getId, sNow)
         UserContestJdbc.delete(saT.getId, tNow)
         val now = settingUp(1, Round.Status.Cancelled, Some("cancelled"), contest = sNow)

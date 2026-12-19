@@ -19,6 +19,9 @@ import play.api.Logger
 import scalikejdbc._
 import services.AccountChangeLog
 
+import java.time.Year
+import java.util.Locale
+
 /** Series admins (contest series plan §3.3; PR CY-2; CA3, CA17, CA19, CA20, CA22): granting "Series
   * admin" of a series, revoking it (with the chained revoke along `granted_by`), root's later change
   * of a grant's start year, and what an account join (J-2) or retirement (A-4) does to grants.
@@ -104,7 +107,7 @@ object SeriesAdmins {
       .map(_.long(1)).list.apply()
     val users = User.findByIds(ids).filter(u => u.deletedAt.isEmpty && !actor.id.contains(u.getId))
     val shielded = User.protectedTargets(users)
-    users.filterNot(u => shielded(u.getId)).sortBy(u => (u.fullname.toLowerCase(java.util.Locale.ROOT), u.getId))
+    users.filterNot(u => shielded(u.getId)).sortBy(u => (u.fullname.toLowerCase(Locale.ROOT), u.getId))
   }
 
   /** Why `actor` may not grant `account` on the series now, if so (the grant's own checks). */
@@ -137,7 +140,7 @@ object SeriesAdmins {
     * root's `/admin/series` (root's notice, CA19).
     */
   def grant(actor: User, seriesId: Long, accountId: Long, fromYear: Option[Int], comment: Option[String],
-      thisYear: Int = java.time.Year.now().getValue): Either[Refusal, Granted] =
+      thisYear: Int = Year.now().getValue): Either[Refusal, Granted] =
     try PoolTxRunner.localTx { implicit s =>
         SeriesJdbc.lock(seriesId) match {
           case None         => Left("series.not.found")
@@ -206,7 +209,7 @@ object SeriesAdmins {
     * the next request: derived roles and account reach are read per request. It doesn't cascade to
     * the grants this admin added ([[addedBy]] lists them for root).
     */
-  def setFromYear(actor: User, grantId: Long, year: Int, thisYear: Int = java.time.Year.now().getValue)
+  def setFromYear(actor: User, grantId: Long, year: Int, thisYear: Int = Year.now().getValue)
       : Either[Refusal, Unit] =
     if (!isRoot(actor)) Left("series.admin.refused.root.only")
     else if (year < EarliestYear || year > thisYear + 1) Left("series.admin.refused.year")

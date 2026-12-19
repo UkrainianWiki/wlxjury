@@ -1,6 +1,7 @@
 package db.scalikejdbc
 package user
 
+import org.intracer.wmua.ContestJury
 import org.intracer.wmua.Image
 import scalikejdbc._
 import testkit.DbSpec
@@ -70,7 +71,7 @@ class CoiMembersSpec extends DbSpec {
 
   "files" should {
     "match the category's files by their stored author, exactly" in {
-      implicit val contest: org.intracer.wmua.ContestJury = createContests(10).head
+      implicit val contest: ContestJury = createContests(10).head
       user("staff", Some("Staff_member"), Some(10L -> "staff"))
       val images = Seq(
         Image(1, "File:1.jpg", author = Some("Staff member")),

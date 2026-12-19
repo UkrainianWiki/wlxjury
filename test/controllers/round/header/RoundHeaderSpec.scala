@@ -16,7 +16,9 @@ import services.jobs.{JobJdbc, JobStatus}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import views.RoundLabel
 
+import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 
 /** The buttons of a round's header against the app (design D, step 3, task 2; docs/plans/2026-12-04-round-pages-d.md
@@ -41,7 +43,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         val open = stored(roundIn(c, Phase.Open))
         val user = builderUser(c.admin, c.id)
         def statements(run: => Any): Set[String] = {
-          val seen = scala.collection.mutable.ListBuffer.empty[String]
+          val seen = ListBuffer.empty[String]
           val previous = GlobalSettings.queryCompletionListener
           GlobalSettings.queryCompletionListener = (sql, params, ms) => {
             seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
@@ -67,7 +69,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = stored(roundIn(c, Phase.Stopped))
         DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
         val h = RoundHeader.load(r, sessionOf(c.root, c.id), MenuTab.Statistics, Some(RoundOrigin.Stat), filter).get
-        val label = views.RoundLabel.of(r)(messages)
+        val label = RoundLabel.of(r)(messages)
         // a start refused under the round's lock (Round.setActiveOutcome): back on the page, with the reason
         val result = post(app, Some(c.root), "/admin/setround", startStop(r, active = true, Some("stat")))
         (h.startStop === Availability.Refused("round.start.refused.retired")) and
@@ -146,7 +148,7 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         forall(refused) { case (from, result) =>
           (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(page(from, ready))) and
             (flash(result).get("error") must beSome(
-              messages("round.start.refused.not.distributed", views.RoundLabel.of(ready)(messages))))
+              messages("round.start.refused.not.distributed", RoundLabel.of(ready)(messages))))
         } and (stored(ready).active must beFalse) and
           (redirectLocation(saved) must beSome(page("stat", held))) and
           (flash(saved).get("success") must beSome(contain("will be started when its job ends"))) and
@@ -220,10 +222,10 @@ class RoundHeaderSpec extends AppDbSpec with RoundPhaseFixtures {
         val plain = release(frozen2)
         (redirectLocation(done) must beSome(page("jurors", frozen))) and
           (flash(done).get("success") must beSome(
-            messages("round.freeze.released", views.RoundLabel.of(frozen)(messages)))) and
+            messages("round.freeze.released", RoundLabel.of(frozen)(messages)))) and
           (RoundFreezes.leftFrozen(Seq(stored(frozen))) must beEmpty) and
           (redirectLocation(none) must beSome(page("stat", open))) and
-          (flash(none).get("error") must beSome(messages("round.freeze.none", views.RoundLabel.of(open)(messages)))) and
+          (flash(none).get("error") must beSome(messages("round.freeze.none", RoundLabel.of(open)(messages)))) and
           (redirectLocation(plain) must beSome(s"/admin/rounds?contestId=${c.id}")) and
           (Seq(done, none, plain).map(session(_).get(Secured.CurrentContestId)) must contain(
             not(beSome(c.id.toString))).forall)

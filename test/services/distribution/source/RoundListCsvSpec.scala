@@ -3,8 +3,10 @@ package distribution
 package source
 
 import controllers.Csv
+import controllers.RoundSourceController
 import org.specs2.mutable.Specification
 
+import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 
 /** An uploaded CSV file as a round's file list (R6a, [[RoundListCsv]]): its rows as the list's lines,
@@ -171,7 +173,7 @@ class RoundListCsvSpec extends Specification {
     }
 
     "take only an entries export's rows with status in, the others lines not taken, with their status (Q8)" in {
-      val export = controllers.RoundSourceController.EntriesHeader.mkString(",") + "\n" +
+      val export = RoundSourceController.EntriesHeader.mkString(",") + "\n" +
         "A.jpg,101,File:A.jpg,in,fill,,,,,,,,\nB.jpg,102,File:B.jpg,dq,fill,,,,,,,coi,\n" +
         "C.jpg,103,File:C.jpg,deleted,fill,,,,,,,,\nD.jpg,104,File:D.jpg,odd,fill,,,,,,,,\n"
       val list = RoundListCsv.toList(utf8(export)).toOption.get
@@ -250,7 +252,7 @@ class RoundListCsvSpec extends Specification {
     "refuse anything else, and an empty file, by key" in {
       (refused("filename\nKöln.jpg\n".getBytes(StandardCharsets.ISO_8859_1)) must beSome(RoundListCsv.EncodingKey)) and
         // a Cyrillic file Excel saved as plain CSV in Windows-1251
-        (refused("filename\nКиїв, Софія.jpg\n".getBytes(java.nio.charset.Charset.forName("windows-1251"))) must
+        (refused("filename\nКиїв, Софія.jpg\n".getBytes(Charset.forName("windows-1251"))) must
           beSome(RoundListCsv.EncodingKey)) and
         (refused(Array.emptyByteArray) must beSome(RoundListCsv.EmptyKey)) and
         (refused(utf8(Bom + "\r\n  \n")) must beSome(RoundListCsv.EmptyKey))

@@ -6,6 +6,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.MembershipRemoval._
+import services.distribution.RoundDistributionHandler
 import services.{MembershipRemoval, TestRoundServices}
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
@@ -67,7 +68,7 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
         val f = Future(accountLog(MembershipRemoval.remove(a, p.getId, 10)))
         val waited = LockWaits.lockWait(f)
         sql"""INSERT INTO job (kind, contest_id, status, params, state)
-              VALUES (${services.distribution.RoundDistributionHandler.Kind}, 10, 'running', '{}', '{}')""".update()
+              VALUES (${RoundDistributionHandler.Kind}, 10, 'running', '{}', '{}')""".update()
         release.countDown()
         Await.result(holding, 30.seconds)
         val (result, lines) = Await.result(f, 30.seconds)
