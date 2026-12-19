@@ -5,6 +5,7 @@ import db.scalikejdbc.SharedTestDb
 import org.specs2.mutable.Specification
 import org.specs2.specification.{AfterAll, BeforeAll}
 
+import java.sql.ResultSet
 import java.sql.{Connection, DriverManager}
 import scala.util.Using
 
@@ -34,7 +35,7 @@ class TimestampDefaultsMigrationSpec extends Specification with BeforeAll with A
 
   private def exec(c: Connection, sql: String): Unit = Using.resource(c.createStatement())(_.execute(sql))
 
-  private def query[A](c: Connection, sql: String)(row: java.sql.ResultSet => A): List[A] =
+  private def query[A](c: Connection, sql: String)(row: ResultSet => A): List[A] =
     Using.resource(c.createStatement()) { st =>
       Using.resource(st.executeQuery(sql))(rs => Iterator.continually(rs).takeWhile(_.next()).map(row).toList)
     }

@@ -3,6 +3,7 @@ package gatling.setup
 import scalikejdbc._
 
 import java.io.{File, PrintWriter}
+import java.nio.file.{Files, Paths}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -32,8 +33,8 @@ object VoteRateNotNullBenchmark {
 
   private val v91: Seq[String] =
     new String(
-      java.nio.file.Files.readAllBytes(
-        java.nio.file.Paths.get("conf/db/migration/default/V91__Vote_rate_not_null.sql")),
+      Files.readAllBytes(
+        Paths.get("conf/db/migration/default/V91__Vote_rate_not_null.sql")),
       "UTF-8")
       .linesIterator.filterNot(_.trim.startsWith("--")).mkString("\n").split(";").map(_.trim).filter(_.nonEmpty).toSeq
 

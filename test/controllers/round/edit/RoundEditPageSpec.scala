@@ -2,16 +2,27 @@ package controllers
 package round.edit
 
 import db.scalikejdbc.{Rates, Round, User, VoteJdbc}
+import db.scalikejdbc.{RoundCriterion, RoundUser, TestDb}
+import flow.Phase
+import org.intracer.wmua.BinaryOrder
 import org.intracer.wmua.{ContestJury, Image}
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.mockito.Mockito
+import play.api.Application
 import play.api.inject.bind
 import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import services.RoundService
 import services.imports.{FakeCommonsSource, FakeFile}
+import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+
+import java.util.UUID
 
 /** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
   * (docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): no Jurors panel, and no fragment of the jurors' table.
@@ -25,7 +36,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     */
   private def fixture(): (ContestJury, User, Round) = {
     val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-    db.scalikejdbc.TestDb.setSource(contest.getId, Some("Category:WLE images"))
+    TestDb.setSource(contest.getId, Some("Category:WLE images"))
     val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
       TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
@@ -62,14 +73,14 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
   /** The top-N order select's option values and the selected ones. */
   private def topOrderChoices(html: String): (Seq[String], Seq[String]) = {
     import scala.jdk.CollectionConverters._
-    val options = org.jsoup.Jsoup.parse(html).select("select#topBinaryOrder option").asScala.toSeq
+    val options = Jsoup.parse(html).select("select#topBinaryOrder option").asScala.toSeq
     (options.map(_.attr("value")), options.filter(_.hasAttr("selected")).map(_.attr("value")))
   }
 
   /** The fields a browser sends from the round form: inputs (a checkbox only if checked), selects'
     * chosen options, textareas.
     */
-  private def sent(doc: org.jsoup.nodes.Document, id: String): Seq[(String, String)] = {
+  private def sent(doc: Document, id: String): Seq[(String, String)] = {
     import scala.jdk.CollectionConverters._
     val form = doc.getElementById(id)
     val inputs = form.select("input[name]").asScala.toSeq
@@ -124,16 +135,16 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         creating(2, Round.commentsOnlyRound)
         creating(3, Round.ratesById(5))
         creating(4, Round.binaryRound)
-        val ready = services.TestRoundServices.roundService()
+        val ready = TestRoundServices.roundService()
           .submit(Round(None, 0, Some("Semi"), contest.getId, active = true), Nil, None, review = true).round
-        def page(url: String, lang: String = "en") = org.jsoup.Jsoup.parse(contentAsString(route(app,
+        def page(url: String, lang: String = "en") = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, url).withSession(Secured.UserName -> admin.email)
             .withHeaders("Accept-Language" -> lang).withCSRFToken)
           .get))
-        def options(form: org.jsoup.nodes.Document) = Seq("comments", "binary", "rated").map(value =>
+        def options(form: Document) = Seq("comments", "binary", "rated").map(value =>
           form.select(s"select#voteType option[value=$value]").asScala.map(_.text).mkString)
         def statLine(r: Round) = page(s"/roundstat/${r.getId}").select("#round-stat-rating [data-field=rates]").text
-        def cells(list: org.jsoup.nodes.Document) = list.select("td").asScala.map(_.text)
+        def cells(list: Document) = list.select("td").asScala.map(_.text)
         val formUrl = s"/admin/rounds/${ready.getId}/jurors"
         val listUrl = s"/admin/rounds?contestId=${contest.getId}"
         val (form, list) = (page(formUrl), page(listUrl))
@@ -160,7 +171,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, admin, round) = fixture()
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
-        val token = java.util.UUID.randomUUID().toString
+        val token = UUID.randomUUID().toString
 
         val first = route(app, saveNewRound(contest.getId, jurors, token, admin)).get
         status(first) must_== SEE_OTHER
@@ -182,7 +193,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, admin, round) = fixture()
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
-        val token = java.util.UUID.randomUUID().toString
+        val token = UUID.randomUUID().toString
         // the new-round form has no jurors (2026-11-16): the round waits in review, its jurors form
         // refuses three jurors per image of two, back to it with the message
         status(route(app, saveNewRound(contest.getId, Nil, token, admin)).get) must_== SEE_OTHER
@@ -201,14 +212,14 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     }
 
     "show any other failure of the creation as a reference, not its text" in {
-      val failing = org.mockito.Mockito.mock(classOf[services.RoundService])
+      val failing = Mockito.mock(classOf[RoundService])
       import org.mockito.ArgumentMatchers.any
-      org.mockito.Mockito.when(failing.submit(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+      Mockito.when(failing.submit(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
         .thenThrow(new IllegalStateException("Duplicate entry 'secret' for key 'round.name'"))
-      testDbAppWith(bind[services.RoundService].toInstance(failing)) { implicit app =>
+      testDbAppWith(bind[RoundService].toInstance(failing)) { implicit app =>
         val (contest, admin, round) = fixture()
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
-        val result = route(app, saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin)).get
+        val result = route(app, saveNewRound(contest.getId, jurors, UUID.randomUUID().toString, admin)).get
         status(result) must_== BAD_REQUEST
         val html = contentAsString(result)
         html must contain(
@@ -222,12 +233,12 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (contest, admin, round) = fixture()
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
         val result = route(app,
-          saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
+          saveNewRound(contest.getId, jurors, UUID.randomUUID().toString, admin,
             Seq("voteType" -> "rated", "maxRate" -> "5", "averageRule" -> "sum", "worstMarkShown" -> "true",
               "worstMark" -> "true",
               "previousRound[0]" -> round.getId.toString, "topImages" -> "0")))
           .get
-        val doc = org.jsoup.Jsoup.parse(contentAsString(result))
+        val doc = Jsoup.parse(contentAsString(result))
         (status(result) === BAD_REQUEST) and (doc.select("input[name=averageRule]").attr("value") === "sum") and
           (doc.select("input[name=worstMark]").attr("value") === "true")
       }
@@ -242,7 +253,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
         val zero = route(app,
-          saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
+          saveNewRound(contest.getId, jurors, UUID.randomUUID().toString, admin,
             Seq("previousRound[0]" -> round.getId.toString, "topImages" -> "0")))
           .get
         status(zero) must_== BAD_REQUEST
@@ -258,23 +269,23 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
         // a top N the save takes: the first that doesn't split a tie of the previous round's ranking (§10.4)
-        val n = services.TestRoundServices.roundService().cutPicker(
+        val n = TestRoundServices.roundService().cutPicker(
           Round(None, 0, None, contest.getId,
             previous = Some(round.getId.toString)),
           None).get.result.validUpTo(1000).head.toString
         val saved = route(app,
-          saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
+          saveNewRound(contest.getId, jurors, UUID.randomUUID().toString, admin,
             Seq("previousRound[0]" -> round.getId.toString, "topImages" -> n, "topBinaryOrder" -> "approvals")))
           .get
         status(saved) must_== SEE_OTHER
         // a form without the field (an older page) stores the default too
         val omitted = route(app,
-          saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
+          saveNewRound(contest.getId, jurors, UUID.randomUUID().toString, admin,
             Seq("previousRound[0]" -> round.getId.toString, "topImages" -> n)))
           .get
         status(omitted) must_== SEE_OTHER
         roundDao.findByContest(contest.getId).filter(_.name.contains("Round 2")).map(_.topBinaryOrder) ===
-          Seq(Some(org.intracer.wmua.BinaryOrder.Default), Some(org.intracer.wmua.BinaryOrder.Default))
+          Seq(Some(BinaryOrder.Default), Some(BinaryOrder.Default))
       }
     }
   }
@@ -299,7 +310,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (contest, admin, previous) = fixture()
         val round = TestData.insertRound(Round(None, 2, Some("Zero top"), contest.getId,
           previous = Some(previous.getId.toString), topImages = Some(0), active = true))
-        def page(query: String = "") = org.jsoup.Jsoup.parse(contentAsString(route(app,
+        def page(query: String = "") = Jsoup.parse(contentAsString(route(app,
           get(s"/admin/rounds/${round.getId}/rules$query", admin)).get))
         val stored = page()
         // the round's jurors, as its select has them selected once it has some (this one is new)
@@ -314,7 +325,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
               sent(stored, "round-rules-name-form").filterNot(_._1.startsWith("jurors")) ++ jurors: _*).withCSRFToken)
           .get
         // a started round of N = 3 (File rules takes no top N in its address since design D, step 5)
-        val three = org.jsoup.Jsoup.parse(contentAsString(route(app,
+        val three = Jsoup.parse(contentAsString(route(app,
           get(
             s"/admin/rounds/${TestData.insertRound(Round(None, 3,
                 Some("Three top"), contest.getId, previous = Some(previous.getId.toString), topImages = Some(3), active = true))
@@ -328,7 +339,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
             "value") === "3") and
           (three.select("input[type=number][name=topImages]").size === 0) and
           // on a refusal, the form's errors say which field
-          (status(result) aka org.jsoup.Jsoup.parse(contentAsString(result))
+          (status(result) aka Jsoup.parse(contentAsString(result))
             .select(".invalid-feedback, .alert-danger").asScala.map(e => e.parent().text).mkString(
               " | ") must_== SEE_OTHER) and
           (flash(result).get("error") must beNone) and
@@ -420,7 +431,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { implicit app =>
         val (contest, admin, previous) = fixture()
         val jurors = User.findRoundJurors(previous.getId).map(_.getId)
-        val service = app.injector.instanceOf[services.RoundService]
+        val service = app.injector.instanceOf[RoundService]
         val initial = image(5).copy(width = 2000, height = 1000)
         addContestFiles(contest.getId, Seq(initial))
         val round = service.createNewRound(
@@ -458,7 +469,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val page = route(app, get(s"/admin/rounds/${round.getId}/rules?status=active", admin)).get
         status(page) must_== OK
         val html = contentAsString(page)
-        val doc = org.jsoup.Jsoup.parse(html)
+        val doc = Jsoup.parse(html)
         html must contain(s"/admin/rounds/newfiles?id=${round.getId}")
         html must contain("value='Round 1'").or(contain("value=\"Round 1\""))
         html must not(contain("wlx-stat-table")) // the stat table isn't rendered
@@ -478,7 +489,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
           val (contest, admin, round) = fixture()
           TestData.addRoundUsers(round,
             User.findRoundJurors(round.getId).map(u =>
-              db.scalikejdbc.RoundUser(round.getId, u.getId, "jury", active = true)))
+              RoundUser(round.getId, u.getId, "jury", active = true)))
           val jurors = User.findRoundJurors(round.getId).map(_.getId)
           val save = FakeRequest(POST, "/admin/rounds/save")
             .withSession(Secured.UserName -> admin.email)
@@ -539,12 +550,12 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     val FiltersLockedSourceEdit = "The round is distributed: change its source and filters with “Edit source and " +
       "filters…”, which previews the change before it is applied."
 
-    def editPage(app: play.api.Application, contest: ContestJury, admin: User, round: Round) =
-      org.jsoup.Jsoup.parse(contentAsString(route(app,
+    def editPage(app: Application, contest: ContestJury, admin: User, round: Round) =
+      Jsoup.parse(contentAsString(route(app,
         get(s"/admin/rounds/${round.getId}/rules", admin)).get))
 
     /** The fields of the files filters' section that look locked: their ids. */
-    def lockedIn(doc: org.jsoup.nodes.Document, css: String): Seq[String] =
+    def lockedIn(doc: Document, css: String): Seq[String] =
       doc.select(s"$css .wlx-locked").asScala.toSeq.map(_.id)
 
     "give a started round's Which files its own form, the source edit page's, posting to the preview; no rating, no jurors per file (question B3); New and extra files read with why, the round having no jurors [task B5]" in {
@@ -626,7 +637,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "leave a round waiting for review editable: no locked filter, rating type or reason" in {
       testDbApp { implicit app =>
         val (contest, admin, _) = fixture()
-        val created = services.TestRoundServices.roundService()
+        val created = TestRoundServices.roundService()
           .submit(Round(None, 0, Some("Semi"), contest.getId, active = true), Nil, None, review = true).round
         val round = roundDao.findById(created.getId).get
         round.inReview must beTrue
@@ -644,7 +655,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "lock nothing on the new-round form" in {
       testDbApp { implicit app =>
         val (contest, admin, _) = fixture()
-        val doc = org.jsoup.Jsoup.parse(contentAsString(route(app,
+        val doc = Jsoup.parse(contentAsString(route(app,
           get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get))
         doc.select(".wlx-locked, .wlx-locked-reason, [data-wlx-locked]").size === 0
       }
@@ -653,7 +664,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "carry the CSV field's hidden choose-again hint for a restored draft (F32)" in {
       testDbApp { implicit app =>
         val (contest, admin, _) = fixture()
-        val doc = org.jsoup.Jsoup.parse(contentAsString(route(app,
+        val doc = Jsoup.parse(contentAsString(route(app,
           get(s"/admin/rounds/new?contestId=${contest.getId}", admin)).get))
         val hint = doc.select("#sourceFile_field [data-round-draft-file-again=sourceFile]")
         (hint.size === 1) and (hint.hasAttr("hidden") must beTrue) and
@@ -667,22 +678,22 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
   "the round edit page's criteria and worst mark, by the round's stored rating" should {
 
     /** The edit page of a round of the contest, parsed. */
-    def editPage(contest: ContestJury, admin: User, round: Round)(implicit app: play.api.Application) =
-      org.jsoup.Jsoup.parse(contentAsString(route(app,
+    def editPage(contest: ContestJury, admin: User, round: Round)(implicit app: Application) =
+      Jsoup.parse(contentAsString(route(app,
         get(s"/admin/rounds/${round.getId}/rules", admin)).get))
 
     /** How many of each the page has: the criteria section, its selects, its hidden marker; the
       * worst mark's box, its checkbox, its hidden marker.
       */
-    def sections(doc: org.jsoup.nodes.Document): Seq[Int] =
+    def sections(doc: Document): Seq[Int] =
       Seq("#round-criteria", "select[name^=criteria]", "input[name=criteriaShown]",
         "#round-worst-mark", "input[name=worstMark]", "input[name=worstMarkShown]").map(doc.select(_).size)
 
     /** The page's own form posted as a browser sends it, renamed, with the jurors of `jurorsOf`
       * and the `extra` fields.
       */
-    def saveSent(doc: org.jsoup.nodes.Document, admin: User, name: String, jurorsOf: Round,
-        extra: Seq[(String, String)] = Nil)(implicit app: play.api.Application) = {
+    def saveSent(doc: Document, admin: User, name: String, jurorsOf: Round,
+        extra: Seq[(String, String)] = Nil)(implicit app: Application) = {
       val jurors = User.findRoundJurors(jurorsOf.getId).map(_.getId).zipWithIndex.map { case (id, i) =>
         s"jurors[$i]" -> id.toString
       }
@@ -722,8 +733,8 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
             (Some("Voted, renamed"), false))) and
           (roundDao.findById(legacy.getId).map(r => (r.name, r.worstMark)) must beSome(
             (Some("Legacy, renamed"), false))) and
-          (db.scalikejdbc.RoundCriterion.idsOf(voted.getId) must beEmpty) and
-          (db.scalikejdbc.RoundCriterion.idsOf(legacy.getId) === Seq(6L, 7L))
+          (RoundCriterion.idsOf(voted.getId) must beEmpty) and
+          (RoundCriterion.idsOf(legacy.getId) === Seq(6L, 7L))
       }
     }
 
@@ -750,10 +761,10 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val droppedCriteria = saveSent(editPage(contest, admin, voted), admin, "R", voted,
           Seq("criteriaShown" -> "true", "criteria[0]" -> "6", "criteria[1]" -> "7"))
         (status(refusedBinding) === BAD_REQUEST) and
-          (sections(org.jsoup.Jsoup.parse(contentAsString(refusedBinding))) === none) and
+          (sections(Jsoup.parse(contentAsString(refusedBinding))) === none) and
           (status(droppedCriteria) === SEE_OTHER) and
           (flash(droppedCriteria).get(RoundController.WarningFlash) must beNone) and
-          (db.scalikejdbc.RoundCriterion.idsOf(voted.getId) must beEmpty)
+          (RoundCriterion.idsOf(voted.getId) must beEmpty)
       }
     }
 
@@ -767,7 +778,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         (page.select("#round-criteria-list li").size === 0) and
           (page.select("select[name^=criteria], input[name=criteriaShown]").size === 0) and
           (status(saved) === SEE_OTHER) and (flash(saved).get("error") must beNone) and
-          (db.scalikejdbc.RoundCriterion.idsOf(round.getId) === Seq(6L, 7L)) and
+          (RoundCriterion.idsOf(round.getId) === Seq(6L, 7L)) and
           (roundDao.findById(round.getId).flatMap(_.name) must beSome("Running, renamed"))
       }
     }
@@ -794,11 +805,11 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "be on no File rules, nor the texts' fields, in any phase, nor on a new round's (question B3: they are Jurors and voting's)" in {
       testDbApp { implicit app =>
         val c = phaseContest()
-        def form(round: Option[Round]) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+        def form(round: Option[Round]) = Jsoup.parse(contentAsString(route(app,
           get(round.fold(s"/admin/rounds/new?contestId=${c.id}")(r => s"/admin/rounds/${r.getId}/rules"), c.admin)).get))
         val line = "#round-form-jurors-texts, #round-form-texts-link"
         val fields = "#round-form [name=directions], #round-form [name=coordinatorNote], #round-form [name=deadline]"
-        val shown = for (phase <- flow.Phase.all) yield {
+        val shown = for (phase <- Phase.all) yield {
           val d = form(Some(roundIn(c, phase)))
           (phase.id, d.select(line).size, d.select(fields).size)
         }

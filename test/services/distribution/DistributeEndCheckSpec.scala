@@ -10,6 +10,9 @@ import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 
+import java.util.concurrent.atomic.AtomicInteger
+import scala.util.Try
+
 /** The distribute's end check (phase "complete": no file of the round is left without votes) and a writer that
   * leaves a file of the round without votes between two of the job's steps. Each step is a transaction of its own
   * under the round's lock, so such a writer is never inside a step, but it may commit between two.
@@ -33,11 +36,11 @@ class DistributeEndCheckSpec extends DbSpec {
       * on its own connection, as a writer between two steps does.
       */
     @volatile var beforeEndCheck: List[() => Unit] = Nil
-    val endChecks = new java.util.concurrent.atomic.AtomicInteger()
+    val endChecks = new AtomicInteger()
 
     /** Run before the n-th step in phase "topup" (from 1), as [[beforeEndCheck]]. */
     @volatile var beforeTopUp: Map[Int, () => Unit] = Map.empty
-    val topUps = new java.util.concurrent.atomic.AtomicInteger()
+    val topUps = new AtomicInteger()
 
     override def step(job: Job, ctx: StepContext): StepResult = {
       val phase = RoundDistributionHandler.stateOf(job).phase
@@ -84,7 +87,7 @@ class DistributeEndCheckSpec extends DbSpec {
   private def failedEndCheck(): (Between, JobScheduler, Long, Job) = {
     val (h, scheduler, service, r) = distributed()
     h.beforeEndCheck = List(() => TestVoteWrites.removeImage(1L, r), () => TestVoteWrites.removeImage(2L, r))
-    scala.util.Try(service.distributeNewImages(r))
+    Try(service.distributeNewImages(r))
     h.endChecks.set(0)
     (h, scheduler, r, job(r))
   }

@@ -1,6 +1,7 @@
 package gatling.simulations
 
 import gatling.setup.GatlingTestFixture
+import gatling.setup.{GatlingConfig, PoolWatcher}
 import io.gatling.core.Predef._
 import io.gatling.http.Predef._
 
@@ -10,7 +11,7 @@ import scala.util.Random
 class JurorGallerySimulation extends Simulation {
 
   private val baseUrl = GatlingTestFixture.baseUrl
-  private val cfg = gatling.setup.GatlingConfig
+  private val cfg = GatlingConfig
   // the gallery's order (sort=file or rate), to compare them; the juror's default if none
   private val sortQuery = sys.props.get("gatling.gallerySort").fold("")("?sort=" + _)
 
@@ -43,8 +44,8 @@ class JurorGallerySimulation extends Simulation {
     }
 
   // with -Dgatling.timing=true, the app's DB pool and the GC beside the timing log
-  before(if (cfg.timing) gatling.setup.PoolWatcher.start())
-  after(if (cfg.timing) gatling.setup.PoolWatcher.stop("gallery"))
+  before(if (cfg.timing) PoolWatcher.start())
+  after(if (cfg.timing) PoolWatcher.stop("gallery"))
 
   setUp(
     scn.inject(

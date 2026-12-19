@@ -3,16 +3,22 @@ package account.members.roles
 
 import RoleAssignmentFixture.{member, root, setRootRaw, state}
 import db.RoleAllowlistMigration
+import db.scalikejdbc.AccountTokenJdbc
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{User, UserContestJdbc}
+import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import org.specs2.mock.Mockito
 import play.api.Application
+import play.api.i18n.Messages
 import play.api.i18n.{Lang, MessagesImpl}
+import play.api.libs.json.Json
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import services.LinkHost
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.Fixtures.adminContest
@@ -20,6 +26,7 @@ import testkit.TestData
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
+import scala.util.Try
 
 /** N1: a contest role is exactly one allowlisted value ([[User.ContestRoles]]); root comes only
   * from users.is_root, which only root sets. An admin's `/users/save` with anything else is a
@@ -34,7 +41,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
   private def controller(implicit app: Application) =
     new UserController(app.injector.instanceOf[ControllerComponents], userService,
-      app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+      app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
 
   private def messages = MessagesImpl(Lang("en"), Helpers.stubMessagesApi())
 
@@ -319,7 +326,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         (status(result) === BAD_REQUEST) and
           (contentAsString(result) must contain("Change root and the email in separate saves.")) and
           (User.findById(invitee.getId).map(u => (u.isRoot, u.email)) === Some((false, "invitee@example.com"))) and
-          (db.scalikejdbc.AccountTokenJdbc.findByUser(invitee.getId) must beEmpty)
+          (AccountTokenJdbc.findByUser(invitee.getId) must beEmpty)
       }
     }
 
@@ -354,7 +361,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
             FakeRequest(POST, "/users/save")
               .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
               .withJsonBody(
-                play.api.libs.json.Json.toJson((form(bob.getId, bob.email, 10, "jury") :+ ("root" -> "true")).toMap))
+                Json.toJson((form(bob.getId, bob.email, 10, "jury") :+ ("root" -> "true")).toMap))
               .withCSRFToken))
         val statuses = denied.map(status(_))
         (statuses.filterNot(_ == FORBIDDEN) === Nil) and
@@ -403,7 +410,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         val users = Jsoup.parse(contentAsString(page(admin, controller.users(Some(10L)), "/admin/users?contestId=10")))
         val imports = Jsoup.parse(contentAsString(page(admin, controller.showImportUsers(Some(10L)),
           "/admin/importusers?contestId=10")))
-        def described(doc: org.jsoup.nodes.Document, select: String) = {
+        def described(doc: Document, select: String) = {
           val ids = doc.select(select).attr("aria-describedby").split("\\s+").filter(_.nonEmpty).toSeq
           ids.flatMap(id => Option(doc.getElementById(id))).map(_.text)
         }
@@ -425,7 +432,7 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         val notRefused = for {
           role <- badRoles
           email <- Seq("new@example.com", carol.email)
-          if scala.util.Try(userService.addToContest(admin, User("", email, roles = Set(role)), Some(c10))(messages))
+          if Try(userService.addToContest(admin, User("", email, roles = Set(role)), Some(c10))(messages))
             .failed.toOption.forall(!_.isInstanceOf[UserService.RoleNotAssignable])
         } yield (role, email)
         (notRefused === Nil) and (state() === before)
@@ -439,12 +446,12 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         val admin = adminContest(unusablePassword = true).admin
         val failing = new UserService(mailer, app.configuration, tx = PoolTxRunner) {
           override def createNewUser(user: User, formUser: User, sendInvitation: Boolean)(
-              implicit messages: play.api.i18n.Messages,
-              linkHost: services.LinkHost) =
+              implicit messages: Messages,
+              linkHost: LinkHost) =
             throw new IllegalArgumentException("something else")
         }
         val controller = new UserController(app.injector.instanceOf[ControllerComponents], failing,
-          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
         implicit val mat: Materializer = app.materializer
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")

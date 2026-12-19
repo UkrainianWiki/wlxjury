@@ -2,6 +2,7 @@ package controllers
 package round.files.list
 
 import db.scalikejdbc.{Round, User}
+import org.intracer.wmua.BinaryOrder
 import org.specs2.mutable.Specification
 import play.api.test.FakeRequest
 import play.api.test.Helpers.GET
@@ -127,7 +128,7 @@ class RoundListUrlsUnitSpec extends Specification {
     order <-
       if (view.comments) Seq(ListOrder.LatestComment, ListOrder.FileOrder)
       // all the jurors' votes on a yes/no round in a binary order; a juror's in any of theirs
-      else if (asUserId == 0) ListOrder.FileOrder +: org.intracer.wmua.BinaryOrder.all.map(ListOrder.Binary)
+      else if (asUserId == 0) ListOrder.FileOrder +: BinaryOrder.all.map(ListOrder.Binary)
       else Seq(ListOrder.FileOrder, ListOrder.ByRate, ListOrder.LatestVote, ListOrder.OldestVote)
   } yield RoundList(round, asUserId, region, filter, order, view, comments, scope, commenter).withMonument(monument)
     .withAuthor(author)

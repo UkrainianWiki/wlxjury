@@ -9,6 +9,7 @@ import testkit.{DbSpec, LogCapture}
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.MessageDigest
+import java.sql.SQLException
 import scala.util.Try
 
 /** How [[User]] stores password hashes: only in place of the hash it read, never logged, and
@@ -50,7 +51,7 @@ class UserPasswordSpec extends DbSpec {
       val newHash = PasswordHasher.default.hash("old")
       val (signedIn, lines) = logged {
         User.upgradeHash(user, legacy("old"), newHash)((_, _, _) =>
-          throw new java.sql.SQLException(s"lock wait $newHash"))
+          throw new SQLException(s"lock wait $newHash"))
       }
       signedIn.id === user.id
       signedIn.password === Some(legacy("old"))

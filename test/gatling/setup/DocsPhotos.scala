@@ -5,6 +5,8 @@ import play.api.libs.json.{JsObject, Json}
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
+import java.security.MessageDigest
+import javax.imageio.ImageIO
 
 /** The photos behind -Dui.images=docs (the user guides' screenshots, docs/user/images/README.md):
   * the files that browser-test/docs-photos.py cached and verified under target/docs-photos/,
@@ -76,7 +78,7 @@ object DocsPhotos {
 
   /** The SHA-256 (hex) of a committed list's bytes, as docs-photos.py records it (`list_sha256`). */
   def listHash(listFile: File): String =
-    java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(listFile.toPath))
+    MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(listFile.toPath))
       .map(b => f"${b & 0xff}%02x").mkString
 
   /** Reads the photos that docs-photos.py's last successful run of each list verified (its
@@ -159,10 +161,10 @@ object DocsPhotos {
     * without EXIF (Pillow drops it), so no orientation tag turns them in the browser.
     */
   def dimensions(file: File): (Int, Int) = {
-    val in = javax.imageio.ImageIO.createImageInputStream(file)
+    val in = ImageIO.createImageInputStream(file)
     require(in != null, s"cannot read $file")
     try {
-      val readers = javax.imageio.ImageIO.getImageReaders(in)
+      val readers = ImageIO.getImageReaders(in)
       require(readers.hasNext, s"$file is not an image ImageIO reads")
       val reader = readers.next()
       try {

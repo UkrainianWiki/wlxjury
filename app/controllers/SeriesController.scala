@@ -1,12 +1,16 @@
 package controllers
 
 import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, SeriesAdminJdbc, SeriesGrant, SeriesJdbc, TxRunner, User}
+import db.scalikejdbc.{Series, UserContestJdbc}
 import modules.BlockingExecutionContext
+import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.ContestType
 import play.api.Configuration
 import play.api.i18n.{I18nSupport, Messages}
+import play.api.mvc.Call
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import scalikejdbc.DBSession
+import scalikejdbc.sqls
 import services.series.{
   ContestReuse,
   ContestSeries,
@@ -16,8 +20,12 @@ import services.series.{
   SeriesIdentity,
   SeriesProposals
 }
+import views.RoundChangeText
 
+import java.time.Year
+import java.util.Locale
 import javax.inject.Inject
+import scala.collection.mutable.LinkedHashMap
 
 /** Root's contest series pages (contest series plan §3.1, §3.5, §5.3; PR CY-1): `/admin/series`
   * (the series, with create, rename, retire and un-retire; the bulk assignments with Undo), the
@@ -53,7 +61,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
   private def field(request: Request[AnyContent], name: String): Option[String] =
     form(request).get(name).flatMap(_.headOption).map(_.trim).filter(_.nonEmpty)
 
-  private def outcome(to: play.api.mvc.Call, result: Either[String, _], done: String): Result =
+  private def outcome(to: Call, result: Either[String, _], done: String): Result =
     result.fold(key => Redirect(to).flashing(ErrorFlash -> key), _ => Redirect(to).flashing(DoneFlash -> done))
 
   /** The series admins who gain reach by assigning `contestIds` to the series (§3.5): each live
@@ -67,7 +75,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     seriesId.toSeq.flatMap(SeriesAdminJdbc.liveBySeries(_)) match {
       case Nil    => Nil
       case grants =>
-        val contests = ContestJuryJdbc.findAllBy(scalikejdbc.sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds))
+        val contests = ContestJuryJdbc.findAllBy(sqls.in(ContestJuryJdbc.defaultAlias.id, contestIds))
           .sortBy(c => -c.year)
         val names = SeriesAdmins.names(grants.map(_.userId))
         grants.map { g =>
@@ -128,7 +136,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
         val names = User.findByIds((changes.map(_.actorId) ++ s.createdBy.toSeq ++
           grants.flatMap(g => Seq(g.userId, g.grantedBy) ++ g.revokedBy)).distinct)
           .map(u => u.getId -> u.fullname).toMap
-        val thisYear = java.time.Year.now().getValue
+        val thisYear = Year.now().getValue
         // each live grant's recomputed default start year (useful after a join, CA20)
         val defaults =
           grants.filterNot(_.revoked).map(g => g.id -> SeriesAdminJdbc.defaultFromYear(g.userId, id, thisYear)).toMap
@@ -227,7 +235,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     withAuth(Secured.SeriesPermission(id)) { user => implicit request =>
       readThenRender { implicit session =>
         SeriesJdbc.findById(id).fold[() => Result](() => seriesNotFound(user)) { s =>
-          val thisYear = java.time.Year.now().getValue
+          val thisYear = Year.now().getValue
           // a series admin sees only the series' members (whom they may pick); any other id, as one no
           // account has, is not found: the page names no account outside the series
           account.flatMap(User.findById).filter(_.deletedAt.isEmpty)
@@ -382,9 +390,9 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
         val changes = ContestChangeJdbc.changeLog(contestId, 50)
         // the actors, and the accounts a round's jury change names (root sees every round's jurors)
         val users =
-          User.findByIds((changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds)).distinct)
+          User.findByIds((changes.map(_.actorId) ++ changes.flatMap(RoundChangeText.accountIds)).distinct)
         val names = users.map(u => u.getId -> u.fullname).toMap
-        val accounts = views.RoundChangeText.accountNames(users)
+        val accounts = RoundChangeText.accountNames(users)
         val reuse = ContestReuse.check(contest, reuseSettings)
         val previous = ContestSeries.previous(contest)
         val refusal = ContestSeries.liveRoundRefusal(contestId)
@@ -405,13 +413,13 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
     * holds a Juror row (CA7). The contest's own series' admins lose it by a move or unassignment;
     * another series' gain it by a move there. One query for the grants, one for the members.
     */
-  def movedGrants(contest: org.intracer.wmua.ContestJury, all: Seq[db.scalikejdbc.Series])(implicit
+  def movedGrants(contest: ContestJury, all: Seq[Series])(implicit
       session: DBSession): Seq[SeriesController.Moved] = {
     val live = all.filter(_.live).map(s => s.id -> s).toMap
     val grants = SeriesAdminJdbc.liveInSeries(live.keys.toSeq)
     if (grants.isEmpty) Nil
     else {
-      val roles = db.scalikejdbc.UserContestJdbc.findByContest(contest.getId).map(m => m.userId -> m.role).toMap
+      val roles = UserContestJdbc.findByContest(contest.getId).map(m => m.userId -> m.role).toMap
       val names = SeriesAdmins.names(grants.map(_.userId))
       grants.groupBy(_.seriesId).toSeq.flatMap { case (seriesId, gs) =>
         live.get(seriesId).map { s =>
@@ -422,7 +430,7 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
                 realAdmin = roles.get(g.userId).contains(User.ADMIN_ROLE))
             })
         }
-      }.filter(_.grants.nonEmpty).sortBy(m => (m.gain, m.series.name.toLowerCase(java.util.Locale.ROOT)))
+      }.filter(_.grants.nonEmpty).sortBy(m => (m.gain, m.series.name.toLowerCase(Locale.ROOT)))
     }
   }
 
@@ -467,7 +475,7 @@ object SeriesController {
     val live = grants.filterNot(_.revoked).sortBy(_.id)
     val holders = live.map(_.userId).toSet
     val byGranter = live.groupBy(_.grantedBy)
-    val shown = scala.collection.mutable.LinkedHashMap.empty[Long, (SeriesGrant, Int)]
+    val shown = LinkedHashMap.empty[Long, (SeriesGrant, Int)]
     def below(g: SeriesGrant, depth: Int): Unit =
       if (!shown.contains(g.id)) {
         shown(g.id) = g -> depth
@@ -482,7 +490,7 @@ object SeriesController {
   final case class MovedGrant(name: String, role: String, realAdmin: Boolean)
 
   /** A series whose admins lose (`gain` false: the contest's own) or gain the contest by a move. */
-  final case class Moved(series: db.scalikejdbc.Series, gain: Boolean, grants: Seq[MovedGrant])
+  final case class Moved(series: Series, gain: Boolean, grants: Seq[MovedGrant])
 
   /** Root's view of each series' grants: those of the last 24 hours (CA22). */
   val RecentGrantHours = 24

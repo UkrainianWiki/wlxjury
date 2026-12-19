@@ -7,10 +7,12 @@ import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
+import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
+import services.ContestService
 import testkit.AppDbSpec
 import testkit.TestData
 
@@ -284,11 +286,11 @@ class ContestsFilterSpec extends AppDbSpec {
     }
 
     "open the imported contests' year after Import" in {
-      val stub = new services.ContestService(null, tx = PoolTxRunner) {
+      val stub = new ContestService(null, tx = PoolTxRunner) {
         override def importContests(formContest: String, actorId: Option[Long]): Iterable[ContestJury] =
           Seq(TestData.insertContest(None, WLE, 2016, "Armenia"), TestData.insertContest(None, WLE, 2016, "Ukraine"))
       }
-      testDbAppWith(play.api.inject.bind[services.ContestService].toInstance(stub)) { implicit app =>
+      testDbAppWith(bind[ContestService].toInstance(stub)) { implicit app =>
         val f = fixture()
         val result = route(app,
           FakeRequest(POST, "/contests/import")

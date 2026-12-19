@@ -3,21 +3,36 @@ package round.jurors
 
 import db.scalikejdbc._
 import flow.Phase
+import flow.{Availability, RoundActions, RoundFacts, Viewer}
+import org.intracer.wmua.AverageRule
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
+import play.api.i18n.{Lang, Messages, MessagesApi, MessagesImpl}
+import play.api.inject.bind
 import play.api.libs.json.JsObject
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.distribution.{
+  RoundJobHold,
+  RoundMembershipHandler,
+  RoundQuorum,
+  RoundRebalanceHandler,
+  RoundRebalanceService
+}
+import services.jobs.JobError
 import services.{RoundService, TestRoundServices}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
+import views.{HelpLinksCheck, RoundLabel}
 
 import java.time.LocalDate
+import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
+import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -102,7 +117,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         f.select("button[type=submit], input[type=submit]").asScala.exists(b => !b.hasAttr("disabled")))
 
   /** An element's words as shown, without a help link's hidden text (the headings have one). */
-  private def text(d: Document, id: String): String = views.HelpLinksCheck.visibleText(d.getElementById(id))
+  private def text(d: Document, id: String): String = HelpLinksCheck.visibleText(d.getElementById(id))
 
   "Jurors and voting" should {
 
@@ -110,8 +125,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         // the step's own submit keeps its action's name; the links to the page say "Next: jurors and voting"
-        val distribute = app.injector.instanceOf[play.api.i18n.MessagesApi]
-          .preferred(Seq(play.api.i18n.Lang("en")))("round.review.distribute")
+        val distribute = app.injector.instanceOf[MessagesApi]
+          .preferred(Seq(Lang("en")))("round.review.distribute")
         val seen = for {
           phase <- Phase.all
           round = roundIn(c, phase)
@@ -208,7 +223,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         // juror1, juror2 and the admin juror are active: 8 files × 2 ÷ 3
         val some = text(page(app, c.admin, round), "round-jurors-share-line")
         (c.jurors :+ c.adminJuror).foreach(j =>
-          services.distribution.RoundRebalanceService.setJurorActive(round.getId, j.getId, active = false))
+          RoundRebalanceService.setJurorActive(round.getId, j.getId, active = false))
         val none = text(page(app, c.admin, round), "round-jurors-share-line")
         (all === "Every juror gets every file (8).") and
           (some === "Files in the round: 8 × jurors per file: 2 ÷ active jurors: 3 — about 5 for each juror.") and
@@ -307,7 +322,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = roundDao.findById(round.getId).get
         val user = Secured.withDerivedRoles(sessionOf(c.admin, c.id))
         def statements(run: => Any): Seq[String] = {
-          val seen = scala.collection.mutable.ListBuffer.empty[String]
+          val seen = ListBuffer.empty[String]
           val previous = GlobalSettings.queryCompletionListener
           GlobalSettings.queryCompletionListener = (sql, params, ms) => {
             seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
@@ -419,9 +434,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = roundIn(c, Phase.HeldOpen)
         val d = page(app, c.admin, round)
-        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         // the hold as the line the header replaced read it (RoundJobHold.of the round, its key's active job)
-        val hold = services.distribution.RoundJobHold.of(roundDao.findById(round.getId).get)
+        val hold = RoundJobHold.of(roundDao.findById(round.getId).get)
         (liveForms(d, "/round/setrounduser") must beEmpty) and
           (text(d, "round-juror-pause-refused") must contain("has a job running")) and
           (d.select("td.juror-voting").size === 2) and
@@ -507,7 +522,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         (code === SEE_OTHER) and (stored(round) === ((None, Some("Kept note"), None))) and
           (before must not(beEmpty)) and (votes === before) and
           (after.active must beTrue) and (after.lifecycle === Round.Status.Active) and
-          (controllers.RoundPhases.read(after) === Phase.Open)
+          (RoundPhases.read(after) === Phase.Open)
       }
     }
 
@@ -529,9 +544,9 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        job(c, round, services.distribution.RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
+        job(c, round, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
         val d = page(app, c.admin, round)
-        (controllers.RoundPhases.read(roundDao.findById(round.getId).get) === Phase.Open) and
+        (RoundPhases.read(roundDao.findById(round.getId).get) === Phase.Open) and
           (liveForms(d, "/round/setrounduser") must beEmpty) and
           (text(d, "round-juror-pause-refused") must contain("has a job running")) and
           (d.select("td.juror-voting").size === 2)
@@ -542,17 +557,17 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        implicit val messages: play.api.i18n.Messages =
-          play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        implicit val messages: Messages =
+          MessagesImpl(Lang("en"), app.injector.instanceOf[MessagesApi])
         val service = TestRoundServices.roundService()
-        val rebalance = new services.distribution.RoundRebalanceService(TestRoundServices.inlineScheduler())
+        val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler())
         def load(u: User) = RoundJurorsPage.load(sessionOf(u, c.id), round, service, rebalance, criteriaEnabled = false,
           choice = Some(RoundJurorsPage.Choice.PerFile(1)))
         def offered(u: User) = Seq(RoundJurorsPage.Pause, RoundJurorsPage.TextsSave).map(a =>
           RoundJurorsPage.offered(sessionOf(u, c.id), round, a))
-        (load(c.admin).map(_.viewer) must beSome(flow.Viewer.Admin: flow.Viewer)) and
+        (load(c.admin).map(_.viewer) must beSome(Viewer.Admin: Viewer)) and
           (load(c.admin).flatMap(_.quorum).flatMap(_.plan) must beSome) and
-          (load(c.root).map(_.viewer) must beSome(flow.Viewer.Root: flow.Viewer)) and
+          (load(c.root).map(_.viewer) must beSome(Viewer.Root: Viewer)) and
           (offered(c.admin) === Seq(true, true)) and
           (load(c.organizer) must beNone) and (load(c.jurors.head) must beNone) and
           (offered(c.organizer) === Seq(false, false)) and (offered(c.jurors.head) === Seq(false, false))
@@ -580,8 +595,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (step.select("[data-round-draft-key]").size === 0) and
           (step.select("script[src*=round-form-draft.js]").size === 0) and
           // a read-only form (its Save refused or hidden) has nothing to keep
-          (Seq[Map[String, flow.Availability]](Map.empty, Map(RoundJurorsPage.TextsSave -> flow.Availability.Hidden),
-            Map(RoundJurorsPage.TextsSave -> flow.Availability.Refused("round.texts.refused")))
+          (Seq[Map[String, Availability]](Map.empty, Map(RoundJurorsPage.TextsSave -> Availability.Hidden),
+            Map(RoundJurorsPage.TextsSave -> Availability.Refused("round.texts.refused")))
             .map(RoundJurorsPage.textsDraft(c.admin.getId, open, _)) === Seq(None, None, None))
       }
     }
@@ -647,7 +662,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = roundIn(c, Phase.Stopped)
         // a paused juror resumed in a stopped round: done, with the warning that they can't vote until it starts
-        services.distribution.RoundRebalanceService.setJurorActive(round.getId, c.jurors.head.getId, active = false)
+        RoundRebalanceService.setJurorActive(round.getId, c.jurors.head.getId, active = false)
         val form = liveForms(page(app, c.admin, round), "/round/setrounduser")
           .find(_.select("input[name=setActive]").attr("value") == "true").get
         val body = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSeq
@@ -701,11 +716,11 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def rebalanceJobs(): Long =
     DB.readOnly(implicit s =>
-      sql"SELECT COUNT(*) FROM job WHERE kind = ${services.distribution.RoundRebalanceHandler.Kind}"
+      sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind}"
         .map(_.long(1)).single().getOrElse(0L))
 
-  private def jury(r: Round): String = services.distribution.RoundRebalanceService.signature(
-    services.distribution.RoundRebalanceService.juryOf(roundDao.findById(r.getId).get).jurors)
+  private def jury(r: Round): String = RoundRebalanceService.signature(
+    RoundRebalanceService.juryOf(roundDao.findById(r.getId).get).jurors)
 
   /** A redirect's location as a request's path: without its fragment, which a browser keeps to itself. */
   private def path(location: Option[String]): String = location.getOrElse("").takeWhile(_ != '#')
@@ -713,8 +728,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
   private def perFileOne(r: Round): Boolean =
     DB.autoCommit(implicit s => sql"UPDATE round SET distribution = 1 WHERE id = ${r.getId}".update()) == 1
 
-  private def en(app: Application): play.api.i18n.Messages =
-    play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+  private def en(app: Application): Messages =
+    MessagesImpl(Lang("en"), app.injector.instanceOf[MessagesApi])
 
   "Jurors and voting's changes" should {
 
@@ -727,15 +742,15 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val seen = for (phase <- (Phase.givenOut ++ Phase.held).toSeq.sortBy(_.id)) yield {
           val round = roundIn(c, phase)
           val actions =
-            flow.RoundActions.of(phase, flow.Viewer.Admin, RoundActionFacts.read(sessionOf(c.admin, c.id), round))
+            RoundActions.of(phase, Viewer.Admin, RoundActionFacts.read(sessionOf(c.admin, c.id), round))
           val d = page(app, c.admin, round)
           def check(action: String, offered: Boolean, locked: String) = actions(action) match {
-            case flow.Availability.Offered      => Option.when(!offered)(s"$action offered, not shown")
-            case flow.Availability.Refused(key) =>
+            case Availability.Offered      => Option.when(!offered)(s"$action offered, not shown")
+            case Availability.Refused(key) =>
               Option.when(offered || !Option(d.getElementById(locked)).exists(_.text.contains(messages(key,
-                views.RoundLabel.of(round)(messages)))))(
+                RoundLabel.of(round)(messages)))))(
                 s"$action refused ($key), its reason not in place")
-            case flow.Availability.Hidden =>
+            case Availability.Hidden =>
               Option.when(offered || d.getElementById(locked) != null)(s"$action hidden, shown")
           }
           phase.id -> Seq(
@@ -745,7 +760,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
               "round-quorum-locked"),
             // beside a juror with unrated files; a refusal is said with the choice only (below)
             actions("round-juror-reassign-form") match {
-              case flow.Availability.Offered =>
+              case Availability.Offered =>
                 Option.when(d.select("a.round-juror-reassign").isEmpty)("no reassign link")
               case _ => Option.when(!d.select("a.round-juror-reassign").isEmpty)("a reassign link")
             },
@@ -787,7 +802,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val paused = c.jurors.last
-        services.distribution.RoundRebalanceService.setJurorActive(round.getId, paused.getId, active = false)
+        RoundRebalanceService.setJurorActive(round.getId, paused.getId, active = false)
         val stat = page(app, c.admin, round)
         val link = stat.select(s"#round-jurors-jurors a.round-juror-share").attr("href")
         val d = page(app, c.admin, round, s"?add=${paused.getId}")
@@ -799,7 +814,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
             jurorsPath(round) + "#round-jurors-add")) and
           // every file to every juror: the paused juror has them all, nothing is given
           (flash(result).get("success") must beSome(not(contain(Shares)))) and
-          (services.distribution.RoundRebalanceHandler.jurorState(round.getId, paused.getId)(AutoSession) must beSome(
+          (RoundRebalanceHandler.jurorState(round.getId, paused.getId)(AutoSession) must beSome(
             true))
       }
     }
@@ -822,7 +837,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(
             jurorsPath(round) + "#round-jurors-jurors")) and
           (flash(result).get("success") must beSome(endWith(Shares))) and
-          (services.distribution.RoundRebalanceHandler.jurorState(round.getId, from.getId)(AutoSession) must beSome(
+          (RoundRebalanceHandler.jurorState(round.getId, from.getId)(AutoSession) must beSome(
             false)) and
           (strangers === Seq(NOT_FOUND, NOT_FOUND, NOT_FOUND))
       }
@@ -870,8 +885,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val messages = en(app)
-        val api = app.injector.instanceOf[play.api.i18n.MessagesApi]
-        def in(lang: String) = play.api.i18n.MessagesImpl(play.api.i18n.Lang(lang), api)
+        val api = app.injector.instanceOf[MessagesApi]
+        def in(lang: String) = MessagesImpl(Lang(lang), api)
         def update(q: SQL[Nothing, NoExtractor]): Unit = DB.autoCommit(implicit s => q.update(): Unit)
         // the fixture's open round as it is: its admin who judges it is a juror of the round in the contest's jury by no
         // membership (it takes no files), none paused
@@ -898,7 +913,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         def describedBy(d: Document) = d.select("#round-quorum-to").attr("aria-describedby")
         def locked(d: Document) = (d.select("#round-quorum-choose, #round-quorum-to, #round-quorum-figures").size,
           Option(d.getElementById("round-quorum-locked")).map(_.text))
-        def refused(key: String) = (0, Some(messages(key, views.RoundLabel.of(round)(messages))))
+        def refused(key: String) = (0, Some(messages(key, RoundLabel.of(round)(messages))))
         def capped(lang: String, eligible: Int, jurors: Int, then: String) =
           Some(in(lang)("round.quorum.capped", eligible, jurors) + " " + in(lang)(then))
 
@@ -938,17 +953,17 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (describedBy(cappedPage) === "round-quorum-capped") and
           // a number asked for above the limit: chosen, listed, and refused in words that name resuming
           (selected(tooMany) === Seq("5")) and (options(tooMany).map(_._1) === Seq("0", "1", "3", "5")) and
-          (tooMany.select("#round-quorum-refused").text === views.RoundLabel.message(
-            services.jobs.JobError(services.distribution.RoundQuorum.TooManyPausedKey,
+          (tooMany.select("#round-quorum-refused").text === RoundLabel.message(
+            JobError(RoundQuorum.TooManyPausedKey,
               Seq(round.number.toString, "5", "1")),
             Seq(round))(messages)) and
           (tooMany.select("#round-quorum-refused").text must contain(
             "too few for 5 per file. First resume a paused juror")) and
           (langs === Seq("fr", "ru", "uk").map(lang => lang -> capped(lang, 1, 2, "round.quorum.capped.paused"))) and
           (note(leftJury) === capped("en", 1, 2, "round.quorum.capped.add")) and
-          (none.map(locked) === Seq.fill(2)(refused(services.distribution.RoundQuorum.NoneActivePausedKey))) and
+          (none.map(locked) === Seq.fill(2)(refused(RoundQuorum.NoneActivePausedKey))) and
           (none.head.getElementById("round-quorum-locked").text must startWith("None of the jurors of round")) and
-          (locked(noneToResume) === refused(services.distribution.RoundQuorum.NoneActiveAddKey)) and
+          (locked(noneToResume) === refused(RoundQuorum.NoneActiveAddKey)) and
           // 2 of its 3 jurors take files, none paused: adding a juror is what raises the number
           (selected(judged) === Seq("0")) and (options(judged).head === ("0" -> "All jurors (now)")) and
           (note(judged) === capped("en", 2, 3, "round.quorum.capped.add"))
@@ -1087,10 +1102,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val busy = roundIn(c, Phase.Open)
         val half = roundIn(c, Phase.Stopped)
         val cand = candidate(c)
-        job(c, busy, services.distribution.RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
-        job(c, half, services.distribution.RoundMembershipHandler.Kind, Some("failed"), "roundId" -> half.getId)
+        job(c, busy, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
+        job(c, half, RoundMembershipHandler.Kind, Some("failed"), "roundId" -> half.getId)
         DB.autoCommit(implicit s =>
-          sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${services.distribution.RoundMembershipHandler.Kind}""".update())
+          sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${RoundMembershipHandler.Kind}""".update())
         val jobs = rebalanceJobs()
         val results = Seq(busy, half).map { r =>
           val added =
@@ -1106,7 +1121,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val Seq((busyAdd, busyQuorum, busyAddDoc, busyQuorumDoc, busyReassign, busyReassignDoc),
           (halfAdd, halfQuorum, halfAddDoc, _, halfReassign, halfReassignDoc)) = results
         def unchanged(r: Round) =
-          (services.distribution.RoundRebalanceHandler.jurorState(r.getId, c.jurors.head.getId)(AutoSession) must beSome(
+          (RoundRebalanceHandler.jurorState(r.getId, c.jurors.head.getId)(AutoSession) must beSome(
             true)) and
             (votes(r, c.jurors.head) === 8L)
         (Seq(busyAdd, busyQuorum, halfAdd, halfQuorum, busyReassign, halfReassign) === Seq.fill(6)(CONFLICT)) and
@@ -1148,7 +1163,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           "receiver[]" -> c.jurors.last.getId.toString)
         val changed = postTo(app, c.admin, s"/admin/rounds/${forQuorum.getId}/quorum", "from" -> "0", "to" -> "1",
           "jury" -> jury(forQuorum),
-          "outcome" -> services.distribution.RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
+          "outcome" -> RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
         // a queued change may give nothing, or be refused when it runs: "may" (part 2's fix wave); the page shows a job
         // that runs by the hold line above the jurors, not a job column
         val will = "Each juror's share may change. Check the directions and the deadline below."
@@ -1240,10 +1255,10 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         } yield {
           val session = sessionOf(viewer, c.id)
           val stored = roundDao.findById(round.getId).get
-          val actions = flow.RoundActions.of(RoundPhases.read(stored), RoundViewers.of(session, stored).get,
+          val actions = RoundActions.of(RoundPhases.read(stored), RoundViewers.of(session, stored).get,
             RoundActionFacts.read(session, stored))
-          val rating = actions("round-rating-save") == flow.Availability.Offered
-          val save = rating || (ratedRound && actions("round-form-save") == flow.Availability.Offered)
+          val rating = actions("round-rating-save") == Availability.Offered
+          val save = rating || (ratedRound && actions("round-form-save") == Availability.Offered)
           val d = page(app, viewer, round)
           val form = liveForms(d, ratingPath(round)).nonEmpty
           val typeOpen = d.select("#round-rating-save select#voteType:not([disabled])").size == 1
@@ -1288,7 +1303,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val row = VoteJdbc.byRound(round.getId).head
         TestData.rateVote(row.pageId, row.juryId, round.getId, 3)
         val d = page(app, c.admin, round)
-        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        val other = AverageRule.all.find(_ != round.averageRule).get
         // the read-only box posts its value, as a browser sends it
         val result = confirm(app, c.admin, d, "round-rating-save", "maxRate" -> "5", "averageRule" -> other.param)
         (d.select("#round-rating-save select#voteType[disabled]").size === 1) and
@@ -1327,7 +1342,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = rated(roundIn(c, Phase.Open))
         val stale = page(app, c.admin, round)
-        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        val other = AverageRule.all.find(_ != round.averageRule).get
         // a second admin changes 1-5 to 1-10 before the first vote
         status(
           confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "10",
@@ -1356,7 +1371,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = rated(roundIn(c, Phase.Open))
         val stale = page(app, c.admin, round)
-        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        val other = AverageRule.all.find(_ != round.averageRule).get
         status(
           confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "5",
             "averageRule" -> other.param)) must_=== SEE_OTHER
@@ -1375,7 +1390,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val round = rated(roundIn(c, Phase.Stopped))
         val a = CriterionJdbc.all().head.id
-        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        val other = AverageRule.all.find(_ != round.averageRule).get
         val result = confirm(app, c.admin, page(app, c.admin, round), "round-rating-save", "voteType" -> "rated",
           "maxRate" -> "7", "averageRule" -> other.param, "criteria[0]" -> a.toString, "criteria[1]" -> a.toString)
         val d = doc(result)
@@ -1425,7 +1440,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           val params =
             s"""{"roundId": ${half.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
-                VALUES (${services.distribution.RoundMembershipHandler.Kind}, ${c.id}, 'round', ${half.getId}, 'failed',
+                VALUES (${RoundMembershipHandler.Kind}, ${c.id}, 'round', ${half.getId}, 'failed',
                 $params, $state)""".update(): Unit
         }
         val frozen = withCriterion(Phase.LeftFrozen)
@@ -1463,7 +1478,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         DB.autoCommit { implicit s =>
           sql"UPDATE round SET worst_mark = 1 WHERE id IN (${legacy.getId}, ${yesNo.getId})".update(): Unit
         }
-        val other = org.intracer.wmua.AverageRule.all.find(_ != legacy.averageRule).get
+        val other = AverageRule.all.find(_ != legacy.averageRule).get
         val savedLegacy = postRating(app, Some(c.admin), legacy,
           Seq("voteType" -> "rated", "maxRate" -> "5",
             "averageRule" -> other.param, "criteriaShown" -> "true", "criteria[0]" -> a.toString))
@@ -1493,7 +1508,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val messages =
-          play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+          MessagesImpl(Lang("en"), app.injector.instanceOf[MessagesApi])
         val voted = messages("round.rates.locked.voted")
         val seen = for (phase <- Seq(Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)) yield {
           val r = roundIn(c, phase)
@@ -1525,7 +1540,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (b, r) = (page(app, c.adminJuror, binary), page(app, c.adminJuror, ratedRound))
         val (ba, ra) = (page(app, c.admin, binary), page(app, c.admin, ratedRound))
         val changed = postRating(app, Some(c.adminJuror), binary, Seq("voteType" -> "rated", "maxRate" -> "5"))
-        val other = org.intracer.wmua.AverageRule.all.find(_ != ratedRound.averageRule).get
+        val other = AverageRule.all.find(_ != ratedRound.averageRule).get
         val score = postRating(app, Some(c.adminJuror), ratedRound,
           Seq("voteType" -> "rated", "maxRate" -> "5", "averageRule" -> other.param))
         (section(b) === section(ba)) and (section(r) === section(ra)) and
@@ -1650,8 +1665,8 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     val OpenPhases: Set[Phase] = Set(Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
 
     "read whether the viewer sees the other jurors' votes after the counts the table shows, on both pages: a stopped round reopened and voted in while its counts are read shows the admin who judges it no other juror's votes" in {
-      val c = new java.util.concurrent.atomic.AtomicReference[PhaseContest]
-      val armed = new java.util.concurrent.atomic.AtomicLong(0L)
+      val c = new AtomicReference[PhaseContest]
+      val armed = new AtomicLong(0L)
       // the counts' read (RoundService.getRoundStat), with the round reopened and another juror's vote cast just before
       // it, once: the order of one request's two reads, held deterministically
       val distribution = TestRoundServices.handler()
@@ -1667,7 +1682,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
           super.getRoundStat(roundId, round, withDeletedFiles)
         }
       }
-      testDbAppWith(play.api.inject.bind[RoundService].toInstance(stub)) { app =>
+      testDbAppWith(bind[RoundService].toInstance(stub)) { app =>
         c.set(phaseContest())
         def shown(request: Round => Future[Result]) = {
           val r = roundIn(c.get, Phase.Stopped)
@@ -1691,22 +1706,22 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "take Jurors and voting's answer from the rule, never from facts that did not ask it (the header's, or none): the admin who judges the round sees only their own votes while it is open, whatever facts the page is given" in {
       testDbApp { app =>
         val c = phaseContest()
-        implicit val messages: play.api.i18n.Messages =
-          play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        implicit val messages: Messages =
+          MessagesImpl(Lang("en"), app.injector.instanceOf[MessagesApi])
         val service = TestRoundServices.roundService()
-        val rebalance = new services.distribution.RoundRebalanceService(TestRoundServices.inlineScheduler())
+        val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler())
         val seen = for {
           phase <- Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
           round = roundDao.findById(roundIn(c, phase).getId).get
           (who, account) <- Seq("admin" -> c.admin, "admin-juror" -> c.adminJuror)
           session = Secured.withDerivedRoles(sessionOf(account, c.id))
           // facts that did not ask the rule: none, and the header's with the conflicts'
-          (kind, facts) <- Seq("none" -> flow.RoundFacts(),
+          (kind, facts) <- Seq("none" -> RoundFacts(),
             "header" -> RoundActionFacts.withConflicts(round,
               RoundActionFacts.forHeader(round, None)(AutoSession))(AutoSession))
           // the rule's answer as the page's reading asks it
           page <- RoundJurorsPage.loadAs(session, round, service, rebalance, criteriaEnabled = false, None, None,
-            flow.Viewer.Admin, phase, facts, new RoundReviewController.JurorsReading(session, round).others)
+            Viewer.Admin, phase, facts, new RoundReviewController.JurorsReading(session, round).others)
           want = who == "admin" || !OpenPhases(phase)
           if page.others != want
         } yield s"${phase.id}, $who, facts $kind: others ${page.others}, want $want"

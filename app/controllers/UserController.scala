@@ -12,15 +12,21 @@ import db.scalikejdbc.{
   UserContestJdbc,
   UserIdentityJdbc
 }
+import db.scalikejdbc.{AccountJoinJdbc, ApiTokenScope}
 import modules.BlockingExecutionContext
 import org.intracer.wmua._
 import org.scalawiki.dto.cmd.query.Query
 import org.scalawiki.dto.cmd.query.list._
+import org.scalawiki.dto.cmd.{Action => MwAction}
+import org.scalawiki.dto.{User => MwUser}
 import play.api.Configuration
+import play.api.Logger
 import play.api.data.Form
 import play.api.data.Forms._
 import play.api.data.validation.{Constraint, Constraints, Valid}
 import play.api.i18n.{I18nSupport, Lang, Messages}
+import play.api.libs.json.Json
+import play.api.mvc.RequestHeader
 import play.api.mvc.{Action, AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import scalikejdbc.DBSession
 import services.oauth.{OAuthProviders, OAuthSettings}
@@ -40,9 +46,13 @@ import services.{
   UserService,
   WikiTakenPanel
 }
+import services.{CommonsLinks, LinkHost, LogSafe}
 import spray.util.pimpFuture
 
+import java.net.URI
+import java.sql.SQLException
 import javax.inject.Inject
+import javax.mail.internet.InternetAddress
 import scala.util.{Failure, Success, Try}
 
 /** Controller for admin views
@@ -52,7 +62,7 @@ class UserController @Inject() (cc: ControllerComponents,
     blocking: BlockingExecutionContext,
     themeCookies: ThemeCookies = ThemeCookies.default,
     oauthSettings: OAuthSettings = OAuthSettings.disabled,
-    commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
+    commonsLinks: CommonsLinks = CommonsLinks.default,
     tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
@@ -60,11 +70,11 @@ class UserController @Inject() (cc: ControllerComponents,
   /** Links mailed while serving a request point at its host, if it is a configured one
     * ([[UserService.linkUrl]]).
     */
-  private implicit def linkHostOf(implicit request: play.api.mvc.RequestHeader): services.LinkHost =
-    services.LinkHost.of(request)
+  private implicit def linkHostOf(implicit request: RequestHeader): LinkHost =
+    LinkHost.of(request)
 
   /** A refused role value: the editor's and the target's account ids, never the value. */
-  private val rolesLogger = play.api.Logger("security.roles")
+  private val rolesLogger = Logger("security.roles")
 
   /** @param contestIdParam optional contest Id. If not set, contest of the admin user is used
     * @return List of users in admin view
@@ -135,7 +145,7 @@ class UserController @Inject() (cc: ControllerComponents,
         contestIdParam.orElse(user.contestId).flatMap(ContestJuryJdbc.findById).flatMap(c => c.id.map(c -> _))
           .map { case (contest, contestId) => contest -> AccountSearch.search(user, contestId, text) }
       } match {
-        case None => NotFound(play.api.libs.json.Json.obj("error" -> "contest_not_found")).withHeaders(noStore)
+        case None                      => NotFound(Json.obj("error" -> "contest_not_found")).withHeaders(noStore)
         case Some((contest, searched)) =>
           import play.api.libs.json.Json
           def rolesText(roles: Set[String]) = roles.toSeq.sorted.map(r => Messages("role." + r)).mkString(", ")
@@ -240,8 +250,8 @@ class UserController @Inject() (cc: ControllerComponents,
   private def wikiConfirmPage(status: Status, user: User, contest: ContestJury, wikiAccount: String,
       shown: Seq[AccountSearch.Found], role: String, typedName: Option[String], sendInvitation: Boolean = false,
       tellOwner: Boolean = false, picked: Option[Long] = None, missing: Boolean = false)(implicit
-      request: play.api.mvc.Request[_]): Result = {
-    play.api.Logger("security.account").info(
+      request: Request[_]): Result = {
+    Logger("security.account").info(
       s"wiki_confirm_page byAccountId=${user.getId} contestId=${contest.getId} " +
         s"matches=${shown.size}")
     status(views.html.wikiConfirm(user, contest, wikiAccount, shown, role,
@@ -350,7 +360,7 @@ class UserController @Inject() (cc: ControllerComponents,
 
       val accounts = Global.commons
         .run(
-          org.scalawiki.dto.cmd.Action(
+          MwAction(
             Query(
               ListParam(
                 Users(
@@ -362,7 +372,7 @@ class UserController @Inject() (cc: ControllerComponents,
         .await
         .flatMap(_.lastRevisionUser)
         .collect {
-          case u: org.scalawiki.dto.User if u.id.isDefined => u
+          case u: MwUser if u.id.isDefined => u
         }
 
       users.map { u =>
@@ -524,10 +534,10 @@ class UserController @Inject() (cc: ControllerComponents,
       status: Status,
       user: User,
       userForm: Option[Form[User]] = None,
-      tokenForm: Form[(String, Option[Int], db.scalikejdbc.ApiTokenScope)] = ApiTokensCard.form,
+      tokenForm: Form[(String, Option[Int], ApiTokenScope)] = ApiTokensCard.form,
       newToken: Option[String] = None,
       notice: Option[String] = None
-  )(implicit request: play.api.mvc.Request[_]): Result = {
+  )(implicit request: Request[_]): Result = {
     val withTheme =
       if (user.theme.flatMap(Theme.find).isEmpty) user.copy(theme = Some(Theme.of(request).value)) else user
     val nonce = ApiTokensCard.newNonce()
@@ -546,7 +556,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val withNonces = request.session + (ApiTokensCard.NonceKey -> nonce) + (OAuthController.LinkNonceKey -> linkNonce)
     status(views.html.editUser(user, userForm.getOrElse(editUserForm.fill(withTheme)), user.currentContest, card,
       Some(linked), returnTo = UserController.requestReturnTo(request), accountNotices = notices))
-      .withSession(if (notices.isEmpty) withNonces - services.AccountNotices.SessionKey else withNonces)
+      .withSession(if (notices.isEmpty) withNonces - AccountNotices.SessionKey else withNonces)
   }
 
   /** Creates a personal API token of the signed-in user (a POST of their profile's form, with
@@ -806,7 +816,7 @@ class UserController @Inject() (cc: ControllerComponents,
     * that state: another root's change of it meanwhile isn't undone by a resubmit; and with the
     * fields that are not the account's ("Send an invitation email", the log's comment) as sent.
     */
-  private def keepRootWas(form: Form[User])(implicit request: play.api.mvc.Request[_]): Form[User] = {
+  private def keepRootWas(form: Form[User])(implicit request: Request[_]): Form[User] = {
     val sent = editUserForm.bindFromRequest().data
     form.copy(data = form.data ++ Seq("rootWas", "emailWas", "sendInvitation", "comment").flatMap(k =>
       sent.get(k).map(k -> _)))
@@ -823,7 +833,7 @@ class UserController @Inject() (cc: ControllerComponents,
       bound.data.get("rootWas").flatMap(_.toBooleanOption))
 
   /** The current password the own profile's form sends with a new password or email (N2). */
-  private def currentPassword(implicit request: play.api.mvc.Request[_]): Option[String] =
+  private def currentPassword(implicit request: Request[_]): Option[String] =
     request.body match {
       case body: AnyContent => body.asFormUrlEncoded.flatMap(_.get("currentPassword")).flatMap(_.headOption)
       case _                => None
@@ -867,7 +877,7 @@ class UserController @Inject() (cc: ControllerComponents,
     // meanwhile: the stored one), else as sent
     def badRequest(form: Form[User], maySetPassword: => Boolean = passwordRefusal.isEmpty,
         notice: Option[String] = None, emailWas: Option[String] = None,
-        wikiTaken: Option[services.WikiTakenPanel.Panel] = None) =
+        wikiTaken: Option[WikiTakenPanel.Panel] = None) =
       if (own) ownProfile(BadRequest, user, userForm = Some(form))
       else {
         val kept = keepRootWas(form)
@@ -876,7 +886,7 @@ class UserController @Inject() (cc: ControllerComponents,
       }
     def refused(field: Option[String], key: String, maySetPassword: => Boolean = passwordRefusal.isEmpty,
         notice: Option[String] = None, emailWas: Option[String] = None,
-        wikiTaken: Option[services.WikiTakenPanel.Panel] = None) = {
+        wikiTaken: Option[WikiTakenPanel.Panel] = None) = {
       val form = editUserForm.fill(formUser.copy(password = None))
       badRequest(field.fold(form.withGlobalError(key))(form.withError(_, key)), maySetPassword, notice, emailWas,
         wikiTaken)
@@ -1023,7 +1033,7 @@ class UserController @Inject() (cc: ControllerComponents,
       (unlinked, if (endSessions && unlinked > 0) User.endSessionsIn(userId) else None)
     }
     if (unlinked > 0)
-      play.api.Logger("security.account").info(s"oauth_unlinked_by_admin accountId=$userId count=$unlinked" +
+      Logger("security.account").info(s"oauth_unlinked_by_admin accountId=$userId count=$unlinked" +
         (if (endSessions) s" sessionsEnded=${version.isDefined}" else ""))
     version
   }
@@ -1033,7 +1043,7 @@ class UserController @Inject() (cc: ControllerComponents,
     * form in `contestId`.
     */
   private def passwordBusy(user: User, form: Form[User], own: Boolean, contestId: Option[Long],
-      maySetPassword: Boolean)(implicit request: play.api.mvc.Request[_]): Result = {
+      maySetPassword: Boolean)(implicit request: Request[_]): Result = {
     val busy = form.withGlobalError("password.busy")
     val page =
       if (own) ownProfile(ServiceUnavailable, user, userForm = Some(busy))
@@ -1087,7 +1097,7 @@ class UserController @Inject() (cc: ControllerComponents,
             throw new UserController.Refused("user.in.other.contests")
           // an account an account join holds (J-2): no role change meanwhile (read under its row lock,
           // which the join's start takes too)
-          if (newRole.nonEmpty && db.scalikejdbc.AccountJoinJdbc.joining(Seq(userId)).nonEmpty)
+          if (newRole.nonEmpty && AccountJoinJdbc.joining(Seq(userId)).nonEmpty)
             throw new UserController.Refused("account.join.in.progress")
           // the series rule again, under the account's row lock (a grant committed meanwhile)
           if (newRole.exists { case (role, _) => !UserController.seriesRoleWriteAllowed(user, editedUser, role) })
@@ -1147,13 +1157,13 @@ class UserController @Inject() (cc: ControllerComponents,
       case Right(saved) => saved
     }
     if (wikiUnlinked > 0)
-      play.api.Logger("security.account").info(s"oauth_unlinked_by_admin accountId=$userId count=$wikiUnlinked")
+      Logger("security.account").info(s"oauth_unlinked_by_admin accountId=$userId count=$wikiUnlinked")
 
     if (mayEdit) {
       // a new password ends the account's other sessions; this one stays, with the new version
       newVersion = newHash.flatMap(h => tx.quiet.localTx(implicit s => User.setPasswordHash(userId, h)))
       for (_ <- newVersion)
-        play.api.Logger("security.account").info(s"password_changed accountId=$userId by=self sessionsEnded=true")
+        Logger("security.account").info(s"password_changed accountId=$userId by=self sessionsEnded=true")
       if (own && formUser.email != editedUser.emailLo) {
         // confirmed by a link mailed to the new address; the same answer if it is taken (N7)
         userService.requestEmailChange(user, editedUser, formUser.email)
@@ -1170,7 +1180,7 @@ class UserController @Inject() (cc: ControllerComponents,
       (updated, userService.invitationRefused(user, updated), User.isProtectedTarget(updated))
     }
     for (change <- emailChange if change.changed) {
-      play.api.Logger("security.account").info(
+      Logger("security.account").info(
         s"email_changed_by_admin accountId=$userId byAccountId=${user.getId}" + inContest.fold("")(c =>
           s" contestId=$c") +
           s" formerNotified=${change.notifyFormer} identitiesUnlinked=${change.unlinked} sessionsEnded=true")
@@ -1266,7 +1276,7 @@ class UserController @Inject() (cc: ControllerComponents,
     val upTo = request.body.asFormUrlEncoded.flatMap(_.get("upTo")).flatMap(_.headOption).flatMap(_.toLongOption)
     val newest =
       tx.read(implicit s => AccountNotices.pending(user.getId, 0L)).headOption.map(_.changeId).getOrElse(0L)
-    services.AccountNotices.dismissed(Redirect(routes.UserController.editUser(user.getId)), user.getId,
+    AccountNotices.dismissed(Redirect(routes.UserController.editUser(user.getId)), user.getId,
       upTo.fold(newest)(math.min(_, newest)), secure = themeCookies.secure)
   }
 
@@ -1422,11 +1432,11 @@ class UserController @Inject() (cc: ControllerComponents,
                           // with the classes and stacks of the exception and its causes, not their
                           // messages, which can carry the line's email or SQL values (R220-1)
                           val reference = Secured.newReference()
-                          play.api.Logger("security.account").error(
+                          Logger("security.account").error(
                             s"user_import_line_failed ref=$reference " +
                               s"line=$line byAccountId=${user.getId} contestId=$contestId error=${e.getClass.getName}" +
-                              services.LogSafe.causesField(e),
-                            services.LogSafe.withoutMessages(e))
+                              LogSafe.causesField(e),
+                            LogSafe.withoutMessages(e))
                           (done, problems :+ UserController.ImportProblem(line, pu, Some(reference)))
                       }
                   }
@@ -1631,7 +1641,7 @@ class UserController @Inject() (cc: ControllerComponents,
         .fold[Result](
           NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
         ) { _ =>
-          play.api.Logger("security.account").info(s"sessions_ended accountId=$id byAccountId=${user.getId}")
+          Logger("security.account").info(s"sessions_ended accountId=$id byAccountId=${user.getId}")
           tx.autoCommit(implicit s => AccountChangeLog.record(user, id, None, AccountChangeJdbc.SessionsEnded))
           Redirect(routes.UserController.editUser(id)).flashing("sessions-ended" -> Messages("sessions.ended"))
         }
@@ -1653,7 +1663,7 @@ class UserController @Inject() (cc: ControllerComponents,
       if (cancelled == 0)
         NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
       else {
-        play.api.Logger("security.account").info(
+        Logger("security.account").info(
           s"invitation_cancelled accountId=$id byAccountId=${user.getId} contestId=$contestId")
         Redirect(routes.UserController.users(Some(contestId))).flashing("users-added" -> Messages("invitation.cancelled"))
       }
@@ -1672,7 +1682,7 @@ class UserController @Inject() (cc: ControllerComponents,
       tx.read { implicit s =>
         (ContestJuryJdbc.findById(contestId), MembershipRemoval.preview(actor, id, contestId))
       } match {
-        case (Some(_), Some(preview)) if preview.refusal.contains(services.MembershipRemoval.NotAllowed) =>
+        case (Some(_), Some(preview)) if preview.refusal.contains(MembershipRemoval.NotAllowed) =>
           removalDenied(user, request, id, contestId)
         case (Some(contest), Some(preview)) => Ok(views.html.removeMember(actor, contest, contestId, preview))
         case _ => NotFound(views.html.errorPage(Some(user), "error.title", "error.user.not.found"))
@@ -1682,10 +1692,10 @@ class UserController @Inject() (cc: ControllerComponents,
   /** The removal's denial when the service finds the actor no longer administers the contest: the
     * denial page with its logged reference (`security.authz`), as the permission's own.
     */
-  private def removalDenied(user: User, request: play.api.mvc.RequestHeader, id: Long, contestId: Long): Result =
+  private def removalDenied(user: User, request: RequestHeader, id: Long, contestId: Long): Result =
     onUnAuthorized(user, request,
       Secured.Denial(Some(contestId), Some(s"account:$id"), Set(User.ADMIN_ROLE),
-        Some(services.MembershipRemoval.NotAllowed.reason)))
+        Some(MembershipRemoval.NotAllowed.reason)))
 
   /** Removes the person from the contest (a POST with the CSRF token, from the confirm page):
     * everything is decided again in [[services.MembershipRemoval.remove]], under the account's
@@ -1785,7 +1795,7 @@ class UserController @Inject() (cc: ControllerComponents,
     }
 
   private def shareLink(user: User, id: Long, purpose: String, contestId: Option[Long])(implicit
-      request: play.api.mvc.Request[AnyContent]
+      request: Request[AnyContent]
   ): Result =
     ShareLinkService.create(user, id, purpose, contestId, oauthSettings.wikimediaConfigured) match {
       case Right((link, token, account)) =>
@@ -1849,7 +1859,7 @@ object UserController {
     Secured.safeLocalPath(value).filterNot { url =>
       // as the router would take it: dot segments resolved, percent-escapes decoded
       // (/./users/edit/1, /%75sers/...); one that doesn't parse is refused
-      Try(new java.net.URI(url).normalize().getPath).toOption.forall { path =>
+      Try(new URI(url).normalize().getPath).toOption.forall { path =>
         path.startsWith("/users/") || path == "/logout" || path.startsWith("/logout/") ||
           path.startsWith("/switch-contest/")
       }
@@ -1858,7 +1868,7 @@ object UserController {
   /** The request's returnTo for the profile: the query's (the profile page's GET) or the form's
     * (its save, also a refused one), if [[profileReturnTo]] takes it.
     */
-  def requestReturnTo(request: play.api.mvc.Request[_]): Option[String] = {
+  def requestReturnTo(request: Request[_]): Option[String] = {
     val formField = request.body match {
       case body: AnyContent => body.asFormUrlEncoded.flatMap(_.get("returnTo")).flatMap(_.headOption)
       case _                => None
@@ -1869,7 +1879,7 @@ object UserController {
   /** The navbar's profile link's returnTo: the page shown (a GET's, `backHere`), or on the
     * profile itself the one it was opened from.
     */
-  def profileLinkReturnTo(request: play.api.mvc.RequestHeader, backHere: Boolean): Option[String] =
+  def profileLinkReturnTo(request: RequestHeader, backHere: Boolean): Option[String] =
     if (!backHere || request.method != "GET") None
     else if (request.path.startsWith("/users/edit/")) profileReturnTo(request.getQueryString("returnTo"))
     else profileReturnTo(Some(request.uri))
@@ -1922,7 +1932,7 @@ object UserController {
       */
     def entryText: String =
       if (Option(person.email).exists(_.nonEmpty) && person.fullname.nonEmpty)
-        Try(new javax.mail.internet.InternetAddress(person.email, person.fullname, "UTF-8").toUnicodeString)
+        Try(new InternetAddress(person.email, person.fullname, "UTF-8").toUnicodeString)
           .getOrElse(person.email)
       else entry
   }
@@ -2001,7 +2011,7 @@ object UserController {
     */
   def isDuplicateKey(e: Throwable): Boolean =
     Iterator.iterate(e)(_.getCause).takeWhile(_ != null).take(5).exists {
-      case s: java.sql.SQLException =>
+      case s: SQLException =>
         val text = Option(s.getMessage).getOrElse("")
         s.getErrorCode == 1062 && (text.contains("for key 'email'") || text.contains("for key 'users.email'"))
       case _ => false
@@ -2011,11 +2021,11 @@ object UserController {
     * account's row lock (`account` as locked): root, oneself, or an admin of every contest the
     * account is in or worked in, never a root account.
     */
-  def mayEditAccountNow(actor: User, account: User)(implicit session: scalikejdbc.DBSession): Boolean =
+  def mayEditAccountNow(actor: User, account: User)(implicit session: DBSession): Boolean =
     actor.hasRole(User.ROOT_ROLE) || actor.id == account.id || !User.isProtectedTarget(account) && {
       // real Admin rows, and the contests the actor's live series grants reach (CA17)
       val adminOf = UserContestJdbc.findByUser(actor.getId).filter(_.role == User.ADMIN_ROLE).map(_.contestId).toSet ++
-        db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(actor.getId)
+        SeriesAdminJdbc.seriesAccountContests(actor.getId)
       (UserContestJdbc.findByUser(account.getId).map(_.contestId) ++ User.contestsWorkedIn(account.getId))
         .forall(adminOf.contains)
     }

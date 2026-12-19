@@ -9,6 +9,7 @@ import scalikejdbc._
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
+import scala.collection.mutable
 
 /** The resume cursor of a `round_rebalance` job (`job.state`).
   *
@@ -1051,7 +1052,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val ids = locked.map(_._1)
     val criteriaRated = VoteJdbc.votedByCriteria(ids)
     val eligible = RoundQuorum.eligibleJurors(round).map(_.getId).toSet
-    val load = scala.collection.mutable.Map.from(unratedCounts(roundId, locked.map(_._3).distinct))
+    val load = mutable.Map.from(unratedCounts(roundId, locked.map(_._3).distinct))
     val byPage = locked.groupBy(_._2)
     val chosen = window.flatMap { page =>
       val rows = byPage.getOrElse(page, Nil)

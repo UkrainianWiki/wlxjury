@@ -1,5 +1,6 @@
 package services
 
+import db.scalikejdbc.{AccountChangeJdbc, AccountJoinJdbc, SeriesAdminJdbc}
 import db.scalikejdbc.{
   AccountToken,
   AccountTokenJdbc,
@@ -156,7 +157,7 @@ object AccountTokenService {
           refused(SignsInWithWikimedia, Some(t))
         // held by an account join (J-2): an acceptance (under the account's row lock, which the
         // join's start takes too) would give roles and a password to an account being joined
-        case Some(user) if db.scalikejdbc.AccountJoinJdbc.joining(Seq(user.getId)).nonEmpty =>
+        case Some(user) if AccountJoinJdbc.joining(Seq(user.getId)).nonEmpty =>
           refused(InJoin, Some(t))
         case Some(user) => Right(t -> user)
       }
@@ -215,7 +216,7 @@ object AccountTokenService {
         val user = User.lockRow(userId).filter(_.deletedAt.isEmpty)
         val links = AccountTokenJdbc.lockLive(userId, AccountTokenJdbc.SetsPassword, email)
         // held by an account join (J-2): no link accepted meanwhile, under the row lock the join's start takes
-        if (user.nonEmpty && db.scalikejdbc.AccountJoinJdbc.joining(Seq(userId)).nonEmpty)
+        if (user.nonEmpty && AccountJoinJdbc.joining(Seq(userId)).nonEmpty)
           throw new Abort(None, reason = InJoin.reason)
         (links.headOption, user) match {
           case (Some(t), Some(u)) if u.password.isEmpty && u.emailLo == email && t.email == email =>
@@ -396,7 +397,7 @@ object AccountTokenService {
       implicit val session: DBSession = quiet.session
       User.lockRow(accountId).toRight(ShareLinkService.NotInContest).flatMap { account =>
         // an account an account join holds (J-2): its pending invitations would give roles meanwhile
-        (if (db.scalikejdbc.AccountJoinJdbc.joining(Seq(accountId)).nonEmpty) Some(ShareLinkService.InJoin)
+        (if (AccountJoinJdbc.joining(Seq(accountId)).nonEmpty) Some(ShareLinkService.InJoin)
          else ShareLinkService.mayCreate(actor, account, AccountTokenJdbc.PasswordReset, contestId, wikimediaSignIn))
           .toLeft(())
           .map { _ =>
@@ -406,7 +407,7 @@ object AccountTokenService {
               applyProof(account, None, actor.id, pending, NewPassword(passwordHash, quiet), emailProven = false)
             // the account change log, in the same transaction (never the hash), in the account's
             // contest (`logContest`), not the request's
-            AccountChangeLog.record(actor, accountId, logContest, db.scalikejdbc.AccountChangeJdbc.Password,
+            AccountChangeLog.record(actor, accountId, logContest, AccountChangeJdbc.Password,
               comment = comment)
             proof
           }
@@ -458,7 +459,7 @@ object AccountTokenService {
   private def mayGrant(senderId: Option[Long], contestId: Long)(implicit session: DBSession): Boolean =
     sentByRoot(senderId) || liveSender(senderId).exists { sender =>
       UserContestJdbc.find(sender.getId, contestId).exists(_.role == User.ADMIN_ROLE) ||
-        db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(sender.getId).contains(contestId)
+        SeriesAdminJdbc.seriesAccountContests(sender.getId).contains(contestId)
     }
 
   /** The sender's account as stored now, if not deleted. */

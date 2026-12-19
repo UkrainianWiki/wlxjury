@@ -1,6 +1,7 @@
 package controllers
 package contest
 
+import db.scalikejdbc.{Round, SeriesJdbc}
 import db.scalikejdbc.{SharedTestDb, User}
 import play.api.Application
 import play.api.mvc.Result
@@ -62,9 +63,9 @@ class RetiredContestAccessSpec extends AppDbSpec {
         status(send(GET, s"/admin/contests/$id/health", root, id)) === OK
 
         // a stopped round of a retired contest isn't started again
-        db.scalikejdbc.Round.setActiveGuarded(round.getId, active = false) must beTrue
-        db.scalikejdbc.Round.setActiveGuarded(round.getId, active = true) must beFalse
-        db.scalikejdbc.Round.findById(round.getId).map(_.active) must beSome(false)
+        Round.setActiveGuarded(round.getId, active = false) must beTrue
+        Round.setActiveGuarded(round.getId, active = true) must beFalse
+        Round.findById(round.getId).map(_.active) must beSome(false)
       }
     }
 
@@ -79,7 +80,7 @@ class RetiredContestAccessSpec extends AppDbSpec {
             .withFormUrlEncodedBody("name" -> "Sneaky"))
           .get
         status(refused) === FORBIDDEN
-        db.scalikejdbc.SeriesJdbc.findAll() must beEmpty
+        SeriesJdbc.findAll() must beEmpty
       }
     }
   }

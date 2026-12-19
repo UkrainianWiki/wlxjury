@@ -3,6 +3,9 @@ package round.files.list
 
 import db.scalikejdbc._
 import org.intracer.wmua._
+import org.scalawiki.wlx.dto.Monument
+import play.api.mvc.Flash
+import scalikejdbc.{DB, SQL}
 import testkit.DbSpec
 import testkit.TestData
 
@@ -293,7 +296,7 @@ class RoundListDbSpec extends DbSpec {
       TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>
         jurors.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
       })
-      val byRate = RoundList(round.copy(averageRule = org.intracer.wmua.AverageRule.Sum), 0, view = GalleryView.ByRate)
+      val byRate = RoundList(round.copy(averageRule = AverageRule.Sum), 0, view = GalleryView.ByRate)
       val ordered = Seq(2, 1, 3, 0).map(images(_).pageId)
       // by the average over the jurors who rated each file (the default rule): 1, 5, 2, 4
       val byAverage = RoundList(round, 0, view = GalleryView.ByRate)
@@ -321,7 +324,7 @@ class RoundListDbSpec extends DbSpec {
         Image(id.toLong, s"File:Image$id.jpg", None, None, 640, 480, Some(s"${if (id < 2) 12 else 14}-345-$id")))
       TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
-        new org.scalawiki.wlx.dto.Monument(id = id, name = s"Monument $id", page = "Test")))
+        new Monument(id = id, name = s"Monument $id", page = "Test")))
       val jurors = user +: (1 to 2).map(i =>
         TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id)))
       val votes = Seq(Seq(1, 1, 1), Seq(5, 0, 0), Seq(2, 2, 2), Seq(3, -1, 0), Seq(-1, 0, 0), Seq(2, 0, 0))
@@ -335,8 +338,8 @@ class RoundListDbSpec extends DbSpec {
       val (round, jurors, ids) = setUpRated()
       val juror = jurors.head
       // `vote.page_id` is nullable: such a vote, the juror's highest rate, in region 12
-      scalikejdbc.DB.autoCommit { implicit s =>
-        scalikejdbc.SQL(
+      DB.autoCommit { implicit s =>
+        SQL(
           "INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 5, ?, ?, '12-345-99')")
           .bind(juror.getId, round.getId).update()
       }
@@ -394,9 +397,9 @@ class RoundListDbSpec extends DbSpec {
       }
       TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
-        new org.scalawiki.wlx.dto.Monument(id = id, name = s"Monument $id", page = "Test")))
-      scalikejdbc.DB.autoCommit { implicit s =>
-        scalikejdbc.SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update()
+        new Monument(id = id, name = s"Monument $id", page = "Test")))
+      DB.autoCommit { implicit s =>
+        SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update()
       }
       val other = TestData.createAccount(User("fullname1", "email1", None, Set("jury"), contestId = contest.id))
       val votes = Seq(Seq(3, 0), Seq(0, 2), Seq(5, 5), Seq(1, 1))
@@ -417,7 +420,7 @@ class RoundListDbSpec extends DbSpec {
 
     "rank a sum round's files by their sums of grades, a worst mark (-1) as 0, across pages and past the end" in {
       val (rated, _, ids) = setUpRated()
-      val round = rated.copy(averageRule = org.intracer.wmua.AverageRule.Sum)
+      val round = rated.copy(averageRule = AverageRule.Sum)
       // F2 6, F1 5, F0 and F3 3 (F3's ✗ as 0; in file order), F5 2, F4 0 (its only vote a ✗)
       val ordered = Seq(2, 1, 0, 3, 5, 4).map(ids)
       forall(Seq(GalleryView.ByRate, GalleryView.FileList)) { view =>
@@ -589,9 +592,9 @@ class RoundListDbSpec extends DbSpec {
 
     "go through the flash and back" in {
       val moved = MovedVote(105, out = true, 4)
-      MovedVote.of(play.api.mvc.Flash(Map(moved.flash))) === Some(moved)
-      MovedVote.of(play.api.mvc.Flash(Map(MovedVote.Key -> "105:nosuch:4"))) must beNone
-      MovedVote.of(play.api.mvc.Flash()) must beNone
+      MovedVote.of(Flash(Map(moved.flash))) === Some(moved)
+      MovedVote.of(Flash(Map(MovedVote.Key -> "105:nosuch:4"))) must beNone
+      MovedVote.of(Flash()) must beNone
     }
   }
 }

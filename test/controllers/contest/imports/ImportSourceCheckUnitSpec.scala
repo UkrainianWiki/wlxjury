@@ -5,6 +5,8 @@ import controllers.ImageController.{BothExist, Checked, NoSuchName, SourceOutcom
 import org.specs2.mutable.Specification
 import services.imports.NameProbe
 
+import java.util.concurrent.TimeoutException
+import scala.collection.mutable.Buffer
 import scala.util.{Failure, Success, Try}
 
 /** The files page's check of a source name ([[ImageController.sourceOutcome]], support diagnostics plan DG11),
@@ -24,7 +26,7 @@ class ImportSourceCheckUnitSpec extends Specification {
 
   /** A Commons of [[names]] (any other name is neither), failing every probe with `failure`. */
   private final class Probe(failure: Option[Throwable] = None) {
-    val asked = scala.collection.mutable.Buffer.empty[(String, Boolean)]
+    val asked = Buffer.empty[(String, Boolean)]
 
     def apply(name: String, countPageFiles: Boolean): Try[NameProbe] = {
       asked += name -> countPageFiles
@@ -98,7 +100,7 @@ class ImportSourceCheckUnitSpec extends Specification {
     }
 
     "be said to be unreachable when Commons fails, choice or not" in {
-      val down = Some(new java.util.concurrent.TimeoutException("Commons is slow"))
+      val down = Some(new TimeoutException("Commons is slow"))
       (check(" Only a category ", probe = new Probe(down)) ===
         (Unreachable("Only a category") -> Seq("Only a category" -> true))) and
         (check("Both", sourceAs = Some("page"), sourceFor = Some("Both"), probe = new Probe(down)) ===

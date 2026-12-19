@@ -6,10 +6,12 @@ import flow.{Phase, Viewer}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
+import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.FakeRequest
 import testkit.RoundPhaseFixtures.Who
 import testkit.{PageLoads, ReadOnlyFixtureSpec, RoundPhaseFixtures}
+import views.RoundLabel
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -64,8 +66,8 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
 
   private def rules(r: Round) = s"/admin/rounds/${r.getId}/rules"
 
-  private def messagesEn(app: Application): play.api.i18n.Messages =
-    app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+  private def messagesEn(app: Application): Messages =
+    app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
   /** The round form of `r` (not the new-round form, not Round info): its one form, or (given out, task B5) its sections'
     * own forms, each naming the round.
@@ -171,7 +173,7 @@ class RoundRulesPageReadSpec extends ReadOnlyFixtureSpec[RoundRulesPages.Fixture
                     case Some(key) =>
                       Option.when(reason.forall(_.isEmpty) || (key != "round.membership.half.applied" &&
                         key != "round.quorum.half.applied" &&
-                        !reason.exists(_.contains(messages(key, views.RoundLabel.of(r)(messages)).take(40)))))(
+                        !reason.exists(_.contains(messages(key, RoundLabel.of(r)(messages)).take(40)))))(
                         s"$where: $s's reason $key, shown $reason")
                     case None => Option.when(reason.isDefined)(s"$where: $s has no reason, shown $reason")
                   }

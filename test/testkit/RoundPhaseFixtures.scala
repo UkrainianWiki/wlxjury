@@ -7,6 +7,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.Json
 import scalikejdbc._
 import services.TestRoundServices
+import services.distribution.SourcePreview
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 import services.series.{ContestSeries, SeriesAdmins}
@@ -67,7 +68,7 @@ trait RoundPhaseFixtures { self: TestDb =>
     addContestFiles(contest.getId, imgs)
     def member(account: String, role: String, in: ContestJury = contest) = {
       val email = if (plain) s"$account@example.com" else s"$account.$tag@example.com"
-      TestData.createAccount(User(email, email, None, Set(role), Some(testkit.TestPasswords.secretHash), in.id))
+      TestData.createAccount(User(email, email, None, Set(role), Some(TestPasswords.secretHash), in.id))
     }
     val jurorAccounts = (1 to jurors).map(i => member(s"juror$i", "jury"))
     val rootAccount = Option.when(root)(User.findByEmail("root@example.com").headOption.getOrElse(
@@ -285,9 +286,9 @@ trait RoundPhaseFixtures { self: TestDb =>
   /** A source preview of `r`, queued (never run here): its page shows the job's progress. */
   def previewJob(c: PhaseContest, r: Round): Long = DB.autoCommit { implicit s =>
     JobJdbc.insert(
-      NewJob(services.distribution.SourcePreview.Kind, c.contest.id,
-        Some(services.distribution.SourcePreview.SubjectType),
-        r.id, Some(services.distribution.SourcePreview.dedupeKey(r.getId)), createdBy = c.admin.id),
+      NewJob(SourcePreview.Kind, c.contest.id,
+        Some(SourcePreview.SubjectType),
+        r.id, Some(SourcePreview.dedupeKey(r.getId)), createdBy = c.admin.id),
       owner = None)
   }
 

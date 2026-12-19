@@ -1,9 +1,14 @@
 package services.distribution
 
+import db.scalikejdbc.RoundImageJdbc
 import de.siegmar.fastcsv.reader.{CommentStrategy, CsvParseException, CsvReader, CsvRecordHandler, FieldMismatchStrategy}
+import services.imports.FileTitles
 
+import java.io.StringReader
+import java.lang.{StringBuilder => JStringBuilder}
 import java.nio.ByteBuffer
 import java.nio.charset.{CharacterCodingException, CodingErrorAction, StandardCharsets}
+import java.util.Locale
 import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
@@ -144,7 +149,7 @@ object RoundListCsv {
 
   /** The list's text being written, a line per row; false from [[add]] past the list's limits. */
   private final class ListText {
-    private val text = new java.lang.StringBuilder
+    private val text = new JStringBuilder
     private var count = 0
     private var named = 0
 
@@ -178,7 +183,7 @@ object RoundListCsv {
 
   private val Bom = new String(Character.toChars(0xfeff))
 
-  private def key(cell: String): String = cell.replace(Bom, "").trim.toLowerCase(java.util.Locale.ROOT)
+  private def key(cell: String): String = cell.replace(Bom, "").trim.toLowerCase(Locale.ROOT)
 
   /** A line's cells with `separator`, if it is one whole record (none if a quote is left open, or malformed). */
   private def cells(line: String, separator: Char): Option[Seq[String]] =
@@ -222,7 +227,7 @@ object RoundListCsv {
         val name = cellText(cells.lift(nameAt).getOrElse(""))
         val id = idAt.flatMap(cells.lift).map(cellText).getOrElse("")
         val skipped = statusAt.map(at => cellText(cells.lift(at).getOrElse("")))
-          .filter(status => name.nonEmpty && status != db.scalikejdbc.RoundImageJdbc.Status.In)
+          .filter(status => name.nonEmpty && status != RoundImageJdbc.Status.In)
           .fold("")(status => RoundSourceSnapshot.SkippedMarker + RoundSourceSnapshot.skippedCode(status))
         out.add((if (id.isEmpty) name else name + RoundSourceSnapshot.GivenIdMarker + id) + skipped)
       }
@@ -237,7 +242,7 @@ object RoundListCsv {
   private def byContent(text: String, start: Int, blank: Int, separator: Char): Option[Either[Refused, String]] = {
     val sample: Option[Vector[Seq[String]]] =
       try {
-        val in = new java.io.StringReader(text)
+        val in = new StringReader(text)
         in.skip(start.toLong)
         val csv = reader(separator).maxBufferSize(MaxFieldChars).build(handler(), in)
         try Some(csv.iterator().asScala.slice(blank, blank + SampleRows).map(_.getFields.asScala.toSeq).toVector)
@@ -270,7 +275,7 @@ object RoundListCsv {
     * line), the name ending in a file extension.
     */
   private def looksLikeFile(cell: String): Boolean =
-    services.imports.FileTitles.title(unguard(cell.trim)).exists(name => FileExtension.findFirstIn(name.trim).isDefined)
+    FileTitles.title(unguard(cell.trim)).exists(name => FileExtension.findFirstIn(name.trim).isDefined)
 
   /** The file's records from its start, each given to `take` with its row (a record's number: a quoted cell's
     * line breaks are inside one row), false to stop (over the list's limits); or the refusal: an unclosed
@@ -282,7 +287,7 @@ object RoundListCsv {
     var row = 0
     try {
       // the text from after its BOM, read in place
-      val in = new java.io.StringReader(text)
+      val in = new StringReader(text)
       in.skip(start.toLong)
       val csv = reader(separator).maxBufferSize(MaxFieldChars).build(handler(), in)
       try {

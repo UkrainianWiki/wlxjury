@@ -4,17 +4,33 @@ package source
 
 import controllers.JobController
 import db.scalikejdbc._
+import org.intracer.wmua.UploadWindow
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image}
+import play.api.i18n.{DefaultMessagesApi, Lang, Messages, MessagesImpl}
+import play.api.libs.json.{JsObject, JsValue, Json}
 import scalikejdbc._
+import services.counts.RoundCountsRecompute
+import services.imports.{
+  CommonsSource,
+  FakeCommonsSource,
+  FakeFile,
+  FileTitlePage,
+  FirstUploadBackfillHandler,
+  ImportSource
+}
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 
+import java.time.{Instant, LocalDate, ZoneId}
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.{CountDownLatch, Executors}
 import scala.collection.mutable
 import scala.concurrent.duration._
+import scala.concurrent.{Await, ExecutionContext, Future}
 
 /** R4 PR A1's apply of a previewed source or filter change (docs/plans/2026-11-30-round-membership-apply.md §9):
   * parity with the preview, the follow-up's additions, a vote after the preview and one racing a "remove" window,
@@ -67,7 +83,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
   }
 
   /** The handlers, the scheduler (inline), the services. */
-  private final class Setup(chunkRows: Int = 6, commons: services.imports.CommonsSource = TestRoundServices.emptyCommons) {
+  private final class Setup(chunkRows: Int = 6, commons: CommonsSource = TestRoundServices.emptyCommons) {
     val distribution: RoundDistributionHandler = TestRoundServices.handler(chunkRows = chunkRows, commons = commons)
     val preview = new RoundSourcePreviewHandler(distribution)
     val membership = new TestMembership(distribution, preview)
@@ -353,28 +369,28 @@ class RoundMembershipHandlerSpec extends DbSpec {
         val (contest, jurors, admin) = contestOf()
         val r = openRound(fx, contest, jurors)
         val pv = previewOf(fx, r, minSize, by = admin)
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
-        implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+        val pool = Executors.newFixedThreadPool(2)
+        implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
         try {
           // after the pause's commit, the round frozen: a vote on file 8 (it stays) is refused, paused
           @volatile var afterPause: Option[Either[Round.VoteGate, Int]] = None
           fx.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
             afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1, PageRates))
           // a vote on file 7 (it stays), past its gate (the round share-locked) when the apply is confirmed
-          val ready = new java.util.concurrent.CountDownLatch(1)
-          val go = new java.util.concurrent.CountDownLatch(1)
-          val voting = scala.concurrent.Future(DB.localTx { tx =>
+          val ready = new CountDownLatch(1)
+          val go = new CountDownLatch(1)
+          val voting = Future(DB.localTx { tx =>
             Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
             ready.countDown()
-            go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            go.await(30, SECONDS)
             TestData.rateVote(7, jurors.head.getId, r, 1)(tx)
           })
-          ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
-          val applying = scala.concurrent.Future(started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")))
+          ready.await(30, SECONDS) must beTrue
+          val applying = Future(started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")))
           (LockWaits.lockWait(applying) === "LOCK WAIT") and {
             go.countDown()
-            val voted = scala.concurrent.Await.result(voting, 30.seconds)
-            val job = scala.concurrent.Await.result(applying, 60.seconds)
+            val voted = Await.result(voting, 30.seconds)
+            val job = Await.result(applying, 60.seconds)
             (voted === 1) and (job.status === JobStatus.Done) and
               (afterPause must beSome(Left(Round.VoteGate.Paused))) and
               (votes(r).collect { case (_, 7L, j, rate) if j == jurors.head.getId => rate } === Seq(1)) and
@@ -538,15 +554,15 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
       val r = openRound(fx, contest, jurors)
-      val inside = java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
-      val early = java.time.Instant.parse("2026-04-10T12:00:00Z").toEpochMilli
+      val inside = Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
+      val early = Instant.parse("2026-04-10T12:00:00Z").toEpochMilli
       DB.autoCommit { implicit s =>
         sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
         sql"UPDATE images SET first_upload_ms = $early WHERE page_id = 10".update()
         sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN (2, 11)".update()
       }
-      val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
-        java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+      val may = UploadWindow.of(UploadWindow.Custom,
+        LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
       // file 2 (small) fails the size rule too: an ordinary removal; file 11 passes every other rule: kept
       val pv = previewOf(fx, r, minSize, by = admin)
@@ -563,29 +579,29 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val (contest, jurors, admin) = contestOf()
       val plain = new Setup()
       val r = openRound(plain, contest, jurors)
-      val inside = java.time.Instant.parse("2026-05-10T12:00:00Z")
+      val inside = Instant.parse("2026-05-10T12:00:00Z")
       DB.autoCommit { implicit s =>
         sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE".update()
         sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id = 11".update()
       }
-      val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
-        java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+      val may = UploadWindow.of(UploadWindow.Custom,
+        LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
       // the preview's Commons doesn't answer: file 11 kept as not checked
       val pv = previewOf(plain, r, minSize, by = admin)
-      def file11 = services.imports.FakeFile(images(Seq(11L)).head,
-        firstUpload = Some(services.imports.CommonsSource.FirstUpload(Some(inside), Some("Uploader"))))
+      def file11 = FakeFile(images(Seq(11L)).head,
+        firstUpload = Some(CommonsSource.FirstUpload(Some(inside), Some("Uploader"))))
       // Commons down for the apply: failed at its lookup, the round never paused, nothing changed
-      val down = new services.imports.FakeCommonsSource(Seq(file11))
+      val down = new FakeCommonsSource(Seq(file11))
       down.failFirstUploadBatches = Set(1, 2, 3)
       val before = rows(r)
       val failed = started(new Setup(commons = down).edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       val atFailure = (failed.status === JobStatus.Failed) and
-        (failed.failure.map(_.key) must beSome(services.imports.FirstUploadBackfillHandler.FailedKey)) and
+        (failed.failure.map(_.key) must beSome(FirstUploadBackfillHandler.FailedKey)) and
         (RoundMembershipHandler.stateOf(failed).frozen must beEmpty) and (roundState(r) === OpenState) and
         (rows(r) === before)
       // Commons answers: recorded by the apply's lookup, file 11 now passes and stays; the removals as previewed
-      val up = new Setup(commons = new services.imports.FakeCommonsSource(Seq(file11)))
+      val up = new Setup(commons = new FakeCommonsSource(Seq(file11)))
       val job = started(up.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       val checked = sql"SELECT first_upload_checked FROM images WHERE page_id = 11".map(_.boolean(1)).single()
       atFailure and (SourcePreview.stateOf(pv).diff.ids(Category.Unchecked) === Seq(11L)) and
@@ -692,8 +708,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
           if (seenInRetry.isEmpty) seenInRetry += ((Round.isPaused(r), new GalleryService().pausedFor(juror, round(r)))))
         val retried = fx.scheduler.retry(failed.id).toOption.get
         val st = RoundMembershipHandler.stateOf(retried)
-        new services.counts.RoundCountsRecompute(
-          services.counts.RoundCountsRecompute.Settings(background = false, window = 2))
+        new RoundCountsRecompute(
+          RoundCountsRecompute.Settings(background = false, window = 2))
           .untilClean()
         atFailure and (retried.status === JobStatus.Done) and (seenInRetry.toSeq === Seq((true, true))) and
           (sourceDq(r) === Seq(1L, 2L, 3L, 4L)) and
@@ -823,8 +839,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val (contest, jurors, admin) = contestOf()
       val r = openRound(fx, contest, jurors)
       val pv = previewOf(fx, r, minSize, by = admin)
-      implicit val messages: play.api.i18n.Messages =
-        play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), new play.api.i18n.DefaultMessagesApi())
+      implicit val messages: Messages =
+        MessagesImpl(Lang("en"), new DefaultMessagesApi())
       def jobId = sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get
       def cancellable =
         (JobController.json(JobJdbc.findById(jobId).get, None, fx.scheduler) \ "details" \ "cancellable")
@@ -881,7 +897,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val failed = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       // a failure that needn't repeat (not a crash, nor its final check): its Retry would finish it
       DB.autoCommit(implicit s =>
-        sql"""UPDATE job SET error = ${services.jobs.JobError(
+        sql"""UPDATE job SET error = ${JobError(
             RoundMembershipHandler.MissingKey, Seq(r.toString)).encode} WHERE id = ${failed.id}""".update())
       val asAdmin = fx.edits.abandon(admin, failed.id, "Stuck")
       // its Retry still possible: refused
@@ -948,7 +964,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
               RoundMembershipHandler.AbandonRetryKey, Seq(round(r).number.toString)),
             JobStatus.Failed, 1))) and
             (failed.status aka how must_== JobStatus.Failed) and
-            (failed.failure.map(_.key) must beSome(if (how == "crashed") services.jobs.JobError.CrashedKey
+            (failed.failure.map(_.key) must beSome(if (how == "crashed") JobError.CrashedKey
             else RoundRebalanceHandler.InvariantsKey)) and
             (retryPossible must beTrue) and (abandoned must beAnInstanceOf[RoundMembershipService.Started]) and
             (JobJdbc.findById(failed.id).map(_.status) must beSome(JobStatus.Cancelled)) and
@@ -958,7 +974,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
     "count as a last resort by the failure's key, not the phase it stopped in" in {
       val (contest, _, _) = contestOf()
-      def failedWith(phase: String, error: services.jobs.JobError, retries: Int = 0): Job = {
+      def failedWith(phase: String, error: JobError, retries: Int = 0): Job = {
         val state = s"""{"phase": "$phase", "committed": true, "retriesAfterCommit": $retries}"""
         val id = DB.localTx(implicit s =>
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id,
@@ -966,8 +982,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
           ${JobStatus.Failed}, '{"roundId": 1, "previewJobId": 0}', $state, ${error.encode})""".updateAndReturnGeneratedKey())
         JobJdbc.findById(id).get
       }
-      val crash = services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil)
-      val verify = services.jobs.JobError(RoundMembershipHandler.VerifyKey, Seq("1", "2", "3"))
+      val crash = JobError(JobError.CrashedKey, Nil)
+      val verify = JobError(RoundMembershipHandler.VerifyKey, Seq("1", "2", "3"))
       // a first crash in "verify" is a crash: Retry first
       (RoundMembershipHandler.lastResort(failedWith(RoundMembershipHandler.Phase.Verify, crash)) must beFalse) and
         (RoundMembershipHandler.lastResort(
@@ -1016,15 +1032,15 @@ class RoundMembershipHandlerSpec extends DbSpec {
       // a top 2: without 12 (left out as a conflict), 11 and 10 differ from the files tied at 0 below them, so the
       // preview's check of the cut after its lookup keeps it
       val r = openRound(fx, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(2)))
-      val inside = java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
+      val inside = Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
       DB.autoCommit { implicit s =>
         sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
         // file 12 by the board member, its first upload not checked
         sql"""UPDATE images SET author = 'Board member', first_upload_ms = NULL, first_upload_checked = FALSE
               WHERE page_id = 12""".update()
       }
-      val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
-        java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+      val may = UploadWindow.of(UploadWindow.Custom,
+        LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
       DB.localTx { implicit s =>
         Round.updateFilters(r, round(r).copy(uploadWindow = Some(may)))
         Round.writeExcludeCoi(r, excludeCoi = true)
@@ -1061,7 +1077,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
   "a list's change" should {
     "promote the preview's version, keep three applied versions at Done (the base until then), and fill from the new list" in {
       val commons =
-        new services.imports.FakeCommonsSource((1L to 12L).map(i => services.imports.FakeFile(images(Seq(i)).head)))
+        new FakeCommonsSource((1L to 12L).map(i => FakeFile(images(Seq(i)).head)))
       val fx = new Setup(commons = commons)
       val (contest, jurors, admin) = contestOf()
       def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
@@ -1104,14 +1120,14 @@ class RoundMembershipHandlerSpec extends DbSpec {
   "a list's change with an upload-date rule" should {
     "record a new file's first upload from Commons, give it its shared row and fill it; leave one outside the dates out" in {
       val (contest, jurors, admin) = contestOf()
-      val inside = java.time.Instant.parse("2026-05-10T12:00:00Z")
-      val early = java.time.Instant.parse("2026-04-10T12:00:00Z")
-      def file(i: Long, at: Option[java.time.Instant]) = services.imports.FakeFile(images(Seq(i)).head,
-        firstUpload = at.map(a => services.imports.CommonsSource.FirstUpload(Some(a), Some("Uploader"))))
+      val inside = Instant.parse("2026-05-10T12:00:00Z")
+      val early = Instant.parse("2026-04-10T12:00:00Z")
+      def file(i: Long, at: Option[Instant]) = FakeFile(images(Seq(i)).head,
+        firstUpload = at.map(a => CommonsSource.FirstUpload(Some(a), Some("Uploader"))))
       // Commons has files 1-12 (stored) and 13, 14 (not stored); the preview's doesn't answer their first uploads,
       // the apply's does: 13 inside the dates, 14 before them
-      val silent = new Setup(commons = new services.imports.FakeCommonsSource(((1L to 14L).map(file(_, None)))))
-      val answering = new Setup(commons = new services.imports.FakeCommonsSource(
+      val silent = new Setup(commons = new FakeCommonsSource(((1L to 14L).map(file(_, None)))))
+      val answering = new Setup(commons = new FakeCommonsSource(
         (1L to 12L).map(file(_, None)) ++ Seq(file(13L, Some(inside)), file(14L, Some(early)))))
       def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
       val r = silent.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
@@ -1119,8 +1135,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
         sourceList = Some(titles(5, 6))).round.getId
       DB.autoCommit(implicit s =>
         sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE".update())
-      val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
-        java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+      val may = UploadWindow.of(UploadWindow.Custom,
+        LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
       val pv =
         JobJdbc.findById(silent.previews.start(proposed(round(r), identity), "list", admin.id, Some(titles(5, 6, 13, 14)))
@@ -1149,16 +1165,16 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
   "a change of the round's upload dates (design D, step 5, part 3)" should {
 
-    val inside = java.time.Instant.parse("2026-05-10T12:00:00Z")
-    val early = java.time.Instant.parse("2026-04-10T12:00:00Z")
-    val late = java.time.Instant.parse("2026-06-10T12:00:00Z")
-    val kyiv = java.time.ZoneId.of("Europe/Kyiv")
-    def window(first: java.time.LocalDate, last: java.time.LocalDate) =
-      org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom, first, last, kyiv)
-    val may = window(java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31))
-    def file(i: Long, at: Option[java.time.Instant]) = services.imports.FakeFile(images(Seq(i)).head,
-      firstUpload = at.map(a => services.imports.CommonsSource.FirstUpload(Some(a), Some("Uploader"))))
-    def firstUpload(ids: Seq[Long], at: Option[java.time.Instant], checked: Boolean = true): Unit =
+    val inside = Instant.parse("2026-05-10T12:00:00Z")
+    val early = Instant.parse("2026-04-10T12:00:00Z")
+    val late = Instant.parse("2026-06-10T12:00:00Z")
+    val kyiv = ZoneId.of("Europe/Kyiv")
+    def window(first: LocalDate, last: LocalDate) =
+      UploadWindow.of(UploadWindow.Custom, first, last, kyiv)
+    val may = window(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31))
+    def file(i: Long, at: Option[Instant]) = FakeFile(images(Seq(i)).head,
+      firstUpload = at.map(a => CommonsSource.FirstUpload(Some(a), Some("Uploader"))))
+    def firstUpload(ids: Seq[Long], at: Option[Instant], checked: Boolean = true): Unit =
       DB.autoCommit(implicit s => sql"""UPDATE images SET first_upload_ms = ${at.map(_.toEpochMilli)},
         first_upload_checked = $checked WHERE page_id IN ($ids)""".update(): Unit)
 
@@ -1166,7 +1182,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
     def uploadDatesChange(r: Long): Option[(Option[String], Option[String])] =
       sql"""SELECT detail FROM contest_change WHERE JSON_EXTRACT(detail, '$$.round') = $r
             AND JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) = ${RoundChanges.Path.SourceEdit}"""
-        .map(rs => play.api.libs.json.Json.parse(rs.string(1)) \ "changed" \ "uploadDates").single()
+        .map(rs => Json.parse(rs.string(1)) \ "changed" \ "uploadDates").single()
         .map(d => (d \ "from").asOpt[String] -> (d \ "to").asOpt[String])
 
     /** An open round of files 1-12 with no date rule: 5 first uploaded early, 6 late (voted), 7 with no time on Commons,
@@ -1174,7 +1190,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       */
     def dated(chunkRows: Int = 6): (Setup, Long, User, Seq[User]) = {
       val fx = new Setup(chunkRows = chunkRows,
-        commons = new services.imports.FakeCommonsSource((1L to 12L).map(i => file(i, if (i == 9L) Some(late) else None))))
+        commons = new FakeCommonsSource((1L to 12L).map(i => file(i, if (i == 9L) Some(late) else None))))
       val (contest, jurors, admin) = contestOf()
       val r = openRound(fx, contest, jurors)
       firstUpload(1L to 12L, Some(inside))
@@ -1239,7 +1255,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       firstUpload(Seq(13L, 14L), Some(late))
       val before = ins(r)
       val same = SourcePreview.stateOf(previewOf(fx, r, identity, by = admin))
-      val mayJune = window(java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 6, 30))
+      val mayJune = window(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 6, 30))
       val pv = previewOf(fx, r, _.copy(uploadWindow = Some(mayJune)), by = admin)
       val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "June too"))
       (before must not(contain(13L))) and (same.diff.count(Category.Added) === 0L) and
@@ -1252,14 +1268,14 @@ class RoundMembershipHandlerSpec extends DbSpec {
     "make a preview stale once another change saved another window" in {
       val (setup, r, admin, _) = dated()
       val pv = previewOf(setup, r, _.copy(uploadWindow = Some(may)), by = admin)
-      val june = window(java.time.LocalDate.of(2026, 6, 1), java.time.LocalDate.of(2026, 6, 30))
+      val june = window(LocalDate.of(2026, 6, 1), LocalDate.of(2026, 6, 30))
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(june))))
       SourcePreview.staleness(pv, round(r)) must contain(SourcePreview.Stale.Settings)
     }
 
     "judge a list round's files outside the new dates by its version's dispositions" in {
       val (contest, jurors, admin) = contestOf()
-      val fx = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
+      val fx = new Setup(commons = new FakeCommonsSource((1L to 12L).map(file(_, None))))
       def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
       firstUpload(1L to 12L, Some(inside))
       firstUpload(Seq(6L), Some(late))
@@ -1277,7 +1293,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
     "keep a list round's member whose first upload Commons does not give when a rule is set: not checked, never a removal" in {
       val (contest, jurors, admin) = contestOf()
-      val fx = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
+      val fx = new Setup(commons = new FakeCommonsSource((1L to 12L).map(file(_, None))))
       def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
       firstUpload(1L to 12L, Some(inside))
       // 6 never looked up (the round had no rule), and Commons gives no answer for it
@@ -1298,14 +1314,14 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     /** The source edit's change log entry's counts. */
-    def loggedCounts(r: Long): Option[play.api.libs.json.JsValue] =
+    def loggedCounts(r: Long): Option[JsValue] =
       sql"""SELECT detail FROM contest_change WHERE JSON_EXTRACT(detail, '$$.round') = $r
             AND JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) = ${RoundChanges.Path.SourceEdit}"""
-        .map(rs => (play.api.libs.json.Json.parse(rs.string(1)) \ "counts").get).single()
+        .map(rs => (Json.parse(rs.string(1)) \ "counts").get).single()
 
     "log the members kept because their first upload is not checked, one of them or every file (P7b, P10)" in {
       val (contest, jurors, admin) = contestOf()
-      val fx = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
+      val fx = new Setup(commons = new FakeCommonsSource((1L to 12L).map(file(_, None))))
       val r = openRound(fx, contest, jurors)
       firstUpload(1L to 12L, Some(inside))
       firstUpload(Seq(8L), None, checked = false)
@@ -1328,7 +1344,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
     /** A yes/no round P of every file with 12 approved by three jurors, 11 by two, 10 by one; the top `n` round R of it
       * with the window `saved`, files 1-12 first uploaded in May but 12 (June) and those of `at`.
       */
-    def topOf(n: Int, saved: Option[org.intracer.wmua.UploadWindow], at: Map[Long, java.time.Instant] = Map.empty) = {
+    def topOf(n: Int, saved: Option[UploadWindow], at: Map[Long, Instant] = Map.empty) = {
       val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
       val p = openRound(fx, contest, jurors, "P")
@@ -1344,10 +1360,10 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "count a top N's member outside the new dates by the ranking under the round's saved dates (P11, P4, P4b)" in {
-      val firstHalf = window(java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 15))
+      val firstHalf = window(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 15))
       // P11: top 1 under May (11, 12 being June); narrowed to May 1-15, 11 (May 20) leaves by the dates alone, 10 in
       // its place (a ranking without dates would have 12 first, and 11 would look like a filter's removal)
-      val (s11, r11, admin11) = topOf(1, Some(may), Map(11L -> java.time.Instant.parse("2026-05-20T12:00:00Z")))
+      val (s11, r11, admin11) = topOf(1, Some(may), Map(11L -> Instant.parse("2026-05-20T12:00:00Z")))
       val p11 = SourcePreview.stateOf(
         previewOf(s11, r11, _.copy(uploadWindow = Some(firstHalf)), mode = "previous", by = admin11))
       SharedTestDb.truncateAll()
@@ -1433,8 +1449,8 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
     "end the apply out of date, nothing saved, when its lookup puts the cut of a top N inside a tie; a new preview says why" in {
       val (contest, jurors, admin) = contestOf()
-      val silent = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
-      val answering = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(i =>
+      val silent = new Setup(commons = new FakeCommonsSource((1L to 12L).map(file(_, None))))
+      val answering = new Setup(commons = new FakeCommonsSource((1L to 12L).map(i =>
         file(i, Option.when(i == 10L)(inside)))))
       val p = openRound(silent, contest, jurors, "P")
       // 12 approved by three jurors, 11 by two, 10 and 9 by one: 10 ties with 9
@@ -1446,7 +1462,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val r = openRound(silent, contest, jurors, "R",
         _.copy(previous = Some(p.toString), topImages = Some(3), uploadWindow = Some(may)))
       val before = ins(r)
-      val mayJune = window(java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 6, 30))
+      val mayJune = window(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 6, 30))
       val pv = previewOf(silent, r, _.copy(uploadWindow = Some(mayJune)), mode = "previous", by = admin)
       // the apply's lookup dates 10 in May: the top 3 falls inside the tie of 9 and 10
       val job = started(answering.edits.applySourceEdit(admin, r, pv.id, None, "May and June"))
@@ -1458,7 +1474,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
         (RoundMembershipHandler.outOfDate(job) must beSome(Seq(SourcePreview.Stale.Cut))) and
         (round(r).uploadWindow must beSome(may)) and
         (ins(r) === before) and (sourceDq(r) must beEmpty) and (roundState(r) === OpenState) and
-        (again.status === JobStatus.Failed) and (again.failure.map(_.key) must beSome(services.TopNCandidates.InTieKey))
+        (again.status === JobStatus.Failed) and (again.failure.map(_.key) must beSome(TopNCandidates.InTieKey))
     }
 
     "read in its remove windows no statement for the files outside the dates, which only the preview's counts need" in {
@@ -1490,13 +1506,13 @@ class RoundMembershipHandlerSpec extends DbSpec {
   "a Commons category's change (R6b)" should {
     "promote the preview's listed version, fill from it, and never list the category again" in {
       val listings = new AtomicInteger()
-      val changed = new java.util.concurrent.atomic.AtomicBoolean(false)
+      val changed = new AtomicBoolean(false)
       // Commons: the contest's files 1-12 and 13 outside it; the category's 5, 6, 8 and 13
       val commons =
-        new services.imports.FakeCommonsSource((1L to 13L).map(i => services.imports.FakeFile(images(Seq(i)).head)),
+        new FakeCommonsSource((1L to 13L).map(i => FakeFile(images(Seq(i)).head)),
           members = Map("Category:Cat" -> Seq(5L, 6L, 8L, 13L))) {
-          override def listFileTitles(source: services.imports.ImportSource, cursor: play.api.libs.json.JsObject,
-              limit: Int): services.imports.FileTitlePage = {
+          override def listFileTitles(source: ImportSource, cursor: JsObject,
+              limit: Int): FileTitlePage = {
             listings.incrementAndGet()
             // the category on Commons after the preview: a re-listing would take 9, not 8
             val page = super.listFileTitles(source, cursor, limit)

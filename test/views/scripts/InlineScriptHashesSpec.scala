@@ -4,6 +4,7 @@ package scripts
 import play.api.i18n.{Lang, Messages}
 import play.api.test.{FakeRequest, Helpers}
 import play.twirl.api.Html
+import security.ProductionFilters
 import testkit.AppSpec
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -24,7 +25,7 @@ import java.util.Base64
   */
 class InlineScriptHashesSpec extends AppSpec {
 
-  private val scriptSrc: Seq[String] = security.ProductionFilters.cspDirectives.getOrElse("script-src", Nil)
+  private val scriptSrc: Seq[String] = ProductionFilters.cspDirectives.getOrElse("script-src", Nil)
 
   private val Script = """(?is)<script\b([^>]*)>(.*?)</script>""".r
   private val Src = """(?i)(?<![\w-])src\s*=""".r

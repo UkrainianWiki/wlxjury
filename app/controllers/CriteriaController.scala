@@ -7,6 +7,7 @@ import play.api.data.Form
 import play.api.data.Forms._
 import play.api.i18n.{I18nSupport, Messages}
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader, Result}
+import services.CriteriaSwitch
 
 import javax.inject.Inject
 
@@ -20,7 +21,7 @@ import javax.inject.Inject
   * Criteria turned off ([[services.CriteriaSwitch]]): both answer 404 to those the permission lets in (the others
   * as before: the sign-in page, 403), and nothing is added.
   */
-class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: services.CriteriaSwitch)
+class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: CriteriaSwitch)
     extends Secured(cc) with I18nSupport with Logging {
 
   import CriteriaController.addForm

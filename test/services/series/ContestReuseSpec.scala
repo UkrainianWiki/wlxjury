@@ -1,6 +1,7 @@
 package services.series
 
 import db.scalikejdbc.SeriesJdbc
+import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc}
 import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.diagnostics.HealthFixtures
@@ -63,7 +64,7 @@ class ContestReuseSpec extends DbSpec {
         Set((armenia.getId, Some("Armenia"), 10L, 10L), (bhutan.getId, Some("Bhutan"), 10L, 10L))
       found.collect { case ContestReuse.RoundCountries(cs) => cs } === Seq(Seq("AM", "BT", "NP"))
       // and the proposals leave it out
-      val result = SeriesProposals.of(Seq(db.scalikejdbc.ContestJuryJdbc.findById(c.getId).get), SeriesJdbc.findAll(),
+      val result = SeriesProposals.of(Seq(ContestJuryJdbc.findById(c.getId).get), SeriesJdbc.findAll(),
         ContestReuse.checkAll(Seq(c)))
       result.proposals must beEmpty
       result.left.map(l => l.contest.getId -> l.reason) === Seq(c.getId -> "reuse")
@@ -87,7 +88,7 @@ class ContestReuseSpec extends DbSpec {
       // the other contest's category is the row every unnamed import once shared (production's 248)
       val blank = DB.autoCommit { implicit s =>
         val id = sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply()
-        db.scalikejdbc.CategoryLinkJdbc.linkIgnore(id, 41L to 50L)
+        CategoryLinkJdbc.linkIgnore(id, 41L to 50L)
         sql"UPDATE contest_jury SET category_id = $id WHERE id = ${other.getId}".update.apply()
         id
       }

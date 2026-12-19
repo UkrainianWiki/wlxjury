@@ -5,6 +5,7 @@ import org.specs2.mutable.Specification
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
+import scala.collection.mutable.ListBuffer
 
 /** `views.RoundLabel.relabel` names a round by its label where a message's English text puts an argument right after
   * the word "round" (`round {1}`): there the argument is a round's **number**. A round's **id** is written otherwise
@@ -87,7 +88,7 @@ class RoundArgIdsSpec extends Specification {
 
   /** `text`'s top-level, comma-separated parts. */
   private def split(text: String): Seq[String] = {
-    val parts = scala.collection.mutable.ListBuffer.empty[String]
+    val parts = ListBuffer.empty[String]
     var depth = 0
     var start = 0
     var quoted = false

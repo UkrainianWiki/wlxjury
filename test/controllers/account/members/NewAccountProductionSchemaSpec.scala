@@ -4,16 +4,21 @@ package account.members
 import db.UsersPasswordNullableMigration
 import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{User, UserContest, UserContestJdbc}
+import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import play.api.Application
+import play.api.mvc.ControllerComponents
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
+import services.UserService
 import testkit.Fixtures.adminContest
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
+import java.io.IOException
+import java.sql.{SQLException, SQLIntegrityConstraintViolationException}
 import scala.concurrent.Future
 
 /** Production's users.password was NOT NULL (a 2015 Play evolution; fresh databases get V2's
@@ -165,13 +170,13 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val admin = adminContest().admin
         val mail = new RecordingMail
-        val failingFlag = new services.UserService(mail, app.configuration, tx = PoolTxRunner) {
+        val failingFlag = new UserService(mail, app.configuration, tx = PoolTxRunner) {
           override protected def mailInBackground(send: => Unit): Unit = send
           override protected def recordMailSent(changeId: Long, sent: Boolean): Unit =
-            throw new java.sql.SQLException("flag of flagged@example.com", new java.io.IOException("connection reset"))
+            throw new SQLException("flag of flagged@example.com", new IOException("connection reset"))
         }
-        val controller = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents], failingFlag,
-          app.injector.instanceOf[modules.BlockingExecutionContext], tx = PoolTxRunner)
+        val controller = new UserController(app.injector.instanceOf[ControllerComponents], failingFlag,
+          app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
         val (result, entries) = accountLogWithThrowables {
           val r = call(controller.saveUser(),
             FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))
@@ -210,7 +215,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
           productionShape()
           val formUser = User("Сергій Тестовий", "first+tag@example.com", roles = Set("jury"), contestId = Some(10))
           (userService(new RecordingMail).createNewUser(admin, formUser)(messagesOf) must
-            throwA[java.sql.SQLIntegrityConstraintViolationException](message = "password")) and
+            throwA[SQLIntegrityConstraintViolationException](message = "password")) and
             (User.findByEmail("first+tag@example.com") must beEmpty)
         } finally restore()
       }

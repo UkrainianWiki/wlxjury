@@ -2,6 +2,8 @@ package db.scalikejdbc
 
 import scalikejdbc._
 
+import java.time.{Instant, ZonedDateTime}
+
 /** A round's files (`round_image`, V84): one row per round and file, kept in step with the
   * round's `vote` and `vote_aside` rows in the same transaction as their writes
   * (docs/plans/2026-11-02-round-images-two-step.md, §5 and P1).
@@ -624,7 +626,7 @@ object RoundImageJdbc {
     * and when it was added (UTC), and, of a list source, its status there.
     */
   final case class Entry(pageId: Long, title: String, status: String, addedHow: String, addedByJob: Option[Long],
-      addedAt: Option[java.time.Instant], dqCode: Option[String], dqAt: Option[java.time.Instant],
+      addedAt: Option[Instant], dqCode: Option[String], dqAt: Option[Instant],
       listDisposition: Option[String])
 
   /** A window of the round's files after page id `after`, at most `limit`, in page id order (the primary
@@ -651,7 +653,7 @@ object RoundImageJdbc {
       code: Option[String],
       detail: Option[String],
       by: Option[Long],
-      at: Option[java.time.ZonedDateTime]
+      at: Option[ZonedDateTime]
   )
 
   /** The round's disqualified files, by page id. */

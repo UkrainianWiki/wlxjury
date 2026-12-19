@@ -5,13 +5,19 @@ import db.scalikejdbc._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi, MessagesImpl}
+import play.api.libs.json.JsObject
 import play.api.test.FakeRequest
 import scalikejdbc.DB
+import scalikejdbc.SQL
 import services.TestRoundServices
+import services.distribution.RoundDistributionHandler
+import services.jobs.JobJdbc
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.RoundFormSource
 import testkit.TestData
+import views.RoundChangeText
 
 import scala.jdk.CollectionConverters._
 
@@ -217,19 +223,19 @@ class CutPickerFormSpec extends AppDbSpec {
         val created = Round.findByContest(contest.getId).find(_.id != prev.id).get
         val entry = ContestChangeJdbc.findByRound(contest.getId, created.getId, 10)
           .find(_.kind == ContestChangeJdbc.RoundCreated).get
-        val basis = (entry.detail \ "topImagesBasis").as[play.api.libs.json.JsObject]
-        val queued = services.jobs.JobJdbc.latestBySubjects(services.distribution.RoundDistributionHandler.Kind,
-          services.distribution.RoundDistributionHandler.SubjectType, Seq(created.getId)).get(created.getId).get
+        val basis = (entry.detail \ "topImagesBasis").as[JsObject]
+        val queued = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
+          RoundDistributionHandler.SubjectType, Seq(created.getId)).get(created.getId).get
         (saved === SEE_OTHER) and (created.topImages must beSome(4)) and
           // checked again by the job's Rank step, the votes frozen (the backstop)
-          ((queued.params \ services.distribution.RoundDistributionHandler.TopNCheckedParam).asOpt[Boolean] must beSome(
+          ((queued.params \ RoundDistributionHandler.TopNCheckedParam).asOpt[Boolean] must beSome(
             true)) and
           (RoundImageJdbc.countIn(created.getId) === 4L) and
           ((basis \ "chosen").as[Int] === 4) and ((basis \ "target").toOption must beNone) and
           ((basis \ "files").as[Int] === 8) and
           (created.prevMinAvgRate must beNone) and
-          (views.RoundChangeText.items(entry)(play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"),
-            app.injector.instanceOf[play.api.i18n.MessagesApi]))
+          (RoundChangeText.items(entry)(MessagesImpl(Lang("en"),
+            app.injector.instanceOf[MessagesApi]))
             .find(_.field == "topImages").flatMap(_.note) must
             beSome(contain("chosen from the list")))
       }
@@ -244,15 +250,15 @@ class CutPickerFormSpec extends AppDbSpec {
         val created = saved(contest, prev)
         val entry = ContestChangeJdbc.findByRound(contest.getId, created.getId, 10)
           .find(_.kind == ContestChangeJdbc.RoundCreated).get
-        val basis = (entry.detail \ "topImagesBasis").as[play.api.libs.json.JsObject]
-        val queued = services.jobs.JobJdbc.latestBySubjects(services.distribution.RoundDistributionHandler.Kind,
-          services.distribution.RoundDistributionHandler.SubjectType, Seq(created.getId)).get(created.getId).get
-        val note = views.RoundChangeText.items(entry)(play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"),
-          app.injector.instanceOf[play.api.i18n.MessagesApi]))
+        val basis = (entry.detail \ "topImagesBasis").as[JsObject]
+        val queued = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind,
+          RoundDistributionHandler.SubjectType, Seq(created.getId)).get(created.getId).get
+        val note = RoundChangeText.items(entry)(MessagesImpl(Lang("en"),
+          app.injector.instanceOf[MessagesApi]))
           .find(_.field == "prevMinAvgRate").flatMap(_.note)
         (result === SEE_OTHER) and (created.topImages must beNone) and
           (created.prevMinAvgRate must beSome(BigDecimal(8))) and (RoundImageJdbc.countIn(created.getId) === 4L) and
-          ((queued.params \ services.distribution.RoundDistributionHandler.TopNCheckedParam).toOption must beNone) and
+          ((queued.params \ RoundDistributionHandler.TopNCheckedParam).toOption must beNone) and
           ((basis \ "chosen").as[Int] === 4) and ((basis \ "threshold").as[BigDecimal] === BigDecimal(8)) and
           (note must beSome(contain("4 files when saved")))
       }
@@ -313,8 +319,8 @@ class CutPickerFormSpec extends AppDbSpec {
           Nil, None,
           review = true).round
         // a legacy round's both
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL("UPDATE round SET top_images = 5, prev_min_avg_rate = 7.5 WHERE id = ?").bind(
+        DB.autoCommit { implicit s =>
+          SQL("UPDATE round SET top_images = 5, prev_min_avg_rate = 7.5 WHERE id = ?").bind(
             held.getId).update()
         }
         val edit = Seq("id" -> held.getId.toString, "number" -> held.number.toString, "name" -> "Semi",
@@ -359,8 +365,8 @@ class CutPickerFormSpec extends AppDbSpec {
             rates = Round.ratesById(10), previous = Some(prev.getId.toString), topImages = Some(4)),
           Nil, None,
           review = true).round
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL("UPDATE round SET top_images = 3 WHERE id = ?").bind(held.getId).update()
+        DB.autoCommit { implicit s =>
+          SQL("UPDATE round SET top_images = 3 WHERE id = ?").bind(held.getId).update()
         }
         val edit = Seq("id" -> held.getId.toString, "number" -> held.number.toString, "name" -> "Semi",
           "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "10",
@@ -430,8 +436,8 @@ class CutPickerFormSpec extends AppDbSpec {
         val (contest, prev) = setUp()
         val body = newRound(contest, prev, "topImages" -> "4", "excludeCoi" -> "true")
         val clean = doc(preview(app, "admin@example.com", body: _*))
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL("UPDATE images SET author = 'Coiauthor' WHERE page_id = 1").update()
+        DB.autoCommit { implicit s =>
+          SQL("UPDATE images SET author = 'Coiauthor' WHERE page_id = 1").update()
         }
         DB.autoCommit(implicit s =>
           User.setWikiAccount(User.findByEmail("juror1@example.com").head.getId, Some("Coiauthor")))

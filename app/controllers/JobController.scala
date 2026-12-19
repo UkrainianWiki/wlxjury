@@ -6,6 +6,8 @@ import play.api.i18n.Messages
 import play.api.libs.json.{JsObject, Json}
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
+import services.jobs.{JobHandler, JobTitle}
+import views.JobTitleText
 
 import javax.inject.Inject
 
@@ -97,20 +99,20 @@ object JobController {
     * reaches it for the account rules (CA17): [[Secured.realAdminOf]], never a merged role (contest series plan §3.3,
     * account-kind jobs); and the job's handler allows it ([[services.jobs.JobHandler.mayManage]]).
     */
-  def mayManage(user: User, job: Job, handler: Option[services.jobs.JobHandler]): Boolean =
+  def mayManage(user: User, job: Job, handler: Option[JobHandler]): Boolean =
     allowed(user, job, handler, Secured.realAdminOf(user, job.contestId))
 
   /** Of `jobs`, the ids of those [[mayManage]] allows `user`, by the same rule: [[Secured.realAdminOf]] asked once per
     * contest of the jobs, not once per job (a series admin's reach is a read: the Rounds page's job column reads it once,
     * as #369 reads that page in a fixed number of statements; review of 2026-12-10).
     */
-  def managed(user: User, jobs: Iterable[Job], handler: String => Option[services.jobs.JobHandler]): Set[Long] = {
+  def managed(user: User, jobs: Iterable[Job], handler: String => Option[JobHandler]): Set[Long] = {
     val admin = jobs.map(_.contestId).toSet[Option[Long]].map(c => c -> Secured.realAdminOf(user, c)).toMap
     jobs.filter(j => allowed(user, j, handler(j.kind), admin(j.contestId))).map(_.id).toSet
   }
 
   /** [[mayManage]]'s rule, with `realAdmin` [[Secured.realAdminOf]]'s answer for the job's contest. */
-  private def allowed(user: User, job: Job, handler: Option[services.jobs.JobHandler], realAdmin: Boolean): Boolean =
+  private def allowed(user: User, job: Job, handler: Option[JobHandler], realAdmin: Boolean): Boolean =
     realAdmin && handler.forall(_.mayManage(job, user))
 
   /** `title` only for a job whose title names no round ([[services.jobs.JobTitle.Plain]]). `error` is the failure's message (a key and a log reference: [[services.jobs.JobError]]),
@@ -124,8 +126,8 @@ object JobController {
       // a title that names no round (an import, an account join); a round's job has none here: its page labels it
       // (snippets/jobStatus), and a poll every few seconds reads no round for it
       "title" -> (jobs.title(job) match {
-        case plain: services.jobs.JobTitle.Plain => Some(views.JobTitleText(plain))
-        case _: services.jobs.JobTitle.OfRound   => None
+        case plain: JobTitle.Plain => Some(JobTitleText(plain))
+        case _: JobTitle.OfRound   => None
       }),
       "status" -> job.status,
       "active" -> job.isActive,

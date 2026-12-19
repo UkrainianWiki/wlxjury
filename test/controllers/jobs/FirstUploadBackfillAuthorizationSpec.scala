@@ -15,6 +15,7 @@ import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast}
 
+import java.time.Instant
 import scala.concurrent.Future
 
 /** Root's "Check first uploads" (`first_upload_backfill`): started by root only, with the CSRF token;
@@ -41,7 +42,7 @@ class FirstUploadBackfillAuthorizationSpec extends AppDbSpec {
   private def commons(failFirst: Boolean = false) = {
     val fake = new FakeCommonsSource(Seq(FakeFile(Image(1L, "File:One.jpg", None, None, 640, 480),
       firstUpload = Some(
-        CommonsSource.FirstUpload(Some(java.time.Instant.parse("2020-05-01T12:00:00Z")), Some("Uploader"))))))
+        CommonsSource.FirstUpload(Some(Instant.parse("2020-05-01T12:00:00Z")), Some("Uploader"))))))
     if (failFirst) fake.failFirstUploadBatches = Set(1)
     fake
   }

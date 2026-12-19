@@ -2,6 +2,7 @@ package controllers
 package round.edit
 
 import controllers.SettingLock.{Editable, Locked}
+import db.scalikejdbc.{CriterionJdbc, RoundCriterion, RoundUser}
 import db.scalikejdbc.{Round, User}
 import org.intracer.wmua.Image
 import play.api.libs.json.Json
@@ -109,11 +110,11 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       }
       // a rated round with two criteria, one marked on a vote whose own rate is still 0 (partly rated)
       def marked(r: Round): Round = {
-        val Seq(a, b) = db.scalikejdbc.CriterionJdbc.all().take(2).map(_.id)
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
         withVote(r)
         DB.localTx { implicit s =>
           Round.updateRates(r.getId, Round.ratesById(5))
-          db.scalikejdbc.RoundCriterion.insert(r.getId, Seq(a, b))
+          RoundCriterion.insert(r.getId, Seq(a, b))
           val id = sql"SELECT id FROM vote WHERE round_id = ${r.getId}".map(_.long(1)).single().get
           sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, $a, 3)".update(): Unit
         }
@@ -163,7 +164,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
       TestData.insertImages(Seq(Image(501L, "File:Given.jpg", None, None, 1000, 800)))
       val r = TestData.insertRound(
         Round(None, 1, Some("R1"), c, distributing = false, status = Some(Round.Status.Active), active = true))
-      TestData.addRoundUsers(r, Seq(db.scalikejdbc.RoundUser(r.getId, admin.getId, "jury", active = true)))
+      TestData.addRoundUsers(r, Seq(RoundUser(r.getId, admin.getId, "jury", active = true)))
       TestData.insertVote(501L, 1, admin.getId, r.getId)
       def reason() =
         RoundEditState.load(admin, Round.findById(r.getId).get, Round.findByContest(c), criteriaEnabled = true).rates

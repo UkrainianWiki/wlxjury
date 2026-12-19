@@ -1,15 +1,23 @@
 package services.distribution
 
 import db.scalikejdbc._
+import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image}
+import play.api.libs.json.JsObject
 import play.api.libs.json.Json
 import scalikejdbc._
+import services.TestConflicts
 import services.imports.DeletedFiles
+import services.jobs.JobScheduler
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+
+import java.util.concurrent.atomic.AtomicInteger
+import scala.collection.mutable.Buffer
+import scala.util.Try
 
 /** The two-step round (P3 of docs/plans/2026-11-02-round-images-two-step.md, §6; P3-3 of
   * docs/plans/2026-11-16-round-editing.md): a fill that ends in review (the round `paused`,
@@ -180,10 +188,10 @@ class RoundReviewFlowSpec extends DbSpec {
     * failing part-way.
     */
   private class FailingHandler(chunkRows: Int) extends RoundDistributionHandler(
-        new org.intracer.wmua.cmd.DistributeImages(ImageJdbc), TestRoundServices.config(chunkRows),
+        new DistributeImages(ImageJdbc), TestRoundServices.config(chunkRows),
         TestRoundServices.emptyCommons) {
     @volatile var failAt: Option[Int] = None
-    private val inserts = new java.util.concurrent.atomic.AtomicInteger()
+    private val inserts = new AtomicInteger()
     override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit =
       failAt.foreach { n =>
         if (inserts.incrementAndGet() == n) throw new RuntimeException(s"simulated failure at insert $n")
@@ -297,7 +305,7 @@ class RoundReviewFlowSpec extends DbSpec {
       h.failAt = None
       service.distributeNewFiles(r, Some(6L))
       val logged = ContestChangeJdbc.findByRound(contest.getId, r, 10, ContestChangeJdbc.RoundSettingKinds).reverse
-      def changed(c: ContestChange) = (c.detail \ "changed").as[play.api.libs.json.JsObject].fields.map { case (f, v) =>
+      def changed(c: ContestChange) = (c.detail \ "changed").as[JsObject].fields.map { case (f, v) =>
         f -> ((v \ "from").as[String], (v \ "to").as[String])
       }.toMap
       (logged.map(e => (e.kind, e.actorId, (e.detail \ "path").as[String])) === Seq(
@@ -379,7 +387,7 @@ class RoundReviewFlowSpec extends DbSpec {
     var legacyNumber = 100
 
     /** A creation queued before P3 (no mode: one pass), with the same settings. */
-    def legacy(h: RoundDistributionHandler, scheduler: services.jobs.JobScheduler, round: Round, jurors: Seq[User],
+    def legacy(h: RoundDistributionHandler, scheduler: JobScheduler, round: Round, jurors: Seq[User],
         titles: Seq[String] = Nil): Long = {
       legacyNumber += 1
       val created = TestData.insertRound(round.withExplicitTopOrder(round.previousIds.nonEmpty)
@@ -489,7 +497,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val more = images(Seq(5L, 6L, 7L, 8L))
       addContestFiles(contest.getId, more)
       h.arm(4) // the fill: 2 inserts; its distribute's second window fails
-      scala.util.Try(service.distributeNewImages(r))
+      Try(service.distributeNewImages(r))
       scheduler.cancel(job(r).id, Some(5L))
       val open = round(r).openToJurors
       h.failAt = None
@@ -499,7 +507,7 @@ class RoundReviewFlowSpec extends DbSpec {
 
     "not freeze the previous rounds for a distribute that completes no creation (a list on a distributed round)" in {
       val (contest, jurors) = setUp(4)
-      val seen = scala.collection.mutable.Buffer.empty[(Int, Option[Boolean], Boolean)]
+      val seen = Buffer.empty[(Int, Option[Boolean], Boolean)]
       var prevId = 0L
       val h = new FailingHandler(4) {
         override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit =
@@ -554,7 +562,7 @@ class RoundReviewFlowSpec extends DbSpec {
       }
       DB.autoCommit(implicit s => sql"DELETE FROM vote_aside WHERE round_id = $r AND page_id = 2".update())
       val admin = User("Admin", "admin@example.com", id = Some(1L))
-      val requalified = services.TestConflicts.requalify(r, Seq(2L), admin)
+      val requalified = TestConflicts.requalify(r, Seq(2L), admin)
       val status = RoundImageJdbc.find(r, 2L).map(_.status)
       service.distributeNewImages(r)
       (requalified must beRight(Seq(2L))) and (status === Some("in")) and
@@ -603,7 +611,7 @@ class RoundReviewFlowSpec extends DbSpec {
 
     "leave the previous rounds unfrozen while the Retry runs and after" in {
       val (contest, jurors) = setUp(8)
-      val seen = scala.collection.mutable.Buffer.empty[Int]
+      val seen = Buffer.empty[Int]
       var prevId = 0L
       @volatile var armed = false
       val h = new FailingHandler(4) {
@@ -630,7 +638,7 @@ class RoundReviewFlowSpec extends DbSpec {
       TestData.setRoundActive(prev.getId, active = true)
       selectInPrev(1) // now files 5-8 too: "Distribute new files" takes them
       armed = true // the new files' distribute fails at its second window
-      scala.util.Try(service.distributeNewImages(r))
+      Try(service.distributeNewImages(r))
       val failed = job(r)
       armed = false
       prevId = prev.getId // watched during the Retry

@@ -5,14 +5,21 @@ package source
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{ContestJury, Image, UploadWindow}
+import org.scalawiki.dto.Page
+import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
+import services.imports.WikiTitle
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FileTitlePage, ImportSource}
 import services.jobs.{Job, JobJdbc, JobStatus}
+import services.jobs.{JobError, StepContext}
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
+import testkit.LogCapture
 import testkit.TestData.addContestFiles
 
+import java.time.{Instant, LocalDate, ZoneId}
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 
 /** A round's source taken directly from a Commons category (R6b, V122; docs/plans/2026-11-28-round-editing-parity.md,
@@ -25,8 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger
 class CommonsCategoryIntakeSpec extends DbSpec {
 
   private val Intake = "Category:Intake"
-  private val InMay = java.time.Instant.parse("2026-05-10T12:00:00Z")
-  private val InApril = java.time.Instant.parse("2026-04-10T12:00:00Z")
+  private val InMay = Instant.parse("2026-05-10T12:00:00Z")
+  private val InApril = Instant.parse("2026-04-10T12:00:00Z")
 
   /** Files 1-6 the contest's, 100-102 on Commons only; 102 small (0.8 Mpx), the others 6 Mpx. */
   private def image(i: Long): Image =
@@ -49,22 +56,22 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     @volatile var failListings = 0
     @volatile var failLookups = 0
     def reset(): Unit = { listings.set(0); failCounts = 0; failListings = 0; failLookups = 0 }
-    override def listFileTitles(source: ImportSource, cursor: play.api.libs.json.JsObject, limit: Int)
+    override def listFileTitles(source: ImportSource, cursor: JsObject, limit: Int)
         : FileTitlePage = {
       listings.incrementAndGet()
-      if (failListings > 0) { failListings -= 1; throw new java.util.concurrent.TimeoutException("Commons timed out") }
+      if (failListings > 0) { failListings -= 1; throw new TimeoutException("Commons timed out") }
       val ids = members.getOrElse(source.title, Nil)
       val from = (cursor \ "offset").asOpt[Int].getOrElse(0)
       val known = ((1L to 6L) ++ Seq(100L, 101L, 102L)).toSet
       FileTitlePage(
         ids.slice(from, from + limit).map(id => id -> (if (known(id)) image(id).title else s"File:Gone $id.jpg")),
-        Option.when(from + limit < ids.size)(play.api.libs.json.Json.obj("offset" -> (from + limit))))
+        Option.when(from + limit < ids.size)(Json.obj("offset" -> (from + limit))))
     }
     override def categoryFileCount(category: String): Option[Long] = {
       if (failCounts > 0) { failCounts -= 1; throw new RuntimeException("Commons API error") }
       count.orElse(Some(members.getOrElse(category, Nil).size.toLong))
     }
-    override def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[org.scalawiki.dto.Page] = {
+    override def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page] = {
       if (failLookups > 0) { failLookups -= 1; throw new RuntimeException("Commons API error") }
       super.filesByTitles(titles, info, text)
     }
@@ -135,7 +142,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
   /** The round's change log entries of what its searches added to the contest's files (path `to_contest`), in order. */
   private def toContestAdded(r: Long): Seq[Long] =
     DB.readOnly(implicit s => sql"SELECT detail FROM contest_change ORDER BY id".map(_.string(1)).list())
-      .map(play.api.libs.json.Json.parse)
+      .map(Json.parse)
       .filter(d => (d \ "round").asOpt[Long].contains(r) && (d \ "path").asOpt[String].contains("to_contest"))
       .flatMap(d => (d \ "changed" \ "toContestAdded" \ "to").asOpt[Long])
 
@@ -185,8 +192,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     "apply the round's upload-date rule as to a list: early, unknown and in-window files" in {
       val (contest, jurors) = setUp()
       val may =
-        UploadWindow.of(UploadWindow.Custom, java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31),
-          java.time.ZoneId.of("Europe/Kyiv"))
+        UploadWindow.of(UploadWindow.Custom, LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31),
+          ZoneId.of("Europe/Kyiv"))
       val round = submit(categoryRound(contest).copy(uploadWindow = Some(may)), jurors)
       val sourceId = DistributionSource.currentList(round.getId).get
       val summary = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
@@ -284,7 +291,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
     "fail with its key, no exception text, while Commons fails to count or list it, and list it again on Retry" in {
       val (contest, jurors) = setUp()
       commons.failCounts = 1
-      val (round, logged) = testkit.LogCapture(classOf[RoundDistributionHandler].getName)(
+      val (round, logged) = LogCapture(classOf[RoundDistributionHandler].getName)(
         submit(categoryRound(contest), jurors))
       val counting = fills(round.getId).head
       val reference = counting.failure.flatMap(_.reference)
@@ -337,7 +344,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       }
       val noJob = RoundSourceSnapshot.summaries(Seq(other.getId))(other.getId)
       (failure.reading must beSome(Reading.Failed(
-        services.jobs.JobError(RoundDistributionHandler.CategoryEmptyKey, Seq(Intake, "1")), fill.id))) and
+        JobError(RoundDistributionHandler.CategoryEmptyKey, Seq(Intake, "1")), fill.id))) and
         (failure.shownId must beNone) and (failure.eligible === 0) and
         (underway.reading === Some(Reading.Underway: Reading)) and
         (cancelled.reading === Some(Reading.NotRead: Reading)) and
@@ -408,9 +415,9 @@ class CommonsCategoryIntakeSpec extends DbSpec {
         sql"""UPDATE job SET state = JSON_SET(state, '$$.passes.toContestLogged', 0) WHERE id = ${fills(round.getId).head.id}""".update()
       }
       val job = fills(round.getId).head
-      val state = DB.localTx(implicit s => distribution.onFailed(job, new services.jobs.StepContext(s)))
+      val state = DB.localTx(implicit s => distribution.onFailed(job, new StepContext(s)))
       val again =
-        DB.localTx(implicit s => distribution.onFailed(job.copy(state = state), new services.jobs.StepContext(s)))
+        DB.localTx(implicit s => distribution.onFailed(job.copy(state = state), new StepContext(s)))
       (toContestAdded(round.getId) === Seq(1L)) and
         ((state \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L)) and
         ((again \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L))
@@ -557,8 +564,8 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       commons.members = Map(long -> Seq(1L, 100L))
       val round = submit(categoryRound(contest).copy(category = Some(long)), jurors)
       (fills(round.getId).head.status === JobStatus.Done) and (inRound(round.getId) === Set(1L, 100L)) and
-        (services.imports.WikiTitle.isLegal(long) must beFalse) and
-        (services.imports.WikiTitle.isLegalCategory(long) must beTrue)
+        (WikiTitle.isLegal(long) must beFalse) and
+        (WikiTitle.isLegalCategory(long) must beTrue)
     }
 
     "give a proposed version's reading state from its own preview job, not a fill (review of G3)" in {
@@ -576,7 +583,7 @@ class CommonsCategoryIntakeSpec extends DbSpec {
       val version = RoundSourceSnapshot.proposedOf(job.id).get
       (job.status === JobStatus.Failed) and
         (RoundSourceSnapshot.summaryOf(version).flatMap(_.reading) must beSome(Reading.Failed(
-          services.jobs.JobError(RoundDistributionHandler.CategoryEmptyKey, Seq(Intake, "1")), job.id)))
+          JobError(RoundDistributionHandler.CategoryEmptyKey, Seq(Intake, "1")), job.id)))
     }
 
     "list the category again on Retry, its earlier listing's lines deleted" in {

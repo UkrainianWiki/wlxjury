@@ -7,10 +7,13 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.inject.bind
+import play.api.libs.json.JsObject
 import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.DB
+import security.ProductionFilters
 import services.diagnostics.HealthFixtures
 import services.imports.{
   CommonsSource,
@@ -28,7 +31,9 @@ import services.jobs.{JobJdbc, JobStatus, Progress}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture}
+import views.ExternalLinksCheck
 
+import java.util.concurrent.TimeoutException
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -116,9 +121,9 @@ class ImportSourceCheckSpec extends AppDbSpec {
         page must contain(s"""<input type="hidden" name="sourceFor" value="$name">""")
         page must contain(s"""value="$name"""") // the field keeps the name
         // the category's and the page's links to Commons: a new tab, Commons' mark
-        val doc = org.jsoup.Jsoup.parse(page)
+        val doc = Jsoup.parse(page)
         doc.select("#source-choice a[href^=https://commons.wikimedia.org/]").size === 2
-        views.ExternalLinksCheck.problems(doc) must beEmpty
+        ExternalLinksCheck.problems(doc) must beEmpty
         jobs(contest) === 0
 
         status(send(app, contest, admin, "source" -> name, "sourceAs" -> "page", "sourceFor" -> name)) === SEE_OTHER
@@ -128,7 +133,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
 
     "take a valid choice even when the page's files can't be counted (its second request fails)" in {
       val commons = new FakeCommonsSource(Seq(file), names = names)
-      commons.pageCountFailure = Some(new java.util.concurrent.TimeoutException("slow count"))
+      commons.pageCountFailure = Some(new TimeoutException("slow count"))
       withCommons(commons) { implicit app =>
         val (contest, admin) = fixture()
         val name = "Wiki Loves Monuments 2026 in Nepal"
@@ -153,7 +158,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
 
     "say when Commons can't be reached, keep the name, and queue nothing" in {
       val commons = new FakeCommonsSource(Seq(file), names = names)
-      commons.probeFailure = Some(new java.util.concurrent.TimeoutException("Commons is slow"))
+      commons.probeFailure = Some(new TimeoutException("Commons is slow"))
       withCommons(commons) { implicit app =>
         val (contest, admin) = fixture()
         val name = "Only a category"
@@ -242,8 +247,8 @@ class ImportSourceCheckSpec extends AppDbSpec {
       DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = $kind".map(_.int(1)).single()).getOrElse(0)
     }
 
-    def update(job: Long, status: String, state: play.api.libs.json.JsObject): Unit =
-      scalikejdbc.DB.localTx(implicit s => JobJdbc.update(job, status, state, Progress(), None))
+    def update(job: Long, status: String, state: JsObject): Unit =
+      DB.localTx(implicit s => JobJdbc.update(job, status, state, Progress(), None))
 
     def filesPage(app: Application, contest: ContestJury, user: User): Document =
       Jsoup.parse(contentAsString(route(app,
@@ -286,7 +291,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
         heldBy(idle, "import-btn") must beEmpty
         idle.select("[data-job-wait]").size === 0
 
-        val listJob = scalikejdbc.DB.localTx(implicit s => JobJdbc.insert(lists.newJob(otherYear, None).get, None))
+        val listJob = DB.localTx(implicit s => JobJdbc.insert(lists.newJob(otherYear, None).get, None))
         forall(Seq(JobStatus.Queued, JobStatus.Running)) { held =>
           update(listJob, held, Json.toJsObject(MonumentImportState()))
           val doc = filesPage(app, contest, admin)
@@ -325,7 +330,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
         }
 
         // the contest's own update of the lists: its admin's page polls it
-        val ownLists = scalikejdbc.DB.localTx(implicit s => JobJdbc.insert(lists.newJob(contest, None).get, None))
+        val ownLists = DB.localTx(implicit s => JobJdbc.insert(lists.newJob(contest, None).get, None))
         val own = filesPage(app, contest, admin)
         heldBy(own, "update-monuments-btn") === Seq("import-busy-lists")
         own.select("#import-busy-lists").attr("data-src") === s"/admin/jobs/$ownLists"
@@ -338,7 +343,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
         val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
         val otherYear = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
         val lists = app.injector.instanceOf[MonumentListImportHandler]
-        val listJob = scalikejdbc.DB.localTx(implicit s => JobJdbc.insert(lists.newJob(otherYear, None).get, None))
+        val listJob = DB.localTx(implicit s => JobJdbc.insert(lists.newJob(otherYear, None).get, None))
 
         val refused = send(app, contest, admin, "source" -> "Category:Nepal", "action" -> "update.monuments")
         status(refused) === SEE_OTHER
@@ -387,7 +392,7 @@ class ImportSourceCheckSpec extends AppDbSpec {
       // an app of its own with the release's filters (CSRF on) and the stub Commons, so the check
       // can be seen not to run: the shared CSRF app (CsrfTestApp.withCsrfApp) has the real one
       val commons = new FakeCommonsSource(Seq(file), names = names)
-      security.ProductionFilters.withAppWith(Map.empty, bind[CommonsSource].toInstance(commons),
+      ProductionFilters.withAppWith(Map.empty, bind[CommonsSource].toInstance(commons),
         bind[MonumentListSource].toInstance(new FakeMonumentListSource())) { implicit app =>
         val (contest, admin) = fixture()
         val sessionToken = CsrfTestApp.token(app)

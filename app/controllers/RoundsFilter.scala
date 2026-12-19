@@ -2,6 +2,8 @@ package controllers
 
 import db.scalikejdbc.Round
 import play.api.mvc.RequestHeader
+import play.api.mvc.{AnyContent, Request}
+import services.RoundLineage
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -44,7 +46,7 @@ final case class RoundsFilter(
   def onTrack(round: Round, key: String): Boolean = round.id.flatMap(trackOf.get).contains(key)
 
   /** With the contest's tracks: each round's, and the chosen one only if the contest has it. */
-  def withLineage(lineage: services.RoundLineage.Lineage): RoundsFilter =
+  def withLineage(lineage: RoundLineage.Lineage): RoundsFilter =
     copy(track = track.filter(lineage.byKey(_).isDefined), trackOf = lineage.keys)
 
   /** The rounds this filter keeps, in its order. */
@@ -80,7 +82,7 @@ final case class RoundsFilter(
     * (Lineage.showsTracks: two tracks or more) and one of them has two rounds or more (tracks of a
     * round each, named after it, group nothing); never without its lineage.
     */
-  def grouped(lineage: Option[services.RoundLineage.Lineage]): Boolean =
+  def grouped(lineage: Option[RoundLineage.Lineage]): Boolean =
     lineage.exists(l => group.getOrElse(l.showsTracks() && RoundsFilter.hasLongTrack(l)))
 
   def isDefault: Boolean = copy(trackOf = Map.empty) == RoundsFilter.Default
@@ -121,7 +123,7 @@ object RoundsFilter {
   /** Whether one of the contest's tracks has two rounds or more, a track named after its rounds
     * (Lineage.selfNamedTrack) aside: grouping by track then groups something.
     */
-  def hasLongTrack(lineage: services.RoundLineage.Lineage): Boolean =
+  def hasLongTrack(lineage: RoundLineage.Lineage): Boolean =
     lineage.trackOf.values.filterNot(lineage.selfNamedTrack).groupMapReduce(identity)(_ => 1)(_ + _).values.exists(_ > 1)
 
   sealed abstract class Status(val param: String, val messageKey: String) {
@@ -180,7 +182,7 @@ object RoundsFilter {
   def fromRequest(request: RequestHeader): RoundsFilter = of(request.getQueryString)
 
   /** From a posted form's fields (the Start/Stop forms, the round form), else the query string. */
-  def fromForm(request: play.api.mvc.Request[play.api.mvc.AnyContent]): RoundsFilter = {
+  def fromForm(request: Request[AnyContent]): RoundsFilter = {
     val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
     of(name => form.get(name).flatMap(_.headOption).orElse(request.getQueryString(name)))
   }
@@ -195,7 +197,7 @@ final case class RoundsFilterBar(
     filter: RoundsFilter,
     url: RoundsFilter => String,
     rounds: Seq[Round],
-    lineage: Option[services.RoundLineage.Lineage] = None,
+    lineage: Option[RoundLineage.Lineage] = None,
     // the page shows round tabs (views.RoundTabs): its Order menu has "Group by track"
     tabs: Boolean = false,
     trackOnly: Boolean = false,
@@ -229,7 +231,7 @@ final case class RoundsFilterBar(
     * contest without one (Lineage.shownAsMain) comes first, as Main does. Shown with two or more of
     * them, or a track chosen.
     */
-  def tracks: Seq[services.RoundLineage.Track] = lineage.fold(Seq.empty[services.RoundLineage.Track]) { l =>
+  def tracks: Seq[RoundLineage.Track] = lineage.fold(Seq.empty[RoundLineage.Track]) { l =>
     val listed = l.tracksOf(rounds).filter(t => !l.selfNamedTrack(t) || filter.track.contains(t.key))
     val (main, rest) = listed.partition(l.shownAsMain.contains)
     main ++ rest

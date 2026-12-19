@@ -3,6 +3,7 @@ package round.edit
 
 import controllers.RoundFormErrors.{Item, Shown}
 import org.specs2.mutable.Specification
+import play.api.data.Forms
 import play.api.data.Forms.single
 import play.api.data.{Form, FormError}
 import play.api.i18n.Messages.{UrlMessageSource, parse}
@@ -134,7 +135,7 @@ class RoundFormErrorsUnitSpec extends Specification {
       .withDefaultValue(Set.empty)
   }
 
-  private val blank = Form(single("name" -> play.api.data.Forms.text))
+  private val blank = Form(single("name" -> Forms.text))
 
   private def form(data: Map[String, String], errors: FormError*): Form[String] =
     blank.copy(data = data, errors = errors)

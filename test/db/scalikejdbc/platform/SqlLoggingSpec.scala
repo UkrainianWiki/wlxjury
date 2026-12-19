@@ -8,6 +8,8 @@ import scalikejdbc._
 import testkit.{LogCapture, RollbackDbSpec}
 
 import java.io.File
+import java.sql.{DriverManager, SQLIntegrityConstraintViolationException}
+import scala.util.Try
 
 /** N11: a slow or failed statement is logged at WARN/ERROR without its bound values; the
   * value-printing ScalikeJDBC warnings are off in the shipped config.
@@ -29,7 +31,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
         warningEnabled = true, warningThresholdMillis = 0, warningLogLevel = "warn")
       GlobalSettings.loggingSQLErrors = true
       SqlLogging.install(slowStatementMillis = 0)
-      LogCapture.all()(scala.util.Try(f))._2.filter(_.getLevel.isGreaterOrEqual(Level.WARN))
+      LogCapture.all()(Try(f))._2.filter(_.getLevel.isGreaterOrEqual(Level.WARN))
     } finally {
       SqlLogging.install(savedSlowMillis) // the threshold as it was; then the settings and listeners
       GlobalSettings.loggingSQLAndTime = saved._1
@@ -70,7 +72,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
         sql"INSERT IGNORE INTO sql_logging_lock_t (id) VALUES (1)".update.apply()
       }
       val url = DB.readOnly(implicit session => session.connection.getMetaData.getURL).takeWhile(_ != '?')
-      val holder = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
+      val holder = DriverManager.getConnection(url, "root", SharedTestDb.password)
       try {
         holder.setAutoCommit(false)
         holder.createStatement().execute("SELECT id FROM sql_logging_lock_t WHERE id = 1 FOR UPDATE")
@@ -125,7 +127,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
 
   "an exception's description" should {
     "give the SQLState and code of a wrapped SQLException, never a message" in {
-      val sql = new java.sql.SQLIntegrityConstraintViolationException("Duplicate entry 'a@b.c'", "23000", 1062)
+      val sql = new SQLIntegrityConstraintViolationException("Duplicate entry 'a@b.c'", "23000", 1062)
       val wrapped = new RuntimeException("wrapper: Duplicate entry 'a@b.c'", new IllegalStateException(sql))
       SqlLogging.describe(sql) === "java.sql.SQLIntegrityConstraintViolationException, SQLState 23000, code 1062"
       SqlLogging.describe(wrapped) ===

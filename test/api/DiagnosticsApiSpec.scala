@@ -15,7 +15,9 @@ import testkit.LogCapture
 import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast}
 
+import scala.concurrent.Await
 import scala.concurrent.Future
+import scala.concurrent.duration.Duration
 
 /** The diagnostics endpoints (support diagnostics plan §3.4, D-1b) for `wlxjury-diag`:
   *
@@ -39,7 +41,7 @@ class DiagnosticsApiSpec extends AppDbSpec {
         Seq(Secured.UserName -> u.email) ++ current.map(Secured.CurrentContestId -> _.toString): _*))
     val request = token.fold(signedIn)(t => signedIn.withHeaders(AUTHORIZATION -> s"Bearer $t"))
     val result = route(app, request).get
-    scala.concurrent.Await.ready(result, scala.concurrent.duration.Duration(30, "seconds"))
+    Await.ready(result, Duration(30, "seconds"))
     result
   }
 

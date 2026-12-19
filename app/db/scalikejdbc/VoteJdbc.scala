@@ -4,6 +4,7 @@ import org.intracer.wmua.Vote
 import scalikejdbc._
 import scalikejdbc.orm.CRUDMapper
 
+import java.math.{BigDecimal => JBigDecimal}
 import java.time.{ZoneOffset, ZonedDateTime}
 
 object VoteJdbc extends CRUDMapper[Vote] {
@@ -121,7 +122,7 @@ object VoteJdbc extends CRUDMapper[Vote] {
     val batchParams: Seq[Seq[Any]] =
       selections.map { i =>
         Seq(i.pageId, i.rate, i.juryId, i.roundId, i.monumentId.orNull,
-          i.rate, i.votedAt.map(t => java.math.BigDecimal.valueOf(t.toInstant.toEpochMilli, 3)).orNull)
+          i.rate, i.votedAt.map(t => JBigDecimal.valueOf(t.toInstant.toEpochMilli, 3)).orNull)
       }.toSeq
     withSQL {
       insert

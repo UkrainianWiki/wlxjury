@@ -3,6 +3,7 @@ package gallery.votes
 
 import db.scalikejdbc._
 import org.intracer.wmua._
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -155,7 +156,7 @@ class OwnVotesSpec extends AppDbSpec {
         val image = f.images.head
         TestData.insertVotes(Seq(Vote(image, f.juror1, binary, rate = -1), Vote(image, f.juror2, binary, rate = 0)))
         def votes(viewer: User, asUserId: Long) =
-          org.jsoup.Jsoup.parse(contentAsString(get(app, viewer, largePath(binary, asUserId, image.pageId))))
+          Jsoup.parse(contentAsString(get(app, viewer, largePath(binary, asUserId, image.pageId))))
             .select(".large-line li").asScala.toList.map(li => (li.select("a").text, li.select(".visually-hidden").text))
         (votes(f.organizer, 0L) === List(("Juror 1", "Rejected"), ("Juror 2", "Unrated"))) and
           (votes(f.organizer, f.juror2.getId) === List(("Juror 1", "Rejected"), ("Juror 2", "Unrated"))) and
@@ -184,7 +185,7 @@ class OwnVotesSpec extends AppDbSpec {
         // (data-stars-number, tile-votes.js addListStars), and raty only with it
         def stars(viewer: User, round: Round = f.roundA) = {
           val page = contentAsString(get(app, viewer, s"/gallery/round/${round.getId}/user/${f.juror1.getId}/page/1"))
-          val list = org.jsoup.Jsoup.parse(page).selectFirst("[data-stars-number]")
+          val list = Jsoup.parse(page).selectFirst("[data-stars-number]")
           (Option(list).map(_.attr("data-stars-number")), page.contains("javascripts/jquery.raty.js"))
         }
         stars(f.juror1) === (Some("5"), true)

@@ -2,13 +2,17 @@ package services
 package round
 
 import db.scalikejdbc._
+import org.intracer.wmua.cmd.DistributeImages
 import org.intracer.wmua.{AverageRule, BinaryOrder, ContestJury, Image}
+import play.api.libs.json.Json
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobError, JobJdbc, JobStatus}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+
+import java.io.IOException
 
 /** The cut picker's ranking (regional winners plan §10.4, §10.9 "the preview's count equals the
   * fill's"): the files ranked by the distribution's own rank key, rows and per-image filters, so that a
@@ -212,7 +216,7 @@ class CutPickerRankingSpec extends DbSpec {
   "the job's Rank step (the save's backstop)" should {
 
     /** How the round form's check records a top N (CutPicker.basis): its presence marks the job. */
-    val Checked = play.api.libs.json.Json.obj("chosen" -> 1)
+    val Checked = Json.obj("chosen" -> 1)
 
     "fail a new round's fill whose N cuts inside a tie, adding no file, with the form's message" in {
       val (contest, jurors) = setUp(8, 3)
@@ -253,12 +257,12 @@ class CutPickerRankingSpec extends DbSpec {
   "a category filter's files" should {
 
     /** A category of files 2 to 8 (not 1), each read counted; or Commons failing. */
-    final class Categories(fail: Boolean) extends org.intracer.wmua.cmd.DistributeImages(ImageJdbc) {
+    final class Categories(fail: Boolean) extends DistributeImages(ImageJdbc) {
       @volatile var reads = 0
       override def categoryFileIds(category: Option[String]): Iterable[Long] =
         category.filter(_.trim.nonEmpty).fold[Iterable[Long]](Nil) { _ =>
           reads += 1
-          if (fail) throw new java.io.IOException("Commons down") else (2L to 8L)
+          if (fail) throw new IOException("Commons down") else (2L to 8L)
         }
     }
 

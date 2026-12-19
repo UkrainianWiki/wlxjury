@@ -4,6 +4,8 @@ import org.specs2.mutable.Specification
 import wlxjury.build.TestForks
 
 import java.io.File
+import java.lang.management.ManagementFactory
+import java.util.Locale
 import scala.io.Source
 import scala.jdk.CollectionConverters._
 import scala.util.Using
@@ -131,7 +133,7 @@ class TestForksSpec extends Specification {
         (TestForks.forkJvmOptions(Seq("-Xmx1g")).filter(_.startsWith("-Xmx")).last === "-Xmx1g")
     }
     "be this fork's: its JVM was started with the build's heap" in {
-      java.lang.management.ManagementFactory.getRuntimeMXBean.getInputArguments.asScala.toSeq must
+      ManagementFactory.getRuntimeMXBean.getInputArguments.asScala.toSeq must
         contain(s"-Xmx${TestForks.ForkHeapMb}m")
     }
   }
@@ -194,11 +196,11 @@ class TestForksSpec extends Specification {
 
   "the durations file" should {
     "read back what it writes, to a tenth of a second, whatever the default locale" in {
-      val saved = java.util.Locale.getDefault
-      java.util.Locale.setDefault(java.util.Locale.forLanguageTag("uk-UA"))
+      val saved = Locale.getDefault
+      Locale.setDefault(Locale.forLanguageTag("uk-UA"))
       val text =
         try TestForks.render(Map("controllers.ASpec" -> 12.34, "db.BSpec" -> 0.04))
-        finally java.util.Locale.setDefault(saved)
+        finally Locale.setDefault(saved)
       (text must contain("12.3\tcontrollers.ASpec")) and
         (TestForks.parseDurations(text.split("\n").toSeq) must beRight(
           Map("controllers.ASpec" -> 12.3, "db.BSpec" -> 0.0)))

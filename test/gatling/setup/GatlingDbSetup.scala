@@ -5,11 +5,14 @@ import org.intracer.wmua.{CategoryLink, Image, Vote}
 import org.scalawiki.wlx.dto.Monument
 import scalikejdbc._
 import services.PasswordHasher
+import services.counts.RoundCountsRecompute
+import testkit.CsvRows
 import testkit.TestData
 
 import java.io.File
 import scala.collection.mutable.ArrayBuffer
 import scala.util.Random
+import scala.util.Try
 
 case class GatlingFixtureData(
     port: Int,
@@ -134,7 +137,7 @@ object GatlingDbSetup {
     * (`modules.RoundCountsTask`'s, whose timer runs beside the load), which recounts the rounds
     * after the inserts.
     */
-  def load(port: Int, cfg: GatlingConfig.type, recompute: services.counts.RoundCountsRecompute): GatlingFixtureData = {
+  def load(port: Int, cfg: GatlingConfig.type, recompute: RoundCountsRecompute): GatlingFixtureData = {
     val numUsers = cfg.users
     val fraction = cfg.jurorFraction
     val maxRate = cfg.maxRate
@@ -195,11 +198,11 @@ object GatlingDbSetup {
       SQL("SET foreign_key_checks = 0").execute.apply()
       SQL("SET unique_checks = 0").execute.apply()
 
-      testkit.CsvRows.eachWithHeaders(new File(MonumentsCsv)) { rows =>
+      CsvRows.eachWithHeaders(new File(MonumentsCsv)) { rows =>
         rows.map(monument).grouped(1000).foreach(batch => TestData.insertFreshMonuments(batch))
       }
       // each file's page id and monument id, in the CSV's order
-      val files = testkit.CsvRows.eachWithHeaders(new File(ImagesCsv)) { rows =>
+      val files = CsvRows.eachWithHeaders(new File(ImagesCsv)) { rows =>
         val ids = Vector.newBuilder[(Long, Option[String])]
         rows.flatMap(image).grouped(1000).foreach { batch =>
           TestData.insertImages(batch)
@@ -308,17 +311,17 @@ object GatlingDbSetup {
   /** The row's image, or none without a numeric page id. */
   private def image(row: Map[String, String]): Option[Image] =
     row.get("page_id").filter(_.nonEmpty).flatMap { pid =>
-      scala.util.Try(pid.toLong).toOption.map { pageId =>
+      Try(pid.toLong).toOption.map { pageId =>
         Image(
           pageId = pageId,
           title = row.getOrElse("title", ""),
           url = row.get("url").filter(_.nonEmpty),
           pageUrl = row.get("page_url").filter(_.nonEmpty),
-          width = row.get("width").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
-          height = row.get("height").flatMap(s => scala.util.Try(s.toInt).toOption).getOrElse(0),
+          width = row.get("width").flatMap(s => Try(s.toInt).toOption).getOrElse(0),
+          height = row.get("height").flatMap(s => Try(s.toInt).toOption).getOrElse(0),
           monumentId = row.get("monument_id").filter(_.nonEmpty),
           author = row.get("author").filter(_.nonEmpty),
-          size = row.get("size_bytes").flatMap(s => scala.util.Try(s.toInt).toOption),
+          size = row.get("size_bytes").flatMap(s => Try(s.toInt).toOption),
           mime = row.get("mime").filter(_.nonEmpty),
           mediaType = row.get("media_type").filter(_.nonEmpty)
         )

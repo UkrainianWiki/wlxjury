@@ -2,10 +2,12 @@ package plans
 
 import com.dimafeng.testcontainers.MariaDBContainer
 import db.scalikejdbc.{HikariTestPool, SharedTestDb}
+import db.{Migrations, TestDbAddress, TestDocker}
 import org.testcontainers.utility.DockerImageName
 import scalikejdbc.ConnectionPool
 
 import java.sql.{Connection, DriverManager, ResultSet}
+import scala.util.Try
 import scala.util.Using
 
 /** QueryPlanSpec's own MariaDB (decision 4): a container of its own in the spec's own forked JVM
@@ -28,7 +30,7 @@ final class PlanDb private (
   def root(): Connection = DriverManager.getConnection(url, "root", password)
 
   def stop(): Unit = {
-    scala.util.Try(ConnectionPool.closeAll())
+    Try(ConnectionPool.closeAll())
     container.stop()
   }
 }
@@ -86,17 +88,17 @@ object PlanDb {
       "--lock-wait-timeout=60"
     )
     val t0 = System.nanoTime()
-    db.TestDocker.start("the query plan database", container)
+    TestDocker.start("the query plan database", container)
     val started = (System.nanoTime() - t0) / 1e9
     try {
       Class.forName(container.driverClassName)
-      val url = db.TestDbAddress.jdbcUrl("the query plan database", container)
+      val url = TestDbAddress.jdbcUrl("the query plan database", container)
       ConnectionPool.singleton(HikariTestPool(url, container.username, container.password,
         name = "query-plans", minimumIdle = 1, maximumPoolSize = 4))
       val t1 = System.nanoTime()
-      db.Migrations.migrate(url, container.username, container.password)
+      Migrations.migrate(url, container.username, container.password)
       new PlanDb(container, url, started, (System.nanoTime() - t1) / 1e9)
-    } catch { case e: Throwable => scala.util.Try(container.stop()); throw e }
+    } catch { case e: Throwable => Try(container.stop()); throw e }
   }
 
   def execute(c: Connection, sql: String): Unit = Using.resource(c.createStatement())(_.execute(sql))

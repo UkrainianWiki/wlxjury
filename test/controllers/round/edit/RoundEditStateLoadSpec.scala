@@ -2,6 +2,7 @@ package controllers
 package round.edit
 
 import controllers.SettingLock.Editable
+import db.scalikejdbc.RoundUser
 import db.scalikejdbc.{Round, TestDb, User}
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
@@ -32,7 +33,7 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         val judge = admin("judge@example.com")
         val other = admin("admin@example.com")
         val round = TestData.insertRound(Round(None, 1, Some("R"), c, active = true, status = Some(Round.Status.Active)))
-        TestData.addRoundUsers(round, Seq(db.scalikejdbc.RoundUser(round.getId, judge.getId, "jury", active = true)))
+        TestData.addRoundUsers(round, Seq(RoundUser(round.getId, judge.getId, "jury", active = true)))
         def state(
             u: User) = RoundEditState.load(Secured.withSeries(u, Some(c.toString)), Round.findById(round.getId).get,
           Round.findByContest(c), criteriaEnabled = true)

@@ -4,16 +4,21 @@ import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, TxRunner, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.Configuration
+import play.api.Logger
 import play.api.data.Forms._
 import play.api.data.{Form, FormError}
 import play.api.i18n.I18nSupport
+import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import services.diagnostics.ContestHealth
+import services.diagnostics.ContestIdentity
+import services.imports.WikiTitle
 import services.imports.{CommonsSource, FileTitles, ImportSource, NameProbe, SourceName}
 import services.jobs.Job
 import services.{ImageService, LocalImageCacheService}
 
+import java.time.LocalDate
 import javax.inject.Inject
 import scala.concurrent.ExecutionContext
 import scala.concurrent.duration._
@@ -78,7 +83,7 @@ class ImageController @Inject() (
     )(f)
 
   /** The contest's latest import jobs, each with what it does. */
-  private def importJobs(contestId: Long)(implicit messages: play.api.i18n.Messages): Seq[(Job, String)] =
+  private def importJobs(contestId: Long)(implicit messages: Messages): Seq[(Job, String)] =
     imageService.latestJobs(contestId).map(j => j -> imageService.title(j))
 
   /** The number of files in the contest's source, if it is a category. */
@@ -263,7 +268,7 @@ class ImageController @Inject() (
 
   val importImagesForm = Form(
     tuple(
-      "source" -> services.imports.WikiTitle.mapping,
+      "source" -> WikiTitle.mapping,
       "list" -> text,
       "action" -> text
     )
@@ -311,7 +316,7 @@ object ImageController {
   /** The posted period checked: its days (both or none) and its timezone; else the form with its errors. */
   def checkedPeriod(
       bound: Form[(Option[String], Option[String], String)]): Either[Form[(Option[String], Option[String], String)],
-    (Option[java.time.LocalDate], Option[java.time.LocalDate], String)] = {
+    (Option[LocalDate], Option[LocalDate], String)] = {
     import org.intracer.wmua.UploadWindow
     bound.value match {
       case None                                  => Left(bound)
@@ -361,16 +366,16 @@ object ImageController {
   /** The form's identity warning (DG10): the contest and what the source names, both escaped where
     * shown (Twirl, the script's textContent).
     */
-  def identityWarningText(contest: ContestJury, check: services.diagnostics.ContestIdentity.SourceCheck)(implicit
-      messages: play.api.i18n.Messages): String =
-    messages("import.source.identity.warn", services.diagnostics.ContestIdentity.describe(contest),
+  def identityWarningText(contest: ContestJury, check: ContestIdentity.SourceCheck)(implicit
+      messages: Messages): String =
+    messages("import.source.identity.warn", ContestIdentity.describe(contest),
       check.identity.describe)
 
   /** A source name's failed check (WARN): the name quoted, never Commons' text. */
-  private val logger = play.api.Logger("services.imports.SourceName")
+  private val logger = Logger("services.imports.SourceName")
 
   /** A contest's upload period changed (V121): who and what, by ids and dates only. */
-  private[controllers] val periodLogger = play.api.Logger("contests.uploadPeriod")
+  private[controllers] val periodLogger = Logger("contests.uploadPeriod")
 
   /** The form's `sourceAs` values, the both-exist choice's only: read the prefix-less name as
     * the page, or as its category.

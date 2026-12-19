@@ -3,6 +3,8 @@ package data
 
 import org.specs2.mutable.Specification
 
+import scala.util.matching.Regex
+
 /** A tripwire, not a proof: a source scan of `app/` (no database) for the writes that once made
   * contests share one list of files.
   *
@@ -28,7 +30,7 @@ class CategoryOwnershipGuardSpec extends Specification {
 
   private lazy val sources = SourceScan.files("app", ".scala")
 
-  private def counts(pattern: scala.util.matching.Regex): Map[String, Int] =
+  private def counts(pattern: Regex): Map[String, Int] =
     SourceScan.hits(sources, pattern).map { case (file, lines) => file.replaceFirst("^.*?(app/)", "$1") -> lines.size }
 
   /** References to `name` other than its definition that are not calls: a method value

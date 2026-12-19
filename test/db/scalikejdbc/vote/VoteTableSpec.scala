@@ -6,6 +6,8 @@ import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
 
+import java.sql.SQLException
+
 /** The vote table's own guards, which the writers rely on: a vote row is of an image that exists
   * and goes with it (V58's foreign key, ON DELETE CASCADE), and `vote_aside` has `vote`'s columns
   * in `vote`'s order, since a move aside copies the rows by `SELECT s.*` ([[ImageJdbc]]).
@@ -27,7 +29,7 @@ class VoteTableSpec extends DbSpec {
     }
 
     "refuse a vote row for an image that doesn't exist" in {
-      (TestData.insertVote(404L, rate = 0, juryId = 1L, roundId = 1L) must throwA[java.sql.SQLException]) and
+      (TestData.insertVote(404L, rate = 0, juryId = 1L, roundId = 1L) must throwA[SQLException]) and
         (selectionDao.findAll() must beEmpty)
     }
 

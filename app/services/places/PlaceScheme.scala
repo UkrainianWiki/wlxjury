@@ -1,5 +1,6 @@
 package services.places
 
+import db.scalikejdbc.CountryFilesCache
 import db.scalikejdbc.ImageJdbc
 import org.intracer.wmua.ContestJury
 import play.api.i18n.Messages
@@ -113,7 +114,7 @@ object PlaceScheme {
     } yield {
       val prefixes = ContestCountries.prefixes(contest)
       Countries(contest,
-        db.scalikejdbc.CountryFilesCache.countries(categoryId, prefixes)(
+        CountryFilesCache.countries(categoryId, prefixes)(
           ContestCountries.fileCountries(contest, ImageJdbc.categoryCountryLinks(categoryId, prefixes))))
     }
 }

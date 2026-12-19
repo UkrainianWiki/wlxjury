@@ -1,13 +1,31 @@
 package gatling.setup
 
 import com.dimafeng.testcontainers.MariaDBContainer
+import com.sun.net.httpserver.HttpServer
+import db.scalikejdbc.SharedTestDb
+import db.{TestDbAddress, TestDocker}
+import modules.RoundCountsTask
+import org.intracer.wmua.cmd.DistributeImages
 import org.testcontainers.utility.DockerImageName
 import play.api.inject.guice.GuiceApplicationBuilder
+import play.api.inject.guice.GuiceableModule
+import play.api.inject.{Binding, bind}
 import play.api.test.TestServer
 import scalikejdbc._
+import security.ProductionFilters
 
+import java.awt.Color
+import java.awt.image.BufferedImage
+import java.io.{ByteArrayOutputStream, File}
+import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import javax.imageio.ImageIO
+import scala.concurrent.Await
+import scala.concurrent.duration.Duration
 import scala.util.Random
+import scala.util.Try
 
 /** Stops the fixture's app (its job scheduler and recount timer: jobs.mode and roundCounts.mode
   * background), server and container, once, if [[GatlingTestFixture]] started them. Apart from
@@ -58,7 +76,7 @@ object GatlingTestFixture {
     */
   private def init(): (GatlingFixtureData, Seq[GatlingDbSetup.UncountedRound]) = {
     val container = MariaDBContainer(
-      dockerImageName = DockerImageName.parse(db.scalikejdbc.SharedTestDb.Image),
+      dockerImageName = DockerImageName.parse(SharedTestDb.Image),
       dbName = "wlxjury",
       dbUsername = "WLXJURY_DB_USER",
       dbPassword = "WLXJURY_DB_PASSWORD"
@@ -77,12 +95,12 @@ object GatlingTestFixture {
       "--max-allowed-packet=16M",
       "--skip-name-resolve"
     )
-    db.TestDocker.start("the Gatling fixture database", container)
+    TestDocker.start("the Gatling fixture database", container)
     // a failed choice (-Dwlxjury.test.db-direct=true where it can't be used) stops the container,
     // whose stop isn't registered yet
     val url =
-      try db.TestDbAddress.jdbcUrl("the Gatling fixture database", container)
-      catch { case e: Throwable => scala.util.Try(container.stop()); throw e }
+      try TestDbAddress.jdbcUrl("the Gatling fixture database", container)
+      catch { case e: Throwable => Try(container.stop()); throw e }
 
     val port = freePort()
     val app = new GuiceApplicationBuilder()
@@ -108,7 +126,7 @@ object GatlingTestFixture {
         "regions.countCache" -> GatlingConfig.regionCountCache
       ) ++ GatlingConfig.regionCounts.map("gallery.regionCounts" -> _) ++ timingConfig ++ csrfConfig ++ imagesConfig ++
         cspConfig ++ filtersConfig)
-      .overrides(categoryStub.map(play.api.inject.guice.GuiceableModule.fromPlayBinding).toSeq: _*)
+      .overrides(categoryStub.map(GuiceableModule.fromPlayBinding).toSeq: _*)
       .build()
     localApplication = Some(app)
     val server = TestServer(port, app)
@@ -118,7 +136,7 @@ object GatlingTestFixture {
     // the app first (its stop hooks stop the job scheduler and the recount timer), then the
     // server and the container; once, from a spec (GatlingFixtureLifecycle) or at the JVM's exit
     GatlingFixtureLifecycle.register { () =>
-      try scala.concurrent.Await.result(app.stop(), scala.concurrent.duration.Duration(60, "s"))
+      try Await.result(app.stop(), Duration(60, "s"))
       finally try server.stop()
         finally container.stop()
     }
@@ -132,7 +150,7 @@ object GatlingTestFixture {
       (GatlingDbSetup.loadFromDb(port), uncounted)
     } else {
       val started = System.nanoTime()
-      val data = GatlingDbSetup.load(port, GatlingConfig, app.injector.instanceOf[modules.RoundCountsTask].recompute)
+      val data = GatlingDbSetup.load(port, GatlingConfig, app.injector.instanceOf[RoundCountsTask].recompute)
       println(f"[GatlingDbSetup] fixture built in ${(System.nanoTime() - started) / 1e9}%.1f s")
       val uncounted = GatlingDbSetup.uncountedRounds()
       // a dump with a round partly counted would be restored by every later run: not saved
@@ -154,17 +172,17 @@ object GatlingTestFixture {
     * results compare only roughly. Any other value ("hikari", the default) keeps Play's pool.
     */
   private def choosePool(app: _root_.play.api.Application): Unit = {
-    val started = scalikejdbc.ConnectionPool.get().dataSource.getClass.getName
+    val started = ConnectionPool.get().dataSource.getClass.getName
     require(GatlingConfig.pool != "dbcp",
       "gatling.pool=dbcp is gone with commons-dbcp2: use small (HikariCP, 8 connections)")
     if (GatlingConfig.pool == "small") {
       val c = app.configuration
-      scalikejdbc.ConnectionPool.singleton(_root_.db.scalikejdbc.HikariTestPool(c.get[String]("db.default.url"),
+      ConnectionPool.singleton(_root_.db.scalikejdbc.HikariTestPool(c.get[String]("db.default.url"),
         c.get[String]("db.default.username"), c.get[String]("db.default.password"), name = "gatling-small",
         minimumIdle = 0, maximumPoolSize = 8))
     }
     println(s"[pool] at start: $started; for the run (gatling.pool=${GatlingConfig.pool}): " +
-      scalikejdbc.ConnectionPool.get().dataSource.getClass.getName)
+      ConnectionPool.get().dataSource.getClass.getName)
   }
 
   /** The CSRF filter skips POSTs too, as the simulations send none of its tokens; with
@@ -187,20 +205,20 @@ object GatlingTestFixture {
     */
   lazy val docsPhotos: Option[DocsPhotos.Photos] =
     if (!sys.props.get("ui.images").contains("docs")) None
-    else Some(DocsPhotos.load(new java.io.File("target/docs-photos"), DocsPhotos.lists(sys.props.get("ui.photos"))))
+    else Some(DocsPhotos.load(new File("target/docs-photos"), DocsPhotos.lists(sys.props.get("ui.photos"))))
 
   /** The image proxy's cache of the docs photos' thumbnails: emptied on every docs-mode start, as
     * which photo a file gets depends on the lists, their photos and the fixture.
     */
   // lazy, as cspMode: `data` (above) reads it during initialisation
-  private lazy val docsThumbs = new java.io.File("target/ui-shots/thumbs-docs")
+  private lazy val docsThumbs = new File("target/ui-shots/thumbs-docs")
 
   private def emptyDocsThumbs(): Unit = {
     import scala.jdk.CollectionConverters._
     val dir = docsThumbs.toPath.toAbsolutePath
-    if (java.nio.file.Files.isDirectory(dir)) {
-      val walk = java.nio.file.Files.walk(dir)
-      try walk.iterator().asScala.toSeq.sortBy(-_.getNameCount).filter(_ != dir).foreach(java.nio.file.Files.delete)
+    if (Files.isDirectory(dir)) {
+      val walk = Files.walk(dir)
+      try walk.iterator().asScala.toSeq.sortBy(-_.getNameCount).filter(_ != dir).foreach(Files.delete)
       finally walk.close()
     }
     println(s"[images] emptied $dir")
@@ -212,16 +230,16 @@ object GatlingTestFixture {
       val docs = docsPhotos.isDefined
       if (docs) emptyDocsThumbs()
       val png = {
-        val image = new java.awt.image.BufferedImage(640, 480, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        val image = new BufferedImage(640, 480, BufferedImage.TYPE_INT_RGB)
         val g = image.createGraphics()
-        g.setColor(new java.awt.Color(120, 140, 160))
+        g.setColor(new Color(120, 140, 160))
         g.fillRect(0, 0, 640, 480)
         g.dispose()
-        val out = new java.io.ByteArrayOutputStream()
-        javax.imageio.ImageIO.write(image, "png", out)
+        val out = new ByteArrayOutputStream()
+        ImageIO.write(image, "png", out)
         out.toByteArray
       }
-      val stub = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
+      val stub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
       stub.createContext("/",
         exchange => {
           // docs mode: 503 until the fixture's files are known, so nothing is cached unprotected
@@ -229,8 +247,8 @@ object GatlingTestFixture {
             case None         => (200, "image/png", png)
             case Some(photos) =>
               photos.photo(exchange.getRequestURI.getPath)
-                .fold((503, "text/plain", "docs photos not ready".getBytes(java.nio.charset.StandardCharsets.UTF_8)))(
-                  b => (200, "image/jpeg", b))
+                .fold((503, "text/plain", "docs photos not ready".getBytes(StandardCharsets.UTF_8)))(b =>
+                  (200, "image/jpeg", b))
           }
           exchange.getResponseHeaders.set("Content-Type", contentType)
           exchange.sendResponseHeaders(status, body.length.toLong)
@@ -243,7 +261,7 @@ object GatlingTestFixture {
       Map(
         "wlxjury.thumbs.wiki-base-url" -> base,
         "wlxjury.thumbs.local-path" -> (if (docs) docsThumbs
-                                        else new java.io.File("target/ui-shots/thumbs")).getAbsolutePath
+                                        else new File("target/ui-shots/thumbs")).getAbsolutePath
       )
     }
 
@@ -261,7 +279,7 @@ object GatlingTestFixture {
 
   private def cspConfig: Map[String, Any] =
     cspMode.fold(Map.empty[String, Any]) { mode =>
-      val directives = security.ProductionFilters.cspDirectives.map { case (name, values) =>
+      val directives = ProductionFilters.cspDirectives.map { case (name, values) =>
         name -> (if (mode == "strict" && name == "script-src") "'self'" else values.mkString(" "))
       }
       println(s"[csp] " + directives.map { case (n, v) => s"$n $v" }.mkString("; "))
@@ -277,7 +295,7 @@ object GatlingTestFixture {
     */
   private def filtersConfig: Map[String, Any] = {
     import scala.jdk.CollectionConverters._
-    val release = security.ProductionFilters.release.getStringList("play.filters.enabled").asScala.toSeq
+    val release = ProductionFilters.release.getStringList("play.filters.enabled").asScala.toSeq
       .filter(f => cspMode.isDefined || f != "play.filters.csp.CSPFilter")
     Map("play.filters.enabled" -> release.flatMap { f =>
       if (f == "modules.SessionLifetimeFilter")
@@ -291,10 +309,10 @@ object GatlingTestFixture {
     * category links ([[StubCategoryFiles]]), not from Commons: a measurement of the cut picker with a
     * category filter stays offline. Off by default.
     */
-  private def categoryStub: Option[play.api.inject.Binding[_]] =
+  private def categoryStub: Option[Binding[_]] =
     Option.when(sys.props.get("gatling.categoryStub").contains("true")) {
       println("[categoryStub] a category filter's files from the fixture's category links, not Commons")
-      play.api.inject.bind[org.intracer.wmua.cmd.DistributeImages].to[StubCategoryFiles]
+      bind[DistributeImages].to[StubCategoryFiles]
     }
 
   /** The timing log's file, if enabled. */

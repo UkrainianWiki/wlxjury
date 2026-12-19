@@ -1,6 +1,7 @@
 package services
 
 import controllers.OAuthController
+import db.scalikejdbc.{AccountChangeJdbc, SeriesAdminJdbc}
 import db.scalikejdbc.{
   AccountToken,
   AccountTokenJdbc,
@@ -95,7 +96,7 @@ object ShareLinkService {
     */
   private def adminContests(actor: User)(implicit session: DBSession): Set[Long] =
     UserContestJdbc.findByUser(actor.getId).filter(_.role == User.ADMIN_ROLE).map(_.contestId).toSet ++
-      db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(actor.getId)
+      SeriesAdminJdbc.seriesAccountContests(actor.getId)
 
   /** The rule itself, on what was read: `adminOf` is `actor`'s admin contests, `everLinked` whether
     * the account has, or had, an identity (read only for a new admin without a password).
@@ -246,7 +247,7 @@ object ShareLinkService {
           // the account change log, in the same transaction: a link shown, never mailed; in the
           // contest only if the account is in it (root may name any)
           val logContest = contestId.filter(c => invitation || UserContestJdbc.find(accountId, c).nonEmpty)
-          AccountChangeLog.record(actor, accountId, logContest, db.scalikejdbc.AccountChangeJdbc.ShareLink,
+          AccountChangeLog.record(actor, accountId, logContest, AccountChangeJdbc.ShareLink,
             newValue = Some(purpose), mailSent = Some(false))
           AccountTokenJdbc.find(id).toRight(NotInContest).map(link => (link, token, account, revoked))
         }

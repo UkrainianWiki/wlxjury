@@ -9,8 +9,11 @@ import services.imports.ImageImportHandler.Mode
 import services.imports.{ImageImportHandler, ImportParams, ImportSource, MonumentListImportHandler}
 import services.jobs.{Job, JobJdbc, JobScheduler}
 import services.regions.ContestKind
+import views.JobTitleText
 
+import java.sql.SQLIntegrityConstraintViolationException
 import javax.inject.Inject
+import scala.util.control.NoStackTrace
 
 /** Imports a contest's files from Commons, and updates their monument ids and the
   * monument lists: as background jobs ([[ImageImportHandler]],
@@ -127,7 +130,7 @@ class ImageService @Inject() (
       .sortBy(-_.id)
 
   /** What the job does, for messages, e.g. "Importing files from Category:…". */
-  def title(job: Job)(implicit messages: Messages): String = views.JobTitleText(jobs.title(job))
+  def title(job: Job)(implicit messages: Messages): String = JobTitleText(jobs.title(job))
 
   /** Creates the job in a transaction, and starts it once that has committed. */
   private def start(create: DBSession => Either[Job, Job]): Either[Job, Job] = {
@@ -143,7 +146,7 @@ object ImageService {
     * roll back what it had queued, and caught around it.
     */
   private final class AlreadyRunning(val running: Seq[Job]) extends RuntimeException
-      with scala.util.control.NoStackTrace
+      with NoStackTrace
 
   /** What holds the files page's buttons ([[ImageService.busy]]): `files`, the contest's import
     * (of either mode: adding files, or setting their monument ids), which holds "Import files" and
@@ -186,7 +189,7 @@ object ImageService {
     catch {
       // two transactions adding it at once (two rounds' fills linking files, R6a; an import): the second's
       // insert waits for the first and fails on the unique title; the row is there now, read again
-      case _: java.sql.SQLIntegrityConstraintViolationException if attempts > 1 => ownCategoryId(contestId, attempts - 1)
+      case _: SQLIntegrityConstraintViolationException if attempts > 1 => ownCategoryId(contestId, attempts - 1)
     }
 
   /** Makes the contest's own category `categoryId` its list of files (the one call that sets it). */

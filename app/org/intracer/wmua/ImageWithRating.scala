@@ -1,6 +1,7 @@
 package org.intracer.wmua
 
 import db.scalikejdbc.{Round, User, VoteSql}
+import play.api.i18n.Messages
 
 import java.text.DecimalFormat
 import java.text.NumberFormat
@@ -158,7 +159,7 @@ case class ImageWithRating(
     * over the rated jurors, `9.67 (29 / 3 jurors)` over the assigned, `29 (sum of 3 jurors)` in
     * an [[AverageRule.Sum]] round.
     */
-  def rateText(round: Round)(implicit messages: play.api.i18n.Messages): String =
+  def rateText(round: Round)(implicit messages: Messages): String =
     if (round.isBinary || ownVote || assignedJurors < 2) rateString(round)
     else if (round.averageRule == AverageRule.Sum) messages("average.sum", rateSum.toString, assignedJurors.toString)
     else messages("average.rate", Formatter.fmt.format(totalRate(round)), denominator(round))
@@ -171,7 +172,7 @@ case class ImageWithRating(
     * text in points (`3.75` over `7.50 (15 / 2 of 3 jurors)`); nothing for a file of fewer than
     * two jurors (its text the number alone) or in a yes/no round.
     */
-  def rateDetail(round: Round)(implicit messages: play.api.i18n.Messages): String =
+  def rateDetail(round: Round)(implicit messages: Messages): String =
     if (round.isBinary || ownVote || assignedJurors < 2) ""
     else if (round.averageRule == AverageRule.Sum || round.starUnits != 1) rateText(round)
     else withoutLead(rateText(round), Formatter.fmt.format(totalRate(round)))
@@ -180,7 +181,7 @@ case class ImageWithRating(
     * assigned, or `29 / 3 jurors` when all rated), `29 / 3 jurors` (the assigned); in an
     * [[AverageRule.Sum]] round, `sum of 3 jurors`.
     */
-  def denominator(round: Round)(implicit messages: play.api.i18n.Messages): String = {
+  def denominator(round: Round)(implicit messages: Messages): String = {
     val n = ratedJurors(round)
     round.averageRule match {
       case AverageRule.Sum                          => messages("average.denominator.sum", assignedJurors.toString)
@@ -207,7 +208,7 @@ case class ImageWithRating(
     * `3.63 (Σ 29, sum of 3 jurors)`, the stars of the rated jurors' average ([[starRate]]). A
     * round of one criterion ([[Round.singleCriterion]]) as a rated round: [[rateText]].
     */
-  def criteriaRateString(round: Round)(implicit messages: play.api.i18n.Messages): String = {
+  def criteriaRateString(round: Round)(implicit messages: Messages): String = {
     val stars = criteriaStars(round)
     if (round.singleCriterion) rateText(round)
     else if (ownVote || assignedJurors < 2) messages("criteria.rate.one", stars, rateSum.toString)
@@ -226,7 +227,7 @@ case class ImageWithRating(
     * [[criteriaRateString]] without that number, `(Σ 14.50: 29 / 2 of 3 jurors)`, `(Σ 29, sum of 3
     * jurors)`, one vote's `(Σ 7)` (as [[rateDetail]]); a round of one criterion's [[rateDetail]].
     */
-  def criteriaRateDetail(round: Round)(implicit messages: play.api.i18n.Messages): String =
+  def criteriaRateDetail(round: Round)(implicit messages: Messages): String =
     if (round.singleCriterion) rateDetail(round)
     else withoutLead(criteriaRateString(round), criteriaStars(round))
 

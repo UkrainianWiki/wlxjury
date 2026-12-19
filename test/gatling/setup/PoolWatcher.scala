@@ -2,6 +2,7 @@ package gatling.setup
 
 import com.sun.management.GarbageCollectionNotificationInfo
 import com.zaxxer.hikari.HikariDataSource
+import scalikejdbc.ConnectionPool
 
 import java.io.{File, PrintWriter}
 import java.lang.management.ManagementFactory
@@ -46,7 +47,7 @@ object PoolWatcher {
         case e: NotificationEmitter => e.addNotificationListener(listener, null, null)
         case _                      =>
       }
-      val cp = scalikejdbc.ConnectionPool.get()
+      val cp = ConnectionPool.get()
       // Play's HikariCP pool or a HikariTestPool (gatling.pool=small), or another ScalikeJDBC
       // pool (no count of waiting threads, -1)
       val sample: () => (Int, Int, Int) = cp.dataSource match {

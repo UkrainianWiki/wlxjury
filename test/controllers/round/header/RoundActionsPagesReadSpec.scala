@@ -3,13 +3,16 @@ package round.header
 
 import db.scalikejdbc._
 import flow.Phase
+import flow.{Availability, MenuTab, RoundActions}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element}
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.DBSession
 import testkit.{PageLoads, ReadOnlyFixtureSpec, RoundPhaseFixtures}
+import views.HelpLinksCheck
 
 import scala.jdk.CollectionConverters._
 
@@ -72,20 +75,20 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
         } yield {
           val sessionUser = sessionOf(account, c.id)
           val stored = roundDao.findById(round.getId).get
-          val pause = RoundViewers.of(sessionUser, stored).fold[flow.Availability](flow.Availability.Hidden)(viewer =>
-            flow.RoundActions.of(RoundPhases.read(stored), viewer, RoundActionFacts.read(sessionUser, stored))
-              .getOrElse("round-juror-pause", flow.Availability.Hidden))
+          val pause = RoundViewers.of(sessionUser, stored).fold[Availability](Availability.Hidden)(viewer =>
+            RoundActions.of(RoundPhases.read(stored), viewer, RoundActionFacts.read(sessionUser, stored))
+              .getOrElse("round-juror-pause", Availability.Hidden))
           val forms = pauseForms(doc).size
           val reason = Option(doc.getElementById("round-juror-pause-refused")).map(_.text)
           val where = s"${phase.id}, ${account.email}"
           val shown = pause match {
-            case flow.Availability.Offered =>
+            case Availability.Offered =>
               Option.when(forms == 0 || reason.isDefined)(
                 s"$where: offered; the page shows $forms forms, reason $reason")
-            case flow.Availability.Refused(key) =>
+            case Availability.Refused(key) =>
               Option.when(forms > 0 || !reason.exists(_.nonEmpty) || doc.select("td.juror-voting").isEmpty)(
                 s"$where: refused ($key); the page shows $forms forms, reason $reason")
-            case flow.Availability.Hidden =>
+            case Availability.Hidden =>
               Option.when(forms > 0 || reason.isDefined)(s"$where: hidden; the page shows $forms forms, reason $reason")
           }
           val jury = Option.when(!doc.select(JuryLinks).isEmpty)(s"$where: the jury's changes on the statistics: " +
@@ -93,9 +96,9 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
           (phase, account, pause, shown.toSeq ++ jury.toSeq)
         }
         def offeredTo(account: User) =
-          seen.collect { case (phase, a, flow.Availability.Offered, _) if a == account => phase }.toSet
+          seen.collect { case (phase, a, Availability.Offered, _) if a == account => phase }.toSet
         def refusedTo(account: User) =
-          seen.collect { case (phase, a, _: flow.Availability.Refused, _) if a == account => phase }.toSet
+          seen.collect { case (phase, a, _: Availability.Refused, _) if a == account => phase }.toSet
         // not by seeing nothing: the admins and root get the buttons where the round is free and the reason where a job
         // holds it; the organizer opens the page in every phase, the juror in none
         (seen.flatMap(_._4) must beEmpty) and
@@ -120,7 +123,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
         } yield {
           val id = round.getId
           val where = s"${phase.id}, ${account.email}"
-          val shown = pageShown(app, c, account, round, s"/roundstat/$id", flow.MenuTab.Statistics, "stat") { d =>
+          val shown = pageShown(app, c, account, round, s"/roundstat/$id", MenuTab.Statistics, "stat") { d =>
             // no link of the page's own to another tab's page: the review page, Round info or the round form are the
             // header's tabs (its File rules tab is the one link to either); a link to Matching files' Disqualified tab
             // (its section of the round's disqualified files, design D step 4, part 2) is a section's, as the form's
@@ -137,10 +140,10 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
         // not by seeing nothing: the admin's header with Start or Stop where the round is given out or held, the
         // organizer's with none
         (seen.flatMap(_._4) must beEmpty) and
-          (seen.collect { case (phase, a, Some(flow.Availability.Offered), _) if a == c.admin => phase }.toSet must_==
+          (seen.collect { case (phase, a, Some(Availability.Offered), _) if a == c.admin => phase }.toSet must_==
             (Phase.givenOut ++ Phase.held)) and
-          (seen.collect { case (_, a, Some(s), _) if a == c.organizer => s }.toSet must_== Set[flow.Availability](
-            flow.Availability.Hidden))
+          (seen.collect { case (_, a, Some(s), _) if a == c.organizer => s }.toSet must_== Set[Availability](
+            Availability.Hidden))
       }
     }
 
@@ -168,7 +171,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
       readApp { app =>
         val f = fixture
         val c = f.c
-        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val seen = for {
           phase <- Phase.all
           round = f.rounds(phase)
@@ -176,7 +179,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
         } yield {
           val id = round.getId
           val where = s"${phase.id}, ${account.email}"
-          val shown = pageShown(app, c, account, round, formPath(c, round), flow.MenuTab.Rules, "rules") { d =>
+          val shown = pageShown(app, c, account, round, formPath(c, round), MenuTab.Rules, "rules") { d =>
             if (account == c.organizer) {
               // every address the page links or posts to answers the organizer: 200, or a redirect to a page that does
               // (the round's frame: the bar of rounds, the header, the help line and the tab; the top bar is every page's)
@@ -241,7 +244,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
         }
         // not by seeing nothing: the admin's header with Start or Stop where the round is given out or held
         (seen.flatMap(_._4) must beEmpty) and
-          (seen.collect { case (phase, a, Some(flow.Availability.Offered), _) if a == c.admin => phase }.toSet must_==
+          (seen.collect { case (phase, a, Some(Availability.Offered), _) if a == c.admin => phase }.toSet must_==
             (Phase.givenOut ++ Phase.held)) and
           (seen.count(_._2 == c.organizer) === Phase.all.size)
       }
@@ -260,7 +263,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
               Seq(("1", 1), ("2", 0), ("3", 0))) and
             (d.select("#round-header-menu a:not(.help-link), #round-header form, #round-header-state").size === 0) and
             (d.select("#round-setup-steps").size === 0) and
-            (views.HelpLinksCheck.visibleText(
+            (HelpLinksCheck.visibleText(
               d.selectFirst("#round-header + #round-tab-help")) === "Which files this round takes") and
             (skippedHeading(d) must beNone)
         }
@@ -285,10 +288,10 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
     * of the page. Left: the page is refused (its status).
     */
   private def pageShown(app: Application, c: RoundPhaseFixtures#PhaseContest, account: User, round: Round, path: String,
-      here: flow.MenuTab, from: String, titleKey: Option[String] = None, tab: Option[String] = None,
+      here: MenuTab, from: String, titleKey: Option[String] = None, tab: Option[String] = None,
       version: Option[Long] = None)(
       extra: Document => Seq[Option[String]]): Either[Int, (RoundHeader, Seq[String])] = {
-    val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+    val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
     val result = fixture.pages(app, FakeRequest(GET, path).withSession(Secured.UserName -> account.email))
     val code = status(result)
     if (code != OK) Left(code)
@@ -332,7 +335,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
       readApp { app =>
         val f = fixture
         val c = f.c
-        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val accounts = Seq(c.admin, c.organizer)
         val seen = for {
           phase <- Phase.all
@@ -350,7 +353,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
             case "lines" => s"/admin/rounds/$id/files?tab=lines&version=$lines"
             case _       => s"/admin/rounds/$id/files?tab=$tab"
           }
-          val shown = pageShown(app, c, account, round, path, flow.MenuTab.Files, "review", tab = Some(tab),
+          val shown = pageShown(app, c, account, round, path, MenuTab.Files, "review", tab = Some(tab),
             version = Some(lines)) { d =>
             Seq(
               // the tab's help line (the round's frame, part A of docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md):
@@ -381,10 +384,10 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
         // the tab (RoundHeaderViewSpec), the organizer's with none
         (seen.flatMap(_._4) must beEmpty) and
           (seen.size === Phase.all.size * accounts.size * 3) and
-          (seen.collect { case (phase, a, Some(flow.Availability.Offered), _) if a == c.admin => phase }.toSet must_==
+          (seen.collect { case (phase, a, Some(Availability.Offered), _) if a == c.admin => phase }.toSet must_==
             (Phase.givenOut ++ Phase.held)) and
-          (seen.collect { case (_, a, Some(s), _) if a == c.organizer => s }.toSet must_== Set[flow.Availability](
-            flow.Availability.Hidden))
+          (seen.collect { case (_, a, Some(s), _) if a == c.organizer => s }.toSet must_== Set[Availability](
+            Availability.Hidden))
       }
     }
   }
@@ -402,7 +405,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
         } yield {
           val id = round.getId
           val where = s"${phase.id}, ${account.email}"
-          val shown = pageShown(app, c, account, round, s"/admin/rounds/$id/jurors", flow.MenuTab.Jurors, "jurors") {
+          val shown = pageShown(app, c, account, round, s"/admin/rounds/$id/jurors", MenuTab.Jurors, "jurors") {
             d =>
               val outside = Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/rules").flatMap(outsideHeader(d, _))
               Seq(
@@ -421,7 +424,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
           (phase, account, shown.map(_._1.startStop).toOption, problems)
         }
         (seen.flatMap(_._4) must beEmpty) and
-          (seen.collect { case (phase, a, Some(flow.Availability.Offered), _) if a == c.admin => phase }.toSet must_==
+          (seen.collect { case (phase, a, Some(Availability.Offered), _) if a == c.admin => phase }.toSet must_==
             (Phase.givenOut ++ Phase.held))
       }
     }
@@ -433,7 +436,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
       readApp { app =>
         val f = fixture
         val c = f.c
-        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val accounts = Seq(c.admin, c.organizer)
         val seen = for {
           phase <- Phase.all
@@ -449,7 +452,7 @@ class RoundActionsPagesReadSpec extends ReadOnlyFixtureSpec[RoundActionsPages.Fi
         } yield {
           val where = s"$page, ${phase.id}, ${account.email}"
           val nameKey = "round.source.preview.title"
-          val shown = pageShown(app, c, account, round, path, flow.MenuTab.Files, "", Some(nameKey)) { d =>
+          val shown = pageShown(app, c, account, round, path, MenuTab.Files, "", Some(nameKey)) { d =>
             // the page's own links: outside the header and outside any nav (the top bar, the bar of rounds)
             val own = d.select("a[href]").asScala.toSeq
               .filterNot(a => a.parents.asScala.exists(p => p.id == "round-header" || p.tagName == "nav"))
@@ -519,7 +522,7 @@ private[header] object RoundActionsPages {
     * page's builder passes the user (`RoundHeader.load`'s scaladoc), with Matching files' tab and version: what the page
     * should render (`views.round.RoundHeaderViewSpec` holds the rendering of its values).
     */
-  def headerOf(c: RoundPhaseFixtures#PhaseContest, account: User, round: Round, here: flow.MenuTab, from: String,
+  def headerOf(c: RoundPhaseFixtures#PhaseContest, account: User, round: Round, here: MenuTab, from: String,
       tab: Option[String], version: Option[Long])(implicit session: DBSession): Option[RoundHeader] =
     // the user as a session in the contest has them (RoundPhaseFixtures.sessionOf), with a series grant's derived role
     RoundHeader.load(Round.findById(round.getId).get,
@@ -538,7 +541,7 @@ private[header] object RoundActionsPages {
 
   /** Whether the page passes the header its values: its `#round-header` is the rendering of [[headerOf]]'s header. */
   def wired(app: Application, d: Document, header: RoundHeader): Option[String] = {
-    val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+    val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
     val expected = Jsoup.parse(views.html.round.menu(header)(messages, FakeRequest("GET", "/").withCSRFToken).body)
       .getElementById("round-header")
     val shown = Option(d.getElementById("round-header"))

@@ -4,6 +4,7 @@ import db.scalikejdbc.{OwnDbApp, Round, SharedTestDb}
 import org.intracer.wmua.Image
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Application
+import play.api.inject.bind
 import services.RoundService
 import services.imports.{
   CommonsFileCheck,
@@ -133,7 +134,7 @@ class SharedWikimediaSpec extends AppDbSpec {
 
     "not reach the apps of their own, which keep the app's binding or their override" in {
       val fake = new FakeCommonsSource(Nil)
-      testDbAppWith(play.api.inject.bind[CommonsSource].toInstance(fake)) { implicit app =>
+      testDbAppWith(bind[CommonsSource].toInstance(fake)) { implicit app =>
         commonsOf(app) must be(fake)
       } and testDbAppWith() { implicit app =>
         commonsOf(app) must beAnInstanceOf[MwCommonsSource]

@@ -4,7 +4,9 @@ package site.http
 import controllers.site.http.DenialContestReasonFixture.fixture
 import db.scalikejdbc.{Round, User}
 import play.api.Application
+import play.api.libs.json.JsObject
 import play.api.libs.json.Json
+import play.api.mvc.RequestHeader
 import play.api.mvc.{ControllerComponents, Result}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
@@ -141,7 +143,7 @@ class DenialContestReasonSpec extends AppDbSpec {
         val json = contentAsJson(result)
         (json \ "error").as[String] === "forbidden"
         (json \ "reference").as[String] must beMatching("[0-9a-f]{8}")
-        json.as[play.api.libs.json.JsObject].keys === Set("error", "reference")
+        json.as[JsObject].keys === Set("error", "reference")
         Json.stringify(json) must not(contain("contest"))
         log.count(line =>
           line.contains("targetContestId=20 resource=\"contest:20\"") && line.endsWith("reason=not_member")) === 1
@@ -260,7 +262,7 @@ class DenialContestReasonSpec extends AppDbSpec {
         val round = fixture()
         val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> "admin"), None)
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
-          override protected def suggestedAccess(user: User)(implicit request: play.api.mvc.RequestHeader) =
+          override protected def suggestedAccess(user: User)(implicit request: RequestHeader) =
             throw new IllegalStateException("database down")
         }
 

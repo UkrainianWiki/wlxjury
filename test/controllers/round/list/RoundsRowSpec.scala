@@ -3,10 +3,15 @@ package round.list
 
 import db.scalikejdbc._
 import flow.Phase
+import org.jsoup.Jsoup
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.GlobalSettings
+import scalikejdbc.{DB, SQL}
+import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler, RoundStartBlock}
+import services.{RoundService, TestRoundServices}
 import testkit.TestData
 import testkit.{AppDbSpec, RoundPhaseFixtures}
 
@@ -81,26 +86,26 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = roundIn(c, Phase.Unfinished)
         val path = s"/admin/rounds?contestId=${c.id}"
         val without = statements(app, c.admin, path)
-        job(c, r, services.distribution.RoundRebalanceHandler.Kind, Some("done"), "add" -> c.jurors.head.getId)
+        job(c, r, RoundRebalanceHandler.Kind, Some("done"), "add" -> c.jurors.head.getId)
         val withJob = statements(app, c.admin, path)
-        def page(p: String) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+        def page(p: String) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, p).withSession(Secured.UserName -> c.admin.email).withCSRFToken).get))
         val row = page(path).selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
         val jurors = page(s"/admin/rounds/${r.getId}/jurors")
         val stored = roundDao.findById(r.getId).get
         val phase = RoundPhases.read(stored)
-        val en = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-        val refused = services.TestRoundServices.roundService().distributeReviewed(r.getId, c.admin.id,
+        val en = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val refused = TestRoundServices.roundService().distributeReviewed(r.getId, c.admin.id,
           jurors = Some(c.jurors.flatMap(_.id)))
         println(s"RoundsRowSpec statements per GET of Rounds, a round in review whose latest job is not its distribution's: $without, then $withJob")
-        (refused === services.RoundService.ReviewDistribution.Refused(services.RoundService.ReapplyUnfinishedKey,
+        (refused === RoundService.ReviewDistribution.Refused(RoundService.ReapplyUnfinishedKey,
           Seq(stored.number.toString))) and
           (phase === Phase.Unfinished) and (row.attr("data-phase") === phase.id) and
           (row.selectFirst(".wlx-round-start-state").attr("data-state") ===
-            services.distribution.RoundStartBlock.ReapplyFailed.reason) and
+            RoundStartBlock.ReapplyFailed.reason) and
           (row.selectFirst("a.round-name-link").attr("href") === s"/admin/rounds/${r.getId}/rules") and
           (jurors.getElementById("round-header-state").text ===
-            en(services.distribution.RoundStartBlock.ReapplyFailed.stateKey)) and
+            en(RoundStartBlock.ReapplyFailed.stateKey)) and
           (jurors.getElementById("round-jurors-reapply-unfinished") must not(beNull)) and
           (withJob must be_<=(without))
       }
@@ -113,10 +118,10 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
         val rounds = Round.findByContest(c.id)
         // a failed source edit (round_membership) as each round's latest job
         rounds.foreach(r =>
-          scalikejdbc.DB.localTx { implicit s =>
-            scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
-              VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(services.distribution.RoundMembershipHandler.Kind, c.id,
-              services.distribution.RoundDistributionHandler.SubjectType, r.getId,
+          DB.localTx { implicit s =>
+            SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+              VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(RoundMembershipHandler.Kind, c.id,
+              RoundDistributionHandler.SubjectType, r.getId,
               s"""{"roundId": ${r.getId}}""").update.apply()
           })
         val counts = Seq(c.admin, c.adminJuror).map(statements(app, _, s"/admin/rounds?contestId=${c.id}"))
@@ -133,15 +138,15 @@ class RoundsRowSpec extends AppDbSpec with RoundPhaseFixtures {
         val rounds = Round.findByContest(c.id)
         // a series admin whose live grant reaches the contest, without a real Admin row (RoundPhaseFixtures.seriesAdmin)
         val sa = seriesAdmin(c)
-        def failedEdit(r: Round): Unit = scalikejdbc.DB.localTx { implicit s =>
-          scalikejdbc.SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
-              VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(services.distribution.RoundMembershipHandler.Kind, c.id,
-            services.distribution.RoundDistributionHandler.SubjectType, r.getId,
+        def failedEdit(r: Round): Unit = DB.localTx { implicit s =>
+          SQL("""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+              VALUES (?, ?, ?, ?, 'failed', ?, '{}')""").bind(RoundMembershipHandler.Kind, c.id,
+            RoundDistributionHandler.SubjectType, r.getId,
             s"""{"roundId": ${r.getId}}""").update.apply()
         }
         val path = s"/admin/rounds?contestId=${c.id}"
         // the job column's Cancel and Retry forms as `who` gets them
-        def buttons(who: User) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+        def buttons(who: User) = Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, path)
             .withSession(
               Secured.signedInSession(who, who.email, keep = false) :+ (Secured.CurrentContestId -> c.id.toString): _*)

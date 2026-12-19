@@ -1,9 +1,12 @@
 package gatling
 
+import db.scalikejdbc.SharedTestDb
+import gatling.setup.GatlingFixtureLifecycle
 import gatling.setup.GatlingTestFixture
 import org.specs2.mutable.Specification
 import org.specs2.specification.AfterAll
 
+import java.net.URLEncoder
 import java.net.http.HttpRequest.BodyPublishers
 import java.net.http.HttpResponse.BodyHandlers
 import java.net.http.{HttpClient, HttpRequest}
@@ -30,8 +33,8 @@ class GatlingSmokeSpec extends Specification with AfterAll {
     * database's pool back.
     */
   override def afterAll(): Unit =
-    try gatling.setup.GatlingFixtureLifecycle.stop()
-    finally if (db.scalikejdbc.SharedTestDb.isStarted) db.scalikejdbc.SharedTestDb.reregisterDefault()
+    try GatlingFixtureLifecycle.stop()
+    finally if (SharedTestDb.isStarted) SharedTestDb.reregisterDefault()
 
   private val MaxMs = 1000L
   private lazy val base = s"http://localhost:${GatlingTestFixture.port}"
@@ -45,7 +48,7 @@ class GatlingSmokeSpec extends Specification with AfterAll {
       .followRedirects(HttpClient.Redirect.NEVER)
       .build()
 
-  private def enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+  private def enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
   private def formBody(params: (String, String)*): String =
     params.map { case (k, v) => s"${enc(k)}=${enc(v)}" }.mkString("&")

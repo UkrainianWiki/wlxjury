@@ -1,16 +1,19 @@
 package graphql
 
 import controllers.Secured
+import db.scalikejdbc.{ApiTokenJdbc, SharedTestDb}
 import db.scalikejdbc.{ApiTokenScope, Round, RoundUser, User, UserContestJdbc}
 import play.api.Application
 import play.api.libs.json.{JsNull, JsObject, Json}
 import play.api.mvc.{Cookie, Result}
 import scalikejdbc._
 import services.ApiTokenService
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
 import testkit.TestData
 
+import java.time.Year
 import scala.concurrent.Future
 import scala.concurrent.duration._
 
@@ -64,7 +67,7 @@ class GraphQLApiSpec extends AppDbSpec {
         status(gql(app, meQuery, headers = Seq(bearer("wlxj_" + "A" * 43)))) === UNAUTHORIZED
         val token = tokenOf(rootEmail)
         DB.autoCommit(implicit s =>
-          db.scalikejdbc.ApiTokenJdbc.revoke(db.scalikejdbc.ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id,
+          ApiTokenJdbc.revoke(ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id,
             userId(rootEmail)))
         status(gql(app, meQuery, headers = Seq(bearer(token)))) === UNAUTHORIZED
         val expired = tokenOf(jurorEmail)
@@ -312,13 +315,13 @@ class GraphQLApiSpec extends AppDbSpec {
       * nobody; one in old and one in B.
       */
     def seriesSetUp(): SeriesFixture = {
-      val thisYear = java.time.Year.now().getValue
+      val thisYear = Year.now().getValue
       val root = TestData.createAccount(User("Root", rootEmail, None, isRoot = true))
       def series(name: String) =
-        services.series.ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
+        ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
       def contest(seriesId: Long, year: Int, country: String) = {
         val c = TestData.insertContest(None, "Wiki Loves Monuments", year, country)
-        services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
+        ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
         c.getId
       }
       val a = series("Nepal")
@@ -329,7 +332,7 @@ class GraphQLApiSpec extends AppDbSpec {
       // a grant needs a member of the series' contests; the membership goes after it
       def grant(user: User, seriesId: Long, contestId: Long) = {
         TestData.addMembership(user.getId, contestId, "organizer")
-        val granted = services.series.SeriesAdmins.grant(root, seriesId, user.getId, None, None)
+        val granted = SeriesAdmins.grant(root, seriesId, user.getId, None, None)
         TestData.removeMembership(user.getId, contestId)
         granted.toOption.get.grantId
       }
@@ -426,7 +429,7 @@ class GraphQLApiSpec extends AppDbSpec {
       testDbApp { app =>
         val f = seriesSetUp()
         val root = User.findByEmail(rootEmail).head
-        services.series.SeriesAdmins.revoke(root, f.grantId, chain = false) must beRight
+        SeriesAdmins.revoke(root, f.grantId, chain = false) must beRight
         rolesOf(asSession(app, f.seriesAdmin, f.now, contestsQuery)) === Seq(f.prev -> Seq("JURY"))
         notFound(asSession(app, f.seriesAdmin, f.now, roundsQuery(f.now)))
       }
@@ -462,15 +465,15 @@ class GraphQLApiSpec extends AppDbSpec {
     implicit val cfg: Map[String, String] = Map("wlxjury.graphql.timeout" -> "1 second")
 
     "answer a run held up past it with a referenced timeout, the run's slot freed when it ends" in {
-      db.scalikejdbc.SharedTestDb.init()
-      db.scalikejdbc.SharedTestDb.truncateAll()
+      SharedTestDb.init()
+      SharedTestDb.truncateAll()
       testDbApp { app =>
         setUp()
         val token = tokenOf(rootEmail)
         val controller = app.injector.instanceOf[GraphQLController]
         controller.settings.timeout === 1.second
         // another connection holds the round table: the run's read of the rounds waits for it
-        val lock = scalikejdbc.ConnectionPool.borrow()
+        val lock = ConnectionPool.borrow()
         val held = try {
           lock.createStatement().execute("LOCK TABLES round WRITE")
           val result = gql(app, "{ contest(id: 10) { rounds { id } } }", headers = Seq(bearer(token)))

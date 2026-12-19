@@ -6,6 +6,7 @@ import org.intracer.wmua.ContestJury
 import play.api.i18n.I18nSupport
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import scalikejdbc.DBSession
+import services.jobs.Job
 import services.jobs.{JobJdbc, JobScheduler}
 import services.{AccountJoin, AccountJoinHandler}
 
@@ -113,7 +114,7 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       }
     }
 
-  private def mayManage(user: User, job: services.jobs.Job): Boolean = {
+  private def mayManage(user: User, job: Job): Boolean = {
     // a real Admin row, or a live series grant that reaches the contest (CA17), never a merged role
     val inJobContest = job.contestId.fold(user)(Secured.inContestReal(user, _))
     contestPermission(User.ADMIN_ROLES, job.contestId, accountReach = true)(inJobContest) &&

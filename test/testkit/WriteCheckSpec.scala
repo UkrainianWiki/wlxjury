@@ -6,6 +6,7 @@ import org.specs2.execute.{AsResult, Result}
 import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import play.api.test.Helpers
 import scalikejdbc._
 import security.ProductionFilters
 import testkit.TestData._
@@ -39,8 +40,8 @@ class WriteCheckSpec extends AppDbSpec {
       user: User): Long = DB.autoCommit(implicit s => ApiTokenJdbc.create(user.getId, "t", "hash-t", "pt", None))
 
   private def page(app: Application, viewer: User, path: String): Int =
-    play.api.test.Helpers.status(play.api.test.Helpers.route(app,
-      FakeRequest(play.api.test.Helpers.GET, path).withSession(Secured.UserName -> viewer.email).withCSRFToken).get)
+    Helpers.status(Helpers.route(app,
+      FakeRequest(Helpers.GET, path).withSession(Secured.UserName -> viewer.email).withCSRFToken).get)
 
   private def execute(statement: SQL[Nothing, NoExtractor]): Unit =
     DB.autoCommit { implicit s => statement.execute.apply(); () }

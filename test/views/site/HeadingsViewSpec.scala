@@ -7,7 +7,9 @@ import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.data.Form
+import play.api.data.Forms
 import play.api.data.Forms.{text, tuple}
+import play.api.i18n.Messages
 import play.api.mvc.{Flash, Request}
 import testkit.AppSpec
 
@@ -24,7 +26,7 @@ class HeadingsViewSpec extends AppSpec {
 
   private implicit val req: Request[_] = LargeViewRenders.request("/")
   private implicit val flash: Flash = Flash()
-  private implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
+  private implicit val msgs: Messages = LargeViewRenders.messages(req)
 
   private def h1s(html: String): Seq[(String, String)] =
     Jsoup.parse(html).select("h1").asScala.toSeq.map { h =>
@@ -46,7 +48,7 @@ class HeadingsViewSpec extends AppSpec {
       // the admin navbar counts the contest's rounds (Round.countByContest, its Statistics link): the
       // shared test database, so the example doesn't depend on a database spec having run before it
       SharedTestDb.initialized must beTrue
-      val form = Form(tuple("userstoimport" -> text, "role" -> text, "sendInvitation" -> play.api.data.Forms.boolean))
+      val form = Form(tuple("userstoimport" -> text, "role" -> text, "sendInvitation" -> Forms.boolean))
       h1s(contentAsString(views.html.importUsers(admin, form, 1L))) must_== Seq("h3" -> "import")
     }
 

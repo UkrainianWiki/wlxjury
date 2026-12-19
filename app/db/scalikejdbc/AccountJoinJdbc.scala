@@ -1,6 +1,8 @@
 package db.scalikejdbc
 
 import scalikejdbc._
+import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
+import services.jobs.JobJdbc
 import services.jobs.JobStatus
 
 /** The account join's database work (the account join plan's J-2,
@@ -70,7 +72,7 @@ object AccountJoinJdbc {
     else {
       val active = JobStatus.active.toSeq.sorted
       sql"""SELECT id, CAST(JSON_VALUE(params, ${AddPath}) AS UNSIGNED) FROM job
-            WHERE status IN ($active) AND kind = ${services.distribution.RoundRebalanceHandler.Kind}"""
+            WHERE status IN ($active) AND kind = ${RoundRebalanceHandler.Kind}"""
         .map(rs => rs.long(1) -> rs.long(2)).list.apply().collect { case (job, add) if ids.contains(add) => job }
     }
 
@@ -302,8 +304,8 @@ object AccountJoinJdbc {
     * distribution, a juror being added) or it is frozen (`freeze_count > 0`).
     */
   def roundBusy(roundId: Long)(implicit session: DBSession): Boolean =
-    services.jobs.JobJdbc.activeByDedupeKey(
-      services.distribution.RoundDistributionHandler.dedupeKey(roundId)).isDefined ||
+    JobJdbc.activeByDedupeKey(
+      RoundDistributionHandler.dedupeKey(roundId)).isDefined ||
       sql"SELECT freeze_count FROM round WHERE id = $roundId".map(_.intOpt(1).getOrElse(0)).single.apply().exists(_ > 0)
 
   /** Of `roundIds`, those being distributed: `distributing = 1` (being created, held in review
@@ -313,7 +315,7 @@ object AccountJoinJdbc {
     if (roundIds.isEmpty) Nil
     else {
       val flagged = sql"SELECT id FROM round WHERE id IN ($roundIds) AND distributing = TRUE".map(_.long(1)).list.apply()
-      val keys = roundIds.map(services.distribution.RoundDistributionHandler.dedupeKey)
+      val keys = roundIds.map(RoundDistributionHandler.dedupeKey)
       val active = JobStatus.active.toSeq.sorted
       val held = sql"SELECT subject_id FROM job WHERE active_dedupe_key IN ($keys) AND status IN ($active)"
         .map(_.long(1)).list.apply()

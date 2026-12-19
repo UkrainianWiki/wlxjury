@@ -1,12 +1,14 @@
 package db.scalikejdbc
 package vote
 
+import db.scalikejdbc.rewrite.ImageDbNew
 import org.intracer.wmua.{ContestJury, CriteriaRate, Image, Vote}
 import org.specs2.matcher.ThrownExpectations
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
 
+import java.math.{BigDecimal => JBigDecimal}
 import java.time.{Instant, ZoneId, ZonedDateTime}
 
 /** `vote.voted_at` (V97): set by the database clock when a vote's rate changes to another value
@@ -37,7 +39,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
     * timestamp read (the session's wall time taken in the JVM's zone, VoteJdbc.votedAtEpoch).
     */
   private def instant(
-      seconds: java.math.BigDecimal): Instant = Instant.ofEpochMilli(seconds.movePointRight(3).longValueExact())
+      seconds: JBigDecimal): Instant = Instant.ofEpochMilli(seconds.movePointRight(3).longValueExact())
 
   private def votedAt(pageId: Long, f: Fixture): Option[Instant] =
     DB.readOnly { implicit s =>
@@ -167,7 +169,7 @@ class VoteVotedAtSpec extends DbSpec with ThrownExpectations {
         // the finders' select (VoteJdbc.singleSelectQuery)
         val finder = VoteJdbc.where("pageId" -> 1L, "juryId" -> f.juror.getId, "roundId" -> f.round.getId).apply()(s)
           .headOption.flatMap(_.votedAt).map(_.toInstant)
-        val list = db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery(userId = Some(f.juror.getId), roundId = f.round.id,
+        val list = ImageDbNew.SelectionQuery(userId = Some(f.juror.getId), roundId = f.round.id,
           order = Seq("s.page_id" -> 1)).list()(s).flatMap(_.votes).map(v =>
           v.pageId -> v.votedAt.map(_.toInstant)).toMap
         val epoch = sql"SELECT UNIX_TIMESTAMP(voted_at) FROM vote WHERE page_id = 3".map(_.bigDecimal(1)).single().get

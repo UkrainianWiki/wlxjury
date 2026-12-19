@@ -2,6 +2,7 @@ package controllers
 package round
 
 import db.scalikejdbc._
+import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
@@ -15,6 +16,7 @@ import services.jobs.{JobJdbc, NewJob}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AppDbSpec, AuthzCast}
+import views.RoundInfoRows
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -112,9 +114,9 @@ class RoundInfoPageSpec extends AppDbSpec {
         val f = setUp()
         val r = f.running.getId
         TestData.insertImages(
-          (101L to 103L).map(id => org.intracer.wmua.Image(id, s"File:Info$id.jpg", None, None, 640, 480, None)))
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL(
+          (101L to 103L).map(id => Image(id, s"File:Info$id.jpg", None, None, 640, 480, None)))
+        DB.autoCommit { implicit s =>
+          SQL(
             s"INSERT INTO round_image (round_id, page_id, status) VALUES ($r, 101, 'in'), ($r, 102, 'in'), ($r, 103, 'dq')").update.apply()
         }
         val doc = page(app, "organizer@example.com", info(f.running))
@@ -272,8 +274,8 @@ class RoundInfoPageSpec extends AppDbSpec {
         val doc = page(app, "organizer@example.com", info(f.running))
         // the rows not of a logged setting: the file source
         val extra = Set("source")
-        forall(Seq("name" -> views.RoundInfoRows.Round, "files" -> views.RoundInfoRows.Files,
-          "coi" -> views.RoundInfoRows.Conflicts)) { case (id, fields) =>
+        forall(Seq("name" -> RoundInfoRows.Round, "files" -> RoundInfoRows.Files,
+          "coi" -> RoundInfoRows.Conflicts)) { case (id, fields) =>
           val shown =
             doc.select(s"#round-rules-$id dd[data-field]").asScala.map(_.attr("data-field")).toSeq.filterNot(extra)
           (shown aka id must not(beEmpty)) and (shown === fields.filter(shown.contains)) and

@@ -1,11 +1,18 @@
 package db.scalikejdbc
 
 import db.RoundRepo
+import org.intracer.wmua.UploadWindow
 import org.intracer.wmua.{AverageRule, BinaryOrder, CategoryRule, HasId, RejectedMode, Vote}
+import play.api.libs.json.JsBoolean
 import scalikejdbc._
 import scalikejdbc.orm.{CRUDMapper, JoinTable}
+import services.RoundLineage
+import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
+import services.imports.WikiTitle
 
+import java.time.LocalDate
 import java.time.ZonedDateTime
+import scala.util.Try
 
 case class RoundLimits(
     min: Option[Int] = None,
@@ -88,10 +95,10 @@ case class Round(
     directions: Option[String] = None,
     coordinatorNote: Option[String] = None,
     // its informational deadline (V119): a date only, no time or timezone; it blocks nothing
-    deadline: Option[java.time.LocalDate] = None,
+    deadline: Option[LocalDate] = None,
     // its upload-date rule as applied (V121, round editing parity R3a): the window of first uploads it
     // takes, saved when the round was saved or re-applied; None: no date rule (every round before V121)
-    uploadWindow: Option[org.intracer.wmua.UploadWindow] = None,
+    uploadWindow: Option[UploadWindow] = None,
     // "Also add these files to the contest's files" (V123, the workflow review's Q7a): every search for its files
     // (creation, re-apply, "Distribute new files", a source edit's follow-up) links every round file from outside the
     // contest into the contest's files; only for a File list or a Commons category source
@@ -231,7 +238,7 @@ case class Round(
     */
   def previousIds: Seq[Long] =
     previous
-      .map(_.split(",").toSeq.flatMap(s => scala.util.Try(s.trim.toLong).toOption))
+      .map(_.split(",").toSeq.flatMap(s => Try(s.trim.toLong).toOption))
       .getOrElse(Nil)
 
   /** [[excludeRounds]] as stored (`exclude_rounds`, V95): the ids comma-separated, NULL for none. */
@@ -242,7 +249,7 @@ case class Round(
     monuments.map(_.split(",").toSeq.map(_.trim).filter(_.nonEmpty)).getOrElse(Nil)
 
   def fixCategory(name: String): String = {
-    val title = services.imports.WikiTitle.normalize(name)
+    val title = WikiTitle.normalize(name)
     if (!title.toLowerCase().startsWith("category:")) {
       "Category:" + title
     } else {
@@ -363,8 +370,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     */
   def trackLabel(label: Option[String], mainNames: Iterable[String] = Nil): Option[String] =
     label.map(_.trim).filter(_.nonEmpty).map { l =>
-      if ((mainNames.toSeq :+ services.RoundLineage.MainLabel).exists(_.trim.equalsIgnoreCase(l)))
-        services.RoundLineage.MainLabel
+      if ((mainNames.toSeq :+ RoundLineage.MainLabel).exists(_.trim.equalsIgnoreCase(l)))
+        RoundLineage.MainLabel
       else if (l.codePointCount(0, l.length) <= TrackMaxLength) l
       else l.substring(0, l.offsetByCodePoints(0, TrackMaxLength)).trim
     }
@@ -436,7 +443,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       directions = rs.stringOpt(c.directions),
       coordinatorNote = rs.stringOpt(c.coordinatorNote),
       deadline = rs.localDateOpt(c.deadline),
-      uploadWindow = org.intracer.wmua.UploadWindow.stored(rs.stringOpt(c.column("upload_rule")),
+      uploadWindow = UploadWindow.stored(rs.stringOpt(c.column("upload_rule")),
         rs.longOpt(c.column("upload_start_ms")), rs.longOpt(c.column("upload_end_ms")),
         rs.stringOpt(c.column("upload_zone"))),
       alsoToContest = rs.booleanOpt(c.column("also_to_contest")).getOrElse(false)
@@ -546,7 +553,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * @return whether any stored value changed
     */
   def setDetails(id: Long, directions: Option[String], coordinatorNote: Option[String],
-      deadline: Option[java.time.LocalDate])(implicit session: DBSession): Boolean = {
+      deadline: Option[LocalDate])(implicit session: DBSession): Boolean = {
     val (d, n) = (detailText(directions), detailText(coordinatorNote))
     sql"""UPDATE round SET directions = $d, coordinator_note = $n, deadline = $deadline, created_at = created_at
           WHERE id = $id AND NOT ((BINARY directions) <=> $d AND (BINARY coordinator_note) <=> $n
@@ -621,9 +628,9 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   def heldCond(table: SQLSyntax): SQLSyntax =
     sqls"""($table.freeze_count > 0 AND $table.distributing = 0
             AND EXISTS (SELECT 1 FROM job pj
-                        WHERE pj.active_dedupe_key = CONCAT(${services.distribution.RoundDistributionHandler.Kind + ":" +
-        services.distribution.RoundDistributionHandler.SubjectType + ":"}, $table.id)
-                          AND pj.kind IN (${services.distribution.RoundRebalanceHandler.PausingKinds})))"""
+                        WHERE pj.active_dedupe_key = CONCAT(${RoundDistributionHandler.Kind + ":" +
+        RoundDistributionHandler.SubjectType + ":"}, $table.id)
+                          AND pj.kind IN (${RoundRebalanceHandler.PausingKinds})))"""
 
   /** Whether the round is held by a job of its own ([[heldCond]]), a plain read. */
   def isHeldByJob(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
@@ -960,7 +967,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       case (false, false) => RoundChanges.Path.Stop
     }
     val whenJobEnds = for (was <- heldOpen; now <- heldByJob(Seq(id)).get(id) if now != was)
-      yield (ActiveWhenJobEndsField, play.api.libs.json.JsBoolean(was), play.api.libs.json.JsBoolean(now))
+      yield (ActiveWhenJobEndsField, JsBoolean(was), JsBoolean(now))
     // a held round's start or stop that changes nothing it takes when the job ends (a Stop of one that stays stopped)
     // writes no entry: the Rounds page reads a saved Stop from these entries (RoundJobHold)
     val logged = if (heldOpen.isDefined) whenJobEnds.isDefined else jurorChanges.isEmpty

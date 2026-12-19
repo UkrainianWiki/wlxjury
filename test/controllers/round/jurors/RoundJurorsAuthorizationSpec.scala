@@ -3,6 +3,7 @@ package round.jurors
 
 import db.scalikejdbc._
 import org.intracer.wmua.Image
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.Json
 import play.api.mvc.Result
@@ -217,7 +218,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
           .get
         (redirectLocation(result) must beSome(page(r) + "?status=active#round-jurors-add")) and
           (text must beSome(contain("3"))) and
-          (org.jsoup.Jsoup.parse(contentAsString(shown)).select("#flash-success").text must contain("3"))
+          (Jsoup.parse(contentAsString(shown)).select("#flash-success").text must contain("3"))
       }
     }
 
@@ -225,7 +226,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        val opened = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
+        val opened = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
           page(r) + s"?add=${users("newjuror").getId}&from=form&status=active")))
         val fields = opened.select("#round-juror-add-choose input[type=hidden]").asScala.map(i =>
           i.attr("name") -> i.attr("value")).toSet
@@ -598,7 +599,7 @@ class RoundJurorsAuthorizationSpec extends AppDbSpec {
           // round 3 has round 4 created from it too (in the line itself: the round's frame's bar of rounds lists every
           // round of the contest)
           {
-            val next = org.jsoup.Jsoup.parse(semiPages.head).select("#round-juror-add-next [data-round]").asScala.map(
+            val next = Jsoup.parse(semiPages.head).select("#round-juror-add-next [data-round]").asScala.map(
               _.attr("data-round")).toSeq
             (next must contain(other.getId.toString)) and (next must not(contain(semi.getId.toString)))
           }

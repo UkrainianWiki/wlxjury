@@ -42,7 +42,7 @@ object FormRefusal {
     */
   def refused(form: String, user: User, contestId: Option[Long], roundId: Option[Long], keys: Seq[String],
       fields: Seq[String] = Nil, event: String = FormRefused)(result: Result)(implicit request: RequestHeader): Result = {
-    val reference = controllers.Secured.newReference()
+    val reference = Secured.newReference()
     logger.warn(line(reference, form, user, contestId, roundId, result.header.status, keys, fields, event))
     result.addAttr(Recorded, reference)
   }

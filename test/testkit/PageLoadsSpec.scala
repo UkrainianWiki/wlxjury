@@ -1,6 +1,7 @@
 package testkit
 
 import controllers.Secured
+import play.api.mvc.AnyContentAsEmpty
 import play.api.mvc.Cookie
 import play.api.test.FakeRequest
 
@@ -26,7 +27,7 @@ class PageLoadsSpec extends AppDbSpec {
     "refuse a POST, a flash, cookies and a load while Wikimedia is faked" in {
       testDbApp { app =>
         val pages = new PageLoads
-        def refused(request: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
+        def refused(request: FakeRequest[AnyContentAsEmpty.type]) =
           pages(app, request) must throwA[IllegalArgumentException]
         val faked =
           try {

@@ -1,8 +1,10 @@
 package db.scalikejdbc
 package user
 
+import api.JsonFormat
 import munit.FunSuite
 import org.intracer.wmua.ContestJury
+import play.api.libs.json.JsObject
 import scalikejdbc._
 import testkit.TestData
 
@@ -50,7 +52,7 @@ class ContestSpec extends FunSuite with AutoRollbackMunitDb {
       )
       assertEquals(roundDao.activeRounds(contest.getId).map(_.id), Seq(round.id))
       assertEquals(
-        (new api.JsonFormat {}).contestFormat.writes(contest).as[play.api.libs.json.JsObject].keys.contains(
+        (new JsonFormat {}).contestFormat.writes(contest).as[JsObject].keys.contains(
           "currentRound"),
         false
       )

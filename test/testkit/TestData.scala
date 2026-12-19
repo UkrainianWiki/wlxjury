@@ -1,5 +1,6 @@
 package testkit
 
+import controllers.Greeting
 import db.scalikejdbc.{
   ApiTokenScope,
   CategoryJdbc,
@@ -16,9 +17,14 @@ import db.scalikejdbc.{
   VoteJdbc,
   WriteTx
 }
+import db.scalikejdbc.{MonumentJdbc, RoundImageJdbc}
+import org.intracer.wmua.CategoryLink
 import org.intracer.wmua.{Comment, CommentJdbc, ContestJury, Image, Vote}
+import org.scalawiki.wlx.dto.Monument
 import scalikejdbc.{AutoSession, DBSession}
 import services.{AccountTokenService, ApiTokenService, ImageService}
+
+import java.time.{LocalDate, ZonedDateTime}
 
 /** One-line builders of a spec's data, written through the DAOs, so that a fixture reads as its scenario (who, which
   * files, which votes and comments) rather than as the rows it writes:
@@ -61,7 +67,7 @@ object TestData {
   /** The contest's eligible upload period and timezone ([[ContestJuryJdbc.setUploadPeriod]]), in the caller's session,
     * else the auto session.
     */
-  def setUploadPeriod(contestId: Long, firstDay: Option[java.time.LocalDate], lastDay: Option[java.time.LocalDate],
+  def setUploadPeriod(contestId: Long, firstDay: Option[LocalDate], lastDay: Option[LocalDate],
       timezone: String)(implicit session: DBSession = AutoSession): Boolean =
     ContestJuryJdbc.setUploadPeriod(contestId, firstDay, lastDay, timezone)
 
@@ -80,7 +86,7 @@ object TestData {
   /** The contest's greeting of new jurors ([[ContestJuryJdbc.updateGreeting]]), in the caller's session, else the auto
     * session.
     */
-  def setGreeting(contestId: Long, greeting: controllers.Greeting)(implicit session: DBSession = AutoSession): Int =
+  def setGreeting(contestId: Long, greeting: Greeting)(implicit session: DBSession = AutoSession): Int =
     ContestJuryJdbc.updateGreeting(contestId, greeting)
 
   /** The contest's row deleted ([[ContestJuryJdbc.deleteContest]]), in the caller's session, else the auto session. */
@@ -109,16 +115,16 @@ object TestData {
   /** An account with a password hash, roles and a contest, committed as [[createAccount]]: created now. */
   def createAccount(fullname: String, email: String, passwordHash: String, roles: Set[String],
       contestId: Option[Long]): User =
-    createAccount(fullname, email, passwordHash, roles, contestId, None, Some(java.time.ZonedDateTime.now))
+    createAccount(fullname, email, passwordHash, roles, contestId, None, Some(ZonedDateTime.now))
 
   /** The same, with a language. */
   def createAccount(fullname: String, email: String, passwordHash: String, roles: Set[String],
       contestId: Option[Long], lang: Option[String]): User =
-    createAccount(fullname, email, passwordHash, roles, contestId, lang, Some(java.time.ZonedDateTime.now))
+    createAccount(fullname, email, passwordHash, roles, contestId, lang, Some(ZonedDateTime.now))
 
   /** The same, with a language and a creation time. */
   def createAccount(fullname: String, email: String, passwordHash: String, roles: Set[String],
-      contestId: Option[Long], lang: Option[String], createdAt: Option[java.time.ZonedDateTime]): User =
+      contestId: Option[Long], lang: Option[String], createdAt: Option[ZonedDateTime]): User =
     createAccount(User(fullname = fullname, email = email, password = Some(passwordHash), roles = roles,
       contestId = contestId, lang = lang, createdAt = createdAt))
 
@@ -233,7 +239,7 @@ object TestData {
     * auto session.
     */
   def setRoundDetails(roundId: Long, directions: Option[String], coordinatorNote: Option[String],
-      deadline: Option[java.time.LocalDate])(implicit session: DBSession = AutoSession): Boolean =
+      deadline: Option[LocalDate])(implicit session: DBSession = AutoSession): Boolean =
     Round.setDetails(roundId, directions, coordinatorNote, deadline)
 
   /** The user's `round_user` row of the round deleted ([[Round.deleteUser]]), in the caller's session, else the auto
@@ -281,7 +287,7 @@ object TestData {
     * the auto session (then `create` opens a retried transaction of its own, as its default did).
     */
   def insertVote(pageId: Long, rate: Int, juryId: Long, roundId: Long,
-      createdAt: Option[java.time.ZonedDateTime] = None, monumentId: Option[String] = None)(implicit
+      createdAt: Option[ZonedDateTime] = None, monumentId: Option[String] = None)(implicit
       session: DBSession = AutoSession): Vote =
     VoteJdbc.create(pageId, rate, juryId, roundId, createdAt, monumentId)
 
@@ -290,7 +296,7 @@ object TestData {
     * as its default did).
     */
   def insertVotes(selections: Iterable[Vote],
-      origin: db.scalikejdbc.RoundImageJdbc.Origin = db.scalikejdbc.RoundImageJdbc.Origin.Manual)(implicit
+      origin: RoundImageJdbc.Origin = RoundImageJdbc.Origin.Manual)(implicit
       session: DBSession = AutoSession): Unit =
     VoteJdbc.batchInsert(selections, origin)
 
@@ -344,21 +350,21 @@ object TestData {
   /** The category links inserted as given ([[CategoryLinkJdbc.batchInsert]]), in the caller's session, else the auto
     * session.
     */
-  def insertCategoryLinks(links: Seq[org.intracer.wmua.CategoryLink])(implicit
+  def insertCategoryLinks(links: Seq[CategoryLink])(implicit
       session: DBSession = AutoSession): Unit =
     CategoryLinkJdbc.batchInsert(links)
 
   /** The monuments upserted ([[db.scalikejdbc.MonumentJdbc.batchInsert]]), in the caller's session, else the auto
     * session.
     */
-  def insertMonuments(monuments: Seq[org.scalawiki.wlx.dto.Monument])(implicit
+  def insertMonuments(monuments: Seq[Monument])(implicit
       session: DBSession = AutoSession): Unit =
-    db.scalikejdbc.MonumentJdbc.batchInsert(monuments)
+    MonumentJdbc.batchInsert(monuments)
 
   /** The monuments inserted, duplicates ignored ([[db.scalikejdbc.MonumentJdbc.batchInsertFresh]]), in the caller's
     * session, else the auto session.
     */
-  def insertFreshMonuments(monuments: Seq[org.scalawiki.wlx.dto.Monument])(implicit
+  def insertFreshMonuments(monuments: Seq[Monument])(implicit
       session: DBSession = AutoSession): Unit =
-    db.scalikejdbc.MonumentJdbc.batchInsertFresh(monuments)
+    MonumentJdbc.batchInsertFresh(monuments)
 }

@@ -3,6 +3,7 @@ package platform
 
 import play.api.i18n.{DefaultLangs, DefaultMessagesApi, Lang, Langs, MessagesApi}
 import play.api.inject.bind
+import play.i18n.{Lang => JavaLang, MessagesApi => JavaMessagesApi}
 import services.imports.{CommonsSource, FakeCommonsSource}
 import testkit.AppDbSpec
 
@@ -20,9 +21,9 @@ class SharedMessagesSpec extends AppDbSpec {
         (app.injector.instanceOf[MessagesApi] must beTheSameAs(sharedApi)) and
           (app.injector.instanceOf[Langs] must beTheSameAs(sharedLangs)) and
           (app.injector.instanceOf[CommonsSource] must beAnInstanceOf[FakeCommonsSource]) and
-          (app.injector.instanceOf[play.i18n.MessagesApi].get(play.i18n.Lang.forCode("uk"),
+          (app.injector.instanceOf[JavaMessagesApi].get(JavaLang.forCode("uk"),
             "round.next.no.files") must_==
-            sharedApi("round.next.no.files")(play.api.i18n.Lang("uk")))
+            sharedApi("round.next.no.files")(Lang("uk")))
       }
     }
 

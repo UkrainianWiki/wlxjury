@@ -6,6 +6,7 @@ import play.api.libs.json._
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path, Paths}
 import java.sql.Connection
+import java.time.LocalDate
 
 /** vote's persistent statistics, as a committed snapshot (decisions 3 and 7; plan §4.3,
   * "Stability"): taken once from the seed with a high sample ([[take]], QueryPlanTool snapshot),
@@ -134,7 +135,7 @@ object StatsSnapshot {
     val (nRows, clustered, _) = tableStats(c)
     val indexes = indexStats(c).map { case (i, s) => i -> (s ++ leaves.getOrElse(i, Map.empty)) }
     execute(c, "ALTER TABLE vote STATS_SAMPLE_PAGES = DEFAULT")
-    val snapshot = StatsSnapshot(server, serverVersion, java.time.LocalDate.now.toString, seedKey, SamplePages,
+    val snapshot = StatsSnapshot(server, serverVersion, LocalDate.now.toString, seedKey, SamplePages,
       nRows, ProductionRows, clustered, indexes)
     val problems = snapshot.implausible ++ coverage(snapshot, PlanSeed.voteIndexes(c), indexes)
     PlanSeed.runV100(c)

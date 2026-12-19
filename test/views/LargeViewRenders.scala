@@ -4,11 +4,15 @@ import controllers.{ContestFilesView, GalleryView, Neighbourhood, RoundList, Vot
 import db.scalikejdbc.{ImageJdbc, Round, User}
 import org.intracer.wmua._
 import play.api.http.HeaderNames.HOST
+import play.api.i18n.DefaultMessagesApi
 import play.api.i18n.{Lang, Messages}
 import play.api.mvc.request.RemoteConnection
 import play.api.mvc.{AnyContentAsEmpty, Cookie, Flash, Request}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, Helpers}
+
+import java.io.File
+import java.time.ZonedDateTime
 
 /** The large views rendered without a database or a Play app, as served at
   * https://jury.example behind a TLS-terminating proxy: the request is secure and its Host
@@ -33,9 +37,9 @@ object LargeViewRenders {
   val criteriaRound: Round = ratedRound.copy(hasCriteria = true)
 
   /** [[criteriaRound]]'s criteria: keys without a message, so shown by their fallback names. */
-  val roundCriteria: Seq[org.intracer.wmua.Criterion] = Seq(
-    org.intracer.wmua.Criterion(1, "criterion.test.quality", "Quality"),
-    org.intracer.wmua.Criterion(2, "criterion.test.composition", "Composition"))
+  val roundCriteria: Seq[Criterion] = Seq(
+    Criterion(1, "criterion.test.quality", "Quality"),
+    Criterion(2, "criterion.test.composition", "Composition"))
 
   /** [[criteriaRound]] in half stars, rated 1..10 per criterion. */
   val halfStarCriteriaRound: Round = criteriaRound.copy(rates = Round.ratesById(10), halfStar = true)
@@ -94,9 +98,9 @@ object LargeViewRenders {
 
   /** The English texts of conf/messages.en, formatted as the app formats them, without an app. */
   lazy val realMessages: Messages = {
-    val source = play.api.i18n.Messages.UrlMessageSource(new java.io.File("conf/messages.en").toURI.toURL)
-    val en = play.api.i18n.Messages.parse(source, "messages.en").fold(e => throw e, identity)
-    new play.api.i18n.DefaultMessagesApi(Map("default" -> en)).preferred(Seq(Lang("en")))
+    val source = Messages.UrlMessageSource(new File("conf/messages.en").toURI.toURL)
+    val en = Messages.parse(source, "messages.en").fold(e => throw e, identity)
+    new DefaultMessagesApi(Map("default" -> en)).preferred(Seq(Lang("en")))
   }
 
   /** The round's large view (LargeViewController.large) of index `index`, as `asUserId`'s. */
@@ -143,7 +147,7 @@ object LargeViewRenders {
     val view = ContestFilesView(contest, deletedOnly = false, round = None)
     val stored = files(videos = videos, sizes = sizes).zipWithIndex.map { case (f, i) =>
       ImageJdbc.StoredFile(f.image,
-        deletedAt = Option.when(deleted(i))(java.time.ZonedDateTime.parse("2026-11-01T00:00:00Z")))
+        deletedAt = Option.when(deleted(i))(ZonedDateTime.parse("2026-11-01T00:00:00Z")))
     }
     implicit val req: Request[AnyContentAsEmpty.type] = request(view.largeUrl(stored(index).image.pageId), cookies)
     implicit val msgs: Messages = messages

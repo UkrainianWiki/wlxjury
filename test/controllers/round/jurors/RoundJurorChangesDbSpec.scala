@@ -4,6 +4,7 @@ package round.jurors
 import controllers.round.jurors.RoundJurorChangesFixture.{entries, fixture, line}
 import db.scalikejdbc._
 import org.intracer.wmua._
+import scalikejdbc.{AutoSession, DBSession}
 import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addContestFiles
@@ -62,7 +63,7 @@ class RoundJurorChangesDbSpec extends DbSpec {
 private[jurors] object RoundJurorChangesFixture extends TestDb {
 
   /** The auto session of the fixture's reads and writes outside a transaction (the test bases' `s`). */
-  private implicit val s: scalikejdbc.DBSession = scalikejdbc.AutoSession
+  private implicit val s: DBSession = AutoSession
 
   case class Fixture(contest: ContestJury, round: Round, adminJ: User, admin: User, juror: User)
 

@@ -2,19 +2,24 @@ package controllers
 package contest.series
 
 import db.scalikejdbc._
+import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.Application
+import play.api.mvc.ControllerComponents
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.AccountTokenService
 import services.series.{ContestSeries, SeriesAdmins}
+import services.{AccountSearch, PasswordHasher, UserService}
 import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestData.createRoot
 
+import java.time.Year
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -30,7 +35,7 @@ import scala.jdk.CollectionConverters._
   */
 class SeriesAdminAuthorizationSpec extends AppDbSpec {
 
-  private val thisYear = java.time.Year.now().getValue
+  private val thisYear = Year.now().getValue
 
   private def send(method: String, path: String, by: Option[User], current: Option[Long], form: (String, String)*)(
       implicit app: Application): Future[Result] = {
@@ -185,7 +190,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
           send(GET, s"/admin/rounds/${r.getId}/rules", Some(f.sa), Some(c.getId))
         def form(r: Round, c: ContestJury) = status(formResult(r, c))
         def rules(
-            page: org.jsoup.nodes.Document) = Option(page.selectFirst("a#round-header-tab-rules")).map(_.attr("href"))
+            page: Document) = Option(page.selectFirst("a#round-header-tab-rules")).map(_.attr("href"))
         val (nowStatus, nowPage) = stat(now, f.cNow)
         val (oldStatus, oldPage) = stat(old, f.cOld)
         // from the start year on: derived Admin, the header's File rules tab leads to the form, which opens (the page's
@@ -260,8 +265,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         val otherRoot = createRoot()
         TestData.addMembership(otherRoot.getId, f.cNow.getId, "admin")
         TestData.addMembership(f.saT.getId, f.cNow.getId, "jury")
-        val c = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
-          app.injector.instanceOf[services.UserService], app.injector.instanceOf[modules.BlockingExecutionContext],
+        val c = new UserController(app.injector.instanceOf[ControllerComponents],
+          app.injector.instanceOf[UserService], app.injector.instanceOf[BlockingExecutionContext],
           tx = PoolTxRunner)
         (c.canEditAccount(session, f.juror) must beTrue) and
           (c.canEditAccount(session, f.candidate) must beTrue) and
@@ -272,7 +277,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
           // a contest's real admin never reaches the series admin (a protected target)
           (c.canEditAccount(Secured.inCurrentContest(f.admin, Some(f.cNow.getId.toString)), f.sa) must beFalse) and
           // search lists series admins (CA21) but offers no edit of them
-          (services.AccountSearch.describe(Secured.inCurrentContest(f.admin, None), f.cNow.id, Seq(f.saT))
+          (AccountSearch.describe(Secured.inCurrentContest(f.admin, None), f.cNow.id, Seq(f.saT))
             .map(_.editable) === Seq(false))
       }
     }
@@ -285,14 +290,14 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         def invite(u: User) = TestData.createLink(u.getId, AccountTokenJdbc.Invitation, u.email, f.cNow.id,
           Some(User.JURY_ROLE), f.sa.id)._2
         val (t1, t2, t3) = (invite(first), invite(second), invite(third))
-        val accepted = AccountTokenService.acceptPasswordLink(t1, services.PasswordHasher.default.hash("secret-1"))
+        val accepted = AccountTokenService.acceptPasswordLink(t1, PasswordHasher.default.hash("secret-1"))
         // the series retired: the grant gives nothing, so the inviter may no longer give the role (mayGrant)
         ContestSeries.retireSeries(f.s, f.root.getId, None) must beRight
-        val noRole = AccountTokenService.acceptPasswordLink(t2, services.PasswordHasher.default.hash("secret-2"))
+        val noRole = AccountTokenService.acceptPasswordLink(t2, PasswordHasher.default.hash("secret-2"))
         // revoked: the links it made in the series' contests stop working (the security review of #140, L2)
         SeriesAdmins.revoke(f.root, SeriesAdminJdbc.findBySeries(f.s).find(_.userId == f.sa.getId).get.id,
           chain = false) must beRight
-        val dead = AccountTokenService.acceptPasswordLink(t3, services.PasswordHasher.default.hash("secret-3"))
+        val dead = AccountTokenService.acceptPasswordLink(t3, PasswordHasher.default.hash("secret-3"))
         (accepted must beRight) and (noRole must beRight) and (dead must beLeft) and
           (UserContestJdbc.find(first.getId, f.cNow.getId).map(_.role) must beSome(User.JURY_ROLE)) and
           (UserContestJdbc.find(second.getId, f.cNow.getId) must beNone) and
@@ -370,8 +375,8 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         // change by a contest admin
         ContestSeries.retireSeries(f.s, f.root.getId, None) must beRight
         ContestSeries.unretireSeries(f.s, f.root.getId, None) must beRight
-        val c = new UserController(app.injector.instanceOf[play.api.mvc.ControllerComponents],
-          app.injector.instanceOf[services.UserService], app.injector.instanceOf[modules.BlockingExecutionContext],
+        val c = new UserController(app.injector.instanceOf[ControllerComponents],
+          app.injector.instanceOf[UserService], app.injector.instanceOf[BlockingExecutionContext],
           tx = PoolTxRunner)
         writes and (UserController.seriesRoleWriteAllowed(f.admin, inLast, User.JURY_ROLE) must beFalse) and
           (c.canEditAccount(Secured.inCurrentContest(User.findById(f.admin.getId).get, Some(f.cNow.getId.toString)),

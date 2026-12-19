@@ -7,7 +7,9 @@ import org.intracer.wmua.{CommentJdbc, ContestJury, Image, Vote}
 import play.api.Configuration
 import scalikejdbc._
 import services.AccountRetirement._
+import services.distribution.RoundDistributionHandler
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
+import services.jobs.JobError
 import services.{AccountRetirement, TestRoundServices}
 import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.TestData
@@ -138,8 +140,8 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
           .updateAndReturnGeneratedKey()
       // elsewhere, done, or another kind: no refusal
       job(RoundRebalanceHandler.Kind, 20, "running")
-      job(services.distribution.RoundDistributionHandler.Kind, 10, "done")
-      job(services.distribution.RoundDistributionHandler.Kind, 10, "failed")
+      job(RoundDistributionHandler.Kind, 10, "done")
+      job(RoundDistributionHandler.Kind, 10, "failed")
       job("round_image_check", 10, "running")
       // a round of its contest held in review (distributing, paused, no job), another whose
       // creation failed (distributing, its job failed above): no refusal (the maintainer, 2026-11-17)
@@ -151,7 +153,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       AccountRetirement.refusal(root, stored(account), Some(10)) must beNone
 
       // a job queued or running in its contest refuses
-      val distribution = job(services.distribution.RoundDistributionHandler.Kind, 10, "queued")
+      val distribution = job(RoundDistributionHandler.Kind, 10, "queued")
       AccountRetirement.retire(root, account.getId, Some(10), None) === Left(RoundBusy)
       sql"UPDATE job SET status = 'running' WHERE id = $distribution".update()
       AccountRetirement.retire(root, account.getId, Some(10), None) === Left(RoundBusy)
@@ -304,7 +306,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
         release.countDown()
         Await.result(retiring, 30.seconds).accountId === extra.getId
         Await.result(adding, 30.seconds) === RoundRebalanceService.Refused(
-          services.jobs.JobError(RoundRebalanceHandler.NotJurorKey, Seq(extra.getId.toString)))
+          JobError(RoundRebalanceHandler.NotJurorKey, Seq(extra.getId.toString)))
         roundUsers(round.getId) must not(contain(extra.getId))
         retired(extra) must beTrue
       } finally release.countDown()

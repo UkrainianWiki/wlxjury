@@ -4,6 +4,8 @@ package migrations
 import org.specs2.mutable.Specification
 
 import java.io.File
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 
 /** Flyway skips, without an error, a migration whose name it can't parse: the
   * V45a-V45g index migrations never ran because "45a" is not a version.
@@ -39,7 +41,7 @@ class MigrationNamingSpec extends Specification {
         .filter(f => MigrationNamingSpec.version(f.getName).exists(_ >= 85))
       files must not(beEmpty)
       files.flatMap { f =>
-        val text = new String(java.nio.file.Files.readAllBytes(f.toPath), java.nio.charset.StandardCharsets.UTF_8)
+        val text = new String(Files.readAllBytes(f.toPath), StandardCharsets.UTF_8)
         MigrationNamingSpec.implicitTimestamps(text).map(line => s"${f.getName}: $line")
       } must beEmpty
     }

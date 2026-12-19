@@ -1,11 +1,13 @@
 package views
 package gallery
 
+import controllers.KOATUU
 import controllers.{GalleryView, Pager, RateDistribution, RoundList}
 import db.scalikejdbc.User
 import org.intracer.wmua.{Image, ImageWithRating, Vote}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Comment, Document}
+import play.api.i18n.Messages
 import play.api.mvc.{Flash, Request}
 import testkit.AppSpec
 
@@ -21,7 +23,7 @@ class FileListViewSpec extends AppSpec {
 
   private implicit val req: Request[_] = LargeViewRenders.request("/filelist/round/1/user/0/page/1")
   private implicit val flash: Flash = Flash()
-  private implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
+  private implicit val msgs: Messages = LargeViewRenders.messages(req)
 
   private val round = binaryRound.copy(name = Some("Round <one>"))
 
@@ -69,9 +71,9 @@ class FileListViewSpec extends AppSpec {
     }
 
     "name the region in its heading when it has one" in {
-      if (controllers.KOATUU.regions.isEmpty) controllers.KOATUU.load()
+      if (KOATUU.regions.isEmpty) KOATUU.load()
       block(render(null, wrapInTable = true, region = "80")).child(0).text must_==
-        s"round ${label} · jurors.all · region.menu: ${controllers.KOATUU.regions("80")}"
+        s"round ${label} · jurors.all · region.menu: ${KOATUU.regions("80")}"
     }
 
     "show all the jurors' votes as a table, its header and footer as wide as its rows" in {

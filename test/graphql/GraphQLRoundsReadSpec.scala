@@ -10,6 +10,7 @@ import scalikejdbc._
 import testkit.ReadOnlyFixtureSpec
 import testkit.TestData
 
+import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.Future
 
 /** The examples of [[GraphQLRoundsSpec]] that only read: `roundStat`, `round(id)`, `roundImages` (its
@@ -232,7 +233,7 @@ class GraphQLRoundsReadSpec extends ReadOnlyFixtureSpec[GraphQLRoundsFixture.Wit
     "read a constant number of statements a page, whatever its size (no statement per file)" in {
       readApp { app =>
         val round = fixture.big
-        val counter = new java.util.concurrent.atomic.AtomicInteger
+        val counter = new AtomicInteger
         def statements(first: Int, after: Option[String] = None): (Int, Future[Result]) = {
           val previous = GlobalSettings.queryCompletionListener
           GlobalSettings.queryCompletionListener =

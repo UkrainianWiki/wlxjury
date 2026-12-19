@@ -12,6 +12,7 @@ import testkit.Fixtures.adminContest
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
+import java.net.URLEncoder
 import scala.concurrent.Future
 
 /** The own profile goes back to the page it was opened from: the navbar's link carries the
@@ -71,7 +72,7 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
         val juror = account("juror@example.com", Some(10), "jury")
         val html = contentAsString(call(userController(new RecordingMail).editUser(juror.getId, None, Some(Gallery)),
           session(juror)(
-            FakeRequest(GET, s"/users/edit/${juror.getId}?returnTo=${java.net.URLEncoder.encode(Gallery, "UTF-8")}"))
+            FakeRequest(GET, s"/users/edit/${juror.getId}?returnTo=${URLEncoder.encode(Gallery, "UTF-8")}"))
             .withCSRFToken))
         Jsoup.parse(html).select("form[action=/users/save] input[name=returnTo]").attr("value") === Gallery
       }
@@ -83,7 +84,7 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
         createContests(10)
         val juror = account("juror@example.com", Some(10), "jury")
         def cancel(returnTo: Option[String]) = {
-          val query = returnTo.fold("")(r => "?returnTo=" + java.net.URLEncoder.encode(r, "UTF-8"))
+          val query = returnTo.fold("")(r => "?returnTo=" + URLEncoder.encode(r, "UTF-8"))
           val html = contentAsString(call(userController(new RecordingMail).editUser(juror.getId, None, returnTo),
             session(juror)(FakeRequest(GET, s"/users/edit/${juror.getId}$query")).withCSRFToken))
           Jsoup.parse(html).select(".form-actions a.btn").attr("href")
@@ -137,7 +138,7 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
             "returnTo" -> Gallery): _*)
         (status(result) === SEE_OTHER) and
           (redirectLocation(result) must beSome(
-            s"/users/edit/${juror.getId}?returnTo=${java.net.URLEncoder.encode(Gallery, "UTF-8")}")) and
+            s"/users/edit/${juror.getId}?returnTo=${URLEncoder.encode(Gallery, "UTF-8")}")) and
           (flash(result).get("account-notice") must beSome)
       }
     }

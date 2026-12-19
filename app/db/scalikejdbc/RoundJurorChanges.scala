@@ -1,5 +1,6 @@
 package db.scalikejdbc
 
+import play.api.Logger
 import play.api.libs.json.Json
 import scalikejdbc._
 
@@ -16,7 +17,7 @@ object RoundJurorChanges {
   /** One entry written: for the log line after the commit. */
   final case class Entry(kind: String, roundId: Long, contestId: Long, actorId: Long, byRoundId: Option[Long])
 
-  private val authzLogger = play.api.Logger("security.authz")
+  private val authzLogger = Logger("security.authz")
 
   /** Of `roundIds`, whose open state `actorId` has just changed (`kind`), the rounds the actor
     * judges: an entry for each, in the caller's transaction. `byRoundId`: a close's new round.

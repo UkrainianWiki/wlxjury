@@ -3,6 +3,7 @@ package round.files.list
 
 import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image, Vote}
+import org.jsoup.Jsoup
 import org.scalawiki.wlx.dto.Monument
 import play.api.Application
 import play.api.mvc.Result
@@ -85,7 +86,7 @@ class RoundMonumentFilterSpec extends AppDbSpec {
         tiles(body) === List(1L, 2L, 3L)
         // the chip in the filter group, where the region menu would be: the id, no count (D9 of
         // the navigation proposal v3: the pager and the Votes menu have it), then the order group
-        val doc = org.jsoup.Jsoup.parse(body)
+        val doc = Jsoup.parse(body)
         doc.select(".wlx-nav-filters #monument-filter .wlx-chip-text").text === "Monument: 07-101-0001"
         doc.select(".wlx-nav-groups > ul").eachAttr("class").toArray.toSeq.map(
           _.toString.split(" ").find(_.startsWith("wlx-nav-")).get) ===
@@ -140,7 +141,7 @@ class RoundMonumentFilterSpec extends AppDbSpec {
         val f = fixture()
         val body = page(f.gallery(0, s"?monument=$M"), f.organizer)
         tiles(body).sorted === List(1L, 2L, 3L, 7L)
-        org.jsoup.Jsoup.parse(body).select(
+        Jsoup.parse(body).select(
           ".wlx-nav-filters #monument-filter .wlx-chip-text").text === "Monument: 07-101-0001"
         tiles(page(f.gallery(f.juror.getId, s"?monument=$M"), f.organizer)).sorted === List(1L, 2L, 3L)
         status(get(f.gallery(f.organizer.getId, s"?monument=$M"), f.organizer)) ===

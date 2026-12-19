@@ -1,6 +1,8 @@
 package api
 
+import controllers.Secured
 import db.scalikejdbc.User
+import graphql.GraphQLController
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
 import org.apache.pekko.stream.scaladsl.Source
@@ -9,6 +11,7 @@ import play.api.Application
 import play.api.http.{HttpConfiguration, SecretConfiguration}
 import play.api.libs.crypto.DefaultCookieSigner
 import play.api.libs.json.{JsValue, Json}
+import play.api.libs.streams.Accumulator
 import play.api.mvc.{
   Cookie,
   DefaultSessionCookieBaker,
@@ -22,9 +25,11 @@ import play.api.mvc.{
 import play.api.routing.Router
 import play.api.test.FakeRequest
 import sttp.model.Method
+import sttp.tapir.AnyEndpoint
 import sttp.tapir.EndpointIO
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.TestPasswords
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
@@ -67,7 +72,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
         caller =>
           EssentialAction { _ =>
             ranWith.set(Some(caller))
-            play.api.libs.streams.Accumulator.done(Results.Ok("ran"))
+            Accumulator.done(Results.Ok("ran"))
           }
     }
     def noCaller: Result = Results.Unauthorized("no caller")
@@ -109,10 +114,10 @@ class ApiRouterGuardSpec extends AppDbSpec {
 
   /** An endpoint's path with each path parameter as `1`. */
   private def pathOf(
-      e: sttp.tapir.AnyEndpoint): String = e.showPathTemplate(showPathParam = (_, _) => "1", showQueryParam = None)
+      e: AnyEndpoint): String = e.showPathTemplate(showPathParam = (_, _) => "1", showQueryParam = None)
 
   /** Whether `e` has a security input (`Api.secured`'s request): Tapir's default is empty. */
-  private def hasSecurityInput(e: sttp.tapir.AnyEndpoint): Boolean = e.securityInput match {
+  private def hasSecurityInput(e: AnyEndpoint): Boolean = e.securityInput match {
     case _: EndpointIO.Empty[_] => false
     case _                      => true
   }
@@ -148,7 +153,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
     "mount exactly the CallerRoutes groups it takes, GraphQL's included" in {
       testDbApp { app =>
         val router = app.injector.instanceOf[ApiRouter]
-        (groupTypes must contain(classOf[graphql.GraphQLController])) and
+        (groupTypes must contain(classOf[GraphQLController])) and
           // a group built inside the router, not taken, fails here
           (router.callerRoutes.map(_.getClass).toSet === groupTypes.toSet)
       }
@@ -205,15 +210,15 @@ class ApiRouterGuardSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
         val root = TestData.createAccount(User(rootEmail, rootEmail,
-          password = Some(testkit.TestPasswords.secretHash), isRoot = true))
+          password = Some(TestPasswords.secretHash), isRoot = true))
         val router = app.injector.instanceOf[ApiRouter]
-        val graphqlController = app.injector.instanceOf[graphql.GraphQLController]
+        val graphqlController = app.injector.instanceOf[GraphQLController]
         val query = ByteString(Json.obj("query" -> "{ me { id } }").toString)
         def post(request: FakeRequest[_]) = {
           val withType = request.withHeaders(CONTENT_TYPE -> "application/json", CONTENT_LENGTH -> query.length.toString)
           run(router.routes(withType), withType, query)
         }
-        val signedIn = post(FakeRequest(POST, "/graphql").withSession(controllers.Secured.UserName -> rootEmail))
+        val signedIn = post(FakeRequest(POST, "/graphql").withSession(Secured.UserName -> rootEmail))
         val signedOut = post(FakeRequest(POST, "/graphql"))
         (signedIn.status === OK) and
           (signedIn.json.flatMap(j => (j \ "data" \ "me" \ "id").asOpt[String]) === Some(root.getId.toString)) and
@@ -287,7 +292,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
     "route /api to the API router: a group's path gets its 401, another path the API's JSON 404" in {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
-        val graphqlController = app.injector.instanceOf[graphql.GraphQLController]
+        val graphqlController = app.injector.instanceOf[GraphQLController]
         val noCaller = answer(route(app, FakeRequest(POST, "/api/graphql")).get)
         val elsewhere = answer(route(app, FakeRequest(GET, "/api/no-such-path")).get)
         val expected = answer(Future.successful(graphqlController.noCaller))
@@ -300,14 +305,14 @@ class ApiRouterGuardSpec extends AppDbSpec {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
         val root = TestData.createAccount(User(rootEmail, rootEmail,
-          password = Some(testkit.TestPasswords.secretHash), isRoot = true))
-        val graphqlController = app.injector.instanceOf[graphql.GraphQLController]
+          password = Some(TestPasswords.secretHash), isRoot = true))
+        val graphqlController = app.injector.instanceOf[GraphQLController]
         val expected = answer(Future.successful(graphqlController.noCaller))
         val sessionConfig = app.injector.instanceOf[HttpConfiguration].session
         val wrongSecret = SecretConfiguration(secret = "a-secret-that-is-not-the-application-secret-0123456789")
         val forgedSession =
           new DefaultSessionCookieBaker(sessionConfig, wrongSecret, new DefaultCookieSigner(wrongSecret))
-            .encodeAsCookie(Session(Map(controllers.Secured.UserName -> rootEmail)))
+            .encodeAsCookie(Session(Map(Secured.UserName -> rootEmail)))
         val query = Json.obj("query" -> "{ me { id } }")
         def post(path: String, headers: (String, String)*)(cookies: Cookie*) =
           answer(route(app,
@@ -325,7 +330,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
         )
         val signedIn = answer(route(app,
           FakeRequest(POST, "/api/graphql")
-            .withSession(controllers.Secured.UserName -> rootEmail).withJsonBody(query))
+            .withSession(Secured.UserName -> rootEmail).withJsonBody(query))
           .get)
         forall(hostile) { case (how, a) =>
           (how -> ((a.status, a.body))) === (how -> ((expected.status, expected.body)))

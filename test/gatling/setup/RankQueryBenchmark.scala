@@ -1,8 +1,10 @@
 package gatling.setup
 
 import controllers.{GalleryView, ListOrder, RoundList, VoteFilter}
+import db.scalikejdbc.rewrite.ImageDbNew
 import db.scalikejdbc.rewrite.ImageDbNew.{Limit, SelectionQuery}
 import db.scalikejdbc.{ImageJdbc, Round}
+import org.intracer.wmua.Image
 import org.intracer.wmua.ImageWithRating.Ranks
 import org.intracer.wmua.{BinaryOrder, ImageWithRating, Vote}
 import scalikejdbc._
@@ -10,6 +12,7 @@ import scalikejdbc._
 import java.io.{File, PrintWriter}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.regex.Matcher
 import scala.collection.mutable.ListBuffer
 
 /** The ranks of the by-rate gallery and the file list (98a8a79e:docs/plans/2026-11-01-open-followups.md,
@@ -168,7 +171,7 @@ object RankQueryBenchmark {
         rs.int("list_total"))
     }.list())
     val ids = rows.map(_._1)
-    val images = c("images")(if (ids.isEmpty) Map.empty[Long, org.intracer.wmua.Image]
+    val images = c("images")(if (ids.isEmpty) Map.empty[Long, Image]
     else sql"select ${i.result.*} from images i where i.page_id in ($ids)".map(ImageJdbc(i)(_)).list()
       .map(im => im.pageId -> im).toMap)
     val files = rows.flatMap { case (id, sum, n, a, r, _, _) =>
@@ -339,7 +342,7 @@ object RankQueryBenchmark {
         case s: String => "'" + s.replace("'", "''") + "'"
         case other     => other.toString
       }
-      acc.replaceFirst("\\?", java.util.regex.Matcher.quoteReplacement(v))
+      acc.replaceFirst("\\?", Matcher.quoteReplacement(v))
     }
     try {
       val plan = SQL(s"ANALYZE FORMAT=JSON $bound").map(_.string(1)).single().getOrElse("")
@@ -373,7 +376,7 @@ object RankQueryBenchmark {
       val binary = Round.findById(f.roundBinaryId).get
       val version = sql"select version()".map(_.string(1)).single().get
       val regions =
-        sql"""select ${SQLSyntax.createUnsafely(db.scalikejdbc.rewrite.ImageDbNew.regionOf("s.monument_id"))} r,
+        sql"""select ${SQLSyntax.createUnsafely(ImageDbNew.regionOf("s.monument_id"))} r,
                           count(distinct s.page_id) n from vote s where s.round_id = ${rated.getId}
                           group by r having r is not null order by n desc limit 2""".map(_.string(1)).list()
       val juror = f.jurors.map(_._1).maxBy(j =>

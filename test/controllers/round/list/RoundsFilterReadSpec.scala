@@ -5,8 +5,10 @@ import db.scalikejdbc._
 import org.intracer.wmua._
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import play.api.Application
 import testkit.{NavMenus, ReadOnlyFixtureSpec}
+import views.HelpLinksCheck
 
 import scala.jdk.CollectionConverters._
 
@@ -40,12 +42,12 @@ class RoundsFilterReadSpec extends ReadOnlyFixtureSpec[RoundsFilterPages.Fixture
   /** A round's icon slot (snippets/roundIcon) in `e`: its type, whether grey (inactive), its icons
     * and its tooltip; and the text after the name for screen readers.
     */
-  private def icon(e: org.jsoup.nodes.Element): (String, Boolean, List[String], String) = {
+  private def icon(e: Element): (String, Boolean, List[String], String) = {
     val slot = e.selectFirst(".wlx-round-icon[aria-hidden=true]")
     (slot.attr("data-type"), slot.hasClass("wlx-round-icon-inactive"),
       slot.select("i").asScala.toList.flatMap(_.classNames.asScala.find(_.startsWith("wlx-round-"))), slot.attr("title"))
   }
-  private def spoken(e: org.jsoup.nodes.Element): String =
+  private def spoken(e: Element): String =
     Option(e.selectFirst(".wlx-round-spoken.visually-hidden")).fold("")(_.text)
 
   private def current(doc: Document, menuId: String): String =
@@ -233,7 +235,7 @@ class RoundsFilterReadSpec extends ReadOnlyFixtureSpec[RoundsFilterPages.Fixture
         doc.select("#rounds-main-hint").size === 0
         // the columns: Start/Stop after the name, then its settings; the Actions column gone with its four icon links
         // (design D, step 6: the name and the row's menu of tabs)
-        doc.select("table.wlx-rounds-table thead th").asScala.map(views.HelpLinksCheck.visibleText(_).trim).toList ===
+        doc.select("table.wlx-rounds-table thead th").asScala.map(HelpLinksCheck.visibleText(_).trim).toList ===
           List("Number", "Name", "Active", "Jurors per file", "Rating type", "Files", "Job")
         doc.select(
           ".wlx-round-actions, .round-info-link, .round-stat-link, .round-edit-link, .round-jurors-link").size === 0

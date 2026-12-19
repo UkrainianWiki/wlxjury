@@ -3,12 +3,19 @@ package round.files
 
 import db.scalikejdbc._
 import flow.Phase
+import org.intracer.wmua.Image
 import org.jsoup.Jsoup
+import org.jsoup.nodes.{Document, Element}
 import play.api.Application
+import play.api.libs.json.{JsObject, Json}
+import play.api.mvc.AnyContentAsEmpty
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.TestRoundServices
+import services.distribution.{RoundImageCheckHandler, RoundSourceSnapshot}
+import services.jobs.JobJdbc
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
@@ -16,6 +23,10 @@ import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
 
+import java.net.{URLDecoder, URLEncoder}
+import java.nio.charset.StandardCharsets
+import java.util.UUID
+import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -34,7 +45,7 @@ import scala.jdk.CollectionConverters._
   */
 class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
-  private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
+  private def signed(who: Who, base: FakeRequest[AnyContentAsEmpty.type]) =
     who.user.fold(base)(base.signedInAs(_, who.current)).withCSRFToken
 
   private def get(app: Application, who: Who, path: String): Future[Result] =
@@ -206,14 +217,14 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     Seq("status" -> "active", "type" -> "binary", "track" -> Crafted, "order" -> "newest", "group" -> "track")
   private def query(params: Seq[(String, String)]): String =
     params.map { case (k, v) =>
-      k + "=" + java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8)
+      k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8)
     }.mkString("&")
 
   /** An address's query, decoded (the last of a repeated name, as the filter reads the first: none is repeated). */
   private def paramsOf(url: String): Seq[(String, String)] =
     url.takeWhile(_ != '#').split('?').drop(1).headOption.toSeq.flatMap(_.split('&')).filter(_.nonEmpty).map { kv =>
       val Array(k, v) = kv.split("=", 2) ++ (if (kv.contains('=')) Array.empty[String] else Array(""))
-      k -> java.net.URLDecoder.decode(v, java.nio.charset.StandardCharsets.UTF_8)
+      k -> URLDecoder.decode(v, StandardCharsets.UTF_8)
     }
 
   /** Whether `url` leads to a page of round `r` (or a form posting for it): its pages under `/admin/rounds/{r}`, its
@@ -240,7 +251,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     val doc = Jsoup.parse(html)
     doc.select(
       "#round-stat-rounds, #rounds-filter-none, #rounds-status-menu, #rounds-type-menu, #rounds-track-menu, #rounds-order-menu, #pages-menu #menu-statistics").remove()
-    def withFields(form: org.jsoup.nodes.Element): String = {
+    def withFields(form: Element): String = {
       val fields = FilterQuery.map(_._1).flatMap(name =>
         Option(form.selectFirst(s"input[type=hidden][name=$name]")).map(name -> _.attr("value")))
       val action = form.attr("action")
@@ -271,7 +282,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val a = viewers(c)
         // twenty files: two pages of the pager (15 a page); a contest of monuments: the region menu
         val more = (9L to 20L).map(i =>
-          org.intracer.wmua.Image(c.id * 1000 + i, s"File:more $i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))
+          Image(c.id * 1000 + i, s"File:more $i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))
         addContestFiles(c.id, more)
         DB.autoCommit(implicit s =>
           sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update())
@@ -287,7 +298,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = ${c.id * 1000 + 3}".update()
         }
         // a round created from it: the lineage's link to its statistics
-        val next = services.TestRoundServices.roundService().submit(
+        val next = TestRoundServices.roundService().submit(
           Round(None, 0, Some("Next"), c.id, active = true,
             previous = Some(r.toString)),
           Nil, None, review = true).round.getId
@@ -324,8 +335,8 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val largePage = contentAsString(get(app, a.admin, large))
         val regionsUrl = doc.select("[data-regions-url]").attr("data-regions-url")
         val json = contentAsJson(script(app, a.admin, regionsUrl))
-        val jsonUrls = ((json \ "all" \ "url").as[String] +: (json \ "regions").as[Seq[play.api.libs.json.JsObject]].map(
-          o => (o \ "url").as[String]))
+        val jsonUrls =
+          ((json \ "all" \ "url").as[String] +: (json \ "regions").as[Seq[JsObject]].map(o => (o \ "url").as[String]))
         val seen = Seq(page1, page2, dq, lines).flatMap(addresses) ++ addresses(largePage) ++ jsonUrls
         val ofIt = seen.filter(ofRound(_, r, Set(next)))
         val dqTab = addresses(dqForms)
@@ -382,7 +393,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val form = Jsoup.parse(view).select("form#addComment").attr("action")
         // the header's buttons (Stop for its admin): POSTs to the Rounds page's routes, the filter in hidden fields
         val buttons = Jsoup.parse(page).select("#round-header form[method=post]").asScala.toSeq
-        def hidden(f: org.jsoup.nodes.Element) =
+        def hidden(f: Element) =
           FilterQuery.map { case (k, _) =>
             k -> Option(f.selectFirst(s"input[type=hidden][name=$k]")).map(_.attr("value")).getOrElse("")
           }
@@ -450,7 +461,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           val res = save(query, "number" -> "0", "name" -> name, "contest" -> c.id.toString, "roles" -> "jury",
             "rates" -> "1",
             "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
-            "submitToken" -> java.util.UUID.randomUUID().toString)
+            "submitToken" -> UUID.randomUUID().toString)
           (status(res), redirectLocation(res).getOrElse(""))
         }
         val q = query(FilterQuery)
@@ -494,9 +505,9 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     }
     if (lines > 0) {
       val info =
-        play.api.libs.json.Json.stringify(play.api.libs.json.Json.toJson(org.intracer.wmua.Image(c.id * 1000 + 1,
+        Json.stringify(Json.toJson(Image(c.id * 1000 + 1,
           "File:Listed 1.jpg"))(
-          services.distribution.RoundSourceSnapshot.imageFormat))
+          RoundSourceSnapshot.imageFormat))
       sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition)
         VALUES ($v, ${c.id * 1000 + 1}, 'File:Listed 1.jpg', $info, 'eligible')""".update()
     }
@@ -515,7 +526,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           mode.foreach(m => sourceVersion(c, r, m, lines))
           r
         }
-        val commons = services.distribution.RoundSourceSnapshot.CommonsCategory
+        val commons = RoundSourceSnapshot.CommonsCategory
         // kind -> (round, has lines)
         val kinds = Seq(
           "list" -> (given(Some("list"), 2), true),
@@ -530,7 +541,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val q = query(plain)
         def target(r: Round, lines: Boolean) =
           (if (lines) s"${files(r.getId)}?tab=lines" else files(r.getId)) + (if (lines) "&" else "?") + q
-        def links(doc: org.jsoup.nodes.Document, scope: String) =
+        def links(doc: Document, scope: String) =
           doc.select(s"$scope a.round-source-link").asScala.map(_.attr("href")).toSeq
         val rounds = Jsoup.parse(contentAsString(get(app, a.admin, s"/admin/rounds?contestId=${c.id}&$q")))
         val seen = kinds.flatMap { case (kind, (r, lines)) =>
@@ -614,7 +625,7 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val id = r.getId
         def statements(who: Who, path: String): Seq[String] = {
           status(get(app, who, path))
-          val seen = scala.collection.mutable.ListBuffer.empty[String]
+          val seen = ListBuffer.empty[String]
           val previous = GlobalSettings.queryCompletionListener
           GlobalSettings.queryCompletionListener = (sql, params, ms) => {
             seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
@@ -623,10 +634,10 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           finally GlobalSettings.queryCompletionListener = previous
           seen.synchronized(seen.toList)
         }
-        def repairs(s: Seq[String]) = s.count(_.contains(services.distribution.RoundImageCheckHandler.Kind))
+        def repairs(s: Seq[String]) = s.count(_.contains(RoundImageCheckHandler.Kind))
         // a repair queued and never run: the next POST finds it queued
         val queued = DB.autoCommit { implicit s =>
-          services.jobs.JobJdbc.insert(services.distribution.RoundImageCheckHandler.roundJob(id, c.id, c.root),
+          JobJdbc.insert(RoundImageCheckHandler.roundJob(id, c.id, c.root),
             owner = None)
         }
         val page = Jsoup.parse(contentAsString(get(app, a.root, files(id))))

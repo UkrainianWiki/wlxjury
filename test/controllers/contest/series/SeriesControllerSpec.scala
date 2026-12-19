@@ -2,17 +2,20 @@ package controllers
 package contest.series
 
 import db.scalikejdbc.{ContestJuryJdbc, SeriesJdbc, User, UserContestJdbc}
+import db.scalikejdbc.{Round, Series, SharedTestDb, UserContest}
 import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
+import services.diagnostics.HealthFixtures
 import services.series.ContestSeries
 import testkit.AppDbSpec
 import testkit.TestData
 import testkit.TestData.createRoot
 
+import java.time.{Instant, Year}
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -42,7 +45,7 @@ class SeriesControllerSpec extends AppDbSpec {
 
     "refuse everyone but root, writing nothing; signed out, the login page" in {
       testDbApp { implicit app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Nepal")
         val root = createRoot()
         val seriesId = ContestSeries.createSeriesTx("Wiki Loves Monuments in Nepal", Some("wlm"), Some("Nepal"), None,
@@ -81,7 +84,7 @@ class SeriesControllerSpec extends AppDbSpec {
 
     "be reached from the Manage series link next to the contests page's Series menu, root's only" in {
       testDbApp { implicit app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Nepal")
         val root = createRoot()
         val page = Jsoup.parse(contentAsString(send(GET, "/contests", Some(root))))
@@ -104,7 +107,7 @@ class SeriesControllerSpec extends AppDbSpec {
 
     "let root create a series, confirm proposals as a batch, undo it, and retire a contest" in {
       testDbApp { implicit app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val root = createRoot()
         val y24 = TestData.insertContest(None, "Wiki Loves Monuments", 2024, "Ukraine")
         val y25 = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
@@ -176,16 +179,16 @@ class SeriesControllerSpec extends AppDbSpec {
 
     "confirm a proposal beside a same-year contest flagged by its round files only" in {
       testDbApp { implicit app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val root = createRoot()
         val ticked = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
         // the same type, country and year, flagged only by its round's files (Armenia's)
-        val host = services.diagnostics.HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Ukraine",
+        val host = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Ukraine",
           None, 1L to 10L)
-        services.diagnostics.HealthFixtures.inCountries("Category:Images from Wiki Loves Monuments 2025 in ",
+        HealthFixtures.inCountries("Category:Images from Wiki Loves Monuments 2025 in ",
           "Armenia" -> (1L to 10L))
-        services.diagnostics.HealthFixtures.round(host, 1, "Armenia", files = 1L to 10L,
-          status = db.scalikejdbc.Round.Status.Paused)
+        HealthFixtures.round(host, 1, "Armenia", files = 1L to 10L,
+          status = Round.Status.Paused)
         val page = Jsoup.parse(contentAsString(send(GET, "/admin/series/assign", Some(root))))
         page.select("input[name=c.wlm:ua]").asScala.map(_.attr("value")).toSeq === Seq(ticked.getId.toString)
         page.select(s"tr.series-left-row[data-contest=${host.getId}]").attr("data-reason") === "reuse"
@@ -201,9 +204,9 @@ class SeriesControllerSpec extends AppDbSpec {
 
     "group the contest menu by series, and keep a retired contest out of it and of switching" in {
       testDbApp { implicit app =>
-        db.scalikejdbc.SharedTestDb.truncateAll()
+        SharedTestDb.truncateAll()
         val root = createRoot()
-        val year = java.time.Year.now().getValue
+        val year = Year.now().getValue
         val now = TestData.insertContest(None, "Wiki Loves Monuments", year, "Nepal")
         val last = TestData.insertContest(None, "Wiki Loves Monuments", year - 1, "Nepal")
         val old = TestData.insertContest(None, "Wiki Loves Monuments", year - 4, "Nepal")
@@ -234,11 +237,11 @@ class SeriesControllerSpec extends AppDbSpec {
 
   "the menu's groups" should {
     "be one group without headings when no entry is in a live series" in {
-      val a = db.scalikejdbc.UserContest(1, 1, "admin") -> ContestJury(Some(1), "Wiki Loves Earth", 2025, "Nepal", None)
-      val b = db.scalikejdbc.UserContest(1, 2, "admin") -> ContestJury(Some(2), "Wiki Loves Earth", 2024, "Nepal", None,
+      val a = UserContest(1, 1, "admin") -> ContestJury(Some(1), "Wiki Loves Earth", 2025, "Nepal", None)
+      val b = UserContest(1, 2, "admin") -> ContestJury(Some(2), "Wiki Loves Earth", 2024, "Nepal", None,
         seriesId = Some(5))
-      val retired = db.scalikejdbc.Series(5, "Old", None, None, None, None, java.time.Instant.EPOCH,
-        Some(java.time.Instant.EPOCH), None)
+      val retired = Series(5, "Old", None, None, None, None, Instant.EPOCH,
+        Some(Instant.EPOCH), None)
       JurorContests.groups(Seq(a, b), _ => Seq(retired), 2025) === Seq(JurorContests.MenuGroup(None, Seq(a, b)))
       JurorContests.groups(Nil, _ => Nil, 2025) must beEmpty
     }

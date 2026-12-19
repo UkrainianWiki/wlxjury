@@ -7,6 +7,8 @@ import play.api.http.HeaderNames
 import play.api.mvc.RequestHeader
 import services.ApiTokenService
 
+import java.util.Locale
+
 /** Who calls the REST API (`/api/...`, [[ApiRouter]]): a personal API token or the session.
   * Tokens are accepted here only, never on the page routes, the votes or `/theme`, which read
   * the session alone ([[Secured.userFromRequest]]).
@@ -132,7 +134,7 @@ object ApiAuth extends Logging {
   def fromServerItself(request: RequestHeader): Boolean =
     ReadinessController.isLocal(request) &&
       !request.headers.keys.exists { name =>
-        val lower = name.toLowerCase(java.util.Locale.ROOT)
+        val lower = name.toLowerCase(Locale.ROOT)
         lower == "forwarded" || lower.startsWith("x-forwarded-")
       }
 

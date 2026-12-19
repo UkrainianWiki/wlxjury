@@ -3,18 +3,33 @@ package round.edit.steps
 
 import db.scalikejdbc._
 import flow.Phase
+import flow.{RoundFacts, Viewer}
+import org.apache.pekko.util.ByteString
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, FormElement}
 import play.api.Application
+import play.api.i18n.{Lang, Messages, MessagesApi}
+import play.api.libs.json.Json
 import play.api.mvc.Result
+import play.api.mvc.{Flash, RequestHeader}
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import scalikejdbc.{DB, SQL}
+import services.TestRoundServices
+import services.distribution.{RoundConflictsHandler, RoundDistributionHandler}
+import services.jobs.{JobJdbc, NewJob}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.{AppDbSpec, CsrfTestApp, RoundPhaseFixtures}
+import views.RoundLabel
 
+import java.util.UUID
+import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
+import scala.collection.mutable.ListBuffer
 import scala.concurrent.Future
+import scala.concurrent.duration.Duration
+import scala.concurrent.{Await, ExecutionContext}
 import scala.jdk.CollectionConverters._
 
 /** File rules at its own address (docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md, task B2; design D's plan
@@ -199,7 +214,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val a = viewers(c, series = false)
-        val token = java.util.UUID.randomUUID().toString
+        val token = UUID.randomUUID().toString
         val saved = TestData.insertRound(Round(None, 9, Some("Saved"), c.id, submitToken = Some(token)))
         answer(get(app, a.admin, s"/admin/rounds/new?contestId=${c.id}&submitToken=$token&status=active")) ===
           s"303 to ${rules(saved)}?status=active"
@@ -222,7 +237,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (edit("&section=rating") === s"303 to /admin/rounds/$id/jurors#round-jurors-rating") and
           (edit(
             "&section=%3Cscript%3E&from=https%3A%2F%2Fevil.example&status=bogus") === s"303 to /admin/rounds/$id/rules") and
-          (edit("&topImages=5&submitToken=" + java.util.UUID.randomUUID()) === s"303 to /admin/rounds/$id/rules") and
+          (edit("&topImages=5&submitToken=" + UUID.randomUUID()) === s"303 to /admin/rounds/$id/rules") and
           (answer(
             get(app, a.root, s"/admin/rounds/edit?id=$id&contestId=${c.id}")) === s"303 to /admin/rounds/$id/rules")
       }
@@ -233,8 +248,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val a = viewers(c, series = false)
         val r = roundIn(c, Phase.Open)
-        val fresh = java.util.UUID.randomUUID().toString
-        val token = java.util.UUID.randomUUID().toString
+        val fresh = UUID.randomUUID().toString
+        val token = UUID.randomUUID().toString
         val saved = TestData.insertRound(Round(None, 9, Some("Saved"), c.id, submitToken = Some(token)))
         val other = a.other.id
         def edit(who: Who, query: String) = answer(get(app, who, s"/admin/rounds/edit?$query"))
@@ -290,8 +305,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   // ---- task B3: the sections, open or read by flow.RoundActions; Round info's parts moved ----
 
-  private def messagesEn(app: Application): play.api.i18n.Messages =
-    app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+  private def messagesEn(app: Application): Messages =
+    app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
 
   "File rules' sections [task B3; Review Focus 5]" should {
 
@@ -300,8 +315,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val r = roundIn(c, Phase.Stopped)
         val id = r.getId
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq' WHERE round_id = $id LIMIT 1").update.apply()
+        DB.autoCommit { implicit s =>
+          SQL(s"UPDATE round_image SET status = 'dq' WHERE round_id = $id LIMIT 1").update.apply()
         }
         val links = Seq(c.admin, c.organizer).map { u =>
           val d = doc(app, Who(u.email, Some(u), Some(c.id)), rules(r) + "?status=active")
@@ -365,11 +380,11 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     "post `reapply`, name the button Re-apply and have the filters to change from one value: a round form whose state allows a re-apply but whose Which files is read (a job read by the phase) posts neither [R2]" in {
       testDbApp { implicit app =>
         val c = phaseContest()
-        implicit val messages: play.api.i18n.Messages = messagesEn(app)
-        implicit val request: play.api.mvc.RequestHeader = FakeRequest(GET, "/").withCSRFToken
-        implicit val flash: play.api.mvc.Flash = play.api.mvc.Flash()
-        def render(r: Round, phase: Phase, facts: flow.RoundFacts): Document = {
-          val page = RoundRulesPage(r, Seq(r), phase, RoundRulesPage.availability(phase, flow.Viewer.Admin, facts), None,
+        implicit val messages: Messages = messagesEn(app)
+        implicit val request: RequestHeader = FakeRequest(GET, "/").withCSRFToken
+        implicit val flash: Flash = Flash()
+        def render(r: Round, phase: Phase, facts: RoundFacts): Document = {
+          val page = RoundRulesPage(r, Seq(r), phase, RoundRulesPage.availability(phase, Viewer.Admin, facts), None,
             RoundChanges.values(r, Nil))
           val state =
             RoundFormState(edit = RoundEditState(stored = Some(r), isNew = false, reapply = true), rules = Some(page))
@@ -380,8 +395,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (d.select("form#round-form input[name=reapply]").size, d.select("#sourceMode_field").size,
             d.select("#uploadRule_field").size, d.select("form#round-form input[type=submit]").attr("value"))
         val r = roundDao.findById(roundIn(c, Phase.Ready).getId).get
-        (seen(render(r, Phase.Matching, flow.RoundFacts(failedListCreation = true))) === ((0, 0, 0, "Save"))) and
-          (seen(render(r, Phase.Ready, flow.RoundFacts(failedListCreation = true))) === ((1, 1, 1, "Re-apply filters")))
+        (seen(render(r, Phase.Matching, RoundFacts(failedListCreation = true))) === ((0, 0, 0, "Save"))) and
+          (seen(render(r, Phase.Ready, RoundFacts(failedListCreation = true))) === ((1, 1, 1, "Re-apply filters")))
       }
     }
 
@@ -390,8 +405,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val admin = Who("admin", Some(c.admin), Some(c.id))
         val criterion = CriterionJdbc.add("Composition", None).toOption.get
-        def row(id: Long): Map[String, String] = scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map { case (k, v) =>
+        def row(id: Long): Map[String, String] = DB.autoCommit { implicit s =>
+          SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map { case (k, v) =>
             k -> String.valueOf(v)
           })
             .single.apply().get
@@ -400,8 +415,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           val id = roundIn(c, phase).getId
           // other than the defaults: a rating of 10 with its file score rule and worst mark, two jurors per file, the
           // texts for the jurors, a criterion
-          scalikejdbc.DB.localTx { implicit s =>
-            scalikejdbc.SQL(
+          DB.localTx { implicit s =>
+            SQL(
               s"""UPDATE round SET rates = 10, distribution = 2, average_rule = 'assigned', worst_mark = 1,
               directions = 'Directions', coordinator_note = 'Note', deadline = '2027-01-02', created_at = created_at
               WHERE id = $id""").update.apply()
@@ -485,8 +500,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val messages = messagesEn(app)
         val matching = roundIn(c, Phase.Matching)
         val voted = roundIn(c, Phase.Ready)
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL(s"""INSERT INTO vote (page_id, jury_id, round_id, rate)
+        DB.autoCommit { implicit s =>
+          SQL(s"""INSERT INTO vote (page_id, jury_id, round_id, rate)
             SELECT page_id, ${c.jurors.head.getId}, round_id, 1 FROM round_image WHERE round_id = ${voted.getId} LIMIT 1""").update.apply()
         }
         def files(account: User, r: Round) = {
@@ -515,8 +530,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** The round's stored row, every column as text. */
-  private def roundRow(id: Long): Map[String, String] = scalikejdbc.DB.autoCommit { implicit s =>
-    scalikejdbc.SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map { case (k, v) => k -> String.valueOf(v) })
+  private def roundRow(id: Long): Map[String, String] = DB.autoCommit { implicit s =>
+    SQL(s"SELECT * FROM round WHERE id = $id").map(_.toMap().map { case (k, v) => k -> String.valueOf(v) })
       .single.apply().get
   }
 
@@ -525,15 +540,15 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
     before.keys.toSeq.sorted.filter(k => before(k) != after(k))
 
   /** The jobs of round `id`, by kind. */
-  private def jobsOf(id: Long): Seq[String] = scalikejdbc.DB.autoCommit { implicit s =>
-    scalikejdbc.SQL(s"SELECT kind FROM job WHERE subject_id = $id ORDER BY id").map(_.string(1)).list.apply()
+  private def jobsOf(id: Long): Seq[String] = DB.autoCommit { implicit s =>
+    SQL(s"SELECT kind FROM job WHERE subject_id = $id ORDER BY id").map(_.string(1)).list.apply()
   }
 
   /** Other than the defaults: a rating of 10 with its file score rule and worst mark, two jurors per file, the texts for
     * the jurors, a track, a name, the conflicts left out or not: what no section of a round given out may change but its own.
     */
-  private def storedOtherwise(id: Long, coi: Boolean): Unit = scalikejdbc.DB.localTx { implicit s =>
-    scalikejdbc.SQL(s"""UPDATE round SET rates = 10, distribution = 2, average_rule = 'assigned', worst_mark = 1,
+  private def storedOtherwise(id: Long, coi: Boolean): Unit = DB.localTx { implicit s =>
+    SQL(s"""UPDATE round SET rates = 10, distribution = 2, average_rule = 'assigned', worst_mark = 1,
       directions = 'Directions', coordinator_note = 'Note', deadline = '2027-01-02', track = 'Finals', name = 'Stored',
       exclude_coi = ${if (coi) 1 else 0}, created_at = created_at WHERE id = $id""").update.apply()
   }
@@ -661,7 +676,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
             messagesEn(app)("round.label.named", "Renamed meanwhile")))) and
           (Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(after) ===
             Seq("name", "track", "exclude_coi", "rates", "distribution", "average_rule", "directions").map(before)) and
-          (jobsOf(id).last === services.distribution.RoundDistributionHandler.Kind)
+          (jobsOf(id).last === RoundDistributionHandler.Kind)
       }
     }
 
@@ -683,7 +698,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val seen = results.map { res =>
           val d = Jsoup.parse(contentAsString(res))
           (status(res),
-            d.select("#round-rules-stale").text.contains(messages("round.rules.stale", views.RoundLabel.of(r)(messages))),
+            d.select("#round-rules-stale").text.contains(messages("round.rules.stale", RoundLabel.of(r)(messages))),
             d.select("#round-rules-name form input[name=name]").attr("value"),
             d.select("#round-rules-coi form input[name=excludeCoi][checked]").size,
             d.select("#round-rules-new-files form textarea[name=fileList]").text)
@@ -701,7 +716,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         // the setup's form, its GET while the round was ready, its POST once given out
         val ready = roundIn(c, Phase.Ready)
         val setup = doc(app, admin, rules(ready)).selectFirst("form#round-form").asInstanceOf[FormElement]
-        services.TestRoundServices.roundService().distributeReviewed(ready.getId, c.admin.id,
+        TestRoundServices.roundService().distributeReviewed(ready.getId, c.admin.id,
           jurors = Some(c.jurors.flatMap(_.id)))
         val givenOut = roundRow(ready.getId)
         val jobs = jobsOf(ready.getId)
@@ -715,8 +730,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         // the conflicts' tick, its page read before a job took the round's key
         val stopped = roundIn(c, Phase.Stopped)
         val tick = doc(app, admin, rules(stopped)).selectFirst("#round-rules-coi form").asInstanceOf[FormElement]
-        job(c, stopped, services.distribution.RoundDistributionHandler.Kind, None, "roundId" -> stopped.getId,
-          "mode" -> services.distribution.RoundDistributionHandler.Mode.Distribute)
+        job(c, stopped, RoundDistributionHandler.Kind, None, "roundId" -> stopped.getId,
+          "mode" -> RoundDistributionHandler.Mode.Distribute)
         val coiBefore = roundRow(stopped.getId)
         val ticked = route(app,
           FakeRequest(POST, tick.attr("action"))
@@ -728,11 +743,11 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         (status(setupPost) === BAD_REQUEST) and (changed(givenOut, roundRow(ready.getId)) must beEmpty) and
           (jobsOf(ready.getId) === jobs) and
           (setupDoc.select("#round-rules-stale").text must contain(
-            messages("round.rules.stale", views.RoundLabel.of(ready)(messages)))) and
+            messages("round.rules.stale", RoundLabel.of(ready)(messages)))) and
           (setupDoc.select("#round-rules-name form input[name=name]").attr("value") === "Typed") and
           (status(ticked) === BAD_REQUEST) and (changed(coiBefore, roundRow(stopped.getId)) must beEmpty) and
           (tickDoc.select("#round-rules-coi .wlx-rules-reason").text must contain(
-            messages("coi.remove.distributing", views.RoundLabel.of(stopped)(messages))))
+            messages("coi.remove.distributing", RoundLabel.of(stopped)(messages))))
       }
     }
 
@@ -828,12 +843,12 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
   // ---- the fix round after part 2's review (F1, F3, F4, F5, F7, F9) ----
 
   /** The round's row and what hangs on it: every column, its jurors, its criteria, its jobs by kind. */
-  private def snapshot(id: Long): Map[String, String] = scalikejdbc.DB.readOnly { implicit s =>
-    def rows(sql: String) = scalikejdbc.SQL(sql).map(_.toMap().toSeq.sortBy(_._1).map { case (k, v) =>
+  private def snapshot(id: Long): Map[String, String] = DB.readOnly { implicit s =>
+    def rows(sql: String) = SQL(sql).map(_.toMap().toSeq.sortBy(_._1).map { case (k, v) =>
       s"$k=$v"
     }.mkString(","))
       .list.apply().mkString(" | ")
-    val row = scalikejdbc.SQL(s"SELECT * FROM round WHERE id = $id").map { rs =>
+    val row = SQL(s"SELECT * FROM round WHERE id = $id").map { rs =>
       (1 to rs.metaData.getColumnCount).map(i =>
         rs.metaData.getColumnLabel(i).toLowerCase -> String.valueOf(rs.any(i))).toMap
     }.single.apply().get
@@ -845,9 +860,9 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
   }
 
   /** Values other than the defaults in every column a section must not touch (the review's probe's fixture). */
-  private def rich(id: Long, coi: Boolean, prev: Long, excl: Long, criterion: Long): Unit = scalikejdbc.DB.localTx {
+  private def rich(id: Long, coi: Boolean, prev: Long, excl: Long, criterion: Long): Unit = DB.localTx {
     implicit s =>
-      scalikejdbc.SQL(s"""UPDATE round SET name = 'Stored  name ', track = 'Finals', rates = 10, average_rule = 'assigned',
+      SQL(s"""UPDATE round SET name = 'Stored  name ', track = 'Finals', rates = 10, average_rule = 'assigned',
       worst_mark = 1, half_star = 1, directions = 'Dir line 1\r\nline 2 ', coordinator_note = ' Note', deadline = '2027-01-02',
       min_mpx = 4, min_image_size = 2, media_type = 'image', category = 'Category:Stored cat',
       exclude_category = 'Category:Out cat', regions = '80,81', monuments = '80-361-0001,80-361-0002', previous = '$prev',
@@ -855,7 +870,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       exclude_rounds = '$excl', upload_rule = 'custom', upload_start_ms = 1767225600000, upload_end_ms = 1769903999000,
       upload_zone = 'Europe/Kyiv', also_to_contest = 1, has_criteria = 1, distribution = 2,
       exclude_coi = ${if (coi) 1 else 0}, created_at = created_at WHERE id = $id""").update.apply()
-      scalikejdbc.SQL(
+      SQL(
         s"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($id, 1, $criterion)").update.apply(): Unit
   }
 
@@ -878,9 +893,9 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         // counts_gen, is the job's)
         val own = Map("name" -> Set("name", "track"), "coi" -> Set("exclude_coi"), "new-files" -> Set.empty[String])
         // not by refusing everything: each section saved somewhere
-        val offeredSaves = scala.collection.mutable.ListBuffer.empty[String]
-        val jobsOf = Map("name" -> Set.empty[String], "coi" -> Set(services.distribution.RoundConflictsHandler.Kind),
-          "new-files" -> Set(services.distribution.RoundDistributionHandler.Kind))
+        val offeredSaves = ListBuffer.empty[String]
+        val jobsOf = Map("name" -> Set.empty[String], "coi" -> Set(RoundConflictsHandler.Kind),
+          "new-files" -> Set(RoundDistributionHandler.Kind))
         val seen = for {
           phase <-
             Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen)
@@ -921,7 +936,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
               val applied = section match {
                 case "name" => after("name") == "Renamed" && after("track") == "Two"
                 case "coi"  => after("exclude_coi") == (!coi).toString
-                case _      => jobs.contains(services.distribution.RoundDistributionHandler.Kind)
+                case _      => jobs.contains(RoundDistributionHandler.Kind)
               }
               Option.when(code != SEE_OTHER || !applied || !changed.subsetOf(own(section) + "~jobs") || !jobs.subsetOf(
                 jobsOf(section)
@@ -968,7 +983,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           FakeRequest(POST, "/admin/rounds/save")
             .withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$boundary", ACCEPT_LANGUAGE -> "en")
             .withSession(Secured.UserName -> c.admin.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken,
-          org.apache.pekko.util.ByteString(body)).get
+          ByteString(body)).get
         val multipartCode = status(multipart)
         val afterMultipart = roundRow(id)
         // another contest's round, the session in this one: the save's own check (403), root as before (saved)
@@ -997,7 +1012,7 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
             .withSession(Secured.UserName -> c.admin.email, Secured.CurrentContestId -> c.id.toString,
               "csrfToken" -> csrf)
             .withJsonBody(
-              play.api.libs.json.Json.toJson((Seq("id" -> id.toString, "contest" -> c.id.toString, "number" -> "1",
+              Json.toJson((Seq("id" -> id.toString, "contest" -> c.id.toString, "number" -> "1",
                 "roles" -> "jury", "voteType" -> "binary", "minMpx" -> "No", "minSize" -> "No",
                 "mediaType" -> "all") ++ fields).toMap)))
           .get
@@ -1008,8 +1023,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val seen = for ((phase, body) <-
             Seq(Phase.Stopped, Phase.Open).flatMap(p => bodies.map(p -> _)) :+ (Phase.Ready -> bodies.head)) yield {
           val id = roundIn(c, phase).getId
-          if (body.contains("section" -> "coi")) scalikejdbc.DB.autoCommit { implicit s =>
-            scalikejdbc.SQL(s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = $id").update.apply()
+          if (body.contains("section" -> "coi")) DB.autoCommit { implicit s =>
+            SQL(s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = $id").update.apply()
           }
           val before = snapshot(id)
           val code = status(json(id, body: _*))
@@ -1024,23 +1039,23 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val admin = Who("admin", Some(c.admin), Some(c.id))
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(1)
-        implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+        val pool = Executors.newFixedThreadPool(1)
+        implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
         // the other section's write, under the round's lock, held until the section's save waits for the lock
         def interleaved(id: Long, other: String, save: Seq[(String, String)]): (Int, Map[String, String]) = {
-          val ready = new java.util.concurrent.CountDownLatch(1)
-          val go = new java.util.concurrent.CountDownLatch(1)
-          val holder = Future(scalikejdbc.DB.localTx { implicit s =>
+          val ready = new CountDownLatch(1)
+          val go = new CountDownLatch(1)
+          val holder = Future(DB.localTx { implicit s =>
             Round.lock(Seq(id))
-            scalikejdbc.SQL(s"UPDATE round SET $other, created_at = created_at WHERE id = $id").update.apply()
+            SQL(s"UPDATE round SET $other, created_at = created_at WHERE id = $id").update.apply()
             ready.countDown()
-            go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            go.await(30, TimeUnit.SECONDS)
           })
-          ready.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          ready.await(30, TimeUnit.SECONDS)
           val res = postAs(app, admin, "/admin/rounds/save", Seq("id" -> id.toString) ++ save)
           val waited = LockWaits.lockWait(res)
           go.countDown()
-          scala.concurrent.Await.result(holder, scala.concurrent.duration.Duration(30, "s"))
+          Await.result(holder, Duration(30, "s"))
           (if (waited == "LOCK WAIT") status(res) else -1, roundRow(id))
         }
         try {
@@ -1052,19 +1067,19 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
             interleaved(coi.getId, "name = 'Named meanwhile'", Seq("section" -> "coi", "excludeCoi" -> "true"))
           // "Give out the files" racing an untick: the box stays unticked, no conflicts job
           val files = roundIn(c, Phase.Stopped)
-          scalikejdbc.DB.autoCommit { implicit s =>
-            scalikejdbc.SQL(
+          DB.autoCommit { implicit s =>
+            SQL(
               s"UPDATE round SET exclude_coi = 1, created_at = created_at WHERE id = ${files.getId}").update.apply()
           }
           val (filesCode, filesRow) = interleaved(files.getId, "exclude_coi = 0, name = 'Named meanwhile'",
             Seq("section" -> "new-files", "newImages" -> "true"))
           (nameCode === SEE_OTHER) and (nameRow("name") === "Renamed") and (nameRow("exclude_coi") === "true") and
-            (jobsOf(name.getId).count(_ == services.distribution.RoundConflictsHandler.Kind) === 0) and
+            (jobsOf(name.getId).count(_ == RoundConflictsHandler.Kind) === 0) and
             (coiCode === SEE_OTHER) and (coiRow("name") === "Named meanwhile") and
             (coiRow("exclude_coi") === "true") and
             (filesCode === SEE_OTHER) and (filesRow("exclude_coi") === "false") and
             (filesRow("name") === "Named meanwhile") and
-            (jobsOf(files.getId).count(_ == services.distribution.RoundConflictsHandler.Kind) === 0)
+            (jobsOf(files.getId).count(_ == RoundConflictsHandler.Kind) === 0)
         } finally pool.shutdownNow(): Unit
       }
     }
@@ -1084,28 +1099,28 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         TestData.createAccount(
           User("board.rules@example.com", "board.rules@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
             c.contest.id, wikiAccount = Some("Board member")))
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${1000L * c.id + 1}").update.apply()
+        DB.autoCommit { implicit s =>
+          SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${1000L * c.id + 1}").update.apply()
         }
         val jobsBefore = snapshot(r.getId)("~jobs")
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(1)
-        implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+        val pool = Executors.newFixedThreadPool(1)
+        implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
         try {
-          val ready = new java.util.concurrent.CountDownLatch(1)
-          val go = new java.util.concurrent.CountDownLatch(1)
+          val ready = new CountDownLatch(1)
+          val go = new CountDownLatch(1)
           // given out meanwhile: its jurors chosen, the round distributed, under its lock
-          val holder = Future(scalikejdbc.DB.localTx { implicit s =>
+          val holder = Future(DB.localTx { implicit s =>
             Round.lock(Seq(r.getId))
-            scalikejdbc.SQL(
+            SQL(
               s"UPDATE round SET distributing = 0, created_at = created_at WHERE id = ${r.getId}").update.apply()
             ready.countDown()
-            go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            go.await(30, TimeUnit.SECONDS)
           })
-          ready.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          ready.await(30, TimeUnit.SECONDS)
           val res = postAs(app, admin, "/admin/rounds/save", raced)
           val waited = LockWaits.lockWait(res)
           go.countDown()
-          scala.concurrent.Await.result(holder, scala.concurrent.duration.Duration(30, "s"))
+          Await.result(holder, Duration(30, "s"))
           val code = status(res)
           val page = Jsoup.parse(contentAsString(res))
           val after = snapshot(r.getId)
@@ -1123,29 +1138,29 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val c = phaseContest()
         val admin = Who("admin", Some(c.admin), Some(c.id))
         val messages = messagesEn(app)
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(1)
-        implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+        val pool = Executors.newFixedThreadPool(1)
+        implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
         // a distribution job takes the round's key while the section's save waits for the round's lock
         // (each request seen waiting for the lock: an example that did not interleave fails)
         def jobMeanwhile(r: Round, save: Seq[(String, String)]): (Future[Result], String) = {
-          val ready = new java.util.concurrent.CountDownLatch(1)
-          val go = new java.util.concurrent.CountDownLatch(1)
-          val holder = Future(scalikejdbc.DB.localTx { implicit s =>
+          val ready = new CountDownLatch(1)
+          val go = new CountDownLatch(1)
+          val holder = Future(DB.localTx { implicit s =>
             Round.lock(Seq(r.getId))
-            services.jobs.JobJdbc.insert(
-              services.jobs.NewJob(services.distribution.RoundDistributionHandler.Kind, c.contest.id,
-                Some(services.distribution.RoundDistributionHandler.SubjectType), r.id,
-                Some(services.distribution.RoundDistributionHandler.dedupeKey(r.getId)),
-                params = play.api.libs.json.Json.obj("roundId" -> r.getId, "mode" -> "distribute")),
+            JobJdbc.insert(
+              NewJob(RoundDistributionHandler.Kind, c.contest.id,
+                Some(RoundDistributionHandler.SubjectType), r.id,
+                Some(RoundDistributionHandler.dedupeKey(r.getId)),
+                params = Json.obj("roundId" -> r.getId, "mode" -> "distribute")),
               owner = Some("spec"))
             ready.countDown()
-            go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            go.await(30, TimeUnit.SECONDS)
           })
-          ready.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          ready.await(30, TimeUnit.SECONDS)
           val res = postAs(app, admin, "/admin/rounds/save", Seq("id" -> r.getId.toString) ++ save)
           val waited = LockWaits.lockWait(res)
           go.countDown()
-          scala.concurrent.Await.result(holder, scala.concurrent.duration.Duration(30, "s"))
+          Await.result(holder, Duration(30, "s"))
           (res, waited)
         }
         try {
@@ -1163,13 +1178,13 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
           (tickWaited === "LOCK WAIT") and (givenWaited === "LOCK WAIT") and (status(
             tick) === BAD_REQUEST) and (roundRow(coi.getId)("exclude_coi") === "false") and
             (tickDoc.select("#round-rules-coi").text must contain(
-              messages("coi.remove.distributing", views.RoundLabel.of(coi)(messages)))) and
+              messages("coi.remove.distributing", RoundLabel.of(coi)(messages)))) and
             (tickDoc.text must not(contain("is saved"))) and
             (status(given) === BAD_REQUEST) and
-            (givenDoc.text must contain(messages("round.new.files.not.given", views.RoundLabel.of(give)(messages)))) and
-            (givenDoc.text must contain(messages("round.distribute.running", views.RoundLabel.of(give)(messages)))) and
+            (givenDoc.text must contain(messages("round.new.files.not.given", RoundLabel.of(give)(messages)))) and
+            (givenDoc.text must contain(messages("round.distribute.running", RoundLabel.of(give)(messages)))) and
             (givenDoc.select("#round-rules-new-files #round-form-errors").text must contain(
-              messages("round.distribute.running", views.RoundLabel.of(give)(messages)))) and
+              messages("round.distribute.running", RoundLabel.of(give)(messages)))) and
             (givenDoc.text must not(contain("is saved"))) and (givenDoc.select(".alert-success").size === 0) and
             // the list as posted, read (no field), escaped; the tick named
             (shown.select("pre").asScala.map(_.wholeText).toSeq === Seq(typed)) and
@@ -1188,10 +1203,10 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = roundIn(c, Phase.Stopped)
         // a round it leaves out, being distributed: a job on its key
         val busy = TestData.insertRound(Round(None, 9, Some("Busy"), c.id, distributing = true))
-        job(c, busy, services.distribution.RoundDistributionHandler.Kind, None, "roundId" -> busy.getId,
-          "mode" -> services.distribution.RoundDistributionHandler.Mode.Distribute)
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL(
+        job(c, busy, RoundDistributionHandler.Kind, None, "roundId" -> busy.getId,
+          "mode" -> RoundDistributionHandler.Mode.Distribute)
+        DB.autoCommit { implicit s =>
+          SQL(
             s"UPDATE round SET exclude_rounds = '${busy.getId}', created_at = created_at WHERE id = ${r.getId}").update.apply()
         }
         val preview = postAs(app, admin, s"/admin/rounds/${r.getId}/source/preview?from=rules",
@@ -1213,21 +1228,21 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val admin = Who("admin", Some(c.admin), Some(c.id))
         val messages = messagesEn(app)
         val r = roundIn(c, Phase.Stopped)
-        val failed = job(c, r, services.distribution.RoundDistributionHandler.Kind, Some("failed"), "roundId" -> r.getId,
-          "mode" -> services.distribution.RoundDistributionHandler.Mode.Fill)
+        val failed = job(c, r, RoundDistributionHandler.Kind, Some("failed"), "roundId" -> r.getId,
+          "mode" -> RoundDistributionHandler.Mode.Fill)
         val res = postAs(app, admin, "/admin/rounds/save",
           Seq("id" -> r.getId.toString, "section" -> "new-files",
             "newImages" -> "true", "fileList" -> "File:Listed for later.jpg"))
         val page = Jsoup.parse(contentAsString(res))
-        val retried = scalikejdbc.DB.readOnly { implicit s =>
-          scalikejdbc.SQL(s"SELECT status FROM job WHERE id = $failed").map(_.string(1)).single.apply()
+        val retried = DB.readOnly { implicit s =>
+          SQL(s"SELECT status FROM job WHERE id = $failed").map(_.string(1)).single.apply()
         }
         (status(res) === OK) and
           (page.select("#round-rules-new-files #round-form-errors").text must contain(
-            messages("round.new.files.resumed", views.RoundLabel.of(r)(messages)))) and
+            messages("round.new.files.resumed", RoundLabel.of(r)(messages)))) and
           (page.select("#round-rules-new-files #round-form-errors").text must contain(
             messages("round.new.files.resumed.kept"))) and
-          (page.text must not(contain(messages("round.new.files.not.given", views.RoundLabel.of(r)(messages))))) and
+          (page.text must not(contain(messages("round.new.files.not.given", RoundLabel.of(r)(messages))))) and
           (page.select(
             "#round-rules-new-files textarea[name=fileList]").first.wholeText.trim === "File:Listed for later.jpg") and
           (retried must not(beSome("failed")))
@@ -1258,8 +1273,8 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val root = Who("root", Some(c.root), Some(c.id))
         def reason = doc(app, root, rules(r)).select("#round-rules-files[data-mode=read] .wlx-rules-reason").text
         val live = reason
-        scalikejdbc.DB.autoCommit { implicit s =>
-          scalikejdbc.SQL(s"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}").update.apply()
+        DB.autoCommit { implicit s =>
+          SQL(s"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}").update.apply()
         }
         (reason must contain(messages("round.source.preview.retired"))) and
           (live must not(contain(messages("round.source.preview.retired"))))

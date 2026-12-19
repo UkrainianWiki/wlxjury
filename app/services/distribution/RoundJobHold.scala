@@ -1,6 +1,7 @@
 package services.distribution
 
 import db.scalikejdbc.Round
+import db.scalikejdbc.{ContestChangeJdbc, RoundChanges}
 import scalikejdbc._
 import services.jobs.{Job, JobJdbc}
 
@@ -105,14 +106,14 @@ object RoundJobHold {
       pausing(id).orElse(byKey.get(RoundDistributionHandler.dedupeKey(id))).map(id -> _)
     }
     // a stopped round: stopped by a Stop saved during the job, or stopped before it (one read per contest, rare)
-    val paths = Seq(db.scalikejdbc.RoundChanges.Path.StartDuringJob, db.scalikejdbc.RoundChanges.Path.StopDuringJob)
+    val paths = Seq(RoundChanges.Path.StartDuringJob, RoundChanges.Path.StopDuringJob)
     val saved = jobs.keys.toSeq.filter(id => !held(id)).groupBy(byId(_).contestId).flatMap { case (contestId, ids) =>
-      db.scalikejdbc.ContestChangeJdbc.latestRoundPathsSinceJobs(contestId, ids.map(id => id -> jobs(id).id), paths)
+      ContestChangeJdbc.latestRoundPathsSinceJobs(contestId, ids.map(id => id -> jobs(id).id), paths)
     }
     jobs.map { case (id, job) =>
       val open = held(id)
       id -> RoundJobHold(job, open,
-        savedStop = !open && saved.get(id).contains(db.scalikejdbc.RoundChanges.Path.StopDuringJob))
+        savedStop = !open && saved.get(id).contains(RoundChanges.Path.StopDuringJob))
     }
   }
 

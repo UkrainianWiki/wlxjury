@@ -23,8 +23,10 @@ import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import views.ExternalLinksCheck
 
 import scala.concurrent.Future
+import scala.util.Try
 
 /** The maintainer's decisions of 2026-11-12 on account management after 26.11:
   *  1. an admin who may edit an account ([[UserController.canEditAccount]]), or root, changes its
@@ -95,9 +97,9 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         // the user page and the talk page
         (doc.select("a[href^=https://commons.wikimedia.org/wiki/User:Jane_Doe]").size === 1) and
           (doc.select("a[href*=User_talk:Jane_Doe]").size must be_>=(1)) and
-          (views.ExternalLinksCheck.problems(doc) must beEmpty) and
+          (ExternalLinksCheck.problems(doc) must beEmpty) and
           // and the guide's help links (HelpLinks), on GitHub
-          (views.ExternalLinksCheck.sites(doc) === Set("commons", "other"))
+          (ExternalLinksCheck.sites(doc) === Set("commons", "other"))
       }
     }
   }
@@ -468,11 +470,11 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
         log(juror.getId) must beEmpty
 
         // only users.email's duplicate key reads as a taken address, not any integrity violation
-        val duplicate = scala.util.Try(DB.autoCommit(implicit s =>
+        val duplicate = Try(DB.autoCommit(implicit s =>
           sql"UPDATE users SET email = ${other.email} WHERE id = ${juror.getId}".update.apply()))
           .failed.get
         UserController.isDuplicateKey(duplicate) must beTrue
-        val foreignKey = scala.util.Try(DB.autoCommit(implicit s =>
+        val foreignKey = Try(DB.autoCommit(implicit s =>
           sql"INSERT INTO account_change (user_id, actor_id, field) VALUES (999999, 1, 'email')".update.apply()))
           .failed.get
         UserController.isDuplicateKey(foreignKey) must beFalse

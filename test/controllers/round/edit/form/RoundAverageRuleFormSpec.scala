@@ -3,10 +3,12 @@ package round.edit.form
 
 import db.scalikejdbc._
 import org.intracer.wmua.{AverageRule, Image}
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
+import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addToContestCategory
 import testkit.{AppDbSpec, AuthzCast}
@@ -64,10 +66,10 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
       testDbApp { app =>
         val round = setUp()
         addToContestCategory(contestId, Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
-        val created = services.TestRoundServices.roundService()
+        val created = TestRoundServices.roundService()
           .submit(Round(None, 2, Some("New"), contestId, active = true), Nil, None, review = true).round
         val html = contentAsString(page(app, "admin@example.com", s"/admin/rounds/${created.getId}/jurors"))
-        val doc = org.jsoup.Jsoup.parse(html)
+        val doc = Jsoup.parse(html)
         val select = doc.getElementById("averageRule")
         (select must not(beNull)) and
           (select.select("option").eachAttr("value").toArray.toSeq === Seq("rated", "assigned", "sum")) and
@@ -92,7 +94,7 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
           (status(save(app, "admin@example.com", form(round, None))) === SEE_OTHER) and
           (rule(round) === AverageRule.Assigned) and
           // the Rating section shows the stored rule
-          (org.jsoup.Jsoup.parse(contentAsString(page(app, "admin@example.com",
+          (Jsoup.parse(contentAsString(page(app, "admin@example.com",
             s"/admin/rounds/${round.getId}/jurors")))
             .select("#averageRule option[selected]")
             .attr("value") === "assigned")

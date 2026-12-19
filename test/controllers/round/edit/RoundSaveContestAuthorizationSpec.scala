@@ -14,11 +14,14 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{DistributionSource, RoundSourceSnapshot}
 import services.imports.{FakeCommonsSource, FakeFile}
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.TestPasswords
 import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
 
+import java.time.Year
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -109,7 +112,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
   private def oneForm(d: Document): Seq[(String, String)] =
     posted(d.selectFirst("form#round-form").asInstanceOf[FormElement])
 
-  private val hash = testkit.TestPasswords.secretHash
+  private val hash = TestPasswords.secretHash
 
   private def account(email: String, role: String, contest: Long): User =
     TestData.createAccountIn(User(email, email, None, Set(role), Some(hash), Some(contest)))
@@ -328,12 +331,12 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         // a series of one other contest: its series admin has a derived admin role there, none in A
         val root = User.findById(a.root.getId).get
         val seriesId =
-          services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
-        val seriesContest = TestData.insertContest(None, "Wiki Loves Monuments", java.time.Year.now().getValue, "Nepal")
-        services.series.ContestSeries.setSeries(seriesContest.getId, Some(seriesId), root.getId, None) must beRight
+        val seriesContest = TestData.insertContest(None, "Wiki Loves Monuments", Year.now().getValue, "Nepal")
+        ContestSeries.setSeries(seriesContest.getId, Some(seriesId), root.getId, None) must beRight
         val series = account("series@example.com", "organizer", seriesContest.getId)
-        services.series.SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
+        SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
         UserContestJdbc.delete(series.getId, seriesContest.getId)
 
         val open = roundIn(a, Phase.Open)

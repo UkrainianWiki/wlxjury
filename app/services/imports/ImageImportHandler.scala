@@ -1,7 +1,9 @@
 package services.imports
 
+import controllers.Secured
 import db.scalikejdbc.{CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, RegionCountCache, RoundImageCounts, RoundWrites}
 import org.intracer.wmua.{ContestJury, Image}
+import org.scalawiki.dto.MwException
 import org.scalawiki.dto.Page
 import play.api.libs.json._
 import play.api.{Configuration, Logging}
@@ -10,6 +12,7 @@ import services.ImageService
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
+import scala.annotation.tailrec
 
 /** What a [[ImageImportHandler]] job imports (`job.params`, fixed at creation).
   *
@@ -221,7 +224,7 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
       val listed =
         try source.listFiles(src, st.cursor, stepSize)
         catch {
-          case e: org.scalawiki.dto.MwException if e.code == "invalidtitle" =>
+          case e: MwException if e.code == "invalidtitle" =>
             return ImportPage(listed = 0, images = Nil, monumentIds = Nil, missingTitles = Nil,
               nextCursor = st.cursor, nextIndex = st.index, last = true, total = None, refusedSource = true)
         }
@@ -277,7 +280,7 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
     */
   private def countriesAhead(contest: ContestJury, src: ImportSource, cursor: Option[JsObject],
       perRequest: Int): Boolean = {
-    @scala.annotation.tailrec
+    @tailrec
     def from(cursor: Option[JsObject], requests: Int): Boolean = cursor match {
       case Some(c) if requests < CountryProbeRequests =>
         val listed = source.listFiles(src, c, perRequest)
@@ -433,7 +436,7 @@ object ImageImportHandler {
     */
   def doneLine(jobId: Long, p: ImportParams, st: ImportState): String =
     s"import_done job=$jobId contestId=${p.contestId} mode=${p.mode} " +
-      s"source=${controllers.Secured.logValue(p.source)} titles=${p.titleCount} seen=${st.seen} " +
+      s"source=${Secured.logValue(p.source)} titles=${p.titleCount} seen=${st.seen} " +
       s"inserted=${st.inserted} linked=${st.linked} updated=${st.updated} " +
       s"monumentIdsChanged=${st.monumentIdsChanged} missing=${st.missing} " +
       s"notInCountries=${st.notInCountries} byCountry=${st.byCountry.fold("-")(_.toString)} " +
@@ -444,7 +447,7 @@ object ImageImportHandler {
     * nothing on Commons, an empty category). The files page says so.
     */
   def foundNoFiles(job: Job): Boolean =
-    job.kind == Kind && job.status == services.jobs.JobStatus.Done && paramsOf(job).mode == Mode.Import && {
+    job.kind == Kind && job.status == JobStatus.Done && paramsOf(job).mode == Mode.Import && {
       val st = stateOf(job)
       st.inserted == 0 && st.linked == 0 && st.seen <= st.missing + st.notInCountries
     }

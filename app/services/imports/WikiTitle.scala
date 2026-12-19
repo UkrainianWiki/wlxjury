@@ -3,6 +3,9 @@ package services.imports
 import play.api.data.Forms.{optional, text}
 import play.api.data.Mapping
 
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+
 /** A page, category or template title as an admin pastes it: from a wiki page's source, with the link's
   * brackets (`[[Category:Foo]]`, `[[:Category:Foo]]`, `[[Category:Foo|sort key]]`), spaces or underscores.
   * [[normalize]] reads such an input as the plain title Commons knows (`Category:Foo`); [[isLegal]] says
@@ -49,7 +52,7 @@ object WikiTitle {
     */
   def isLegal(title: String): Boolean =
     !title.exists(c => Illegal(c) || Character.isISOControl(c)) &&
-      title.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 255
+      title.getBytes(StandardCharsets.UTF_8).length <= 255
 
   /** A category's name as legal as a title, counted without its `Category:` prefix (MediaWiki's 255 bytes are the
     * title's without its namespace): the round form's category boxes and a Commons category source's job alike
@@ -57,7 +60,7 @@ object WikiTitle {
     */
   def isLegalCategory(name: String): Boolean = {
     val n = name.trim
-    isLegal(if (n.toLowerCase(java.util.Locale.ROOT).startsWith("category:")) n.drop("category:".length) else n)
+    isLegal(if (n.toLowerCase(Locale.ROOT).startsWith("category:")) n.drop("category:".length) else n)
   }
 
   /** An optional form field of a category's name: as [[optionalMapping]], checked by [[isLegalCategory]]. */

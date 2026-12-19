@@ -2,8 +2,10 @@ package controllers
 package contest
 
 import org.jsoup.Jsoup
+import play.api.Application
 import play.api.libs.json.JsValue
 import testkit.ReadOnlyFixtureSpec
+import views.ExternalLinksCheck
 
 import scala.jdk.CollectionConverters._
 
@@ -18,7 +20,7 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
 
   import AuthorsFixture._
 
-  override protected def buildFixture(app: play.api.Application): Fixture = build()
+  override protected def buildFixture(app: Application): Fixture = build()
 
   "the author links" should {
 
@@ -72,9 +74,9 @@ class AuthorsReadSpec extends ReadOnlyFixtureSpec[AuthorsFixture.Fixture] {
         val f = fixture
         val doc = Jsoup.parse(get(app, f.organizer, filesUrl(f, Some(Petro)))._2)
         (doc.select("a.author-commons").size === 1) and
-          (views.ExternalLinksCheck.problems(doc) must beEmpty) and
+          (ExternalLinksCheck.problems(doc) must beEmpty) and
           // and the guide's help link (HelpLinks), on GitHub
-          (views.ExternalLinksCheck.sites(doc) === Set("commons", "other"))
+          (ExternalLinksCheck.sites(doc) === Set("commons", "other"))
       }
     }
 

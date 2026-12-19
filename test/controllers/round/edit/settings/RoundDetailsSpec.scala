@@ -7,15 +7,18 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.libs.json.JsObject
+import play.api.mvc.Flash
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
+import services.TestRoundServices
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.{AppDbSpec, AuthzCast, RoundFormSource, TestData}
 
 import java.time.LocalDate
+import java.util.UUID
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
@@ -80,7 +83,7 @@ class RoundDetailsSpec extends AppDbSpec {
         "contest" -> contestId.toString, "roles" -> "jury", "distribution" -> "0",
         "rates" -> round.fold("1")(_.rates.id.toString), "minMpx" -> "", "minSize" -> "", "mediaType" -> "all") ++
         round.map("id" -> _.getId.toString) ++
-        Option.when(round.isEmpty)("submitToken" -> java.util.UUID.randomUUID().toString))
+        Option.when(round.isEmpty)("submitToken" -> UUID.randomUUID().toString))
         .filterNot(f => extra.exists(_._1 == f._1)) ++ extra)
 
   private def save(app: Application, viewer: Option[User], round: Option[Round], contestId: Long,
@@ -205,7 +208,7 @@ class RoundDetailsSpec extends AppDbSpec {
     "be saved with a re-apply of a round in review, in its re-apply entry [A-32]" in {
       testDbApp { app =>
         val f = fixture()
-        val held = services.TestRoundServices.roundService().submit(
+        val held = TestRoundServices.roundService().submit(
           Round(None, 0, Some("Semi"), f.contest.getId,
             active = true, previous = Some(f.binary.getId.toString)),
           Nil, None, review = true).round
@@ -295,7 +298,7 @@ class RoundDetailsSpec extends AppDbSpec {
           val result = save(app, Some(f.admin), Some(f.binary), f.contest.getId, (Seq("name" -> name) ++ extra): _*)
           (status(result), flash(result).get(RoundController.WarningFlash), redirectLocation(result), flash(result))
         }
-        def landing(location: Option[String], flashed: play.api.mvc.Flash) = {
+        def landing(location: Option[String], flashed: Flash) = {
           val result = route(app,
             signedIn(FakeRequest(GET, location.get), f.admin, f.contest.getId)
               .withFlash(flashed.data.toSeq: _*).withCSRFToken)

@@ -1,18 +1,26 @@
 package controllers
 
 import db.scalikejdbc._
+import modules.VoteExecutionContext
 import modules.{BlockingExecutionContext, RequestTiming}
 import org.apache.pekko.stream.scaladsl.Source
 import org.intracer.wmua._
 import play.api.Configuration
 import play.api.i18n.{I18nSupport, Messages}
+import play.api.libs.json.Json
 import play.api.mvc._
+import scalikejdbc.AutoSession
 import scalikejdbc.DBSession
+import services.CutPicker
 import services.GalleryService
 import services.imports.ContestCountries
 import services.places.{Place, PlaceScheme}
 import services.regions.{ContestKind, RegionScheme}
 
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.text.Collator
+import java.util.Locale
 import javax.inject.Inject
 
 /** Backend for getting and displaying images
@@ -21,7 +29,7 @@ class GalleryController @Inject() (
     galleryService: GalleryService,
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
-    votes: modules.VoteExecutionContext,
+    votes: VoteExecutionContext,
     config: Configuration = Configuration.empty
 ) extends Secured(cc)
     with I18nSupport {
@@ -184,7 +192,7 @@ class GalleryController @Inject() (
         json = Secured.isScriptRequest(request))
     } else if (paused) {
       // its juror while a job moves the round's files: a state, not a denial (no authz line)
-      if (Secured.isScriptRequest(request)) Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+      if (Secured.isScriptRequest(request)) Conflict(Json.obj("error" -> "round_paused"))
       else Ok(views.html.roundPaused(user, round, rounds, request.uri))
     } else if (commentsRefused) {
       // the comments report and its CSV refused (above)
@@ -292,7 +300,7 @@ class GalleryController @Inject() (
     def ratingChange: Option[RoundRatingChanges.Change] =
       if (asUserId != user.getId || !user.mayVoteIn(round) || rates.all > rates.unrated) None
       else if (VoteJdbc.castBy(round.getId, asUserId, round.hasCriteria)) None
-      else RoundRatingChanges.latest(round.getId, round.contestId)(scalikejdbc.AutoSession)
+      else RoundRatingChanges.latest(round.getId, round.contestId)(AutoSession)
 
     list.view match {
       case GalleryView.Gallery if round.isBinary =>
@@ -358,10 +366,10 @@ class GalleryController @Inject() (
         // the cut the round form's cut control links to (`?cut=N`), on the page with file N: after that
         // file, where this list shows it (RoundList.cutAt)
         val selectedCut = for {
-          n <- request.getQueryString(services.CutPicker.CutParam).flatMap(_.trim.toIntOption)
+          n <- request.getQueryString(CutPicker.CutParam).flatMap(_.trim.toIntOption)
           counts <- rankCounts
           text <- list.cutAt(n, counts)
-        } yield n -> services.CutPicker.text(text)
+        } yield n -> CutPicker.text(text)
         val cut = selectedCut.flatMap { case (n, text) =>
           val index = n - 1 - pager.offset
           Option.when(index >= 0 && index < files.size)(index -> text)
@@ -426,7 +434,7 @@ class GalleryController @Inject() (
     * URL of its regions ([[regions]]); None in a contest whose files have no monument ids, and
     * while the list has one monument's files (a monument is in one region).
     */
-  private def regionMenu(list: RoundList, contest: ContestJury)(implicit messages: play.api.i18n.Messages)
+  private def regionMenu(list: RoundList, contest: ContestJury)(implicit messages: Messages)
       : Option[RegionMenu] =
     Option.when(ContestKind.monumentIdTemplate(contest).isDefined && list.monument.isEmpty) {
       val current = list.region.map(RegionScheme.of(contest).region(_, None).name)
@@ -438,9 +446,9 @@ class GalleryController @Inject() (
     * else the region menu ([[regionMenu]]), for everyone, where the contest has regions.
     */
   private def placeMenu(user: User, list: RoundList, contest: ContestJury)(implicit
-      messages: play.api.i18n.Messages
+      messages: Messages
   ): Option[RegionMenu] =
-    if (user.canViewOrgInfo(list.round) && services.places.PlaceScheme.byCountries(contest))
+    if (user.canViewOrgInfo(list.round) && PlaceScheme.byCountries(contest))
       Some(RegionMenu.countries(list.country, list.withCountry(None).pageUrl(1), list.pageUrl(1), list.countriesUrl))
     else regionMenu(list, contest)
 
@@ -576,9 +584,9 @@ class GalleryController @Inject() (
       // by a juror not stopped on the round (P6: as if the round were stopped for them). A round
       // paused while a job moves its files (Round.pausedCond) says so: its jurors reload shortly.
       if (round.exists(r => r.mayBePaused && Round.isPaused(roundId)) && !RoundUser.isStopped(roundId, user.getId))
-        Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+        Conflict(Json.obj("error" -> "round_paused"))
       else if (!round.exists(_.openToJurors) || RoundUser.isStopped(roundId, user.getId))
-        Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+        Conflict(Json.obj("error" -> "round_closed"))
       // the rating the page showed (tile-votes.js: the round's rates id, data-vote-rates)
       else rates match {
         // None: a page opened before the pages sent the rating, always refused, nothing stored (the maintainer's decision
@@ -586,18 +594,18 @@ class GalleryController @Inject() (
         // vote-errors.js, which reads every 409 but round_paused as "closed": it is answered 400 invalid_rate, which that
         // script explains as "This round doesn't take that rate. Reload the page and vote again."
         // (vote.error.invalid.rate); the reload then sends the rating
-        case None => BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
+        case None => BadRequest(Json.obj("error" -> "invalid_rate"))
         // a value that is no rating, a bad request
         case Some(id) if !Round.ratesById.contains(id) =>
-          BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rates"))
+          BadRequest(Json.obj("error" -> "invalid_rates"))
         // another rating than the round's now (its vote type or highest rate changed since the page), refused at once,
         // before its rate is judged by the new one. The check that counts is the gate's, under the round's lock
         case Some(id) if round.exists(_.rates.id != id) =>
-          Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
+          Conflict(Json.obj("error" -> "round_rating_changed"))
         // a criteria round's votes are per criterion: a file's own rate would overwrite the sum of
         // its criteria (only a round of one criterion has stars on its files, which rate it)
         case Some(_) if !round.exists(r => r.acceptsRate(select) && r.hasCriteria == criteria.isDefined) =>
-          BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
+          BadRequest(Json.obj("error" -> "invalid_rate"))
         case Some(shown) =>
           // the vote checks the round again in its own transaction, share-locked (the airtight pause, Round.voteGate):
           // a job's freeze that came after the checks above refuses it here, never lets it land in a frozen round
@@ -612,17 +620,17 @@ class GalleryController @Inject() (
           voted match {
             // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
             case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) =>
-              Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+              Conflict(Json.obj("error" -> "round_paused"))
             // the round's rating changed since the page (read under the round's lock): the page's script says so
             // (vote-errors.js: 409 round_rating_changed)
             case Left(Round.VoteGate.RatingChanged) =>
-              Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
-            case Left(_) => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+              Conflict(Json.obj("error" -> "round_rating_changed"))
+            case Left(_) => Conflict(Json.obj("error" -> "round_closed"))
             // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
             // above, not "not found"
             case Right(false) if RoundUser.isStopped(roundId, user.getId) =>
-              Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
-            case Right(false) => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
+              Conflict(Json.obj("error" -> "round_closed"))
+            case Right(false) => NotFound(Json.obj("error" -> "not_found"))
             case Right(true)  => Ok("success")
           }
       }
@@ -710,7 +718,7 @@ class GalleryController @Inject() (
         }.fold(notFoundJson,
           { case (view, counts) =>
             val regions =
-              if (!view.byMonuments) Seq.empty[services.places.Place]
+              if (!view.byMonuments) Seq.empty[Place]
               else PlaceScheme.Regions(view.contest).places(counts.map { case (id, n) => id -> Some(n) })(messages)
             Ok(PlaceMenu.json(view.region, messages("region.all"), view.regionUrl("all"), regions, view.regionUrl))
           })
@@ -727,8 +735,8 @@ class GalleryController @Inject() (
           contestFilesView(user, contestId, deleted, round, region, country, author = author, monument = monument))
           .fold(notFoundJson,
             { view =>
-              val messages: play.api.i18n.Messages = messagesApi.preferred(request)
-              val countries = view.countries.fold(Seq.empty[services.places.Place])(cs =>
+              val messages: Messages = messagesApi.preferred(request)
+              val countries = view.countries.fold(Seq.empty[Place])(cs =>
                 cs.places(countryCounts(view, cs).map { case (name, n) => name -> Some(n) })(messages))
               Ok(
                 PlaceMenu.json(view.country, messages("country.all"), view.countryUrl("all"), countries, view.countryUrl))
@@ -753,7 +761,7 @@ class GalleryController @Inject() (
     * them), for a contest of many countries: counted as every page counts a list's files by
     * country ([[services.places.PlaceScheme.Countries.counts]]).
     */
-  private def countryCounts(view: ContestFilesView, countries: services.places.PlaceScheme.Countries)
+  private def countryCounts(view: ContestFilesView, countries: PlaceScheme.Countries)
       : Map[String, Int] = {
     val narrowed = Seq(view.authorFiles, view.monumentFiles).flatten.map(_.toSet)
     countries.counts(countries.byFile.keys.filter(pageId => narrowed.forall(_(pageId))))
@@ -844,7 +852,7 @@ class GalleryController @Inject() (
 
   /** A script request's 404: the message key as its error code (`contest_not_found`, ...). */
   private def notFoundJson(messageKey: String): Result =
-    NotFound(play.api.libs.json.Json.obj("error" -> messageKey.stripPrefix("error.").replace('.', '_')))
+    NotFound(Json.obj("error" -> messageKey.stripPrefix("error.").replace('.', '_')))
 }
 
 /** What [[GalleryController.contestFiles]] shows: the contest's files, all or only those
@@ -872,7 +880,7 @@ final case class ContestFilesView(
     round: Option[Round],
     region: Option[String] = None,
     country: Option[String] = None,
-    countries: Option[services.places.PlaceScheme.Countries] = None,
+    countries: Option[PlaceScheme.Countries] = None,
     allCount: Int = 0,
     deletedCount: Int = 0,
     countedInRound: Int = 0,
@@ -924,7 +932,7 @@ final case class ContestFilesView(
     */
   def coiPeople: Seq[(CoiMembers.Member, Int)] =
     coiFiles.fold(Seq.empty[(CoiMembers.Member, Int)]) { files =>
-      val collator = java.text.Collator.getInstance(java.util.Locale.ROOT)
+      val collator = Collator.getInstance(Locale.ROOT)
       files.values.groupMapReduce(identity)(_ => 1)(_ + _).toSeq
         .sortWith((a, b) => collator.compare(a._1.account, b._1.account) < 0)
     }
@@ -994,19 +1002,19 @@ final case class ContestFilesView(
         (ImageDiscussionController.ReviewParam -> status) +: (country.map(RoundList.CountryParam -> _).toSeq ++
           back.map(RoundReviewController.BackParam -> _))
       filter.addTo(path + (if (path.contains('?')) "&" else "?") +
-        params.map { case (k, v) => k + "=" + java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8) }
+        params.map { case (k, v) => k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }
           .mkString("&"))
     }
 
   /** A contest of monuments, whose files are in regions: of one country (the one level of
     * places, [[services.places.PlaceScheme]]: an international contest's are countries).
     */
-  def byMonuments: Boolean = services.places.PlaceScheme.byRegions(contest)
+  def byMonuments: Boolean = PlaceScheme.byRegions(contest)
 
   /** The region menu of a contest of monuments, in the navbar: of the conflicts of interest
     * too, their regions counted.
     */
-  def regionMenu(implicit messages: play.api.i18n.Messages): Option[RegionMenu] =
+  def regionMenu(implicit messages: Messages): Option[RegionMenu] =
     Option.when(byMonuments)(RegionMenu.regions(region.map(RegionScheme.of(contest).region(_, None).name),
       regionUrl("all"), pageUrl(1),
       (round, reviewStatus) match {
@@ -1022,7 +1030,7 @@ final case class ContestFilesView(
     * or of a round's review list ([[RoundReviewController.regions]] serves its places).
     */
   def countryMenu: Option[RegionMenu] =
-    Option.when((round.isEmpty || review) && !coi && services.places.PlaceScheme.byCountries(contest))(
+    Option.when((round.isEmpty || review) && !coi && PlaceScheme.byCountries(contest))(
       RegionMenu.countries(country, countryUrl("all"), pageUrl(1),
         (round, reviewStatus) match {
           case (Some(r), Some(status)) =>
@@ -1033,7 +1041,7 @@ final case class ContestFilesView(
         }))
 
   /** The page's place menu: its contest's one level of places, countries or regions. */
-  def placeMenu(implicit messages: play.api.i18n.Messages): Option[RegionMenu] = countryMenu.orElse(regionMenu)
+  def placeMenu(implicit messages: Messages): Option[RegionMenu] = countryMenu.orElse(regionMenu)
 }
 
 /** A list's files by the Votes menu's choices (navbar.scala.html votesMenu): what each choice

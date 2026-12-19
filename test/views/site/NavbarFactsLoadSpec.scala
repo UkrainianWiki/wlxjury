@@ -2,6 +2,7 @@ package views
 package site
 
 import controllers.RoundList
+import db.scalikejdbc.Round
 import db.scalikejdbc.User
 import testkit.DbSpec
 import testkit.TestData._
@@ -13,7 +14,7 @@ import testkit.TestData._
   */
 class NavbarFactsLoadSpec extends DbSpec {
 
-  private case class Fixture(contestId: Long, closed: db.scalikejdbc.Round, open: db.scalikejdbc.Round, juror: User,
+  private case class Fixture(contestId: Long, closed: Round, open: Round, juror: User,
       rootJuror: User, organizer: User)
 
   /** A closed round and an open one; a juror of the closed one, and root with a jury membership judging both. */

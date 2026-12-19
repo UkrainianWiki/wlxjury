@@ -3,9 +3,14 @@ package locking
 
 import db.scalikejdbc.RoundImageJdbc.{AddedHow, Origin}
 import org.intracer.wmua.{ContestJury, Image, Vote}
+import play.api.Configuration
 import scalikejdbc._
 import services.distribution.RoundDistributionHandler
+import services.distribution.{RoundConflictsHandler, RoundConflictsService}
+import services.imports.DeletedFiles
+import services.jobs.{Job, JobScheduler, JobStatus, StepContext, StepResult}
 import services.jobs.{JobJdbc, NewJob}
+import services.{TestConflicts, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
 
@@ -59,27 +64,27 @@ class CoiDisqualifyLockSpec extends DbSpec {
     * while `hold` is set: until the spec lets it go.
     */
   private final class HeldPause()
-      extends services.distribution.RoundConflictsHandler(play.api.Configuration.empty) {
+      extends RoundConflictsHandler(Configuration.empty) {
     @volatile var hold: Option[(CountDownLatch, CountDownLatch)] = None
-    override def step(job: services.jobs.Job, ctx: services.jobs.StepContext): services.jobs.StepResult = {
+    override def step(job: Job, ctx: StepContext): StepResult = {
       val result = super.step(job, ctx)
-      if (services.distribution.RoundConflictsHandler.stateOf(
-          job).phase == services.distribution.RoundConflictsHandler.Phase.Pause)
+      if (RoundConflictsHandler.stateOf(
+          job).phase == RoundConflictsHandler.Phase.Pause)
         hold.foreach { case (held, go) => held.countDown(); go.await(30, TimeUnit.SECONDS) }
       result
     }
   }
 
   /** The job of disqualifying `round`'s conflicts, queued (committed) and not run, with its handler and scheduler. */
-  private def queued(round: Long, admin: User): (services.jobs.Job, HeldPause, services.jobs.JobScheduler) = {
-    val distribution = services.TestRoundServices.handler()
+  private def queued(round: Long, admin: User): (Job, HeldPause, JobScheduler) = {
+    val distribution = TestRoundServices.handler()
     val handler = new HeldPause()
-    val scheduler = services.TestRoundServices.inlineScheduler(distribution, handler)
+    val scheduler = TestRoundServices.inlineScheduler(distribution, handler)
     val job = WriteTx.write(implicit s =>
-      new services.distribution.RoundConflictsService(scheduler).queueIn(admin,
-        Round.findById(round).get, services.distribution.RoundConflictsHandler.Action.Disqualify,
-        services.distribution.RoundConflictsService.Selection.All, None,
-        services.distribution.RoundConflictsHandler.Source.Tab))
+      new RoundConflictsService(scheduler).queueIn(admin,
+        Round.findById(round).get, RoundConflictsHandler.Action.Disqualify,
+        RoundConflictsService.Selection.All, None,
+        RoundConflictsHandler.Source.Tab))
     (job.toOption.get, handler, scheduler)
   }
 
@@ -110,7 +115,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
           go.countDown()
           Await.result(run, 30.seconds)
           (Await.result(vote, 30.seconds) === (Round.VoteGate.Open -> 1)) and
-            (JobJdbc.findById(job.id).map(_.status) must beSome(services.jobs.JobStatus.Done)) and
+            (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
             // the vote that committed first moved aside with its file in the window after the pause
             (asideRate(round, 1L) === Some(1)) and (VoteJdbc.findBy(1L, juror.getId, round) must beNone) and
             (roundFlags(round) === ((true, 0))) and (RoundImageInvariants.violations(round) must beEmpty)
@@ -137,7 +142,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
           (Await.result(vote, 30.seconds) must beOneOf(Left(Round.VoteGate.Paused), Left(Round.VoteGate.Busy))) and {
             handler.hold = None
             Await.result(run, 30.seconds)
-            (JobJdbc.findById(job.id).map(_.status) must beSome(services.jobs.JobStatus.Done)) and
+            (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
               // nothing written: the row moved aside as it was, unrated
               (asideRate(round, 1L) === Some(0)) and (roundFlags(round) === ((true, 0))) and
               (RoundImageInvariants.violations(round) must beEmpty)
@@ -151,21 +156,21 @@ class CoiDisqualifyLockSpec extends DbSpec {
     "wait for a restore from Commons holding the file (round → images → vote), and both commit" in withPool {
       implicit ec =>
         val (round, juror, admin) = setUp()
-        services.TestConflicts.disqualify(round, admin)
+        TestConflicts.disqualify(round, admin)
         // file 1 deleted on Commons, then found again by an import
-        DB.localTx(implicit s => services.imports.DeletedFiles.markDeleted(Seq(1L)))
+        DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
         val held = new CountDownLatch(1)
         val go = new CountDownLatch(1)
         // DeletedFiles.restore in an import step: the file's row for update, its votes locked
         val restore = Future(DB.localTx { implicit s =>
-          val restored = services.imports.DeletedFiles.restore(Seq(1L))
+          val restored = DeletedFiles.restore(Seq(1L))
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
           restored
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
         val back =
-          Future(services.TestConflicts.requalify(round, Seq(1L), admin, RoundConflicts.RequalifyReason.ConflictEnded))
+          Future(TestConflicts.requalify(round, Seq(1L), admin, RoundConflicts.RequalifyReason.ConflictEnded))
         (LockWaits.rowLockWaits("images", 1L, Seq("X"), back) === "LOCK WAIT") and {
           go.countDown()
           (Await.result(restore, 30.seconds) must beEmpty) and
@@ -199,7 +204,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
           rated
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
-        val dq = Future(services.TestConflicts.disqualify(round, admin))
+        val dq = Future(TestConflicts.disqualify(round, admin))
         (gated === Left(Round.VoteGate.Closed)) and (LockWaits.waitsFor(voter, "vote", "X", dq) === "LOCK WAIT") and {
           go.countDown()
           (Await.result(vote, 30.seconds) === 1) and
@@ -210,7 +215,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
             // the event (V88), in the disqualify's transaction after the rows: was `in`
             (RoundImageEventJdbc.ofFile(round, 1L).map(e => (e.action, e.priorStatus, e.newStatus, e.by)) ===
               Seq(("disqualify", "in", Some("dq"), admin.id))) and
-            (services.TestConflicts.requalify(round, Seq(1L), admin) ===
+            (TestConflicts.requalify(round, Seq(1L), admin) ===
               Right(Seq(1L))) and
             (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(5)) and
             (RoundImageEventJdbc.ofFile(round, 1L).map(e => (e.action, e.code, e.newStatus)) ===
@@ -221,7 +226,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
 
     "leave a juror's vote that comes after it nothing to change" in {
       val (round, juror, admin) = setUp()
-      services.TestConflicts.disqualify(round, admin)
+      TestConflicts.disqualify(round, admin)
       // the gallery's vote, refused in the closed round by its gate; the ungated writer finds nothing to change
       (VoteJdbc.rateIfOpen(1L, juror.getId, round, 5, PageRates) === Left(Round.VoteGate.Closed)) and
         (TestData.rateVote(1L, juror.getId, round, 5) === 0) and (asideRate(round, 1L) === Some(0)) and
@@ -240,7 +245,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
           go.await(30, TimeUnit.SECONDS)
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
-        val dq = Future(services.TestConflicts.disqualify(round, admin))
+        val dq = Future(TestConflicts.disqualify(round, admin))
         (LockWaits.rowLockWaits("round", round, Seq("X"), dq) === "LOCK WAIT") and {
           go.countDown()
           Await.result(chunk, 30.seconds)
@@ -272,7 +277,7 @@ class CoiDisqualifyLockSpec extends DbSpec {
         go.await(30, TimeUnit.SECONDS)
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
-      val dq = Future(services.TestConflicts.disqualify(round, admin))
+      val dq = Future(TestConflicts.disqualify(round, admin))
       (LockWaits.rowLockWaits("round", round, Seq("X"), dq) === "LOCK WAIT") and {
         go.countDown()
         Await.result(chunk, 30.seconds)

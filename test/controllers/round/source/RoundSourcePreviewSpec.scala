@@ -2,24 +2,34 @@ package controllers
 package round.source
 
 import db.scalikejdbc._
+import org.apache.pekko.util.Timeout
 import org.intracer.wmua.Image
+import org.intracer.wmua.{BinaryOrder, UploadWindow}
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc._
 import services.TestRoundServices
+import services.TopNCandidates
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot, SourcePreview}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
+import services.series.{ContestSeries, SeriesAdmins}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
 import testkit.{AppDbSpec, AuthzCast}
+import views.UploadDates
 
+import java.time.{Instant, LocalDate, Year, ZoneId}
 import scala.concurrent.Future
+import scala.concurrent.duration.Duration
 import scala.jdk.CollectionConverters._
 
 /** A distributed round's source preview through the router (R2b plan §6, [[RoundSourcePreviewController]]):
@@ -48,17 +58,17 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val admin = User.findByEmail("admin@example.com").head
         val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
         DB.localTx(implicit s =>
-          services.distribution.RoundSourceSnapshot.write(open.getId, contestId, admin.getId, "list",
+          RoundSourceSnapshot.write(open.getId, contestId, admin.getId, "list",
             Some(long)))
         val form = get(app, Some("admin@example.com"), edit(open.getId))
-        val html = org.jsoup.Jsoup.parse(contentAsString(form))
+        val html = Jsoup.parse(contentAsString(form))
         val posted = post(app, Some("admin@example.com"), submit(open.getId),
           (narrowed.map { case ("sourceMode", _) => "sourceMode" -> "list"; case p => p } :+
             (RoundController.SourceListKeptField -> "true")): _*)
-        val postedStatus = status(posted)(org.apache.pekko.util.Timeout(scala.concurrent.duration.Duration(5, "minutes")))
+        val postedStatus = status(posted)(Timeout(Duration(5, "minutes")))
         // the preview's proposed version (V120) holds the kept list, read on the server
         val proposedLines = previews(open.getId).lastOption.flatMap { case (jobId, _) =>
-          services.distribution.RoundSourceSnapshot.proposedOf(jobId)
+          RoundSourceSnapshot.proposedOf(jobId)
         }.map { id =>
           DB.readOnly(implicit s =>
             sql"SELECT COUNT(*) FROM round_source_input WHERE source_id = $id".map(_.int(1)).single().get)
@@ -77,20 +87,20 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val admin = User.findByEmail("admin@example.com").head
         val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
         DB.localTx(implicit s =>
-          services.distribution.RoundSourceSnapshot.write(open.getId, contestId, admin.getId, "list",
+          RoundSourceSnapshot.write(open.getId, contestId, admin.getId, "list",
             Some(long)))
-        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-        val html = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(open.getId))))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val html = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(open.getId))))
         val before = jobCount
         val typed = post(app, Some("admin@example.com"), submit(open.getId),
           (narrowed.map { case ("sourceMode", _) => "sourceMode" -> "list"; case p => p } ++
             Seq("sourceFileList" -> "File:Typed.jpg", RoundController.SourceListKeptField -> "true")): _*)
-        val page = org.jsoup.Jsoup.parse(contentAsString(typed))
+        val page = Jsoup.parse(contentAsString(typed))
         (html.select("#source-list-kept").text === messages("round.source.list.kept")) and
           (html.select("textarea[name=sourceFileList][readonly]").size === 1) and
           (status(typed) === BAD_REQUEST) and (page.text must contain(messages(RoundController.KeptTypedKey))) and
           (jobCount === before) and
-          (services.distribution.RoundSourceSnapshot.inputOf(open.getId).map(_.split("\n").length) must beSome(40000))
+          (RoundSourceSnapshot.inputOf(open.getId).map(_.split("\n").length) must beSome(40000))
       }
     }
 
@@ -136,7 +146,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           (status(organizer) === OK) and (contentAsString(organizer) must contain("data-page-id=\"2\"")) and
           // the source before and after: "now" a link to Matching files as everywhere; the proposed one, all the contest's
           // files, has no lines of its own: text (its first tab would show the round's current files; final fix W9)
-          (org.jsoup.Jsoup.parse(contentAsString(shown)).select("#round-source-preview-source td").asScala.map(
+          (Jsoup.parse(contentAsString(shown)).select("#round-source-preview-source td").asScala.map(
             _.select("a.round-source-link").size).toSeq ===
             Seq(1, 0))
       }
@@ -147,17 +157,17 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val (open, _, _) = setUp()
         val r = open.getId
         // File rules' Which files (task B5): this page as the preview's origin, and the Rounds page's filter, in its action
-        val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r) + "?status=active")))
+        val form = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r) + "?status=active")))
         val result =
           post(app, Some("admin@example.com"), submit(r), (narrowed ++ Seq("from" -> "rules", "status" -> "active")): _*)
         val code = status(result)
         // none queued: the refusal's status, for the failure message
         val job = previews(r).headOption.map(_._1).getOrElse(sys.error(s"no preview queued: $code"))
         val shownAt = redirectLocation(result).getOrElse("")
-        val shown = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), shownAt)))
-        val plain = org.jsoup.Jsoup.parse(
+        val shown = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), shownAt)))
+        val plain = Jsoup.parse(
           contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/source/preview/$job")))
-        val bogus = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
+        val bogus = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
           s"/admin/rounds/$r/source/preview/$job?from=%2F%2Fevil.example")))
         (form.select("#round-form").attr("action") === s"/admin/rounds/$r/source/preview?from=rules&status=active") and
           (form.getElementById("round-source-edit-cancel") must beNull) and
@@ -196,14 +206,14 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val next = TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("Next"), contestId, active = true,
             previous = Some(open.getId.toString), topImages = Some(1),
-            topBinaryOrder = Some(org.intracer.wmua.BinaryOrder.Default)),
+            topBinaryOrder = Some(BinaryOrder.Default)),
           Seq(juror.getId))
-        val window = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
-          java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+        val window = UploadWindow.of(UploadWindow.Custom,
+          LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
         DB.localTx(implicit s =>
           Round.updateFilters(next.getId, Round.findById(next.getId).get.copy(uploadWindow = Some(window))))
         // every file's first upload in the window, but file 5's, not checked yet
-        val inside = java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
+        val inside = Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
         DB.autoCommit(implicit s =>
           sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE WHERE page_id <> 5".update())
         val result = post(app, Some("admin@example.com"), submit(next.getId),
@@ -254,7 +264,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           val version = RoundSourceSnapshot.proposedOf(job)
           val shown = contentAsString(get(app, Some("admin@example.com"), page(r, job, "added")))
           // opened from Round info: the proposed source line passes the preview's origin to the tab (final fix W1)
-          val fromInfo = org.jsoup.Jsoup.parse(
+          val fromInfo = Jsoup.parse(
             contentAsString(get(app, Some("admin@example.com"), page(r, job, "added") + "&from=rules")))
             .select("#round-source-preview-source td a.round-source-link").asScala.map(_.attr("href")).toSeq
           val inReview = post(app, Some("admin@example.com"), submit(review.getId), narrowed: _*)
@@ -267,7 +277,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
             (shown must contain(s"/admin/rounds/$r/files?tab=lines&amp;version=${version.get}&amp;show=")) and
             (shown must not(contain("/admin/rounds/source/"))) and
             // the source before and after, each a link to Matching files (task 7): the proposed list its version's lines
-            (org.jsoup.Jsoup.parse(shown).select("#round-source-preview-source td a.round-source-link").asScala.map(
+            (Jsoup.parse(shown).select("#round-source-preview-source td a.round-source-link").asScala.map(
               _.attr("href")).toSeq ===
               Seq(s"/admin/rounds/$r/files", s"/admin/rounds/$r/files?tab=lines&version=${version.get}")) and
             // the round's own source line (before) without the origin: Matching files takes none but on a proposed list
@@ -339,12 +349,12 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         status(post(app, Some("admin@example.com"), submit(r),
           listed("File:Image3.jpg\nFile:Small.jpg"): _*)) must_== SEE_OTHER
         val version = RoundSourceSnapshot.proposedOf(previews(r).head._1).get
-        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
-        def statuses(email: String) = org.jsoup.Jsoup.parse(
+        val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        def statuses(email: String) = Jsoup.parse(
           contentAsString(get(app, Some(email), s"/admin/rounds/$r/files?tab=lines&version=$version")))
           .select("#round-source-lines tbody tr").asScala.map(tr =>
             tr.select("td").get(3).select("a").text -> tr.select("td").get(2).text).toMap
-        def reasons(email: String) = org.jsoup.Jsoup.parse(
+        def reasons(email: String) = Jsoup.parse(
           contentAsString(get(app, Some(email), s"/admin/rounds/$r/files?tab=lines&version=$version")))
           .select("#round-source-reasons").text
         val shown = Map("File:Image3.jpg" -> m("round.source.status.eligible"),
@@ -389,12 +399,12 @@ class RoundSourcePreviewSpec extends AppDbSpec {
 
   "the upload dates of a round given out (design D, step 5, part 3)" should {
 
-    val kyiv = java.time.ZoneId.of("Europe/Kyiv")
-    def day(s: String) = java.time.LocalDate.parse(s)
+    val kyiv = ZoneId.of("Europe/Kyiv")
+    def day(s: String) = LocalDate.parse(s)
 
     /** Files 1-6 first uploaded in May 2026 but file 4 (in April) and file 5 (in June). */
     def uploaded(): Unit = DB.autoCommit { implicit s =>
-      val at = (d: String) => java.time.Instant.parse(d).toEpochMilli
+      val at = (d: String) => Instant.parse(d).toEpochMilli
       sql"UPDATE images SET first_upload_ms = ${at("2026-05-10T12:00:00Z")}, first_upload_checked = TRUE".update()
       sql"UPDATE images SET first_upload_ms = ${at("2026-04-10T12:00:00Z")} WHERE page_id = 4".update()
       sql"UPDATE images SET first_upload_ms = ${at("2026-06-10T12:00:00Z")} WHERE page_id = 5".update(): Unit
@@ -409,9 +419,9 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val code = status(result)
         val job = JobJdbc.findById(previews(r).head._1).get
         val st = SourcePreview.stateOf(job)
-        val shown = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job.id, "outside"))))
+        val shown = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job.id, "outside"))))
         val m = messages(app)
-        val window = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom, day("2026-05-01"),
+        val window = UploadWindow.of(UploadWindow.Custom, day("2026-05-01"),
           day("2026-05-31"), kyiv)
         (code === SEE_OTHER) and (st.diff.ids(SourcePreview.Category.Outside) === Seq(4L, 5L)) and
           (st.diff.count(SourcePreview.Category.Unvoted) === 0L) and
@@ -423,7 +433,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
           (shown.select("#round-source-preview-outside").text === "2") and
           (shown.select("#round-source-preview-settings tbody tr").asScala.map(_.text).exists(row =>
             row.contains(m("round.change.field.uploadDates")) && row.contains(m("round.upload.summary.none")) &&
-              row.contains(m("round.upload.summary.custom", views.UploadDates.window(window)(m)))) must beTrue)
+              row.contains(m("round.upload.summary.custom", UploadDates.window(window)(m)))) must beTrue)
       }
     }
 
@@ -432,32 +442,32 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val (open, _, _) = setUp()
         val r = open.getId
         uploaded()
-        val april = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Contest, day("2026-04-01"),
+        val april = UploadWindow.of(UploadWindow.Contest, day("2026-04-01"),
           day("2026-04-30"), kyiv)
         DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(uploadWindow = Some(april))))
         TestData.setUploadPeriod(contestId, Some(day("2026-05-01")), Some(day("2026-05-31")), "Europe/Kyiv")
-        val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        val form = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
         val code = status(post(app, Some("admin@example.com"), submit(r), dated("contest"): _*))
         val job = JobJdbc.findById(previews(r).head._1).get
         val m = messages(app)
         (form.select("#round-rules-files #upload-contest-changed").text ===
-          m("round.upload.contest.changed.preview", views.UploadDates.window(april)(m))) and
+          m("round.upload.contest.changed.preview", UploadDates.window(april)(m))) and
           (form.select("#round-rules-files form#round-form input[name=uploadRule][checked]").attr(
             "value") === "contest") and
           (code === SEE_OTHER) and
           (SourcePreview.proposedOf(job, Round.findById(r).get).uploadWindow.map(w =>
             (w.mode, w.firstDay, w.lastDay)) must
-            beSome((org.intracer.wmua.UploadWindow.Contest, day("2026-05-01"), day("2026-05-31"))))
+            beSome((UploadWindow.Contest, day("2026-05-01"), day("2026-05-31"))))
       }
     }
 
-    def storeWindow(r: Long, w: org.intracer.wmua.UploadWindow): Unit =
+    def storeWindow(r: Long, w: UploadWindow): Unit =
       DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(uploadWindow = Some(w))))
-    val april = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom, day("2026-04-01"),
+    val april = UploadWindow.of(UploadWindow.Custom, day("2026-04-01"),
       day("2026-04-30"), kyiv)
     def latest(r: Long) = JobJdbc.findById(previews(r).last._1).get
     def shown(app: Application, r: Long, job: Long, tab: String) =
-      org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job, tab))))
+      Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job, tab))))
 
     "count in the apply form's voted row every voted file that leaves, by a filter or by the dates, the dates' row its own" in {
       testDbAppFaking(Fakes.commons(commons)) { app =>
@@ -495,7 +505,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val removed = shown(app, r, latest(r).id, "outside")
         require(status(post(app, Some("admin@example.com"), submit(r), may: _*)) == SEE_OTHER)
         val moved = shown(app, r, latest(r).id, "outside")
-        def hidden(d: org.jsoup.nodes.Document) = (d.select("#round-source-preview-tab-outside").size === 0) and
+        def hidden(d: Document) = (d.select("#round-source-preview-tab-outside").size === 0) and
           (d.select("#round-source-preview-outside").size === 0) and (d.select(
             "#round-source-apply-outside").size === 0) and
           (d.select("#round-source-preview-tab-added[aria-current=page]").size === 1)
@@ -509,13 +519,13 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       testDbAppFaking(Fakes.commons(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
-        val contestDates = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Contest, day("2026-04-01"),
+        val contestDates = UploadWindow.of(UploadWindow.Contest, day("2026-04-01"),
           day("2026-06-30"), kyiv)
         storeWindow(r, contestDates)
         val m = messages(app)
-        val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        val form = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
         form.select("#round-rules-files #upload-contest-changed").text ===
-          m("round.upload.contest.gone", views.UploadDates.window(contestDates)(m))
+          m("round.upload.contest.gone", UploadDates.window(contestDates)(m))
       }
     }
 
@@ -532,7 +542,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val pv = latest(r).id
         // another window saved since: the preview out of date, its Preview again posts May again
         storeWindow(r,
-          org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom, day("2026-06-01"),
+          UploadWindow.of(UploadWindow.Custom, day("2026-06-01"),
             day("2026-06-30"), kyiv))
         val stale = shown(app, r, pv, "outside")
         val fields = stale.select("#round-source-preview-again input[type=hidden]").asScala
@@ -561,7 +571,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
 
     /** Commons answering every file's first upload in May but `june`'s, in June. */
     def answering(june: Option[Long]) = new FakeCommonsSource((1L to 6L).map { i =>
-      val at = java.time.Instant.parse(if (june.contains(i)) "2026-06-10T12:00:00Z" else "2026-05-10T12:00:00Z")
+      val at = Instant.parse(if (june.contains(i)) "2026-06-10T12:00:00Z" else "2026-05-10T12:00:00Z")
       FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")),
         firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))
     })
@@ -576,7 +586,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       val next = TestRoundServices.roundService().createNewRound(
         Round(None, 0, Some("Next"), contestId, active = true,
           previous = Some(open.getId.toString), topImages = Some(1),
-          topBinaryOrder = Some(org.intracer.wmua.BinaryOrder.Default)),
+          topBinaryOrder = Some(BinaryOrder.Default)),
         Seq(juror.getId)).getId
       val body = may.filterNot(p => Set("sourceMode", "topImages")(p._1)) ++ Seq("sourceMode" -> "previous",
         "previousRound[0]" -> open.getId.toString, "topImages" -> "1")
@@ -601,10 +611,10 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val job = previews(r).headOption.flatMap(p => JobJdbc.findById(p._1))
         val shown = job.map(j => contentAsString(get(app, Some("admin@example.com"), page(r, j.id)))).getOrElse("")
         // without file 3 (June), files 1, 2, 4, 5 and 6 tie at 0: a top 1 falls inside the tie
-        val refusal = messages(app)(services.TopNCandidates.InTieUpperKey, 1, 1, 5, 5)
+        val refusal = messages(app)(TopNCandidates.InTieUpperKey, 1, 1, 5, 5)
         (code === SEE_OTHER) and (job.map(_.status) must beSome(JobStatus.Failed)) and
-          (job.flatMap(_.failure).map(_.key) must beSome(services.TopNCandidates.InTieUpperKey)) and
-          (org.jsoup.Jsoup.parse(shown).select("#round-source-preview-job").text must contain(refusal)) and
+          (job.flatMap(_.failure).map(_.key) must beSome(TopNCandidates.InTieUpperKey)) and
+          (Jsoup.parse(shown).select("#round-source-preview-job").text must contain(refusal)) and
           (Round.findById(r).get.uploadWindow must beNone)
       }
     }
@@ -722,21 +732,21 @@ class RoundSourcePreviewSpec extends AppDbSpec {
     "edit in a contest of their series from their start year, and be refused below it (no account reach): " +
       "the form, the POST and the cut list; with reach, the job's poll and page, also once a juror of the open round (2026-12-10)" in {
         testDbApp { app =>
-          val thisYear = java.time.Year.now().getValue
+          val thisYear = Year.now().getValue
           val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
           val seriesId =
-            services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+            ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
               .toOption.get
           val Seq(old, now) = Seq(2019, thisYear).map { y =>
             val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
-            services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
+            ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
             TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
             val imgs = Seq(Image(c.getId * 100 + 1, s"File:C${c.getId}.jpg", None, None, 3000, 2000, Some("12-345-1")))
             addContestFiles(c.getId, imgs)
             c.getId
           }
           val sa = member("series@example.com", "organizer", contestId = now)
-          services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
+          SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
           TestData.removeMembership(sa.getId, now)
           val juror = member("j@example.com", "jury", contestId = now)
           member("j@example.com-old", "jury", contestId = old)
@@ -783,9 +793,9 @@ class RoundSourcePreviewSpec extends AppDbSpec {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val r = open.getId
-        val off = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        val off = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
         DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
-        val on = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        val on = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
         (off.select("form#round-form").attr("enctype") === "multipart/form-data") and
           (off.select("#source-panel-list input[type=file][name=sourceFile]").size === 1) and
           (off.select("#source-panel-list input[type=checkbox][name=listToContest]").size === 1) and
@@ -811,8 +821,8 @@ class RoundSourcePreviewSpec extends AppDbSpec {
             Some("File:Image4.jpg\n".getBytes("UTF-8")))
         val encoding =
           postMultipart(app, Some("admin@example.com"), submit(r), fields, Some(Array(0xc3, 0x28).map(_.toByte)))
-        val bothPage = org.jsoup.Jsoup.parse(contentAsString(both))
-        val encodingPage = org.jsoup.Jsoup.parse(contentAsString(encoding))
+        val bothPage = Jsoup.parse(contentAsString(both))
+        val encodingPage = Jsoup.parse(contentAsString(encoding))
         val refusedQueued = previews(r)
         val uploaded = postMultipart(app, Some("admin@example.com"), submit(r), fields,
           Some("filename\nImage3.jpg\nImage100.jpg\n".getBytes("UTF-8")))
@@ -835,12 +845,12 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         val r = open.getId
         val unconfirmed =
           post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg") ++ toContest(on = true): _*)
-        val refusedPage = org.jsoup.Jsoup.parse(contentAsString(unconfirmed))
+        val refusedPage = Jsoup.parse(contentAsString(unconfirmed))
         val refusedQueued = previews(r)
         require(status(post(app, Some("admin@example.com"), submit(r),
           listed("File:Image3.jpg") ++ toContest(on = true, confirmed = true): _*)) == SEE_OTHER)
         val job = JobJdbc.findById(previews(r).last._1).get
-        val shown = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job.id, "added"))))
+        val shown = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job.id, "added"))))
         val row = shown.select("#round-source-preview-to-contest td").asScala.map(_.text)
         (status(unconfirmed) === BAD_REQUEST) and (refusedPage.select("#listToContestConfirmed-error").size === 1) and
           (refusedPage.select("#listToContestConfirmed").attr("aria-invalid") === "true") and
@@ -866,7 +876,7 @@ class RoundSourcePreviewSpec extends AppDbSpec {
         require(status(post(app, Some("admin@example.com"), submit(r),
           narrowed ++ toContest(on = true, confirmed = true): _*)) == SEE_OTHER)
         val all = JobJdbc.findById(previews(r).last._1).get
-        val allPage = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, all.id, "added"))))
+        val allPage = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, all.id, "added"))))
         (SourcePreview.toContestOf(older) must beNone) and (SourcePreview.toContestOf(all) must beNone) and
           // the round has it off and the change isn't a list: no row
           (allPage.select("#round-source-preview-to-contest").isEmpty must beTrue)

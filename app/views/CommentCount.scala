@@ -2,6 +2,8 @@ package views
 
 import play.api.i18n.Messages
 
+import java.text.NumberFormat
+
 /** A file's number of comments in words, as its badge's tooltip and screen readers say it
   * ("3 comments", "3 коментарі"): the plural form of the page's language ([[Plural]]) picks
   * one of `comments.count.one`, `.few`, `.many` and `.other`.
@@ -25,7 +27,7 @@ object CommentCount {
 object Count {
 
   def format(n: Long)(implicit messages: Messages): String =
-    java.text.NumberFormat.getIntegerInstance(messages.lang.toLocale).format(n)
+    NumberFormat.getIntegerInstance(messages.lang.toLocale).format(n)
 }
 
 /** The plural forms (CLDR's) of the app's languages for a whole number: Ukrainian and Russian
