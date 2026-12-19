@@ -138,14 +138,14 @@ object ReuseScanHandler {
     else (2, math.min(st.scanned.toLong, st.total), st.total)
 
   /** The latest scan, of any status: for its progress only (a running scan's summaries are partial). */
-  def latest()(implicit session: DBSession = AutoSession): Option[Job] = JobJdbc.latestByDedupeKey(DedupeKey)
+  def latest()(implicit session: DBSession): Option[Job] = JobJdbc.latestByDedupeKey(DedupeKey)
 
   /** The latest finished scan: the results the report, the API and the series proposals read, never
     * a running, failed or cancelled scan's.
     */
-  def latestDone()(implicit session: DBSession = AutoSession): Option[Job] = JobJdbc.latestDoneByDedupeKey(DedupeKey)
+  def latestDone()(implicit session: DBSession): Option[Job] = JobJdbc.latestDoneByDedupeKey(DedupeKey)
 
   /** The eras (S1, S3) of the latest finished scan; empty without one. */
-  def latestEras()(implicit session: DBSession = AutoSession): ReuseReport.Eras =
+  def latestEras()(implicit session: DBSession): ReuseReport.Eras =
     ReuseReport.Eras(latestDone().map(stateOf).map(_.eras).getOrElse(Nil))
 }

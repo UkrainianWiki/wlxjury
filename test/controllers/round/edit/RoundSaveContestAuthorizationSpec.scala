@@ -34,8 +34,6 @@ import scala.jdk.CollectionConverters._
   */
 class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixtures {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   /** A request's account: signed in as `email` (None: signed out), the session's contest `current`. */
   private final case class Who(name: String, email: Option[String], current: Option[Long])
 
@@ -332,11 +330,11 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         val seriesId =
           services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
-        val s = TestData.insertContest(None, "Wiki Loves Monuments", java.time.Year.now().getValue, "Nepal")
-        services.series.ContestSeries.setSeries(s.getId, Some(seriesId), root.getId, None) must beRight
-        val series = account("series@example.com", "organizer", s.getId)
+        val seriesContest = TestData.insertContest(None, "Wiki Loves Monuments", java.time.Year.now().getValue, "Nepal")
+        services.series.ContestSeries.setSeries(seriesContest.getId, Some(seriesId), root.getId, None) must beRight
+        val series = account("series@example.com", "organizer", seriesContest.getId)
         services.series.SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
-        UserContestJdbc.delete(series.getId, s.getId)
+        UserContestJdbc.delete(series.getId, seriesContest.getId)
 
         val open = roundIn(a, Phase.Open)
         val ready = roundIn(a, Phase.Ready)
@@ -350,7 +348,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
 
         val accounts = Seq(("organizer", a.organizer.email, b.id), ("juror", a.jurors.head.email, b.id),
           ("inactive", inactive.email, b.id), ("other admin", b.admin.email, b.id),
-          ("series admin", series.email, s.getId))
+          ("series admin", series.email, seriesContest.getId))
         val answers = for {
           (who, email, other) <- accounts
           current <- Seq(a.id, other)

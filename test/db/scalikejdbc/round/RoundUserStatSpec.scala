@@ -19,9 +19,9 @@ class RoundUserStatSpec extends DbSpec {
   // Helpers that commit data immediately so autoSession queries can see it
 
   private def withCleanDb[A](body: DBSession => A): A = {
-    DB.autoCommit { implicit session =>
+    DB.autoCommit { implicit s =>
       insertImagesFor(1L to 99L: _*) // the images of the tests' vote rows (page ids < 100)
-      body(session)
+      body(s)
     }
   }
 
@@ -29,7 +29,7 @@ class RoundUserStatSpec extends DbSpec {
     Round(id = None, number = 1, name = Some("Round 1"), contestId = contestId,
       active = true, createdAt = TestDb.now)
 
-  private def mkContest(id: Long)(implicit session: DBSession): ContestJury = {
+  private def mkContest(id: Long)(implicit s: DBSession): ContestJury = {
     val c = TestData.insertContest(Some(id), s"contest$id", (2000 + id).toInt, s"country$id")
     TestDb.setSource(id, Some(s"source$id"))
     c
@@ -40,7 +40,7 @@ class RoundUserStatSpec extends DbSpec {
   "roundUserStat" should {
 
     "return empty for a round with no selections" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         val contest = mkContest(10)
         val round = TestData.insertRound(mkRound(contest.getId))
         Round.roundUserStat(round.getId) must_== Seq.empty
@@ -48,7 +48,7 @@ class RoundUserStatSpec extends DbSpec {
     }
 
     "return one row per (juror, rate)" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = mkContest(20)
         val round = TestData.insertRound(mkRound(contest.getId))
         val juror = createUsers("jury", 1).head
@@ -67,7 +67,7 @@ class RoundUserStatSpec extends DbSpec {
     }
 
     "return rows for all jurors in the round" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = mkContest(30)
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
@@ -87,7 +87,7 @@ class RoundUserStatSpec extends DbSpec {
     }
 
     "not include selections from other rounds" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = mkContest(40)
         val round1 = TestData.insertRound(mkRound(contest.getId))
         val round2 = TestData.insertRound(mkRound(contest.getId).copy(number = 2))
@@ -108,7 +108,7 @@ class RoundUserStatSpec extends DbSpec {
   "selectedImageCount" should {
 
     "be 0 for a round with no selections" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         val contest = mkContest(80)
         val round = TestData.insertRound(mkRound(contest.getId))
         Round.selectedImageCount(round.getId) must_== 0
@@ -116,7 +116,7 @@ class RoundUserStatSpec extends DbSpec {
     }
 
     "count distinct images selected by at least one juror, in this round only" in {
-      withCleanDb { implicit session =>
+      withCleanDb { implicit s =>
         implicit val contest: ContestJury = mkContest(90)
         val round = TestData.insertRound(mkRound(contest.getId))
         val other = TestData.insertRound(mkRound(contest.getId).copy(number = 2))

@@ -83,7 +83,6 @@ class CriteriaRateSpec extends DbSpec {
     DB.readOnly(implicit s => SQL(s"SELECT id FROM $table").map(_.long(1)).list()).toSet
 
   private def setUp(criteria: Seq[Long] = Seq(1L, 2L), active: Boolean = true): (ContestJury, Round, Seq[User]) = {
-    implicit val session: DBSession = AutoSession
     implicit val contest: ContestJury = createContests(10).head
     val jurors = createUsers(1, 2)
     (contest, round(contest, criteria = criteria, active = active), jurors)

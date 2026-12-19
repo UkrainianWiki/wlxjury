@@ -22,7 +22,8 @@ import javax.inject.Inject
   * root only. Entry points: the duplicates report's "Join…" and the Edit user panel's "Join the
   * two accounts". Nothing is mailed unless the performer ticks "Tell both owners by email".
   */
-class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blocking: BlockingExecutionContext)
+class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blocking: BlockingExecutionContext,
+    tx: db.scalikejdbc.TxRunner)
     extends Secured(cc)
     with I18nSupport {
 
@@ -77,7 +78,8 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       JobJdbc.findById(jobId).filter(_.kind == db.scalikejdbc.AccountJoinJdbc.Kind) match {
         case Some(job) if mayManage(user, job) =>
           val p = AccountJoinHandler.paramsOf(job)
-          val accounts = User.findByIds(Seq(p.keptId, p.joinedId)).flatMap(u => u.id.map(_ -> u)).toMap
+          val accounts =
+            tx.read(implicit s => User.findByIds(Seq(p.keptId, p.joinedId))).flatMap(u => u.id.map(_ -> u)).toMap
           Ok(views.html.accountJoinJob(user, job, accounts.get(p.keptId), accounts.get(p.joinedId),
             AccountJoinHandler.stateOf(job), p.contestId.flatMap(ContestJuryJdbc.findById)))
             .withHeaders(CACHE_CONTROL -> "no-store")
@@ -129,7 +131,7 @@ class AccountJoinController @Inject() (cc: ControllerComponents, jobs: JobSchedu
       BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
     else {
       val contest = contestId.flatMap(ContestJuryJdbc.findById)
-      val accounts = User.findByIds(distinct).filter(_.deletedAt.isEmpty).sortBy(_.getId)
+      val accounts = tx.read(implicit s => User.findByIds(distinct)).filter(_.deletedAt.isEmpty).sortBy(_.getId)
       if (contestId.nonEmpty && contest.isEmpty)
         NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
       else if (accounts.size != distinct.size) notFound(user)

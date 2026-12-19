@@ -30,7 +30,7 @@ object ContestSeries {
   /** The previous year's contest: the live contest of the contest's series with the next lower
     * year (the key's index, `live_series_id, year`); none outside a series.
     */
-  def previous(contest: ContestJury)(implicit session: DBSession = AutoSession): Option[ContestJury] =
+  def previous(contest: ContestJury)(implicit session: DBSession): Option[ContestJury] =
     contest.seriesId.flatMap { seriesId =>
       sql"""SELECT id FROM contest_jury WHERE live_series_id = $seriesId AND year < ${contest.year}
             ORDER BY year DESC LIMIT 1""".map(_.long(1)).single.apply().flatMap(ContestJuryJdbc.findById(_))
@@ -48,15 +48,14 @@ object ContestSeries {
   }
 
   /** When and by whom each contest was created (V109; None before it): one query. */
-  def createdInfo(contestIds: Seq[Long])(implicit session: DBSession =
-        AutoSession): Map[Long, (Option[Long], Option[Instant])] =
+  def createdInfo(contestIds: Seq[Long])(implicit session: DBSession): Map[Long, (Option[Long], Option[Instant])] =
     if (contestIds.isEmpty) Map.empty
     else
       sql"SELECT id, created_by, UNIX_TIMESTAMP(created_at) FROM contest_jury WHERE id IN (${contestIds.distinct})"
         .map(rs => rs.long(1) -> (rs.longOpt(2), db.scalikejdbc.DbTime.instantOpt(rs, 3))).list.apply().toMap
 
   /** The contests of the series, the newest year first. */
-  def contestsOf(seriesId: Long)(implicit session: DBSession = AutoSession): Seq[ContestJury] =
+  def contestsOf(seriesId: Long)(implicit session: DBSession): Seq[ContestJury] =
     ContestJuryJdbc.findAllBy(sqls.eq(ContestJuryJdbc.defaultAlias.seriesId, seriesId))
       .sortBy(c => (-c.year, c.getId))
 
@@ -70,8 +69,7 @@ object ContestSeries {
     * transaction, after the contest's row), so a round started meanwhile waits for the retirement or
     * is seen by it.
     */
-  def liveRoundRefusal(contestId: Long, lock: Boolean = false)(implicit session: DBSession =
-        AutoSession): Option[Refusal] = {
+  def liveRoundRefusal(contestId: Long, lock: Boolean = false)(implicit session: DBSession): Option[Refusal] = {
     val rows =
       (if (lock)
          sql"""SELECT active, freeze_count > 0 AND active_before_freeze = 1, distributing, freeze_count > 0 FROM round
@@ -87,7 +85,7 @@ object ContestSeries {
     else None
   }
 
-  def hasLiveRound(contestId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def hasLiveRound(contestId: Long)(implicit session: DBSession): Boolean =
     liveRoundRefusal(contestId).isDefined
 
   // ── series ────────────────────────────────────────────────────────────────

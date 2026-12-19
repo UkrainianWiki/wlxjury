@@ -472,7 +472,8 @@ object ContestHealth {
       val distinct = ids.distinct
       val members = User.contestMembers(contestId, ids = Some(distinct)).flatMap(u => u.id.map(_ -> u)).toMap
       val others = if (viewer.isRoot)
-        User.findByIds(distinct.filterNot(members.contains)).flatMap(u => u.id.map(_ -> u)).toMap
+        db.scalikejdbc.PoolTxRunner.read(implicit s => User.findByIds(distinct.filterNot(members.contains)))
+          .flatMap(u => u.id.map(_ -> u)).toMap
       else Map.empty[Long, User]
       distinct.map { id =>
         id -> members.get(id).map(u => Creator(Some(services.AccountSearch.maskEmailsIn(u.fullname)), member = true))

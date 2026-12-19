@@ -28,8 +28,6 @@ import scala.concurrent.{Await, Future}
   */
 class JurorRecheckSpec extends DbSpec {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val roundService: RoundService = TestRoundServices.roundService()
 
   private def rebalance: RoundRebalanceService = new RoundRebalanceService(TestRoundServices.inlineScheduler(

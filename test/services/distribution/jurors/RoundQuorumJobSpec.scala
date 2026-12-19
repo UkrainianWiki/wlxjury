@@ -31,8 +31,6 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val schedulers = mutable.Buffer.empty[JobScheduler]
   override protected def after: Any = { schedulers.foreach(_.stop()); schedulers.clear() }
 
@@ -178,7 +176,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       rateCriteria(f2, a, Seq(1L -> 3, 2L -> 3)) // b's open row goes
       // f3: both open, b stopped: b's row goes
       rateCriteria(f4, b, Seq(1L -> 7)) // partly rated: kept, a's open row goes
-      DB.localTx { implicit autoSession => DeletedFiles.markDeleted(Seq(f5)) } // its rows set aside
+      DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(f5)) } // its rows set aside
       TestData.setRoundUserActive(r, b.getId, active = false)
       val asideBefore = asideRows(r)
       val preview = plan(round, 1)
@@ -208,7 +206,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val h = new Hooks(chunkRows = 10)
       // committed on its own connection between the window's read and the rows' lock
       h.onLock = Some(_ =>
-        DB.localTx { implicit autoSession => TestData.rateVote(1L, a.getId, r, 1); TestData.rateVote(1L, b.getId, r, -1) })
+        DB.localTx { implicit s => TestData.rateVote(1L, a.getId, r, 1); TestData.rateVote(1L, b.getId, r, -1) })
       implicit val (service, _) = inline(h)
       val job = queued(change(service, round, 1, admin))
       (job.status === JobStatus.Done) and (rows(r, 1L) === Seq(a.getId -> 1, b.getId -> -1)) and
@@ -270,7 +268,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val p3 = jurorPages(r, b.getId).head
       // p1 in the round, b's row only aside (as a restore can leave it); p2 deleted on Commons, its rows aside;
       // p3 disqualified, b's row aside
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         TestData.insertVote(p1, 0, b.getId, r)
         Seq(p1, p3).foreach { p =>
           sql"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r AND page_id = $p AND jury_id = ${b.getId}".update()
@@ -619,7 +617,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val newFiles = scala.util.Try(roundService.distributeNewFiles(r)).failed.toOption.collect {
         case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key
       }
-      DB.localTx { implicit autoSession => Round.setStatus(r, Round.Status.Finalized) }
+      DB.localTx { implicit s => Round.setStatus(r, Round.Status.Finalized) }
       val retry = scheduler.retry(job.id)
       val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
       val edits = new RoundMembershipService(scheduler)
@@ -694,7 +692,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       sql"UPDATE images SET author = 'Juror 3' WHERE page_id = $fx".update()
       val h = new Hooks(chunkRows = 10)
       // marked deleted in the "verify" step's transaction (its votes not moved aside: only the figures are read)
-      h.onVerify = Some { implicit autoSession => sql"UPDATE images SET deleted_at = NOW() WHERE page_id = $fx".update() }
+      h.onVerify = Some { implicit s => sql"UPDATE images SET deleted_at = NOW() WHERE page_id = $fx".update() }
       val preview = plan(round, 3)
       implicit val (service, _) = inline(h)
       val job = queued(change(service, round, 3, admin))
@@ -737,7 +735,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val r = round.getId
       val Seq(a, _) = js
       // file 1 waiting for a juror: a's row removed (the round's lock taken, its pair synced)
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         sql"DELETE FROM vote WHERE round_id = $r AND page_id = 1 AND jury_id = ${a.getId}".update()
         RoundImageJdbc.syncPairs(Seq(r -> 1L))
@@ -758,7 +756,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val holder = rows(r, 1L).head._1
       val other = js.indexWhere(_.getId != holder) + 1
       sql"UPDATE images SET author = ${s"Juror $other"} WHERE page_id = 1".update()
-      val count = DB.readOnly { implicit autoSession =>
+      val count = DB.readOnly { implicit s =>
         Seq(1, 2, 10000).map(page => RoundTopUp.takeable(r, 2, js, page))
       }
       count === Seq(3L, 3L, 3L)

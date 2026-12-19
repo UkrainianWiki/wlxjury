@@ -27,8 +27,6 @@ class RoundMembershipHandlerSpec extends DbSpec {
   /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
   private val PageRates = Round.binaryRound.id
 
-  private implicit val autoSession: DBSession = AutoSession
-
   import SourcePreview.Category
 
   /** A membership handler with hooks: a "remove" window that fails once, code run before a window's votes are
@@ -162,7 +160,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       .map(_.long(1)).list().flatMap(JobJdbc.findById(_)).filter(RoundDistributionHandler.fillOnly)
 
   private def cast(r: Long, page: Long, juror: User, rate: Int = 1): Unit =
-    DB.autoCommit(implicit autoSession =>
+    DB.autoCommit(implicit s =>
       sql"UPDATE vote SET rate = $rate WHERE round_id = $r AND page_id = $page AND jury_id = ${juror.getId}"
         .update(): Unit)
 
@@ -174,16 +172,16 @@ class RoundMembershipHandlerSpec extends DbSpec {
   "applying a previewed change" should {
 
     "remove exactly the preview's unvoted removals with `keep`, keep the voted one, and add the preview's added" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
+      val r = openRound(fx, contest, jurors)
       TestData.rateVote(2, jurors.head.getId, r, 1)
       TestData.rateVote(6, jurors(1).getId, r, -1)
       addImages(contest, Seq(13L, 14L))
-      val pv = previewOf(s, r, minSize, by = admin)
+      val pv = previewOf(fx, r, minSize, by = admin)
       val pst = SourcePreview.stateOf(pv)
       val votesBefore = votes(r)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "  Wrong size  "))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "  Wrong size  "))
       val st = RoundMembershipHandler.stateOf(job)
       val fill = fills(r).last
       (job.status === JobStatus.Done) and
@@ -204,71 +202,71 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "with `disqualify`, set the voted removal aside too, its votes kept with their rates" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
+      val r = openRound(fx, contest, jurors)
       TestData.rateVote(2, jurors.head.getId, r, 1)
-      val pv = previewOf(s, r, minSize, by = admin)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Wrong size"))
+      val pv = previewOf(fx, r, minSize, by = admin)
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Wrong size"))
       (job.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L, 4L)) and
         (aside(r).filter(_._2 == 2L).map(v => v._3 -> v._4).toSet must contain(jurors.head.getId -> 1)) and
         (RoundMembershipHandler.stateOf(job).counts.voted === 1L) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "be refused without a reason, without the voted choice, and for another round's preview, writing nothing" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val other = openRound(s, contest, jurors, "Other")
+      val r = openRound(fx, contest, jurors)
+      val other = openRound(fx, contest, jurors, "Other")
       TestData.rateVote(2, jurors.head.getId, r, 1)
-      val pv = previewOf(s, r, minSize, by = admin)
+      val pv = previewOf(fx, r, minSize, by = admin)
       val before = rows(r)
       def key(o: RoundMembershipService.Outcome) = o match {
         case RoundMembershipService.Refused(k, _) => k
         case other                                => other.toString
       }
-      (key(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "   ")) === RoundMembershipHandler.ReasonKey) and
+      (key(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "   ")) === RoundMembershipHandler.ReasonKey) and
         (key(
-          s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "x" * 256)) === RoundMembershipHandler.ReasonKey) and
-        (key(s.edits.applySourceEdit(admin, r, pv.id, None, "Why")) === RoundMembershipHandler.VotedChoiceKey) and
+          fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "x" * 256)) === RoundMembershipHandler.ReasonKey) and
+        (key(fx.edits.applySourceEdit(admin, r, pv.id, None, "Why")) === RoundMembershipHandler.VotedChoiceKey) and
         (key(
-          s.edits.applySourceEdit(admin, other, pv.id, Some("keep"), "Why")) === RoundMembershipHandler.PreviewKey) and
+          fx.edits.applySourceEdit(admin, other, pv.id, Some("keep"), "Why")) === RoundMembershipHandler.PreviewKey) and
         (rows(r) === before) and
         (sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.int(1)).single() must beSome(0))
     }
 
     "refuse, writing nothing: a busy round, one not editable, a stale preview (newer, changed settings), no jury" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
+      val r = openRound(fx, contest, jurors)
       addImages(contest, Seq(13L))
       def key(o: RoundMembershipService.Outcome) = o match {
         case RoundMembershipService.Refused(k, _) => k
         case other                                => other.toString
       }
-      def apply(pv: Job) = key(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      def apply(pv: Job) = key(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       val before = (rows(r), votes(r), round(r).minMpx)
-      val pv = previewOf(s, r, minSize, by = admin)
+      val pv = previewOf(fx, r, minSize, by = admin)
       // a job of the round's key (a juror being added)
-      val held = DB.localTx(implicit autoSession => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id,
+      val held = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id,
         dedupe_key, status, params, state) VALUES (${RoundRebalanceHandler.Kind}, ${contest.getId}, 'round', $r,
         ${RoundDistributionHandler.dedupeKey(r)}, 'queued', '{}', '{}')""".updateAndReturnGeneratedKey())
       val busy = apply(pv)
-      DB.autoCommit(implicit autoSession => sql"UPDATE job SET status = 'cancelled' WHERE id = $held".update())
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE id = $held".update())
       // finalized
-      DB.autoCommit(implicit autoSession => sql"UPDATE round SET status = 'finalized' WHERE id = $r".update())
+      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'finalized' WHERE id = $r".update())
       val finalized = apply(pv)
-      DB.autoCommit(implicit autoSession => sql"UPDATE round SET status = 'active' WHERE id = $r".update())
+      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'active' WHERE id = $r".update())
       // no active juror: the added file has no one to go to
-      DB.autoCommit(implicit autoSession => sql"UPDATE round_user SET active = FALSE WHERE round_id = $r".update())
+      DB.autoCommit(implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $r".update())
       val noJury = apply(pv)
-      DB.autoCommit(implicit autoSession => sql"UPDATE round_user SET active = TRUE WHERE round_id = $r".update())
+      DB.autoCommit(implicit s => sql"UPDATE round_user SET active = TRUE WHERE round_id = $r".update())
       // its settings changed since the preview
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(minImageSize = Some(100))))
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(minImageSize = Some(100))))
       val changed = apply(pv)
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(minImageSize = None)))
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(minImageSize = None)))
       // a newer preview
-      previewOf(s, r, minSize, by = admin)
+      previewOf(fx, r, minSize, by = admin)
       val newer = apply(pv)
       (busy === RoundMembershipHandler.BusyKey) and (finalized === RoundMembershipHandler.NotEditableKey) and
         (noJury === RoundMembershipHandler.JuryKey) and (changed === RoundMembershipHandler.StaleKey) and
@@ -277,36 +275,36 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "refuse while a round it leaves out is being distributed" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val x = openRound(s, contest, jurors, "X")
-      val pv = previewOf(s, r, _.copy(excludeRounds = Seq(x)), by = admin)
-      DB.localTx(implicit autoSession => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key,
+      val r = openRound(fx, contest, jurors)
+      val x = openRound(fx, contest, jurors, "X")
+      val pv = previewOf(fx, r, _.copy(excludeRounds = Seq(x)), by = admin)
+      DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key,
         status, params, state) VALUES (${RoundDistributionHandler.Kind}, ${contest.getId}, 'round', $x,
         ${RoundDistributionHandler.dedupeKey(x)}, 'queued', '{"mode": "fill"}', '{}')""".update())
-      s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why") ===
+      fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why") ===
         RoundMembershipService.Refused(RoundMembershipHandler.ExcludedBusyKey + RoundMembershipHandler.NamedSuffix,
           Seq("X"))
     }
 
     "take `keep` whatever is posted when the preview has no voted removal" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
       (job.status === JobStatus.Done) and (RoundMembershipHandler.votedOf(job) === RoundMembershipHandler.Voted.Keep)
     }
 
     "be refused when a file it would remove got a vote since the preview, before the apply: no job, nothing written" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
       cast(r, 3, jurors.head)
       val before = (rows(r), votes(r), round(r).minMpx, changes(r))
-      (s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why") ===
+      (fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why") ===
         RoundMembershipService.Refused(RoundMembershipHandler.StaleKey)) and
         (SourcePreview.staleness(pv, round(r)) === Seq(SourcePreview.Stale.Votes)) and
         ((rows(r), votes(r), round(r).minMpx, changes(r)) === before) and
@@ -322,14 +320,14 @@ class RoundMembershipHandlerSpec extends DbSpec {
           Seq(RoundMembershipHandler.Phase.Uploads, RoundMembershipHandler.Phase.Pause,
             RoundMembershipHandler.Phase.Members).map(stopped -> _)).map { case (stopped, at) =>
           SharedTestDb.truncateAll()
-          val s = new Setup()
+          val fx = new Setup()
           val (contest, jurors, admin) = contestOf()
-          val r = openRound(s, contest, jurors)
+          val r = openRound(fx, contest, jurors)
           if (stopped) stop(r)
-          val pv = previewOf(s, r, minSize, by = admin)
+          val pv = previewOf(fx, r, minSize, by = admin)
           val before = (rows(r), aside(r), round(r).minMpx, DistributionSource.currentSource(r), fills(r).size)
-          s.membership.afterPhases(at) = () => cast(r, 3, jurors.head)
-          val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+          fx.membership.afterPhases(at) = () => cast(r, 3, jurors.head)
+          val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
           val st = RoundMembershipHandler.stateOf(job)
           val label = s"stopped=$stopped vote after $at"
           (job.status aka label must_== JobStatus.Done) and (job.failure must beNone) and
@@ -343,23 +341,23 @@ class RoundMembershipHandlerSpec extends DbSpec {
             (changes(r).map(_._2) must not(contain(beSome(RoundChanges.Path.SourceEdit)))) and
             (RoundMembershipHandler.halfApplied(r) must beNone) and
             (RoundMembershipHandler.abandonOffered(job) must beFalse) and
-            (s.scheduler.retry(job.id).left.map(_.messageKey) must beLeft("job.retry.not.failed")) and
+            (fx.scheduler.retry(job.id).left.map(_.messageKey) must beLeft("job.retry.not.failed")) and
             (RoundImageInvariants.violations(r) must beEmpty)
         }.reduce(_ and _)
       }
 
     "hold its pause back while a vote is in progress, which commits first; refuse a vote once the round is paused " +
       "(the airtight pause, the maintainer's decision of 2026-12-01)" in {
-        val s = new Setup()
+        val fx = new Setup()
         val (contest, jurors, admin) = contestOf()
-        val r = openRound(s, contest, jurors)
-        val pv = previewOf(s, r, minSize, by = admin)
+        val r = openRound(fx, contest, jurors)
+        val pv = previewOf(fx, r, minSize, by = admin)
         val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
         implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
         try {
           // after the pause's commit, the round frozen: a vote on file 8 (it stays) is refused, paused
           @volatile var afterPause: Option[Either[Round.VoteGate, Int]] = None
-          s.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
+          fx.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
             afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1, PageRates))
           // a vote on file 7 (it stays), past its gate (the round share-locked) when the apply is confirmed
           val ready = new java.util.concurrent.CountDownLatch(1)
@@ -371,7 +369,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
             TestData.rateVote(7, jurors.head.getId, r, 1)(tx)
           })
           ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
-          val applying = scala.concurrent.Future(started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")))
+          val applying = scala.concurrent.Future(started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")))
           (LockWaits.lockWait(applying) === "LOCK WAIT") and {
             go.countDown()
             val voted = scala.concurrent.Await.result(voting, 30.seconds)
@@ -391,21 +389,21 @@ class RoundMembershipHandlerSpec extends DbSpec {
         // removals (changedSinceRecheck) can tell; the round open, and stopped
         Seq(false, true).flatMap(stopped => Seq("vote", "clear").map(stopped -> _)).map { case (stopped, what) =>
           SharedTestDb.truncateAll()
-          val s = new Setup()
+          val fx = new Setup()
           val (contest, jurors, admin) = contestOf()
-          val r = openRound(s, contest, jurors)
+          val r = openRound(fx, contest, jurors)
           // file 2 voted: a voted removal
           TestData.rateVote(2, jurors.head.getId, r, 1)
           if (stopped) stop(r)
-          val pv = previewOf(s, r, minSize, by = admin)
-          DB.autoCommit(implicit autoSession =>
+          val pv = previewOf(fx, r, minSize, by = admin)
+          DB.autoCommit(implicit s =>
             sql"""UPDATE job SET state = JSON_SET(state, '$$.diff.categories.unvoted.ids',
           JSON_ARRAY()) WHERE id = ${pv.id}""".update())
           val cleared = JobJdbc.findById(pv.id).get
           val before = (rows(r), aside(r), round(r).minMpx, DistributionSource.currentSource(r))
-          s.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () =>
+          fx.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () =>
             if (what == "vote") cast(r, 3, jurors.head) else cast(r, 2, jurors.head, 0)
-          val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+          val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
           val label = s"stopped=$stopped $what after the recheck"
           (SourcePreview.stateOf(cleared).diff.ids(Category.Unvoted) must beEmpty) and
             (SourcePreview.stateOf(cleared).diff.count(Category.Unvoted) === 3L) and
@@ -419,14 +417,14 @@ class RoundMembershipHandlerSpec extends DbSpec {
       }
 
     "after ending out of date, preview again and apply that: the newly voted file stays as a voted one" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
-      s.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () => cast(r, 3, jurors.head)
-      val stale = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
-      val again = previewOf(s, r, minSize, by = admin)
-      val applied = started(s.edits.applySourceEdit(admin, r, again.id, Some("keep"), "Again"))
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
+      fx.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () => cast(r, 3, jurors.head)
+      val stale = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val again = previewOf(fx, r, minSize, by = admin)
+      val applied = started(fx.edits.applySourceEdit(admin, r, again.id, Some("keep"), "Again"))
       (RoundMembershipHandler.outOfDate(stale) must beSome) and
         (SourcePreview.stateOf(again).diff.ids(Category.Voted) === Seq(3L)) and
         (applied.status === JobStatus.Done) and (RoundMembershipHandler.outOfDate(applied) must beNone) and
@@ -436,14 +434,14 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "end out of date when the round's settings changed after it was queued: found at its pause" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
-      s.membership.afterPhases(RoundMembershipHandler.Phase.Uploads) = () =>
-        DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(minImageSize = Some(100))))
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
+      fx.membership.afterPhases(RoundMembershipHandler.Phase.Uploads) = () =>
+        DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(minImageSize = Some(100))))
       val before = (rows(r), votes(r))
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (job.status === JobStatus.Done) and
         (RoundMembershipHandler.outOfDate(job) must beSome(Seq(SourcePreview.Stale.Settings))) and
         ((rows(r), votes(r)) === before) and (round(r).minMpx must beNone) and
@@ -454,14 +452,14 @@ class RoundMembershipHandlerSpec extends DbSpec {
     "never lose a vote that lands between a window's read and its lock: kept whatever the voted choice, listed (Q1)" in {
       Seq("keep", "disqualify").map { voted =>
         SharedTestDb.truncateAll()
-        val s = new Setup()
+        val fx = new Setup()
         val (contest, jurors, admin) = contestOf()
-        val r = openRound(s, contest, jurors)
+        val r = openRound(fx, contest, jurors)
         // a voted removal (file 2), so that the voted choice applies
         TestData.rateVote(2, jurors.head.getId, r, 1)
-        val pv = previewOf(s, r, minSize, by = admin)
-        s.membership.atLock = Some(ids => if (ids.contains(3L)) { s.membership.atLock = None; cast(r, 3, jurors(2)) })
-        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some(voted), "Why"))
+        val pv = previewOf(fx, r, minSize, by = admin)
+        fx.membership.atLock = Some(ids => if (ids.contains(3L)) { fx.membership.atLock = None; cast(r, 3, jurors(2)) })
+        val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some(voted), "Why"))
         val st = RoundMembershipHandler.stateOf(job)
         val kept = voted == "keep"
         (job.status aka voted must_== JobStatus.Done) and (st.counts.votedAfterCheck === 1L) and
@@ -476,56 +474,56 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "leave an already-disqualified extra disqualified, with its own code" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      DB.localTx { implicit autoSession =>
+      val r = openRound(fx, contest, jurors)
+      DB.localTx { implicit s =>
         sql"UPDATE round_image SET added_how = 'manual' WHERE round_id = $r AND page_id = 2".update()
         RoundWrites.lock(Seq(r))
         val prior = RoundImageJdbc.statuses(r, Seq(2L))
         ImageJdbc.moveVotesAsideInRound(r, Seq(2L))
         RoundImageJdbc.disqualify(r, Map(2L -> "by hand"), RoundImageJdbc.DqCode.Manual, None, prior)
       }
-      val pv = previewOf(s, r, minSize, by = admin)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val pv = previewOf(fx, r, minSize, by = admin)
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (job.status === JobStatus.Done) and
         (rows(r).find(_._1 == 2L) must beSome((2L, RoundImageJdbc.Status.Dq, Some(RoundImageJdbc.DqCode.Manual)))) and
         (sourceDq(r) === Seq(1L, 3L, 4L))
     }
 
     "pause the round for its jurors while it runs: the paused page and round_paused, not a refusal" in {
-      val s = new Setup(chunkRows = 3)
+      val fx = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
       val juror = User.findInContest(jurors.head.getId, contest.getId).get
       val seen = mutable.Buffer.empty[(Boolean, Boolean)]
-      s.membership.afterPhase = Some(RoundMembershipHandler.Phase.Commit -> (() =>
+      fx.membership.afterPhase = Some(RoundMembershipHandler.Phase.Commit -> (() =>
         seen += ((Round.isPaused(r), new GalleryService().pausedFor(juror, round(r))))))
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (job.status === JobStatus.Done) and (seen.toSeq === Seq((true, true))) and (Round.isPaused(r) must beFalse) and
         (roundState(r) === OpenState)
     }
 
     "add through its follow-up exactly the preview's added files, a top N's replacements of disqualified files included (D17)" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val p = openRound(s, contest, jurors, "P")
+      val p = openRound(fx, contest, jurors, "P")
       // file 12 three yes, 11 two, 10 one: the top 3; the rest none
       for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes))
         TestData.rateVote(page, j.getId, p, 1)
-      val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(3)))
+      val r = openRound(fx, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(3)))
       val before = ins(r)
       // file 12 disqualified by hand: a re-apply's ranking (and the preview's) gives its place to the next file
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         val prior = RoundImageJdbc.statuses(r, Seq(12L))
         ImageJdbc.moveVotesAsideInRound(r, Seq(12L))
         RoundImageJdbc.disqualify(r, Map(12L -> "by hand"), RoundImageJdbc.DqCode.Manual, None, prior)
       }
-      val pv = previewOf(s, r, identity, mode = "previous", by = admin)
+      val pv = previewOf(fx, r, identity, mode = "previous", by = admin)
       val pst = SourcePreview.stateOf(pv)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       val fill = fills(r).last
       (before === Seq(10L, 11L, 12L)) and (pst.diff.count(Category.Added) === 1L) and
         (pst.diff.count(Category.AddedReplacing) === 1L) and (job.status === JobStatus.Done) and
@@ -536,23 +534,23 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "keep a member whose first upload is still not checked only if it passes every other rule" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
+      val r = openRound(fx, contest, jurors)
       val inside = java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
       val early = java.time.Instant.parse("2026-04-10T12:00:00Z").toEpochMilli
-      DB.autoCommit { implicit autoSession =>
+      DB.autoCommit { implicit s =>
         sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
         sql"UPDATE images SET first_upload_ms = $early WHERE page_id = 10".update()
         sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id IN (2, 11)".update()
       }
       val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
         java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
       // file 2 (small) fails the size rule too: an ordinary removal; file 11 passes every other rule: kept
-      val pv = previewOf(s, r, minSize, by = admin)
+      val pv = previewOf(fx, r, minSize, by = admin)
       val pst = SourcePreview.stateOf(pv)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (pst.diff.ids(Category.Unchecked) === Seq(11L)) and
         (pst.diff.ids(Category.Unvoted) === Seq(1L, 2L, 3L, 4L, 10L)) and
         (job.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L, 4L, 10L)) and
@@ -565,13 +563,13 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val plain = new Setup()
       val r = openRound(plain, contest, jurors)
       val inside = java.time.Instant.parse("2026-05-10T12:00:00Z")
-      DB.autoCommit { implicit autoSession =>
+      DB.autoCommit { implicit s =>
         sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE".update()
         sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id = 11".update()
       }
       val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
         java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
       // the preview's Commons doesn't answer: file 11 kept as not checked
       val pv = previewOf(plain, r, minSize, by = admin)
       def file11 = services.imports.FakeFile(images(Seq(11L)).head,
@@ -595,13 +593,13 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "count a criteria mark as work, its mark following the vote aside" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors, edit = _.copy(rates = Round.ratesById(10), criterionIds = Seq(1L, 2L)))
+      val r = openRound(fx, contest, jurors, edit = _.copy(rates = Round.ratesById(10), criterionIds = Seq(1L, 2L)))
       val vote = VoteJdbc.findBy(3, jurors.head.getId, r).get
       CriteriaRate.updateRate(vote.getId, 1L, 7) must beTrue
-      val pv = previewOf(s, r, minSize, by = admin)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
+      val pv = previewOf(fx, r, minSize, by = admin)
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
       val mark =
         sql"SELECT rate FROM criteria_rate WHERE vote_id = ${vote.getId} AND criterion_id = 1".map(_.int(1)).single()
       (SourcePreview.stateOf(pv).diff.ids(Category.Voted) === Seq(3L)) and (job.status === JobStatus.Done) and
@@ -610,14 +608,14 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "end out of date at its commit when a file left the round's source since the preview (no vote involved)" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
       // file 6 leaves the contest's category: it would be removed too, which the preview didn't show
-      DB.autoCommit(implicit autoSession => sql"DELETE FROM category_members WHERE page_id = 6".update())
+      DB.autoCommit(implicit s => sql"DELETE FROM category_members WHERE page_id = 6".update())
       val before = (rows(r), votes(r), round(r).minMpx)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (job.status === JobStatus.Done) and
         (RoundMembershipHandler.outOfDate(job) must beSome(Seq(SourcePreview.Stale.Files))) and
         ((rows(r), votes(r), round(r).minMpx) === before) and (roundState(r) === OpenState) and
@@ -630,32 +628,32 @@ class RoundMembershipHandlerSpec extends DbSpec {
   "a later round taking the round's files" should {
 
     "be untouched, refuse the apply while it has a job, be refused a fill while the apply runs, and skip the files that left" in {
-      val s = new Setup(chunkRows = 3)
+      val fx = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
+      val r = openRound(fx, contest, jurors)
       // file 9 has a yes now; files 3 and 10 get theirs after the later round is made
       TestData.rateVote(9, jurors.head.getId, r, 1)
-      val later = openRound(s, contest, jurors, "S", _.copy(previous = Some(r.toString), prevSelectedBy = Some(1)))
+      val later = openRound(fx, contest, jurors, "S", _.copy(previous = Some(r.toString), prevSelectedBy = Some(1)))
       // the later round's creation closed the round: votes written as a juror's would have been before
       cast(r, 3, jurors.head)
       cast(r, 10, jurors.head)
       val laterBefore = (rows(later), votes(later), aside(later))
-      val pv = previewOf(s, r, minSize, by = admin)
+      val pv = previewOf(fx, r, minSize, by = admin)
       // a job of the later round's key: the apply refused, nothing queued
-      val held = DB.localTx(implicit autoSession =>
+      val held = DB.localTx(implicit s =>
         sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status,
         params, state) VALUES (${RoundDistributionHandler.Kind}, ${contest.getId}, 'round', $later,
         ${RoundDistributionHandler.dedupeKey(later)}, 'queued', '{"mode": "fill"}', '{}')""".updateAndReturnGeneratedKey())
-      val refused = s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why")
-      DB.autoCommit(implicit autoSession => sql"UPDATE job SET status = 'cancelled' WHERE id = $held".update())
+      val refused = fx.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why")
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE id = $held".update())
       // while it runs, between two steps: the later round's "Distribute new files" refused
       val whileRunning = mutable.Buffer.empty[Option[String]]
-      s.membership.afterPhase = Some(RoundMembershipHandler.Phase.Commit -> (() =>
-        whileRunning += (try { s.rounds.distributeNewFiles(later); None }
+      fx.membership.afterPhase = Some(RoundMembershipHandler.Phase.Commit -> (() =>
+        whileRunning += (try { fx.rounds.distributeNewFiles(later); None }
         catch { case e: RoundDistributionHandler.ExcludeRoundsRefused => Some(e.refusal.key) })))
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
       val untouched = (rows(later), votes(later), aside(later)) === laterBefore
-      s.rounds.distributeNewFiles(later)
+      fx.rounds.distributeNewFiles(later)
       (refused === RoundMembershipService.Refused(
         RoundMembershipHandler.LinkedBusyKey + RoundMembershipHandler.NamedSuffix, Seq("S"))) and
         (job.status === JobStatus.Done) and untouched and
@@ -671,27 +669,27 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
     "release the round on a failure in its second remove window; Retry, the round paused again while it removes, " +
       "finishes it with every count right" in {
-        val s = new Setup(chunkRows = 3)
+        val fx = new Setup(chunkRows = 3)
         val (contest, jurors, admin) = contestOf()
-        val r = openRound(s, contest, jurors)
+        val r = openRound(fx, contest, jurors)
         TestData.rateVote(2, jurors.head.getId, r, 1)
-        val pv = previewOf(s, r, minSize, by = admin)
+        val pv = previewOf(fx, r, minSize, by = admin)
         val inBefore = ins(r).size
-        s.membership.failAtRemove = Some(2)
-        val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
+        fx.membership.failAtRemove = Some(2)
+        val failed = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
         val atFailure = (failed.status === JobStatus.Failed) and (roundState(r) === OpenState) and
           (RoundMembershipHandler.stateOf(failed).committed must beTrue) and
           // Cancel refused once the change is saved; the job as it was
-          (s.scheduler.cancelOrRefuse(failed.id).left.map(_.messageKey) must beLeft(
+          (fx.scheduler.cancelOrRefuse(failed.id).left.map(_.messageKey) must beLeft(
             RoundMembershipHandler.CommittedKey)) and
           (JobJdbc.findById(failed.id).map(_.status) must beSome(JobStatus.Failed)) and
           (RoundMembershipHandler.cancellable(JobJdbc.findById(failed.id).get) must beFalse)
         // the Retry's first "remove" window, read on other connections: the round paused again for its jurors
         val juror = User.findInContest(jurors(1).getId, contest.getId).get
         val seenInRetry = mutable.Buffer.empty[(Boolean, Boolean)]
-        s.membership.duringRemove = Some(() =>
+        fx.membership.duringRemove = Some(() =>
           if (seenInRetry.isEmpty) seenInRetry += ((Round.isPaused(r), new GalleryService().pausedFor(juror, round(r)))))
-        val retried = s.scheduler.retry(failed.id).toOption.get
+        val retried = fx.scheduler.retry(failed.id).toOption.get
         val st = RoundMembershipHandler.stateOf(retried)
         new services.counts.RoundCountsRecompute(
           services.counts.RoundCountsRecompute.Settings(background = false, window = 2))
@@ -703,21 +701,21 @@ class RoundMembershipHandlerSpec extends DbSpec {
       }
 
     "while half applied, refuse a new preview, apply and \"Distribute new files\"; refuse its Retry once the settings changed" in {
-      val s = new Setup(chunkRows = 3)
+      val fx = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
-      s.membership.failAtRemove = Some(2)
-      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
+      fx.membership.failAtRemove = Some(2)
+      val failed = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       val half = RoundMembershipHandler.halfApplied(r).map(_.id)
       def refusedKey(f: => Any): Option[String] =
         try { f; None }
         catch { case e: RoundDistributionHandler.ExcludeRoundsRefused => Some(e.refusal.key) }
-      val previewRefused = refusedKey(s.previews.start(proposed(round(r), minSize), "all", admin.id))
-      val distributeRefused = refusedKey(s.rounds.distributeNewFiles(r))
-      val applyRefused = s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")
+      val previewRefused = refusedKey(fx.previews.start(proposed(round(r), minSize), "all", admin.id))
+      val distributeRefused = refusedKey(fx.rounds.distributeNewFiles(r))
+      val applyRefused = fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")
       // a juror's add and a reassign, their pages too (review F14): the files about to leave are not handed out
-      val rebalance = new RoundRebalanceService(s.scheduler)
+      val rebalance = new RoundRebalanceService(fx.scheduler)
       val fresh = round(r)
       val jury = RoundRebalanceService.signature(rebalance.jury(fresh).jurors)
       def rebalanceKey(o: RoundRebalanceService.Outcome) = o match {
@@ -731,10 +729,10 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val addPage = rebalance.preview(fresh, outsider.getId).refusal.map(_.key)
       val reassignPage = rebalance.reassignPreview(fresh, jurors.head.getId).refusal.map(_.key)
       // its settings changed meanwhile (by hand): the Retry refused, the job still failed
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(minMpx = Some(2))))
-      val retryChanged = s.scheduler.retry(failed.id)
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(minMpx = Some(1))))
-      val retried = s.scheduler.retry(failed.id)
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(minMpx = Some(2))))
+      val retryChanged = fx.scheduler.retry(failed.id)
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(minMpx = Some(1))))
+      val retried = fx.scheduler.retry(failed.id)
       (failed.status === JobStatus.Failed) and (half must beSome(failed.id)) and
         (previewRefused must beSome(RoundMembershipHandler.HalfAppliedKey)) and
         (distributeRefused must beSome(RoundMembershipHandler.HalfAppliedKey)) and
@@ -748,18 +746,18 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "keep a file first voted while the round was open again after a failure, with `disqualify`; list it (Q1)" in {
-      val s = new Setup(chunkRows = 3)
+      val fx = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
+      val r = openRound(fx, contest, jurors)
       // file 2 voted at the check: disqualified as chosen; 1, 3 and 4 without votes
       TestData.rateVote(2, jurors.head.getId, r, 1)
-      val pv = previewOf(s, r, minSize, by = admin)
-      s.membership.failAtRemove = Some(2)
-      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
+      val pv = previewOf(fx, r, minSize, by = admin)
+      fx.membership.failAtRemove = Some(2)
+      val failed = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
       // the round is open again: a juror rates file 4, which the change was to remove as unvoted
       val reopened = roundState(r)
       cast(r, 4, jurors(1))
-      val retried = s.scheduler.retry(failed.id).toOption.get
+      val retried = fx.scheduler.retry(failed.id).toOption.get
       val st = RoundMembershipHandler.stateOf(retried)
       (failed.status === JobStatus.Failed) and (reopened === OpenState) and
         (SourcePreview.stateOf(pv).diff.ids(Category.Unvoted) === Seq(1L, 3L, 4L)) and
@@ -771,20 +769,20 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "remove only the recheck's removals after a Retry, whatever the previous round's votes say then" in {
-      val s = new Setup(chunkRows = 3)
+      val fx = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
-      val p = openRound(s, contest, jurors, "P")
+      val p = openRound(fx, contest, jurors, "P")
       // files 7-12 one yes each; 9 and 10 a second
       for (page <- 7L to 12L) TestData.rateVote(page, jurors.head.getId, p, 1)
       for (page <- Seq(9L, 10L)) TestData.rateVote(page, jurors(1).getId, p, 1)
-      val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), prevSelectedBy = Some(1)))
+      val r = openRound(fx, contest, jurors, "R", _.copy(previous = Some(p.toString), prevSelectedBy = Some(1)))
       // at least two yes now: 7, 8, 11 and 12 leave
-      val pv = previewOf(s, r, _.copy(prevSelectedBy = Some(2)), mode = "previous", by = admin)
-      s.membership.failAtRemove = Some(2)
-      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val pv = previewOf(fx, r, _.copy(prevSelectedBy = Some(2)), mode = "previous", by = admin)
+      fx.membership.failAtRemove = Some(2)
+      val failed = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       // between the failure and the Retry, file 9 loses its second yes (the previous round released meanwhile)
       cast(p, 9, jurors(1), 0)
-      val retried = s.scheduler.retry(failed.id).toOption.get
+      val retried = fx.scheduler.retry(failed.id).toOption.get
       (SourcePreview.stateOf(pv).diff.ids(Category.Unvoted) === Seq(7L, 8L, 11L, 12L)) and
         (failed.status === JobStatus.Failed) and (retried.status === JobStatus.Done) and
         (sourceDq(r) === Seq(7L, 8L, 11L, 12L)) and (ins(r) must contain(allOf(9L, 10L))) and
@@ -792,27 +790,27 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "before its commit, refuse a Retry once a newer preview exists or the round is finalized, else check again from the pause" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val other = openRound(s, contest, jurors, "Other")
+      val r = openRound(fx, contest, jurors)
+      val other = openRound(fx, contest, jurors, "Other")
       // a step of its pause crashes: failed before anything was saved (an out-of-date apply ends Done instead)
       def failedOn(round: Long): Job = {
-        val pv = previewOf(s, round, minSize, by = admin)
-        s.membership.crashAt = Some(RoundMembershipHandler.Phase.Pause)
-        val job = started(s.edits.applySourceEdit(admin, round, pv.id, Some("keep"), "Why"))
+        val pv = previewOf(fx, round, minSize, by = admin)
+        fx.membership.crashAt = Some(RoundMembershipHandler.Phase.Pause)
+        val job = started(fx.edits.applySourceEdit(admin, round, pv.id, Some("keep"), "Why"))
         require(job.status == JobStatus.Failed && !RoundMembershipHandler.stateOf(job).committed, s"$job")
         job
       }
       val first = failedOn(r)
-      DB.autoCommit(implicit autoSession => sql"UPDATE round SET status = 'finalized' WHERE id = $r".update())
-      val finalized = s.scheduler.retry(first.id)
-      DB.autoCommit(implicit autoSession => sql"UPDATE round SET status = 'active' WHERE id = $r".update())
-      previewOf(s, r, minSize, by = admin)
-      val superseded = s.scheduler.retry(first.id)
+      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'finalized' WHERE id = $r".update())
+      val finalized = fx.scheduler.retry(first.id)
+      DB.autoCommit(implicit s => sql"UPDATE round SET status = 'active' WHERE id = $r".update())
+      previewOf(fx, r, minSize, by = admin)
+      val superseded = fx.scheduler.retry(first.id)
       // the other round: the Retry checks again from the pause and applies the change
       val second = failedOn(other)
-      val retried = s.scheduler.retry(second.id)
+      val retried = fx.scheduler.retry(second.id)
       (finalized.left.map(_.messageKey) must beLeft(RoundMembershipHandler.NotEditableKey)) and
         (superseded.left.map(_.messageKey) must beLeft(RoundMembershipHandler.SupersededKey)) and
         (retried.map(_.status) must beRight(JobStatus.Done)) and (sourceDq(other) === Seq(1L, 2L, 3L, 4L)) and
@@ -820,22 +818,22 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "refuse a Cancel while it runs once the change is saved, and say so in the status JSON" in {
-      val s = new Setup(chunkRows = 3)
+      val fx = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
       implicit val messages: play.api.i18n.Messages =
         play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), new play.api.i18n.DefaultMessagesApi())
       def jobId = sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get
       def cancellable =
-        (controllers.JobController.json(JobJdbc.findById(jobId).get, s.scheduler) \ "details" \ "cancellable")
+        (controllers.JobController.json(JobJdbc.findById(jobId).get, fx.scheduler) \ "details" \ "cancellable")
           .asOpt[Boolean]
       val seen = mutable.Buffer.empty[(String, Option[Boolean], Option[String])]
-      s.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
+      fx.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
         seen += (("pause", cancellable, None))
-      s.membership.afterPhases(RoundMembershipHandler.Phase.Commit) = () =>
-        seen += (("commit", cancellable, s.scheduler.cancelOrRefuse(jobId).left.toOption.map(_.messageKey)))
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      fx.membership.afterPhases(RoundMembershipHandler.Phase.Commit) = () =>
+        seen += (("commit", cancellable, fx.scheduler.cancelOrRefuse(jobId).left.toOption.map(_.messageKey)))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (seen.toSeq === Seq(("pause", Some(true), None),
         ("commit", Some(false), Some(RoundMembershipHandler.CommittedKey)))) and
         (job.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L, 4L))
@@ -844,20 +842,20 @@ class RoundMembershipHandlerSpec extends DbSpec {
     "on Cancel before the change is saved, leave everything as before, the round back as it was" in {
       Seq(false, true).map { stopped =>
         SharedTestDb.truncateAll()
-        val s = new Setup(chunkRows = 3)
+        val fx = new Setup(chunkRows = 3)
         val (contest, jurors, admin) = contestOf()
-        val r = openRound(s, contest, jurors)
+        val r = openRound(fx, contest, jurors)
         if (stopped) stop(r)
-        val pv = previewOf(s, r, minSize, by = admin)
+        val pv = previewOf(fx, r, minSize, by = admin)
         val before = (rows(r), votes(r), aside(r), round(r).minMpx, DistributionSource.currentSource(r), changes(r))
         val frozenSeen = mutable.Buffer.empty[(Boolean, Int, Option[Boolean], String)]
         // after "pause" committed, the round frozen by the job
-        s.membership.afterPhase = Some(RoundMembershipHandler.Phase.Pause -> (() => {
+        fx.membership.afterPhase = Some(RoundMembershipHandler.Phase.Pause -> (() => {
           frozenSeen += roundState(r)
-          s.scheduler.cancel(
+          fx.scheduler.cancel(
             sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get)
         }))
-        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+        val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
         (job.status aka s"stopped=$stopped" must_== JobStatus.Cancelled) and
           (frozenSeen.toSeq === Seq(
             (false, 1, Some(!stopped), if (stopped) Round.Status.Paused else Round.Status.Active))) and
@@ -873,28 +871,28 @@ class RoundMembershipHandlerSpec extends DbSpec {
   "root's Abandon of a change failed after saving it" should {
 
     "be refused to an admin and while a Retry is possible; end it as cancelled, partly applied, the round free again" in {
-      val s = new Setup(chunkRows = 3)
+      val fx = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
       val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
-      s.membership.failAtRemove = Some(2)
-      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
+      fx.membership.failAtRemove = Some(2)
+      val failed = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       // a failure that needn't repeat (not a crash, nor its final check): its Retry would finish it
-      DB.autoCommit(implicit autoSession =>
+      DB.autoCommit(implicit s =>
         sql"""UPDATE job SET error = ${services.jobs.JobError(
             RoundMembershipHandler.MissingKey, Seq(r.toString)).encode} WHERE id = ${failed.id}""".update())
-      val asAdmin = s.edits.abandon(admin, failed.id, "Stuck")
+      val asAdmin = fx.edits.abandon(admin, failed.id, "Stuck")
       // its Retry still possible: refused
-      val whileRetryable = s.edits.abandon(root, failed.id, "Stuck")
-      val noReason = s.edits.abandon(root, failed.id, "  ")
+      val whileRetryable = fx.edits.abandon(root, failed.id, "Stuck")
+      val noReason = fx.edits.abandon(root, failed.id, "  ")
       // the settings changed by hand meanwhile: no Retry possible, root abandons it
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(minMpx = Some(2))))
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(minMpx = Some(2))))
       val leftBefore = sourceDq(r)
-      val abandoned = s.edits.abandon(root, failed.id, "Settings changed")
+      val abandoned = fx.edits.abandon(root, failed.id, "Settings changed")
       val job = JobJdbc.findById(failed.id).get
       // the round's files can be changed again
-      val again = s.previews.start(proposed(round(r), minSize), "all", admin.id)
+      val again = fx.previews.start(proposed(round(r), minSize), "all", admin.id)
       (asAdmin === RoundMembershipService.Refused(RoundMembershipHandler.AbandonRootKey)) and
         (whileRetryable === RoundMembershipService.Refused(RoundMembershipHandler.AbandonRetryKey,
           Seq(round(r).number.toString))) and
@@ -911,7 +909,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
           Some("Settings changed")))) and
         (again must beAnInstanceOf[SourcePreviewService.Started]) and (roundState(r) === OpenState) and
         // an abandoned job is no longer failed: a second Abandon refused
-        (s.edits.abandon(root, failed.id, "Again") === RoundMembershipService.Refused(
+        (fx.edits.abandon(root, failed.id, "Again") === RoundMembershipService.Refused(
           RoundMembershipHandler.AbandonNotKey))
     }
 
@@ -919,28 +917,28 @@ class RoundMembershipHandlerSpec extends DbSpec {
       "or its final check; refused after a single crash" in {
         Seq("crashed", "invariants").map { how =>
           SharedTestDb.truncateAll()
-          val s = new Setup(chunkRows = 3)
+          val fx = new Setup(chunkRows = 3)
           val (contest, jurors, admin) = contestOf()
           val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
-          val r = openRound(s, contest, jurors)
-          val pv = previewOf(s, r, minSize, by = admin)
-          if (how == "crashed") s.membership.failAtRemove = Some(2)
+          val r = openRound(fx, contest, jurors)
+          val pv = previewOf(fx, r, minSize, by = admin)
+          if (how == "crashed") fx.membership.failAtRemove = Some(2)
           // its final check fails: a vote row of a file the change removed (invariant 1), after the change was saved
-          else s.membership.afterPhases(RoundMembershipHandler.Phase.Remove) = () =>
+          else fx.membership.afterPhases(RoundMembershipHandler.Phase.Remove) = () =>
             // by hand, as a broken writer would (the guarded writers refuse a vote of a disqualified file)
-            DB.autoCommit(implicit autoSession =>
+            DB.autoCommit(implicit s =>
               sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, ${jurors.head.getId}, $r, 0)".update(): Unit)
-          val first = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+          val first = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
           // a single crash: refused, a Retry first; it crashes again at its next window, then Abandon is the way out
           val afterOneCrash = Option.when(how == "crashed") {
-            val refused = s.edits.abandon(root, first.id, "It keeps failing")
-            s.membership.failAtRemove = Some(s.membership.removes.get + 1)
-            val retried = s.scheduler.retry(first.id).toOption.get
+            val refused = fx.edits.abandon(root, first.id, "It keeps failing")
+            fx.membership.failAtRemove = Some(fx.membership.removes.get + 1)
+            val retried = fx.scheduler.retry(first.id).toOption.get
             (refused, retried)
           }
           val failed = JobJdbc.findById(first.id).get
-          val retryPossible = DB.readOnly(implicit autoSession => RoundMembershipHandler.retryPossible(failed, round(r)))
-          val abandoned = s.edits.abandon(root, failed.id, "It keeps failing")
+          val retryPossible = DB.readOnly(implicit s => RoundMembershipHandler.retryPossible(failed, round(r)))
+          val abandoned = fx.edits.abandon(root, failed.id, "It keeps failing")
           val crashSteps = afterOneCrash.map { case (refused, retried) =>
             (refused, retried.status, RoundMembershipHandler.stateOf(retried).retriesAfterCommit)
           }
@@ -961,7 +959,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val (contest, _, _) = contestOf()
       def failedWith(phase: String, error: services.jobs.JobError, retries: Int = 0): Job = {
         val state = s"""{"phase": "$phase", "committed": true, "retriesAfterCommit": $retries}"""
-        val id = DB.localTx(implicit autoSession =>
+        val id = DB.localTx(implicit s =>
           sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id,
           status, params, state, error) VALUES (${RoundMembershipHandler.Kind}, ${contest.getId}, 'round', 1,
           ${JobStatus.Failed}, '{"roundId": 1, "previewJobId": 0}', $state, ${error.encode})""".updateAndReturnGeneratedKey())
@@ -978,28 +976,28 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "be refused for a job failed before saving its change, which Cancel ends" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
       val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
-      s.membership.crashAt = Some(RoundMembershipHandler.Phase.Pause)
-      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
+      fx.membership.crashAt = Some(RoundMembershipHandler.Phase.Pause)
+      val failed = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (failed.status === JobStatus.Failed) and
-        (s.edits.abandon(root, failed.id, "Stuck") === RoundMembershipService.Refused(
+        (fx.edits.abandon(root, failed.id, "Stuck") === RoundMembershipService.Refused(
           RoundMembershipHandler.AbandonNotKey))
     }
   }
 
   "a half-applied change" should {
     "refuse a re-apply of the round's filters (its settings stay as saved)" in {
-      val s = new Setup(chunkRows = 3)
+      val fx = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
-      s.membership.failAtRemove = Some(2)
-      started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
-      val refused = try { s.rounds.reapplyFilters(round(r), admin.id); None }
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
+      fx.membership.failAtRemove = Some(2)
+      started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val refused = try { fx.rounds.reapplyFilters(round(r), admin.id); None }
       catch { case e: RoundDistributionHandler.ExcludeRoundsRefused => Some(e.refusal.key) }
       refused must beSome(RoundMembershipHandler.HalfAppliedKey)
     }
@@ -1007,18 +1005,18 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
   "a dated top N leaving out conflicts of interest" should {
     "keep a conflict-of-interest file whose first upload is not checked as a conflict, not a removal" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
       TestData.createAccountIn(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
         wikiAccount = Some("Board_member")))
-      val p = openRound(s, contest, jurors, "P")
+      val p = openRound(fx, contest, jurors, "P")
       for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes))
         TestData.rateVote(page, j.getId, p, 1)
       // a top 2: without 12 (left out as a conflict), 11 and 10 differ from the files tied at 0 below them, so the
       // preview's check of the cut after its lookup keeps it
-      val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(2)))
+      val r = openRound(fx, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(2)))
       val inside = java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
-      DB.autoCommit { implicit autoSession =>
+      DB.autoCommit { implicit s =>
         sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
         // file 12 by the board member, its first upload not checked
         sql"""UPDATE images SET author = 'Board member', first_upload_ms = NULL, first_upload_checked = FALSE
@@ -1026,13 +1024,13 @@ class RoundMembershipHandlerSpec extends DbSpec {
       }
       val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
         java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         Round.updateFilters(r, round(r).copy(uploadWindow = Some(may)))
         Round.writeExcludeCoi(r, excludeCoi = true)
       }
-      val pv = previewOf(s, r, identity, mode = "previous", by = admin)
+      val pv = previewOf(fx, r, identity, mode = "previous", by = admin)
       val pst = SourcePreview.stateOf(pv)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       (ins(Seq(r).head) must contain(12L)) and (pst.diff.ids(Category.Coi) === Seq(12L)) and
         (pst.diff.ids(Category.Unvoted) must not(contain(12L))) and (job.status === JobStatus.Done) and
         (sourceDq(r) must not(contain(12L)))
@@ -1041,18 +1039,18 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
   "a Cancel before the change is saved" should {
     "drop the recheck's removal list, as Done does" in {
-      val s = new Setup(chunkRows = 3)
+      val fx = new Setup(chunkRows = 3)
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, minSize, by = admin)
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, minSize, by = admin)
       val seen = mutable.Buffer.empty[Long]
       // after the first window of the recheck's members (file 1, a removal), cancelled
-      s.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () => {
+      fx.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () => {
         val id = sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get
         seen += RoundMembershipHandler.stateOf(JobJdbc.findById(id).get).removals.count
-        s.scheduler.cancel(id)
+        fx.scheduler.cancel(id)
       }
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
       val st = RoundMembershipHandler.stateOf(job)
       (job.status === JobStatus.Cancelled) and (seen.headOption.exists(_ > 0) must beTrue) and
         (st.removals.deltas must beEmpty) and (sourceDq(r) must beEmpty) and (roundState(r) === OpenState)
@@ -1063,29 +1061,29 @@ class RoundMembershipHandlerSpec extends DbSpec {
     "promote the preview's version, keep three applied versions at Done (the base until then), and fill from the new list" in {
       val commons =
         new services.imports.FakeCommonsSource((1L to 12L).map(i => services.imports.FakeFile(images(Seq(i)).head)))
-      val s = new Setup(commons = commons)
+      val fx = new Setup(commons = commons)
       val (contest, jurors, admin) = contestOf()
       def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
-      val r = s.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
+      val r = fx.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
         jurors.map(_.getId), createdBy = admin.id, review = false, explicitSource = Some("list"),
         sourceList = Some(titles(5, 6, 7))).round.getId
-      def versions = DB.readOnly(implicit autoSession =>
+      def versions = DB.readOnly(implicit s =>
         sql"SELECT id, preview_job_id FROM round_source WHERE round_id = $r ORDER BY id".map(rs =>
           rs.long(1) -> rs.longOpt(2)).list())
       val v1 = versions.head._1
       // two more applied versions: three kept
-      DB.localTx { implicit autoSession =>
+      DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
         RoundSourceSnapshot.write(r, contest.getId, admin.getId, "all", None)
         RoundSourceSnapshot.write(r, contest.getId, admin.getId, "all", None)
       }
-      val pv = JobJdbc.findById(s.previews.start(proposed(round(r), identity), "list", admin.id, Some(titles(5, 6, 8)))
+      val pv = JobJdbc.findById(fx.previews.start(proposed(round(r), identity), "list", admin.id, Some(titles(5, 6, 8)))
         .asInstanceOf[SourcePreviewService.Started].job.id)
         .get
       val proposedVersion = RoundSourceSnapshot.proposedOf(pv.id)
       val atCommit = mutable.Buffer.empty[Seq[(Long, Option[Long])]]
-      s.membership.afterPhases(RoundMembershipHandler.Phase.Commit) = () => atCommit += versions
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Wrong list"))
+      fx.membership.afterPhases(RoundMembershipHandler.Phase.Commit) = () => atCommit += versions
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Wrong list"))
       val fill = fills(r).last
       val pst = SourcePreview.stateOf(pv)
       (pv.status === JobStatus.Done) and (pst.diff.ids(Category.Unvoted) === Seq(7L)) and
@@ -1118,20 +1116,20 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val r = silent.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
         jurors.map(_.getId), createdBy = admin.id, review = false, explicitSource = Some("list"),
         sourceList = Some(titles(5, 6))).round.getId
-      DB.autoCommit(implicit autoSession =>
+      DB.autoCommit(implicit s =>
         sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE".update())
       val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
         java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
       val pv =
         JobJdbc.findById(silent.previews.start(proposed(round(r), identity), "list", admin.id, Some(titles(5, 6, 13, 14)))
           .asInstanceOf[SourcePreviewService.Started].job.id)
           .get
       val version = RoundSourceSnapshot.proposedOf(pv.id).get
-      def dispositions = DB.readOnly(implicit autoSession =>
+      def dispositions = DB.readOnly(implicit s =>
         sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $version AND page_id IN (13, 14) ORDER BY page_id"
           .map(rs => rs.long(1) -> rs.string(2)).list())
-      def sharedRows = DB.readOnly(implicit autoSession =>
+      def sharedRows = DB.readOnly(implicit s =>
         sql"SELECT page_id, first_upload_checked FROM images WHERE page_id IN (13, 14) ORDER BY page_id"
           .map(rs => rs.long(1) -> rs.boolean(2)).list())
       val atPreview = (dispositions, sharedRows, SourcePreview.stateOf(pv).unchecked)
@@ -1160,7 +1158,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
     def file(i: Long, at: Option[java.time.Instant]) = services.imports.FakeFile(images(Seq(i)).head,
       firstUpload = at.map(a => services.imports.CommonsSource.FirstUpload(Some(a), Some("Uploader"))))
     def firstUpload(ids: Seq[Long], at: Option[java.time.Instant], checked: Boolean = true): Unit =
-      DB.autoCommit(implicit autoSession => sql"""UPDATE images SET first_upload_ms = ${at.map(_.toEpochMilli)},
+      DB.autoCommit(implicit s => sql"""UPDATE images SET first_upload_ms = ${at.map(_.toEpochMilli)},
         first_upload_checked = $checked WHERE page_id IN ($ids)""".update(): Unit)
 
     /** The source edit's change log entry's upload dates: (from, to), JSON null as None. */
@@ -1174,17 +1172,17 @@ class RoundMembershipHandlerSpec extends DbSpec {
       * 8 and 9 not checked yet (Commons answers 9 late, never 8), 2 early too (small: it fails the size rule as well).
       */
     def dated(chunkRows: Int = 6): (Setup, Long, User, Seq[User]) = {
-      val s = new Setup(chunkRows = chunkRows,
+      val fx = new Setup(chunkRows = chunkRows,
         commons = new services.imports.FakeCommonsSource((1L to 12L).map(i => file(i, if (i == 9L) Some(late) else None))))
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
+      val r = openRound(fx, contest, jurors)
       firstUpload(1L to 12L, Some(inside))
       firstUpload(Seq(2L, 5L), Some(early))
       firstUpload(Seq(6L), Some(late))
       firstUpload(Seq(7L), None)
       firstUpload(Seq(8L, 9L), None, checked = false)
       TestData.rateVote(6, jurors.head.getId, r, 1)
-      (s, r, admin, jurors)
+      (fx, r, admin, jurors)
     }
 
     "preview the files outside the new dates as a category of their own, voted apart; a file a filter removes too as the filter's" in {
@@ -1231,18 +1229,18 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
     "add what a wider window lets in, and say nothing changed of a rule left as it is" in {
       val (contest, jurors, admin) = contestOf()
-      val s = new Setup()
-      val r = openRound(s, contest, jurors)
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      val fx = new Setup()
+      val r = openRound(fx, contest, jurors)
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
       // the contest's files 13 and 14, first uploaded in June: outside the round's dates
       addImages(contest, Seq(13L, 14L))
       firstUpload(1L to 14L, Some(inside))
       firstUpload(Seq(13L, 14L), Some(late))
       val before = ins(r)
-      val same = SourcePreview.stateOf(previewOf(s, r, identity, by = admin))
+      val same = SourcePreview.stateOf(previewOf(fx, r, identity, by = admin))
       val mayJune = window(java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 6, 30))
-      val pv = previewOf(s, r, _.copy(uploadWindow = Some(mayJune)), by = admin)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "June too"))
+      val pv = previewOf(fx, r, _.copy(uploadWindow = Some(mayJune)), by = admin)
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "June too"))
       (before must not(contain(13L))) and (same.diff.count(Category.Added) === 0L) and
         (same.diff.count(Category.Outside) === 0L) and (same.diff.count(Category.Unvoted) === 0L) and
         (SourcePreview.stateOf(pv).diff.ids(Category.Added) === Seq(13L, 14L)) and (job.status === JobStatus.Done) and
@@ -1254,23 +1252,23 @@ class RoundMembershipHandlerSpec extends DbSpec {
       val (s, r, admin, _) = dated()
       val pv = previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin)
       val june = window(java.time.LocalDate.of(2026, 6, 1), java.time.LocalDate.of(2026, 6, 30))
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(uploadWindow = Some(june))))
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(june))))
       SourcePreview.staleness(pv, round(r)) must contain(SourcePreview.Stale.Settings)
     }
 
     "judge a list round's files outside the new dates by its version's dispositions" in {
       val (contest, jurors, admin) = contestOf()
-      val s = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
+      val fx = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
       def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
       firstUpload(1L to 12L, Some(inside))
       firstUpload(Seq(6L), Some(late))
-      val r = s.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
+      val r = fx.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
         jurors.map(_.getId), createdBy = admin.id, review = false, explicitSource = Some("list"),
         sourceList = Some(titles(5, 6, 7))).round.getId
-      val pv = JobJdbc.findById(s.previews.start(proposed(round(r), _.copy(uploadWindow = Some(may))), "list", admin.id,
+      val pv = JobJdbc.findById(fx.previews.start(proposed(round(r), _.copy(uploadWindow = Some(may))), "list", admin.id,
         Some(titles(5, 6, 7))).asInstanceOf[SourcePreviewService.Started].job.id)
         .get
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
       (pv.status === JobStatus.Done) and (SourcePreview.stateOf(pv).diff.ids(Category.Outside) === Seq(6L)) and
         (SourcePreview.stateOf(pv).diff.count(Category.Unvoted) === 0L) and (job.status === JobStatus.Done) and
         (ins(r).toSet === Set(5L, 7L)) and (sourceDq(r) === Seq(6L))
@@ -1278,19 +1276,19 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
     "keep a list round's member whose first upload Commons does not give when a rule is set: not checked, never a removal" in {
       val (contest, jurors, admin) = contestOf()
-      val s = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
+      val fx = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
       def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
       firstUpload(1L to 12L, Some(inside))
       // 6 never looked up (the round had no rule), and Commons gives no answer for it
       firstUpload(Seq(6L), None, checked = false)
-      val r = s.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
+      val r = fx.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
         jurors.map(_.getId), createdBy = admin.id, review = false, explicitSource = Some("list"),
         sourceList = Some(titles(5, 6, 7))).round.getId
-      val pv = JobJdbc.findById(s.previews.start(proposed(round(r), _.copy(uploadWindow = Some(may))), "list", admin.id,
+      val pv = JobJdbc.findById(fx.previews.start(proposed(round(r), _.copy(uploadWindow = Some(may))), "list", admin.id,
         Some(titles(5, 6, 7))).asInstanceOf[SourcePreviewService.Started].job.id)
         .get
       val pst = SourcePreview.stateOf(pv)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "May only"))
       (pv.status === JobStatus.Done) and (pst.diff.ids(Category.Unchecked) === Seq(6L)) and
         (pst.diff.count(Category.Unvoted) === 0L) and (pst.diff.count(Category.Outside) === 0L) and
         (pst.diff.count(Category.Added) === 0L) and (job.status === JobStatus.Done) and
@@ -1306,20 +1304,20 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
     "log the members kept because their first upload is not checked, one of them or every file (P7b, P10)" in {
       val (contest, jurors, admin) = contestOf()
-      val s = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
-      val r = openRound(s, contest, jurors)
+      val fx = new Setup(commons = new services.imports.FakeCommonsSource((1L to 12L).map(file(_, None))))
+      val r = openRound(fx, contest, jurors)
       firstUpload(1L to 12L, Some(inside))
       firstUpload(Seq(8L), None, checked = false)
       val one =
-        started(s.edits.applySourceEdit(admin, r, previewOf(s, r, _.copy(uploadWindow = Some(may)), by = admin).id,
+        started(fx.edits.applySourceEdit(admin, r, previewOf(fx, r, _.copy(uploadWindow = Some(may)), by = admin).id,
           None, "Kept"))
       val oneLogged = loggedCounts(r).map(c => (c \ "keptUnchecked").as[Long])
       val oneIns = ins(r) // read before the cleanup empties the round
       SharedTestDb.truncateAll()
       val (contest2, jurors2, admin2) = contestOf()
-      val r2 = openRound(s, contest2, jurors2)
-      val every = started(s.edits.applySourceEdit(admin2, r2,
-        previewOf(s, r2, _.copy(uploadWindow = Some(may)), by = admin2).id, None, "All unknown"))
+      val r2 = openRound(fx, contest2, jurors2)
+      val every = started(fx.edits.applySourceEdit(admin2, r2,
+        previewOf(fx, r2, _.copy(uploadWindow = Some(may)), by = admin2).id, None, "All unknown"))
       (one.status === JobStatus.Done) and (oneIns must contain(8L)) and (oneLogged must beSome(1L)) and
         (every.status === JobStatus.Done) and (ins(r2).size === 12) and (round(r2).uploadWindow must beSome(may)) and
         (loggedCounts(r2).map(c => (c \ "keptUnchecked").as[Long]) must beSome(12L)) and
@@ -1330,17 +1328,18 @@ class RoundMembershipHandlerSpec extends DbSpec {
       * with the window `saved`, files 1-12 first uploaded in May but 12 (June) and those of `at`.
       */
     def topOf(n: Int, saved: Option[org.intracer.wmua.UploadWindow], at: Map[Long, java.time.Instant] = Map.empty) = {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
-      val p = openRound(s, contest, jurors, "P")
+      val p = openRound(fx, contest, jurors, "P")
       for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes))
         TestData.rateVote(page, j.getId, p, 1)
       firstUpload(1L to 12L, Some(inside))
       firstUpload(Seq(12L), Some(late))
       at.foreach { case (id, t) => firstUpload(Seq(id), Some(t)) }
       val r =
-        openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(n), uploadWindow = saved))
-      (s, r, admin)
+        openRound(fx, contest, jurors, "R",
+          _.copy(previous = Some(p.toString), topImages = Some(n), uploadWindow = saved))
+      (fx, r, admin)
     }
 
     "count a top N's member outside the new dates by the ranking under the round's saved dates (P11, P4, P4b)" in {
@@ -1368,15 +1367,15 @@ class RoundMembershipHandlerSpec extends DbSpec {
 
     "remove the rule through the preview and the apply: the files it left out added, the change logged (P1)" in {
       val (contest, jurors, admin) = contestOf()
-      val s = new Setup()
-      val r = openRound(s, contest, jurors)
-      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      val fx = new Setup()
+      val r = openRound(fx, contest, jurors)
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
       addImages(contest, Seq(13L, 14L))
       firstUpload(1L to 14L, Some(inside))
       firstUpload(Seq(13L, 14L), Some(late))
-      val pv = previewOf(s, r, _.copy(uploadWindow = None), by = admin)
+      val pv = previewOf(fx, r, _.copy(uploadWindow = None), by = admin)
       val pst = SourcePreview.stateOf(pv)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "No rule"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "No rule"))
       (SourcePreview.windowParam(pv, "uploadWindow") === Some(None)) and
         (pst.diff.ids(Category.Added) === Seq(13L, 14L)) and (pst.diff.count(Category.Outside) === 0L) and
         (job.status === JobStatus.Done) and (round(r).uploadWindow must beNone) and
@@ -1415,18 +1414,18 @@ class RoundMembershipHandlerSpec extends DbSpec {
     }
 
     "put a file outside the dates that is also a conflict of interest among the conflicts, as a filter's removal would be (P3)" in {
-      val s = new Setup()
+      val fx = new Setup()
       val (contest, jurors, admin) = contestOf()
       TestData.createAccountIn(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
         wikiAccount = Some("Board_member")))
-      val r = openRound(s, contest, jurors)
+      val r = openRound(fx, contest, jurors)
       firstUpload(1L to 12L, Some(inside))
       // 5: a conflict of interest's file, early; 6: one, inside; 7: early only; 2: small and early
-      DB.autoCommit(implicit autoSession =>
+      DB.autoCommit(implicit s =>
         sql"UPDATE images SET author = 'Board member' WHERE page_id IN (5, 6)".update())
       firstUpload(Seq(5L, 7L, 2L), Some(early))
-      DB.localTx(implicit autoSession => Round.writeExcludeCoi(r, excludeCoi = true))
-      val pst = SourcePreview.stateOf(previewOf(s, r, minSize.andThen(_.copy(uploadWindow = Some(may))), by = admin))
+      DB.localTx(implicit s => Round.writeExcludeCoi(r, excludeCoi = true))
+      val pst = SourcePreview.stateOf(previewOf(fx, r, minSize.andThen(_.copy(uploadWindow = Some(may))), by = admin))
       (pst.diff.ids(Category.Outside) === Seq(7L)) and (pst.diff.ids(Category.Coi) === Seq(6L)) and
         (pst.diff.ids(Category.Unvoted) === Seq(1L, 2L, 3L, 4L, 5L))
     }
@@ -1506,14 +1505,14 @@ class RoundMembershipHandlerSpec extends DbSpec {
             else page
           }
         }
-      val s = new Setup(commons = commons)
+      val fx = new Setup(commons = commons)
       val (contest, jurors, admin) = contestOf()
-      val r = openRound(s, contest, jurors)
-      val pv = previewOf(s, r, _.copy(category = Some("Cat")), mode = RoundSourceSnapshot.CommonsCategory, by = admin)
+      val r = openRound(fx, contest, jurors)
+      val pv = previewOf(fx, r, _.copy(category = Some("Cat")), mode = RoundSourceSnapshot.CommonsCategory, by = admin)
       val version = RoundSourceSnapshot.proposedOf(pv.id)
       val listedByPreview = listings.get
       changed.set(true)
-      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Category files"))
+      val job = started(fx.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Category files"))
       val fill = fills(r).last
       (pv.status === JobStatus.Done) and (listedByPreview === 1) and (version must beSome) and
         (SourcePreview.stateOf(pv).diff.ids(Category.Added) === Seq(13L)) and (job.status === JobStatus.Done) and

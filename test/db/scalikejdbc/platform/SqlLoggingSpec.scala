@@ -41,7 +41,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
 
   "a slow statement" should {
     "be logged at WARN as its template, without the bound value" in {
-      val events = logged(DB.readOnly { implicit s =>
+      val events = logged(DB.readOnly { implicit session =>
         sql"SELECT id FROM users WHERE email = $Secret".map(_.long(1)).list.apply()
       })
       val slow = events.filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.WARN)
@@ -52,7 +52,7 @@ class SqlLoggingSpec extends RollbackDbSpec {
 
   "a failed statement" should {
     "be logged at ERROR as its template and the exception's class, without the bound value" in {
-      val events = logged(DB.readOnly { implicit s =>
+      val events = logged(DB.readOnly { implicit session =>
         sql"SELECT no_such_column FROM users WHERE email = $Secret".map(_.long(1)).list.apply()
       })
       val failed = events.filter(e => e.getLoggerName == SqlLogging.LoggerName && e.getLevel == Level.ERROR)
@@ -65,22 +65,22 @@ class SqlLoggingSpec extends RollbackDbSpec {
 
   "a statement tagged as expecting a lock failure" should {
     def lockedRow(tag: Boolean): Seq[ILoggingEvent] = {
-      DB.autoCommit { implicit s =>
+      DB.autoCommit { implicit session =>
         sql"CREATE TABLE IF NOT EXISTS sql_logging_lock_t (id INT PRIMARY KEY)".execute.apply()
         sql"INSERT IGNORE INTO sql_logging_lock_t (id) VALUES (1)".update.apply()
       }
-      val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
+      val url = DB.readOnly(implicit session => session.connection.getMetaData.getURL).takeWhile(_ != '?')
       val holder = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
       try {
         holder.setAutoCommit(false)
         holder.createStatement().execute("SELECT id FROM sql_logging_lock_t WHERE id = 1 FOR UPDATE")
-        logged(DB.localTx { implicit s =>
+        logged(DB.localTx { implicit session =>
           val q = sql"SELECT id FROM sql_logging_lock_t WHERE id = 1 FOR UPDATE NOWAIT"
           (if (tag) q.tags(SqlLogging.ExpectedFailureTag) else q).map(_.long(1)).list.apply()
         })
       } finally {
         holder.rollback(); holder.close()
-        DB.autoCommit(implicit s => sql"DROP TABLE IF EXISTS sql_logging_lock_t".execute.apply())
+        DB.autoCommit(implicit session => sql"DROP TABLE IF EXISTS sql_logging_lock_t".execute.apply())
       }
     }
     "not be logged at ERROR for a lock wait timeout, but the same statement untagged is" in {

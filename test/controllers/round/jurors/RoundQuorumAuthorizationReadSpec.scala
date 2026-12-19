@@ -32,8 +32,6 @@ import scala.jdk.CollectionConverters._
   */
 class RoundQuorumAuthorizationReadSpec extends ReadOnlyFixtureSpec[Fixture] {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   /** [[RoundQuorumFixture.setUp]]'s contests, and an admin of this year's contest and the other (`two-admin`), never
     * a juror of the round.
     */

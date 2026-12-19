@@ -2,6 +2,7 @@ package db.scalikejdbc
 
 import play.api.Application
 import play.api.inject.guice.GuiceableModule
+import scalikejdbc.{AutoSession, DBSession}
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -22,6 +23,14 @@ import scala.concurrent.duration._
   *  loading the messages again, unless the config changes them ([[SharedMessages]]).
   */
 trait PlayTestDb extends TestDb {
+
+  /** The session of the spec's own reads and writes outside a transaction: the auto session, which each
+    * DAO method once defaulted to (the explicit-sessions plan's `readers-no-default`: the app's methods take
+    * the caller's session, a spec passes this one; the maintainer's decision of 2026-12-19). Named `s`, as
+    * the specs' own transactions name theirs (`DB.localTx { implicit s => }`): a local `s` shadows this one,
+    * where another name would make the two ambiguous.
+    */
+  protected implicit val s: DBSession = AutoSession
 
   /** Run `body` with a Play application.
     *

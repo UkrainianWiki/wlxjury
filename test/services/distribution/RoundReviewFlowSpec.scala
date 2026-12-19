@@ -184,7 +184,7 @@ class RoundReviewFlowSpec extends DbSpec {
         TestRoundServices.emptyCommons) {
     @volatile var failAt: Option[Int] = None
     private val inserts = new java.util.concurrent.atomic.AtomicInteger()
-    override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit =
+    override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit =
       failAt.foreach { n =>
         if (inserts.incrementAndGet() == n) throw new RuntimeException(s"simulated failure at insert $n")
       }
@@ -502,7 +502,7 @@ class RoundReviewFlowSpec extends DbSpec {
       val seen = scala.collection.mutable.Buffer.empty[(Int, Option[Boolean], Boolean)]
       var prevId = 0L
       val h = new FailingHandler(4) {
-        override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit =
+        override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit =
           if (prevId > 0) seen += sql"SELECT freeze_count, active_before_freeze, active FROM round WHERE id = $prevId"
             .map(rs => (rs.int(1), rs.booleanOpt(2), rs.boolean(3))).single().get
       }
@@ -527,7 +527,7 @@ class RoundReviewFlowSpec extends DbSpec {
       // the distribute's windows: (2, 3), (4, 5), (6); at the second, in its transaction, file 1 is back
       val hooked = new FailingHandler(4) {
         private var n = 0
-        override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit = {
+        override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit = {
           n += 1
           if (n == 2) {
             sql"UPDATE images SET deleted_at = NULL WHERE page_id = 1".update()
@@ -608,7 +608,7 @@ class RoundReviewFlowSpec extends DbSpec {
       @volatile var armed = false
       val h = new FailingHandler(4) {
         private var distributeWindows = 0
-        override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit = {
+        override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit = {
           if (prevId > 0) seen += sql"SELECT freeze_count FROM round WHERE id = $prevId".map(_.int(1)).single().get
           // a distribute's window: files already in the round (a fill's are added after this)
           val distributing = images.nonEmpty && images.forall(i => RoundImageJdbc.find(round.getId, i.pageId).isDefined)

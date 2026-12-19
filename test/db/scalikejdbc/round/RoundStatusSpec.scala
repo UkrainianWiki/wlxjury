@@ -89,7 +89,7 @@ class RoundStatusSpec extends DbSpec {
         TestRoundServices.config(services.distribution.RoundDistributionHandler.DefaultChunkRows),
         TestRoundServices.emptyCommons) {
         // the round's status as each chunk sees it, in its transaction
-        override protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit =
+        override protected def beforeInsert(round: Round, images: Seq[Image])(implicit s: DBSession): Unit =
           seen += sql"SELECT status FROM round WHERE id = ${round.getId}".map(_.stringOpt(1)).single().flatten: Unit
       }
       val created = TestRoundServices.roundService(handler)

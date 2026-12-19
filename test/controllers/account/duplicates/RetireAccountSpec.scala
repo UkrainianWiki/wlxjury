@@ -32,8 +32,6 @@ import scala.jdk.CollectionConverters._
   */
 class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private def form(user: User, contestId: Long, role: String, changes: (String, String)*): Seq[(String, String)] =
     (Map("id" -> user.getId.toString, "fullname" -> user.fullname, "email" -> user.email,
       "emailWas" -> user.email, "wikiAccount" -> user.wikiAccount.getOrElse(""), "roles" -> role,

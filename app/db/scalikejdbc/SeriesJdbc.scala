@@ -50,13 +50,13 @@ object SeriesJdbc {
       retiredBy = rs.longOpt("retired_by")
     )
 
-  def findAll()(implicit session: DBSession = AutoSession): Seq[Series] =
+  def findAll()(implicit session: DBSession): Seq[Series] =
     sql"SELECT $columns FROM series ORDER BY name, id".map(extract).list.apply()
 
-  def findById(id: Long)(implicit session: DBSession = AutoSession): Option[Series] =
+  def findById(id: Long)(implicit session: DBSession): Option[Series] =
     sql"SELECT $columns FROM series WHERE id = $id".map(extract).single.apply()
 
-  def findByIds(ids: Seq[Long])(implicit session: DBSession = AutoSession): Seq[Series] =
+  def findByIds(ids: Seq[Long])(implicit session: DBSession): Seq[Series] =
     if (ids.isEmpty) Nil
     else sql"SELECT $columns FROM series WHERE id IN (${ids.distinct})".map(extract).list.apply()
 
@@ -68,7 +68,7 @@ object SeriesJdbc {
     sql"SELECT $columns FROM series WHERE id = $id FOR UPDATE".map(extract).single.apply()
 
   /** A live series of this name, case aside (a second one is refused: the menus name series by it). */
-  def liveByName(name: String)(implicit session: DBSession = AutoSession): Option[Series] =
+  def liveByName(name: String)(implicit session: DBSession): Option[Series] =
     sql"SELECT $columns FROM series WHERE retired_at IS NULL AND LOWER(name) = LOWER($name) LIMIT 1"
       .map(extract).single.apply()
 

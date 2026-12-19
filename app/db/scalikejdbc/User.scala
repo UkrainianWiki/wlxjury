@@ -719,8 +719,8 @@ object User extends CRUDMapper[User] {
     if (ids.isEmpty) Nil else findAllBy(sqls.in(u.id, ids)).sortBy(_.id)
   }
 
-  /** The accounts with these ids, deleted ones too (the change log names them). */
-  def findByIds(ids: Seq[Long]): Seq[User] =
+  /** The accounts with these ids, deleted ones too (the change log names them), read in the caller's session. */
+  def findByIds(ids: Seq[Long])(implicit session: DBSession): Seq[User] =
     if (ids.isEmpty) Nil else findAllBy(sqls.in(u.id, ids.distinct))
 
   def countByEmail(id: Long, email: String)(implicit session: DBSession = autoSession): Long =

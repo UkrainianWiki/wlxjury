@@ -96,9 +96,12 @@ class UserController @Inject() (cc: ControllerComponents,
               wikimediaSignIn = oauthSettings.wikimediaConfigured,
               commonsLinks = commonsLinks,
               seriesAdmins = {
-                val grants = db.scalikejdbc.SeriesAdminJdbc.liveForContest(contestId)
-                val names = services.series.SeriesAdmins.names(grants.map(_.userId))
-                grants.map(g => names.getOrElse(g.userId, s"#${g.userId}"))
+                // the grants and their holders' names in one read
+                tx.read { implicit s =>
+                  val grants = db.scalikejdbc.SeriesAdminJdbc.liveForContest(contestId)
+                  val names = services.series.SeriesAdmins.names(grants.map(_.userId))
+                  grants.map(g => names.getOrElse(g.userId, s"#${g.userId}"))
+                }
               }))
         }).getOrElse(Redirect(routes.LoginController.index)) // TODO message
     }
@@ -378,7 +381,7 @@ class UserController @Inject() (cc: ControllerComponents,
     currentUser.hasRole(User.ROOT_ROLE) || currentUser.id == other.id || !User.isProtectedTarget(other) && {
       // the actor's real Admin rows, and the contests their live series grants reach (CA17)
       val adminOf = currentUser.userContests.filter(_.roles.contains(User.ADMIN_ROLE)).map(_.contestId).toSet ++
-        db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(currentUser.getId)
+        tx.read(implicit s => db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(currentUser.getId))
       val contests = UserContestJdbc.findByUser(other.getId).map(_.contestId) ++
         User.contestsWorkedIn(other.getId)
       contests.forall(adminOf.contains)
@@ -435,7 +438,7 @@ class UserController @Inject() (cc: ControllerComponents,
     */
   private def passwordLinksShown(user: User, accountId: Long): Seq[db.scalikejdbc.AccountToken] = {
     val adminOf = user.userContests.filter(_.role == User.ADMIN_ROLE).map(_.contestId).toSet ++
-      db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(user.getId)
+      tx.read(implicit s => db.scalikejdbc.SeriesAdminJdbc.seriesAccountContests(user.getId))
     AccountTokenJdbc.findByUser(accountId)
       .filter(t => AccountTokenJdbc.SetsPassword.contains(t.purpose))
       .filter(t =>

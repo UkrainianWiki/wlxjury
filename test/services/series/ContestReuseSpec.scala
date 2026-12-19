@@ -15,8 +15,8 @@ import testkit.DbSpec
 class ContestReuseSpec extends DbSpec {
 
   private val settings = ContestReuse.Settings()
-  private def signs(c: ContestJury, s: ContestReuse.Settings = settings) =
-    ContestReuse.checkAll(Seq(c), s).getOrElse(c.getId, Nil)
+  private def signs(c: ContestJury, config: ContestReuse.Settings = settings) =
+    ContestReuse.checkAll(Seq(c), config).getOrElse(c.getId, Nil)
 
   private val NepalWlm25 = "Category:Images from Wiki Loves Monuments 2025 in Nepal"
   private val Wlm25 = "Category:Images from Wiki Loves Monuments 2025 in "

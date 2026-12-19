@@ -141,7 +141,7 @@ class GalleryRegionsSpec extends AppDbSpec with AfterAll {
       testDbApp { implicit app =>
         val f = fixture("Wiki Loves Monuments", "Ukraine", 2025, None,
           Seq("07-101-0001", "07-101-0002", "14-101-0001"))
-        DB.autoCommit { implicit session => sql"UPDATE vote SET rate = 1 WHERE page_id = 1".update() }
+        DB.autoCommit { implicit s => sql"UPDATE vote SET rate = 1 WHERE page_id = 1".update() }
         val paths = Seq(
           s"/byrate/round/${f.round.getId}/user/${f.juror.getId}/page/1?filter=selected",
           s"/query?module=gallery&round=${f.round.getId}&user=${f.juror.getId}&rate=1")

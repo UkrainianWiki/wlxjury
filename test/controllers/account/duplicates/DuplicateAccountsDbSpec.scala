@@ -78,7 +78,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
       val admin = adminContest(adminName = Some("Admin Ten")).admin
       val a = person("A", "a@example.org", Some(10), wiki = Some("Gone"))
       val b = person("B", "b@example.org", Some(10), wiki = Some("Gone"))
-      DB.localTx { implicit tx =>
+      DB.localTx { implicit s =>
         AccountJoinRequestJdbc.lockAccounts(Seq(b.getId, a.getId, a.getId)).map(_.getId) === idsOf(a, b)
       }
       delete(b)
@@ -90,7 +90,7 @@ class DuplicateAccountsDbSpec extends DbSpec with AccountTestSupport {
     "read users once and account_join_request by its keys, on 2,800 accounts" in {
       val admin = adminContest(adminName = Some("Admin Ten")).admin
       // production's size (the copy of 2026-11-15: about 2,800 accounts, 278 in 86 wiki groups)
-      DB.localTx { implicit tx =>
+      DB.localTx { implicit s =>
         (1 to 2800).grouped(500).foreach { batch =>
           val rows = batch.map(i =>
             sqls"(${s"Person $i"}, ${s"p$i@example.org"}, ${if (i <= 280) Some(s"Wiki ${i % 86}") else None})")

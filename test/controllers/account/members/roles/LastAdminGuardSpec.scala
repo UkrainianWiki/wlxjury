@@ -29,8 +29,6 @@ import scala.concurrent.{Await, Future}
   */
 class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val Refusal = "This is the contest’s only admin, so the role stays Admin."
 
   private def save(by: User, sessionContest: Long, fields: Seq[(String, String)],

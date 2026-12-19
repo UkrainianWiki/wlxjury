@@ -146,7 +146,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "allow a settings-free post for a legacy criteria round with an inert worst mark, and clear the mark" in {
       testDbApp { app =>
         val (round, jurors) = setUp()
-        DB.localTx { implicit session =>
+        DB.localTx { implicit s =>
           Round.updateRates(round.getId, Round.ratesById(5))
           RoundCriterion.updateIn(round.getId, Seq(1L))
           Round.updateRound(round.getId, round.copy(worstMark = true))
@@ -163,7 +163,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "keep a legacy yes/no round's criteria when its post has none" in {
       testDbApp { app =>
         val (round, jurors) = setUp()
-        DB.localTx { implicit session =>
+        DB.localTx { implicit s =>
           Round.updateRates(round.getId, Round.binaryRound)
           RoundCriterion.updateIn(round.getId, Seq(1L))
         }
@@ -177,7 +177,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "clear a posted worst mark when switching to an unrated type" in {
       testDbApp { app =>
         val (round, jurors) = setUp()
-        DB.localTx { implicit session =>
+        DB.localTx { implicit s =>
           Round.updateRates(round.getId, Round.ratesById(5))
           Round.updateRound(round.getId, round.copy(worstMark = true))
         }
@@ -191,7 +191,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "warn about changing the score rule after a star vote" in {
       testDbApp { app =>
         val (round, jurors) = setUp()
-        DB.localTx { implicit session =>
+        DB.localTx { implicit s =>
           Round.updateRates(round.getId, Round.ratesById(5))
           TestData.insertVote(1L, 3, jurors.head.getId, round.getId)
         }
@@ -206,7 +206,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
       testDbApp { app =>
         val (round, jurors) = setUp()
         val signature = services.RoundService.ratingSignature(round, RoundCriterion.idsOf(round.getId))
-        DB.localTx { implicit session => Round.updateRates(round.getId, Round.ratesById(5)) }
+        DB.localTx { implicit s => Round.updateRates(round.getId, Round.ratesById(5)) }
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "ratingSignature" -> signature)
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beSome) and
@@ -263,7 +263,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
     "show a locked rating read only on the jurors form, its stored values posted (2026-12-01)" in {
       testDbApp { app =>
         val (round, _) = setUp()
-        DB.localTx { implicit session => Round.updateRates(round.getId, Round.ratesById(7)) }
+        DB.localTx { implicit s => Round.updateRates(round.getId, Round.ratesById(7)) }
         TestData.insertRound(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
         val page =
           org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
@@ -287,7 +287,7 @@ class RoundReviewJurorsReapplyPageSpec extends AppDbSpec {
           val (round, _) = setUp()
           for (rates <- previous) {
             val prev = TestData.insertRound(Round(None, 7, Some("Previous"), contestId, rates = rates))
-            DB.localTx { implicit session =>
+            DB.localTx { implicit s =>
               Round.updateFilters(round.getId, Round.findById(round.getId).get.copy(previous = Some(prev.getId.toString)))
             }
           }

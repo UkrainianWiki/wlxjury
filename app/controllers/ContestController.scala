@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, User}
+import db.scalikejdbc.{ContestJuryJdbc, SeriesJdbc, TxRunner, User}
 import org.intracer.wmua.ContestJury
 import org.scalawiki.MwBot
 import org.scalawiki.wlx.CampaignList
@@ -19,7 +19,8 @@ class ContestController @Inject() (
     val commons: MwBot,
     cc: ControllerComponents,
     contestService: ContestService,
-    config: play.api.Configuration
+    config: play.api.Configuration,
+    tx: TxRunner
 ) extends Secured(cc)
     with I18nSupport {
 
@@ -65,7 +66,8 @@ class ContestController @Inject() (
   /** The contests page's list and menus with this filter, the countries named in the request's language. */
   private def listBar(filter: ContestsFilter)(implicit request: RequestHeader): ContestsFilterBar =
     ContestsFilterBar(filter, f => f.addTo(routes.ContestController.list().url), contestService.findContests(),
-      request2Messages(request).lang.locale, db.scalikejdbc.SeriesJdbc.findAll())
+      request2Messages(request).lang.locale,
+      tx.read(implicit s => SeriesJdbc.findAll()))
 
   /** Adds a contest; then the list in the new contest's year, with the type, country and order the
     * add form carried (ContestsFilter.fromForm) where the new contest is of them, so it is listed.

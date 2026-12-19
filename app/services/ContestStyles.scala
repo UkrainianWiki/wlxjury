@@ -22,5 +22,6 @@ object ContestStyles {
     * one; Codex for a contest that doesn't exist.
     */
   def byId(contestId: Long): Style =
-    ContestJuryJdbc.findById(contestId).fold(Style.Default)(c => of(c, c.seriesId.flatMap(SeriesJdbc.findById(_))))
+    ContestJuryJdbc.findById(contestId).fold(Style.Default)(c =>
+      of(c, c.seriesId.flatMap(id => db.scalikejdbc.PoolTxRunner.read(implicit s => SeriesJdbc.findById(id)))))
 }

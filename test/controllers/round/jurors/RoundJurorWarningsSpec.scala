@@ -23,8 +23,6 @@ import scala.concurrent.Future
   */
 class RoundJurorWarningsSpec extends AppDbSpec {
 
-  private implicit val autoSession: DBSession = AutoSession
-
   private val contestId = 10L
   private val Notice = "round-no-active-juror"
   private val Icon = "wlx-round-warning"

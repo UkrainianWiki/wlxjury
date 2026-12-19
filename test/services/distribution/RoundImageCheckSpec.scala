@@ -137,9 +137,9 @@ class RoundImageCheckSpec extends DbSpec {
           result
         }
       }
-      val s = TestRoundServices.inlineScheduler(bounded, distribution)
-      val queued = DB.localTx(implicit session => s.enqueue(RoundImageCheckHandler.allJob(root))).toOption.get
-      s.started(queued.id)
+      val scheduler = TestRoundServices.inlineScheduler(bounded, distribution)
+      val queued = DB.localTx(implicit s => scheduler.enqueue(RoundImageCheckHandler.allJob(root))).toOption.get
+      scheduler.started(queued.id)
       val job = JobJdbc.findById(queued.id).get
       // the measure of the worst step, for the record (db practices §5.5b): never asserted
       println(
@@ -149,7 +149,7 @@ class RoundImageCheckSpec extends DbSpec {
       (job.status === JobStatus.Done) and ((bounded.details(job) \ "orphansArchived").as[Long] === 600L) and
         (steps.map(_._1).max === RoundImageCheckHandler.OrphanBatch.toLong) and
         (steps.map(_._1).filter(_ > 0).toSeq === Seq(250L, 250L, 100L)) and
-        (DB.readOnly(implicit session => sql"SELECT COUNT(*) FROM criteria_rate".map(_.int(1)).single()) must beSome(1))
+        (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM criteria_rate".map(_.int(1)).single()) must beSome(1))
     }
 
     "leave out a round whose distribution is queued or running" in {

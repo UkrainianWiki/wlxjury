@@ -106,9 +106,9 @@ class AuthorNormalizeSpec extends DbSpec {
 
   private def scheduler(handler: AuthorNormalizeHandler): JobScheduler = TestRoundServices.inlineScheduler(handler)
 
-  private def run(s: JobScheduler): Job = {
-    val queued = DB.localTx(implicit session => s.enqueue(AuthorNormalizeHandler.newJob(root))).toOption.get
-    s.started(queued.id)
+  private def run(jobs: JobScheduler): Job = {
+    val queued = DB.localTx(implicit s => jobs.enqueue(AuthorNormalizeHandler.newJob(root))).toOption.get
+    jobs.started(queued.id)
     JobJdbc.findById(queued.id).get
   }
 
@@ -201,9 +201,9 @@ class AuthorNormalizeSpec extends DbSpec {
     }
 
     "run one at a time" in {
-      val s = scheduler(new Handler(new Commons))
-      val first = DB.localTx(implicit session => s.enqueue(AuthorNormalizeHandler.newJob(root)))
-      val second = DB.localTx(implicit session => s.enqueue(AuthorNormalizeHandler.newJob(root)))
+      val jobs = scheduler(new Handler(new Commons))
+      val first = DB.localTx(implicit s => jobs.enqueue(AuthorNormalizeHandler.newJob(root)))
+      val second = DB.localTx(implicit s => jobs.enqueue(AuthorNormalizeHandler.newJob(root)))
       (first must beRight) and (second.left.toOption.map(_.id) === first.toOption.map(_.id))
     }
   }

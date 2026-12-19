@@ -99,14 +99,15 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
         val signedIn = call(loginController(new RecordingMail).auth(),
           FakeRequest(POST, "/auth").withFormUrlEncodedBody("login" -> "a@example.com",
             "password" -> "pw-a").withCSRFToken)
-        val s = session(signedIn)
-        s.get(Secured.AccountId) === a.id.map(_.toString)
+        val cookie = session(signedIn)
+        cookie.get(Secured.AccountId) === a.id.map(_.toString)
         DB.autoCommit(implicit s => User.setEmail(a.getId, "a2@example.com", verified = true))
         val b = account("a@example.com", None, "no", root = true)
-        DB.autoCommit(implicit sess =>
-          sql"UPDATE users SET auth_version = ${s.get(Secured.AuthVersion).get.toInt} WHERE id = ${b.getId}".update.apply())
-        Secured.sessionUser("a@example.com", None, s.get(Secured.AuthVersion), s.get(Secured.AccountId)) must beNone
-        Secured.sessionUser("a@example.com", None, s.get(Secured.AuthVersion), None) must beSome // the id makes the difference
+        DB.autoCommit(implicit s =>
+          sql"UPDATE users SET auth_version = ${cookie.get(Secured.AuthVersion).get.toInt} WHERE id = ${b.getId}".update.apply())
+        Secured.sessionUser("a@example.com", None, cookie.get(Secured.AuthVersion),
+          cookie.get(Secured.AccountId)) must beNone
+        Secured.sessionUser("a@example.com", None, cookie.get(Secured.AuthVersion), None) must beSome // the id makes the difference
       }
     }
   }

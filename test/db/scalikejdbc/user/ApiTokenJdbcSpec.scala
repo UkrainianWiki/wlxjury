@@ -19,7 +19,7 @@ class ApiTokenJdbcSpec extends DbSpec {
     TestData.createAccount(User(email, email, password = Some(testkit.TestPasswords.secretHash)))
 
   private def setColumn(id: Long, column: String, value: SQLSyntax): Unit =
-    DB.autoCommit { implicit session =>
+    DB.autoCommit { implicit s =>
       SQL(s"UPDATE api_token SET $column = ${value.value} WHERE id = ?").bind(id).update.apply()
     }
 
@@ -29,7 +29,7 @@ class ApiTokenJdbcSpec extends DbSpec {
     "be refused a second row with its hash" in {
       val user = newUser("alice@example.com")
       val token = TestData.createApiToken(user.getId, "cli", Some(90))
-      DB.autoCommit { implicit session =>
+      DB.autoCommit { implicit s =>
         sql"INSERT INTO api_token (user_id, name, token_hash, prefix) VALUES (${user.getId}, 'copy', ${ApiTokenService.hash(token)}, 'x')"
           .update.apply() must throwA[java.sql.SQLException]
       }
@@ -48,7 +48,7 @@ class ApiTokenJdbcSpec extends DbSpec {
       val token = TestData.createApiToken(user.getId, "laptop", Some(90))
       token must beMatching("wlxj_[A-Za-z0-9_-]{43}")
 
-      val row = DB.readOnly { implicit session =>
+      val row = DB.readOnly { implicit s =>
         sql"SELECT * FROM api_token".map(_.toMap().values.map(String.valueOf).toSeq).list.apply()
       }
       row must haveSize(1)
@@ -120,7 +120,7 @@ class ApiTokenJdbcSpec extends DbSpec {
 
       val deletedUser = newUser("bob@example.com")
       val ofDeleted = TestData.createApiToken(deletedUser.getId, "cli", None)
-      DB.autoCommit { implicit session =>
+      DB.autoCommit { implicit s =>
         sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deletedUser.getId}".update.apply()
       }
       ApiTokenService.authenticate(ofDeleted) must beNone

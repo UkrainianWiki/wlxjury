@@ -348,7 +348,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
   }
 
   /** Of `pageIds`, those in the category `categoryId` (its `category_members`): read here, as #258's specs do. */
-  private def linkedIn(categoryId: Long, pageIds: Seq[Long])(implicit session: DBSession): Set[Long] =
+  private def linkedIn(categoryId: Long, pageIds: Seq[Long])(implicit s: DBSession): Set[Long] =
     if (pageIds.isEmpty) Set.empty
     else sql"SELECT page_id FROM category_members WHERE category_id = $categoryId AND page_id IN ($pageIds)"
       .map(_.long(1)).list().toSet

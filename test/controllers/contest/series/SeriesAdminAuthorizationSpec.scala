@@ -62,14 +62,14 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         c
       }
     }
-    val (s, Seq(cOld, cLast, cNow)) = series("Nepal", 2019, thisYear - 1, thisYear)
+    val (sId, Seq(cOld, cLast, cNow)) = series("Nepal", 2019, thisYear - 1, thisYear)
     val (t, Seq(tNow)) = series("Bhutan", thisYear)
     val sa = member("SeriesAdminS", cNow, "organizer")
     val saT = member("SeriesAdminT", tNow, "organizer")
-    SeriesAdmins.grant(root, s, sa.getId, None, None) must beRight
+    SeriesAdmins.grant(root, sId, sa.getId, None, None) must beRight
     SeriesAdmins.grant(root, t, saT.getId, None, None) must beRight
     TestData.removeMembership(sa.getId, cNow.getId)
-    Fixture(root, s, cOld, cLast, cNow, t, tNow, sa, saT, member("Juror", cNow, "jury"),
+    Fixture(root, sId, cOld, cLast, cNow, t, tNow, sa, saT, member("Juror", cNow, "jury"),
       member("Organizer", cNow, "organizer"),
       member("Admin", cNow, "admin"), member("Candidate", cLast, "jury"))
   }
@@ -335,13 +335,17 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
         val denied = send(GET, s"/admin/rounds?contestId=${f.cOld.getId}", Some(f.sa), Some(f.cOld.getId))
         val own = Jsoup.parse(contentAsString(send(GET, s"/admin/contests/${f.cNow.getId}/series", Some(f.root), None)))
         val other = Jsoup.parse(contentAsString(send(GET, s"/admin/contests/${f.tNow.getId}/series", Some(f.root), None)))
+        val deniedSeries = Jsoup.parse(contentAsString(denied)).select(".access-denied-series")
         (status(denied) === FORBIDDEN) and
-          (Jsoup.parse(contentAsString(denied)).select(".access-denied-series").text() must
-            contain("As series admin of Nepal, your role here is: Organizer")) and
+          (deniedSeries.text() must contain("As series admin of Nepal, your role here is: Organizer")) and
+          // only the series granted: no other live series (Bhutan) is named to a series admin of Nepal
+          (deniedSeries.size === 1) and (contentAsString(denied) must not(contain("Bhutan"))) and
           (own.select(s".contest-series-moved[data-series=${f.s}][data-gain=false]").text() must contain(
             "SeriesAdminS (Admin)")) and
           (own.select(s".contest-series-moved[data-series=${f.t}][data-gain=true]").text() must contain(
             "SeriesAdminT")) and
+          // a move names each series' own admins only: Nepal's admin gains nothing in Bhutan
+          (own.select(s".contest-series-moved[data-series=${f.t}]").text() must not(contain("SeriesAdminS"))) and
           (other.select(s".contest-series-moved[data-series=${f.s}][data-gain=true]").text() must contain(
             "SeriesAdminS (Admin)"))
       }
