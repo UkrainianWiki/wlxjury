@@ -161,6 +161,7 @@ flow/                  # The round pages' flow model, an sbt module of its own w
 - **Long work is a job,** never on a request thread: a `JobHandler` per kind in the `job` table, run one short transaction per step by `services.jobs.JobScheduler` (db §5.5a, §5.5b).
 - **Errors are message keys:** user-visible failures carry a key and arguments (`JobError(key, args, reference)`, `views.html.errorPage`, JSON `{error, reference}`); the text comes from `conf/messages.*` (all four files).
 - **Config:** defaults are in `conf/application.conf`, the tests' in `test/resources/application.conf`; production overrides go in the server's `production.conf` (secrets as `${?VAR}`) and are listed in the release notes; a setting whose silent misspelling would be dangerous is validated at start, as `db.Migrations` does: an unknown `db.<name>.migration.*` key fails the start instead of being ignored.
+- **Imports, not full names:** name a class or object through an import, not `db.scalikejdbc.X.y` inline; a full name only on a clash (a renaming import, `import org.scalawiki.dto.{Image => CommonsImage}`, or `_root_.` where an import can't work), in Scaladoc links and strings; a rare deliberate exception is marked `@SuppressWarnings(Array("warts.NoQualifiedName"))` with its reason (workflow §5.6). The wart `warts.NoQualifiedName` finds them (`sbt -Dwlxjury.full-names=warn compile`; off by default until the code is rewritten).
 - **Table names:** new tables are singular snake_case (`job`, `round_image`); old plural tables keep their names (db §2.1).
 
 ### Key domain concepts

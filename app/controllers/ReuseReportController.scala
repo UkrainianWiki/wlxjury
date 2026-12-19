@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, SeriesJdbc, User}
+import db.scalikejdbc.{ContestJuryJdbc, SeriesJdbc, User, WriteTx}
 import modules.BlockingExecutionContext
 import play.api.Configuration
 import play.api.i18n.I18nSupport
@@ -41,7 +41,7 @@ class ReuseReportController @Inject() (cc: ControllerComponents, blocking: Block
 
   def scan(): EssentialAction = withAuthOn(blocking)(root) { user => implicit request =>
     val back = Redirect(routes.ReuseReportController.list())
-    db.scalikejdbc.WriteTx.write(implicit session => jobs.enqueue(ReuseScanHandler.newJob(user))) match {
+    WriteTx.write(implicit session => jobs.enqueue(ReuseScanHandler.newJob(user))) match {
       case Right(queued) =>
         jobs.started(queued.id)
         back.flashing("success" -> messagesApi.preferred(request)("reuse.scan.queued", queued.id.toString))

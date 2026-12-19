@@ -1,7 +1,7 @@
 package services
 
 import controllers.Style
-import db.scalikejdbc.{ContestJuryJdbc, Series, SeriesJdbc}
+import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Series, SeriesJdbc}
 import org.intracer.wmua.ContestJury
 import services.series.SeriesIdentity
 
@@ -23,5 +23,5 @@ object ContestStyles {
     */
   def byId(contestId: Long): Style =
     ContestJuryJdbc.findById(contestId).fold(Style.Default)(c =>
-      of(c, c.seriesId.flatMap(id => db.scalikejdbc.PoolTxRunner.read(implicit s => SeriesJdbc.findById(id)))))
+      of(c, c.seriesId.flatMap(id => PoolTxRunner.read(implicit s => SeriesJdbc.findById(id)))))
 }

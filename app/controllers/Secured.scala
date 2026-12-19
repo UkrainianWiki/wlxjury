@@ -1,7 +1,16 @@
 package controllers
 
 import controllers.Secured.{CurrentContestId, UserName}
-import db.scalikejdbc.{ContestJuryJdbc, Round, SeriesAdminJdbc, User, UserContest, UserContestJdbc}
+import db.scalikejdbc.{
+  ContestJuryJdbc,
+  PoolTxRunner,
+  Round,
+  SeriesAdminJdbc,
+  SeriesJdbc,
+  User,
+  UserContest,
+  UserContestJdbc
+}
 import modules.RequestTiming
 import org.intracer.wmua.ContestJury
 import play.api.Logging
@@ -508,7 +517,7 @@ object Secured {
     */
   private def reaches(user: User, contestId: Option[Long]): Boolean =
     user.seriesGranted.nonEmpty && contestId.exists(c =>
-      user.isInContest(Some(c)) && db.scalikejdbc.PoolTxRunner.read(implicit s =>
+      user.isInContest(Some(c)) && PoolTxRunner.read(implicit s =>
         SeriesAdminJdbc.seriesAccountContests(user.getId)).contains(c))
 
   /** Root, or one of the roles in the round's contest; the round is loaded once. With `derived`, a
@@ -869,7 +878,7 @@ object Secured {
   def withSeries(user: User, currentContestId: Option[String]): User = {
     val real = inCurrentContest(user, currentContestId)
     // one read: the grants, and the contests they reach only if there is one
-    val (granted, reach) = db.scalikejdbc.PoolTxRunner.read { implicit s =>
+    val (granted, reach) = PoolTxRunner.read { implicit s =>
       val granted = SeriesAdminJdbc.liveByUser(user.getId).map(_.seriesId)
       (granted, if (granted.isEmpty) Nil else SeriesAdminJdbc.seriesContests(user.getId))
     }
@@ -908,7 +917,7 @@ object Secured {
     if (user.seriesGranted.isEmpty) Nil
     else {
       val inTarget = denial.contestId.flatMap(c => user.seriesContests.find(_.contestId == c))
-      db.scalikejdbc.PoolTxRunner.read(implicit s => db.scalikejdbc.SeriesJdbc.findByIds(user.seriesGranted)).filter(
+      PoolTxRunner.read(implicit s => SeriesJdbc.findByIds(user.seriesGranted)).filter(
         _.live).sortBy(_.name)
         .map(s => s.name -> inTarget.filter(_.seriesId == s.id).map(_.role))
     }
