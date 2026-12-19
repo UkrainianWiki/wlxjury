@@ -1660,12 +1660,15 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
       val distribution = TestRoundServices.handler()
       val stub = new RoundService(Round, TestRoundServices.inlineScheduler(distribution), distribution,
         PoolTxRunner) {
-        override def getRoundStat(roundId: Long, round: Round, withDeletedFiles: Boolean): RoundStat = {
+        override def getRoundStat(roundId: Long, round: Round, withDeletedFiles: Boolean)(implicit
+            session: DBSession): RoundStat = {
           if (armed.compareAndSet(roundId, 0L)) {
             Round.setActiveOutcome(roundId, active = true, c.get.admin.id)
-            sql"UPDATE vote SET rate = 1 WHERE round_id = $roundId AND jury_id = ${c.get.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+            // committed on a connection of its own, before the counts are read in the page's read
+            sql"UPDATE vote SET rate = 1 WHERE round_id = $roundId AND jury_id = ${c.get.jurors.head.getId} ORDER BY page_id LIMIT 1"
+              .update()(AutoSession)
           }
-          super.getRoundStat(roundId, round, withDeletedFiles)
+          super.getRoundStat(roundId, round, withDeletedFiles)(session)
         }
       }
       testDbAppWith(bind[RoundService].toInstance(stub)) { app =>
@@ -1707,7 +1710,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
               RoundActionFacts.forHeader(round, None)(AutoSession))(AutoSession))
           // the rule's answer as the page's reading asks it
           page <- RoundJurorsPage.loadAs(session, round, service, rebalance, criteriaEnabled = false, None, None,
-            Viewer.Admin, phase, facts, new RoundReviewController.JurorsReading(session, round).others)
+            Viewer.Admin, phase, facts, RoundReviewController.JurorsReading(session, round)(s).others(s))(messages, s)
           want = who == "admin" || !OpenPhases(phase)
           if page.others != want
         } yield s"${phase.id}, $who, facts $kind: others ${page.others}, want $want"

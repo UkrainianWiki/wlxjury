@@ -2,7 +2,7 @@ package controllers
 
 import db.scalikejdbc.{Round, RoundImageJdbc}
 import flow.Phase
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import services.distribution.{
   RoundConflictsHandler,
   RoundDistributionHandler,
@@ -84,7 +84,7 @@ object RoundPhases {
     * latest jobs of each kind, the held rounds, the jobs holding freezes, the matching files), as the Rounds page reads
     * them (docs/db/practices.md §3.6). Each round's is the one [[reading]] gives it alone.
     */
-  def readings(rounds: Seq[Round])(implicit session: DBSession = AutoSession): Readings = {
+  def readings(rounds: Seq[Round])(implicit session: DBSession): Readings = {
     val byKind = RoundStartBlock.latestByKind(rounds.flatMap(_.id))
     val jobs = RoundStartBlock.latestOf(byKind)
     val holds = RoundJobHold.of(rounds, jobs)
@@ -96,13 +96,13 @@ object RoundPhases {
   }
 
   /** [[of]], its inputs read now, with them. */
-  def reading(round: Round)(implicit session: DBSession = AutoSession): Reading =
+  def reading(round: Round)(implicit session: DBSession): Reading =
     single(round, RoundStartBlock.latestByKind(round.id.toSeq), r => inCount(r))
 
   /** [[reading]], with the round's matching files (`filesIn`) as the caller read them already (File rules: with its
     * files' other states, in one statement).
     */
-  def readingWith(round: Round, filesIn: Int)(implicit session: DBSession = AutoSession): Reading =
+  def readingWith(round: Round, filesIn: Int)(implicit session: DBSession): Reading =
     single(round, RoundStartBlock.latestByKind(round.id.toSeq), _ => filesIn)
 
   /** [[reading]], with what the caller read already: the round's latest distribution job (`distribution`, as
@@ -119,7 +119,7 @@ object RoundPhases {
   }
 
   /** [[of]], its inputs read now. */
-  def read(round: Round)(implicit session: DBSession = AutoSession): Phase = reading(round).phase
+  def read(round: Round)(implicit session: DBSession): Phase = reading(round).phase
 
   /** The matching files ([[RoundNextStep.inCount]]) of the rounds held in review with no job to wait for
     * ([[RoundStartBlock.NotDistributed]]) by their latest distribution job (their phase, and their setup step on the

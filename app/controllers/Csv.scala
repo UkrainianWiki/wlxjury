@@ -158,11 +158,13 @@ object Csv {
     * [[cell]] ([[writeRow]]): an author's name or a text can't be a formula; a text's line
     * breaks and quotes are kept, quoted.
     */
-  def commentRows(list: RoundList, pageIds: Seq[Long], chunk: Int = Chunk)(implicit ec: ExecutionContext,
+  def commentRows(list: RoundList, pageIds: Seq[Long], contestRounds: Seq[Round], chunk: Int = Chunk)(
+      implicit
+      ec: ExecutionContext,
       messages: Messages): Source[Seq[String], NotUsed] = {
-    // a comment's round by its label, "a deleted round" if it no longer exists (views.CommentRound), never its id:
-    // after the action's read, as `Round.findByContest` reads in its object's own session until the rounds' area is done
-    val rounds = Round.findByContest(list.round.contestId).map(r => r.getId -> r).toMap
+    // a comment's round by its label, "a deleted round" if it no longer exists (views.CommentRound), never its id: of
+    // the contest's rounds (`contestRounds`, read in the action's read)
+    val rounds = contestRounds.map(r => r.getId -> r).toMap
     Source.single(addBom(Seq(CommentHeader)).head) ++
       Source.fromIterator(() => pageIds.grouped(chunk))
         .mapAsync(1)(ids =>

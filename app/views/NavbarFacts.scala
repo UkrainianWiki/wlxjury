@@ -72,10 +72,18 @@ object NavbarFacts {
         jurorBar(user, asUserId, r) && (user.canViewOrgInfo(r) || rounds.size > 1))
       val statOfRound = selectedRound.orElse(pageRound).exists(user.canViewOrgInfo)
       val monumentId = list.flatMap(_.monument)
+      // the tracks of the round menu, where it may show (TrackChip.menuLineage reads them only for one who sees the
+      // round's organiser info)
+      val lineageMay = (staffMay.isDefined || jurorMenu) &&
+        selectedRound.exists(r => rounds.nonEmpty && user.canViewOrgInfo(r))
+      // the contest of the Pages menu's Statistics, where the page's rounds have none of it
+      val statsContest = contestId.filter(c =>
+        !statOfRound && user.canViewContestStats(c) && !rounds.exists(_.contestId == c))
       // the navbar's reads in one read, after the page's own, and only where a fact shown needs the database
-      val needsRead = staffMay.isDefined || (jurorMenu && !user.id.contains(shownViewer)) || monumentId.isDefined
-      val (others, jurorRounds, ownVotesOnlyRounds, roundJurors, monumentListed) =
-        if (!needsRead) (false, Set.empty[Long], Set.empty[Long], Seq.empty[User], false)
+      val needsRead = staffMay.isDefined || (jurorMenu && !user.id.contains(shownViewer)) || monumentId.isDefined ||
+        lineageMay || statsContest.isDefined
+      val (others, jurorRounds, ownVotesOnlyRounds, roundJurors, monumentListed, lineage, contestHasRound) =
+        if (!needsRead) (false, Set.empty[Long], Set.empty[Long], Seq.empty[User], false, None, false)
         else PoolTxRunner.read { implicit s =>
           val others = staffMay.exists(GalleryService.othersVotesVisible(user, _))
           val roundMenu = others || jurorMenu
@@ -86,18 +94,17 @@ object NavbarFacts {
             if (roundMenu && !user.id.contains(shownViewer)) GalleryService.ownVotesOnlyRounds(user, rounds)
             else Set.empty[Long],
             if (others) selectedRound.toSeq.flatMap(r => User.findRoundJurorsToView(r.getId)) else Seq.empty[User],
-            monumentId.exists(id => MonumentJdbc.find(id).isDefined))
+            monumentId.exists(id => MonumentJdbc.find(id).isDefined),
+            if (roundMenu && lineageMay) TrackChip.menuLineage(user, selectedRound, rounds) else None,
+            statsContest.exists(Round.countByContest(_) > 0))
         }
-      // after the read: the tracks (ContestJuryJdbc's finder in TrackChip, no session parameter) and the contest's
-      // rounds (Round's provider), until their areas' steps
       NavbarFacts(
         othersVotesVisible = others,
-        lineage = if (others || jurorMenu) TrackChip.menuLineage(user, selectedRound, rounds) else None,
+        lineage = lineage,
         jurorRounds = jurorRounds,
         ownVotesOnlyRounds = ownVotesOnlyRounds,
         roundJurors = roundJurors,
-        contestHasRound = !statOfRound && contestId.exists(c =>
-          user.canViewContestStats(c) && !rounds.exists(_.contestId == c) && Round.countByContest(c) > 0),
+        contestHasRound = contestHasRound,
         monumentListed = monumentListed
       )
     }

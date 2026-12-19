@@ -10,17 +10,16 @@ import services.distribution.RoundFreezes
 class GalleryService {
 
   /** The rounds a round's gallery lists beside it: the contest's the user may see as an
-    * organizer of it, else the user's own active rounds. Read in Round's provider (`Round.findByContest`,
-    * `Round.activeRounds(user)` take no session until the rounds' area): a caller reads them before its read and
-    * passes them in, never inside it, where they would take a second connection.
+    * organizer of it, else the user's own active rounds. Read in the caller's session: an action reads them in its
+    * read, just before the checks that take them ([[refusal]], [[mayViewRound]]).
     */
-  def viewerRounds(user: User, round: Round): Seq[Round] =
+  def viewerRounds(user: User, round: Round)(implicit session: DBSession): Seq[Round] =
     if (user.canViewOrgInfo(round)) Round.findByContest(round.contestId).filter(user.canViewOrgInfo)
     else Round.activeRounds(user)
 
   /** Whether `user` (in the round's contest if they are an active member of it) may view
     * the round's files and votes, as in its gallery and its large view: [[refusal]] has none, with
-    * `rounds` the user's ([[viewerRounds]], read before the caller's read).
+    * `rounds` the user's ([[viewerRounds]], read in the caller's read before this check).
     */
   def mayViewRound(user: User, round: Round, rounds: Seq[Round])(implicit session: DBSession): Boolean =
     !isNotAuthorized(user, Some(round), round.contestId, rounds)

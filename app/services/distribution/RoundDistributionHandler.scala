@@ -667,32 +667,41 @@ class RoundDistributionHandler @Inject() (
       checkPrevious: Boolean, checkJurors: Boolean,
       categoryIds: Option[(Iterable[Long], Iterable[Long])] = None, includeVoteChoices: Boolean = false,
       sourceId: Option[Long] = None, jobSource: Boolean = false): Context = {
-    val prevRounds = RoundDistributionHandler.previousRounds(round)
-      .map(p => averageRules.filterNot(_ => p.isBinary).fold(p)(rules => p.copy(averageRule = rules(p.getId))))
     // a job's run refuses a round to leave out that is being distributed itself (its files still
     // coming); "Count new files" only reads, and counts by the files it has now
     // a distribute (P3) reads no candidates and adds no row: neither check applies to it
-    // the checks, the jurors, the list's version and the conflicts of interest in one read of their own, closed
-    // before the categories are read on Commons (also inside countNew's and the cut picker's read, and a step's
-    // transaction: the plan's residual)
-    val (excluded, jurors, listSource, filterRule, coi) = PoolTxRunner.read { implicit s =>
-      val excluded = if (distribute) Nil else RoundDistributionHandler.excludedRounds(round, checkBusy = !countOnly)
-      // and the reverse: a round leaving out this one's files being distributed now (its job reads
-      // them as they are) refuses this run; the service checks it before queueing, this is the backstop
-      if (!countOnly && !distribute) RoundDistributionHandler.requireNoExcluderBusy(round)
-      // and a previous round having a juror added (its votes moving): the service checks it before
-      // queueing, this is the backstop (a distribute reads no votes of them)
-      if (!countOnly && checkPrevious) RoundDistributionHandler.requireNoPreviousRebalance(round)
-      val listSource = if (jobSource) sourceId else round.id.flatMap(id => DistributionSource.currentList(id))
-      (excluded,
-        round.id.fold(IndexedSeq.empty[User])(id => User.distributionJurors(id).sortBy(_.getId).toIndexedSeq),
-        listSource,
-        // a Commons category version's files are its categories' (R6b): only "in both"'s or "leave out"'s second
-        // category is read
-        RoundDistributionHandler.filterRuleOf(round.categoryRule, listSource),
-        // read once per job run: a membership changed later applies to the next distribution
-        if (round.excludeCoi) CoiMembers.forContest(round.contestId) else Map.empty[String, CoiMembers.Member])
-    }
+    // the previous rounds (checked) and their scores' denominators, the checks, the jurors, the list's version, the
+    // conflicts of interest and the contest's category in one read of their own, closed before the categories are read
+    // on Commons (also inside countNew's and the cut picker's read, and a step's transaction: the plan's residual)
+    val (prevRounds, denominators, excluded, jurors, listSource, filterRule, coi, contestCategory) =
+      PoolTxRunner.read { implicit s =>
+        // a yes/no round with its jurors read (its files' score's denominator, Round.numberOfAssignedJurors), the
+        // filters scoring its files in memory too (ImageWithRatingSeqFilter); a rated round with its rule as asked
+        val prevRounds = RoundDistributionHandler.previousRounds(round)
+          .map(p =>
+            if (p.isBinary) Round.withJurorCount(p)
+            else averageRules.fold(p)(rules => p.copy(averageRule = rules(p.getId))))
+        val excluded = if (distribute) Nil else RoundDistributionHandler.excludedRounds(round, checkBusy = !countOnly)
+        // and the reverse: a round leaving out this one's files being distributed now (its job reads
+        // them as they are) refuses this run; the service checks it before queueing, this is the backstop
+        if (!countOnly && !distribute) RoundDistributionHandler.requireNoExcluderBusy(round)
+        // and a previous round having a juror added (its votes moving): the service checks it before
+        // queueing, this is the backstop (a distribute reads no votes of them)
+        if (!countOnly && checkPrevious) RoundDistributionHandler.requireNoPreviousRebalance(round)
+        val listSource = if (jobSource) sourceId else round.id.flatMap(id => DistributionSource.currentList(id))
+        (prevRounds,
+          // a file's row of each previous round is scored by that round's ([[DistributionSource.rank]])
+          prevRounds.map(p => p.getId -> denominatorOf(p)),
+          excluded,
+          round.id.fold(IndexedSeq.empty[User])(id => User.distributionJurors(id).sortBy(_.getId).toIndexedSeq),
+          listSource,
+          // a Commons category version's files are its categories' (R6b): only "in both"'s or "leave out"'s second
+          // category is read
+          RoundDistributionHandler.filterRuleOf(round.categoryRule, listSource),
+          // read once per job run: a membership changed later applies to the next distribution
+          if (round.excludeCoi) CoiMembers.forContest(round.contestId) else Map.empty[String, CoiMembers.Member],
+          if (prevRounds.isEmpty) ContestJuryJdbc.findById(round.contestId).flatMap(_.categoryId) else None)
+      }
     // a fill (P3) gives no file to a juror: a round held in review may have none yet (they are
     // chosen before its Distribute, which checks them); "Count new files" only counts
     if (checkJurors && !countOnly) DistributeImages.checkJury(round, jurors)
@@ -730,11 +739,9 @@ class RoundDistributionHandler @Inject() (
       topN = prev.flatMap(_ => round.topImages),
       // none for a round from before V72: the legacy rule, by the rate sum (ratedRows)
       topOrder = prev.filter(_.isBinary).flatMap(_ => round.topBinaryOrder),
-      categoryId =
-        if (prevRounds.isEmpty) ContestJuryJdbc.findById(round.contestId).flatMap(_.categoryId) else None,
+      categoryId = contestCategory,
       listSource = listSource,
-      // a file's row of each previous round is scored by that round's ([[DistributionSource.rank]])
-      denominators = prevRounds.map(p => p.getId -> denominatorOf(p)),
+      denominators = denominators,
       excluded = excluded,
       windowSize = math.max(1, math.min(MaxWindow, chunkRows / math.max(1, perImage))),
       voteSelection = voteSelection,
@@ -794,6 +801,7 @@ class RoundDistributionHandler @Inject() (
     * has it: a yes/no round's jurors; a rated round's by its rule.
     */
   private def denominatorOf(p: Round): Denominator =
+    // a yes/no round's jurors with a vote row, read with the round (Round.withJurorCount)
     if (p.isBinary) Denominator.Const(p.numberOfAssignedJurors)
     else p.averageRule match {
       case AverageRule.Rated    => Denominator.PerImageRated
@@ -2524,7 +2532,7 @@ object RoundDistributionHandler {
     * contest's rounds would be frozen and their images copied), all of one rating, the same
     * scale ([[Round.sameRateType]]).
     */
-  def previousRounds(round: Round): Seq[Round] = {
+  def previousRounds(round: Round)(implicit session: DBSession): Seq[Round] = {
     val ids = round.previousIds
     val found = if (ids.isEmpty) Nil else Round.findByIds(round.contestId, ids)
     val prevRounds = ids.flatMap(id => found.find(_.id.contains(id)))

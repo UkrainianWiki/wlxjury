@@ -33,7 +33,7 @@ object RoundStatLinks {
     * files), and the history count if there is neither a conflict nor a disqualified file. With
     * no such people nothing is matched, and no list of them reaches SQL.
     */
-  def counts(round: Round)(implicit session: DBSession = AutoSession): Counts = {
+  def counts(round: Round)(implicit session: DBSession): Counts = {
     import RoundImageJdbc.Status
     val roundId = round.getId
     val rows =
@@ -62,7 +62,7 @@ object RoundStatLinks {
     * latest [[RoundConflicts.HistoryLimit]]): more than the limit is shown as "500+", as many as
     * the page has. A range of round_image_event_round_page_idx, read no further than that.
     */
-  def historyCount(roundId: Long)(implicit session: DBSession = AutoSession): Int =
+  def historyCount(roundId: Long)(implicit session: DBSession): Int =
     sql"""SELECT COUNT(*) FROM (SELECT 1 FROM round_image_event WHERE round_id = $roundId
           LIMIT ${RoundConflicts.HistoryLimit + 1}) t""".map(_.int(1)).single().getOrElse(0)
 

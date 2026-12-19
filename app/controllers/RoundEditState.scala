@@ -1,8 +1,8 @@
 package controllers
 
-import db.scalikejdbc.{Round, RoundCriterion, User}
+import db.scalikejdbc.{Round, RoundCriterion}
 import play.api.i18n.Messages
-import scalikejdbc.{AutoSession, DBSession}
+import scalikejdbc.DBSession
 import services.RoundService
 import services.distribution.{RoundJobGate, RoundJobHold, RoundQuorum, SourcePreview}
 import services.jobs.{Job, JobError}
@@ -56,10 +56,9 @@ object SettingLock {
   * built as [[RoundEditState.load]]), which the form and the Round info page both read, so that neither offers a
   * change the other would refuse.
   *
-  * The facts are read by [[RoundEditState.load]]; the locks are pure functions of them. The facts only the Round info
-  * page needs ([[criterionIds]], [[scoreRuleRefusal]], [[hold]]) are read on demand, the first time a lock or the page
-  * asks for them, so the round form's GET and its refused saves don't read them. A new round's form is
-  * [[RoundEditState.NewRound]].
+  * The facts are read by [[RoundEditState.load]], strictly, in its caller's read; the locks are pure functions of them.
+  * The facts only "Jurors and voting" needs ([[scoreRuleRefusal]], [[hold]]) are read only for it (`jurorsFacts`), so
+  * the round form's GET and its refused saves don't read them. A new round's form is [[RoundEditState.NewRound]].
   *
   * "Being set up" is [[services.RoundService.reapplyable]]: held in review with no vote and no job, or a list round
   * whose creation's fill failed ([[services.RoundService.failedListCreation]]).
@@ -80,16 +79,16 @@ object SettingLock {
   *                       [[RoundSourcePreviewController.sourceEditState]])
   * @param halfApplied    the round's source edit or change of its jurors per file that failed after its commit
   *                       ([[RoundJobGate.halfApplied]])
-  * @param criterionIds   a rated round's stored criteria, started or not (on demand: the worst mark's lock)
+  * @param criterionIds   a rated round's stored criteria, started or not (the worst mark's lock)
   * @param scoreRuleRefusal why its file score can't change now: a change to a round taking its files half applied
-  *                       ([[RoundJobGate.scoreRuleRefusal]], the save's refusal; on demand)
-  * @param hold           a job of its own holding the round, as the Rounds page shows it ([[RoundJobHold]]; on
-  *                       demand). It locks nothing by itself: its job is active, so the round isn't being set up
+  *                       ([[RoundJobGate.scoreRuleRefusal]], the save's refusal; read for "Jurors and voting" only)
+  * @param hold           a job of its own holding the round, as the Rounds page shows it ([[RoundJobHold]]; read
+  *                       for "Jurors and voting" only). It locks nothing by itself: its job is active, so the round isn't being set up
   *                       ([[reapply]]), nor offered a change of its jurors per file
   * @param criteriaOff    criteria turned off for new setups ([[services.CriteriaSwitch]]): no round's criteria are
   *                       chosen or changed; a round that has some lists them read only
   * @param ratingRefusal  why its vote type and highest rate can't change now, if they can't
-  *                       ([[services.RoundService.ratingChangeRefusal]], the rule; read on demand)
+  *                       ([[services.RoundService.ratingChangeRefusal]], the rule)
   */
 final case class RoundEditState(
     stored: Option[Round] = None,
@@ -100,10 +99,10 @@ final case class RoundEditState(
     quorumChange: Boolean = false,
     sourceEdit: Option[SourceEditState] = None,
     halfApplied: Option[Job] = None,
-    criterionIds: RoundEditState.OnDemand[Seq[Long]] = RoundEditState.OnDemand.now(Nil),
-    scoreRuleRefusal: RoundEditState.OnDemand[Option[JobError]] = RoundEditState.OnDemand.now(None),
-    hold: RoundEditState.OnDemand[Option[RoundJobHold]] = RoundEditState.OnDemand.now(None),
-    ratingRefusal: RoundEditState.OnDemand[Option[JobError]] = RoundEditState.OnDemand.now(None),
+    criterionIds: Seq[Long] = Nil,
+    scoreRuleRefusal: Option[JobError] = None,
+    hold: Option[RoundJobHold] = None,
+    ratingRefusal: Option[JobError] = None,
     rounds: Seq[Round] = Nil,
     criteriaOff: Boolean = false
 ) {
@@ -114,7 +113,7 @@ final case class RoundEditState(
     * failed) that the rule lets change ([[ratingRefusal]]: no cast vote, no later round taking its files, no job). A
     * round given out changes it on "Jurors and voting" (docs/plans/2026-12-04-jurors-and-voting.md, part 3), never here.
     */
-  def ratesEditable: Boolean = !isNew && stored.isDefined && !givenOut && ratingRefusal.value.isEmpty
+  def ratesEditable: Boolean = !isNew && stored.isDefined && !givenOut && ratingRefusal.isEmpty
 
   /** An existing yes/no or comments-only round, by its stored rating (which the form doesn't change unless the round
     * is being set up): no criteria, no worst mark.
@@ -125,18 +124,18 @@ final case class RoundEditState(
     * ([[criteriaRuleRefusal]]), and with criteria turned off any round's.
     */
   def lockedCriteria: Option[Seq[Long]] =
-    if (criteriaOff && !isNew) Some(criterionIds.value)
-    else startedCriteria.orElse(criteriaRuleRefusal.map(_ => criterionIds.value))
+    if (criteriaOff && !isNew) Some(criterionIds)
+    else startedCriteria.orElse(criteriaRuleRefusal.map(_ => criterionIds))
 
   /** Why a rated round's criteria can't change now by the rating's rule ([[ratingRefusal]]): they change with the
     * rating, so the saves refuse a change of either where the rule refuses one (the maintainer's decision of 2026-12-18,
     * [[services.RatingEdit]]). None for a new round and a yes/no or comments-only one.
     */
   private def criteriaRuleRefusal: Option[JobError] =
-    if (isNew || !stored.exists(_.isRated)) None else ratingRefusal.value
+    if (isNew || !stored.exists(_.isRated)) None else ratingRefusal
 
   /** No criteria section on the form: criteria turned off, and the round has none (a new round has none). */
-  def criteriaHidden: Boolean = criteriaOff && (isNew || criterionIds.value.isEmpty)
+  def criteriaHidden: Boolean = criteriaOff && (isNew || criterionIds.isEmpty)
 
   /** "Leave out conflicts of interest" held at its stored value while it is locked ([[excludeCoi]]): a change to the
     * round half applied.
@@ -189,7 +188,7 @@ final case class RoundEditState(
     */
   def rates: SettingLock =
     if (isNew || ratesEditable) Editable
-    else ratingRefusal.value.fold[SettingLock](Elsewhere(RatesElsewhereKey))(e => Locked(e.key, e.args, labelRounds))
+    else ratingRefusal.fold[SettingLock](Elsewhere(RatesElsewhereKey))(e => Locked(e.key, e.args, labelRounds))
 
   /** The vote type alone (the highest rate following [[rates]]): [[rates]]'s lock; else, with criteria turned off, held
     * at Rating for a rated round that has criteria (the maintainer's decision of 2026-12-01: its criteria can't be
@@ -197,7 +196,7 @@ final case class RoundEditState(
     */
   def voteType: SettingLock =
     if (!rates.editable) rates
-    else if (criteriaOff && stored.exists(_.isRated) && criterionIds.value.nonEmpty) Locked(VoteTypeCriteriaKey)
+    else if (criteriaOff && stored.exists(_.isRated) && criterionIds.nonEmpty) Locked(VoteTypeCriteriaKey)
     else Editable
 
   /** A rated round's criteria: locked with criteria turned off, once it is started, and where the rating's rule doesn't
@@ -215,7 +214,7 @@ final case class RoundEditState(
     * with the same arguments (the round's number, the taking round's), for the Round info page; the form shows no lock
     * for it.
     */
-  def scoreRule: SettingLock = scoreRuleRefusal.value.fold[SettingLock](Editable)(e =>
+  def scoreRule: SettingLock = scoreRuleRefusal.fold[SettingLock](Editable)(e =>
     Locked(if (e.key == RoundJobGate.ScoreRuleKey) ScoreRuleLockedKey else e.key, e.args, labelRounds))
 
   /** The rounds a lock's reason may name: the round first, then its contest's others ([[SettingLock.Locked]]). */
@@ -226,7 +225,7 @@ final case class RoundEditState(
     * yes/no round being set up gets it only with a rated type chosen on the form.
     */
   def worstMark: SettingLock =
-    if (isNew || stored.exists(s => s.isRated && criterionIds.value.isEmpty)) Editable
+    if (isNew || stored.exists(s => s.isRated && criterionIds.isEmpty)) Editable
     else Locked(WorstMarkKey)
 
   /** "Leave out conflicts of interest": held while a change to the round is half applied (decision Q2); its tick is
@@ -254,17 +253,6 @@ object RoundEditState {
     * (docs/plans/2026-12-04-jurors-and-voting.md, part 1): the round form neither shows nor saves the texts.
     */
   def givenOut(round: Round): Boolean = !round.distributing
-
-  /** A fact read the first time it is asked for, then kept. */
-  final class OnDemand[+A] private (read: () => A) {
-    lazy val value: A = read()
-    override def toString: String = "OnDemand"
-  }
-
-  object OnDemand {
-    def apply[A](read: => A): OnDemand[A] = new OnDemand(() => read)
-    def now[A](value: A): OnDemand[A] = new OnDemand(() => value)
-  }
 
   /** A new round's form: all its settings chosen there (the jurors and their number on the jurors form). */
   val NewRound: RoundEditState = RoundEditState()
@@ -340,33 +328,34 @@ object RoundEditState {
     ScoreRuleLockedKey, "criteria.locked.taken", "criteria.locked.job", "criteria.locked.half.applied",
     "criteria.locked.frozen", "criteria.locked.setup")
 
-  /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection
-    * ([[scalikejdbc.AutoSession]]; the viewer's check, [[RoundSourcePreviewController.sourceEditState]], reads the
-    * viewer's memberships the same way): never inside a transaction. The on-demand facts are read when first asked for.
+  /** The state of a saved round, its facts read here, strictly, in the caller's read (never inside a transaction).
     *
     * @param rounds         the round's contest's rounds (the later rounds taking its files)
     * @param storedCriteria the round's stored criteria, if already read
     * @param criteriaEnabled criteria offered ([[services.CriteriaSwitch]]); off: [[criteriaOff]]
+    * @param sourceNote     whether to read [[sourceEdit]]: the viewer may edit the round's source
+    *                       ([[RoundSourcePreviewController.editsSource]], asked before the caller's read: a series admin's
+    *                       check reads on its own); false also where the page says nothing beside the source
+    * @param jurorsFacts    "Jurors and voting"'s: also [[scoreRuleRefusal]] and [[hold]], which the round form doesn't
+    *                       show
     */
-  def load(user: User, stored: Round, rounds: Seq[Round], storedCriteria: Option[Seq[Long]] = None,
-      criteriaEnabled: Boolean): RoundEditState = {
-    implicit val session: DBSession = AutoSession
+  def load(stored: Round, rounds: Seq[Round], storedCriteria: Option[Seq[Long]] = None, criteriaEnabled: Boolean,
+      sourceNote: Boolean, jurorsFacts: Boolean = false)(implicit session: DBSession): RoundEditState = {
     val id = stored.getId
-    val criterionIds = OnDemand(if (stored.isRated) storedCriteria.getOrElse(RoundCriterion.idsOf(id)) else Nil)
+    val criterionIds = if (stored.isRated) storedCriteria.getOrElse(RoundCriterion.idsOf(id)) else Nil
     RoundEditState(
       stored = Some(stored),
       isNew = false,
       reapply = RoundService.reapplyable(stored),
       takenFrom = RoundController.takenFrom(id, rounds),
-      startedCriteria = Option.when(stored.isRated && RoundCriterion.started(id, criteriaRates = true))(
-        criterionIds.value),
+      startedCriteria = Option.when(stored.isRated && RoundCriterion.started(id, criteriaRates = true))(criterionIds),
       quorumChange = RoundQuorum.offered(stored),
-      sourceEdit = RoundSourcePreviewController.sourceEditState(user, stored),
+      sourceEdit = RoundSourcePreviewController.sourceEditStateIn(stored, sourceNote),
       halfApplied = RoundJobGate.halfApplied(id),
       criterionIds = criterionIds,
-      scoreRuleRefusal = OnDemand(RoundJobGate.scoreRuleRefusal(stored, rounds)),
-      hold = OnDemand(RoundJobHold.of(Seq(stored), Map.empty[Long, Job]).get(id)),
-      ratingRefusal = OnDemand(RoundService.ratingChangeRefusal(stored)),
+      scoreRuleRefusal = if (jurorsFacts) RoundJobGate.scoreRuleRefusal(stored, rounds) else None,
+      hold = if (jurorsFacts) RoundJobHold.of(Seq(stored), Map.empty[Long, Job]).get(id) else None,
+      ratingRefusal = RoundService.ratingChangeRefusal(stored),
       rounds = rounds,
       criteriaOff = !criteriaEnabled
     )
@@ -379,9 +368,9 @@ object RoundEditState {
     !criteriaEnabled && stored.isRated && stored.hasCriteria
 
   /** Whether this form's save may change the stored round's rating: not given out, and the rule lets it change
-    * ([[services.RoundService.ratingChangeRefusal]]). The form's [[RoundEditState.ratesEditable]], read for one save,
-    * before its transaction (plain reads); the save reads the rule again under the round's lock.
+    * ([[services.RoundService.ratingChangeRefusal]]). The form's [[RoundEditState.ratesEditable]], read for one save in
+    * its action's read, before its transaction; the save reads the rule again under the round's lock.
     */
-  def ratesEditable(stored: Round): Boolean =
-    !givenOut(stored) && RoundService.ratingChangeRefusal(stored)(AutoSession).isEmpty
+  def ratesEditable(stored: Round)(implicit session: DBSession): Boolean =
+    !givenOut(stored) && RoundService.ratingChangeRefusal(stored).isEmpty
 }

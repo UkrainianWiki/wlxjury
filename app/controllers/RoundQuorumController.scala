@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{Round, User}
+import db.scalikejdbc.{PoolTxRunner, Round, User}
 import modules.BlockingExecutionContext
 import play.api.data.Form
 import play.api.data.Forms.{nonEmptyText, number, tuple}
@@ -55,8 +55,7 @@ class RoundQuorumController @Inject() (
             // the page again with the round as it is now: its N, so that the figures and the form's `from` are current
             // (a page built on the N the admin saw would be refused again; review of #261)
             def again(notice: String) =
-              view(Conflict, sessionUser, user, Round.findById(round.getId).getOrElse(round), Some(Choice.PerFile(to)),
-                notice)
+              view(Conflict, sessionUser, user, round, Some(Choice.PerFile(to)), notice, fresh = true)
             rebalance.quorum(round, from, to, user, shownJury, shownOutcome) match {
               case Queued(job) =>
                 // the new number as the messages' choice pattern words it (0: all jurors), F37 of the workflow review
@@ -81,20 +80,26 @@ class RoundQuorumController @Inject() (
     }
 
   /** "Jurors and voting" again with `status`, the jurors per file's preview of `choice` and the refusal's `notice`
-    * there, as `user` in the round's contest (never switching the session's).
+    * there, as `user` in the round's contest (never switching the session's); `fresh`: the round read again, as it is
+    * now. A read of its own, on a refusal's path: after the form's binding, or the change's transaction.
     */
-  private def view(status: Status, sessionUser: User, user: User, round: Round, choice: Option[Choice], notice: String)(
-      implicit request: Request[AnyContent]): Result =
-    RoundReviewController.jurorsPage(user, sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled, choice,
-      Some(Notice(Section.PerFile, notice)))(request, messagesApi.preferred(request))
-      .fold[Result](notFound(sessionUser))(status(_))
+  private def view(status: Status, sessionUser: User, user: User, round: Round, choice: Option[Choice], notice: String,
+      fresh: Boolean = false)(implicit request: Request[AnyContent]): Result = {
+    val messages = messagesApi.preferred(request)
+    PoolTxRunner.read { implicit s =>
+      RoundReviewController.jurorsPageRead(user, sessionUser,
+        if (fresh) Round.findById(round.getId).getOrElse(round) else round, roundsService, rebalance,
+        criteriaSwitch.enabled, choice, Some(Notice(Section.PerFile, notice)))(request, messages, s)
+    }.fold[Result](notFound(sessionUser))(html => status(html()))
+  }
 
   /** The round, if `sessionUser` administers it in its own contest: `f` with the user in that contest; the 404 page for
     * no round, the 403 page (logged) otherwise.
     */
   private def withRound(sessionUser: User, id: Long)(f: (User, Round) => Result)(
       implicit request: Request[AnyContent]): Result =
-    Round.findById(id) match {
+    // the POST's round, for its check, before the form is bound (a read of its own)
+    PoolTxRunner.read(implicit s => Round.findById(id)) match {
       case None        => notFound(sessionUser)
       case Some(round) =>
         val user = Secured.inContest(sessionUser, round.contestId)

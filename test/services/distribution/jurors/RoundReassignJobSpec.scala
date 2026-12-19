@@ -122,7 +122,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   private def roundUser(r: Long, userId: Long): Option[Boolean] =
     sql"SELECT active FROM round_user WHERE round_id = $r AND user_id = $userId".map(_.boolean(1)).single()
 
-  private def signature(round: Round)(implicit s: RoundRebalanceService) = s.preview(round, 0L).signature
+  private def signature(round: Round)(implicit s: RoundRebalanceService) = s.preview(round, 0L)(this.s).signature
 
   private def queued(outcome: RoundRebalanceService.Outcome): Job = outcome match {
     case RoundRebalanceService.Queued(job) => job

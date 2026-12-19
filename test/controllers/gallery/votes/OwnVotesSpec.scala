@@ -134,6 +134,35 @@ class OwnVotesSpec extends AppDbSpec {
       }
     }
 
+    // their own id passes viewAs at once (GalleryService.viewAs): only the gallery's refusal (Refusal.Denied) holds
+    // the round, so each of these pins it, as a page and as JSON
+    Seq[(String, Fixture => User)](
+      "a juror of the contest who is not the round's" -> (_.member),
+      // juror 2 was the round's juror and voted in it; their membership of the contest is inactive now
+      "the round's juror whose membership is inactive" -> { f =>
+        UserContestJdbc.updateRole(f.juror2.getId, f.roundA.contestId, User.NO_ROLE)
+        f.juror2
+      },
+      // the same, and a juror of another contest, the one the session opens
+      "the round's juror whose membership is inactive, a juror of another contest" -> { f =>
+        UserContestJdbc.updateRole(f.juror2.getId, f.roundA.contestId, User.NO_ROLE)
+        TestData.addMembership(f.juror2.getId, f.jurorB.contestId.get, User.JURY_ROLE)
+        f.juror2
+      },
+      "a juror of another contest" -> (_.jurorB)
+    ).foreach { case (who, viewerOf) =>
+      s"be refused the round under their own id: $who" in {
+        testDbApp { app =>
+          val f = fixture()
+          val viewer = viewerOf(f)
+          val page = get(app, viewer, s"/gallery/round/${f.roundA.getId}/user/${viewer.getId}/page/1")
+          status(page) === FORBIDDEN
+          contentAsString(page) must not(contain("File:Image0.jpg"))
+          views(app, viewer, f.roundA, viewer.getId, f.images.head.pageId, FORBIDDEN)
+        }
+      }
+    }
+
     "be refused another juror's votes, and all together, in a round with the legacy juryOrgView flag set, as pages and as JSON [J-27]" in {
       testDbApp { app =>
         val f = fixture()

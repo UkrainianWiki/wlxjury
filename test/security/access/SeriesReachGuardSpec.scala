@@ -81,7 +81,8 @@ class SeriesReachGuardSpec extends Specification {
 
   /** Each action that takes account reach (CA17: a real Admin row, or a contest the grant reaches). */
   private val AccountReach: Map[String, (Int, String)] = Map(
-    "app/controllers/Secured.scala" -> (4, "the permission's definition; realAdminOf's definition (two lines)"),
+    "app/controllers/Secured.scala" -> (5,
+      "the permission's definition; realAdminOf's definition (two lines); realAdminIn's, the same rule in the caller's read"),
     // realAdminOf: a real Admin row or account reach, checked on inContestReal (Secured.realAdminOf)
     "app/controllers/JobController.scala" -> (2,
       "a job's poll, Cancel and Retry (JobController.mayManage, which the " +
@@ -105,7 +106,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest"),
     "app/controllers/RoundActionFacts.scala" -> (1,
       "the fact \"administers by a real row or account reach\" that " +
-        "flow.RoundActions asks for about a change of a round's files (RoundFacts.realAdmin); the adapter grants nothing")
+        "flow.RoundActions asks for about a change of a round's files (RoundFacts.realAdmin, realAdminIn: in the page's " +
+        "read); the adapter grants nothing")
   )
 
   /** The files where `.isRoot` or `is_root` may stay: actor checks, the root flag itself, display. */
@@ -197,7 +199,7 @@ class SeriesReachGuardSpec extends Specification {
       counts("""derived = true""".r) === DerivedOptIns.view.mapValues(_._1).toMap
     }
     "be exactly the listed account-reach actions (Secured.realAdminOf's callers among them)" in {
-      counts("""accountReach = true|accountAdminPermission\(|realAdminOf\(""".r) === AccountReach.view.mapValues(
+      counts("""accountReach = true|accountAdminPermission\(|realAdmin(Of|In)\(""".r) === AccountReach.view.mapValues(
         _._1).toMap
     }
   }

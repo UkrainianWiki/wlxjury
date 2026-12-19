@@ -6,6 +6,7 @@ import controllers.{ListOrder, VoteFilter}
 import db.scalikejdbc.{ContestJuryJdbc, PoolTxRunner, Round, RoundUser, User}
 import org.intracer.wmua.{ContestJury, Vote}
 import sangria.schema._
+import scalikejdbc.DBSession
 import services.GalleryService
 
 /** The GraphQL schema (plan §6, slices 1 to 3): the caller (`me`), their contests and one contest
@@ -55,7 +56,11 @@ object GraphQLSchema {
     }
 
     /** Of [[juredIn]], those where the viewer's round_user row is stopped ([[RoundUser.stoppedIn]]). */
-    lazy val stopped: Set[Long] = { ctx.checkDeadline(); RoundUser.stoppedIn(viewer.getId, juredIn.toSeq) }
+    lazy val stopped: Set[Long] = {
+      val jured = juredIn.toSeq
+      // a read per field, as juredIn's (after it, never inside it)
+      ctx.checkDeadline(); PoolTxRunner.read(implicit s => RoundUser.stoppedIn(viewer.getId, jured))
+    }
 
     /** The rounds where the viewer sees other jurors' votes ([[GalleryService.othersVotesVisibleIn]]). */
     lazy val othersVisible: Set[Long] = {
@@ -104,7 +109,9 @@ object GraphQLSchema {
   /** The rounds of the contest `view` shows, as its viewer may see them (see the object's doc). */
   def visibleRounds(ctx: GraphQLContext, view: ContestView): Seq[RoundView] = {
     ctx.checkDeadline()
-    roundViews(ctx, view.viewer, Round.findByContest(view.contest.getId).filter(_.deletedAt.isEmpty))
+    // the resolver's one read: the contest's rounds and those the viewer judges
+    PoolTxRunner.read(implicit s =>
+      roundViews(ctx, view.viewer, Round.findByContest(view.contest.getId).filter(_.deletedAt.isEmpty)))
   }
 
   /** Of `rounds` (of one contest, none deleted), those `viewer` (the caller in that contest,
@@ -112,15 +119,14 @@ object GraphQLSchema {
     * ([[User.canViewOrgInfo]]); a juror, the rounds they are a juror of that are not being created or
     * reviewed. A contest's `rounds`, and `round(id)` of one round ([[RoundQueries.roundById]]).
     */
-  def roundViews(ctx: GraphQLContext, viewer: User, rounds: Seq[Round]): Seq[RoundView] = {
+  def roundViews(ctx: GraphQLContext, viewer: User, rounds: Seq[Round])(implicit session: DBSession): Seq[RoundView] = {
     val (staff, others) = rounds.partition(viewer.canViewOrgInfo)
     val juror =
       if (others.isEmpty || !viewer.hasAnyRole(User.VoterRoles)) Nil
       else {
         val open = others.filterNot(_.distributing)
         ctx.checkDeadline()
-        // a read of its own: the GraphQL area reads per resolver until its step
-        val mine = PoolTxRunner.read(implicit s => User.roundsJuredIn(viewer.getId, open.flatMap(_.id)))
+        val mine = User.roundsJuredIn(viewer.getId, open.flatMap(_.id))
         open.filter(r => mine.contains(r.getId))
       }
     val visible = (staff ++ juror).sortBy(_.getId)

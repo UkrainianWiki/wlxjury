@@ -102,7 +102,11 @@ case class Round(
     // "Also add these files to the contest's files" (V123, the workflow review's Q7a): every search for its files
     // (creation, re-apply, "Distribute new files", a source edit's follow-up) links every round file from outside the
     // contest into the contest's files; only for a File list or a Commons category source
-    alsoToContest: Boolean = false
+    alsoToContest: Boolean = false,
+    // a yes/no round's jurors with a vote row in it (VoteJdbc.allJurors): its files' score's denominator
+    // ([[numberOfAssignedJurors]]), read strictly where they are scored ([[Round.withJurorCount]]); not loaded with
+    // the round
+    jurorCount: Option[Long] = None
 ) extends HasId {
 
   /** The round's state ([[Round.Status]]): the stored one, or for a round without one (created by
@@ -128,16 +132,17 @@ case class Round(
     */
   def mayBePaused: Boolean = !active && !distributing && freezeCount > 0
 
-  def availableJurors(implicit session: DBSession = AutoSession): Seq[User] =
+  def availableJurors(implicit session: DBSession): Seq[User] =
     User.findByContestAndRoles(contestId, roles.toSeq)
 
   /** The round's jurors with a vote row in it: a binary round's score denominator
-    * ([[org.intracer.wmua.ImageWithRating.ratedJurors]]), read on first use, which may be a template's or a stream's,
-    * after any read, or inside one (`RoundDistributionHandler.denominatorOf`, `RoundService.cutPicker`), a second
-    * connection there: in an auto session of its own, as VoteJdbc's provider read it until the votes' area (a residual
-    * for the rounds' area, which gives the scoring the caller's session).
+    * ([[org.intracer.wmua.ImageWithRating.ratedJurors]]), as read in the caller's session by [[Round.withJurorCount]]
+    * ([[jurorCount]]). A round whose files are scored without it fails here: it is never read lazily, so never in a
+    * connection of its own after (or beside) the read that loaded the round.
     */
-  lazy val numberOfAssignedJurors: Long = VoteJdbc.allJurors(id.get)(AutoSession)
+  def numberOfAssignedJurors: Long =
+    jurorCount.getOrElse(throw new IllegalStateException(
+      s"round ${id.getOrElse(0L)}: its jurors are not read (Round.withJurorCount)"))
 
   def description: String =
     name
@@ -312,8 +317,6 @@ object Rates {
 }
 
 object Round extends RoundRepo with CRUDMapper[Round] {
-
-  implicit def session: DBSession = autoSession
 
   override val tableName = "round"
 
@@ -639,13 +642,13 @@ object Round extends RoundRepo with CRUDMapper[Round] {
                           AND pj.kind IN (${RoundRebalanceHandler.PausingKinds})))"""
 
   /** Whether the round is held by a job of its own ([[heldCond]]), a plain read. */
-  def isHeldByJob(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def isHeldByJob(roundId: Long)(implicit session: DBSession): Boolean =
     heldByJob(Seq(roundId)).contains(roundId)
 
   /** Of `ids`, the rounds held by a job of their own ([[heldCond]]), each with the state it takes when the job ends
     * (`active_before_freeze`: open), in one plain read.
     */
-  def heldByJob(ids: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Boolean] =
+  def heldByJob(ids: Seq[Long])(implicit session: DBSession): Map[Long, Boolean] =
     if (ids.isEmpty) Map.empty
     else
       sql"""SELECT id, active_before_freeze FROM round WHERE id IN (${ids.distinct}) AND ${heldCond(sqls"round")}"""
@@ -655,7 +658,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * (`freeze_count > 0`, `active_before_freeze = 1`, not being distributed), e.g. the previous
     * round of a distribution; it opens again when the job ends. A plain read.
     */
-  def isFrozenOpen(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def isFrozenOpen(roundId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT 1 FROM round WHERE id = $roundId AND freeze_count > 0 AND active_before_freeze = 1
           AND distributing = 0""".map(_ => ()).single().isDefined
 
@@ -667,7 +670,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     sqls"r.distributing = 0 AND (r.active = 1 OR (r.freeze_count > 0 AND r.active_before_freeze = 1))"
 
   /** Of these rounds, those open to jurors as stored now ([[openToJurorsNowCond]]). One read. */
-  def openToJurorsIds(rounds: Seq[Round])(implicit session: DBSession = AutoSession): Set[Long] = {
+  def openToJurorsIds(rounds: Seq[Round])(implicit session: DBSession): Set[Long] = {
     val ids = rounds.flatMap(_.id)
     if (ids.isEmpty) Set.empty
     else sql"SELECT r.id FROM round r WHERE r.id IN ($ids) AND $openToJurorsNowCond".map(_.long(1)).list().toSet
@@ -746,7 +749,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     }
 
   /** Whether the round is paused for its jurors ([[pausedCond]]), a plain read. */
-  def isPaused(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def isPaused(roundId: Long)(implicit session: DBSession): Boolean =
     sql"SELECT ${pausedCond(sqls"round")} FROM round WHERE id = $roundId"
       .map(_.booleanOpt(1).getOrElse(false)).single().getOrElse(false)
 
@@ -754,7 +757,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   private def openOrPausedCond(table: SQLSyntax): SQLSyntax =
     sqls"($table.active = 1 OR ${pausedCond(table)})"
 
-  def activeRounds(contestId: Long)(implicit session: DBSession = AutoSession): Seq[Round] =
+  def activeRounds(contestId: Long)(implicit session: DBSession): Seq[Round] =
     where(sqls.eq(r.contestId, contestId).and.eq(r.active, true).and.eq(r.distributing, false))
       .orderBy(r.id)
       .apply()
@@ -764,8 +767,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * round_user row of the user. One query (the navbar's contest switcher runs it on every page
     * of a multi-contest juror).
     */
-  def contestsWithOpenRound(userId: Long, contestIds: Seq[Long])(implicit
-      session: DBSession = AutoSession): Set[Long] =
+  def contestsWithOpenRound(userId: Long, contestIds: Seq[Long])(implicit session: DBSession): Set[Long] =
     if (contestIds.isEmpty) Set.empty
     else
       sql"""SELECT DISTINCT r.contest_id FROM round r
@@ -776,7 +778,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   /** The user's rounds as a juror in their current contest: active or paused for a rebalance
     * ([[pausedCond]]), not being distributed, with an active round_user row of the user.
     */
-  def activeRounds(user: User): Seq[Round] = {
+  def activeRounds(user: User)(implicit session: DBSession): Seq[Round] = {
     user.currentContest
       .map { contestId =>
         where(
@@ -812,7 +814,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * is active. One query; the
     * start page's "no round" list of closed rounds (controllers.JurorContests.noRoundPage).
     */
-  def jurorRoundsNotOpen(user: User)(implicit session: DBSession = AutoSession): Seq[(Round, Boolean)] =
+  def jurorRoundsNotOpen(user: User)(implicit session: DBSession): Seq[(Round, Boolean)] =
     user.currentContest.fold(Seq.empty[(Round, Boolean)]) { contestId =>
       sql"""SELECT ${r.result.*}, ru.active AS ru_active FROM ${Round.as(r)}
             JOIN round_user ru ON ru.round_id = ${r.id} AND ru.user_id = ${user.getId}
@@ -822,7 +824,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
         .map(rs => (extract(rs, r.resultName), rs.boolean("ru_active"))).list()
     }
 
-  def findByContest(contest: Long): Seq[Round] =
+  def findByContest(contest: Long)(implicit session: DBSession): Seq[Round] =
     where("contestId" -> contest)
       .orderBy(r.id)
       .apply()
@@ -831,14 +833,14 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * review): their comments are their staff's until they are, so a juror's comment reads leave
     * them out (controllers.RoundList.hiddenCommentRounds). One read of the round table.
     */
-  def undistributedIds(contestId: Long)(implicit session: DBSession = AutoSession): Seq[Long] =
+  def undistributedIds(contestId: Long)(implicit session: DBSession): Seq[Long] =
     sql"SELECT id FROM round WHERE contest_id = $contestId AND distributing = 1 ORDER BY id".map(_.long(1)).list()
 
   /** The rounds of these ids, whatever their contest (the caller checks it), by id. */
-  def findByIdsInAnyContest(roundIds: Seq[Long]): Seq[Round] =
+  def findByIdsInAnyContest(roundIds: Seq[Long])(implicit session: DBSession): Seq[Round] =
     if (roundIds.isEmpty) Nil else where(sqls.in(r.id, roundIds)).orderBy(r.id).apply()
 
-  def findByIds(contestId: Long, roundIds: Seq[Long]): Seq[Round] = {
+  def findByIds(contestId: Long, roundIds: Seq[Long])(implicit session: DBSession): Seq[Round] = {
     where(sqls.eq(r.contestId, contestId).and.in(r.id, roundIds))
       .orderBy(r.id)
       .apply()
@@ -851,7 +853,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * this. The round form refuses others (`error.previous.rounds.mixed.type`), the distribution
     * too. A criteria round's number of criteria is read here (it isn't loaded with the round).
     */
-  def sameRateType(rounds: Seq[Round])(implicit session: DBSession = AutoSession): Boolean =
+  def sameRateType(rounds: Seq[Round])(implicit session: DBSession): Boolean =
     // one rating, not only one kind: a 1-5 and a 1-10 round would rank sums of both scales
     // together, and a comments-only round has no rate to compare with a rated one's (triage
     // R196-1); a criteria round's vote is the sum of its criteria (perCriterion), so a 1-10 round
@@ -920,18 +922,20 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * has the state it takes when the job ends, from and to; the job goes on to its end, and its release applies it.
     */
   def setActiveOutcome(id: Long, active: Boolean, by: Option[Long] = None): StartStop = {
-    // a round of a retired contest isn't started either (contest series plan §3.1): checked again
-    // in the update, which waits for a retirement holding the round's lock (ContestSeries.retireContest)
-    val refused =
-      sql"""SELECT r.distributing OR c.retired_at IS NOT NULL FROM round r LEFT JOIN contest_jury c ON c.id = r.contest_id
-            WHERE r.id = $id""".map(_.boolean(1)).single().getOrElse(false) && active
-    val (archived, jurorChanges, held) = WriteTx.write { implicit session =>
+    val (refused, archived, jurorChanges, held) = WriteTx.write { implicit session =>
       val wasOpen = isOpen(id)
+      // a round of a retired contest isn't started either (contest series plan §3.1), nor one being created: read
+      // plainly under the round's lock (isOpen), in the write's transaction (before it, in an auto session of its
+      // own, until the rounds' area of the explicit-sessions plan's `readers-no-default`); the update checks the
+      // contest again, waiting for a retirement holding the round's lock (ContestSeries.retireContest)
+      val refused = active &&
+        sql"""SELECT r.distributing OR c.retired_at IS NOT NULL FROM round r LEFT JOIN contest_jury c ON c.id = r.contest_id
+              WHERE r.id = $id""".map(_.boolean(1)).single().getOrElse(false)
       // read after the round's lock (isOpen): a job freezes and releases it under that lock; the state it takes
       // when the job ends, before this change
       val held = heldByJob(Seq(id)).get(id)
       val (archived, jurorChanges) = startOrStop(id, active, by, wasOpen, held)
-      (archived, jurorChanges, held)
+      (refused, archived, jurorChanges, held)
     }
     RoundJurorChanges.log(jurorChanges)
     if (archived) RoundImageCounts.invalidate(id)
@@ -1011,7 +1015,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * freeze while open), a plain read in one query: the conflict-of-interest rule's
     * ([[services.GalleryService.othersVotesVisible]]).
     */
-  def openIds(ids: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] =
+  def openIds(ids: Seq[Long])(implicit session: DBSession): Set[Long] =
     if (ids.isEmpty) Set.empty
     else
       sql"SELECT id FROM round WHERE id IN (${ids.distinct}) AND ${openCond(sqls"round")}".map(_.long(1)).list().toSet
@@ -1093,12 +1097,18 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   /** The live round a new-round form's token saved: a deleted round's token answers none (its form
     * is then saved without the token, [[submitTokenTaken]]).
     */
-  def findBySubmitToken(token: String)(implicit session: DBSession = AutoSession): Option[Round] =
+  def findBySubmitToken(token: String)(implicit session: DBSession): Option[Round] =
     where(sqls.eq(r.submitToken, token).and.isNull(r.deletedAt)).apply().headOption
 
   /** Whether any round, deleted or not, holds the token (its unique index): a form can't save another with it. */
-  def submitTokenTaken(token: String)(implicit session: DBSession = AutoSession): Boolean =
+  def submitTokenTaken(token: String)(implicit session: DBSession): Boolean =
     sql"SELECT 1 FROM round WHERE submit_token = $token LIMIT 1".map(_ => true).single().isDefined
+
+  /** The round with its jurors with a vote row ([[Round.numberOfAssignedJurors]]: a yes/no round's score
+    * denominator), read in the caller's session.
+    */
+  def withJurorCount(round: Round)(implicit session: DBSession): Round =
+    round.copy(jurorCount = Some(VoteJdbc.allJurors(round.getId)))
 
   /** The contest's rounds, read in the caller's transaction (e.g. under a round's lock). */
   def findByContestIn(contest: Long)(implicit session: DBSession): Seq[Round] =
@@ -1110,12 +1120,12 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * A statement of its own, not the mapper's `countBy`: that one adds the joins of any default association
     * registered on the mapper to its `count(1)` (a jurors' association once counted a row per juror of each round).
     */
-  def countByContest(contestId: Long): Long =
+  def countByContest(contestId: Long)(implicit session: DBSession): Long =
     sql"SELECT COUNT(*) FROM round WHERE contest_id = $contestId".map(_.long(1)).single().getOrElse(0L)
 
   case class RoundStatRow(juror: Long, rate: Int, count: Int)
 
-  def roundUserStat(roundId: Long): Seq[RoundStatRow] =
+  def roundUserStat(roundId: Long)(implicit session: DBSession): Seq[RoundStatRow] =
     sql"""SELECT s.jury_id, s.rate, count(1) FROM vote s
     WHERE s.round_id = $roundId
     GROUP BY s.jury_id, s.rate"""
@@ -1125,7 +1135,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   /** Distinct images selected (rate 1) in a binary round: a scan of the round's
     * entries in vote_round_page_rate_idx, without reading the rows.
     */
-  def selectedImageCount(roundId: Long): Int =
+  def selectedImageCount(roundId: Long)(implicit session: DBSession): Int =
     sql"""SELECT COUNT(DISTINCT s.page_id) FROM vote s
           WHERE s.round_id = $roundId AND ${VoteSql.selected()}"""
       .map(_.int(1))
@@ -1138,7 +1148,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * as its votes are of kinds. One scan of the round's entries in
     * vote_round_page_rate_idx, without reading the rows.
     */
-  def imageCountsByRate(roundId: Long): Map[Int, Int] =
+  def imageCountsByRate(roundId: Long)(implicit session: DBSession): Map[Int, Int] =
     sql"""SELECT COALESCE(SUM(t.a > 0), 0), COALESCE(SUM(t.u > 0), 0), COALESCE(SUM(t.r > 0), 0) FROM (
             SELECT SUM(${VoteSql.positive()}) a, SUM(${VoteSql.unrated()}) u, SUM(${VoteSql.rejected()}) r FROM vote s
             WHERE s.round_id = $roundId GROUP BY s.page_id) t"""
@@ -1187,7 +1197,7 @@ object RoundUser extends JoinTable[RoundUser] {
   /** The rounds' jurors who can vote ([[votingJurorCond]]) by round; a round with none is absent.
     * One grouped read.
     */
-  def activeCounts(roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Int] =
+  def activeCounts(roundIds: Seq[Long])(implicit session: DBSession): Map[Long, Int] =
     if (roundIds.isEmpty) Map.empty
     else
       sql"""SELECT ru.round_id, COUNT(*) FROM round_user ru JOIN round r ON r.id = ru.round_id
@@ -1200,7 +1210,7 @@ object RoundUser extends JoinTable[RoundUser] {
     * Nobody can vote in them (DG10: the staff are warned, nothing is refused): the Rounds table's
     * icon, the statistics page's notice, the flash after a start or a pause, health H12. One read.
     */
-  def openWithoutActiveJuror(rounds: Seq[Round])(implicit session: DBSession = AutoSession): Set[Long] = {
+  def openWithoutActiveJuror(rounds: Seq[Round])(implicit session: DBSession): Set[Long] = {
     val ids = rounds.flatMap(_.id)
     if (ids.isEmpty) Set.empty
     else
@@ -1216,12 +1226,12 @@ object RoundUser extends JoinTable[RoundUser] {
     * get no new images ([[User.distributionJurors]]) and may not vote; a juror without a row (a
     * legacy round's) is not stopped.
     */
-  def isStopped(roundId: Long, userId: Long)(implicit session: DBSession = AutoSession): Boolean =
+  def isStopped(roundId: Long, userId: Long)(implicit session: DBSession): Boolean =
     sql"""SELECT 1 FROM round_user WHERE round_id = $roundId AND user_id = $userId AND active = FALSE"""
       .map(_.int(1)).single.apply().isDefined
 
   /** Of `roundIds`, those where the user is stopped ([[isStopped]]), in one query (GraphQL's `myStatus`). */
-  def stoppedIn(userId: Long, roundIds: Seq[Long])(implicit session: DBSession = AutoSession): Set[Long] =
+  def stoppedIn(userId: Long, roundIds: Seq[Long])(implicit session: DBSession): Set[Long] =
     if (roundIds.isEmpty) Set.empty
     else
       sql"""SELECT round_id FROM round_user WHERE round_id IN (${roundIds.distinct}) AND user_id = $userId AND active = FALSE"""

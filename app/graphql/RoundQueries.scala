@@ -49,7 +49,8 @@ object RoundQueries {
     */
   def roundById(ctx: GraphQLContext, id: String): GraphQLSchema.RoundView = {
     val RoundAccess(round, viewer) = roundIn(ctx, id)
-    GraphQLSchema.roundViews(ctx, viewer, Seq(round)).headOption
+    // a read of its own: the resolver's
+    PoolTxRunner.read(implicit s => GraphQLSchema.roundViews(ctx, viewer, Seq(round))).headOption
       .getOrElse(throw ctx.denied(Secured.Denial.round(round, User.ACCESS_ROLES)))
   }
 
@@ -100,7 +101,9 @@ object RoundQueries {
       PoolTxRunner.read(implicit s => CommentJdbc.roundCounts(stat.round.contestId, stat.round.getId))
 
     /** Open, but none of its jurors can vote in it (DG10): the statistics page's notice. */
-    lazy val noActiveJuror: Boolean = RoundUser.openWithoutActiveJuror(Seq(stat.round)).nonEmpty
+    lazy val noActiveJuror: Boolean =
+      // a read of its own: the field's, read only when a query asks for it
+      PoolTxRunner.read(implicit s => RoundUser.openWithoutActiveJuror(Seq(stat.round)).nonEmpty)
   }
 
   /** `roundStat(roundId)`: the web round statistics page's numbers (`RoundController.roundStat`, the
@@ -120,10 +123,12 @@ object RoundQueries {
     if (!viewer.canViewOrgInfo(round))
       throw ctx.denied(Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES), GraphQLError.forbidden)
     ctx.checkDeadline()
-    val stat = RoundService.roundStat(Round, round.getId, round, withDeletedFiles = true)
-    // a read of its own: the GraphQL area reads per resolver until its step
-    RoundStatView(view, stat, viewer, PoolTxRunner.read(implicit s => GalleryService.othersVotesVisible(viewer, round)),
-      GraphQLSchema.emailVisible(ctx.user, Seq(round.contestId)))
+    // the resolver's one read: the numbers and the conflict-of-interest rule
+    val (stat, others) = PoolTxRunner.read { implicit s =>
+      (RoundService.roundStat(Round, round.getId, round, withDeletedFiles = true),
+        GalleryService.othersVotesVisible(viewer, round))
+    }
+    RoundStatView(view, stat, viewer, others, GraphQLSchema.emailVisible(ctx.user, Seq(round.contestId)))
   }
 
   // --- slice 3: a round's files as its galleries list them
@@ -155,13 +160,12 @@ object RoundQueries {
         userId.fold(viewer.getId)(id =>
           id.toLongOption.filter(_ >= 0).getOrElse(throw GraphQLError.badInput("bad_user_id")))
       ctx.checkDeadline()
-      // the viewer's rounds before the read (Round's provider); then the gallery checks in one read, in the web
-      // gallery's order
-      val rounds = gallery.viewerRounds(viewer, round)
-      val (refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
+      // one read: the viewer's rounds, then the gallery checks, in the web gallery's order
+      val (rounds, refusal, paused, viewAs) = PoolTxRunner.read { implicit s =>
+        val rounds = gallery.viewerRounds(viewer, round)
         val refusal = gallery.refusal(viewer, Some(round), round.contestId, rounds)
         val paused = refusal.isEmpty && gallery.pausedFor(viewer, round)
-        (refusal, paused,
+        (rounds, refusal, paused,
           if (refusal.isEmpty && !paused) gallery.viewAs(viewer, round, asUserId) else GalleryService.ViewAs.Allowed)
       }
       refusal match {

@@ -55,17 +55,16 @@ class ImageDiscussionController @Inject() (cc: ControllerComponents, galleryServ
             requested.map(_.contestId).orElse(contestId), round.map(id => s"round:$id"), commenterRoles))) {
           targetRound =>
             val user = Secured.inContest(sessionUser, targetRound.contestId)
-            // the user's rounds before the read (Round's provider; a round in review needs none)
-            val rounds = if (targetRound.distributing) Nil else galleryService.viewerRounds(user, targetRound)
-            // one read: the round in review's check, the round's refusal, and once they allow it whether the file is in
-            // the user's view of the round (takesComment, the one condition of taking the comment, the files' large
-            // view's form's too), and the way back
-            val (refusal, takes, mayComment, back) = PoolTxRunner.read { implicit s =>
+            // one read: the user's rounds (a round in review needs none), the round in review's check, the round's
+            // refusal, and once they allow it whether the file is in the user's view of the round (takesComment, the one
+            // condition of taking the comment, the files' large view's form's too), and the way back
+            val (rounds, refusal, takes, mayComment, back) = PoolTxRunner.read { implicit s =>
+              val rounds = if (targetRound.distributing) Nil else galleryService.viewerRounds(user, targetRound)
               val inReview = targetRound.distributing && ImageDiscussionController.inReview(user, targetRound, pageId)
               val refusal = Option.unless(targetRound.distributing)(
                 galleryService.refusal(user, Some(targetRound), targetRound.contestId, rounds)).flatten
               val takes = ImageDiscussionController.takesComment(user, targetRound, pageId, inReview, refusal)
-              (refusal, takes,
+              (rounds, refusal, takes,
                 takes || targetRound.distributing ||
                   ImageDiscussionController.mayComment(user, targetRound, refusal, pageId),
                 returnUrl(user, targetRound, pageId, region, asUserId))

@@ -139,19 +139,24 @@ class GalleryController @Inject() (
       roundId: Long = 0
   ): EssentialAction = noStore(withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) {
     sessionUser => implicit request =>
-      val maybeRound =
-        if (roundId == 0) JurorContests.firstOpenRound(sessionUser)
-        else Round.findById(roundId)
-      // a round of another of the user's contests opens in that contest
-      val user = maybeRound.fold(sessionUser)(r => Secured.inContest(sessionUser, r.contestId))
-
-      maybeRound.fold {
-        // no such round, or no active one: a page saying so, not a server error
-        if (roundId == 0) JurorContests.noRoundPage(sessionUser)
-        else NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found"))
-      } { round =>
-        Secured.switchingContest(sessionUser, user)(gallery(user, view, asUserId, at, region, round))
+      // one read: the round (the user's first open one for round 0), then the gallery's ([[gallery]]); the page drawn
+      // after it
+      val page: () => Result = tx.read { implicit s =>
+        val maybeRound =
+          if (roundId == 0) JurorContests.firstOpenRound(sessionUser)
+          else Round.findById(roundId)
+        maybeRound.fold[() => Result] {
+          // no such round, or no active one: a page saying so, not a server error
+          if (roundId == 0) JurorContests.noRoundPageOf(sessionUser)
+          else () => NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.round.not.found"))
+        } { round =>
+          // a round of another of the user's contests opens in that contest
+          val user = Secured.inContest(sessionUser, round.contestId)
+          val shown = gallery(user, view, asUserId, at, region, round)
+          () => Secured.switchingContest(sessionUser, user)(shown())
+        }
       }
+      page()
   })
 
   private def gallery(
@@ -161,17 +166,17 @@ class GalleryController @Inject() (
       at: Either[Int, Long],
       region: String,
       round: Round
-  )(implicit request: Request[AnyContent]): Result = {
-    // the rounds listed beside it, before the read: Round's provider (GalleryService.viewerRounds)
-    val rounds = galleryService.viewerRounds(user, round)
+  )(implicit request: Request[AnyContent], session: DBSession): () => Result = {
     // the comments report and its CSV: the round's contest's admins, organizers and root, as the view menu that
     // offers it; a juror only their own list's report (the round filters proposal v4 §2.2), never its CSV, another
     // juror's or all the jurors' (refused below, as JSON to a script, before viewAs, whose refusal is a page)
     val commentsRefused = view.exists(_.comments) && !user.canViewOrgInfo(round) &&
       !(view.contains(GalleryView.Comments) && user.id.contains(asUserId))
-    // one read: the viewer's checks, in their order (the refusal, the pause, then, the comments view allowed, whose
-    // votes they may view), and only once they allow it the list's page; the page is drawn after the read
-    val page: () => Result = tx.read { implicit s =>
+    // in the action's read: the rounds listed beside it, the viewer's checks, in their order (the refusal, the pause,
+    // then, the comments view allowed, whose votes they may view), and only once they allow it the list's page; the
+    // page is drawn by the function returned, after the read
+    val rounds = galleryService.viewerRounds(user, round)
+    locally {
       val refusal = galleryService.refusal(user, Some(round), round.contestId, rounds)
       lazy val paused = galleryService.pausedFor(user, round)
       lazy val viewAs = galleryService.viewAs(user, round, asUserId)
@@ -230,12 +235,10 @@ class GalleryController @Inject() (
             }
         }
     }
-    page()
   }
 
   /** A page of a round's list, read in the action's read (`session`): what its view shows read now, the page drawn
-    * by the function returned, after the read, with what is read outside it (the other rounds of the comments:
-    * Round's provider).
+    * by the function returned, after the read.
     */
   private def galleryOf(
       user: User,
@@ -336,23 +339,23 @@ class GalleryController @Inject() (
         // a criteria round's results drawn per criterion, as by rate: the round with its number
         // of criteria (withCriteria), else a 3-criteria 4/4/4 vote would be 12 stars
         val criteria = criteriaResults(list, shown)
+        val otherRounds =
+          if (!staff) Nil else comments.values.flatten.map(_.roundId).filter(_ != round.getId).toSeq.distinct
+        val commentRounds =
+          if (otherRounds.isEmpty) Map.empty[Long, Round]
+          else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
         () => {
-          val otherRounds =
-            if (!staff) Nil else comments.values.flatten.map(_.roundId).filter(_ != round.getId).toSeq.distinct
-          // after the read: Round's provider
-          val commentRounds =
-            if (otherRounds.isEmpty) Map.empty[Long, Round]
-            else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r).toMap
           Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(list, criteria),
             shown, pages, rounds, placeMenu, votes, comments, commentRounds, total, commenter, galleries, authors,
             change)))
         }
 
       case GalleryView.CommentsCsv =>
-        // the list's page ids now; their files and comments a chunk at a time as the rows stream
+        // the list's page ids and the contest's rounds now; their files and comments a chunk at a time as the rows stream
         val pageIds = Csv.commentPageIds(list)
+        val contestRounds = Round.findByContest(round.contestId)
         () =>
-          csvStream(Csv.commentRows(list, pageIds)(blocking, messagesApi.preferred(request)),
+          csvStream(Csv.commentRows(list, pageIds, contestRounds)(blocking, messagesApi.preferred(request)),
             "WLXJury_Round_" + round.description + "_comments")
 
       case GalleryView.FileList =>
@@ -479,13 +482,13 @@ class GalleryController @Inject() (
   def countries(asUserId: Long, region: String, roundId: Long): EssentialAction =
     withAuthJsonOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
       import play.api.libs.json.Json
-      Round.findById(roundId).fold[Result](NotFound(Json.obj("error" -> "round_not_found"))) { round =>
-        val user = Secured.inContest(sessionUser, round.contestId)
-        // the user's rounds before the read (Round's provider); then one read: the viewer's checks (whether they may
-        // view the round, and whose votes) and, once they allow it, the contest's countries and the list's files in each
-        val rounds = galleryService.viewerRounds(user, round)
-        val messages: Messages = messagesApi.preferred(request)
-        val menu: () => Result = tx.read { implicit s =>
+      val messages: Messages = messagesApi.preferred(request)
+      // one read: the round, the user's rounds, the viewer's checks (whether they may view the round, and whose votes)
+      // and, once they allow it, the contest's countries and the list's files in each
+      val menu: () => Result = tx.read { implicit s =>
+        Round.findById(roundId).fold[() => Result](() => NotFound(Json.obj("error" -> "round_not_found"))) { round =>
+          val user = Secured.inContest(sessionUser, round.contestId)
+          val rounds = galleryService.viewerRounds(user, round)
           Option.when(galleryService.mayViewRound(user, round, rounds) && user.canViewOrgInfo(round))(
             galleryService.viewAs(user, round, asUserId)) match {
             case None =>
@@ -506,8 +509,8 @@ class GalleryController @Inject() (
                 }
           }
         }
-        menu()
       }
+      menu()
     }
 
   /** The list's regions (without its region filter), named by the contest's kind, with the
@@ -542,13 +545,13 @@ class GalleryController @Inject() (
   def regions(asUserId: Long, region: String, roundId: Long): EssentialAction =
     withAuthJsonOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
       import play.api.libs.json.Json
-      Round.findById(roundId).fold[Result](NotFound(Json.obj("error" -> "round_not_found"))) { round =>
-        val user = Secured.inContest(sessionUser, round.contestId)
-        // the user's rounds before the read (Round's provider); then one read: the viewer's checks (the round's state
-        // to a juror it is not open to now, or whose votes they may view) and, once they allow it, the list's regions
-        val rounds = galleryService.viewerRounds(user, round)
-        val messages: Messages = messagesApi.preferred(request)
-        val menu: () => Result = tx.read { implicit s =>
+      val messages: Messages = messagesApi.preferred(request)
+      // one read: the round, the user's rounds, the viewer's checks (the round's state to a juror it is not open to now,
+      // or whose votes they may view) and, once they allow it, the list's regions
+      val menu: () => Result = tx.read { implicit s =>
+        Round.findById(roundId).fold[() => Result](() => NotFound(Json.obj("error" -> "round_not_found"))) { round =>
+          val user = Secured.inContest(sessionUser, round.contestId)
+          val rounds = galleryService.viewerRounds(user, round)
           if (!galleryService.mayViewRound(user, round, rounds)) {
             // its juror on a round not open to them now: the gallery's 409 with its reason (DG7)
             val state = galleryService.roundState(user, round, rounds)
@@ -573,8 +576,8 @@ class GalleryController @Inject() (
                 }
             }
         }
-        menu()
       }
+      menu()
     }
 
   def selectWS(roundId: Long, pageId: Long, select: Int, criteria: Option[Long] = None, rates: Option[Int] = None)
@@ -651,8 +654,8 @@ class GalleryController @Inject() (
               Conflict(Json.obj("error" -> "round_rating_changed"))
             case Left(_) => Conflict(Json.obj("error" -> "round_closed"))
             // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
-            // above, not "not found"
-            case Right(false) if RoundUser.isStopped(roundId, user.getId) =>
+            // above, not "not found". A read of its own: it must follow the vote's transaction
+            case Right(false) if tx.read(implicit s => RoundUser.isStopped(roundId, user.getId)) =>
               Conflict(Json.obj("error" -> "round_closed"))
             case Right(false) => NotFound(Json.obj("error" -> "not_found"))
             case Right(true)  => Ok("success")

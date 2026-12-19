@@ -5,6 +5,7 @@ import flow.{Availability, Phase, RoundActions, RoundFacts, Viewer}
 import org.intracer.wmua.ContestJury
 import play.api.libs.typedmap.TypedKey
 import play.api.mvc.RequestHeader
+import scalikejdbc.DBSession
 import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundSourceSnapshot}
 
 /** File rules, the round's first tab (design D, step 5; task B3 of
@@ -202,10 +203,10 @@ object RoundRulesPage {
   /** The page of `round` read only, for one who sees its organizer info but does not administer it (an organizer: every
     * action hidden), with the phase's `reading`, its files by status (`counts`) and the contest's `rounds` the page read.
     */
-  def forReader(round: Round, rounds: Seq[Round], reading: RoundPhases.Reading, counts: Map[String, Int])
-      : RoundRulesPage =
+  def forReader(round: Round, rounds: Seq[Round], reading: RoundPhases.Reading, counts: Map[String, Int])(implicit
+      session: DBSession): RoundRulesPage =
     RoundRulesPage(round, rounds, reading.phase, availability(reading.phase, Viewer.Organizer, RoundFacts()),
-      RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId), RoundChanges.values(round, Nil),
+      RoundSourceSnapshot.summariesForIn(Seq(round)).get(round.getId), RoundChanges.values(round, Nil),
       Option.when(reading.phase != Phase.Matching)(counts.getOrElse(RoundImageJdbc.Status.Dq, 0)))
 
   /** Whether `user` reads `round`'s files' disqualified ones on Matching files' Disqualified tab. */
