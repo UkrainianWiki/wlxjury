@@ -6,16 +6,15 @@
 # every later job, an exact hit with no save, fetched the application's jars from Maven Central,
 # which answers HTTP 429 to too many of them.
 #
-# Keyed on the files that name dependencies: build.sbt, project/*.sbt, sbt's version, the
-# scalafmt version and the scalawiki pin (whose own dependencies come from Maven Central).
-# project/*.scala names none. A key that misses restores the newest cache with the same prefix
+# Keyed on the files that name dependencies: build.sbt (scalawiki's version too), project/*.sbt,
+# sbt's version and the scalafmt version. project/*.scala names none. A key that misses restores the newest cache with the same prefix
 # (a PR's own, then its base branch's), so only what changed is downloaded. Bump v1 to start
 # empty: the saver adds to the cache it restored and never removes old versions.
 #
-# Not cached: ~/.ivy2/local, where the scalawiki action publishes the pinned build (its own cache,
-# keyed on the commit), nor Ivy's copy of scalawiki's metadata, nor sbt's lock files. The save
-# mode deletes those two from the runner just before saving: actions/cache matches a listed path
-# without its descendants, so a `!` pattern under ~/.sbt or ~/.ivy2/cache would exclude nothing.
+# scalawiki's package (GitHub Packages, a release and so immutable) is in Coursier's cache like
+# any other library. Not cached: ~/.ivy2/local, nor sbt's lock files. The save mode deletes the
+# lock files from the runner just before saving: actions/cache matches a listed path without its
+# descendants, so a `!` pattern under ~/.sbt would exclude nothing.
 #
 # The saver computes the key once, before sbt runs (its scalafmtSbt may rewrite the build files),
 # and passes it to the save mode as `key`, so that it saves under the key the lookup asked for.
@@ -50,7 +49,7 @@ runs:
       env:
         MODE: ${{ inputs.mode }}
         GIVEN_KEY: ${{ inputs.key }}
-        INPUTS_HASH: ${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', '.scalafmt.conf', 'project/scalawiki.sha') }}
+        INPUTS_HASH: ${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', '.scalafmt.conf') }}
       run: |
         set -euo pipefail
         case "$MODE" in
@@ -78,14 +77,14 @@ runs:
         lookup-only: ${{ inputs.mode == 'lookup' }}
 
     # What the cache must not hold (see the top); logged, so a run shows what went
-    - name: Leave out scalawiki's Ivy metadata and sbt's lock files
+    - name: Leave out sbt's lock files
       if: inputs.mode == 'save'
       shell: bash
       run: |
         set -euo pipefail
         shopt -s nullglob
         gone=()
-        for path in ~/.ivy2/cache/org.scalawiki ~/.sbt/*.lock ~/.sbt/boot/sbt.boot.lock; do
+        for path in ~/.sbt/*.lock ~/.sbt/boot/sbt.boot.lock; do
           if [ -e "$path" ]; then gone+=("$path"); fi
         done
         echo "removing: ${gone[*]:-nothing}"

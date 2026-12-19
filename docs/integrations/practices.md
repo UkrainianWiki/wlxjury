@@ -90,34 +90,36 @@ answers a thumbnail at any other width with 400 at the edge
 
 ## 2. scalawiki
 
-**2.1 Pinned to a commit.** wlxjury builds against `UkrainianWiki/scalawiki` `origin/page-categories`
-at the commit in `project/scalawiki.sha` (version `0.7.0-SNAPSHOT`). Locally it comes from `~/.ivy2/local` via scalawiki's
-`publishLocal` of that commit: check out scalawiki at the SHA and publish its three modules, as
-[DEV.md](../../DEV.md) says (a snapshot published from another checkout has the same version, so
-nothing tells them apart: publish again after the SHA changes); CI's composite action `.github/actions/scalawiki` fetches that commit and runs
-`publishLocal`, cached by SHA. The SHA is in one file, `project/scalawiki.sha`, which the
-action reads (every workflow uses it without a `sha` input): bump it there. *Why:* a snapshot that exists
-only in each developer's `~/.ivy2/local` can't be reproduced; the pin makes CI and laptops build
-the same code.
+**2.1 A published release.** wlxjury builds against a tagged scalawiki release from scalawiki's
+GitHub Packages repository (`https://maven.pkg.github.com/UkrainianWiki/scalawiki`, group
+`org.scalawiki`): `ScalawikiVersion` in `build.sbt`, `0.7.0` (tag `0.7.0`), the one place the
+version is set. `build.sbt` asks `~/.ivy2/local`, Maven Central, `~/.m2` and then GitHub Packages
+last, so every other library is found on Central and a locally published scalawiki wins. The
+registry wants a token even for a public package: `build.sbt`'s credentials read
+`GITHUB_PACKAGES_TOKEN`, else `GITHUB_TOKEN`. CI passes the workflow's own token
+(`permissions: packages: read`, and `GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}` in each sbt step's
+env, since the permission alone sets no variable); a developer uses a classic PAT with only
+`read:packages` ([DEV.md](../../DEV.md)). A release is immutable: scalawiki publishes each tag
+once and never moves or deletes it, and a fix is a new tag. Moving to a new release is a change of
+`ScalawikiVersion` in a PR of its own, whose CI resolves it from the package. Joint work on both
+repositories publishes scalawiki locally as `0.7.0-SNAPSHOT` and runs wlxjury with
+`-Dscalawiki.version=0.7.0-SNAPSHOT` (DEV.md). *Why:* a snapshot that exists only in each
+developer's `~/.ivy2/local` can't be reproduced; a published release makes CI and laptops build
+the same code. (Until 2026-12-18 the pin was a commit in `project/scalawiki.sha`, built from
+source by a CI action: docs/plans/2026-11-03-ci-and-scalawiki-packages.md.)
 
-**2.2 Read scalawiki at its pinned commit.** A local scalawiki checkout or `target/dep-sources` may
-be on another branch or older: read `git show <sha>:<path>` in scalawiki, `<sha>` from wlxjury's `project/scalawiki.sha` (or `origin/page-categories`)
-before concluding that something is or isn't in scalawiki.
+**2.2 Read scalawiki at its release tag.** A local scalawiki checkout may be on another branch or
+newer: read `git show <tag>:<path>` in scalawiki, `<tag>` being `ScalawikiVersion` (`0.7.0`),
+or the package's sources jar (`target/dep-sources`), before concluding that something is or isn't
+in scalawiki.
 
 **2.3 Pekko in step.** Pekko and Pekko HTTP come with scalawiki too; wlxjury's `PekkoVersion` (1.0.3)
 and `PekkoHttpVersion` (1.0.1) in `build.sbt` match scalawiki's `project/Dependencies.scala`
 (`Library.Pekko`). Bump scalawiki first, then wlxjury, then rerun the image cache specs
 (secure-coding §19, [dependencies](../dependencies/practices.md) §3).
 
-**2.4 Planned: a published package.** GitHub Packages under the existing group `org.scalawiki`
-(`scalawiki-core_2.13`, `scalawiki-wlx_2.13`, `http-extensions_2.13`), released only from tags
-(`0.7.0-M1` first, on top of scalawiki's Java 17 and publishing branches: the CI plan's "First
-release"), no published snapshots, versions never moved or deleted;
-wlxjury resolves `~/.ivy2/local`, `~/.m2`, Maven Central, then GitHub Packages last, and
-`-Dscalawiki.version=0.7.0-SNAPSHOT` for joint work. The drafts are in `docs/plans/ci-drafts/`.
-
-**2.5 Changes to scalawiki** go to that repository as their own PRs (the anonymous-tests diff
-before the publishing one), then the pin moves.
+**2.4 Changes to scalawiki** go to that repository as their own PRs; once released under a new
+tag, `ScalawikiVersion` moves.
 
 ## 3. OAuth providers
 
@@ -161,7 +163,7 @@ with `oauth.connectTimeout`/`readTimeout`; at most `oauth.maxConcurrent` exchang
 | 1.3 page sizes and relogin | `CommonsLoginSpec`, `MwCommonsSourceSpec` | enforced |
 | 1.5 retries | `MwCommonsSourceSpec` (with a short `retryDelay`); `LocalImageCacheServiceSpec` (429, `Retry-After`, `maxAttempts`) | enforced |
 | 1.7 outbound hosts | `LocalImageCacheServiceSpec` ("a fetch"), `ImageProxyFileCheckSpec`; G10 `OutboundHostsSpec` | enforced per path; G10 planned |
-| 2.1 one SHA in every workflow | `project/scalawiki.sha`, read by `.github/actions/scalawiki` | enforced (one copy) |
+| 2.1 one scalawiki version | `ScalawikiVersion` in `build.sbt`, resolved from the package in CI | enforced (one copy) |
 | 2.3 Pekko in step | `build.sbt` comment | review only |
 | 3.1 hosts listed exactly | `OAuthControllerSpec`, `OAuthRouterSpec` | enforced |
 | 3.4 authoritative emails | `GoogleIdTokensSpec`, `ProvidersSpec`, `IdentityLinkerSpec` | enforced |

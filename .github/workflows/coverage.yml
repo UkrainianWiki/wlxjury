@@ -17,6 +17,8 @@ on:
 
 permissions:
   contents: read
+  # scalawiki from GitHub Packages (build.sbt), which wants a token even for a public package
+  packages: read
 
 concurrency:
   # As in ci.yml: PRs cancel their older run; other events get a group per event and commit.
@@ -62,17 +64,15 @@ jobs:
       - name: Report script tests
         run: python3 -B -m unittest discover -s scripts -p test_coverage_reports.py
 
-      - name: scalawiki (interim, from source)
-        uses: ./.github/actions/scalawiki
-        with:
-          jdk: 17
-
       - name: Pull the test database image
         run: docker pull -q mariadb:10.6.22
 
-      # Resolution only (no tests, no credentials), retried past Maven Central's rate limit
+      # Resolution only (no tests, no wiki credentials), retried past Maven Central's rate limit;
+      # GITHUB_TOKEN is build.sbt's credentials for scalawiki's package (the permission sets no variable)
       - name: sbt dependencies
         uses: ./.github/actions/sbt-resolve
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           commands: coverage update scalaCompilerBridgeBinaryJar
 
@@ -89,6 +89,8 @@ jobs:
           -Dwlxjury.test.forks=3
           'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")'
           coverage Test/compile test coverageReport
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Coverage summary
         if: always()
@@ -136,7 +138,7 @@ jobs:
 
       - name: End of the log
         if: failure()
-        # A setup step (e.g. the scalawiki build) can fail before sbt writes any log
+        # A setup step (e.g. dependency resolution) can fail before sbt writes any log
         run: tail -n 400 target/checks/*.log || true
 
       - name: Upload coverage reports and logs

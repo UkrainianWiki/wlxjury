@@ -17,6 +17,8 @@ on:
 
 permissions:
   contents: read
+  # scalawiki from GitHub Packages (build.sbt), which wants a token even for a public package
+  packages: read
 
 concurrency:
   # a group per event and commit: GitHub keeps only one pending run per group
@@ -43,13 +45,12 @@ jobs:
       # The shared sbt dependency cache, restored only (ci.yml's dependency-cache job saves it)
       - name: sbt dependency cache
         uses: ./.github/actions/sbt-dependencies
-      - name: scalawiki (interim, from source)
-        uses: ./.github/actions/scalawiki
-        with:
-          jdk: 17
       # Fetched before the real work, and retried past Maven Central's HTTP 429
       - name: sbt dependencies
         uses: ./.github/actions/sbt-resolve
+        # build.sbt's credentials read it (scalawiki's package); the permission alone sets no variable
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Live Commons specs
         # -Dintegration goes to sbt's JVM; build.sbt forwards it to the forked test JVM.
         # testOnly skips build.sbt's jsTest (it is wired into `test` only).
@@ -58,6 +59,8 @@ jobs:
           sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 -Dintegration=true
           'set Test / javaOptions ++= Seq("-Dfile.encoding=UTF-8")'
           'testOnly controllers.contest.imports.AppendImagesSpec controllers.contest.imports.ImagesFromListSpec services.images.LocalImageCacheServiceIntegrationSpec services.imports.commons.MwMonumentListSourceSpec'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: End of the log
         if: failure()
         run: tail -n 400 target/checks/*.log
