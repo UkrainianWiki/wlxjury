@@ -294,7 +294,8 @@ Editing another account checks the editor's admin or root role in the contest of
 another tab may have switched: an admin only for its members, root any account. A save from a
 contest the editor doesn't administer is a 403, one for an account that has left it a 404, both
 before the form's errors are shown again (they show the account); no role is written in a contest
-other than the page's.
+other than the page's. Every page sends the `contest` field; a request without it acts in the session's
+contest, under the same checks.
 A juror sees only their own votes (`GalleryService.viewerRounds`, `mayViewRound`, `viewAs`);
 others' votes (or `asUserId == 0`, all jurors) only for `User.canViewOrgInfo`, and only of a
 juror of the round (`User.isRoundJuror`; otherwise 404). The galleries' juror menu lists the same

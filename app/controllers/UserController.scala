@@ -392,7 +392,8 @@ class UserController @Inject() (cc: ControllerComponents,
     * @param userId userId of the user to edit
     * @param contestId the contest whose role the form shows (root: if the account is in it, else its latest);
     *   none, the session's. An admin opens it as an admin of that contest, which becomes the session's
-    *   ([[Secured.withAuth]]), never with another contest's role shown instead
+    *   ([[Secured.withAuth]]), never with another contest's role shown instead; one's own page opens in it too,
+    *   else (not in that contest) in the session's
     * @return edit user form view
     */
   def editUser(userId: Long, contestId: Option[Long] = None, returnTo: Option[String] = None): EssentialAction =
@@ -402,8 +403,11 @@ class UserController @Inject() (cc: ControllerComponents,
         editableUser(user, userId, contestId).fold(Redirect(routes.LoginController.index)) { editedUser =>
           // returnTo: the page the profile was opened from (the navbar's link), read again by
           // ownProfile from the request
-          if (user.id.contains(userId)) ownProfile(Ok, user)
-          else {
+          if (user.id.contains(userId)) {
+            // the permission lets one's own page in whatever the contest: the link's, if one is in it
+            val actor = contestId.fold(user)(Secured.inContest(user, _))
+            Secured.switchingContest(user, actor)(ownProfile(Ok, actor))
+          } else {
             val pageContest = editedUser.contestId.orElse(user.currentContest)
             val refusal = ShareLinkService.mayCreate(user, editedUser, AccountTokenJdbc.PasswordReset, pageContest,
               oauthSettings.wikimediaConfigured)
@@ -567,8 +571,9 @@ class UserController @Inject() (cc: ControllerComponents,
     * `contest` field), not in the session's, which another tab may have switched since: the user's role there and
     * the account's are what counts ([[Secured.inContest]]), and the session's contest stays. Checked before the form
     * is shown again with its errors, which shows the account: who doesn't administer the page's contest is denied
-    * (403), and an account not in it (any more) is not found (404). One's own profile is saved in any case, its role
-    * only in the page's contest.
+    * (403), and an account not in it (any more) is not found (404). One's own profile is saved also after leaving
+    * the page's contest, its role only in that contest. Without the field, which every page sends, the session's
+    * contest counts as the page's.
     *
     * @return list of users
     */

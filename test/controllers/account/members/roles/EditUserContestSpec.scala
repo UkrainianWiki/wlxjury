@@ -190,6 +190,23 @@ class EditUserContestSpec extends AppDbSpec with AccountTestSupport {
       }
     }
 
+    "show one's own role in the link's contest too; in the session's, if one isn't in the link's" in {
+      testDbApp { implicit app =>
+        createContests(10, 20, 30)
+        val admin = member("admin@example.com", 10L -> "organizer", 20L -> "admin")
+        def shown(opened: Future[Result]) = Jsoup.parse(contentAsString(opened)).select("input[name=contest]").`val`
+        val own = page(admin, 20, admin.getId, 10)
+        status(own) === OK
+        shown(own) === "10"
+        session(own).get(Secured.CurrentContestId) must beSome("10")
+
+        val elsewhere = page(admin, 20, admin.getId, 30)
+        status(elsewhere) === OK
+        shown(elsewhere) === "20"
+        session(elsewhere).get(Secured.CurrentContestId).filterNot(_ == "20") must beNone
+      }
+    }
+
     "be refused to an admin of the session's contest only" in {
       testDbApp { implicit app =>
         createContests(10, 20)
