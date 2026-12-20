@@ -18,6 +18,7 @@ import services.PasswordHasher
 import services.{SMTPOrWikiMail, UserService}
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.net.URLEncoder
 import scala.concurrent.Future
@@ -75,15 +76,16 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "keep the login page, with its error, for a wrong password [J-03]" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val email = Unique.email("qwerty", "dot.com")
         TestData.createAccount(
-          User("name", "qwerty@dot.com", password = Some(PasswordHasher.default.hash("strong"))))
+          User("name", email, password = Some(PasswordHasher.default.hash("strong"))))
 
         val result = login
           .auth()
           .apply(
             FakeRequest()
               .withFormUrlEncodedBody(
-                "login" -> "qwerty@dot.com",
+                "login" -> email,
                 "password" -> "1234"
               )
               .withCSRFToken)
@@ -101,19 +103,20 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "no rights" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val email = Unique.email("qwerty", "dot.com")
         TestData.createAccount(
-          User("name", "qwerty@dot.com", password = Some(PasswordHasher.default.hash("strong"))))
+          User("name", email, password = Some(PasswordHasher.default.hash("strong"))))
         val result = appLogin
           .auth()
           .apply(
             FakeRequest()
               .withFormUrlEncodedBody(
-                "login" -> "qwerty@dot.com",
+                "login" -> email,
                 "password" -> "strong"
               )
               .withCSRFToken)
 
-        session(result).get(Secured.UserName) === Some("qwerty@dot.com")
+        session(result).get(Secured.UserName) === Some(email)
         // the denial page, saying whom to ask, not a redirect to /error
         val start = startPage(result)
         status(start) === FORBIDDEN
@@ -124,9 +127,10 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "root rights" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val email = Unique.email("qwerty", "dot.com")
         TestData.createAccount(
           User("name",
-            "qwerty@dot.com",
+            email,
             password = Some(PasswordHasher.default.hash("strong")),
             isRoot = true)
         )
@@ -135,7 +139,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
           .apply(
             FakeRequest()
               .withFormUrlEncodedBody(
-                "login" -> "qwerty@dot.com",
+                "login" -> email,
                 "password" -> "strong"
               )
               .withCSRFToken)
@@ -148,13 +152,14 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "return to the requested local page after signing in [J-07]" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val email = Unique.email("return", "dot.com")
         TestData.createAccount(
-          User("name", "return@dot.com", password = Some(PasswordHasher.default.hash("strong"))))
+          User("name", email, password = Some(PasswordHasher.default.hash("strong"))))
 
         val result = login.auth().apply(
           FakeRequest()
             .withFormUrlEncodedBody(
-              "login" -> "return@dot.com",
+              "login" -> email,
               "password" -> "strong",
               "returnTo" -> "/contest/628/files"
             )
@@ -163,7 +168,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
 
         status(result) === SEE_OTHER
         header(LOCATION, result) === Some("/contest/628/files")
-        session(result).get(Secured.UserName) === Some("return@dot.com")
+        session(result).get(Secured.UserName) === Some(email)
       }
     }
 
@@ -172,17 +177,17 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "(regression) start in the contest where the user is an active member, never a deactivated one" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val juror = TestData.createAccount(User("Juror", "juror@dot.com", None, Set("jury"),
-          Some(PasswordHasher.default.hash("strong")), Some(10L)))
-        TestData.addMembership(juror.getId, 20L, User.NO_ROLE)
+        val Seq(contest, other) = newContests(2)
+        val juror = TestData.createAccount(User("Juror", Unique.email("juror", "dot.com"), None, Set("jury"),
+          Some(PasswordHasher.default.hash("strong")), contest.id))
+        TestData.addMembership(juror.getId, other.getId, User.NO_ROLE)
 
         val result = appLogin.auth().apply(
-          FakeRequest().withFormUrlEncodedBody("login" -> "juror@dot.com", "password" -> "strong").withCSRFToken
+          FakeRequest().withFormUrlEncodedBody("login" -> juror.email, "password" -> "strong").withCSRFToken
         )
 
-        // a juror of contest 10 without a round yet: the page saying so, not a denial
-        session(result).get(Secured.CurrentContestId) === Some("10")
+        // a juror of the first contest without a round yet: the page saying so, not a denial
+        session(result).get(Secured.CurrentContestId) === Some(contest.getId.toString)
         val start = startPage(result)
         status(start) === OK
         contentAsString(start) must contain("No round configured yet.")
@@ -192,13 +197,13 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "deny a user whose memberships are all deactivated, saying so" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val former = TestData.createAccount(User("Former", "former@dot.com", None, Set(User.NO_ROLE),
-          Some(PasswordHasher.default.hash("strong")), Some(10L)))
-        TestData.addMembership(former.getId, 20L, User.NO_ROLE)
+        val Seq(contest, other) = newContests(2)
+        val former = TestData.createAccount(User("Former", Unique.email("former", "dot.com"), None, Set(User.NO_ROLE),
+          Some(PasswordHasher.default.hash("strong")), contest.id))
+        TestData.addMembership(former.getId, other.getId, User.NO_ROLE)
 
         val result = appLogin.auth().apply(
-          FakeRequest().withFormUrlEncodedBody("login" -> "former@dot.com", "password" -> "strong").withCSRFToken
+          FakeRequest().withFormUrlEncodedBody("login" -> former.email, "password" -> "strong").withCSRFToken
         )
 
         val start = startPage(result)
@@ -214,10 +219,11 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "ignore an external return URL after signing in [J-07]" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
+        val email = Unique.email("root-return", "dot.com")
         TestData.createAccount(
           User(
             "root",
-            "root-return@dot.com",
+            email,
             password = Some(PasswordHasher.default.hash("strong")),
             roles = Set(User.ROOT_ROLE)
           )
@@ -226,7 +232,7 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
         val result = login.auth().apply(
           FakeRequest()
             .withFormUrlEncodedBody(
-              "login" -> "root-return@dot.com",
+              "login" -> email,
               "password" -> "strong",
               "returnTo" -> "https://evil.example/"
             )
@@ -258,8 +264,10 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
   "the error page [S-05]" should {
     "show only known messages, never the link's text" in {
       testDbApp { implicit app =>
-        val contest = createContests(10).head
-        val juror = TestData.createAccount(User("Juror", "juror@dot.com", None, Set("jury"), Some("hash"), contest.id))
+        val contest = newContest()
+        val juror =
+          TestData.createAccount(
+            User("Juror", Unique.email("juror", "dot.com"), None, Set("jury"), Some("hash"), contest.id))
 
         def errorPage(message: String) = {
           val result = route(app,
@@ -287,8 +295,10 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
 
     "send a juror without an active round to a page saying so [J-08]" in {
       testDbApp { implicit app =>
-        val contest = createContests(10).head
-        val juror = TestData.createAccount(User("Juror", "juror@dot.com", None, Set("jury"), Some("hash"), contest.id))
+        val contest = newContest()
+        val juror =
+          TestData.createAccount(
+            User("Juror", Unique.email("juror", "dot.com"), None, Set("jury"), Some("hash"), contest.id))
 
         val result = route(app, FakeRequest(GET, "/").withSession(Secured.UserName -> juror.email)).get
         status(result) === OK
@@ -314,14 +324,15 @@ class LoginControllerSpec extends AppDbSpec with Results with Mockito {
     "put the account's auth version in the session, which a later version refuses" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val root = TestData.createAccount(User("root", "versioned@dot.com",
+        val email = Unique.email("versioned", "dot.com")
+        val root = TestData.createAccount(User("root", email,
           password = Some(PasswordHasher.default.hash("strong")), isRoot = true))
         SQL("UPDATE users SET auth_version = 3 WHERE id = ?").bind(root.getId).update.apply()
         val result = login.auth().apply(
-          FakeRequest().withFormUrlEncodedBody("login" -> "versioned@dot.com", "password" -> "strong").withCSRFToken)
+          FakeRequest().withFormUrlEncodedBody("login" -> email, "password" -> "strong").withCSRFToken)
         session(result).get(Secured.AuthVersion) === Some("3")
-        Secured.sessionUser("versioned@dot.com", None, Some("3"), None) must beSome
-        Secured.sessionUser("versioned@dot.com", None, None, None) must beNone
+        Secured.sessionUser(email, None, Some("3"), None) must beSome
+        Secured.sessionUser(email, None, None, None) must beNone
       }
     }
   }

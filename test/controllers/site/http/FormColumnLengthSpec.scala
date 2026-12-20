@@ -8,9 +8,9 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.Fixtures.adminContestAt
+import testkit.Fixtures.adminContest
 import testkit.SignIn.sessionFor
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -58,7 +58,7 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a name, a country, an id template or a campaign longer than its column at the field, writing nothing" in {
       testDbApp { implicit app =>
-        val root = account("root@example.com", None, "root", root = true)
+        val root = account(Unique.email("root"), None, "root", root = true)
         def tooLong(field: String, limit: Int) = {
           val typed = "x" * (limit + 1)
           val result = post(app, "/contests/save", Some(root), None, contest(field -> typed): _*)
@@ -77,7 +77,7 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
 
     "save a name and a country of exactly the column's length in emoji, and give the inputs their columns' lengths" in {
       testDbApp { implicit app =>
-        val root = account("root@example.com", None, "root", root = true)
+        val root = account(Unique.email("root"), None, "root", root = true)
         val name = Emoji * ContestJuryJdbc.NameMaxLength
         val saved = post(app, "/contests/save", Some(root), None,
           contest("name" -> name, "country" -> Emoji * ContestJuryJdbc.CountryMaxLength): _*)
@@ -97,23 +97,25 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a new account's name or email longer than its column at the field, adding no account" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
-        def add(fullname: String, mail: String) = post(app, "/users/save", Some(admin), Some(10), "id" -> "0",
-          "contest" -> "10", "fullname" -> fullname, "email" -> mail, "roles" -> "jury")
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        def add(fullname: String, mail: String) = post(app, "/users/save", Some(admin), Some(contestId), "id" -> "0",
+          "contest" -> contestId.toString, "fullname" -> fullname, "email" -> mail, "roles" -> "jury")
         val longName = "N" * (User.FullnameMaxLength + 1)
         val longEmail = email(User.EmailMaxLength + 1)
-        (refusedAt(add(longName, "person@example.com"), "fullname", longName, User.FullnameMaxLength)) and
+        (refusedAt(add(longName, Unique.email("person")), "fullname", longName, User.FullnameMaxLength)) and
           (refusedAt(add("Person", longEmail), "email", longEmail, User.EmailMaxLength)) and
-          (User.findAll().map(_.email) === Seq("admin@example.com"))
+          (User.findAll().map(_.email) === Seq(admin.email))
       }
     }
 
     "refuse an edit's name longer than its column, the account as stored; save one of exactly its length in emoji" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
-        val juror = account("juror@example.com", Some(10), "jury")
-        def edit(fullname: String) = post(app, "/users/save", Some(admin), Some(10), "id" -> juror.getId.toString,
-          "contest" -> "10", "fullname" -> fullname, "email" -> juror.email, "emailWas" -> juror.email,
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val juror = account(Unique.email("juror"), Some(contestId), "jury")
+        def edit(fullname: String) = post(app, "/users/save", Some(admin), Some(contestId), "id" -> juror.getId.toString,
+          "contest" -> contestId.toString, "fullname" -> fullname, "email" -> juror.email, "emailWas" -> juror.email,
           "roles" -> "jury")
         val longName = "N" * 600
         val refused = edit(longName)
@@ -121,7 +123,7 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
         val nameAfterRefusal = User.findById(juror.getId).map(_.fullname)
         val exact = Emoji * User.FullnameMaxLength
         val saved = status(edit(exact))
-        val doc = page(app, s"/users/edit/${juror.getId}?contestId=10", admin, Some(10))
+        val doc = page(app, s"/users/edit/${juror.getId}?contestId=$contestId", admin, Some(contestId))
         refusedCheck and (nameAfterRefusal must beSome(juror.fullname)) and (saved === SEE_OTHER) and
           (User.findById(juror.getId).map(_.fullname) must beSome(exact)) and
           (maxlength(doc, "fullname") === Seq(User.FullnameMaxLength.toString)) and
@@ -135,28 +137,33 @@ class FormColumnLengthSpec extends AppDbSpec with AccountTestSupport {
     "list a line whose name or email is longer than its column, without a reference, add the other lines, and log " +
       "nothing at ERROR" in {
         testDbApp { implicit app =>
-          val admin = adminContestAt().admin
+          val ac = adminContest()
+          val (admin, contestId) = (ac.admin, ac.contest.getId)
           val longName = "N" * (User.FullnameMaxLength + 1)
+          // refused, never written
           val longEmail = "a" * (User.EmailMaxLength + 1 - "@example.com".length) + "@example.com"
-          val lines = Seq("first@example.com", s"$longName <named@example.com>", longEmail, "last@example.com")
+          val (first, named, last) = (Unique.email("first"), Unique.email("named"), Unique.email("last"))
+          val lines = Seq(first, s"$longName <$named>", longEmail, last)
           val (imported, errors) = LogCapture.errors {
-            val r = post(app, "/admin/importusers?contestId=10", Some(admin), Some(10), "sendInvitation" -> "false",
+            val r = post(app, s"/admin/importusers?contestId=$contestId", Some(admin), Some(contestId),
+              "sendInvitation" -> "false",
               "userstoimport" -> lines.mkString("\n"), "role" -> "jury")
             status(r)
             r
           }
           val page = contentAsString(route(app,
-            FakeRequest(GET, "/admin/importusers?contestId=10")
-              .withSession(sessionFor(admin, Some(10)): _*).withFlash(flash(imported).data.toSeq: _*).withCSRFToken)
+            FakeRequest(GET, s"/admin/importusers?contestId=$contestId")
+              .withSession(sessionFor(admin, Some(contestId)): _*).withFlash(
+                flash(imported).data.toSeq: _*).withCSRFToken)
             .get)
           val problems = Jsoup.parse(page).select("#import-problems li").eachText.asScala.toSeq
           (status(imported) === SEE_OTHER) and
             (problems === Seq(
-              s"Line 2: named@example.com: the name is longer than ${User.FullnameMaxLength} characters.",
+              s"Line 2: $named: the name is longer than ${User.FullnameMaxLength} characters.",
               s"Line 3: $longEmail: the email address is longer than ${User.EmailMaxLength} characters.")) and
             (page must not(contain("reference"))) and
-            (Seq("first@example.com", "last@example.com").map(User.findByEmail(_).size) === Seq(1, 1)) and
-            (Seq("named@example.com", longEmail).map(User.findByEmail(_).size) === Seq(0, 0)) and
+            (Seq(first, last).map(User.findByEmail(_).size) === Seq(1, 1)) and
+            (Seq(named, longEmail).map(User.findByEmail(_).size) === Seq(0, 0)) and
             (errors must beEmpty)
         }
       }

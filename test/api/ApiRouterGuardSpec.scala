@@ -30,6 +30,7 @@ import sttp.tapir.EndpointIO
 import testkit.AppDbSpec
 import testkit.TestData
 import testkit.TestPasswords
+import testkit.Unique
 
 import java.lang.reflect.Modifier
 import java.nio.charset.StandardCharsets.UTF_8
@@ -80,8 +81,6 @@ class ApiRouterGuardSpec extends AppDbSpec {
   }
 
   private val caller = ApiAuth.Caller(User("u", "u@example.com", Some(7L)), ApiAuth.BySession)
-
-  private val rootEmail = "root@example.com"
 
   /** The router's constructor parameter types that are route groups. */
   private val groupTypes: Seq[Class[_]] =
@@ -209,6 +208,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
     "run GraphQL's handler with the request's own caller, and without one not at all" in {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
+        val rootEmail = Unique.email("root")
         val root = TestData.createAccount(User(rootEmail, rootEmail,
           password = Some(TestPasswords.secretHash), isRoot = true))
         val router = app.injector.instanceOf[ApiRouter]
@@ -304,6 +304,7 @@ class ApiRouterGuardSpec extends AppDbSpec {
     "answer a group's path with its 401 to forged or foreign credentials, and run it for a signed session" in {
       testDbApp { app =>
         implicit val mat: Materializer = app.materializer
+        val rootEmail = Unique.email("root")
         val root = TestData.createAccount(User(rootEmail, rootEmail,
           password = Some(TestPasswords.secretHash), isRoot = true))
         val graphqlController = app.injector.instanceOf[GraphQLController]

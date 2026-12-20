@@ -4,8 +4,7 @@ package account.members.roles
 import RoleAssignmentFixture.{member, root, setRootRaw, state}
 import db.scalikejdbc.{User, UserContestJdbc}
 import scalikejdbc._
-import testkit.DbSpec
-import testkit.TestData
+import testkit.{DbSpec, TestData, Unique}
 
 import java.time.ZonedDateTime
 
@@ -17,8 +16,8 @@ class RoleAssignmentDbSpec extends DbSpec {
 
   "User.setRootLocked (root written under the rows' locks)" should {
     "leave a root when two roots take each other's root (the second one's is refused)" in {
-      val boss = root("boss@example.com")
-      val chief = root("chief@example.com")
+      val boss = root(Unique.email("boss"))
+      val chief = root(Unique.email("chief"))
       // both forms checked; chief's write commits first, then boss's finds boss no longer root
       (User.setRootLocked(chief.getId, boss.getId, root = false) === Right(true)) and
         (User.setRootLocked(boss.getId, chief.getId, root = false) === Left("root.changed.meanwhile")) and
@@ -27,9 +26,9 @@ class RoleAssignmentDbSpec extends DbSpec {
     }
 
     "refuse an actor no longer root, and root's own change" in {
-      val boss = root("boss@example.com")
-      val chief = root("chief@example.com")
-      val third = root("third@example.com")
+      val boss = root(Unique.email("boss"))
+      val chief = root(Unique.email("chief"))
+      val third = root(Unique.email("third"))
       setRootRaw(boss.getId, root = false)
       (User.setRootLocked(boss.getId, chief.getId, root = false) === Left("root.changed.meanwhile")) and
         (User.setRootLocked(chief.getId, chief.getId, root = false) === Left("root.changed.meanwhile")) and
@@ -38,10 +37,11 @@ class RoleAssignmentDbSpec extends DbSpec {
     }
 
     "grant root only where L2 holds when written: not after a password set unverified the email" in {
-      val boss = root("boss@example.com")
-      val verified = member("verified@example.com")
-      val invitee = TestData.createAccount(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
-      val unverified = member("set@example.com")
+      val boss = root(Unique.email("boss"))
+      val verified = member(Unique.email("verified"))
+      val inviteeEmail = Unique.email("invitee")
+      val invitee = TestData.createAccount(User(inviteeEmail, inviteeEmail, None, Set.empty, None))
+      val unverified = member(Unique.email("set"))
       // as an admin's set password does, after the form's check
       sql"UPDATE users SET email_verified_at = NULL WHERE id = ${unverified.getId}".update.apply()
       (User.setRootLocked(boss.getId, unverified.getId, root = true) === Left("root.needs.verified.email")) and
@@ -53,8 +53,8 @@ class RoleAssignmentDbSpec extends DbSpec {
     }
 
     "grant no root to a deleted account" in {
-      val boss = root("boss@example.com")
-      val gone = member("gone@example.com")
+      val boss = root(Unique.email("boss"))
+      val gone = member(Unique.email("gone"))
       sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update.apply()
       (User.setRootLocked(boss.getId, gone.getId, root = true) === Left("root.changed.meanwhile")) and
         (state()._2.find(_._1 == gone.getId) === Some(gone.getId -> false))

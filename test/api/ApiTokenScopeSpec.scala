@@ -13,6 +13,7 @@ import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
+import testkit.Unique
 
 import scala.concurrent.Await
 import scala.concurrent.Future
@@ -27,14 +28,16 @@ import scala.concurrent.duration.Duration
   */
 class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
 
-  private val rootEmail = "root@example.com"
-  private val adminEmail = "admin@example.com"
+  /** What [[setUp]] built: two contests, and root's and the first contest's admin's emails. */
+  private final case class World(ten: ContestJury, twenty: ContestJury, rootEmail: String, adminEmail: String)
 
-  private def setUp(): Unit = {
-    createContests(10, 20)
-    TestData.createAccount(User(rootEmail, rootEmail, isRoot = true))
-    val admin = TestData.createAccount(User(adminEmail, adminEmail))
-    TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
+  private def setUp(): World = {
+    val Seq(ten, twenty) = newContests(2)
+    val w = World(ten, twenty, Unique.email("root"), Unique.email("admin"))
+    TestData.createAccount(User(w.rootEmail, w.rootEmail, isRoot = true))
+    val admin = TestData.createAccount(User(w.adminEmail, w.adminEmail))
+    TestData.addMembership(admin.getId, ten.getId, User.ADMIN_ROLE)
+    w
   }
 
   private def userId(email: String): Long = User.findByEmail(email).head.getId
@@ -57,9 +60,9 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
 
   private def contestNames: Seq[String] = ContestJuryJdbc.findAll().map(_.name).sorted
 
-  private val writes: Seq[(String, JsValue)] = Seq(
+  private def writes(w: World): Seq[(String, JsValue)] = Seq(
     POST -> Json.toJson(ContestJury(None, "Wiki Loves Earth", 2026, "Ukraine", images = None)),
-    PUT -> Json.toJson(ContestJury(Some(10), "renamed", 2026, "Ukraine", images = None))
+    PUT -> Json.toJson(ContestJury(w.ten.id, "renamed", 2026, "Ukraine", images = None))
   )
 
   /** The 403 and its one denial line, with the reason, the token's id and scope, never its value. */
@@ -81,30 +84,30 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
 
     "read on GET from the server itself, as its account may" in {
       testDbApp { app =>
-        setUp()
-        val token = tokenOf(rootEmail, ApiTokenScope.LocalRead)
+        val w = setUp()
+        val token = tokenOf(w.rootEmail, ApiTokenScope.LocalRead)
         val list = send(app, GET, "/api/contests", token)
         status(list) === OK
-        contentAsJson(list).as[Seq[ContestJury]].flatMap(_.id) must contain(allOf(10L, 20L))
-        status(send(app, GET, "/api/contests/10", token)) === OK
-        // its account's permission still decides: an admin of 10 is not root
-        status(send(app, GET, "/api/contests", tokenOf(adminEmail, ApiTokenScope.LocalRead))) === FORBIDDEN
+        contentAsJson(list).as[Seq[ContestJury]].flatMap(_.id) must contain(allOf(w.ten.getId, w.twenty.getId))
+        status(send(app, GET, s"/api/contests/${w.ten.getId}", token)) === OK
+        // its account's permission still decides: an admin of the first contest is not root
+        status(send(app, GET, "/api/contests", tokenOf(w.adminEmail, ApiTokenScope.LocalRead))) === FORBIDDEN
       }
     }
 
     "be refused on POST and PUT, from the server itself too, changing nothing" in {
       testDbApp { app =>
-        setUp()
+        val w = setUp()
         val before = contestNames
-        val token = tokenOf(rootEmail, ApiTokenScope.LocalRead)
-        forall(writes) { case (method, body) =>
+        val token = tokenOf(w.rootEmail, ApiTokenScope.LocalRead)
+        forall(writes(w)) { case (method, body) =>
           val (result, logs) =
             LogCapture("security.authz")(send(app, method, "/api/contests", token, body = Some(body)))
           refused(result, logs("security.authz"), token, "token_read_only")
         }
         // and from a remote address, the method checked first
         val (result, logs) = LogCapture("security.authz")(
-          send(app, PUT, "/api/contests", token, from = Some(remote), body = Some(writes(1)._2)))
+          send(app, PUT, "/api/contests", token, from = Some(remote), body = Some(writes(w)(1)._2)))
         refused(result, logs("security.authz"), token, "token_read_only", from = "203.0.113.9")
         contestNames === before
       }
@@ -112,12 +115,13 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
 
     "be refused from a remote address" in {
       testDbApp { app =>
-        setUp()
-        val token = tokenOf(rootEmail, ApiTokenScope.LocalRead)
-        forall(Seq("/api/contests", "/api/contests/10", "/api/contests/10/health", "/api/diagnostics/recent")) { path =>
+        val w = setUp()
+        val token = tokenOf(w.rootEmail, ApiTokenScope.LocalRead)
+        forall(Seq("/api/contests", s"/api/contests/${w.ten.getId}", s"/api/contests/${w.ten.getId}/health",
+          "/api/diagnostics/recent")) { path =>
           val (result, logs) = LogCapture("security.authz")(send(app, GET, path, token, from = Some(remote)))
           refused(result, logs("security.authz"), token, "token_not_local", from = "203.0.113.9")
-          contentAsString(result) must not(contain("Contest 10"))
+          contentAsString(result) must not(contain(w.ten.name))
         }
         // IPv6 loopback is the server itself
         val v6 = RemoteConnection("::1", secure = false, clientCertificateChain = None)
@@ -127,8 +131,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
 
     "be refused through a proxy: any forwarding header, from loopback, whatever its value" in {
       testDbApp { app =>
-        setUp()
-        val token = tokenOf(rootEmail, ApiTokenScope.LocalRead)
+        val w = setUp()
+        val token = tokenOf(w.rootEmail, ApiTokenScope.LocalRead)
         val forwarded = Seq(
           "X-Forwarded-For" -> "203.0.113.9",
           "X-Forwarded-For" -> "127.0.0.1",
@@ -149,11 +153,11 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
   "a full token" should {
     "keep working as before: writes, a remote address and forwarding headers" in {
       testDbApp { app =>
-        setUp()
-        val token = tokenOf(rootEmail, ApiTokenScope.Full)
+        val w = setUp()
+        val token = tokenOf(w.rootEmail, ApiTokenScope.Full)
         status(
           send(app, GET, "/api/contests", token, Seq("X-Forwarded-For" -> "203.0.113.9"), from = Some(remote))) === OK
-        status(send(app, POST, "/api/contests", token, from = Some(remote), body = Some(writes.head._2))) === OK
+        status(send(app, POST, "/api/contests", token, from = Some(remote), body = Some(writes(w).head._2))) === OK
         contestNames must contain("Wiki Loves Earth")
         ApiTokenJdbc.find(tokenId(token)).flatMap(_.scope) must beSome(ApiTokenScope.Full: ApiTokenScope)
       }
@@ -163,8 +167,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
   "the session" should {
     "not be limited by the token scope" in {
       testDbApp { app =>
-        setUp()
-        val request = FakeRequest(GET, "/api/contests").withSession(Secured.UserName -> rootEmail)
+        val w = setUp()
+        val request = FakeRequest(GET, "/api/contests").withSession(Secured.UserName -> w.rootEmail)
           .withConnection(remote).withHeaders("X-Forwarded-For" -> "203.0.113.9")
         status(route(app, request).get) === OK
       }
@@ -174,8 +178,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
   "a token whose stored scope this release doesn't know" should {
     "be refused (401, api_token_refused reason=unknown_scope), never taken as full, and listed as unknown" in {
       testDbApp { app =>
-        setUp()
-        val token = tokenOf(rootEmail, ApiTokenScope.LocalRead)
+        val w = setUp()
+        val token = tokenOf(w.rootEmail, ApiTokenScope.LocalRead)
         val id = tokenId(token)
         // a newer release's value, after a backout: V110's CHECK dropped for the test, put back after
         try {
@@ -186,8 +190,8 @@ class ApiTokenScopeSpec extends AppDbSpec with JsonFormat {
           logs("services.ApiTokenService") must contain(s"api_token_refused reason=unknown_scope tokenId=$id")
           ApiTokenJdbc.find(id).map(_.scope) === Some(None)
           val page = route(app,
-            FakeRequest(GET, s"/users/edit/${userId(rootEmail)}")
-              .withSession(Secured.UserName -> rootEmail))
+            FakeRequest(GET, s"/users/edit/${userId(w.rootEmail)}")
+              .withSession(Secured.UserName -> w.rootEmail))
             .get
           status(page) === OK
           contentAsString(page) must contain("<td>Unknown (refused)</td>")

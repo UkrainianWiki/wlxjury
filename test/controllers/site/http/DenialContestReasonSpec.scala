@@ -1,7 +1,7 @@
 package controllers
 package site.http
 
-import controllers.site.http.DenialContestReasonFixture.fixture
+import controllers.site.http.DenialContestReasonFixture.{fixture, label, names}
 import db.scalikejdbc.{Round, User}
 import play.api.Application
 import play.api.libs.json.JsObject
@@ -14,7 +14,9 @@ import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.memberOf
+import testkit.Unique
 
+import java.util.regex.Pattern
 import scala.concurrent.Future
 
 /** The denial page of a page of a contest the account has no role in (a link to a round of
@@ -41,21 +43,22 @@ class DenialContestReasonSpec extends AppDbSpec {
   "a page of a contest the account has no role in" should {
     "say so, list the account's contests with its roles, and whom to ask, without naming that contest" in {
       testDbApp { implicit app =>
-        val round = fixture()
-        val admin = memberOf("ann@example.com", 10L -> "admin")
+        val f = fixture()
+        val round = f.round
+        val admin = memberOf(Unique.email("ann"), f.own.getId -> "admin")
 
         val (result, log) = LogCapture.lines("security.authz") {
-          val result = get(gallery(round), admin, Some(10L))
+          val result = get(gallery(round), admin, f.own.id)
           status(result)
           result
         }
         val html = contentAsString(result)
 
         status(result) === FORBIDDEN
-        html must contain("You are signed in as ann@example.com.")
+        html must contain(s"You are signed in as ${admin.email}.")
         html must contain("The requested page belongs to a contest in which this account has no role.")
         html must contain("This account’s roles:")
-        html must contain("<li>Admin in “contest10 2010 in Andorra”</li>")
+        html must contain(s"<li>Admin in “${label(f.own)}”</li>")
         html must contain("If you need this page, ask an admin of that contest to add this account to it.")
         html must beMatching("""(?s).*Reference: [0-9a-f]{8}, \d{4}-\d\d-\d\d \d\d:\d\d UTC.*""")
         // what the page needs in the other contest beside the account's role was the contradiction
@@ -64,14 +67,14 @@ class DenialContestReasonSpec extends AppDbSpec {
         html must not(contain("ask your contest admin"))
         html must not(contain("does not have permission to open"))
         // the other contest and its round are not named
-        html must not(contain("contest20"))
+        names(html, f.other) must beFalse
         html must not(contain("Round of twenty"))
         // the way forward: the account's own contest, and signing in with another account
-        html must contain(routes.GalleryController.contestFiles(10).url)
+        html must contain(routes.GalleryController.contestFiles(f.own.getId).url)
         html must contain("Sign out and sign in with another account")
         // the log line has the target contest and the reason
         log.count(line =>
-          line.contains("currentContestId=10 targetContestId=20 ") && line.contains(
+          line.contains(s"currentContestId=${f.own.getId} targetContestId=${f.other.getId} ") && line.contains(
             s"resource=\"round:${round.getId}\"") &&
             line.contains("targetContestMembershipState=missing") && line.endsWith("reason=not_member")) === 1
       }
@@ -79,62 +82,66 @@ class DenialContestReasonSpec extends AppDbSpec {
 
     "list every contest of the account, the current one first, in each language" in {
       testDbApp { implicit app =>
-        val round = fixture()
-        createContests(30)
-        val user = memberOf("ann@example.com", 10L -> "jury", 30L -> "organizer")
+        val f = fixture()
+        val round = f.round
+        val third = newContest()
+        val user = memberOf(Unique.email("ann"), f.own.getId -> "jury", third.getId -> "organizer")
 
         def page(lang: String) =
-          contentAsString(get(gallery(round), user, Some(10L), "Accept-Language" -> lang))
+          contentAsString(get(gallery(round), user, f.own.id, "Accept-Language" -> lang))
 
         page("en") must beMatching(
-          """(?s).*<li>Juror in “contest10 2010 in Andorra”</li>\s*<li>Organizer in “contest30 2030 in Andorra”</li>.*""")
+          s"""(?s).*<li>Juror in “${Pattern.quote(label(f.own))}”</li>\\s*<li>Organizer in """ +
+            s"""“${Pattern.quote(label(third))}”</li>.*""")
         val uk = page("uk")
         uk must contain("Запитана сторінка належить конкурсу, у якому цей обліковий запис не має ролі.")
         uk must contain("Ролі цього облікового запису:")
-        uk must contain("<li>Член журі у «contest10 2010 in Andorra»</li>")
-        uk must contain("<li>Організатор у «contest30 2030 in Andorra»</li>")
+        uk must contain(s"<li>Член журі у «${label(f.own)}»</li>")
+        uk must contain(s"<li>Організатор у «${label(third)}»</li>")
         uk must contain(
           "Якщо вам потрібна ця сторінка, попросіть адміністратора того конкурсу додати до нього цей обліковий запис.")
         val ru = page("ru")
         ru must contain("Запрошенная страница относится к конкурсу, в котором у этой учётной записи нет роли.")
         ru must contain("Роли этой учётной записи:")
-        ru must contain("<li>Член жюри в «contest10 2010 in Andorra»</li>")
-        ru must contain("<li>Организатор в «contest30 2030 in Andorra»</li>")
+        ru must contain(s"<li>Член жюри в «${label(f.own)}»</li>")
+        ru must contain(s"<li>Организатор в «${label(third)}»</li>")
         ru must contain(
           "Если вам нужна эта страница, попросите администратора того конкурса добавить в него эту учётную запись.")
         val fr = page("fr")
         fr must contain("La page demandée appartient à un concours dans lequel ce compte n’a aucun rôle.")
         fr must contain("Rôles de ce compte :")
-        fr must contain("<li>Juré dans « contest10 2010 in Andorra »</li>")
-        fr must contain("<li>Organisateur dans « contest30 2030 in Andorra »</li>")
+        fr must contain(s"<li>Juré dans « ${label(f.own)} »</li>")
+        fr must contain(s"<li>Organisateur dans « ${label(third)} »</li>")
         fr must contain(
           "Si vous avez besoin de cette page, demandez à un administrateur de ce concours d’y ajouter ce compte.")
-        Seq(uk, ru, fr).foreach(_ must not(contain("contest20")))
+        Seq(uk, ru, fr).foreach(names(_, f.other) must beFalse)
         ok
       }
     }
 
     "tell a former member of that contest it was deactivated" in {
       testDbApp { implicit app =>
-        val round = fixture()
-        val user = memberOf("ann@example.com", 10L -> "admin", 20L -> User.NO_ROLE)
-        val html = contentAsString(get(gallery(round), user, Some(10L)))
+        val f = fixture()
+        val round = f.round
+        val user = memberOf(Unique.email("ann"), f.own.getId -> "admin", f.other.getId -> User.NO_ROLE)
+        val html = contentAsString(get(gallery(round), user, f.own.id))
 
         html must contain("The requested page belongs to a contest in which this account has no role.")
         html must contain("Your membership in this contest has been deactivated.")
         html must contain("This account’s roles:")
-        html must contain("<li>Admin in “contest10 2010 in Andorra”</li>")
-        html must not(contain("contest20"))
+        html must contain(s"<li>Admin in “${label(f.own)}”</li>")
+        names(html, f.other) must beFalse
       }
     }
 
     "answer a script with the JSON denial, no contest named, logged with the target contest" in {
       testDbApp { implicit app =>
-        fixture()
-        val admin = memberOf("ann@example.com", 10L -> "admin")
+        val f = fixture()
+        val admin = memberOf(Unique.email("ann"), f.own.getId -> "admin")
 
         val (result, log) = LogCapture.lines("security.authz") {
-          val result = get("/contest/20/files/regions", admin, Some(10L), "X-Requested-With" -> "XMLHttpRequest")
+          val result =
+            get(s"/contest/${f.other.getId}/files/regions", admin, f.own.id, "X-Requested-With" -> "XMLHttpRequest")
           status(result)
           result
         }
@@ -146,7 +153,8 @@ class DenialContestReasonSpec extends AppDbSpec {
         json.as[JsObject].keys === Set("error", "reference")
         Json.stringify(json) must not(contain("contest"))
         log.count(line =>
-          line.contains("targetContestId=20 resource=\"contest:20\"") && line.endsWith("reason=not_member")) === 1
+          line.contains(s"targetContestId=${f.other.getId} resource=\"contest:${f.other.getId}\"") && line.endsWith(
+            "reason=not_member")) === 1
       }
     }
   }
@@ -154,29 +162,31 @@ class DenialContestReasonSpec extends AppDbSpec {
   "a page of another of the account's contests" should {
     "open in that contest when the account's role there lets it in: no denial" in {
       testDbApp { implicit app =>
-        val round = fixture()
-        val user = memberOf("ann@example.com", 10L -> "admin", 20L -> "admin")
-        val result = get(gallery(round), user, Some(10L))
+        val f = fixture()
+        val round = f.round
+        val user = memberOf(Unique.email("ann"), f.own.getId -> "admin", f.other.getId -> "admin")
+        val result = get(gallery(round), user, f.own.id)
 
         status(result) === OK
-        session(result).get(Secured.CurrentContestId) must beSome("20")
+        session(result).get(Secured.CurrentContestId) must beSome(f.other.getId.toString)
         // a script's request is let in too, without switching the session's contest
-        status(get("/contest/20/files/regions", user, Some(10L), "X-Requested-With" -> "XMLHttpRequest")) === OK
+        status(get(s"/contest/${f.other.getId}/files/regions", user, f.own.id,
+          "X-Requested-With" -> "XMLHttpRequest")) === OK
       }
     }
 
     "give the account's role in that contest, not in the session's current one" in {
       testDbApp { implicit app =>
-        fixture()
-        val user = memberOf("ann@example.com", 10L -> "admin", 20L -> "jury")
-        val result = get("/admin/rounds?contestId=20", user, Some(10L))
+        val f = fixture()
+        val user = memberOf(Unique.email("ann"), f.own.getId -> "admin", f.other.getId -> "jury")
+        val result = get(s"/admin/rounds?contestId=${f.other.getId}", user, f.own.id)
         val html = contentAsString(result)
 
         status(result) === FORBIDDEN
         html must contain("This page is for: Admin, Root.")
-        html must contain("Your role in contest20 2020 in Andorra: Juror.")
+        html must contain(s"Your role in ${label(f.other)}: Juror.")
         html must contain("If you need access, ask your contest admin.")
-        html must not(contain("Your role in contest10"))
+        html must not(contain(s"Your role in ${label(f.own)}"))
         html must not(contain("belongs to a contest in which this account has no role"))
       }
     }
@@ -185,17 +195,19 @@ class DenialContestReasonSpec extends AppDbSpec {
   "root" should {
     "open a round of any contest" in {
       testDbApp { implicit app =>
-        val round = fixture()
-        val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+        val f = fixture()
+        val round = f.round
+        val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), Some("hash")))
         status(get(gallery(round), root, None)) === OK
       }
     }
 
     "keep what a refused vote needs: no list of contests" in {
       testDbApp { implicit app =>
-        val round = fixture()
+        val f = fixture()
+        val round = f.round
         val root = Secured.inCurrentContest(
-          TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"))), None)
+          TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), Some("hash"))), None)
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(root, FakeRequest(GET, gallery(round)),
           Secured.Denial.round(round, User.VoterRoles))
@@ -211,8 +223,9 @@ class DenialContestReasonSpec extends AppDbSpec {
   "an account without an active role anywhere" should {
     "say it has no role in any contest" in {
       testDbApp { implicit app =>
-        val round = fixture()
-        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> User.NO_ROLE), None)
+        val f = fixture()
+        val round = f.round
+        val user = Secured.inCurrentContest(memberOf(Unique.email("ann"), f.own.getId -> User.NO_ROLE), None)
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
         val result = controller.onUnAuthorized(user, FakeRequest(GET, gallery(round)),
           Secured.Denial.round(round, Secured.ViewerRoles))
@@ -220,8 +233,8 @@ class DenialContestReasonSpec extends AppDbSpec {
 
         html must contain("The requested page belongs to a contest in which this account has no role.")
         html must contain("This account has no role in any contest.")
-        html must not(contain("contest10"))
-        html must not(contain("contest20"))
+        names(html, f.own) must beFalse
+        names(html, f.other) must beFalse
       }
     }
   }
@@ -229,8 +242,9 @@ class DenialContestReasonSpec extends AppDbSpec {
   "the denial page's roles" should {
     "fall back to the generic page, logged, if the contests can't be loaded: never a server error" in {
       testDbApp { implicit app =>
-        val round = fixture()
-        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> "admin"), None)
+        val f = fixture()
+        val round = f.round
+        val user = Secured.inCurrentContest(memberOf(Unique.email("ann"), f.own.getId -> "admin"), None)
         var loads = 0
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
           override protected def deniedContests(ids: Seq[Long]) = {
@@ -259,8 +273,9 @@ class DenialContestReasonSpec extends AppDbSpec {
 
     "leave out the suggested destination, logged, if it can't be found: never a server error" in {
       testDbApp { implicit app =>
-        val round = fixture()
-        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> "admin"), None)
+        val f = fixture()
+        val round = f.round
+        val user = Secured.inCurrentContest(memberOf(Unique.email("ann"), f.own.getId -> "admin"), None)
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
           override protected def suggestedAccess(user: User)(implicit request: RequestHeader) =
             throw new IllegalStateException("database down")
@@ -274,9 +289,9 @@ class DenialContestReasonSpec extends AppDbSpec {
         result.header.status === FORBIDDEN
         // the rest of the page as before: the reason, the account's roles, signing out
         html must contain("The requested page belongs to a contest in which this account has no role.")
-        html must contain("<li>Admin in “contest10 2010 in Andorra”</li>")
+        html must contain(s"<li>Admin in “${label(f.own)}”</li>")
         html must contain("Sign out and sign in with another account")
-        html must not(contain(routes.GalleryController.contestFiles(10).url))
+        html must not(contain(routes.GalleryController.contestFiles(f.own.getId).url))
         html must not(contain("database down"))
         val reference = "Reference: ([0-9a-f]{8})".r.findFirstMatchIn(html).map(_.group(1)).get
         log.count(line =>
@@ -287,8 +302,9 @@ class DenialContestReasonSpec extends AppDbSpec {
 
     "not be loaded for a stopped round's page, which names no roles" in {
       testDbApp { implicit app =>
-        val round = fixture()
-        val user = Secured.inCurrentContest(memberOf("ann@example.com", 10L -> "admin"), None)
+        val f = fixture()
+        val round = f.round
+        val user = Secured.inCurrentContest(memberOf(Unique.email("ann"), f.own.getId -> "admin"), None)
         var loads = 0
         val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {
           override protected def deniedContests(ids: Seq[Long]) = { loads += 1; Nil }

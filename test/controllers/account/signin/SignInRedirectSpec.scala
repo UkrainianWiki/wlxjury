@@ -6,6 +6,7 @@ import play.api.Application
 import play.api.mvc.{Result, Session}
 import play.api.test.FakeRequest
 import testkit.TestData
+import testkit.Unique
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp, LogCapture}
 
 import java.net.URI
@@ -21,8 +22,6 @@ import scala.concurrent.Future
   */
 class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
 
-  private val email = "juror@example.com"
-
   private val TokenField = """name="csrfToken" value="([^"]+)"""".r
 
   private def formToken(html: String): String = TokenField.findFirstMatchIn(html).map(_.group(1)).get
@@ -33,7 +32,7 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
       .withSession(session.data.toSeq: _*)
 
   /** The sign-in as a browser posts it: the sign-in page's token in its session and its form. */
-  private def signIn(app: Application, extra: (String, String)*): Future[Result] = {
+  private def signIn(app: Application, email: String, extra: (String, String)*): Future[Result] = {
     val page = route(app, FakeRequest(GET, "/auth").withHeaders(ACCEPT -> "text/html")).get
     route(app,
       request(POST, "/auth", session(page))
@@ -45,9 +44,9 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
   "a password sign-in" should {
     "redirect a juror without an open round to the start page, whose forms then work" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        createContests(10)
-        account(email, Some(10), "jury", verified = true)
-        val signedIn = signIn(app)
+        val contest = newContest()
+        val email = account(Unique.email("juror"), contest.id, "jury", verified = true).email
+        val signedIn = signIn(app, email)
         (status(signedIn) === SEE_OTHER) and
           (redirectLocation(signedIn) must beSome("/")) and
           (session(signedIn).get(Secured.UserName) must beSome(email)) and {
@@ -72,11 +71,12 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
 
     "redirect a juror with an open round to the start page, which goes on to the round" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = account(email, Some(10), "jury", verified = true)
-        val round = TestData.insertRound(Round(None, 1, contestId = 10, active = true))
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury", verified = true)
+        val email = juror.email
+        val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, active = true))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-        val signedIn = signIn(app)
+        val signedIn = signIn(app, email)
         val start = route(app, request(GET, "/", session(signedIn))).get
         (status(signedIn) === SEE_OTHER) and
           (redirectLocation(signedIn) must beSome("/")) and
@@ -87,19 +87,19 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
 
     "redirect an organizer to the start page too" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        createContests(10)
-        account(email, Some(10), "organizer", verified = true)
-        val signedIn = signIn(app)
+        val contest = newContest()
+        val email = account(Unique.email("juror"), contest.id, "organizer", verified = true).email
+        val signedIn = signIn(app, email)
         (status(signedIn) === SEE_OTHER) and (redirectLocation(signedIn) must beSome("/"))
       }
     }
 
     "go to the start page for a returnTo of another site" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        createContests(10)
-        account(email, Some(10), "jury", verified = true)
+        val contest = newContest()
+        val email = account(Unique.email("juror"), contest.id, "jury", verified = true).email
         forall(Seq("//evil.example/", "/\\evil.example", "https://evil.example/")) { r =>
-          val signedIn = signIn(app, "returnTo" -> r)
+          val signedIn = signIn(app, email, "returnTo" -> r)
           (status(signedIn) aka r must_== SEE_OTHER) and (redirectLocation(signedIn) aka r must beSome("/"))
         }
       }
@@ -107,9 +107,10 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
 
     "still go to its returnTo" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = account(email, Some(10), "jury", verified = true)
-        val signedIn = signIn(app, "returnTo" -> s"/users/edit/${juror.getId}")
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury", verified = true)
+        val email = juror.email
+        val signedIn = signIn(app, email, "returnTo" -> s"/users/edit/${juror.getId}")
         (status(signedIn) === SEE_OTHER) and
           (redirectLocation(signedIn) must beSome(s"/users/edit/${juror.getId}"))
       }
@@ -119,11 +120,12 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
   "the sign-in form posted again by a signed-in user without a valid token" should {
     "change nothing and lead to a page naming the signed-in account, whose actions work" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        createContests(10, 20)
-        val first = TestData.createAccount(User("Juror One", email, None, Set("jury"), Some(hash("secret")), Some(10L),
+        val Seq(contest, other) = newContests(2)
+        val email = Unique.email("juror")
+        val first = TestData.createAccount(User("Juror One", email, None, Set("jury"), Some(hash("secret")), contest.id,
           emailVerifiedAt = Some(ZonedDateTime.now)))
-        val second = account("other@example.com", Some(20), "jury", password = Some("other-secret"), verified = true)
-        val signedIn = signIn(app)
+        val second = account(Unique.email("other"), other.id, "jury", password = Some("other-secret"), verified = true)
+        val signedIn = signIn(app, email)
         // a stale sign-in tab on a shared computer: another person's credentials, with that
         // page's token in the form and none in the session the first sign-in made
         val (repost, logs) = LogCapture("CsrfErrorHandler") {
@@ -140,7 +142,7 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
           // the session is still the first account's, in its contest
           (after.get(Secured.UserName) must beSome(email)) and
           (after.get(Secured.AccountId) must beSome(first.getId.toString)) and
-          (after.get(Secured.CurrentContestId) must beSome("10")) and
+          (after.get(Secured.CurrentContestId) must beSome(contest.getId.toString)) and
           (logs("CsrfErrorHandler") must contain(beMatching(
             """csrf_failure ref=[0-9a-f]{8} method=POST path="/auth" signedIn=true .*"""))) and {
             val page = route(app, request(GET, "/auth/signed-in", after)).get
@@ -148,7 +150,7 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
             (status(page) === OK) and
               (html must contain("You are already signed in as Juror One.")) and
               (html must contain("To sign in with another account, sign out first.")) and
-              (html must not(contain("other@example.com"))) and
+              (html must not(contain(second.email))) and
               (html must contain("""id="signed-in-continue" href="/"""")) and
               (session(page).get("csrfToken") must beSome) and
               (session(page).get(Secured.UserName) must beSome(email)) and {
@@ -166,11 +168,11 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
 
     "send a signed-out visitor of the signed-in page to the sign-in page, which never returns there" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        createContests(10)
-        account(email, Some(10), "jury", verified = true)
+        val contest = newContest()
+        val email = account(Unique.email("juror"), contest.id, "jury", verified = true).email
         val page = route(app, FakeRequest(GET, "/auth/signed-in").withHeaders(ACCEPT -> "text/html")).get
         val location = redirectLocation(page).map(URI.create)
-        val signedIn = signIn(app, "returnTo" -> "/auth/signed-in")
+        val signedIn = signIn(app, email, "returnTo" -> "/auth/signed-in")
         (status(page) === SEE_OTHER) and
           (location.map(_.getPath) must beSome("/auth")) and
           (location.flatMap(l => Option(l.getQuery)) must beSome("returnTo=/auth/signed-in")) and
@@ -181,9 +183,9 @@ class SignInRedirectSpec extends AppDbSpec with AccountTestSupport {
 
     "while other refused forms of a signed-in user, and a signed-out sign-in, keep the error page" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        createContests(10)
-        account(email, Some(10), "jury", verified = true)
-        val signedIn = signIn(app)
+        val contest = newContest()
+        val email = account(Unique.email("juror"), contest.id, "jury", verified = true).email
+        val signedIn = signIn(app, email)
         val logout = route(app,
           request(POST, "/logout", session(signedIn))
             .withFormUrlEncodedBody("csrfToken" -> "stale"))

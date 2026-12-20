@@ -11,6 +11,7 @@ import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.memberOf
+import testkit.Unique
 
 import scala.concurrent.Future
 
@@ -21,12 +22,16 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
 
   private val pages = Seq("/admin/rounds", "/admin/users", "/admin/importusers", "/admin/greeting")
 
-  /** Contests 10 and 20, each with a named round and its admin. */
-  private def fixture(): (User, User) = {
-    createContests(10, 20, 30)
-    TestData.insertRound(Round(None, 1, Some("Round of ten"), 10, active = true))
-    TestData.insertRound(Round(None, 1, Some("Round of twenty"), 20, active = true))
-    (memberOf("ann@example.com", 10L -> "admin"), memberOf("bob@example.com", 20L -> "admin"))
+  /** What [[fixture]] built: Ann's and Bob's contests, a third contest of neither, and their admins. */
+  private final case class Fixture(ten: Long, twenty: Long, thirty: Long, ann: User, bob: User)
+
+  /** Two contests, each with a named round and its admin (Ann of the first, Bob of the second), and a third. */
+  private def fixture(): Fixture = {
+    val Seq(ten, twenty, thirty) = newContests(3).map(_.getId)
+    TestData.insertRound(Round(None, 1, Some("Round of ten"), ten, active = true))
+    TestData.insertRound(Round(None, 1, Some("Round of twenty"), twenty, active = true))
+    Fixture(ten, twenty, thirty, memberOf(Unique.email("ann"), ten -> "admin"),
+      memberOf(Unique.email("bob"), twenty -> "admin"))
   }
 
   private def get(path: String, user: User, currentContest: Option[Long], headers: (String, String)*)(implicit
@@ -63,50 +68,54 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
   "an admin page without contestId" should {
     "show the contest's admin their session's current contest" in {
       testDbApp { implicit app =>
-        val (ann, _) = fixture()
-        pages.foreach(path => status(get(path, ann, Some(10))) aka path mustEqual OK)
+        val f = fixture()
+        val ann = f.ann
+        pages.foreach(path => status(get(path, ann, Some(f.ten))) aka path mustEqual OK)
 
-        val rounds = contentAsString(get("/admin/rounds", ann, Some(10)))
+        val rounds = contentAsString(get("/admin/rounds", ann, Some(f.ten)))
         rounds must contain("Round of ten")
         rounds must not contain "Round of twenty"
-        val users = contentAsString(get("/admin/users", ann, Some(10)))
-        users must contain("ann@example.com")
-        users must not contain "bob@example.com"
+        val users = contentAsString(get("/admin/users", ann, Some(f.ten)))
+        users must contain(ann.email)
+        users must not contain f.bob.email
       }
     }
 
     "show a member of another contest that contest, never the one the cookie names" in {
       testDbApp { implicit app =>
-        val (_, bob) = fixture()
-        // not a member of 10: the session user is in their own contest, 20
-        val rounds = get("/admin/rounds", bob, Some(10))
+        val f = fixture()
+        val bob = f.bob
+        // not a member of the first: the session user is in their own contest, the second
+        val rounds = get("/admin/rounds", bob, Some(f.ten))
         status(rounds) mustEqual OK
         contentAsString(rounds) must contain("Round of twenty")
         contentAsString(rounds) must not contain "Round of ten"
-        contentAsString(get("/admin/users", bob, Some(10))) must not contain "ann@example.com"
+        contentAsString(get("/admin/users", bob, Some(f.ten))) must not contain f.ann.email
       }
     }
 
     "save the greeting of the session's current contest [A-17]" in {
       testDbApp { implicit app =>
-        val (ann, _) = fixture()
+        val f = fixture()
+        val ann = f.ann
         val result = route(app,
           FakeRequest(POST, "/admin/greeting")
-            .withSession(Secured.UserName -> ann.email, Secured.CurrentContestId -> "10")
+            .withSession(Secured.UserName -> ann.email, Secured.CurrentContestId -> f.ten.toString)
             .withFormUrlEncodedBody("greetingtemplate" -> "Welcome", "use" -> "true")
             .withCSRFToken
         ).get
         status(result) mustEqual SEE_OTHER
-        ContestJuryJdbc.findById(10).flatMap(_.greeting.text) === Some("Welcome")
-        ContestJuryJdbc.findById(20).flatMap(_.greeting.text) === None
+        ContestJuryJdbc.findById(f.ten).flatMap(_.greeting.text) === Some("Welcome")
+        ContestJuryJdbc.findById(f.twenty).flatMap(_.greeting.text) === None
       }
     }
 
     "give the greeting page unique ids, its template's label tied to the textarea, not to the form" in {
       testDbApp { implicit app =>
         import scala.jdk.CollectionConverters._
-        val (ann, _) = fixture()
-        val d = Jsoup.parse(contentAsString(get("/admin/greeting", ann, Some(10))))
+        val f = fixture()
+        val ann = f.ann
+        val d = Jsoup.parse(contentAsString(get("/admin/greeting", ann, Some(f.ten))))
         val ids = d.select("[id]").asScala.toSeq.map(_.id)
         val label = d.select("label[for]").asScala.find(_.text.contains("Greeting template"))
         (ids.diff(ids.distinct) must beEmpty) and
@@ -116,40 +125,41 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
 
     "deny a juror and an organizer of the contest" in {
       testDbApp { implicit app =>
-        fixture()
-        deniedInCurrentContest(memberOf("jury@example.com", 10L -> "jury"), 10, "missing_role")
-        deniedInCurrentContest(memberOf("org@example.com", 10L -> "organizer"), 10, "missing_role")
+        val f = fixture()
+        deniedInCurrentContest(memberOf(Unique.email("jury"), f.ten -> "jury"), f.ten, "missing_role")
+        deniedInCurrentContest(memberOf(Unique.email("org"), f.ten -> "organizer"), f.ten, "missing_role")
         ok
       }
     }
 
     "deny a juror of the current contest who admins another, without switching to it" in {
       testDbApp { implicit app =>
-        fixture()
-        deniedInCurrentContest(memberOf("carl@example.com", 10L -> "jury", 20L -> "admin"), 10, "missing_role")
+        val f = fixture()
+        deniedInCurrentContest(memberOf(Unique.email("carl"), f.ten -> "jury", f.twenty -> "admin"), f.ten,
+          "missing_role")
         ok
       }
     }
 
     "not save the greeting for a juror [A-17]" in {
       testDbApp { implicit app =>
-        fixture()
-        val juror = memberOf("jury@example.com", 10L -> "jury")
+        val f = fixture()
+        val juror = memberOf(Unique.email("jury"), f.ten -> "jury")
         val result = route(app,
           FakeRequest(POST, "/admin/greeting")
-            .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10")
+            .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> f.ten.toString)
             .withFormUrlEncodedBody("greetingtemplate" -> "Hacked", "use" -> "true")
             .withCSRFToken
         ).get
         status(result) mustEqual FORBIDDEN
-        ContestJuryJdbc.findById(10).flatMap(_.greeting.text) === None
+        ContestJuryJdbc.findById(f.ten).flatMap(_.greeting.text) === None
       }
     }
 
     "deny a user in no contest, logging no target contest" in {
       testDbApp { implicit app =>
-        fixture()
-        val nobody = memberOf("nobody@example.com")
+        val f = fixture()
+        val nobody = memberOf(Unique.email("nobody"))
         pages.foreach { path =>
           val (result, log) = LogCapture.lines("security.authz") {
             val result = get(path, nobody, None)
@@ -165,16 +175,16 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
 
     "send root without a current contest to pick one, as before" in {
       testDbApp { implicit app =>
-        fixture()
-        val root = TestData.createAccount(User("root", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+        val f = fixture()
+        val root = TestData.createAccount(User("root", Unique.email("root"), None, Set(User.ROOT_ROLE), Some("hash")))
         pages.foreach(path => status(get(path, root, None)) aka path mustEqual SEE_OTHER)
-        status(get("/admin/rounds?contestId=20", root, None)) mustEqual OK
+        status(get(s"/admin/rounds?contestId=${f.twenty}", root, None)) mustEqual OK
       }
     }
 
     "send a signed-out page to the login page, and a script a JSON 401" in {
       testDbApp { implicit app =>
-        fixture()
+        val f = fixture()
         pages.foreach { path =>
           val page = route(app, FakeRequest(GET, path)).get
           status(page) aka path mustEqual SEE_OTHER
@@ -190,17 +200,18 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
   "an admin page naming a contest the user is not in" should {
     "be denied although the session's contest is one they admin" in {
       testDbApp { implicit app =>
-        val (ann, _) = fixture()
+        val f = fixture()
+        val ann = f.ann
         pages.foreach { path =>
           val (result, log) = LogCapture.lines("security.authz") {
-            val result = get(s"$path?contestId=30", ann, Some(10))
+            val result = get(s"$path?contestId=${f.thirty}", ann, Some(f.ten))
             status(result)
             result
           }
           status(result) aka path mustEqual FORBIDDEN
-          // not switched to 30: the session's contest stays 10 (written back by the session filter)
-          session(result).get(Secured.CurrentContestId) aka path must beNone.or(beSome("10"))
-          lines(log, "currentContestId=10 targetContestId=30", "reason=not_member") aka path mustEqual 1
+          // not switched to the third: the session's contest stays the first (written back by the session filter)
+          session(result).get(Secured.CurrentContestId) aka path must beNone.or(beSome(f.ten.toString))
+          lines(log, s"currentContestId=${f.ten} targetContestId=${f.thirty}", "reason=not_member") aka path mustEqual 1
         }
         ok
       }
@@ -208,8 +219,9 @@ class AdminPagesCurrentContestSpec extends AppDbSpec {
 
     "show the named contest to its admin" in {
       testDbApp { implicit app =>
-        val (_, bob) = fixture()
-        contentAsString(get("/admin/rounds?contestId=20", bob, Some(20))) must contain("Round of twenty")
+        val f = fixture()
+        val bob = f.bob
+        contentAsString(get(s"/admin/rounds?contestId=${f.twenty}", bob, Some(f.twenty))) must contain("Round of twenty")
       }
     }
   }

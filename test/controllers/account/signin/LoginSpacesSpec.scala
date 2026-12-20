@@ -8,9 +8,9 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
-import testkit.Fixtures.adminContestAt
+import testkit.Fixtures.adminContest
 import testkit.SignIn._
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
 
 import scala.concurrent.Future
 
@@ -27,6 +27,12 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
     call(loginController(new RecordingMail).auth(),
       FakeRequest(POST, "/auth").withFormUrlEncodedBody("login" -> login, "password" -> password).withCSRFToken)
   }
+
+  /** The email with its local part and domain capitalized (`Alice-7@Example.com`), as pasted from a spreadsheet. */
+  private def capitalized(email: String): String = email.split('@').map(_.capitalize).mkString("@")
+
+  /** A wiki account name as typed with underscores (`Wiki_juror_7`). */
+  private def underscored(name: String): String = name.replace(' ', '_')
 
   private def sessionName(result: Future[Result]): Option[String] = session(result).get(Secured.UserName)
 
@@ -57,43 +63,46 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
   "sign-in" should {
     "accept an email with a leading space, a trailing tab or non-breaking spaces, and the next request too" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val alice = account("alice@example.com", Some(10), "jury")
+        val contest = newContest()
+        val alice = account(Unique.email("alice"), contest.id, "jury")
+        val email = alice.email
 
-        for (login <- Seq(" alice@example.com", "alice@example.com\t", s"${Nbsp}Alice@Example.com$Nbsp")) {
+        for (login <- Seq(s" $email", s"$email\t", s"$Nbsp${capitalized(email)}$Nbsp")) {
           val result = signIn(login, "secret")
-          sessionName(result).map(_.toLowerCase) === Some("alice@example.com")
+          sessionName(result).map(_.toLowerCase) === Some(email)
           nextRequestUser(result) === alice.id
         }
-        sessionName(signIn(s"${Nbsp}alice@example.com\t", "secret")) === Some("alice@example.com")
-        status(signIn(s"${Nbsp}alice@example.com", "wrong")) === BAD_REQUEST
+        sessionName(signIn(s"$Nbsp$email\t", "secret")) === Some(email)
+        status(signIn(s"$Nbsp$email", "wrong")) === BAD_REQUEST
         // inside the address a non-breaking space is another login, which names no one
-        status(signIn(s"alice${Nbsp}@example.com", "secret")) === BAD_REQUEST
+        status(signIn(email.replace("@", s"$Nbsp@"), "secret")) === BAD_REQUEST
       }
     }
 
     "accept a wiki account name with underscores, spaces, a tab or non-breaking spaces, and the next request too" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val wiki = account("wiki@example.com", Some(10), "jury", wikiAccount = Some("Wiki juror"))
+        val contest = newContest()
+        val name = Unique.name("Wiki juror")
+        val wiki = account(Unique.email("wiki"), contest.id, "jury", wikiAccount = Some(name))
 
-        for (login <- Seq(" Wiki juror", "Wiki_juror\t", s"${Nbsp}wiki_juror$Nbsp", "Wiki_juror")) {
+        for (login <- Seq(s" $name", s"${underscored(name)}\t", s"$Nbsp${underscored(name).toLowerCase}$Nbsp",
+            underscored(name))) {
           val result = signIn(login, "secret")
-          sessionName(result).map(_.toLowerCase) === Some("wiki juror")
+          sessionName(result).map(_.toLowerCase) === Some(name.toLowerCase)
           nextRequestUser(result) === wiki.id
         }
-        status(signIn("Wiki_juror", "wrong")) === BAD_REQUEST
+        status(signIn(underscored(name), "wrong")) === BAD_REQUEST
       }
     }
 
     "keep the password's ASCII trim as it was: spaces around it are dropped, a non-breaking space is not" in {
       testDbApp { implicit app =>
-        createContests(10)
-        account("alice@example.com", Some(10), "jury")
+        val contest = newContest()
+        val email = account(Unique.email("alice"), contest.id, "jury").email
 
-        sessionName(signIn("alice@example.com", " secret\t")) === Some("alice@example.com")
-        status(signIn("alice@example.com", s"${Nbsp}secret")) === BAD_REQUEST
-        sessionName(signIn("alice@example.com", "secret")) === Some("alice@example.com")
+        sessionName(signIn(email, " secret\t")) === Some(email)
+        status(signIn(email, s"${Nbsp}secret")) === BAD_REQUEST
+        sessionName(signIn(email, "secret")) === Some(email)
       }
     }
   }
@@ -101,30 +110,36 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
   "the users page's add row" should {
     "accept an email pasted with non-breaking spaces and store it clean" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
         val mail = new RecordingMail
+        val pasted = Unique.email("pasted")
+        val wikiName = Unique.name("Pasted name")
 
-        val result = save(mail, admin, 10, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Pasted",
-          "email" -> s"${Nbsp}Pasted@Example.com\t$Nbsp",
-          "wikiAccount" -> s"${Nbsp}pasted_name ", "roles" -> "jury", "contest" -> "10")
+        val result = save(mail, admin, contestId, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Pasted",
+          "email" -> s"$Nbsp${capitalized(pasted)}\t$Nbsp",
+          "wikiAccount" -> s"$Nbsp${underscored(wikiName).toLowerCase} ", "roles" -> "jury",
+          "contest" -> contestId.toString)
 
         status(result) === SEE_OTHER
-        val added = User.findByEmail("pasted@example.com")
-        added.map(_.wikiAccount) === Seq(Some("Pasted name"))
-        storedEmails === List(Some("admin@example.com"), Some("pasted@example.com"))
-        UserContestJdbc.findByUser(added.head.getId).map(_.contestId) === Seq(10L)
+        val added = User.findByEmail(pasted)
+        added.map(_.wikiAccount) === Seq(Some(wikiName))
+        storedEmails === List(Some(admin.email), Some(pasted))
+        UserContestJdbc.findByUser(added.head.getId).map(_.contestId) === Seq(contestId)
       }
     }
 
     "refuse an email with a non-breaking space inside it" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
 
-        val result = save(new RecordingMail, admin, 10, "id" -> "0", "sendInvitation" -> "true", "fullname" -> "Inner",
-          "email" -> s"inner${Nbsp}@example.com", "roles" -> "jury", "contest" -> "10")
+        val result = save(new RecordingMail, admin, contestId, "id" -> "0", "sendInvitation" -> "true",
+          "fullname" -> "Inner", "email" -> Unique.email("inner").replace("@", s"$Nbsp@"), "roles" -> "jury",
+          "contest" -> contestId.toString)
 
         status(result) === BAD_REQUEST
-        storedEmails === List(Some("admin@example.com"))
+        storedEmails === List(Some(admin.email))
       }
     }
   }
@@ -132,48 +147,52 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
   "Edit user" should {
     "accept another account's email and wiki account pasted with non-breaking spaces, stored clean" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
         // an invitee without a password: an admin may fix its address
-        val invitee = account("old@example.com", Some(10), "jury", password = None)
+        val invitee = account(Unique.email("old"), ac.contest.id, "jury", password = None)
         val mail = new RecordingMail
+        val newEmail = Unique.email("new")
 
-        val result = save(mail, admin, 10, "id" -> invitee.getId.toString, "fullname" -> "Invitee",
-          "email" -> s"${Nbsp}New@Example.com$Nbsp", "wikiAccount" -> s"\tinvitee_wiki$Nbsp", "roles" -> "jury",
-          "contest" -> "10")
+        val result = save(mail, admin, contestId, "id" -> invitee.getId.toString, "fullname" -> "Invitee",
+          "email" -> s"$Nbsp${capitalized(newEmail)}$Nbsp", "wikiAccount" -> s"\tinvitee_wiki$Nbsp",
+          "roles" -> "jury", "contest" -> contestId.toString)
 
         status(result) === SEE_OTHER
         val after = User.findById(invitee.getId).get
-        after.email === "new@example.com"
+        after.email === newEmail
         after.wikiAccount === Some("Invitee wiki")
       }
     }
 
     "keep the own email when it is sent back with a non-breaking space, and mail a clean new one" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury", password = Some("pw-juror"), verified = true)
         val mail = new RecordingMail
+        val newEmail = Unique.email("new")
 
-        val same = save(mail, juror, 10, "id" -> juror.getId.toString, "fullname" -> "Renamed",
-          "email" -> s"${Nbsp}juror@example.com\t")
+        val same = save(mail, juror, contest.getId, "id" -> juror.getId.toString, "fullname" -> "Renamed",
+          "email" -> s"$Nbsp${juror.email}\t")
         status(same) === SEE_OTHER
         User.findById(juror.getId).map(_.fullname) === Some("Renamed")
         mail.sent must beEmpty
 
-        val changed = save(mail, juror, 10, "id" -> juror.getId.toString, "fullname" -> "Renamed",
-          "email" -> s"${Nbsp}New@Example.com$Nbsp", "currentPassword" -> "pw-juror")
+        val changed = save(mail, juror, contest.getId, "id" -> juror.getId.toString, "fullname" -> "Renamed",
+          "email" -> s"$Nbsp${capitalized(newEmail)}$Nbsp", "currentPassword" -> "pw-juror")
         status(changed) === SEE_OTHER
-        mail.recipients === Seq("new@example.com")
+        mail.recipients === Seq(newEmail)
         sql"SELECT email FROM account_token WHERE purpose = ${AccountTokenJdbc.EmailChange}".map(
           _.string(1)).list() ===
-          List("new@example.com")
+          List(newEmail)
       }
     }
 
     "leave a legacy wiki account with a pasted space as it is on a save that doesn't change it" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true,
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val juror = account(Unique.email("juror"), ac.contest.id, "jury", password = Some("pw-juror"), verified = true,
           wikiAccount = Some("Legacy wiki"))
         val padded = s"${Nbsp}Legacy wiki"
         sql"UPDATE users SET wiki_account = $padded WHERE id = ${juror.getId}".update.apply()
@@ -182,14 +201,14 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
         val mail = new RecordingMail
 
         // one's own profile sends the name back as shown: not a change of the read-only field
-        val own = save(mail, juror, 10, "id" -> juror.getId.toString, "fullname" -> "Renamed",
-          "email" -> "juror@example.com", "wikiAccount" -> padded)
+        val own = save(mail, juror, contestId, "id" -> juror.getId.toString, "fullname" -> "Renamed",
+          "email" -> juror.email, "wikiAccount" -> padded)
         status(own) === SEE_OTHER
         stored.fullname === "Renamed"
 
         // an admin's save of another field: the name is not rewritten, no sessions end
-        val other = save(mail, admin, 10, "id" -> juror.getId.toString, "fullname" -> "Renamed again",
-          "email" -> "juror@example.com", "wikiAccount" -> padded, "roles" -> "jury", "contest" -> "10")
+        val other = save(mail, admin, contestId, "id" -> juror.getId.toString, "fullname" -> "Renamed again",
+          "email" -> juror.email, "wikiAccount" -> padded, "roles" -> "jury", "contest" -> contestId.toString)
         status(other) === SEE_OTHER
         stored.fullname === "Renamed again"
         stored.wikiAccount === Some(padded)
@@ -201,16 +220,19 @@ class LoginSpacesSpec extends AppDbSpec with AccountTestSupport {
   "Import users" should {
     "take an email with non-breaking spaces as that email's account, not a wiki user named with it" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
+        val ac = adminContest()
+        val admin = ac.admin
         val mail = new RecordingMail
+        val imported = Unique.email("imported")
+        val wikiName = Unique.name("Imported wiki")
 
-        status(
-          importUsers(mail, admin, 10, s"${Nbsp}imported@example.com$Nbsp\n\tUser:Imported_wiki$Nbsp")) === SEE_OTHER
+        status(importUsers(mail, admin, ac.contest.getId,
+          s"$Nbsp$imported$Nbsp\n\tUser:${underscored(wikiName)}$Nbsp")) === SEE_OTHER
 
-        User.findByEmail("imported@example.com").map(_.wikiAccount) === Seq(None)
-        User.findByAccount("Imported wiki").map(_.email) === Seq("")
-        storedEmails === List(Some("admin@example.com"), Some("imported@example.com"), None)
-        User.findAll().flatMap(_.wikiAccount) === Seq("Imported wiki")
+        User.findByEmail(imported).map(_.wikiAccount) === Seq(None)
+        User.findByAccount(wikiName).map(_.email) === Seq("")
+        storedEmails === List(Some(admin.email), Some(imported), None)
+        User.findAll().flatMap(_.wikiAccount) === Seq(wikiName)
       }
     }
   }

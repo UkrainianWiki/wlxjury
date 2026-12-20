@@ -13,10 +13,10 @@ import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.Fixtures.{adminContestAt, verifiedRoot}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -119,57 +119,59 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
   "the users page's table of invitations and password links" should {
     "list an account with only a New password link, its kind, how it was sent and its status, for the admin and root" in {
       testDbApp { implicit app =>
-        val ac = adminContestAt(root = true)
-        val (root, admin) = (ac.root, ac.admin)
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
+        val ac = adminContest(root = true)
+        val (root, admin, contestId) = (ac.root, ac.admin, ac.contest.getId)
+        val juror =
+          account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
-        status(add(mail, admin, 10, "invitee@example.com")) === SEE_OTHER
-        val invitee = User.findByEmail("invitee@example.com").head
+        val inviteeEmail = Unique.email("invitee")
+        status(add(mail, admin, contestId, inviteeEmail)) === SEE_OTHER
+        val invitee = User.findByEmail(inviteeEmail).head
         val invitationToken = mail.lastToken
 
-        val token = linkIn(shareReset(admin, juror.getId, Some(10)))
+        val token = linkIn(shareReset(admin, juror.getId, Some(contestId)))
 
         for (viewer <- Seq(admin, root)) {
-          val page = usersPage(viewer, 10)
+          val page = usersPage(viewer, contestId)
           page.select("h2#invitations-title").text must startWith("Invitations and password links")
           page.select("table.pending-invitations thead th").asScala.map(_.text) must contain("Link")
-          val Seq((cls, text)) = rowsOf(page, "juror@example.com")
+          val Seq((cls, text)) = rowsOf(page, juror.email)
           cls must contain("password-link-active")
           text must contain("New password").and(contain("Link to share")).and(contain("active"))
           // the invitation is listed as before, with its kind
-          val Seq((invCls, invText)) = rowsOf(page, "invitee@example.com")
+          val Seq((invCls, invText)) = rowsOf(page, invitee.email)
           invCls must contain("invitation-active")
           invText must contain("Invitation").and(contain("By email"))
           page.select(
-            s"""table.pending-invitations form[action="${routes.UserController.cancelInvitation(invitee.getId, 10).url}"]""")
+            s"""table.pending-invitations form[action="${routes.UserController.cancelInvitation(invitee.getId, contestId).url}"]""")
             .size === 1
           // a password link's row: no cancel; a new link to share where the edit page offers it,
           // and the person's edit page
           val row = page.select("table.pending-invitations tbody tr.password-link-active").first()
           row.select("button.cancel-invitation").size === 0
           row.select(
-            s"""form[action="${routes.UserController.sharePasswordLink(juror.getId, Some(10)).url}"]""").size === 1
-          val edit = row.select(s"""a[href="${routes.UserController.editUser(juror.getId, Some(10)).url}"]""")
+            s"""form[action="${routes.UserController.sharePasswordLink(juror.getId, Some(contestId)).url}"]""").size === 1
+          val edit = row.select(s"""a[href="${routes.UserController.editUser(juror.getId, Some(contestId)).url}"]""")
           edit.size === 1
           // its name says whose page it opens (the row's address, hidden but read out)
-          edit.text === "Edit user: juror@example.com"
-          edit.select("span.visually-hidden").text === ": juror@example.com"
+          edit.text === s"Edit user: ${juror.email}"
+          edit.select("span.visually-hidden").text === s": ${juror.email}"
         }
 
         status(accept(token, "new-password")) === SEE_OTHER
-        val used = rowsOf(usersPage(admin, 10), "juror@example.com")
+        val used = rowsOf(usersPage(admin, contestId), juror.email)
         used.map(_._1) must contain(contain("password-link-used"))
         // used: nothing to act on, the edit page only
-        val usedRow = usersPage(admin, 10).select("table.pending-invitations tbody tr.password-link-used").first()
+        val usedRow = usersPage(admin, contestId).select("table.pending-invitations tbody tr.password-link-used").first()
         usedRow.select("form").size === 0
         usedRow.select("a").size === 1
 
         // a used invitation: shown as used, with nothing to act on
         status(accept(invitationToken, "invitee-password")) === SEE_OTHER
-        val Seq((invUsedCls, invUsedText)) = rowsOf(usersPage(admin, 10), "invitee@example.com")
+        val Seq((invUsedCls, invUsedText)) = rowsOf(usersPage(admin, contestId), invitee.email)
         invUsedCls === "link-purpose-invitation invitation-used"
         invUsedText must contain("Invitation").and(contain("used"))
-        usersPage(admin, 10).select("table.pending-invitations tbody tr.invitation-used form").size === 0
+        usersPage(admin, contestId).select("table.pending-invitations tbody tr.invitation-used form").size === 0
       }
     }
 
@@ -179,7 +181,7 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
         val thisYear = Year.now().getValue
         val root = verifiedRoot()
         val seriesId =
-          ContestSeries.createSeriesTx("Series", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx(Unique.name("Series"), Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
         val Seq(last, now) = Seq(thisYear - 1, thisYear).map { y =>
           val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
@@ -187,15 +189,15 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
           c
         }
         // a series admin with no real row in either contest: a derived Admin role in both
-        val seriesAdmin = account("series.admin@example.com", now.id, "organizer", verified = true)
+        val seriesAdmin = account(Unique.email("series.admin"), now.id, "organizer", verified = true)
         SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
         TestData.removeMembership(seriesAdmin.getId, now.getId)
         // made in this contest: listed; made in last year's contest of the series, for a member of
         // both: not listed in this year's table (it is that contest's), though it is in the series
-        val juror = account("juror@example.com", now.id, "jury", verified = true)
+        val juror = account(Unique.email("juror"), now.id, "jury", verified = true)
         TestData.createLink(juror.getId, AccountTokenJdbc.PasswordReset, juror.email, now.id,
           createdBy = root.id, shared = true)
-        val both = account("both@example.com", now.id, "jury", verified = true)
+        val both = account(Unique.email("both"), now.id, "jury", verified = true)
         TestData.addMembership(both.getId, last.getId, "jury")
         TestData.createLink(both.getId, AccountTokenJdbc.PasswordReset, both.email, last.id,
           createdBy = root.id, shared = true)
@@ -210,107 +212,111 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
           Jsoup.parse(contentAsString(r))
         }
         val forNow = page(now)
-        rowsOf(forNow, "juror@example.com").map(_._1) === Seq("link-purpose-password_reset password-link-active")
-        rowsOf(forNow, "both@example.com") must beEmpty
+        rowsOf(forNow, juror.email).map(_._1) === Seq("link-purpose-password_reset password-link-active")
+        rowsOf(forNow, both.email) must beEmpty
         // last year's table lists it: there it is that contest's link
-        rowsOf(page(last), "both@example.com").map(_._1) === Seq("link-purpose-password_reset password-link-active")
+        rowsOf(page(last), both.email).map(_._1) === Seq("link-purpose-password_reset password-link-active")
       }
     }
 
     "show expired and revoked links of both kinds" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
-        val people = Seq("a", "b", "c", "d").map(n => account(s"$n@example.com", Some(10), "jury"))
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val people = Seq("a", "b", "c", "d").map(n => account(Unique.email(n), Some(contestId), "jury"))
         val Seq(invExpired, invRevoked, pwExpired, pwRevoked) = people.zip(Seq(AccountTokenJdbc.Invitation,
           AccountTokenJdbc.Invitation, AccountTokenJdbc.PasswordReset, AccountTokenJdbc.PasswordReset))
           .map {
             case (p, purpose) =>
-              TestData.createLink(p.getId, purpose, p.email, Some(10L), createdBy = admin.id)._2
+              TestData.createLink(p.getId, purpose, p.email, Some(contestId), createdBy = admin.id)._2
           }
         setExpired(invExpired); setRevoked(invRevoked); setExpired(pwExpired); setRevoked(pwRevoked)
 
-        val page = usersPage(admin, 10)
-        rowsOf(page, "a@example.com").map(_._1) === Seq("link-purpose-invitation invitation-expired")
-        rowsOf(page, "b@example.com").map(_._1) === Seq("link-purpose-invitation invitation-revoked")
-        rowsOf(page, "c@example.com").map(_._1) === Seq("link-purpose-password_reset password-link-expired")
-        rowsOf(page, "d@example.com").map(_._1) === Seq("link-purpose-password_reset password-link-revoked")
-        rowsOf(page, "c@example.com").head._2 must contain("New password").and(contain("expired"))
-        rowsOf(page, "d@example.com").head._2 must contain("New password").and(contain("revoked"))
+        val page = usersPage(admin, contestId)
+        rowsOf(page, people(0).email).map(_._1) === Seq("link-purpose-invitation invitation-expired")
+        rowsOf(page, people(1).email).map(_._1) === Seq("link-purpose-invitation invitation-revoked")
+        rowsOf(page, people(2).email).map(_._1) === Seq("link-purpose-password_reset password-link-expired")
+        rowsOf(page, people(3).email).map(_._1) === Seq("link-purpose-password_reset password-link-revoked")
+        rowsOf(page, people(2).email).head._2 must contain("New password").and(contain("expired"))
+        rowsOf(page, people(3).email).head._2 must contain("New password").and(contain("revoked"))
       }
     }
 
     "list a password link only where the viewer sees it on the edit page, and never one of another contest" in {
       testDbApp { implicit app =>
-        val ac = adminContestAt(contests = Seq(10, 20), adminEmail = "admin10@example.com", root = true)
-        val (root, admin10) = (ac.root, ac.admin)
-        val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
-        // a member of both contests, whose password link was created in 20
-        val both = account("both@example.com", Some(10), "jury", verified = true)
-        TestData.addMembership(both.getId, 20, "jury")
-        TestData.createLink(both.getId, AccountTokenJdbc.PasswordReset, both.email, Some(20L),
+        val ac = adminContest(contests = 2, root = true)
+        val (root, admin10, contestId, otherId) = (ac.root, ac.admin, ac.contest.getId, ac.contests(1).getId)
+        val admin20 = account(Unique.email("admin20"), Some(otherId), "admin", verified = true)
+        // a member of both contests, whose password link was created in the other
+        val both = account(Unique.email("both"), Some(contestId), "jury", verified = true)
+        TestData.addMembership(both.getId, otherId, "jury")
+        TestData.createLink(both.getId, AccountTokenJdbc.PasswordReset, both.email, Some(otherId),
           createdBy = admin20.id, shared = true)
-        // invited into 10, a member of no contest: nobody but root opens its edit page in 10
-        val invitedOnly = account("invited@example.com", None, "no")
-        TestData.createLink(invitedOnly.getId, AccountTokenJdbc.Invitation, invitedOnly.email, Some(10L),
+        // invited into the first, a member of no contest: nobody but root opens its edit page in the first
+        val invitedOnly = account(Unique.email("invited"), None, "no")
+        TestData.createLink(invitedOnly.getId, AccountTokenJdbc.Invitation, invitedOnly.email, Some(contestId),
           Some("jury"), admin10.id)
-        TestData.createLink(invitedOnly.getId, AccountTokenJdbc.PasswordReset, invitedOnly.email, Some(10L),
+        TestData.createLink(invitedOnly.getId, AccountTokenJdbc.PasswordReset, invitedOnly.email, Some(contestId),
           createdBy = root.id, shared = true)
         // the admin's own account: their own profile shows no links
-        TestData.createLink(admin10.getId, AccountTokenJdbc.PasswordReset, admin10.email, Some(10L),
+        TestData.createLink(admin10.getId, AccountTokenJdbc.PasswordReset, admin10.email, Some(contestId),
           createdBy = root.id, shared = true)
-        // a person of contest 20 only, whose link names contest 10
-        val outsider = account("outsider@example.com", Some(20), "jury", verified = true)
-        TestData.createLink(outsider.getId, AccountTokenJdbc.PasswordReset, outsider.email, Some(10L),
+        // a person of the other contest only, whose link names the first contest
+        val outsider = account(Unique.email("outsider"), Some(otherId), "jury", verified = true)
+        TestData.createLink(outsider.getId, AccountTokenJdbc.PasswordReset, outsider.email, Some(contestId),
           createdBy = root.id, shared = true)
-        // root's mailed reset, of no contest, for a member of 10: the admin sees it on the edit page
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
+        // root's mailed reset, of no contest, for a member of the first: the admin sees it on the edit page
+        val juror =
+          account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true)
         resetByMail(new RecordingMail, root, juror.getId)
 
-        val forAdmin = usersPage(admin10, 10)
-        rowsOf(forAdmin, "both@example.com") must beEmpty
-        rowsOf(forAdmin, "invited@example.com").map(_._1) === Seq("link-purpose-invitation invitation-active")
-        rowsOf(forAdmin, "admin10@example.com") must beEmpty
-        rowsOf(forAdmin, "outsider@example.com") must beEmpty
-        val Seq((jurorCls, jurorText)) = rowsOf(forAdmin, "juror@example.com")
+        val forAdmin = usersPage(admin10, contestId)
+        rowsOf(forAdmin, both.email) must beEmpty
+        rowsOf(forAdmin, invitedOnly.email).map(_._1) === Seq("link-purpose-invitation invitation-active")
+        rowsOf(forAdmin, admin10.email) must beEmpty
+        rowsOf(forAdmin, outsider.email) must beEmpty
+        val Seq((jurorCls, jurorText)) = rowsOf(forAdmin, juror.email)
         jurorCls must contain("password-link-active")
         jurorText must contain("New password").and(contain("By email"))
         // root sees what root sees on the edit page: every password link of the contest's people
-        val forRoot = usersPage(root, 10)
-        rowsOf(forRoot, "both@example.com").map(_._1) === Seq("link-purpose-password_reset password-link-active")
-        rowsOf(forRoot, "invited@example.com").map(_._1).toSet ===
+        val forRoot = usersPage(root, contestId)
+        rowsOf(forRoot, both.email).map(_._1) === Seq("link-purpose-password_reset password-link-active")
+        rowsOf(forRoot, invitedOnly.email).map(_._1).toSet ===
           Set("link-purpose-invitation invitation-active", "link-purpose-password_reset password-link-active")
-        rowsOf(forRoot, "admin10@example.com").map(_._1) === Seq("link-purpose-password_reset password-link-active")
-        rowsOf(forRoot, "outsider@example.com") must beEmpty
-        rowsOf(forRoot, "juror@example.com").size === 1
-        // contest 20's admin: not the link created in 10, nor root's links into 10
-        val forAdmin20 = usersPage(admin20, 20)
-        rowsOf(forAdmin20, "outsider@example.com") must beEmpty
-        rowsOf(forAdmin20, "both@example.com").map(_._1) === Seq("link-purpose-password_reset password-link-active")
-        linkRows(forAdmin20).map(_._2).mkString must not(contain("juror@example.com"))
+        rowsOf(forRoot, admin10.email).map(_._1) === Seq("link-purpose-password_reset password-link-active")
+        rowsOf(forRoot, outsider.email) must beEmpty
+        rowsOf(forRoot, juror.email).size === 1
+        // the other contest's admin: not the link created in the first, nor root's links into the first
+        val forAdmin20 = usersPage(admin20, otherId)
+        rowsOf(forAdmin20, outsider.email) must beEmpty
+        rowsOf(forAdmin20, both.email).map(_._1) === Seq("link-purpose-password_reset password-link-active")
+        linkRows(forAdmin20).map(_._2).mkString must not(contain(juror.email))
       }
     }
 
     "show no table to an organizer, a juror, another contest's admin, an inactive member or a signed-out request" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContestAt(contests = Seq(10, 20)).admin
-        val organizer = account("organizer@example.com", Some(10), "organizer", verified = true)
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
-        val inactive = account("inactive@example.com", Some(10), "no", verified = true)
-        val otherAdmin = account("other.admin@example.com", Some(20), "admin", verified = true)
-        linkIn(shareReset(admin, juror.getId, Some(10)))
+        val ac = adminContest(contests = 2)
+        val (admin, contestId, otherId) = (ac.admin, ac.contest.getId, ac.contests(1).getId)
+        val organizer = account(Unique.email("organizer"), Some(contestId), "organizer", verified = true)
+        val juror =
+          account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true)
+        val inactive = account(Unique.email("inactive"), Some(contestId), "no", verified = true)
+        val otherAdmin = account(Unique.email("other.admin"), Some(otherId), "admin", verified = true)
+        linkIn(shareReset(admin, juror.getId, Some(contestId)))
 
         for (viewer <- Seq(organizer, juror, inactive)) {
-          val r = usersResult(viewer, 10)
+          val r = usersResult(viewer, contestId)
           status(r) === FORBIDDEN
           // (the juror's own address is in the denial page's navbar)
           contentAsString(r) must not(contain("pending-invitations")).and(not(contain("New password")))
         }
-        val other = call(userController(new RecordingMail).users(Some(10)),
-          FakeRequest(GET, "/admin/users?contestId=10").signedInAs(otherAdmin, Some(20)).withCSRFToken)
+        val other = call(userController(new RecordingMail).users(Some(contestId)),
+          FakeRequest(GET, s"/admin/users?contestId=$contestId").signedInAs(otherAdmin, Some(otherId)).withCSRFToken)
         status(other) === FORBIDDEN
         contentAsString(other) must not(contain("pending-invitations"))
-        val signedOut = route(app, FakeRequest(GET, "/admin/users?contestId=10")).get
+        val signedOut = route(app, FakeRequest(GET, s"/admin/users?contestId=$contestId")).get
         status(signedOut) === SEE_OTHER
         redirectLocation(signedOut) must beSome(startWith("/auth"))
       }
@@ -320,38 +326,40 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
   "a set-password link's use" should {
     "write one Password set entry, by the account itself, with the link's kind, mailed or shared" in {
       testDbApp { implicit app =>
-        val ac = adminContestAt(root = true)
-        val (root, admin) = (ac.root, ac.admin)
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
+        val ac = adminContest(root = true)
+        val (root, admin, contestId) = (ac.root, ac.admin, ac.contest.getId)
+        val juror =
+          account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true)
         val mail = new RecordingMail
 
         // a mailed invitation
-        status(add(mail, admin, 10, "invitee@example.com")) === SEE_OTHER
-        val invitee = User.findByEmail("invitee@example.com").head
+        val inviteeEmail = Unique.email("invitee")
+        status(add(mail, admin, contestId, inviteeEmail)) === SEE_OTHER
+        val invitee = User.findByEmail(inviteeEmail).head
         val invitationToken = mail.lastToken
         status(accept(invitationToken, "invitee-password")) === SEE_OTHER
         passwordSet(invitee.getId).map(e => (e.actorId, e.contestId, e.newValue, e.mailSent, e.oldValue, e.comment)) ===
-          Seq((invitee.getId, Some(10L), Some(AccountTokenJdbc.Invitation), Some(true), None, None))
+          Seq((invitee.getId, Some(contestId), Some(AccountTokenJdbc.Invitation), Some(true), None, None))
 
         // a shared invitation
         val wiki = TestData.createAccount(
-          User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
-        status(accept(linkIn(shareInvitation(admin, wiki.getId, 10)), "wiki-password")) === SEE_OTHER
+          User("Wiki juror", "", None, Set("jury"), None, Some(contestId), wikiAccount = Some("Wiki juror")))
+        status(accept(linkIn(shareInvitation(admin, wiki.getId, contestId)), "wiki-password")) === SEE_OTHER
         passwordSet(wiki.getId).map(e => (e.actorId, e.contestId, e.newValue, e.mailSent)) ===
-          Seq((wiki.getId, Some(10L), Some(AccountTokenJdbc.Invitation), Some(false)))
+          Seq((wiki.getId, Some(contestId), Some(AccountTokenJdbc.Invitation), Some(false)))
 
         // a New password link shared by the contest's admin: in the contest it was created in
-        val sharedToken = linkIn(shareReset(admin, juror.getId, Some(10)))
+        val sharedToken = linkIn(shareReset(admin, juror.getId, Some(contestId)))
         status(accept(sharedToken, "shared-password")) === SEE_OTHER
         passwordSet(juror.getId).map(e => (e.actorId, e.contestId, e.newValue, e.mailSent)) ===
-          Seq((juror.getId, Some(10L), Some(AccountTokenJdbc.PasswordReset), Some(false)))
+          Seq((juror.getId, Some(contestId), Some(AccountTokenJdbc.PasswordReset), Some(false)))
 
         // root's mailed reset, of no contest: logged without one
         val mailedToken = resetByMail(mail, root, juror.getId)
         status(accept(mailedToken, "mailed-password")) === SEE_OTHER
         passwordSet(juror.getId).map(e => (e.actorId, e.contestId, e.newValue, e.mailSent)) === Seq(
           (juror.getId, None, Some(AccountTokenJdbc.PasswordReset), Some(true)),
-          (juror.getId, Some(10L), Some(AccountTokenJdbc.PasswordReset), Some(false)))
+          (juror.getId, Some(contestId), Some(AccountTokenJdbc.PasswordReset), Some(false)))
 
         // never a token, its hash, or any part of a link, in any entry
         val tokens = Seq(invitationToken, sharedToken, mailedToken)
@@ -368,29 +376,31 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
     "write none for a refused or expired link, and keep the admin-set password's own entry" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContestAt().admin
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val juror =
+          account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true)
 
-        val expired = linkIn(shareReset(admin, juror.getId, Some(10)))
+        val expired = linkIn(shareReset(admin, juror.getId, Some(contestId)))
         setExpired(expired)
         status(accept(expired, "new-password")) === NOT_FOUND
-        val revoked = linkIn(shareReset(admin, juror.getId, Some(10)))
+        val revoked = linkIn(shareReset(admin, juror.getId, Some(contestId)))
         setRevoked(revoked)
         status(accept(revoked, "new-password")) === NOT_FOUND
         status(accept(AccountTokenService.generate(), "new-password")) === NOT_FOUND
         passwordSet(juror.getId) must beEmpty
 
         // used once: the second use is refused and writes nothing
-        val live = linkIn(shareReset(admin, juror.getId, Some(10)))
+        val live = linkIn(shareReset(admin, juror.getId, Some(contestId)))
         status(accept(live, "new-password")) === SEE_OTHER
         status(accept(live, "other-password")) === NOT_FOUND
         passwordSet(juror.getId).size === 1
 
         // the admin sets the password on the edit page: their entry, without a kind
         status(call(userController(new RecordingMail).saveUser(),
-          FakeRequest(POST, "/users/save").signedInAs(admin, Some(10))
+          FakeRequest(POST, "/users/save").signedInAs(admin, Some(contestId))
             .withFormUrlEncodedBody("id" -> juror.getId.toString, "fullname" -> juror.fullname, "email" -> juror.email,
-              "wikiAccount" -> "", "roles" -> "jury", "contest" -> "10",
+              "wikiAccount" -> "", "roles" -> "jury", "contest" -> contestId.toString,
               "password" -> "admin-set-pw").withCSRFToken)) ===
           SEE_OTHER
         passwordSet(juror.getId).map(e => (e.actorId, e.newValue, e.mailSent)) === Seq(
@@ -401,37 +411,40 @@ class PasswordLinksListSpec extends AppDbSpec with AccountTestSupport {
     "be shown to who sees the account's other entries, and to nobody else" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val ac = adminContestAt(contests = Seq(10, 20), adminEmail = "admin10@example.com", root = true)
-        val (root, admin10) = (ac.root, ac.admin)
-        val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
-        val organizer = account("organizer@example.com", Some(10), "organizer", verified = true)
-        // in both contests: root's shared link in 10
-        val both = account("both@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
-        TestData.addMembership(both.getId, 20, "jury")
-        status(accept(linkIn(shareReset(root, both.getId, Some(10))), "shared-password")) === SEE_OTHER
+        val ac = adminContest(contests = 2, root = true)
+        val (root, admin10, contestId, otherId) = (ac.root, ac.admin, ac.contest.getId, ac.contests(1).getId)
+        val admin20 = account(Unique.email("admin20"), Some(otherId), "admin", verified = true)
+        val organizer = account(Unique.email("organizer"), Some(contestId), "organizer", verified = true)
+        // in both contests: root's shared link in the first
+        val both =
+          account(Unique.email("both"), Some(contestId), "jury", password = Some("old-password"), verified = true)
+        TestData.addMembership(both.getId, otherId, "jury")
+        status(accept(linkIn(shareReset(root, both.getId, Some(contestId))), "shared-password")) === SEE_OTHER
         // root's mailed reset: of no contest, root's alone
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
+        val juror =
+          account(Unique.email("juror"), Some(contestId), "jury", password = Some("old-password"), verified = true)
         status(accept(resetByMail(new RecordingMail, root, juror.getId), "mailed-password")) === SEE_OTHER
 
         def passwordRows(page: Document) =
           page.select("#account-changes tr.account-change-password").asScala.map(_.text).toSeq
 
-        // contest 10's admin: the edit page and the contest's log
-        val Seq(row) = passwordRows(editPage(admin10, both.getId, Some(10)))
+        // the first contest's admin: the edit page and the contest's log
+        val Seq(row) = passwordRows(editPage(admin10, both.getId, Some(contestId)))
         row must contain("Password set").and(contain("New password")).and(contain("Link to share"))
-        row must contain("both@example.com") // by the account itself (its name)
-        val log10 = changesPage(admin10, 10, Some(10))
+        row must contain(both.email) // by the account itself (its name)
+        val log10 = changesPage(admin10, contestId, Some(contestId))
         status(log10) === OK
         Jsoup.parse(contentAsString(log10)).select("tr.account-change-password").size === 1
-        passwordRows(editPage(admin10, juror.getId, Some(10))) must beEmpty
-        // contest 20's admin: the same account's page in 20 has none, nor its log
-        passwordRows(editPage(admin20, both.getId, Some(20))) must beEmpty
-        Jsoup.parse(contentAsString(changesPage(admin20, 20, Some(20)))).select("tr.account-change-password").size === 0
-        status(changesPage(admin20, 10, Some(20))) === FORBIDDEN
-        status(changesPage(organizer, 10, Some(10))) === FORBIDDEN
+        passwordRows(editPage(admin10, juror.getId, Some(contestId))) must beEmpty
+        // the other contest's admin: the same account's page in the other has none, nor its log
+        passwordRows(editPage(admin20, both.getId, Some(otherId))) must beEmpty
+        Jsoup.parse(contentAsString(changesPage(admin20, otherId, Some(otherId)))).select(
+          "tr.account-change-password").size === 0
+        status(changesPage(admin20, contestId, Some(otherId))) === FORBIDDEN
+        status(changesPage(organizer, contestId, Some(contestId))) === FORBIDDEN
         // root: both
-        passwordRows(editPage(root, both.getId, Some(10))).size === 1
-        val Seq(mailedRow) = passwordRows(editPage(root, juror.getId, Some(10)))
+        passwordRows(editPage(root, both.getId, Some(contestId))).size === 1
+        val Seq(mailedRow) = passwordRows(editPage(root, juror.getId, Some(contestId)))
         mailedRow must contain("New password").and(contain("By email"))
       }
     }
