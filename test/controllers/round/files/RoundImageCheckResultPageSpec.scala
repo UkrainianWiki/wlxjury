@@ -2,6 +2,7 @@ package controllers
 package round.files
 
 import db.scalikejdbc._
+import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.libs.json.Json
@@ -10,9 +11,9 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.distribution.{ImageCheckState, RoundImageCheckHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
-import testkit.AppDbSpec
 import testkit.TestData
 import testkit.TestData.member
+import testkit.{AppDbSpec, Unique}
 
 /** The file list repair job's progress and outcome on the page that started it, root's only: every round's on the
   * rounds page, a round's on its Matching files' first tab (design D, step 4, task 7; Round info before; not the round
@@ -21,13 +22,17 @@ import testkit.TestData.member
   */
 class RoundImageCheckResultPageSpec extends AppDbSpec {
 
-  private val contestId = 10L
+  /** The contest, its round, its admin and root. */
+  private final case class Fx(contest: ContestJury, round: Round, admin: User, root: User) {
+    def contestId: Long = contest.getId
+  }
 
-  private def setUp(): Round = {
-    createContests(contestId)
-    member("admin@example.com", "admin", contestId)
-    TestData.createAccount(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
-    TestData.insertRound(Round(None, 1, Some("R"), contestId, active = true))
+  private def setUp(): Fx = {
+    val contest = newContest()
+    val admin = member(Unique.email("admin"), "admin", contest.getId)
+    val rootEmail = Unique.email("root")
+    val root = TestData.createAccount(User(rootEmail, rootEmail, None, Set(User.ROOT_ROLE), Some("hash")))
+    Fx(contest, TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = true)), admin, root)
   }
 
   private def jobWith(newJob: NewJob, status: String, state: ImageCheckState): Long = DB.localTx { implicit s =>
@@ -36,29 +41,28 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
     id
   }
 
-  private def page(app: Application, email: String, path: String): String =
+  private def page(app: Application, email: String, path: String)(implicit fx: Fx): String =
     contentAsString(route(app,
       FakeRequest(GET, path)
-        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken)
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> fx.contestId.toString).withCSRFToken)
       .get)
 
   /** A page's text, as shown (entities decoded). */
   private def plain(html: String): String = Jsoup.parse(html).text()
 
-  private val root = User("root@example.com", "root@example.com", Some(1L), Set(User.ROOT_ROLE), Some("hash"))
-
   "the rounds page" should {
 
     "show root the latest all-rounds check's summary, and a running one as a job status" in {
       testDbApp { app =>
-        setUp()
+        implicit val fx: Fx = setUp()
+        val root = fx.root
         val done = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Done,
           ImageCheckState(rounds = 1823L, added = 5L, statusFixed = 2L, skipped = Seq(7L)))
-        val doneText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
+        val doneText = page(app, root.email, s"/admin/rounds?contestId=${fx.contestId}")
         val clean = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Done, ImageCheckState(rounds = 1823L))
-        val cleanText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
+        val cleanText = page(app, root.email, s"/admin/rounds?contestId=${fx.contestId}")
         val running = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Running, ImageCheckState(rounds = 40L))
-        val runningText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
+        val runningText = page(app, root.email, s"/admin/rounds?contestId=${fx.contestId}")
         (plain(doneText) must contain(s"Repair of every round's file list (job $done, ")) and
           (doneText must contain(
             "1,823 rounds checked, 5 rows added, 2 statuses fixed, 1 round skipped (distribution running)")) and
@@ -71,11 +75,12 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
 
     "show a failed or cancelled all-rounds check as its status with the job link, not as a summary" in {
       testDbApp { app =>
-        setUp()
+        implicit val fx: Fx = setUp()
+        val root = fx.root
         val failed = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Failed, ImageCheckState(rounds = 40L))
-        val failedText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
+        val failedText = page(app, root.email, s"/admin/rounds?contestId=${fx.contestId}")
         val cancelled = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Cancelled, ImageCheckState(rounds = 40L))
-        val cancelledText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
+        val cancelledText = page(app, root.email, s"/admin/rounds?contestId=${fx.contestId}")
         (failedText must contain("""data-status="failed"""")) and
           (failedText must contain(s"""href="/admin/jobs/$failed"""")) and
           (failedText must not(contain("rounds checked"))) and
@@ -87,26 +92,29 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
 
     "show a done check whose state can't be read as its status, not as no mismatches" in {
       testDbApp { app =>
-        setUp()
+        implicit val fx: Fx = setUp()
+        val root = fx.root
         val id = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Done, ImageCheckState())
         sql"""UPDATE job SET state = '{"rounds": "many"}' WHERE id = $id""".update()
-        val text = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
+        val text = page(app, root.email, s"/admin/rounds?contestId=${fx.contestId}")
         (text must not(contain("no mismatches"))) and (text must contain(s"""href="/admin/jobs/$id""""))
       }
     }
 
     "show no all-rounds check when none ever ran" in {
       testDbApp { app =>
-        setUp()
-        page(app, "root@example.com", s"/admin/rounds?contestId=$contestId") must not(contain("image-check-status"))
+        implicit val fx: Fx = setUp()
+        val root = fx.root
+        page(app, root.email, s"/admin/rounds?contestId=${fx.contestId}") must not(contain("image-check-status"))
       }
     }
 
     "not show a contest's admin the all-rounds check" in {
       testDbApp { app =>
-        setUp()
+        implicit val fx: Fx = setUp()
+        val root = fx.root
         val done = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Done, ImageCheckState(rounds = 1823L))
-        val text = page(app, "admin@example.com", s"/admin/rounds?contestId=$contestId")
+        val text = page(app, fx.admin.email, s"/admin/rounds?contestId=${fx.contestId}")
         (text must not(contain("rounds checked"))) and (text must not(contain(s"job $done")))
       }
     }
@@ -116,14 +124,15 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
 
     "show root the round's latest repair: a summary when done, the job status when running" in {
       testDbApp { app =>
-        val round = setUp()
+        implicit val fx: Fx = setUp()
+        val (round, root) = (fx.round, fx.root)
         val path = s"/admin/rounds/${round.getId}/files"
-        val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
+        val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, fx.contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 1L, removed = 3L, orphansArchived = 1L))
-        val doneText = page(app, "root@example.com", path)
-        val running = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Running,
+        val doneText = page(app, root.email, path)
+        val running = jobWith(RoundImageCheckHandler.roundJob(round.getId, fx.contestId, root), JobStatus.Running,
           ImageCheckState())
-        val runningText = page(app, "root@example.com", path)
+        val runningText = page(app, root.email, path)
         (plain(doneText) must contain(s"Repair of the round's file list (job $done, ")) and
           (doneText must contain("3 rows removed, 1 orphaned criteria rate archived")) and
           (doneText must not(contain("rounds checked"))) and
@@ -135,10 +144,11 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
 
     "show a done round repair that skipped the round" in {
       testDbApp { app =>
-        val round = setUp()
-        val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
+        implicit val fx: Fx = setUp()
+        val (round, root) = (fx.round, fx.root)
+        val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, fx.contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 0L, skipped = Seq(round.getId)))
-        val text = page(app, "root@example.com", s"/admin/rounds/${round.getId}/files")
+        val text = page(app, root.email, s"/admin/rounds/${round.getId}/files")
         (plain(text) must contain(s"Repair of the round's file list (job $done, ")) and
           (text must contain("1 round skipped (distribution running)")) and (text must not(contain("no mismatches")))
       }
@@ -146,23 +156,25 @@ class RoundImageCheckResultPageSpec extends AppDbSpec {
 
     "show a failed repair's status with its job link" in {
       testDbApp { app =>
-        val round = setUp()
-        val failed = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Failed,
+        implicit val fx: Fx = setUp()
+        val (round, root) = (fx.round, fx.root)
+        val failed = jobWith(RoundImageCheckHandler.roundJob(round.getId, fx.contestId, root), JobStatus.Failed,
           ImageCheckState())
-        val text = page(app, "root@example.com", s"/admin/rounds/${round.getId}/files")
+        val text = page(app, root.email, s"/admin/rounds/${round.getId}/files")
         (text must contain(s"""data-status="failed"""")) and (text must contain(s"""href="/admin/jobs/$failed""""))
       }
     }
 
     "not show the contest's admin the round's repair, there or on the round form; root not on the round form nor Round info" in {
       testDbApp { app =>
-        val round = setUp()
-        val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
+        implicit val fx: Fx = setUp()
+        val (round, root) = (fx.round, fx.root)
+        val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, fx.contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 1L, removed = 3L))
-        val info = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/files")
-        val rootInfo = page(app, "root@example.com", s"/admin/rounds/${round.getId}/files?tab=dq")
-        val form = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/rules")
-        val rootForm = page(app, "root@example.com", s"/admin/rounds/${round.getId}/rules")
+        val info = page(app, fx.admin.email, s"/admin/rounds/${round.getId}/files")
+        val rootInfo = page(app, root.email, s"/admin/rounds/${round.getId}/files?tab=dq")
+        val form = page(app, fx.admin.email, s"/admin/rounds/${round.getId}/rules")
+        val rootForm = page(app, root.email, s"/admin/rounds/${round.getId}/rules")
         forall(Seq(info, form, rootForm, rootInfo)) { text =>
           (text must not(contain("image-check-status"))) and (text must not(contain(s"job $done"))) and
             (text must not(contain("rows removed")))

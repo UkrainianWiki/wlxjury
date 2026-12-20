@@ -10,7 +10,7 @@ import services.jobs.JobJdbc
 import services.jobs.JobScheduler
 import services.{RoundLineage, RoundService, TestRoundServices}
 import testkit.TestData
-import testkit.{DbSpec, RoundPhaseFixtures}
+import testkit.{DbSpec, RoundPhaseFixtures, Unique}
 
 /** `flow.RoundActions` against the functions of the application that decide each action today
   * (docs/plans/2026-12-04-round-actions-core.md, task 7): for a round of every phase and an account of every kind,
@@ -30,13 +30,17 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
       Seq(round.getId)).get(round.getId)
   }
 
+  /** A juror of `c` in none of its rounds, at an email no other example has. */
+  private def candidateOf(c: PhaseContest): User = {
+    val email = Unique.email("candidate")
+    TestData.createAccount(User(email, email, None, Set("jury"), Some("hash"), c.contest.id))
+  }
+
   /** A contest with a round of every phase, each seen by each account. */
   private def cases(): Seq[Case] = {
     val c = phaseContest()
     // a juror of the contest in none of its rounds: the one to add
-    val candidate =
-      TestData.createAccount(
-        User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+    val candidate = candidateOf(c)
     casesOf(c, candidate, Phase.all.map(phase => phase -> roundIn(c, phase)))
   }
 
@@ -155,9 +159,7 @@ class RoundActionsParitySpec extends DbSpec with RoundPhaseFixtures {
 
     "say of the jurors per file what the round form shows (RoundQuorum.offered) and what the change answers each number (RoundQuorum.refusal, through the preview), for the admin who judges it too (2026-12-10), also of rounds where no juror can take files" in {
       val c = phaseContest()
-      val candidate =
-        TestData.createAccount(
-          User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+      val candidate = candidateOf(c)
       def update(q: SQL[Nothing, NoExtractor]): Unit = q.update(): Unit
       // an open and a stopped round whose jurors are all paused, each of whom would take files once resumed
       val paused = Seq(Phase.Open, Phase.Stopped).map { phase =>

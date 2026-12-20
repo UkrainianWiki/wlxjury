@@ -21,7 +21,7 @@ import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures, Unique}
 
 import java.net.{URLDecoder, URLEncoder}
 import java.nio.charset.StandardCharsets
@@ -288,8 +288,9 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val r = round.getId
         // a conflict of interest (a file by a board member of the contest) and a disqualified file: the In tab's count of
         // conflicts, a link to the Disqualified tab's section, and that tab's tables with each file's large view
+        val boardEmail = Unique.email("board")
         TestData.createAccount(
-          User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
+          User(boardEmail, boardEmail, None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
             wikiAccount = Some("Board member")))
         sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
         sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = ${c.id * 1000 + 3}".update()
@@ -307,12 +308,14 @@ class RoundFilesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $stopped AND page_id = ${c.id * 1000 + 3}".update()
         // and 150 more of each, so that both of the tab's tables have a pager (100 a page; part 2 of
         // docs/plans/2026-12-06-disqualify-open-round.md): on the second page of each
-        val crowd = SQLSyntax.createUnsafely("seq_900001_to_900300") // MariaDB's sequence engine
+        val crowdIds = Unique.pageIds(300)
+        val crowd = SQLSyntax.createUnsafely(s"seq_${crowdIds.head}_to_${crowdIds.last}") // MariaDB's sequence engine
+        val lastIn = crowdIds(149)
         sql"""INSERT INTO images (page_id, title, width, height, author)
               SELECT seq, CONCAT('File:Crowd ', seq, '.jpg'), 640, 480, 'Board member' FROM $crowd""".update()
         sql"""INSERT INTO round_image (round_id, page_id, status, added_how, dq_code, dq_detail, dq_at)
-              SELECT $stopped, seq, IF(seq <= 900150, 'in', 'dq'), 'legacy', IF(seq <= 900150, NULL, 'coi'),
-                IF(seq <= 900150, NULL, 'Board member — board'), IF(seq <= 900150, NULL, NOW(3)) FROM $crowd""".update()
+              SELECT $stopped, seq, IF(seq <= $lastIn, 'in', 'dq'), 'legacy', IF(seq <= $lastIn, NULL, 'coi'),
+                IF(seq <= $lastIn, NULL, 'Board member — board'), IF(seq <= $lastIn, NULL, NOW(3)) FROM $crowd""".update()
         val dqForms = contentAsString(get(app, a.admin, s"${files(stopped)}?tab=dq&coiPage=2&dqPage=2&$q"))
         // the lines tab (part 3): a list version of the round, a sub-tab of it shown
         val list = {

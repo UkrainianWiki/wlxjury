@@ -15,7 +15,7 @@ import play.api.test.FakeRequest
 import scalikejdbc.{DB, SQL}
 import services.distribution.RoundRebalanceHandler
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{AppDbSpec, RoundPhaseFixtures, Unique}
 import views.RoundLabel
 
 import scala.concurrent.Future
@@ -95,13 +95,15 @@ class RoundActionsPagesSpec extends AppDbSpec with RoundPhaseFixtures {
     "show each button's form exactly where the model's row lists it, for a round of every phase and every kind of account" in {
       testDbApp { app =>
         val c = phaseContest()
+        val candidateEmail = Unique.email("candidate")
         val candidate = TestData.createAccount(
-          User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+          User(candidateEmail, candidateEmail, None, Set("jury"), Some("hash"), c.contest.id))
         val accounts = Seq(Viewer.Root -> c.root, Viewer.Admin -> c.admin, Viewer.Organizer -> c.organizer,
           Viewer.Juror -> c.jurors.head)
         // a conflict of interest in every round that has the contest's file 2 (its board member's): Disqualify's table
+        val boardEmail = Unique.email("board")
         TestData.createAccount(
-          User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
+          User(boardEmail, boardEmail, None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
             wikiAccount = Some("Board member")))
         SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}").update.apply()
         val seen = for {
