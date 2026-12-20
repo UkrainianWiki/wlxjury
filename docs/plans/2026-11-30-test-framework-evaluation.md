@@ -2744,6 +2744,403 @@ base (`d`–`f`; no `docker-proxy` CPU, 10 more tests). Every run passed: 5,618 
 The scripts, sampler files, GC logs, the trial patch and the archive are in the builder's ignored
 scratch folder of the worktree, not in the repository.
 
+### Parallel spike (2026-12-20)
+
+The explicit-sessions plan's `parallel-spike` row
+([2026-12-16-explicit-db-sessions.md](2026-12-16-explicit-db-sessions.md), §4 and §7): how much running
+examples or specs at once would save, and what collides when they do. A measurement only: trial switches in a
+patch, never committed to master. Branch `docs/parallel-spike-results`; every cell on master `dd3a99ed` (#539;
+its code is #538's `8b8fa496`), before #540 (`37647c9e`, merged during the runs), whose `LiveWikimedia` scopes
+the cells therefore don't have. **The tools and the raw data** are on the branch `docs/parallel-spike-tools` (kept,
+not for merge): the trial patch with its new files (`SpikeTrial`'s pool sampler and borrow timer, the barrier, the
+probe specs), the cell runner, the classifier, the no-contention model, each cell's `metrics.json` and the
+parallel-only lists. `target/checks/` (the agent-check logs cited below by name) is not in the repository.
+
+**The cells' names.** `today`: today's setup (each spec `sequential`, the cleanup before each example, pool 8);
+`e`: examples in flight, the cleanup once per spec; `s`: specs in flight; `b`: specs in flight with the barrier
+cleanup (below); `base14`: the 14 `RollbackDbSpec` files only. `fN`: N forks; `tN`: N examples in flight
+(`specs2ThreadsNb`); `sN`: N specs in flight; `pN`: a pool of N; `-a`, `-b`, `-c`: the first, second and third run
+of the same cell; `-exclean`, `-specclean`, `-forkclean`: specs in flight with the cleanup before each example,
+once per spec or once per fork. (The two `-forkclean` cells' folders under `target/checks/spike/` are named `-a`.)
+
+**The spec set.** The 145 spec classes that extend `testkit.DbSpec` (123) or `testkit.RollbackDbSpec` (22), from
+the compiled test classes; the row's 124 `DbSpec` files count `SpecBasesSpec`, whose `extends DbSpec` is in a
+string. 1,524 examples. A cell is one `sbt testOnly` of the set (`-Dwlxjury.test.forks=N
+-Dwlxjury.test.recycle=off`, the trial properties on sbt's command line, the groups balanced over the set only),
+alone on the lock (`agent-check.py --lock --exclusive`), after one warm `Test/compile`. Today's setup ran three
+times at each fork count (`-a`, `-b`, `-c`); a cell with a setting ran once, since none ran green and what it
+measures is its failures and the pool, not its time.
+
+**The host.** 12 cores, 62 GB, OpenJDK 21.0.13, sbt 1.13.1, `mariadb:10.6.22`. **The tests' containers run on the
+host's own Docker (Docker 29.4.2, `/var/run/docker.sock`), not in Rancher Desktop's VM:** Testcontainers'
+`~/.testcontainers.properties` picks `UnixSocketClientProviderStrategy`, the default socket, while the `docker`
+CLI's current context is Rancher Desktop's. So the VM (raised to 8 CPUs and 16 GB for this spike; qemu, KVM) ran
+none of these runs (its CPU in a cell: 0.2 s), and it bounded none of §12's earlier fork measurements either;
+each fork reached its container at the container's own address (testing §2.2a's probe). Another builder's runs
+took the lock between cells; no cell ran beside another run. "Others" below is the host's busy CPU less the run's
+(sbt and its children, the containers): IDE and agent processes, 13.5–149 CPU s in a cell of the
+whole set (8–11 in the 14-file cells).
+
+**How a cell was sampled.** The run's process tree's RSS every second (sbt, each fork JVM), each container's
+cgroup memory peak and CPU, the host's and the VM's CPU (`/proc/stat`, qemu's process), the CPU of sbt and its
+children (`getrusage`); in each fork the shared pool sampled every 10 ms (active, idle, threads waiting) and every
+borrow timed (HikariCP's metrics tracker: the wait, the time held, timeouts); each fork's spec order (each
+`beforeAll`'s time); JUnit reports, every failure classified by cause from its message; a thread dump of each fork
+at 400 s.
+
+#### What the trial had to find first
+
+Three things in the build decided what the two settings mean. Each was found by a probe spec (six examples
+that sleep, counting how many run at once, and two such specs counting how many are open at once):
+
+1. **No spec runs its examples at once today, whatever it says.** Play's sbt plugin (`PlaySettings`) adds
+   `Tests.Argument(Specs2, "sequential", "true", "junitxml", "console")` to `Test / testOptions`, so every specs2
+   spec in this build runs its examples one after another. The row's baseline, "14 of `RollbackDbSpec`'s 22
+   files already run their examples at once at the default 12", is not so: they run one at a time like the rest.
+   Taken out (the trial drops `sequential true` from that argument), the probe ran all 6 of its examples at
+   once. Run at once, those 14 files fail: 22 examples of 111 at 12 in flight (19 deadlocks among their rolled-back
+   transactions' inserts of fixed ids, 3 duplicate keys), 14 at 4 (`base14-t12`
+   `20261220-093547-807286`, `base14-t4` `20261220-093604-808584`; green one at a time, `base14-today`
+   `20261220-084042-747755`). A rolled-back example still takes InnoDB's locks on the keys it inserts.
+2. **specs2 runs the examples on its own pool, `specs2ThreadsNb`, not on `threadsnb`'s.** With `threadsnb 4` the
+   probe still ran all 6 at once (the pool's default is `max(cores, 4)`, 12 here, so 6 is the probe's own size);
+   with `specs2ThreadsNb 4` exactly 4. At 1 it
+   deadlocks (a thread dump: the pool's one thread waits on the examples it queued; `probe-t1`, stopped). And a
+   spec in flight holds one of those threads while it waits on its examples, so S specs in flight need a pool of
+   about 2S (at `specs2ThreadsNb` 2, two specs ran one after another; at 4, at once). So *examples in flight* is
+   `specs2ThreadsNb` (with `threadsnb` the same), 2 or more; 1 is `sequential`.
+3. **Specs in flight needs `Test / parallelExecution` as well as `Test / testForkedParallel`.** sbt forks a group's
+   specs in parallel only when both are on (`Defaults`: the forked group's `parallel` is `parallelExecution &&
+   testForkedParallel`); the build turns `parallelExecution` off at one fork. The forked JVM then runs its specs
+   on a pool of `Runtime.availableProcessors` threads (`sbt.ForkMain`), which is the bound; the trial sets it
+   with `-XX:ActiveProcessorCount=S` on the fork (and `-XX:CICompilerCount=4`, the JIT's count at 12 cores, so
+   that S doesn't change the compiler threads too). The flag changes everything else that reads the processor
+   count as well, and the trial did not pin those: the GC's threads, the ForkJoin common pool, Play's and Pekko's
+   dispatchers in a test app, and specs2's own defaults.
+
+**The cleanup.** The row moves the cleanup to once per spec. That alone, one example at a time, fails 1,072 of
+the 1,524 examples in 111 of the 145 specs (`e-f1-t1-p8-a` `20261220-084614-754584`): 1,018 duplicate keys
+(contest 10, round 1, a fixed email or page id that the spec's earlier example committed), 43 assertions over
+rows another example of the spec left (counts, whole lists) and 11 errors. So no setting can be timed on the
+whole set before `db-assigned-ids`: a failing example ends early. Three cleanups were tried:
+- **once per spec** (`spec`), for examples in flight;
+- **once per fork** (`fork`), for specs in flight, whose per-spec cleanup would wipe the specs beside it;
+- **a barrier** (`barrier`): the cleanup before each example kept, but it waits until no example of another spec
+  is running, and holds new ones back while it runs (a fair semaphore around each example, outside the spec's own
+  `before`). Specs in flight then collide only across specs.
+
+#### Examples in flight (1 fork, the cleanup once per spec)
+
+`DbSpec` not `sequential`, Play's `sequential true` dropped, `specs2ThreadsNb` and `threadsnb` at the setting, the
+pool at the setting's sizes. "Fork times" are not comparable here: a failing example ends early, and one that waits
+on a lock (10 s, testing §2.3) ends late. Today's setup first, on the same set. Every cell: 1,524 examples; fork JVM
+0.63–0.87 GB, its container 0.24–0.26 GB.
+
+| Cell (log) | Fork times s | Failed | Causes | Peak in all GB | CPU s: run / containers / others | Pool: peak active / avg active / peak waiting (over forks: the max / the sum / the max) | Waits / timeouts |
+|---|---|---:|---|---:|---|---|---|
+| today-f1-a (`20261220-084337-750830`) | 147 | 0 | — | 1.92 | 164 / 61 / 79 | 6 / 0.90 / 6 | 0.3 s / 0 |
+| e-f1-t1-p8-a (`20261220-084614-754584`) | 56 | 1072 | fixed ids/keys 1018, assertion 43, other error 11 | 1.9 | 122 / 13 / 34 | 5 / 0.55 / 15 | 0.1 s / 0 |
+| e-f1-t2-p2-a (`20261220-101508-877349`) | 175 | 1111 | fixed ids/keys 1000, assertion 53, deadlock 22, other error 19, cleanup guard 7, lock wait 5, pool timeout 4, row deleted under it 1 | 1.88 | 122 / 10 / 119 | 2 / 1.46 / 13 | 194.3 s / 4 |
+| e-f1-t2-p4-a (`20261220-103845-911524`) | 102 | 1108 | fixed ids/keys 1001, assertion 52, deadlock 24, other error 19, cleanup guard 10, row deleted under it 2 | 2.27 | 119 / 11 / 81 | 4 / 0.26 / 2 | 0.1 s / 0 |
+| e-f1-t2-p8-a (`20261220-102451-892587`) | 69 | 1111 | fixed ids/keys 1008, assertion 57, deadlock 20, other error 16, cleanup guard 8, row deleted under it 2 | 1.87 | 119 / 10 / 42 | 6 / 0.40 / 10 | 0.1 s / 0 |
+| e-f1-t4-p4-a (`20261220-101814-882029`) | 86 | 1138 | fixed ids/keys 946, deadlock 91, assertion 61, other error 23, cleanup guard 13, pool timeout 4 | 1.83 | 122 / 12 / 59 | 4 / 2.00 / 11 | 120.4 s / 4 |
+| e-f1-t4-p8-a (`20261220-093621-809865`) | 110 | 1135 | fixed ids/keys 949, deadlock 90, assertion 55, other error 24, cleanup guard 16, row deleted under it 1 | 1.86 | 122 / 11 / 66 | 7 / 0.30 / 4 | 0.1 s / 0 |
+| e-f1-t4-p16-a (`20261220-102610-894952`) | 98 | 1135 | fixed ids/keys 967, deadlock 77, assertion 54, other error 22, cleanup guard 12, row deleted under it 3 | 2.15 | 122 / 11 / 62 | 8 / 0.28 / 2 | 0.1 s / 0 |
+| e-f1-t8-p8-a (`20261220-101950-885480`) | 115 | 1148 | fixed ids/keys 944, deadlock 121, assertion 51, other error 22, cleanup guard 9, row deleted under it 1 | 2.24 | 129 / 17 / 88 | 8 / 0.52 / 7 | 0.1 s / 0 |
+| e-f1-t8-p16-a (`20261220-094926-831566`) | 164 | 1152 | fixed ids/keys 947, deadlock 121, assertion 55, other error 23, cleanup guard 6 | 2.2 | 130 / 16 / 110 | 9 / 0.28 / 8 | 0.1 s / 0 |
+| e-f1-t8-p32-a (`20261220-102758-897689`) | 166 | 1149 | fixed ids/keys 947, deadlock 123, assertion 51, other error 20, cleanup guard 7, row deleted under it 1 | 1.83 | 137 / 18 / 133 | 8 / 0.37 / 2 | 0.1 s / 0 |
+| e-f1-t12-p12-a (`20261220-102155-888585`) | 166 | 1159 | fixed ids/keys 922, deadlock 150, assertion 59, other error 22, cleanup guard 5, row deleted under it 1 | 1.85 | 135 / 16 / 118 | 12 / 0.30 / 2 | 0.1 s / 0 |
+| e-f1-t12-p24-a (`20261220-093821-812728`) | 166 | 1154 | fixed ids/keys 926, deadlock 148, assertion 53, other error 21, cleanup guard 6 | 1.92 | 132 / 15 / 115 | 12 / 0.24 / 8 | 0.1 s / 0 |
+| e-f1-t12-p32-a (`20261220-103307-905455`) | 188 | 1159 | fixed ids/keys 948, deadlock 131, assertion 53, other error 22, cleanup guard 5 | 2.21 | 130 / 13 / 149 | 11 / 0.12 / 8 | 0.1 s / 0 |
+
+#### Specs in flight (1 fork, each spec `sequential` inside)
+
+`Test / testForkedParallel` and `parallelExecution` on, `-XX:ActiveProcessorCount=S`, `specs2ThreadsNb` 2S. With
+today's cleanup before each example (`exclean`), one spec's cleanup deletes the rows of the examples running in
+the others (510 guard failures at 4: rows written while the cleanup ran; 136 foreign-key failures: a parent row
+deleted under an insert); once per spec (`specclean`) or once per fork (`forkclean`), the examples of each spec meet the
+rows of the spec's own earlier examples, as in the 1-thread cell above; with the barrier, only other specs' rows.
+Two rows are not comparable with the rest: `s-f1-s4-p8-specclean`'s reports list 1,566 test cases, the 1,524
+examples and 42 failed `beforeAll` steps (its per-spec cleanup failing beside other specs); and `b-f1-s4-p8-a`'s
+269 CPU s include a recompile of 146 test sources (the barrier's first batch), so its CPU is left out below.
+
+| Cell (log) | Fork times s | Failed | Causes | Peak in all GB | CPU s: run / containers / others | Pool: peak active / avg active / peak waiting (over forks: the max / the sum / the max) | Waits / timeouts |
+|---|---|---:|---|---:|---|---|---|
+| today-f1-a (`20261220-084337-750830`) | 147 | 0 | — | 1.92 | 164 / 61 / 79 | 6 / 0.90 / 6 | 0.3 s / 0 |
+| s-f1-s2-p4-exclean (`20261220-100325-855637`) | 70 | 636 | cleanup guard 225, other error 207, assertion 89, row deleted under it 75, fixed ids/keys 39, deadlock 1 | 1.94 | 130 / 25 / 40 | 4 / 0.98 / 3 | 0.5 s / 0 |
+| s-f1-s4-p8-exclean (`20261220-100047-848639`) | 45 | 1200 | cleanup guard 510, other error 240, fixed ids/keys 179, row deleted under it 136, assertion 113, deadlock 21, lock wait 1 | 2.02 | 136 / 21 / 28 | 5 / 1.54 / 3 | 0.1 s / 0 |
+| s-f1-s4-p8-specclean (`20261220-100255-853997`) | 20 | 755 | fixed ids/keys 588, assertion 55, cleanup guard 47, other error 47, row deleted under it 14, deadlock 4 | 2.2 | 122 / 6 / 14 | 6 / 1.08 / 3 | 0.1 s / 0 |
+| s-f1-s4-p8-forkclean (`20261220-100146-850653`) | 25 | 1276 | fixed ids/keys 1139, assertion 68, other error 43, cleanup guard 17, row deleted under it 8, deadlock 1 | 1.84 | 136 / 8 / 16 | 6 / 1.03 / 7 | 0.1 s / 0 |
+| s-f1-s8-p16-forkclean (`20261220-100221-852314`) | 24 | 1283 | fixed ids/keys 1150, assertion 68, other error 32, cleanup guard 26, row deleted under it 7 | 1.86 | 135 / 6 / 16 | 6 / 0.96 / 3 | 0.1 s / 0 |
+| b-f1-s1-p8-a (`20261220-104124-915586`) | 150 | 0 | — | 2.08 | 166 / 62 / 88 | 6 / 0.90 / 6 | 0.3 s / 0 |
+| b-f1-s2-p4-a (`20261220-104840-925552`) | 100 | 391 | fixed ids/keys 276, deadlock 69, cleanup guard 19, other error 15, assertion 10, row deleted under it 2 | 2.06 | 150 / 39 / 62 | 4 / 0.96 / 8 | 0.6 s / 0 |
+| b-f1-s4-p8-a (`20261220-100822-862333`) | 71 | 592 | fixed ids/keys 412, deadlock 108, assertion 30, cleanup guard 25, other error 11, row deleted under it 6 | 2.47 | 269 / 24 / 53 | 6 / 0.98 / 2 | 0.1 s / 0 |
+| b-f1-s8-p16-a (`20261220-105030-928521`) | 74 | 674 | fixed ids/keys 444, deadlock 146, assertion 38, cleanup guard 23, other error 17, row deleted under it 6 | 1.92 | 155 / 27 / 49 | 7 / 0.94 / 4 | 0.1 s / 0 |
+| b-f1-s12-p24-a (`20261220-105154-931072`) | 80 | 590 | fixed ids/keys 397, deadlock 125, assertion 28, cleanup guard 24, other error 11, row deleted under it 5 | 1.94 | 158 / 33 / 48 | 8 / 0.93 / 7 | 0.3 s / 0 |
+
+#### Forks, with and without the settings
+
+| Cell (log) | Fork times s | Failed | Causes | Peak in all GB | CPU s: run / containers / others | Pool: peak active / avg active / peak waiting (over forks: the max / the sum / the max) | Waits / timeouts |
+|---|---|---:|---|---:|---|---|---|
+| today-f2-a (`20261220-101059-865415`) | 86/88 | 0 | — | 2.69 | 218 / 68 / 45 | 8 / 1.73 / 15 | 0.8 s / 0 |
+| today-f3-a (`20261220-101236-868860`) | 68/70/71 | 0 | — | 3.55 | 272 / 77 / 38 | 8 / 2.49 / 7 | 0.4 s / 0 |
+| today-f5-a (`20261220-101356-872604`) | 53/56/57/58/62 | 0 | — | 4.8 | 383 / 96 / 38 | 8 / 3.90 / 14 | 0.8 s / 0 |
+| e-f2-t4-p8-a (`20261220-105324-933771`) | 29/108 | 1137 | fixed ids/keys 971, deadlock 79, assertion 50, other error 25, cleanup guard 10, row deleted under it 2 | 2.6 | 173 / 17 / 85 | 6 / 0.84 / 9 | 0.2 s / 0 |
+| e-f2-t8-p16-a (`20261220-105523-937292`) | 28/110 | 1141 | fixed ids/keys 970, deadlock 99, assertion 47, other error 19, cleanup guard 6 | 2.87 | 181 / 22 / 89 | 8 / 1.06 / 6 | 0.3 s / 0 |
+| e-f3-t4-p8-a (`20261220-105723-940652`) | 25/26/155 | 1134 | fixed ids/keys 1003, assertion 61, deadlock 35, cleanup guard 18, other error 16, row deleted under it 1 | 3.25 | 216 / 18 / 130 | 5 / 0.96 / 2 | 0.2 s / 0 |
+| b-f2-s4-p8-a (`20261220-110008-945106`) | 49/63 | 566 | fixed ids/keys 389, deadlock 122, assertion 24, cleanup guard 16, other error 11, row deleted under it 4 | 2.69 | 206 / 40 / 42 | 5 / 1.86 / 3 | 0.1 s / 0 |
+| b-f3-s4-p8-a (`20261220-110121-948121`) | 37/39/44 | 569 | fixed ids/keys 384, deadlock 121, assertion 25, cleanup guard 23, other error 12, row deleted under it 4 | 3.37 | 260 / 41 / 32 | 4 / 2.52 / 2 | 0.2 s / 0 |
+
+The baseline, the 14 `RollbackDbSpec` files:
+
+| Cell (log) | Fork times s | Failed | Causes | Peak in all GB | CPU s: run / containers / others | Pool: peak active / avg active / peak waiting (over forks: the max / the sum / the max) | Waits / timeouts |
+|---|---|---:|---|---:|---|---|---|
+| base14-today (`20261220-084042-747755`) | 8 | 0 | — | 1.64 | 60 / 2 / 9 | 2 / 0.32 / 0 | 0.0 s / 0 |
+| base14-t1 (`20261220-084319-749504`) | 9 | 0 | — | 1.46 | 62 / 2 / 11 | 2 / 0.33 / 0 | 0.0 s / 0 |
+| base14-t4 (`20261220-093604-808584`) | 8 | 14 | deadlock 11, fixed ids/keys 3 | 1.62 | 63 / 2 / 8 | 6 / 0.66 / 1 | 0.0 s / 0 |
+| base14-t12 (`20261220-093547-807286`) | 8 | 22 | deadlock 19, fixed ids/keys 3 | 2.02 | 62 / 2 / 8 | 12 / 1.03 / 12 | 1.2 s / 0 |
+
+#### What collides, by cause
+
+Counted over the cells above. **Parallel-only** is a failure in a cell with settings that isn't one in the
+same cleanup's one-at-a-time cell: for examples in flight, against `e-f1-t1-p8-a` (15 cells); for specs in flight,
+against `b-f1-s1-p8-a` (the barrier one at a time: green; 6 cells). The full lists, with each example's cause and in
+how many of the cells it failed, were written to `target/checks/spike/parallel-only-examples.tsv` and
+`parallel-only-specs.tsv`. Those files are not in the repository; they are on the `docs/parallel-spike-tools` branch.
+
+| Cause | The cleanup moved, 1 at a time (`e-f1-t1`) | Examples in flight, parallel-only | Specs in flight (barrier), parallel-only |
+|---|---:|---:|---:|
+| Fixed ids or keys: a duplicate key (contest 10, round 1, `alice@example.com`, page id 61, the database `v85_rerun`) | 1,018 | 114 | 759 |
+| Fixed ids or keys: a deadlock between two inserts of them (InnoDB's locks on a duplicate key, also in rolled-back examples) | — | 56 | 229 |
+| Whole-table or unscoped assertions ("exactly N rows", a list of every row, the job scheduler polling every job, the series and reuse reports, `TxRunnerSpec`'s set of every row's title) | 43 | 32 | 59 |
+| The cleanup beside running examples (its guard; a parent row deleted under an insert) | — | 8 | 38 |
+| The schedulers' shared buffers (`ConcurrentModificationException`, below) | — | 5 | — |
+| Other errors (a row the example expected missing or another there: `None.get`, "no jurors selected") | 11 | 6 | 37 |
+| A lock wait (10 s) | — | 1 | — |
+| `LogCapture`, `SharedWikimedia`, the app's caches | 0 | 0 | 0 |
+| Examples / specs | 1,072 in 111 | 222 in 116 | 1,122 in 129 |
+
+**Top three causes:** fixed ids and keys (with their deadlocks: 1,018, 170 and 988), whole-table assertions (43,
+32, 59), the cleanup beside running examples (8 and 38, in parallel only); then other errors (11, 6, 37).
+**The helpers are not countable yet:** no failure was
+`LogCapture`'s, `SharedWikimedia`'s or a cache's, because the examples of the specs that use them (7 call
+`LogCapture`, 3 the Commons fakes, 6 the id-keyed caches) fail first on fixed ids: of their failures in every cell,
+all but the whole-table and cleanup ones are duplicate keys or deadlocks. What the reading of the code still says
+(the explicit-sessions plan's §7, with #539's refinements and #540):
+- `LogCapture`: a capture that asserts "nothing logged" or counts lines without an entity id (`TxRunnerSpec`'s
+  "the quiet runner logs no statement", `SqlLoggingSpec`) takes other examples' lines; keep the example's own thread
+  where its work stays on it, else serial.
+- `SharedWikimedia`'s fakes, and #540's `testkit.LiveWikimedia` (merged as `37647c9e` after these runs, so not on
+  their base): its refusal record (a queue) and its scope depth are JVM-wide, every `DbSpec` and `RollbackDbSpec`
+  example now runs inside a `LiveWikimedia.checked` scope, test apps bind `NoLiveThumbnails`, and
+  `SharedWikimediaSpec` toggles `sys.props("integration")` briefly. In parallel, one spec's refusal can fail another
+  spec's example and one spec's scope can end or wipe another's record. A further helper to make per-example (the
+  record and the depth per example) before `parallel-specs`; its failures to be counted as their own cause.
+- The 8 specs with a spec-level `mutable.Buffer` of schedulers stopped in `after` (`RoundConflictsHandlerSpec`,
+  `RoundDistributionJobSpec`, `RoundRebalanceJobSpec`, `JobSchedulerSpec`, `RoundHoldSpec` and three more): with
+  examples in flight one example's `after` iterates it while another adds (31 `ConcurrentModificationException`s).
+  Spec state shared by examples, a cause of its own for `parallel-specs`.
+
+**Parallel-only failures and their causes** (a real concurrency bug or an artifact of the test, the explicit-sessions plan's §7
+rule). Every
+one seen is an artifact of the tests: fixed ids and keys and their deadlocks (the deadlocks' app frames:
+`ContestJuryJdbc.create` with a fixed id, `ImageJdbc.batchInsert` of fixed page ids, from `TestData`), whole-table
+assertions, the cleanup beside running examples, and the specs' shared buffers. The specs with the most
+parallel-only failures: with examples in flight `JobSchedulerSpec` (22: the scheduler polls every job, so
+another example's jobs run in its scheduler), `JurorImagesSpec` (11 deadlocks), `VoteGalleryIndexSpec` (9: a fixed
+scratch database name), `ContestHealthSpec` (9); with specs in flight the round-job specs
+(`RoundMembershipHandlerSpec` 53, `RoundRebalanceJobSpec` 50, `RoundDistributionJobSpec` 50,
+`RoundConflictsHandlerSpec` 41), all contest 10. No seed: specs2 keeps the declaration order and sbt the groups'
+order; each fork's spec order is in `target/checks/spike/<cell>/pool/fork-N-specs.txt`. No cell stalled (no thread
+dump at 400 s fired); the one stall was the probe's `specs2ThreadsNb 1`, a property of specs2.
+
+**Production-side findings: none.** No failure points at app code under concurrency: no cache error, no deadlock
+between the app's own writers, no pool exhaustion from the app. One test-side one worth fixing:
+`ImageDbNewDbSpec`'s `filesByVotes` fixture is defined outside `new AutoRollbackDb { }` and writes on
+`RollbackDbSpec`'s `AutoSession`, so it commits outside the rolled-back example and borrows a second connection
+while the example holds one: with a pool as large as the examples in flight (2 at 2, 4 at 4) the pool starved, 4
+borrows timing out at 30 s (`e-f1-t2-p2-a`, `e-f1-t4-p4-a`). The shape `nesting-guard` would refuse.
+
+#### The pool
+
+The shared pool's measured peak of active connections against what was in flight (examples in flight, 1 fork):
+
+| In flight | Pool | Peak active | Average active | Waiting threads (peak; share of samples) | Waits, total / max | Timeouts |
+|---:|---:|---:|---:|---|---|---:|
+| 1 (today) | 8 | 6 | 0.90 | 6; 0.0 % | 0.3 s / 5 ms | 0 |
+| 2 | 2 | 2 | 1.46 | 13; 69 % | 194 s / 30 s | 4 |
+| 2 | 4 | 4 | 0.26 | 2; 0.1 % | 0.1 s / 15 ms | 0 |
+| 2 | 8 | 6 | 0.40 | 10; 0.0 % | 0.1 s / 6 ms | 0 |
+| 4 | 4 | 4 | 2.00 | 11; 38 % | 120 s / 30 s | 4 |
+| 4 | 8 | 7 | 0.30 | 4; 0.0 % | 0.1 s / 7 ms | 0 |
+| 4 | 16 | 8 | 0.28 | 2; 0.0 % | 0.1 s / 6 ms | 0 |
+| 8 | 8 | 8 | 0.52 | 7; 0.0 % | 0.1 s / 12 ms | 0 |
+| 8 | 16 | 9 | 0.28 | 8; 0.0 % | 0.1 s / 9 ms | 0 |
+| 8 | 32 | 8 | 0.37 | 2; 0.0 % | 0.1 s / 8 ms | 0 |
+| 12 | 12 | 12 | 0.30 | 2; 0.0 % | 0.1 s / 7 ms | 0 |
+| 12 | 24 | 12 | 0.24 | 8; 0.0 % | 0.1 s / 8 ms | 0 |
+| 12 | 32 | 11 | 0.12 | 8; 0.0 % | 0.1 s / 8 ms | 0 |
+
+Specs in flight (sequential inside) peaked at 5–8 at 4, 8 and 12 in flight. **The rule: a pool of the examples in
+flight plus 4, and never below today's 8.** N in flight gave a peak of up to N + 5 at 1 (6) and N + 4 at 2 (6, pool
+8) and at 4 (8, pool 16): that margin is fan-out inside an example (the explicit-sessions plan's §7: an example's
+code holding a second connection, as the lock specs do on purpose and `ImageDbNewDbSpec` does by mistake, above),
+not the examples in flight. At a pool of N the pool starved twice. The rule covers every measured peak, with no
+margin left at 4 in flight (pool 8, peak 8). So the pool should follow the setting, through a setting in
+`SharedTestDb` (`max(8, inFlight + 4)`), as the trial's `wlxjury.trial.pool` did; production's pool is untouched.
+
+**Where a serial fork's time goes.** The database is not saturated, but it is not idle either. The low averages
+above (0.1–0.5 active) come from cells that fail 70–75 % of their examples early: their MariaDB used 10–18 CPU s,
+against 61 s in the green run. In the green `today-f1-a` (147 s, one example at a time) a connection was held for
+83 s in all by HikariCP's usage timer and at least one was active in 77 % of the samples (the sampler's average, 0.90 active over the samples, is about 125–130 connection-seconds; the timer's 83 s is lower because it records each of the run's 160,250 borrows in whole milliseconds, rounded down, and most borrows are shorter than one: the sampler's figure is the closer one, and either way a held connection is not the database working), and MariaDB used 61 CPU s (about 9 s of them the
+migrations), about 0.4 of a core of 12. So a serial fork's time is one example after another: roughly a third of it
+MariaDB working and the rest the JVM's side (fixtures, the app's code, specs2), plus each fork's start (about 13 s
+of wall, about 64 CPU s) and its longest spec. No wait above 15 ms but the starved ones. What share the database
+takes with examples or specs in flight is not measured: no cell with a setting ran green. The app specs, with
+Play's dispatchers and the app's own pool, are not measured here (the explicit-sessions plan's §7: when they join).
+
+#### Time: what the measured forks and the model say
+
+No cell with a setting ran green, so the time of the settings is not measured. Two numbers stand in for it.
+
+**Forks** isolate the specs by container, so they are specs in flight without collisions, at a fork's cost: today's
+setup on the spec set took 150 s at 1 fork, 88 s at 2, 70 s at 3 and 62 s at 5 (longest fork, the median of three
+runs; spread below). The memory and CPU are the `-a` runs': 1.9, 2.7, 3.6 and 4.8 GB in all, and 224, 285, 350 and
+479 CPU s (each fork's start: about 64 CPU s, its JVM's JIT and its container's migrations, and 0.85 GB on this set).
+
+**A no-contention model** from today's 1-fork run's per-example times (each spec's examples on T threads in order,
+each spec's time outside its examples kept, the specs on S workers, today's grouping for N forks; the script is on
+the `docs/parallel-spike-tools` branch):
+
+| Forks | Today (measured) | Specs 2 | Specs 3 | Specs 4 | Specs 8 | Examples 2 | Examples 4 | Examples 8 | Specs 4 × examples 4 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 150 | 80 | 58 | 47 | 30 | 88 | 62 | 53 | 25 |
+| 2 | 88 | 47 | 36 | 30 | 29 | 52 | 39 | 34 | 20 |
+| 3 | 70 | 36 | 29 | 29 | 29 | 39 | 31 | 28 | 18 |
+| 5 | 62 | 29 | 29 | 29 | 29 | 30 | 25 | 24 | 17 |
+
+The model's 1 fork with 2 or 3 specs in flight (80 and 58 s) is close to the measured 2 and 3 forks (88 and 70 s),
+which carry a fork's start each. Its bounds: specs in flight stop at the longest spec plus the JVM's start
+(`RoundActionsParitySpec` 16 s + 13 s = 29 s); examples in flight stop at the specs with few long examples (53 s at
+8). The CPU doesn't bound it on this host: the set is 160–230 CPU s at 1 fork whatever the setting (the failing
+1-fork cells 120–170, `b-f1-s4-p8-a`'s recompile left out; the 2- and 3-fork cells 173–260), against 12 cores.
+
+**The ceiling** (`ceiling-f5-full`, `20261220-110425-953367`): the whole suite, today's setup, 5 forks: 205 s,
+5,941 tests and `flow`'s 217 green, forks 144, 174, 174, 184 and 187 s, peak 7.03 GB, 1,169 CPU s of sbt and its
+children and 272 of the containers (1,441 in all; others 95). So the suite is 1,441 CPU s: on 12 cores at least
+about 120 s, on CI's 4 at least about 360 s of this host's cores.
+
+#### The best setup per memory budget
+
+A budget's forks today by testing §8.5's two rules: plain forks at 2.5 GB + 1.35 GB a fork, which gives 1 fork at
+5 GB, 3 at 7 and 5 at 10; and recycled forks at about 1.15 GB a fork, which gives the 5 GB slot 2 forks, recycled,
+instead of one. The time is the spec set's (measured for today, modelled for the settings), the suite's by its CPU.
+
+| Budget | Today | Today's time (set; suite) | With specs in flight (after `db-assigned-ids`) | Its time, modelled (set; suite's floor by CPU) |
+|---|---|---|---|---|
+| 5 GB (an agent's default slot) | 2 forks (recycled) | 88 s; about 440 s (§12, "Recycled forks at 384m": 437 s, an older base) | 1 fork, 8 specs in flight, pool 12 | 30 s; about 100 s (1,190 CPU s on 12 cores) |
+| 7 GB | 3 forks | 70 s; about 280 s (§12, "5 forks alone on the lock": 279–290 s) | 1 fork, 8 specs in flight (2 forks: 29 s, to be decided by the A/B) | 30 s; about 100 s (2 forks: about 105 s) |
+| 10 GB | 5 forks | 62 s; 205 s (measured) | 1 fork, 8 specs in flight, examples in flight for the long specs (2 or 3 forks with 4 × 4: 20 and 18 s, to be decided by the A/B) | 25–30 s; about 100 s (3 forks: about 110 s) |
+
+**The recommendation is 1 fork at every budget, until the A/B says otherwise.** In the model, a second fork with 8
+specs in flight gains 1 s (29 s against 30), and each fork adds its start (about 64 CPU s) to the suite's CPU
+floor, so on the model more forks pay only with examples in flight as well (4 × 4: 25 s at 1 fork, 20 at 2, 18 at
+3). The budget's memory then buys more in flight, not forks. The suite's floors are the CPU divided by the cores,
+never reached: a fork's specs have a longest one (`FlywayUpgradeSpec` 38 s, `RoundMenuParitySpec` 31 s in the full
+suite), and the app specs aren't measured. What it shows: the gain is largest where today's memory buys few forks,
+as the explicit-sessions plan's §7 ("Who gains most") expected. The fork JVMs peaked at 0.63–0.87 GB (today's
+1-fork runs 754–872 MB); the cells with settings peaked lower because their examples failed early, so what in-fork
+parallelism costs in memory is not measured until a green run.
+
+#### CI (3 forks on 4 cores)
+
+CI's runner has 4 cores and runs 3 forks. Two measurements bear on it:
+- **The spec set on 4 cores** (`taskset` on sbt and its forks; the containers not held to them): 150 s at 1 fork,
+  90 s at 2, 74 s at 3 (`today-f1-cpu4-a` `20261220-112302-998402`, `today-f2-cpu4-a` `20261220-112544-1002821`,
+  `today-f3-cpu4-a` `20261220-110757-963303`), against 150, 88 and 70 s on 12 cores. The spec set barely loads
+  the cores: one fork is about 1.1 cores busy.
+- **The whole suite is CPU-bound there.** 1,441 CPU s at 5 forks (the ceiling), about 64 CPU s of it a fork's start:
+  about 1,310 at 3 forks, 1,250 at 2 and 1,190 at 1. On 4 cores that is at least 330, 312 and 296 s. CI's 3 forks
+  took 386 s (§12's cleanup change, an older base), 1.17 times their floor.
+
+At that factor CI would take about 386 s at 3 forks as today, about 365 s at 2 forks with specs in flight, and about
+350 s at 1 fork with specs in flight. That is at most 10 %: what one fork saves is the other forks' starts, not the
+cores' work. Memory falls from about 5.6 GB (3 forks, measured in §12) to about 3.85 GB for one fork by the
+build's rule (§12 measured 4.6–5.1 GB for the full suite in one fork at the older 768m heap); the spec set's 2 GB
+is not the suite's. Specs or examples in flight within the forks can't beat the 4 cores' floor, so for CI `parallel-specs` is a memory and simplicity change, not a speed one. Fewer forks with
+specs in flight (1 or 2) is the CI setting to try in `parallel-specs`' own A/B.
+
+#### The trial switches
+
+A local patch, applied only for these runs and never committed to master (no specs); kept on the
+`docs/parallel-spike-tools` branch: `SpikeTrial` (the cleanup's mode, `DbSpec`'s `sequential`, the pool's size,
+the pool's sampler and borrow timer), `SpikeBarrierEach`, the probe specs, and the build's (the spec set's
+grouping, `specs2ThreadsNb`, dropping Play's `sequential true`, `parallelExecution` with `testForkedParallel`,
+`-XX:ActiveProcessorCount`). **Drop them**; what the next steps take from them is three settings and a fact:
+- `parallel-specs`' first PR sets in the build: specs in flight with `Test / testForkedParallel` *and*
+  `parallelExecution`, bounded by `-XX:ActiveProcessorCount=S` on the forks; specs2's `specs2ThreadsNb` at least 2S
+  (and at least 2: 1 deadlocks). The flag also sizes the JIT's and the GC's threads, the ForkJoin common pool,
+  Play's and Pekko's dispatchers in a test app and specs2's defaults, so that PR pins those it must keep
+  (`-XX:CICompilerCount`, `-XX:ParallelGCThreads` and `-XX:ConcGCThreads`, specs2's thread counts) or bounds sbt's
+  pool another way;
+- examples in flight need Play's `Tests.Argument(Specs2, "sequential", "true", …)` taken out of `Test /
+  testOptions`, which makes every spec without its own `sequential` run its examples at once: the `AppSpec`
+  specs without `PlayTestDb` too (the `RollbackDbSpec` 14 deadlock): that PR lists them first;
+- the pool's size follows the setting (`max(8, inFlight + 4)`) in `SharedTestDb`;
+- the sampler (the pool's peak, waits and timeouts per fork) is worth bringing back, as a test-only setting, for
+  `parallel-specs`' measurements; it is in the patch on `docs/parallel-spike-tools`.
+
+#### Confirmation A/B
+
+The brief's A/B (recommended against today, A B A B A B per budget) could not be run. The recommended setup fails
+26–44 % of the set's examples until `db-assigned-ids`, so it has no green B side. The 27 specs that pass in every
+cell take 2.1 s of the 134 s that the set's specs take in `today-f1-a` (its fork's 147 s less 13 s of the JVM's
+start and the rest outside the specs), too little to time. What was run is the A side alone: today's setup three
+times at each fork count, so that `parallel-specs`' A/B knows its noise (longest fork; `today-f{N}-a`, `-b`, `-c`):
+
+| Forks | Runs (s) | Median | Spread | Wall of the `testOnly` (median) |
+|---:|---|---:|---:|---:|
+| 1 | 147.1, 150.3, 149.9 | 149.9 | 3.3 s (2.2 %) | 160 s |
+| 2 | 88.0, 88.2, 89.2 | 88.2 | 1.2 s (1.4 %) | 98 s |
+| 3 | 70.5, 69.7, 70.2 | 70.2 | 0.9 s (1.3 %) | 80 s |
+| 5 | 61.6, 61.4, 61.9 | 61.6 | 0.6 s (1.0 %) | 72 s |
+
+Alone on the lock, the host's runs are steady: a gain above about 5 % shows in three pairs. **`parallel-specs`' A/B**,
+once the set runs green: per budget (5, 7, 10 GB), A = today's forks (2, 3, 5), B = the recommended setup (1 fork
+with 8 specs in flight, the pool at `max(8, inFlight + 4)`), and at 7 and 10 GB also 2 or 3 forks with specs and
+examples in flight, A B A B A B on the whole suite alone on the lock, reporting the medians, the spread and the
+gain, and CI's time at 1, 2 and 3 forks.
+
+#### Decision for the maintainer
+
+**Decided (the maintainer, 2026-12-20): go on, with `db-assigned-ids` next (`ids-first` accepted); `specs-first`,
+`pool-rule` and `play-sequential` stay open until `parallel-specs` starts.**
+
+**`ids-first`: does `parallel-specs` pay? Yes, but not before `db-assigned-ids`, and for the small budgets most.** Measured:
+no setting runs the set green today. Moving the cleanup once per spec alone fails 70 % of the examples, and specs
+in flight with the cleanup kept and fenced (the barrier) still fail 26–44 %, nearly all on fixed ids and keys. So
+the order of the row stands: `db-assigned-ids`, then `cleanup-per-fork` and `serial-group`, then `parallel-specs`.
+Modelled on today's per-example times: one fork with 8 specs in flight would take the set in about 30 s, against
+150 s today and 62 s at 5 forks, at one fork's memory (on the spec set 2 GB against 4.8; the suite's fork by the
+build's rule 3.85 GB against 9.25). That matters most for the 5 GB slot, the
+single-fork runs, macOS and Windows, and least for CI (CPU-bound, above).
+
+**`specs-first`: which axis first? Specs in flight.** It gains more (30 s against 53 s at 8, one fork), needs only isolation between
+specs (each keeps its order and fixtures: no spec-level shared state, no Play-wide `sequential` change), and its
+bound is the longest spec, which examples in flight then split. Its fixes, by these counts: fixed ids and keys
+(988 of its 1,122), whole-table assertions (59), the cleanup beside running examples (38: the 10 specs that call
+`truncateAll` themselves, `cleanup-per-fork`'s job), other errors (37). The helpers (`LogCapture`, the Commons fakes and #540's
+refusal record, the schedulers' buffers) can be counted only once the ids no longer fail first: count them in
+`parallel-specs`' first package.
+
+**Asked of the maintainer:**
+- `ids-first` (accepted 2026-12-20): `db-assigned-ids` before any parallel setting;
+- `specs-first` (open until `parallel-specs` starts): take specs in flight first, as recommended;
+- `pool-rule` (open until `parallel-specs` starts): the pool at `max(8, inFlight + 4)`, as a `SharedTestDb` setting;
+- `play-sequential` (open until `parallel-specs` starts): whether `parallel-specs`' first PR also drops Play's
+  specs2 `sequential true` (it is what keeps every spec's examples one at a time today, including the 14
+  `RollbackDbSpec` files this plan counted as parallel), or keeps it until examples in flight.
+
 ## 13. sbt 1.13 and Scala 2.13.18: results (2026-12-18)
 
 §8 step 3's sbt update, measured as §6 E says: A and B on the new sbt against master, plus one
