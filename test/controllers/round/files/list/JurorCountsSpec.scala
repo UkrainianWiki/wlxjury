@@ -3,8 +3,8 @@ package round.files.list
 
 import db.scalikejdbc._
 import org.intracer.wmua._
-import testkit.DbSpec
 import testkit.TestData
+import testkit.{DbSpec, Unique}
 
 /** [[RoundList.jurorCounts]]: the one query over a juror's files gives what the three queries
   * it replaces gave on the same data — the list's total ([[RoundList.count]]), the region nav's
@@ -17,24 +17,25 @@ class JurorCountsSpec extends DbSpec {
   private val filters: Seq[VoteFilter] =
     Seq(VoteFilter.All, VoteFilter.Unrated, VoteFilter.Rated) ++ (-1 to 5).filter(_ != 0).map(VoteFilter.Rate)
 
-  /** Files 1-12 in regions 07, 14, 99 (a three-character id 991), none; two jurors with
-    * different votes on them; a third juror with no files.
+  /** Files 1-12 (at page ids `Unique` allocates, in that order) in regions 07, 14, 99 (a three-character id 991),
+    * none; two jurors with different votes on them; a third juror with no files.
     */
   private def setUp(rates: Rates): (Round, Seq[User]) = {
     val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true))
     val jurors = (1 to 3).map(n =>
-      TestData.createAccount(User(s"juror$n", s"juror$n@example.org", None, Set("jury"),
+      TestData.createAccount(User(s"juror$n", Unique.email(s"juror$n", "example.org"), None, Set("jury"),
         contestId = contest.id)))
     val monuments = Map(1 -> Some("07-101-0001"), 2 -> Some("07-101-0002"), 3 -> Some("07-102-0003"),
       4 -> Some("14-101-0004"), 5 -> Some("14-101-0005"), 6 -> Some("991-101-0006"), 7 -> Some("99-101-0007"),
       8 -> None, 9 -> None, 10 -> Some("07-103-0010"), 11 -> Some("14-102-0011"), 12 -> Some(""))
+    val base = Unique.pageIds(monuments.size).head - 1
     TestData.insertImages(monuments.toSeq.sortBy(_._1).map { case (id, m) =>
-      Image(id.toLong, s"File:Image$id.jpg", None, None, 640, 480, m)
+      Image(base + id, s"File:Image${base + id}.jpg", None, None, 640, 480, m)
     })
     val possible = if (rates == Round.binaryRound) Seq(-1, 0, 1) else 0 to rates.maxRate
     def vote(juror: User, page: Int, i: Int) =
-      Vote(page.toLong, juror.getId, round.getId, possible(i % possible.size), monumentId = monuments(page))
+      Vote(base + page, juror.getId, round.getId, possible(i % possible.size), monumentId = monuments(page))
     TestData.insertVotes((1 to 12).map(p => vote(jurors(0), p, p)) ++ (1 to 9).map(p => vote(jurors(1), p, p * 7 + 1)))
     (round, jurors)
   }

@@ -21,7 +21,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures}
+import testkit.{AppDbSpec, LogCapture, RoundPhaseFixtures, Unique}
 import views.RoundLabel
 
 import scala.collection.mutable.ListBuffer
@@ -411,7 +411,8 @@ class RoundFilesLinesSpec extends AppDbSpec with RoundPhaseFixtures {
         sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update()
         val proposed = version(c, round, five(c).take(2), preview = Some(job))
         // an organizer who is a juror of the open round (the fixture's admin who is one is answered as the admin, 2026-12-10)
-        val orgJuror = TestData.createAccount(User("organizer-juror@example.com", "organizer-juror@example.com", None,
+        val orgJurorEmail = Unique.email("organizer-juror")
+        val orgJuror = TestData.createAccount(User(orgJurorEmail, orgJurorEmail, None,
           Set(User.ORG_COM_ROLES.head), Some("hash"), c.contest.id))
         TestData.addRoundUsers(round, Seq(RoundUser(r, orgJuror.getId, "jury", active = true)))
         val judging = Seq(Who("organizer-juror", Some(orgJuror), Some(c.id)))

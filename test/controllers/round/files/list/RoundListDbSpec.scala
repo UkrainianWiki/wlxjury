@@ -6,12 +6,13 @@ import org.intracer.wmua._
 import org.scalawiki.wlx.dto.Monument
 import play.api.mvc.Flash
 import scalikejdbc.SQL
-import testkit.DbSpec
 import testkit.TestData
+import testkit.{DbSpec, Unique}
 
 /** [[RoundList]]'s files, as a round's galleries list them. */
 class RoundListDbSpec extends DbSpec {
 
+  /** A file at a page id [[Unique]] allocated: `File:Image<id>.jpg`. */
   private def contestImage(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
@@ -21,7 +22,7 @@ class RoundListDbSpec extends DbSpec {
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
     val user = TestData.createAccount(
-      User("fullname", "email", None, Set("jury"), contestId = contest.id)
+      User("fullname", Unique.email("juror"), None, Set("jury"), contestId = contest.id)
     )
     (contest, round, user)
   }
@@ -31,8 +32,9 @@ class RoundListDbSpec extends DbSpec {
       view: GalleryView = GalleryView.Gallery): Seq[ImageWithRating] =
     RoundList(round, asUserId, filter = filter, view = view).files(Pager(1, 0))
 
-  private def createImages(number: Long, startId: Long = 0): Seq[Image] = {
-    val images = (startId until number + startId).map(contestImage)
+  /** `number` files, at page ids [[Unique]] allocates, in order. */
+  private def createImages(number: Int): Seq[Image] = {
+    val images = Unique.pageIds(number).map(contestImage)
     TestData.insertImages(images)
     images
   }
@@ -126,7 +128,7 @@ class RoundListDbSpec extends DbSpec {
       val images = createImages(10)
 
       val jurors = Seq(user) ++ (1 to 3).map(i =>
-        TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id))
+        TestData.createAccount(User(s"fullname$i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id))
       )
 
       def selectedBy(n: Int, image: Image, otherRate: Int = 0): Seq[Vote] = {
@@ -150,7 +152,7 @@ class RoundListDbSpec extends DbSpec {
       val images = createImages(2)
 
       val jurors = (1 to 3).map(i =>
-        TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id))
+        TestData.createAccount(User(s"fullname$i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id))
       )
 
       def rateN(imageIndex: Int, rates: Seq[Int]) =
@@ -176,7 +178,7 @@ class RoundListDbSpec extends DbSpec {
       val images = createImages(10)
 
       val jurors = Seq(user) ++ (1 to 3).map(i =>
-        TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id))
+        TestData.createAccount(User(s"fullname$i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id))
       )
 
       def selectedBy(n: Int, image: Image, otherRate: Int = 0): Seq[Vote] = {
@@ -211,7 +213,7 @@ class RoundListDbSpec extends DbSpec {
       val (contest, round, user) = setUp(Round.binaryRound)
       val images = createImages(4)
       val jurors = user +: (1 to 4).map(i =>
-        TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id)))
+        TestData.createAccount(User(s"fullname$i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id)))
       val votes = Seq(Seq(1, 1, 1, -1, -1), Seq(1, 1, 0, 0, 0), Seq(1, 1, 1, 0, 0), Seq(0, 0, 0, 1, 1))
       TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>
         jurors.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
@@ -289,7 +291,7 @@ class RoundListDbSpec extends DbSpec {
       val (contest, round, user) = setUp(Round.ratesById(5))
       val images = createImages(4)
       val jurors = user +: (1 to 2).map(i =>
-        TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id)))
+        TestData.createAccount(User(s"fullname$i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id)))
       // sums 3, 5, 6, 4; each file's first vote row ordered otherwise (1, 5, 2, 4), as the
       // selection column `rate` would order them in place of the sum
       val votes = Seq(Seq(1, 1, 1), Seq(5, 0, 0), Seq(2, 2, 2), Seq(4, 0, 0))
@@ -320,13 +322,14 @@ class RoundListDbSpec extends DbSpec {
       */
     def setUpRated(): (Round, Seq[User], Seq[Long]) = {
       val (contest, round, user) = setUp(Round.ratesById(5))
-      val images = (0 until 6).map(id =>
-        Image(id.toLong, s"File:Image$id.jpg", None, None, 640, 480, Some(s"${if (id < 2) 12 else 14}-345-$id")))
+      val images = Unique.pageIds(6).zipWithIndex.map { case (pageId, id) =>
+        Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some(s"${if (id < 2) 12 else 14}-345-$id"))
+      }
       TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new Monument(id = id, name = s"Monument $id", page = "Test")))
       val jurors = user +: (1 to 2).map(i =>
-        TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id)))
+        TestData.createAccount(User(s"fullname$i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id)))
       val votes = Seq(Seq(1, 1, 1), Seq(5, 0, 0), Seq(2, 2, 2), Seq(3, -1, 0), Seq(-1, 0, 0), Seq(2, 0, 0))
       TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>
         jurors.zip(rates).map { case (j, r) => Vote(image, j, round, r) }
@@ -390,14 +393,15 @@ class RoundListDbSpec extends DbSpec {
       val round =
         TestData.insertRound(Round(None, 2, contestId = contest.getId, rates = Round.ratesById(5), active = true,
           specialNomination = Some("Віа Регіа")))
-      val images = Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004").zipWithIndex.map { case (id, n) =>
-        Image(n.toLong, s"File:Image$n.jpg", None, None, 640, 480, Some(id))
+      val images = Seq("07-101-0001", "07-101-0002", "07-102-0003", "14-101-0004").zip(Unique.pageIds(4)).map {
+        case (id, pageId) => Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some(id))
       }
       TestData.insertImages(images)
       TestData.insertMonuments(images.flatMap(_.monumentId).map(id =>
         new Monument(id = id, name = s"Monument $id", page = "Test")))
       SQL("UPDATE monument SET adm1 = SUBSTR(id, 1, 6)").update()
-      val other = TestData.createAccount(User("fullname1", "email1", None, Set("jury"), contestId = contest.id))
+      val other =
+        TestData.createAccount(User("fullname1", Unique.email("juror1"), None, Set("jury"), contestId = contest.id))
       val votes = Seq(Seq(3, 0), Seq(0, 2), Seq(5, 5), Seq(1, 1))
       TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>
         Seq(user, other).zip(rates).map { case (j, r) => Vote(image, j, round, r) }
@@ -433,7 +437,7 @@ class RoundListDbSpec extends DbSpec {
       val (contest, round, user) = setUp(Round.binaryRound)
       val images = createImages(4)
       val jurors = user +: (1 to 2).map(i =>
-        TestData.createAccount(User(s"fullname$i", s"email$i", None, Set("jury"), contestId = contest.id)))
+        TestData.createAccount(User(s"fullname$i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id)))
       // approvals and rejections 2 1, 1 2, 0 3, 3 0; no unrated vote, so that filter lists none
       val votes = Seq(Seq(1, 1, -1), Seq(1, -1, -1), Seq(-1, -1, -1), Seq(1, 1, 1))
       TestData.insertVotes(images.zip(votes).flatMap { case (image, rates) =>

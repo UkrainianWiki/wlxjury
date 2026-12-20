@@ -4,8 +4,8 @@ package round.files.list
 import db.scalikejdbc._
 import org.intracer.wmua._
 import play.api.test.FakeRequest
-import testkit.DbSpec
 import testkit.TestData
+import testkit.{DbSpec, Unique}
 
 /** A round list's author filter ([[RoundList.author]], `author=`; the round filters proposal v4,
   * PR-4): only the files whose stored author is one value exactly, in the viewer's list, carried by
@@ -18,7 +18,17 @@ class RoundListAuthorSpec extends DbSpec {
   private val A = "O'Brien \"X\""
   private val M1 = "07-101-0001"
 
-  private case class Fixture(contest: ContestJury, round: Round, juror: User, juror2: User)
+  /** The round, its jurors and its files' numbering: file `n` (1 to 9) is at page id `base + n`, from page ids
+    * [[Unique]] allocated for the example (so in the same order).
+    */
+  private case class Fixture(contest: ContestJury, round: Round, juror: User, juror2: User, base: Long) {
+
+    /** The page id of file `n`. */
+    def p(n: Long): Long = base + n
+
+    /** The file number of a page id. */
+    def n(pageId: Long): Long = pageId - base
+  }
 
   /** A yes/no round. Authors: 1, 2, 3, 6 and 7 by [[A]]; 4 by A in lower case; 5 by "Other"; 8 by
     * nobody; 9 by A with a trailing space. Monuments: 1, 2, 4, 5, 7 [[M1]]; 3 07-101-0002; 6, 8, 9
@@ -30,22 +40,25 @@ class RoundListAuthorSpec extends DbSpec {
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = Round.binaryRound, active = true,
       specialNomination = specialNomination))
     def juror(name: String) =
-      TestData.createAccount(User(name, s"$name@example.com", None, Set("jury"), contestId = contest.id))
+      TestData.createAccount(User(name, Unique.email(name), None, Set("jury"), contestId = contest.id))
     val (j1, j2) = (juror("juror1"), juror("juror2"))
     val authors = Map(1L -> A, 2L -> A, 3L -> A, 6L -> A, 7L -> A, 4L -> "o'brien \"x\"", 5L -> "Other", 9L -> (A + " "))
     val monuments = Map(1L -> M1, 2L -> M1, 4L -> M1, 5L -> M1, 7L -> M1, 3L -> "07-101-0002")
+    val base = Unique.pageIds(9).head - 1
     val images = (1L to 9L).map(id =>
-      id -> Image(id, s"File:Image$id.jpg", None, None, 640, 480, monuments.get(id), author = authors.get(id))).toMap
+      id -> Image(base + id, s"File:Image${base + id}.jpg", None, None, 640, 480, monuments.get(id),
+        author = authors.get(id))).toMap
     TestData.insertImages(images.values.toSeq.sortBy(_.pageId))
     def votes(user: User, rates: (Long, Int)*) =
       TestData.insertVotes(rates.map { case (pageId, rate) => Vote(images(pageId), user, round, rate) })
     votes(j1, 1L -> 1, 2L -> 0, 3L -> -1, 4L -> 0, 5L -> 1, 6L -> 0, 8L -> 0, 9L -> 0)
     votes(j2, 2L -> 1, 7L -> 0)
-    TestData.insertComment(j1.getId, "juror1", round.getId, contest.id, 2L, "a comment")
-    Fixture(contest, round, j1, j2)
+    TestData.insertComment(j1.getId, "juror1", round.getId, contest.id, base + 2, "a comment")
+    Fixture(contest, round, j1, j2, base)
   }
 
-  private def ids(files: Seq[ImageWithRating]): Seq[Long] = files.map(_.pageId)
+  /** The files by number. */
+  private def ids(files: Seq[ImageWithRating])(implicit f: Fixture): Seq[Long] = files.map(i => f.n(i.pageId))
 
   private def juror(f: Fixture, filter: VoteFilter = VoteFilter.All, order: ListOrder = ListOrder.FileOrder) =
     RoundList(f.round, f.juror.getId, filter = filter, order = order)
@@ -53,7 +66,7 @@ class RoundListAuthorSpec extends DbSpec {
   "a juror's list of one author" should {
 
     "list only their files by the author exactly (case and a trailing space count), with tabs and regions within it" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val list = juror(f).withAuthor(Some(A))
       // file order: no monument id first
       ids(list.files(Pager(1, 0))) === Seq(6L, 1L, 2L, 3L)
@@ -72,25 +85,25 @@ class RoundListAuthorSpec extends DbSpec {
     }
 
     "place a file within it, keyed, and none outside it" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val list = juror(f).withAuthor(Some(A))
       list.query.keyed must beTrue
-      list.position(6L) must beSome(0)
-      list.position(3L) must beSome(3)
-      list.position(4L) must beNone
-      list.around(5L) must beNone
-      val hood = list.around(2L).get
-      hood.file.pageId === 2L
+      list.position(f.p(6)) must beSome(0)
+      list.position(f.p(3)) must beSome(3)
+      list.position(f.p(4)) must beNone
+      list.around(f.p(5)) must beNone
+      val hood = list.around(f.p(2)).get
+      f.n(hood.file.pageId) === 2L
       ids(hood.files) === Seq(6L, 1L, 2L, 3L)
-      hood.next.map(_.pageId) must beSome(3L)
+      hood.next.map(i => f.n(i.pageId)) must beSome(3L)
       // the author's last file goes on to the one before it
-      list.around(3L).flatMap(_.next).map(_.pageId) must beSome(2L)
+      list.around(f.p(3)).flatMap(_.next).map(i => f.n(i.pageId)) must beSome(2L)
       // a vote that takes a file off the selected tab of the author: out of the list
-      list.withFilter(VoteFilter.Rate(1)).voteMoved(1L, 0, -1) must beSome(MovedVote(1L, out = true, -1))
+      list.withFilter(VoteFilter.Rate(1)).voteMoved(f.p(1), 0, -1) must beSome(MovedVote(f.p(1), out = true, -1))
     }
 
     "combine with the monument and comments filters, each a hard condition" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val list = juror(f).withAuthor(Some(A))
       ids(list.withMonument(Some(M1)).files(Pager(1, 0))) === Seq(1L, 2L)
       list.withMonument(Some(M1)).jurorCounts().map(_.rates) must beSome(Map(1 -> 1, 0 -> 1))
@@ -98,18 +111,18 @@ class RoundListAuthorSpec extends DbSpec {
       list.withComments(true).jurorCounts().map(_.total(VoteFilter.All, None)) must beSome(1)
       list.withMonument(Some("07-101-0002")).withComments(true).count() === 0
       // the monument line of a file counts within the author filter too
-      val file = list.files(Pager(1, 0)).find(_.pageId == 1L).get
+      val file = list.files(Pager(1, 0)).find(_.pageId == f.p(1)).get
       list.monumentLine(file).map(_.count) must beSome(2)
     }
 
     "be read from the votes, never round_image's counts" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       RoundList(f.round, 0, countsRead = true).withAuthor(Some(A)).countsQuery must beNone
       RoundList(f.round, 0, countsRead = true).countsQuery must beSome
     }
 
     "give a juror's tabs within it in a round of sub-regions (Віа Регіа), which has no juror counts" in {
-      val f = fixture(Some("Віа Регіа"))
+      implicit val f: Fixture = fixture(Some("Віа Регіа"))
       val list = juror(f).withAuthor(Some(A))
       list.jurorCounts() must beNone
       list.tabCounts().map(_.rates) must beSome(Map(1 -> 1, 0 -> 2, -1 -> 1))
@@ -120,7 +133,7 @@ class RoundListAuthorSpec extends DbSpec {
   "all the jurors' list of one author" should {
 
     "list every juror's files by the author, counted and ranked" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val list = RoundList(f.round, 0).withAuthor(Some(A))
       ids(list.withOrder(ListOrder.FileOrder).files(Pager(1, 0))) === Seq(6L, 1L, 2L, 7L, 3L)
       list.count() === 5
@@ -133,7 +146,7 @@ class RoundListAuthorSpec extends DbSpec {
   "the statements of the author filter" should {
 
     "bind the author: byRegionStat, regionCounts and regionRateCounts, a juror's and all the jurors'" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       val ofJuror = juror(f).withAuthor(Some(A)).query
       val ofAll = RoundList(f.round, 0).withAuthor(Some(A)).query
       ofJuror.byRegionStat() === Map("07" -> None)
@@ -148,25 +161,27 @@ class RoundListAuthorSpec extends DbSpec {
       ofJuror.copy(commentsIn = Some(f.round.contestId)).regionRateCounts().values.sum === 1
       ofJuror.copy(monumentId = Some(M1)).regionRateCounts() === Map((Some("07"), 1) -> 1, (Some("07"), 0) -> 1)
       // the file list's votes of the page ids, without the filter's condition again
-      ofAll.copy(groupWithDetails = true, grouped = false).withVotes(Seq(2L)).flatMap(_.votes).map(_.juryId).sorted ===
+      ofAll.copy(groupWithDetails = true, grouped = false).withVotes(Seq(f.p(2))).flatMap(_.votes).map(
+        _.juryId).sorted ===
         Seq(f.juror.getId, f.juror2.getId).sorted
     }
 
     "count without the filter as before" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       juror(f).query.regionRateCounts().values.sum === 8
       juror(f).query.regionCounts() === Map("07" -> 5)
     }
 
     "match as the contest files page's author filter does" in {
-      val f = fixture()
+      implicit val f: Fixture = fixture()
       _root_.scalikejdbc.DB.localTx { implicit s =>
         val categoryId = _root_.scalikejdbc.SQL(
-          "INSERT INTO category (title) VALUES ('Category:Authors')").updateAndReturnGeneratedKey.apply()
+          "INSERT INTO category (title) VALUES (?)").bind(s"Category:Authors${Unique.tag()}")
+          .updateAndReturnGeneratedKey.apply()
         (1L to 9L).foreach(id =>
           _root_.scalikejdbc.SQL("INSERT INTO category_members (category_id, page_id) VALUES (?, ?)")
-            .bind(categoryId, id).update.apply())
-        Seq(A, A + " ", "o'brien \"x\"", "O'Brien").map(a => ImageJdbc.categoryAuthorFiles(categoryId, a)) ===
+            .bind(categoryId, f.p(id)).update.apply())
+        Seq(A, A + " ", "o'brien \"x\"", "O'Brien").map(a => ImageJdbc.categoryAuthorFiles(categoryId, a).map(f.n)) ===
           Seq(Seq(1L, 2L, 3L, 6L, 7L), Seq(9L), Seq(4L), Nil)
       }
       // the same files, all the jurors' list of the round
