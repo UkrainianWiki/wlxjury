@@ -7,6 +7,7 @@ import org.specs2.mutable.Specification
 import org.testcontainers.utility.DockerImageName
 import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.test.Helpers.running
+import testkit.LiveWikimedia
 
 import java.io.File
 import java.nio.file.Files
@@ -22,6 +23,8 @@ class SchemaBaselineSpec extends Specification {
     "dump the migrated schema" in {
       if (sys.props.get("generate.baseline").isEmpty)
         skipped("Pass -Dgenerate.baseline=true to regenerate the baseline")
+      // its app is built without SharedTestDb.init: the bots that refuse the live Wikimedia first (testing §5.3)
+      LiveWikimedia.guardBots()
 
       val container = SharedTestDb.forTests(MariaDBContainer(
         dockerImageName = DockerImageName.parse(SharedTestDb.Image),

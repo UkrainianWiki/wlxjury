@@ -1,6 +1,7 @@
 package db.scalikejdbc
 
 import play.api.Application
+import testkit.LiveWikimedia
 
 import scala.util.{Failure, Try}
 
@@ -11,8 +12,8 @@ import scala.util.{Failure, Try}
   * without the release's filters. For a `sequential` spec: the examples share the app.
   *
   * Like the shared app, it keeps no answer of Wikimedia's from one example to the next
-  * ([[SharedPlayApp.forgetAnswers]]); its sources are the app's own (live, anonymous), not the
-  * swappable ones.
+  * ([[SharedPlayApp.forgetAnswers]]), and its sources are the swappable ones ([[testkit.SharedWikimedia.under]]):
+  * without the example's fakes (`SharedWikimedia.set` in the body, after the cleanup) they refuse.
   */
 final class OwnDbApp(config: Map[String, String]) {
   private var app: Option[Application] = None
@@ -30,7 +31,7 @@ final class OwnDbApp(config: Map[String, String]) {
       "an OwnDbApp's app was stopped by a spec: never use running(app) or app.stop() on it, only stop()")
     SharedTestDb.truncateAll()
     SharedPlayApp.forgetAnswers(started)
-    body(started)
+    LiveWikimedia.checked(body(started))
   }
 
   def stop(): Unit = synchronized {

@@ -59,16 +59,18 @@ abstract class ReadOnlyFixtureSpec[F] extends AppDbSpec with BeforeAll with Arou
   }
 
   /** `body` with the shared app, its tables as the fixture left them. */
-  protected final def readApp[T](body: Application => T): T = body(SharedPlayApp.app)
+  protected final def readApp[T](body: Application => T): T = LiveWikimedia.checked(body(SharedPlayApp.app))
 
   /** [[readApp]] with the shared app's Commons, monument lists and category files answering from
     * `fakes` for this example (testing practices §2.6), reset when `body` ends, with the app's caches
     * of their answers.
     */
   protected final def readAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T = {
-    SharedWikimedia.set(fakes)
-    try body(SharedPlayApp.app)
-    finally SharedTestDb.resetCaches()
+    LiveWikimedia.checked {
+      SharedWikimedia.set(fakes)
+      try body(SharedPlayApp.app)
+      finally SharedTestDb.resetCaches()
+    }
   }
 
   private def refuse(what: String): Nothing = throw new UnsupportedOperationException(

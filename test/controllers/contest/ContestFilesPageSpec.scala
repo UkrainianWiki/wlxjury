@@ -11,6 +11,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import services.imports.{ContestCountries, DeletedFiles}
 import testkit.AppDbSpec
+import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 
 /** The contest's files, those deleted on Commons too, and a round's deleted ones; and the
@@ -419,7 +420,8 @@ class ContestFilesPageSpec extends AppDbSpec {
     }
 
     "be the contest's one files entry of the menu, linking the import and cache for admins only" in {
-      testDbApp { implicit app =>
+      // the import and cache page counts the contest's category on Commons: none here
+      testDbAppFaking(Fakes.offline) { implicit app =>
         val f = fixture()
         val id = f.contest.getId
         // the Pages menu's item, this page's

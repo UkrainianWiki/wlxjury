@@ -3,7 +3,7 @@ package db.scalikejdbc
 import play.api.Application
 import play.api.inject.guice.GuiceableModule
 import scalikejdbc.{AutoSession, DBSession}
-import testkit.SharedWikimedia
+import testkit.{LiveWikimedia, SharedWikimedia}
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -47,27 +47,29 @@ trait PlayTestDb extends TestDb {
     if (additionalConfig.isEmpty) {
       SharedPlayApp.init()
       SharedPlayApp.truncateAll()
-      body(SharedPlayApp.app)
+      LiveWikimedia.checked(body(SharedPlayApp.app))
     } else perTestApp(additionalConfig, Nil)(body)
   }
 
   /** Run `body` with the shared app (truncated first, as [[testDbApp]]) whose Commons, monument lists
     * and category files answer from `fakes` for this example ([[testkit.SharedWikimedia]], testing
     * practices §2.6): set after the cleanup, and reset when `body` ends (also on a failure), with
-    * the app's caches of their answers, so that nothing outlives the example. For a `sequential`
-    * spec only: the setting is JVM-wide.
+    * the app's caches of their answers, so that nothing outlives the example. A source left out of `fakes`
+    * refuses ([[testkit.LiveWikimedia]]). For a `sequential` spec only: the setting is JVM-wide.
     */
   def testDbAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T = {
     SharedPlayApp.init()
     SharedPlayApp.truncateAll()
-    SharedWikimedia.set(fakes)
-    try body(SharedPlayApp.app)
-    finally SharedPlayApp.resetWikimedia()
+    LiveWikimedia.checked {
+      SharedWikimedia.set(fakes)
+      try body(SharedPlayApp.app)
+      finally SharedPlayApp.resetWikimedia()
+    }
   }
 
   /** Run `body` with a fresh Play application whose bindings `overrides` replace (e.g. a
     * fake [[services.imports.CommonsSource]]), on [[SharedTestDb]]'s container, truncated
-    * first.
+    * first. The Wikimedia sources it doesn't override refuse ([[SharedWikimedia.under]]).
     */
   def testDbAppWith[T](overrides: GuiceableModule*)(
       body: Application => T
@@ -80,19 +82,23 @@ trait PlayTestDb extends TestDb {
   private def perTestApp[T](additionalConfig: Map[String, String], overrides: Seq[GuiceableModule])(
       body: Application => T
   ): T = {
-    val perTestApp = PlayTestDb.build(additionalConfig, overrides)
-    try body(perTestApp)
-    finally PlayTestDb.stop(perTestApp)
+    LiveWikimedia.checked {
+      val perTestApp = PlayTestDb.build(additionalConfig, overrides)
+      try body(perTestApp)
+      finally PlayTestDb.stop(perTestApp)
+    }
   }
 }
 
 object PlayTestDb {
 
-  /** An app of its own on [[SharedTestDb]]'s container, with `additionalConfig` and `overrides`. */
+  /** An app of its own on [[SharedTestDb]]'s container, with `additionalConfig` and `overrides`; the
+    * Wikimedia sources that `overrides` leave out refuse without a fake ([[SharedWikimedia.under]]).
+    */
   private[scalikejdbc] def build(additionalConfig: Map[String, String], overrides: Seq[GuiceableModule]): Application =
     SharedDbApp.builder()
       .configure(additionalConfig)
-      .overrides(SharedMessages.overrides(additionalConfig.keys, overrides): _*)
+      .overrides(SharedMessages.overrides(additionalConfig.keys, SharedWikimedia.under(overrides)): _*)
       .build()
 
   /** Stops an app of [[build]]. */

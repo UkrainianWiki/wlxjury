@@ -6,6 +6,7 @@ import org.intracer.wmua.Criterion
 import org.testcontainers.utility.DockerImageName
 import scalikejdbc.SQL
 import scalikejdbc.{ConnectionPool, DB}
+import testkit.LiveWikimedia
 
 import java.util.{Map => JMap}
 import scala.util.Try
@@ -326,6 +327,11 @@ object SharedTestDb {
     if (!isDefault) registerPools()
   }
 
-  /** Call from spec `beforeAll()` to trigger lazy initialisation. */
-  def init(): Unit = { val _ = initialized }
+  /** Call from spec `beforeAll()` to trigger lazy initialisation: the container, started once per JVM, and,
+    * before any test app, the bots that refuse the live Wikimedia ([[LiveWikimedia.guardBots]]).
+    */
+  def init(): Unit = {
+    LiveWikimedia.guardBots()
+    val _ = initialized
+  }
 }

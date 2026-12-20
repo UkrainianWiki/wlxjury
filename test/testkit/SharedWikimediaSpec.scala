@@ -1,12 +1,20 @@
 package testkit
 
+import controllers.Global
 import db.scalikejdbc.{OwnDbApp, Round, SharedTestDb}
 import org.intracer.wmua.Image
 import org.intracer.wmua.cmd.DistributeImages
+import org.scalawiki.MwBot
+import org.scalawiki.dto.cmd.Action
+import org.scalawiki.dto.cmd.query.prop.{CategoryInfo, Prop}
+import org.scalawiki.dto.cmd.query.{Query, TitlesParam}
+import org.scalawiki.dto.{MwException, Namespace}
+import org.scalawiki.wlx.dto.Contest
+import org.specs2.specification.core.Fragment
 import play.api.Application
 import play.api.inject.bind
-import services.RoundService
 import services.imports.{
+  AnonymousBots,
   CommonsFileCheck,
   CommonsSource,
   FakeCommonsSource,
@@ -17,17 +25,24 @@ import services.imports.{
   MwCommonsSource,
   MwMonumentListSource
 }
+import services.{LocalImageCacheService, NoLiveThumbnails, RoundService}
 import testkit.SharedWikimedia.Fakes
 
-import scala.concurrent.Await
 import scala.concurrent.duration._
+import scala.concurrent.{Await, Future}
+import scala.util.Try
 
-/** The shared app's Commons as each example sets it (testing practices §2.6): the shared app's sources
-  * are [[SharedWikimedia]]'s, the app's services answer from the example's fakes, and the cleanup before
-  * each example resets them and the app's caches of their answers. The apps of their own (`testDbAppWith`,
-  * [[db.scalikejdbc.OwnDbApp]]) keep the app's sources.
+/** The test apps' Commons as each example sets it (testing practices §2.6, §5.3): the sources are
+  * [[SharedWikimedia]]'s, the app's services answer from the example's fakes, and the cleanup before each
+  * example resets them and the app's caches of their answers. Without a fake each source refuses
+  * ([[LiveWikimedia]]), on the shared app and on the apps of their own (`testDbAppWith`,
+  * [[db.scalikejdbc.OwnDbApp]]), which keep a source they override; so do the test JVM's scalawiki bots.
+  * Under a live flag the sources are the app's own.
   */
 class SharedWikimediaSpec extends AppDbSpec {
+
+  // the refusals are the default; a flagged run (integration, docker.tests) allows the live Wikimedia JVM-wide
+  skipAllIf(LiveWikimedia.allowed)
 
   /** A Commons file, as stored. */
   private val file = Image(501L, "File:Wired.jpg", Some("https://upload.wikimedia.org/wikipedia/commons/a/ab/Wired.jpg"),
@@ -68,12 +83,127 @@ class SharedWikimediaSpec extends AppDbSpec {
 
   "the shared app's Wikimedia" should {
 
-    "be the swappable sources, the app's own when no example set fakes" in testDbApp { implicit app =>
+    "be the swappable sources, refusing when no example set fakes" in testDbApp { implicit app =>
       (commonsOf(app) must beAnInstanceOf[SwappableCommonsSource]) and
-        (commonsDelegate(app) must beSome(beAnInstanceOf[MwCommonsSource])) and
-        (listsDelegate(app) must beSome(beAnInstanceOf[MwMonumentListSource])) and
+        (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource))) and
+        (listsDelegate(app) must beSome(be(LiveWikimedia.RefusingMonumentListSource: MonumentListSource))) and
         (app.injector.instanceOf[DistributeImages] must beAnInstanceOf[SwappableDistributeImages]) and
         (SharedWikimedia.fakes === Fakes())
+    }
+
+    "refuse each source's call without a fake, naming the source and the call" in testDbApp { implicit app =>
+      val distribute = app.injector.instanceOf[DistributeImages]
+      val lists = app.injector.instanceOf[MonumentListSource]
+      val refusals = Seq(
+        Try(commonsOf(app).files(Seq(501L), info = true, text = false)),
+        Try(lists.monuments(Contest.WLMUkraine(2024), Seq("List"), None)),
+        Try(distribute.categoryFileIds(Some(category)))
+      ).map(_.failed.toOption.map(_.getMessage))
+      val recorded = LiveWikimedia.refusals
+      // the example's own refusals, expected here: forgotten so that it ends as an example that set its fakes
+      LiveWikimedia.forget()
+      (refusals === Seq(
+        Some(LiveWikimedia.message("Commons", "files")),
+        Some(LiveWikimedia.message("MonumentLists", "monuments")),
+        Some(LiveWikimedia.message("CategoryFiles", "categoryFileIds")))) and
+        (recorded === Seq("Commons.files", "MonumentLists.monuments", "CategoryFiles.categoryFileIds")) and
+        // no category asks nothing
+        (distribute.categoryFileIds(None) must beEmpty) and
+        (refusals.head must beSome(
+          startWith("live Wikimedia reached without a fake: Commons.files: set SharedWikimedia fakes")))
+    }
+
+    "fail an example whose code caught a refusal" in {
+      testDbApp { implicit app =>
+        Try(commonsOf(app).missingFiles(Seq(501L)))
+        "returned"
+      } must throwA[IllegalStateException](message = "1 calls refused and caught: Commons.missingFiles")
+    }
+
+    "fail an example that caught a refusal and then truncated" in {
+      testDbApp { implicit app =>
+        Try(commonsOf(app).missingFiles(Seq(501L)))
+        // a cleanup inside the body resets the fakes, not the refusals recorded
+        SharedTestDb.truncateAll()
+        "returned"
+      } must throwA[IllegalStateException](message = "1 calls refused and caught: Commons.missingFiles")
+    }
+
+    "start an example of its own config without the refusals of an earlier one" in {
+      // a refusal outside any example's scope, as one a spec without testDbApp caught
+      Try(LiveWikimedia.RefusingCommonsSource.files(Seq(501L), info = true, text = false))
+      val leftOver = LiveWikimedia.refusals
+      implicit val config: Map[String, String] = Map("gallery.regionCounts" -> "off")
+      (leftOver.lastOption must beSome("Commons.files")) and
+        (testDbApp(app => app.configuration.getOptional[String]("gallery.regionCounts")) must beSome("off"))
+    }
+
+    "be the refusing scalawiki bots, the app's and scalawiki's own" in testDbApp { _ =>
+      val commonsBot = LiveWikimedia.refusingBots(MwBot.commons)
+      (Global.commons must be(commonsBot)) and (AnonymousBots.bot(MwBot.commons) must be(commonsBot)) and
+        (AnonymousBots.bot(MwBot.ukWiki) must be(LiveWikimedia.refusingBots(MwBot.ukWiki)))
+    }
+
+    // scalawiki's DslQuery retries a failed request for about two minutes: the refusal is an answer, at once
+    Fragment.foreach(Seq[(String, () => Future[Any])](
+      "a query of Global.commons.run" ->
+        (() => Global.commons.run(Action(Query(TitlesParam(Seq(category)), Prop(CategoryInfo))))),
+      "a page query" -> (() => Global.commons.page(category).categoryMembers(Set(Namespace.FILE))),
+      "a GET" -> (() => Global.commons.get(Map("action" -> "query")))
+    )) { case (what, request) =>
+      s"refuse $what through a bot at once, recorded once, never retried" in testDbApp { _ =>
+        val started = System.nanoTime()
+        val answer = Try(Await.result(request(), 10.seconds))
+        val took = (System.nanoTime() - started).nanos
+        val recorded = LiveWikimedia.refusals
+        LiveWikimedia.forget()
+        (took must be_<(1.second)) and (recorded === Seq(
+          s"${MwBot.commons}.${if (what == "a GET") "get" else "post"}")) and
+          // a query fails with the API's error; a GET answers its body, the error, unparsed
+          ((answer.failed.toOption must beSome(beLike[Throwable] { case e: MwException =>
+            e.code === LiveWikimedia.RefusedCode
+          })) or (answer.toOption.map(_.toString) must beSome(contain(LiveWikimedia.RefusedCode))))
+      }
+    }
+
+    "refuse a test app's thumbnail download from Wikimedia" in testDbApp { implicit app =>
+      val cache = app.injector.instanceOf[LocalImageCacheService]
+      val download = cache match {
+        case c: NoLiveThumbnails => Try(Await.result(c.download(file.url.get), 5.seconds))
+        case other               => throw new IllegalStateException(s"not the tests' image cache: $other")
+      }
+      val recorded = LiveWikimedia.refusals
+      LiveWikimedia.forget()
+      (download.failed.toOption.map(_.getMessage) must beSome(LiveWikimedia.message("Thumbnails", "download"))) and
+        (recorded === Seq("Thumbnails.download")) and
+        (NoLiveThumbnails.wikimedia("http://127.0.0.1:8080/wikipedia/commons/a/ab/Wired.jpg") must beFalse)
+    }
+
+    "allow the live Wikimedia only under integration or docker.tests" in {
+      (LiveWikimedia.allowedBy(Map("integration" -> "true").get) must beTrue) and
+        (LiveWikimedia.allowedBy(Map("docker.tests" -> "true").get) must beTrue) and
+        (LiveWikimedia.allowedBy(Map("import.scale" -> "true").get) must beFalse) and
+        (LiveWikimedia.allowedBy(Map("integration" -> "false").get) must beFalse)
+    }
+
+    "be the app's own sources when a live flag is set, without asking them anything" in testDbApp { implicit app =>
+      val commons = commonsOf(app) match {
+        case s: SwappableCommonsSource => s
+        case other                     => throw new IllegalStateException(s"not swappable: $other")
+      }
+      val lists = app.injector.instanceOf[MonumentListSource] match {
+        case s: SwappableMonumentListSource => s
+        case other                          => throw new IllegalStateException(s"not swappable: $other")
+      }
+      val distribute = app.injector.instanceOf[DistributeImages] match {
+        case d: SwappableDistributeImages => d
+        case other                        => throw new IllegalStateException(s"not swappable: $other")
+      }
+      (commons.delegateWhen(liveAllowed = true) must beAnInstanceOf[MwCommonsSource]) and
+        (lists.delegateWhen(liveAllowed = true) must beAnInstanceOf[MwMonumentListSource]) and
+        (distribute.categoryFilesWhen(liveAllowed = true) must not(be(LiveWikimedia.refusingCategoryFiles))) and
+        (distribute.categoryFilesWhen(liveAllowed = false) must be(LiveWikimedia.refusingCategoryFiles)) and
+        (commons.delegateWhen(liveAllowed = false) must be(LiveWikimedia.RefusingCommonsSource: CommonsSource))
     }
 
     "answer the app's services from the example's fakes" in {
@@ -88,12 +218,13 @@ class SharedWikimediaSpec extends AppDbSpec {
       }
     }
 
-    "be reset by the cleanup to the app's own" in {
+    "be reset by the cleanup to refusing" in {
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil)).withMonumentLists(new FakeMonumentListSource())
         .withCategoryFiles(categoryFiles(501L))) { implicit app =>
         SharedTestDb.truncateAll()
-        (SharedWikimedia.fakes === Fakes()) and (commonsDelegate(app) must beSome(beAnInstanceOf[MwCommonsSource])) and
-          (listsDelegate(app) must beSome(beAnInstanceOf[MwMonumentListSource]))
+        (SharedWikimedia.fakes === Fakes()) and
+          (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource))) and
+          (listsDelegate(app) must beSome(be(LiveWikimedia.RefusingMonumentListSource: MonumentListSource)))
       }
     }
 
@@ -127,17 +258,19 @@ class SharedWikimediaSpec extends AppDbSpec {
       }
     }
 
-    "be the app's own in the next example" in testDbApp { implicit app =>
-      (SharedWikimedia.fakes === Fakes()) and (commonsDelegate(app) must beSome(beAnInstanceOf[MwCommonsSource])) and
-        (listsDelegate(app) must beSome(beAnInstanceOf[MwMonumentListSource]))
+    "be refusing again in the next example" in testDbApp { implicit app =>
+      (SharedWikimedia.fakes === Fakes()) and
+        (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource))) and
+        (listsDelegate(app) must beSome(be(LiveWikimedia.RefusingMonumentListSource: MonumentListSource)))
     }
 
-    "not reach the apps of their own, which keep the app's binding or their override" in {
+    "refuse on the apps of their own too, which keep their override" in {
       val fake = new FakeCommonsSource(Nil)
       testDbAppWith(bind[CommonsSource].toInstance(fake)) { implicit app =>
-        commonsOf(app) must be(fake)
+        (commonsOf(app) must be(fake)) and
+          (listsDelegate(app) must beSome(be(LiveWikimedia.RefusingMonumentListSource: MonumentListSource)))
       } and testDbAppWith() { implicit app =>
-        commonsOf(app) must beAnInstanceOf[MwCommonsSource]
+        commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource))
       }
     }
 
@@ -150,7 +283,7 @@ class SharedWikimediaSpec extends AppDbSpec {
             own { app =>
               (app must be(first)) and (contestDao.findAll() must beEmpty) and
                 (app.configuration.getOptional[String]("gallery.regionCounts") must beSome("off")) and
-                (commonsOf(app) must beAnInstanceOf[MwCommonsSource])
+                (commonsDelegate(app) must beSome(be(LiveWikimedia.RefusingCommonsSource: CommonsSource)))
             })
         } finally own.stop()
       checked and (first.actorSystem.whenTerminated.isCompleted must beTrue)

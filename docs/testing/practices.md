@@ -570,17 +570,29 @@ ids start at 1,000,000, §2.1a) or on rows another spec left; `AutoRollbackDb` e
 spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundImageJdbc.sync`
 ([db](../db/practices.md) §3.7).
 
-**2.6 Commons answers on the shared app.** The shared app binds `CommonsSource`,
+**2.6 Commons answers on the shared app** (enforced). The shared app binds `CommonsSource`,
 `MonumentListSource` and `DistributeImages`' category files (`categoryFileIds`) to swappable classes
-(`testkit.SharedWikimedia`): each answers from the example's fake, else from the app's own live,
-anonymous source (§5.3). A spec sets its fakes with
+(`testkit.SharedWikimedia`): each answers from the example's fake, and without one it refuses
+(`testkit.LiveWikimedia`, §5.3): the call fails with "live Wikimedia reached without a fake:
+<source>.<call>: set SharedWikimedia fakes or Fakes.offline (testing §5.3)". Only under a live flag of
+§5.3 is it the app's own live, anonymous source. A spec sets its fakes with
 `testDbAppFaking(SharedWikimedia.Fakes.commons(fake)) { implicit app => }`, adding
-`.withMonumentLists(lists)` and `.withCategoryFiles(category => ids)` as needed; `Fakes.offline` is
-`services.NoLiveWikimedia`'s empty Wikimedia.
+`.withMonumentLists(lists)` and `.withCategoryFiles(category => ids)` as needed (a source left out
+refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
 - **When they hold:** `testDbAppFaking` truncates first (`SharedPlayApp.truncateAll`, as
   `testDbApp` does), then sets the fakes for its body, and resets them when the body ends, also on a
   failure: nothing outlives its example, so a spec that uses `SharedPlayApp.app` without a truncate
-  (`ReadinessDatabaseSpec`) still gets the app's own sources.
+  (`ReadinessDatabaseSpec`) still gets no fakes, and its sources refuse.
+- **A caught refusal fails the example:** every refusal is recorded, and an example scope
+  (`LiveWikimedia.checked`: `testDbApp`, `testDbAppFaking`, `testDbAppWith`, an `OwnDbApp`'s call,
+  `ReadOnlyFixtureSpec`'s `readApp`, `ProductionFilters`' apps, and each example of `DbSpec` and
+  `RollbackDbSpec`) fails an example that returned after one ("N calls refused and caught: …"), so that
+  a refusal the app turned into an error page or a job's error isn't hidden. A spec with an app of its
+  own outside these (its own `GuiceApplicationBuilder`) or on `AppSpec` without them has no such check
+  (§5.3's "Not covered"). The outermost of these scopes
+  forgets them when it starts (a config's `testDbApp` included); a truncate inside the body keeps them.
+  `ProductionFilters`' shared app and `OwnApp` also forget their caches of Wikimedia's answers before
+  each example, as the shared app does.
 - **The reset:** every cleanup (`SharedTestDb.cleanTables`, under `SharedPlayApp.truncateAll`,
   `SharedTestDb.truncateAll`, `DbSpec`'s and `AutoRollbackDb`'s) resets them too, and clears what the
   shared app's singletons keep of their answers: the category files that the cut picker and "Count
@@ -590,19 +602,25 @@ anonymous source (§5.3). A spec sets its fakes with
   `testDbApp`) resets the fakes as well: set them again after it (`SharedWikimedia.set`).
 - **Sequential specs only:** the setting is JVM-wide, so `testDbAppFaking` is for a `sequential`
   spec (`AppDbSpec` is); a fork runs its specs one after another, and each fork has its own shared
-  app.
-- **Only the shared app:** a per-test app, an `OwnDbApp` and `ProductionFilters`' apps keep the
-  app's own sources or their overrides. A spec that binds something else keeps
+  app. So is the record of refusals (and the scopes' depth): examples that run at once in one JVM
+  would need both per example (a parallel-runs item).
+- **The apps of their own refuse too:** a per-test app, an `OwnDbApp` and `ProductionFilters`' apps
+  bind the same swappable sources under their overrides (`SharedWikimedia.under`): a source a spec
+  overrides is its fake, the rest refuse without one. A spec that binds something else keeps
   `testDbAppWith(bind[CommonsSource].toInstance(fake), …)` and its own app; one that needs another
   config key for several examples shares one app among them (`db.scalikejdbc.OwnDbApp`, stopped in
-  `afterAll`), which forgets the caches of Wikimedia's answers before each, as the shared app does.
+  `afterAll`), which forgets the caches of Wikimedia's answers before each, as the shared app does,
+  and takes its fakes with `SharedWikimedia.set(fakes)` in the body; `ProductionFilters`' shared app
+  takes them with `withSharedAppFaking(fakes)`.
 - **Any fake:** `Fakes.commons` takes any `CommonsSource`: a spec's subclass of `FakeCommonsSource`
   with state of its own (`FlakyCommons`' `down`, `RoundUploadDatesSpec`'s answers) works as it did on
   an app of its own. A spec's `DistributeImages` that overrides only `categoryFileIds` is a
   `.withCategoryFiles(category => ids)`.
 
-`testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, and the
-reset.
+`testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, the
+reset, the refusals (each source, the apps of their own, the bots at once and once, the thumbnail
+downloads, a caught refusal, also after a truncate) and the live sources when a flag is set (through
+`delegateWhen`, without setting one); a flagged run skips it.
 *Why:* an app built only to swap Commons cost about 0.2 s, and the suite built 235 of them
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "For `swappable-commons-source`").
 On the shared app the examples cost what a `testDbApp` example does.
@@ -797,14 +815,42 @@ logins on its account (CI plan, "Anonymous Wikimedia access").
 `generate.baseline`, `import.latencyMs`, `import.pageSize` and `wlxjury.test.mariadb-image`; the
 Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
 `Gatling / javaOptions`. Everything else uses fakes: `FakeCommonsSource`, `FakeWikimedia`,
-`FakeMonumentListSource`, mock servers. The shared app (`testDbApp`) has the live bindings unless
-the example sets fakes (§2.6): a spec whose request runs an import or a distribution job (jobs run
-inline) or asks Commons on the request's thread takes
-`testDbAppFaking(SharedWikimedia.Fakes.offline)` or `testDbAppWith(services.NoLiveWikimedia.bindings: _*)`
-(an empty Commons, no monument lists, empty categories); the users page's wiki-account look-up (`Global.commons`) is
-answered by the account specs' `OfflineWikiAccounts`. A sweep: the suite under
-`strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address is a leak (`jsTest`'s
-`npm ci` reaches the npm registry, which is not a spec). *Why:* no network
+`FakeMonumentListSource`, mock servers.
+- **Refused by default** (enforced, `testkit.LiveWikimedia`; the maintainer, 2026-12-20): a test can't
+  reach the live Wikimedia without a fake. What refuses:
+  - a test app's Commons, monument lists and category files, for a call the example set no fake for
+    (§2.6), on the shared app and on the apps of their own (`testDbAppWith`, a config's `testDbApp`,
+    `OwnDbApp`, `ProductionFilters`' apps);
+  - a test app's thumbnail downloads from a Wikimedia host (`services.NoLiveThumbnails`, the app's
+    `LocalImageCacheService`); a spec's own server on the loopback (`wlxjury.thumbs.wiki-base-url`)
+    is reached as before;
+  - the test JVM's scalawiki bots of commons and uk.wikipedia (`MwBot.cache`, put there by
+    `SharedTestDb.init` before any app seeds its own): `Global.commons`, the app's `MwBot`, scalawiki's
+    default calls such as `CampaignList` and the special nominations' monument query, and a
+    `new DistributeImages(ImageJdbc)` with a category. A bot's request is answered at once with the API
+    error `live-wikimedia-refused`, which scalawiki turns into an `MwException` without a retry (a
+    failed request would be retried by its `DslQuery` for about two minutes), and which `MwApi` doesn't
+    retry either.
+
+  Each refusal is recorded, and an example scope fails an example that caught one (§2.6): the shared and
+  own apps' wrappers, `DbSpec`'s and `RollbackDbSpec`'s examples. Not covered: a spec that builds its own
+  `GuiceApplicationBuilder` (`AllowedHostsSpec`, `MigrationOrderSpec`, `ConnectionPoolConfigSpec`,
+  `SchemaBaselineSpec`, `LocalImageCacheServiceDockerSpec`) keeps production's sources, and only the
+  bots refuse there, without the scope's check; a spec on `AppSpec` without the shared database has no
+  scope either; `LocalImageCacheService`s a spec makes itself download from wherever their config says.
+  Only `-Dintegration=true` or `-Ddocker.tests=true` (`LiveWikimedia.Flags`) let the live sources, bots
+  and downloads through: JVM-wide, while the flag is set, for the whole run (the flagged runs carry only
+  the live specs above; `SharedWikimediaSpec` skips itself there); anonymous as ever (§5.1).
+  `ImportScaleSpec` runs on a fake Commons and needs no live access.
+- **What a spec takes:** one whose request runs an import or a distribution job (jobs run inline) or
+  asks Commons on the request's thread takes the fakes it needs, or
+  `testDbAppFaking(SharedWikimedia.Fakes.offline)` or `testDbAppWith(services.NoLiveWikimedia.bindings: _*)`
+  when it needs nothing back (an empty Commons, no monument lists, empty categories); the users page's
+  wiki-account look-up (`Global.commons`) is answered by the account specs' `OfflineWikiAccounts`.
+
+A sweep: the suite under `strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address
+is a leak (`jsTest`'s `npm ci` reaches the npm registry, which is not a spec). *Why:* a test that relied
+on the live Wikimedia passed or failed for reasons nobody controls, and waited on it; no network
 flakiness by default, and no load on Wikimedia from every run. The live group by hand:
 `sbt -Dintegration=true "testOnly controllers.contest.imports.AppendImagesSpec controllers.contest.imports.ImagesFromListSpec services.images.LocalImageCacheServiceIntegrationSpec services.imports.commons.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).

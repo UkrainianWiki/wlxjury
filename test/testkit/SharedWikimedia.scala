@@ -1,12 +1,15 @@
 package testkit
 
+import com.google.inject.util.{Modules => GuiceModules}
+import com.google.inject.{Module => GuiceModule}
 import db.ImageRepo
 import org.intracer.wmua.cmd.DistributeImages
 import org.scalawiki.dto.Page
 import org.scalawiki.wlx.dto.{Contest, Monument}
 import play.api.inject.bind
-import play.api.inject.guice.GuiceableModule
+import play.api.inject.guice.{BinderOption, GuiceableModule}
 import play.api.libs.json.JsObject
+import play.api.{Configuration, Environment}
 import services.imports.{
   CommonsSource,
   FakeCommonsSource,
@@ -19,27 +22,32 @@ import services.imports.{
   MwMonumentListSource,
   NameProbe
 }
+import services.{LocalImageCacheService, NoLiveThumbnails}
 
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration.FiniteDuration
+import scala.jdk.CollectionConverters._
 
-/** The shared app's Wikimedia, as each example sets it (testing practices §2.6): the shared app
-  * ([[db.scalikejdbc.SharedPlayApp]]) binds [[CommonsSource]], [[MonumentListSource]] and
-  * [[DistributeImages]]' category files to the classes here, which answer from the example's
-  * [[SharedWikimedia.Fakes]], each one not set from the app's own (the live sources, anonymous: no
-  * spec of the default suite reaches them, testing practices §5.3).
+/** A test app's Wikimedia, as each example sets it (testing practices §2.6): the shared app
+  * ([[db.scalikejdbc.SharedPlayApp]]), the apps of their own (`testDbAppWith`, a config's `testDbApp`,
+  * [[db.scalikejdbc.OwnDbApp]], `security.ProductionFilters`' apps: [[under]]) bind [[CommonsSource]],
+  * [[MonumentListSource]] and [[DistributeImages]]' category files to the classes here, which answer from the
+  * example's [[SharedWikimedia.Fakes]]. Each one not set refuses ([[LiveWikimedia]]): a test can't reach the
+  * live Wikimedia without a fake (testing practices §5.3). The live sources (anonymous) only under a flag of
+  * [[LiveWikimedia.Flags]], for §5.3's live specs.
   *
   * A spec sets them with `testDbAppFaking(fakes) { implicit app => }` ([[db.scalikejdbc.PlayTestDb]]),
   * after the example's cleanup, for its body: they are reset when the body ends. Every cleanup
   * (`SharedTestDb.cleanTables`, under `SharedPlayApp.truncateAll`, `SharedTestDb.truncateAll`, `DbSpec`
-  * and `AutoRollbackDb`) resets them too, with the shared app's caches of their answers, so that no
-  * example's answers reach the next; a truncate inside the body resets them as well. One JVM-wide
-  * setting, for `sequential` specs: a fork runs its specs one after another, and each fork has its
-  * own shared app.
+  * and `AutoRollbackDb`) resets them too, with the shared app's caches of their answers, so that no example's
+  * answers reach the next; a truncate inside the body resets them as well (not the refusals recorded). One
+  * JVM-wide setting, for `sequential` specs: a fork runs its specs one after another, and each fork has its
+  * own shared app. Parallel runs: the fakes, like [[LiveWikimedia]]'s record of refusals, are JVM-wide state;
+  * examples that run at once in one JVM would need them per example.
   */
 object SharedWikimedia {
 
-  /** What an example's Wikimedia answers; each left out is the app's own.
+  /** What an example's Wikimedia answers; each left out refuses ([[LiveWikimedia]]).
     *
     * @param commons       Commons: imports, the files page's name check, a list round's look-ups, the file checks
     * @param monumentLists the monument lists of "Update monuments"
@@ -56,7 +64,7 @@ object SharedWikimedia {
 
   object Fakes {
 
-    /** Commons answered by `source`; the rest the app's own. */
+    /** Commons answered by `source`; the rest refuses. */
     def commons(source: CommonsSource): Fakes = Fakes(commons = Some(source))
 
     /** No Wikimedia at all, as [[services.NoLiveWikimedia]]: Commons has no files, there are no monument lists
@@ -71,26 +79,55 @@ object SharedWikimedia {
   /** The example's Wikimedia, until the next cleanup. */
   def set(fakes: Fakes): Unit = current = fakes
 
-  /** What the example set, or nothing (the app's own). */
+  /** What the example set, or nothing (each source refuses). */
   def fakes: Fakes = current
 
-  /** The app's own again: the cleanup before each example. */
+  /** No fakes again: the cleanup before each example. The refusals recorded stay until the example's scope
+    * has checked them ([[LiveWikimedia.checked]]).
+    */
   def reset(): Unit = current = Fakes()
 
-  /** The shared app's bindings of the sources. */
+  /** The test apps' bindings of the sources, and of the thumbnail downloads ([[services.NoLiveThumbnails]]). */
   def bindings: Seq[GuiceableModule] = Seq(
     bind[CommonsSource].to[SwappableCommonsSource],
     bind[MonumentListSource].to[SwappableMonumentListSource],
-    bind[DistributeImages].to[SwappableDistributeImages]
+    bind[DistributeImages].to[SwappableDistributeImages],
+    bind[LocalImageCacheService].to[NoLiveThumbnails]
   ).map(GuiceableModule.fromPlayBinding)
+
+  /** An app of its own's overrides: [[bindings]] under `overrides`, in one module, so that a key both bind takes
+    * `overrides`' binding (a spec's `bind[CommonsSource].toInstance(fake)`) and the rest refuse without a fake.
+    */
+  def under(overrides: Seq[GuiceableModule]): Seq[GuiceableModule] = Seq(layered(overrides))
+
+  private def layered(over: Seq[GuiceableModule]): GuiceableModule = new GuiceableModule {
+    def guiced(env: Environment, conf: Configuration, binderOptions: Set[BinderOption]): Seq[GuiceModule] = {
+      def toGuice(modules: Seq[GuiceableModule]) = GuiceableModule.guiced(env, conf, binderOptions)(modules).asJava
+      Seq(GuiceModules.`override`(toGuice(bindings)).`with`(toGuice(over)))
+    }
+
+    def disable(classes: Seq[Class[_]]): GuiceableModule = layered(over.map(_.disable(classes)))
+  }
+
+  /** Where a source's call goes: the example's fake, else the live source when `liveAllowed` (a flag,
+    * [[LiveWikimedia.allowed]]), else `refusing`.
+    */
+  private[testkit] def source[S](fake: Option[S], live: => S, refusing: S, liveAllowed: Boolean): S =
+    fake.getOrElse(if (liveAllowed) live else refusing)
 }
 
-/** The shared app's [[CommonsSource]]: the example's fake ([[SharedWikimedia.Fakes.commons]]), else `live`. */
+/** A test app's [[CommonsSource]]: the example's fake ([[SharedWikimedia.Fakes.commons]]), else refused
+  * ([[LiveWikimedia.RefusingCommonsSource]]), or `live` under a flag ([[LiveWikimedia.allowed]]).
+  */
 @Singleton
 final class SwappableCommonsSource @Inject() (live: MwCommonsSource) extends CommonsSource {
 
   /** Where this call goes. */
-  def delegate: CommonsSource = SharedWikimedia.fakes.commons.getOrElse(live)
+  def delegate: CommonsSource = delegateWhen(LiveWikimedia.allowed)
+
+  /** Where a call goes when a live flag is set, or not. */
+  def delegateWhen(liveAllowed: Boolean): CommonsSource =
+    SharedWikimedia.source(SharedWikimedia.fakes.commons, live, LiveWikimedia.RefusingCommonsSource, liveAllowed)
 
   def maxIdsPerRequest: Int = delegate.maxIdsPerRequest
   def listFiles(source: ImportSource, cursor: JsObject, limit: Int): FilePage = delegate.listFiles(source, cursor, limit)
@@ -111,12 +148,19 @@ final class SwappableCommonsSource @Inject() (live: MwCommonsSource) extends Com
   def creditTemplateUsers(templates: Seq[String]): Map[String, String] = delegate.creditTemplateUsers(templates)
 }
 
-/** The shared app's [[MonumentListSource]]: the example's fake ([[SharedWikimedia.Fakes.monumentLists]]), else `live`. */
+/** A test app's [[MonumentListSource]]: the example's fake ([[SharedWikimedia.Fakes.monumentLists]]), else refused
+  * ([[LiveWikimedia.RefusingMonumentListSource]]), or `live` under a flag.
+  */
 @Singleton
 final class SwappableMonumentListSource @Inject() (live: MwMonumentListSource) extends MonumentListSource {
 
   /** Where this call goes. */
-  def delegate: MonumentListSource = SharedWikimedia.fakes.monumentLists.getOrElse(live)
+  def delegate: MonumentListSource = delegateWhen(LiveWikimedia.allowed)
+
+  /** Where a call goes when a live flag is set, or not. */
+  def delegateWhen(liveAllowed: Boolean): MonumentListSource =
+    SharedWikimedia.source(SharedWikimedia.fakes.monumentLists, live, LiveWikimedia.RefusingMonumentListSource,
+      liveAllowed)
 
   def listPages(contest: Contest, template: String, cursor: JsObject, limit: Int): (Seq[String], Option[JsObject]) =
     delegate.listPages(contest, template, cursor, limit)
@@ -124,10 +168,19 @@ final class SwappableMonumentListSource @Inject() (live: MwMonumentListSource) e
     delegate.monuments(contest, titles, listTemplate)
 }
 
-/** The shared app's [[DistributeImages]]: a category's files from the example's fake
-  * ([[SharedWikimedia.Fakes.categoryFiles]]), else from Commons; the rest is the app's own.
+/** A test app's [[DistributeImages]]: a category's files from the example's fake
+  * ([[SharedWikimedia.Fakes.categoryFiles]]), else refused ([[LiveWikimedia.refusingCategoryFiles]]), or from
+  * Commons under a flag; the rest is the app's own.
   */
 final class SwappableDistributeImages @Inject() (imageRepo: ImageRepo) extends DistributeImages(imageRepo) {
-  override def categoryFileIds(maybeCategory: Option[String]): Iterable[Long] =
-    SharedWikimedia.fakes.categoryFiles.fold(super.categoryFileIds(maybeCategory))(_(maybeCategory))
+
+  /** Where a category's files come from now. */
+  def categoryFiles: Option[String] => Iterable[Long] = categoryFilesWhen(LiveWikimedia.allowed)
+
+  /** Where a category's files come from when a live flag is set, or not. */
+  def categoryFilesWhen(liveAllowed: Boolean): Option[String] => Iterable[Long] =
+    SharedWikimedia.source(SharedWikimedia.fakes.categoryFiles, super.categoryFileIds,
+      LiveWikimedia.refusingCategoryFiles, liveAllowed)
+
+  override def categoryFileIds(maybeCategory: Option[String]): Iterable[Long] = categoryFiles(maybeCategory)
 }

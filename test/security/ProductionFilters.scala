@@ -1,10 +1,11 @@
 package security
 
 import com.typesafe.config.{Config, ConfigFactory, ConfigResolveOptions}
-import db.scalikejdbc.{SharedDbApp, SharedMessages, SharedTestDb}
+import db.scalikejdbc.{SharedDbApp, SharedMessages, SharedPlayApp, SharedTestDb}
 import play.api.inject.guice.GuiceableModule
 import play.api.{Application, Configuration}
 import play.filters.csp.CSPConfig
+import testkit.{LiveWikimedia, SharedWikimedia}
 
 import java.io.File
 import scala.concurrent.Await
@@ -61,8 +62,23 @@ object ProductionFilters {
     require(!app.actorSystem.whenTerminated.isCompleted,
       "the shared production-filter app was stopped by a spec: never use running(app), TestServer or app.stop() on it")
     SharedTestDb.truncateAll()
-    body(app)
+    // what the app's singletons kept of Wikimedia's answers, as the shared app's cleanup does
+    SharedPlayApp.forgetAnswers(app)
+    LiveWikimedia.checked(body(app))
   }
+
+  /** [[withSharedApp]] whose Commons, monument lists and category files answer from `fakes` for this example
+    * (testing practices §2.6), reset when `body` ends; a source left out refuses ([[LiveWikimedia]]).
+    */
+  def withSharedAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T =
+    withSharedApp { app =>
+      SharedWikimedia.set(fakes)
+      try body(app)
+      finally {
+        SharedWikimedia.reset()
+        SharedPlayApp.forgetAnswers(app)
+      }
+    }
 
   private lazy val shared: Application = {
     SharedTestDb.init()
@@ -84,8 +100,10 @@ object ProductionFilters {
     SharedTestDb.init()
     SharedTestDb.truncateAll()
     val app = build(config, overrides)
-    try body(app)
-    finally stop(app)
+    LiveWikimedia.checked {
+      try body(app)
+      finally stop(app)
+    }
   }
 
   /** An app with the release's filters and `config` that a spec's examples share: started at
@@ -106,7 +124,8 @@ object ProductionFilters {
         }
       }
       SharedTestDb.truncateAll()
-      body(started)
+      SharedPlayApp.forgetAnswers(started)
+      LiveWikimedia.checked(body(started))
     }
 
     def stop(): Unit = synchronized {
@@ -120,8 +139,8 @@ object ProductionFilters {
     SharedDbApp.builder()
       .configure(settings)
       .configure(config ++ SharedDbApp.dbConfig)
-      // the shared app's Langs and MessagesApi, unless the config changes them
-      .overrides(SharedMessages.overrides(settings.keys ++ config.keys, overrides): _*)
+      // the shared app's Langs and MessagesApi, unless the config changes them; Wikimedia refused without a fake
+      .overrides(SharedMessages.overrides(settings.keys ++ config.keys, SharedWikimedia.under(overrides)): _*)
       .build()
 
   /** Stops `app`; the shared database's pool stays the default (a no-op unless `body` replaced it). */
