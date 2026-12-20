@@ -5,6 +5,7 @@ import db.scalikejdbc.SessionUpgradeWindowJdbc
 import db.scalikejdbc.{ApiTokenJdbc, User}
 import modules.{SessionLifetimeFilter, SessionUpgradeWindow}
 import org.apache.pekko.stream.Materializer
+import org.intracer.wmua.ContestJury
 import play.api.Application
 import play.api.http.HeaderNames
 import play.api.mvc.{CookieHeaderEncoding, FlashCookieBaker, Result, SessionCookieBaker}
@@ -16,7 +17,7 @@ import security.ProductionFilters
 import services.ApiTokenService
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AccountTestSupport, AppDbSpec, LogCapture, TestData}
+import testkit.{AccountTestSupport, AppDbSpec, LogCapture, TestData, Unique}
 
 import java.sql.SQLTransientConnectionException
 import scala.concurrent.duration._
@@ -71,9 +72,10 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
   /** A session with the CSRF token as the browser has it. */
   private def withToken(session: Seq[(String, String)], csrf: String) = session :+ ("csrfToken" -> csrf)
 
-  /** A verified member of contest 10 with the role and password. */
-  private def contestMember(email: String, role: String = "jury", password: String = "secret"): User =
-    account(email, Some(10), role, password = Some(password), verified = true)
+  /** A verified member of the contest with the role and password, at `<name>-<n>@example.com`. */
+  private def contestMember(contest: ContestJury, name: String, role: String = "jury", password: String = "secret")
+      : User =
+    account(Unique.email(name), contest.id, role, password = Some(password), verified = true)
 
   /** The Set-Cookie header the server would send for the result. */
   private def setCookie(app: Application, result: Future[Result]): String =
@@ -96,8 +98,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "end every session of the account, this one and a second browser's" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         val csrf = token(app)
         val here = withToken(signedIn(juror), csrf)
         val elsewhere = signedIn(juror, issuedAgo = 3600)
@@ -117,8 +119,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "need the CSRF token" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         val csrf = token(app)
         status(send(app, POST, "/logout/everywhere", withToken(signedIn(juror), csrf))) === FORBIDDEN
         status(send(app, POST, "/logout/everywhere", withToken(signedIn(juror), csrf), Some("forged"))) === FORBIDDEN
@@ -129,8 +131,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "be offered on the own profile as a POST form with the token" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         val html = contentAsString(send(app, GET, s"/users/edit/${juror.getId}", signedIn(juror)))
         html must contain("""<form action="/logout/everywhere" method="POST"""")
         html must contain("Sign out everywhere")
@@ -142,8 +144,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "end every session of the account, not root's" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         val root = verifiedRoot()
         val csrf = token(app)
         val jurorSession = signedIn(juror)
@@ -167,9 +169,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "be refused to anyone but root (403), and without the CSRF token" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
-        val admin = contestMember("admin@example.com", role = "admin")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
+        val admin = contestMember(contest, "admin", role = "admin")
         val root = verifiedRoot()
         val csrf = token(app)
 
@@ -194,8 +196,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "end the account's other sessions, keep this one with the new version, and keep the API tokens" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com", password = "old-password")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror", password = "old-password")
         val tool = TestData.createApiToken(juror.getId, "tool", None)
         val csrf = token(app)
         val here = withToken(signedIn(juror), csrf)
@@ -225,9 +227,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "revoke every token of the user only, with the CSRF token" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
-        val other = contestMember("other@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
+        val other = contestMember(contest, "other")
         val first = TestData.createApiToken(juror.getId, "one", None)
         val second = TestData.createApiToken(juror.getId, "two", Some(30))
         val others = TestData.createApiToken(other.getId, "theirs", None)
@@ -263,8 +265,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "make a persistent cookie when checked, a browser-session cookie when not" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         // the sign-in page's token: every POST needs it, cookies or not (S7, N6)
         val csrf = token(app)
         def signIn(fields: (String, String)*) =
@@ -301,8 +303,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "end a session past the absolute limit, keeping the CSRF token" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         val csrf = token(app)
         val old = withToken(signedIn(juror, issuedAgo = 366 * day, seenAgo = 60), csrf)
         val result = send(app, GET, s"/users/edit/${juror.getId}", old)
@@ -317,8 +319,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "end a session idle past the limit" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         signedInAs(app, juror, signedIn(juror, issuedAgo = 40 * day, seenAgo = 31 * day)) must beFalse
         signedInAs(app, juror, signedIn(juror, issuedAgo = 40 * day, seenAgo = 29 * day)) must beTrue
       }
@@ -326,8 +328,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "refresh the last request time only once it is a few minutes old" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         val csrf = token(app)
         val recent = withToken(signedIn(juror, seenAgo = 60), csrf)
         val recentSeen = recent.toMap.apply(SessionLifetime.LastSeen)
@@ -342,8 +344,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "refresh a persistent session's cookie with Max-Age, never past the absolute limit" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         val young = send(app, GET, s"/users/edit/${juror.getId}", signedIn(juror, seenAgo = 600, keep = true))
         status(young) === OK
         cookies(young).get("PLAY_SESSION").flatMap(_.maxAge).map(_.toLong) must beSome(beCloseTo(30 * day, 5L))
@@ -358,10 +360,10 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "upgrade a session from before S3 in place: still signed in, its fields stamped" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         juror.authVersion === 0
-        val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10")
+        val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> contest.getId.toString)
         val result = send(app, GET, s"/users/edit/${juror.getId}", old)
         status(result) === OK
         val upgraded = session(result)
@@ -376,9 +378,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a session from before S3 of another account or an older version" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
-        val other = contestMember("other@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
+        val other = contestMember(contest, "other")
         val csrf = token(app)
         val mismatch = withToken(Seq(Secured.UserName -> juror.email, Secured.AccountId -> other.getId.toString), csrf)
         val refused = send(app, GET, s"/users/edit/${juror.getId}", mismatch)
@@ -393,9 +395,9 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "upgrade the same pre-S3 cookie again when it is replayed, but only within the window (M1)" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
-        val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
+        val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> contest.getId.toString)
         // the cookie as the browser had it before S3, sent twice (never the upgraded value)
         status(send(app, GET, s"/users/edit/${juror.getId}", old)) === OK
         status(send(app, GET, s"/users/edit/${juror.getId}", old)) === OK
@@ -403,11 +405,12 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
       // after the window (a fresh app reads it, not the shared one, which has read it open): the
       // old cookie is signed out, an S3 one is not
       ProductionFilters.withApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         setWindow(-1)
         try {
-          val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10", "csrfToken" -> token(app))
+          val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> contest.getId.toString,
+            "csrfToken" -> token(app))
           val (refused, lines) = LogCapture.lines("security.auth") {
             val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r
           }
@@ -425,12 +428,13 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
       def rename(from: String, to: String): Unit =
         SQL(s"RENAME TABLE $from TO $to").execute.apply()
       ProductionFilters.withApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         rename("session_upgrade_window", "session_upgrade_window_away")
         try {
           SessionUpgradeWindowJdbc.secondsLeft() must beNone
-          val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10", "csrfToken" -> token(app))
+          val old = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> contest.getId.toString,
+            "csrfToken" -> token(app))
           val (refused, lines) = LogCapture.lines("security.auth") {
             val r = send(app, GET, s"/users/edit/${juror.getId}", old); status(r); r
           }
@@ -445,8 +449,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "leave a pre-S3 cookie as sent while the window can't be read, and upgrade it once it can" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         @volatile var down = true
         val window = new SessionUpgradeWindow(() =>
           if (down) throw new SQLTransientConnectionException("pool warming up") else Some(3600L))
@@ -480,8 +484,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "write an upgrade or a refresh only from a page or a POST, not a script's request (L1)" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         def script(session: Seq[(String, String)]) =
           route(app,
             FakeRequest(GET, s"/users/edit/${juror.getId}")
@@ -515,8 +519,8 @@ class SessionsSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a session of an older version" in {
       withCsrfApp { implicit app =>
-        createContests(10)
-        val juror = contestMember("juror@example.com")
+        val contest = newContest()
+        val juror = contestMember(contest, "juror")
         val before = signedIn(juror)
         DB.localTx(implicit s => User.endSessionsIn(juror.getId))
         signedInAs(app, juror, before) must beFalse

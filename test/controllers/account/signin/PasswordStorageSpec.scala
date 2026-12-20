@@ -17,6 +17,7 @@ import scalikejdbc._
 import services.AccountTokenService
 import services.{PasswordHasher, SMTPOrWikiMail, UserService}
 import testkit.TestData
+import testkit.Unique
 import testkit.{AppDbSpec, LogCapture}
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -84,7 +85,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         "token" -> token, "password" -> password, "repeat.password" -> password).withCSRFToken)
   }
 
-  private def root(email: String = "root@example.com", hash: String = PasswordHasher.default.hash("strong")) =
+  private def root(email: String = Unique.email("root"), hash: String = PasswordHasher.default.hash("strong")) =
     TestData.createAccount(User("Root", email, password = Some(hash), roles = Set(User.ROOT_ROLE)))
 
   "signing in with a legacy SHA-1 hash" should {
@@ -221,10 +222,11 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "be replaced by an unusable value, the account recorded, other passwords untouched, quietly" in {
       testDbApp { implicit app =>
         val user = root(hash = legacy("strong"))
-        val upper = root("upper@example.com", legacy("other").toUpperCase)
-        val current = root("bcrypt@example.com")
+        val upper = root(Unique.email("upper"), legacy("other").toUpperCase)
+        val current = root(Unique.email("bcrypt"))
         val currentHash = stored(current.getId)
-        val invited = TestData.createAccount(User("", "invited@example.com", password = None, roles = Set(User.ROOT_ROLE)))
+        val invited =
+          TestData.createAccount(User("", Unique.email("invited"), password = None, roles = Set(User.ROOT_ROLE)))
         withGraceEnd(-1) {
           val (replaced, log) = LogCapture.lines("security.password", Level.INFO)(retireNow())
           replaced === 2
@@ -290,12 +292,12 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "never match a stored value that is neither bcrypt nor SHA-1, nor a missing one" in {
       testDbApp { implicit app =>
         val garbage = root(hash = "hash")
-        val none = TestData.createAccount(User("No password", "none@example.com", isRoot = true))
+        val none = TestData.createAccount(User("No password", Unique.email("none"), isRoot = true))
         status(signIn(garbage.email, "hash")) === BAD_REQUEST
         stored(garbage.getId) === Some("hash")
         status(signIn(none.email, "")) === BAD_REQUEST
         status(signIn(none.email, "anything")) === BAD_REQUEST
-        status(signIn("nobody@example.com", "strong")) === BAD_REQUEST
+        status(signIn(Unique.email("nobody"), "strong")) === BAD_REQUEST
       }
     }
 
@@ -338,7 +340,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
   "with no turn to hash a password, or too many sign-ins in flight" should {
     "an invitation's acceptance get 503 and change nothing" in {
       testDbApp { implicit app =>
-        val invitee = TestData.createAccount(User("Late", "late@example.com"))
+        val invitee = TestData.createAccount(User("Late", Unique.email("late")))
         val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation,
           invitee.email)
         withEveryTurnTaken {
@@ -419,17 +421,17 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
 
     "another account's password set by root get the edit form, without the own profile's cards" in {
       testDbApp { implicit app =>
-        createContests(10)
+        val contest = newContest()
         val admin = root()
-        val juror = TestData.createAccount(User("Juror", "juror@example.com", roles = Set("jury"),
-          password = Some(PasswordHasher.default.hash("juror-password")), contestId = Some(10L)))
+        val juror = TestData.createAccount(User("Juror", Unique.email("juror"), roles = Set("jury"),
+          password = Some(PasswordHasher.default.hash("juror-password")), contestId = contest.id))
         val before = stored(juror.getId)
         val result = withEveryTurnTaken {
           implicit val mat: Materializer = app.materializer
           val r = call(userController.saveUser(),
-            as(admin, Some(10L))(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(
+            as(admin, contest.id)(FakeRequest(POST, "/users/save")).withFormUrlEncodedBody(
               "id" -> juror.getId.toString, "fullname" -> "Juror", "email" -> juror.email, "roles" -> "jury",
-              "contest" -> "10", "password" -> "set-by-root"
+              "contest" -> contest.getId.toString, "password" -> "set-by-root"
             ).withCSRFToken)
           status(r)
           r
@@ -447,15 +449,16 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "not hold up an import or root's reset, which hash nothing (S2: invitations and links)" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
+        val contest = newContest()
         val admin = root()
-        val juror = TestData.createAccount(User("Juror", "juror@example.com", roles = Set("jury"),
-          password = Some(PasswordHasher.default.hash("juror-password")), contestId = Some(10L)))
+        val juror = TestData.createAccount(User("Juror", Unique.email("juror"), roles = Set("jury"),
+          password = Some(PasswordHasher.default.hash("juror-password")), contestId = contest.id))
         val before = stored(juror.getId)
+        val emails = Seq.fill(3)(Unique.email("a"))
         val (imported, reset) = withEveryTurnTaken {
-          val i = call(userController.importUsers(Some(10L)),
-            as(admin, Some(10L))(FakeRequest(POST, "/admin/importusers?contestId=10"))
-              .withFormUrlEncodedBody("userstoimport" -> "a1@example.com\na2@example.com\na3@example.com",
+          val i = call(userController.importUsers(contest.id),
+            as(admin, contest.id)(FakeRequest(POST, s"/admin/importusers?contestId=${contest.getId}"))
+              .withFormUrlEncodedBody("userstoimport" -> emails.mkString("\n"),
                 "role" -> "jury")
               .withCSRFToken)
           status(i)
@@ -466,7 +469,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         }
         status(imported) === SEE_OTHER
         flash(imported).get("users-added") must beSome(contain("New accounts: 3."))
-        Seq("a1@example.com", "a2@example.com", "a3@example.com").flatMap(User.findByEmail).map(_.password) ===
+        emails.flatMap(User.findByEmail).map(_.password) ===
           Seq(None, None, None)
         status(reset) === SEE_OTHER
         stored(juror.getId) === before
@@ -478,34 +481,35 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "store a bcrypt hash at the configured cost, never SHA-1" in {
       testDbApp { implicit app =>
         val messages = MessagesImpl(Lang("en"), Helpers.stubMessagesApi())
-        val Seq(contest) = createContests(10)
-        val first = root("first@example.com")
+        val contest = newContest()
+        val first = root()
 
+        val given = Unique.email("given")
         // an organizer's new user: no password until the invitation is accepted, whatever the form said
         val givenUser = userService.createUser(first,
-          User("Given", "given@example.com", roles = Set("jury"), password = Some("given-password")), Some(contest))(
+          User("Given", given, roles = Set("jury"), password = Some("given-password")), Some(contest))(
           messages)
         stored(givenUser.getId) must beNone
-        User.login("given@example.com", "given-password") must beNone
+        User.login(given, "given-password") must beNone
         status(acceptLink(givenUser, "accepted-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
-        User.login("given@example.com", "accepted-password").flatMap(_.id) === givenUser.id
+        User.login(given, "accepted-password").flatMap(_.id) === givenUser.id
 
         // the own profile
         status(saveProfile(first, "changed-password")) === SEE_OTHER
         stored(first.getId) must beSome(beMatching(Bcrypt4))
-        User.login("first@example.com", "changed-password").flatMap(_.id) === first.id
-        User.login("first@example.com", "strong") must beNone
+        User.login(first.email, "changed-password").flatMap(_.id) === first.id
+        User.login(first.email, "strong") must beNone
 
         // root's password link
         val before = stored(givenUser.getId)
         status(acceptLink(givenUser, "reset-password")) === SEE_OTHER
         stored(givenUser.getId) must beSome(beMatching(Bcrypt4))
         stored(givenUser.getId) !== before
-        User.login("given@example.com", "accepted-password") must beNone
+        User.login(given, "accepted-password") must beNone
 
         // a legacy hash, rehashed by signing in
-        val old = root("legacy@example.com", legacy("legacy-password"))
+        val old = root(Unique.email("legacy"), legacy("legacy-password"))
         signedIn(signIn(old.email, "legacy-password")) must beTrue
 
         val passwords = sql"SELECT email, password FROM users".map(rs => rs.string(1) -> rs.stringOpt(2)).list.apply()
@@ -519,9 +523,9 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
   "storing a password's hash" should {
     "never put it in the SQL log, ScalikeJDBC's statement and failure logs on: the profile, a link, a rehash" in {
       testDbApp { implicit app =>
-        val first = root("first@example.com")
-        val invitee = TestData.createAccount(User("Invitee", "invitee@example.com"))
-        val old = root("legacy@example.com", legacy("legacy-password"))
+        val first = root()
+        val invitee = TestData.createAccount(User("Invitee", Unique.email("invitee")))
+        val old = root(Unique.email("legacy"), legacy("legacy-password"))
         val (outcomes, lines) = LogCapture.sql {
           (status(saveProfile(first, "changed-password")), status(acceptLink(invitee, "accepted-password")),
             signedIn(signIn(old.email, "legacy-password")))
@@ -539,7 +543,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
   "a new password" should {
     "be refused over 72 bytes, or blank, when an invitation is accepted" in {
       testDbApp { implicit app =>
-        val invitee = TestData.createAccount(User("Invitee", "invitee@example.com"))
+        val invitee = TestData.createAccount(User("Invitee", Unique.email("invitee")))
         val result = acceptLink(invitee, "a" * 73)
         status(result) === BAD_REQUEST
         contentAsString(result) must contain("The password is too long: at most 72 bytes")
@@ -549,7 +553,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
         stored(invitee.getId) must beNone
 
         status(acceptLink(invitee, "a" * 72)) === SEE_OTHER
-        User.login("invitee@example.com", "a" * 72) must beSome
+        User.login(invitee.email, "a" * 72) must beSome
       }
     }
 

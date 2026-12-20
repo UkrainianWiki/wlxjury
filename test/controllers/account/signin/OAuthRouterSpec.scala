@@ -10,6 +10,7 @@ import scalikejdbc.DB
 import security.ProductionFilters
 import services.oauth._
 import testkit.TestData
+import testkit.Unique
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
 
 import java.net.URI
@@ -59,10 +60,10 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
   "a Google sign-in through the release's filters" should {
     "leave under the release's CSP, sign in with a persistent S3 session, and end with an auth version bump" in {
       withOAuthApp { implicit app =>
-        createContests(10L)
-        val alice = account("alice@example.com", None, "jury", verified = true)
-        TestData.addMembership(alice.getId, 10L, "organizer")
-        FakeGoogle.profile = ExternalProfile("google", "g-1", Some("alice@example.com"), emailVerified = true,
+        val contest = newContest()
+        val alice = account(Unique.email("alice"), None, "jury", verified = true)
+        TestData.addMembership(alice.getId, contest.getId, "organizer")
+        FakeGoogle.profile = ExternalProfile("google", s"g${Unique.tag()}", Some(alice.email), emailVerified = true,
           hostedDomain = Some("example.com"))
 
         val started = route(app, request(GET, "/oauth/google/login")).get
@@ -91,8 +92,9 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a forged state, an unconfigured provider or host, and an unlink without the CSRF token" in withOAuthApp {
       implicit app =>
-        createContests(10L)
-        val alice = account("alice@example.com", Some(10L), "organizer", verified = true)
+        val contest = newContest()
+        val alice = account(Unique.email("alice"), contest.id, "organizer", verified = true)
+        val subject = s"g${Unique.tag()}"
 
         val started = route(app, request(GET, "/oauth/google/login")).get
         val flow = sessionSet(started)
@@ -107,22 +109,22 @@ class OAuthRouterSpec extends AppDbSpec with AccountTestSupport {
         status(
           route(app, FakeRequest(GET, "/oauth/google/login").withHeaders(HOST -> "evil.example")).get) === BAD_REQUEST
 
-        UserIdentityJdbc.create(UserIdentity("google", "g-1", alice.getId))
+        UserIdentityJdbc.create(UserIdentity("google", subject, alice.getId))
         val signedIn = Session(Secured.signedInSession(alice, alice.emailLo, keep = false).toMap)
         val refused =
-          route(app, request(POST, "/oauth/google/unlink", signedIn).withFormUrlEncodedBody("subject" -> "g-1")).get
+          route(app, request(POST, "/oauth/google/unlink", signedIn).withFormUrlEncodedBody("subject" -> subject)).get
         status(refused) === FORBIDDEN
-        UserIdentityJdbc.find("google", "g-1") must beSome
+        UserIdentityJdbc.find("google", subject) must beSome
 
         // the positive control: with the session's token, unlinked
         val token = CsrfTestApp.token(app)
         val withToken = Session(signedIn.data + ("csrfToken" -> token))
         val unlinked = route(app,
           request(POST, "/oauth/google/unlink", withToken).withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
-            .withFormUrlEncodedBody("subject" -> "g-1", "csrfToken" -> token))
+            .withFormUrlEncodedBody("subject" -> subject, "csrfToken" -> token))
           .get
         status(unlinked) === SEE_OTHER
-        UserIdentityJdbc.find("google", "g-1") must beNone
+        UserIdentityJdbc.find("google", subject) must beNone
 
         // the account chooser's POSTs need the token too
         forall(Seq("/oauth/choose" -> Seq("flow" -> "f", "option" -> "o", "proof" -> "direct"),

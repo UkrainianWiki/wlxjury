@@ -5,6 +5,7 @@ import db.scalikejdbc.PoolTxRunner
 import db.scalikejdbc.{User, UserContestJdbc, UserIdentityJdbc}
 import modules.BlockingExecutionContext
 import org.apache.pekko.stream.Materializer
+import org.intracer.wmua.ContestJury
 import play.api.mvc._
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
@@ -12,6 +13,7 @@ import play.api.{Application, Configuration}
 import scalikejdbc.scalikejdbcSQLInterpolationImplicitDef
 import services.oauth._
 import testkit.TestData
+import testkit.Unique
 import testkit.{AccountTestSupport, AppDbSpec, LogCapture, RecordingMail}
 
 import java.net.URI
@@ -55,7 +57,7 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       form: _*)
 
   /** Signs in with Wikimedia as `username`: the callback's result. */
-  private def signIn(username: String, subject: String = "wm-1")(implicit app: Application): Future[Result] = {
+  private def signIn(username: String, subject: String)(implicit app: Application): Future[Result] = {
     FakeWikimedia.profile = ExternalProfile(OAuthProviders.Wikimedia, subject, username = Some(username))
     val started = oauth.login("wikimedia")(get("/oauth/wikimedia/login"))
     val ps = session(started)
@@ -74,23 +76,32 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
   private def actsAs(
       s: Session): Option[Long] = Secured.sessionUserOf(FakeRequest().withSession(s.data.toSeq: _*)).flatMap(_.id)
 
-  /** Two accounts with the wiki account "Twin Name", as S2 stores both: a placeholder (no
+  /** What [[twins]] built: the two accounts, their contest, their shared wiki account ("Twin Name <n>") and the
+    * Wikimedia subject the example signs in with (`wm-<n>`).
+    */
+  private final case class Twins(placeholder: User, juror: User, wiki: String, subject: String, contest: ContestJury)
+
+  /** A wiki account name and a Wikimedia subject no other example has. */
+  private def wikiAndSubject(): (String, String) = (Unique.name("Twin Name"), s"wm${Unique.tag()}")
+
+  /** Two accounts with the same wiki account ("Twin Name <n>"), as S2 stores both: a placeholder (no
     * password, no email) and a juror who signs in with a password and has a verified email.
     */
-  private def twins(): (User, User) = {
-    createContests(10L)
-    val placeholder = TestData.createAccount(User("Placeholder", "", password = None, wikiAccount = Some("Twin Name")))
-    TestData.addMembership(placeholder.getId, 10L, "board")
-    val juror = account("juror@example.com", Some(10L), "jury", verified = true, wikiAccount = Some("Twin Name"))
-    (placeholder, juror)
+  private def twins(): Twins = {
+    val contest = newContest()
+    val (wiki, subject) = wikiAndSubject()
+    val placeholder = TestData.createAccount(User("Placeholder", "", password = None, wikiAccount = Some(wiki)))
+    TestData.addMembership(placeholder.getId, contest.getId, "board")
+    val juror = account(Unique.email("juror"), contest.id, "jury", verified = true, wikiAccount = Some(wiki))
+    Twins(placeholder, juror, wiki, subject, contest)
   }
 
   "a Wikimedia sign-in matching several accounts [J-05]" should {
     "list them by option tokens, with masked emails, and contests only for one chosen directly" in testDbApp {
       implicit app =>
-        val (placeholder, juror) = twins()
+        val Twins(placeholder, juror, wiki, subject, contest) = twins()
 
-        val result = signIn("Twin Name")
+        val result = signIn(wiki, subject)
 
         redirectLocation(result).get must startWith("/oauth/choose?flow=")
         val ps = session(result)
@@ -98,20 +109,20 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
         val page =
           contentAsString(chooser(new RecordingMail).page(flowOf(result))(get("/oauth/choose", ps).withCSRFToken))
         page must contain("j***@e***.com")
-        page must not(contain("juror@example.com"))
+        page must not(contain(juror.email))
         page must not(contain("example.com"))
         // F3: the account that needs a proof shows no contests or roles
-        page must not(contain("contest10"))
+        page must not(contain(contest.name))
         // the placeholder can't be chosen (F1): no form names its option
         page must not(contain(optionOf(ps, placeholder)))
         page must contain(optionOf(ps, juror))
         page must not(contain(s"""value="${juror.getId}""""))
-        UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+        UserIdentityJdbc.find("wikimedia", subject) must beNone
     }
 
     "not link an account without a login name of its own, nor list it as choosable (F1)" in testDbApp { implicit app =>
-      val (placeholder, _) = twins()
-      val ps = session(signIn("Twin Name"))
+      val Twins(placeholder, _, wiki, subject, _) = twins()
+      val ps = session(signIn(wiki, subject))
       val flow = ps.get(OAuthChooserController.Flow).get
 
       // the placeholder's only name is the shared wiki account: no session could name it
@@ -121,28 +132,29 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
         "option" -> optionOf(ps, placeholder), "proof" -> "direct"))
 
       flash(chosen).get(OAuthController.FlashError) === Some("oauth.choose.ask.organizer")
-      UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+      UserIdentityJdbc.find("wikimedia", subject) must beNone
       User.findById(placeholder.getId).get.wikiAccountVerified must beFalse
       session(chosen).get(Secured.AccountId) must beNone
     }
 
     "offer no password proof for a password with an unverified email (F4)" in testDbApp { implicit app =>
-      createContests(10L)
-      account("one@example.com", Some(10L), "jury", verified = true, wikiAccount = Some("Twin Name"))
-      val claimed = account("claimed@example.com", Some(10L), "jury", verified = false, wikiAccount = Some("Twin Name"))
-      val ps = session(signIn("Twin Name"))
+      val contest = newContest()
+      val (wiki, subject) = wikiAndSubject()
+      account(Unique.email("one"), contest.id, "jury", verified = true, wikiAccount = Some(wiki))
+      val claimed = account(Unique.email("claimed"), contest.id, "jury", verified = false, wikiAccount = Some(wiki))
+      val ps = session(signIn(wiki, subject))
 
       val tried =
         chooser(new RecordingMail).choose()(post("/oauth/choose", ps, "flow" -> ps.get(OAuthChooserController.Flow).get,
           "option" -> optionOf(ps, claimed), "proof" -> "password", "password" -> "secret"))
 
       flash(tried).get(OAuthController.FlashError) === Some("oauth.choose.proof.needed")
-      UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+      UserIdentityJdbc.find("wikimedia", subject) must beNone
     }
 
     "stop password proofs after five wrong ones in a choice (F4)" in testDbApp { implicit app =>
-      val (_, juror) = twins()
-      val ps = session(signIn("Twin Name", subject = "wm-cap"))
+      val Twins(_, juror, wiki, subject, _) = twins()
+      val ps = session(signIn(wiki, s"$subject-cap"))
       val flow = ps.get(OAuthChooserController.Flow).get
       def wrong() = flash(chooser(new RecordingMail).choose()(post("/oauth/choose", ps, "flow" -> flow,
         "option" -> optionOf(ps, juror), "proof" -> "password", "password" -> "not-it")))
@@ -153,12 +165,12 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       val right = chooser(new RecordingMail).choose()(post("/oauth/choose", ps, "flow" -> flow,
         "option" -> optionOf(ps, juror), "proof" -> "password", "password" -> "secret"))
       flash(right).get(OAuthController.FlashError) === Some("oauth.choose.too.many")
-      UserIdentityJdbc.find("wikimedia", "wm-cap") must beNone
+      UserIdentityJdbc.find("wikimedia", s"$subject-cap") must beNone
     }
 
     "need the password of an account one can sign in to; a wrong one links nothing" in testDbApp { implicit app =>
-      val (_, juror) = twins()
-      val ps = session(signIn("Twin Name"))
+      val Twins(_, juror, wiki, subject, _) = twins()
+      val ps = session(signIn(wiki, subject))
       val flow = ps.get(OAuthChooserController.Flow).get
       def choose(form: (String, String)*) = chooser(new RecordingMail).choose()(post("/oauth/choose", ps, form: _*))
 
@@ -170,31 +182,31 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
       flash(Future.successful(wrong)).get(OAuthController.FlashError) === Some("oauth.choose.password.wrong")
       lines.exists(_.startsWith(s"oauth_choose_proof_failed accountId=${juror.getId} proof=password ip=")) must beTrue
       // the whole line, and any other, names the account by its id only: no email, wiki name or password
-      Seq("juror@example.com", "Twin Name", "not-it").filter(v => lines.exists(_.contains(v))) must beEmpty
-      UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+      Seq(juror.email, wiki, "not-it").filter(v => lines.exists(_.contains(v))) must beEmpty
+      UserIdentityJdbc.find("wikimedia", subject) must beNone
       session(Future.successful(wrong)).get(Secured.AccountId) must beNone
 
       val right = choose("flow" -> flow, "option" -> optionOf(ps, juror), "proof" -> "password", "password" -> "secret")
       actsAs(session(right)) === Some(juror.getId)
-      UserIdentityJdbc.find("wikimedia", "wm-1").map(_.userId) === Some(juror.getId)
+      UserIdentityJdbc.find("wikimedia", subject).map(_.userId) === Some(juror.getId)
       User.findById(juror.getId).get.wikiAccountVerified must beTrue
       // the next sign-in goes straight to it, by its subject
-      actsAs(session(signIn("Twin Name"))) === Some(juror.getId)
+      actsAs(session(signIn(wiki, subject))) === Some(juror.getId)
     }
 
     "prove an account by a link mailed to its verified address, opened in the same browser" in testDbApp {
       implicit app =>
-        val (_, juror) = twins()
+        val Twins(_, juror, wiki, subject, _) = twins()
         val mail = new RecordingMail
-        val ps = session(signIn("Twin Name"))
+        val ps = session(signIn(wiki, subject))
         val flow = ps.get(OAuthChooserController.Flow).get
 
         val sent = chooser(mail).choose()(
           post("/oauth/choose", ps, "flow" -> flow, "option" -> optionOf(ps, juror), "proof" -> "mail"))
         flash(sent).get(OAuthController.FlashSuccess) === Some("oauth.choose.mail.sent")
-        mail.recipients === Seq("juror@example.com")
-        mail.sent.last._4 must contain("Twin Name")
-        UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+        mail.recipients === Seq(juror.email)
+        mail.sent.last._4 must contain(wiki)
+        UserIdentityJdbc.find("wikimedia", subject) must beNone
         val token = """/oauth/choose/confirm/([A-Za-z0-9_-]{43})""".r.findFirstMatchIn(mail.sent.last._4).get.group(1)
 
         // another browser (no choice in its session) gets nothing
@@ -203,7 +215,7 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
 
         val confirmed = chooser(mail).confirm()(post("/oauth/choose/confirm", ps, "token" -> token))
         actsAs(session(confirmed)) === Some(juror.getId)
-        UserIdentityJdbc.find("wikimedia", "wm-1").map(_.userId) === Some(juror.getId)
+        UserIdentityJdbc.find("wikimedia", subject).map(_.userId) === Some(juror.getId)
         // single use
         val again = chooser(mail).confirm()(post("/oauth/choose/confirm", ps, "token" -> token))
         session(again).get(Secured.AccountId) must beNone
@@ -211,9 +223,9 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
 
     "refuse a mailed link's account that became root after it was sent: as not this choice, nothing linked" in
       testDbApp { implicit app =>
-        val (_, juror) = twins()
+        val Twins(_, juror, wiki, subject, _) = twins()
         val mail = new RecordingMail
-        val ps = session(signIn("Twin Name"))
+        val ps = session(signIn(wiki, subject))
         val flow = ps.get(OAuthChooserController.Flow).get
         val sent = chooser(mail).choose()(
           post("/oauth/choose", ps, "flow" -> flow, "option" -> optionOf(ps, juror), "proof" -> "mail"))
@@ -224,12 +236,12 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
         val confirmed = chooser(mail).confirm()(post("/oauth/choose/confirm", ps, "token" -> token))
         flash(confirmed).get(OAuthController.FlashError) === Some("oauth.choose.expired")
         session(confirmed).get(Secured.AccountId) must beNone
-        UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+        UserIdentityJdbc.find("wikimedia", subject) must beNone
       }
 
     "refuse a tampered or expired flow, and an option not of the session's choice" in testDbApp { implicit app =>
-      val (_, placeholder) = twins()
-      val ps = session(signIn("Twin Name"))
+      val Twins(_, placeholder, wiki, subject, _) = twins()
+      val ps = session(signIn(wiki, subject))
       val flow = ps.get(OAuthChooserController.Flow).get
       val c = chooser(new RecordingMail)
 
@@ -246,13 +258,14 @@ class OAuthChooserSpec extends AppDbSpec with Results with AccountTestSupport {
         post("/oauth/choose", old, "flow" -> flow, "option" -> optionOf(ps, placeholder), "proof" -> "password",
           "password" -> "secret"))
       flash(expired).get(OAuthController.FlashError) === Some("oauth.choose.expired")
-      UserIdentityJdbc.find("wikimedia", "wm-1") must beNone
+      UserIdentityJdbc.find("wikimedia", subject) must beNone
     }
 
     "never list a root account" in testDbApp { implicit app =>
-      val (placeholder, juror) = twins()
-      val root = account("root@example.com", None, "jury", verified = true, root = true, wikiAccount = Some("Twin Name"))
-      val ps = session(signIn("Twin Name"))
+      val Twins(placeholder, juror, wiki, subject, contest) = twins()
+      val root =
+        account(Unique.email("root"), None, "jury", verified = true, root = true, wikiAccount = Some(wiki))
+      val ps = session(signIn(wiki, subject))
 
       ps.get(OAuthChooserController.Options).get.split(",").map(_.split(":")(1)).toSet ===
         Set(placeholder.getId.toString, juror.getId.toString)

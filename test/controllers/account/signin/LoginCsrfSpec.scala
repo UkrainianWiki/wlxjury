@@ -13,6 +13,7 @@ import security.ProductionFilters
 import services.ApiTokenService
 import testkit.Fixtures.verifiedRoot
 import testkit.TestData
+import testkit.Unique
 import testkit.{AccountTestSupport, AppDbSpec, CsrfTestApp}
 
 import scala.concurrent.Future
@@ -25,8 +26,6 @@ import scala.concurrent.Future
   * form), which lets the sign-in in. A tool's Bearer request to the API still needs none.
   */
 class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat with AfterAll {
-
-  private val email = "juror@example.com"
 
   /** A setup token (at least 32 characters), configured where /setup is tested. */
   private val SetupToken = "s" * 40
@@ -44,14 +43,14 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat wi
   private def cookieless(app: Application, path: String, form: (String, String)*): Future[Result] =
     route(app, FakeRequest(POST, path).withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(form: _*)).get
 
-  private def signIn(password: String) = Seq("login" -> email, "password" -> password)
+  private def signIn(email: String, password: String) = Seq("login" -> email, "password" -> password)
 
   "a cookieless POST without the CSRF token [S-02, J-34]" should {
     "not sign in, even with the right password" in {
       ProductionFilters.withSharedApp { implicit app =>
-        createContests(10)
-        account(email, Some(10), "jury", verified = true)
-        val result = cookieless(app, "/auth", signIn("secret"): _*)
+        val contest = newContest()
+        val email = account(Unique.email("juror"), contest.id, "jury", verified = true).email
+        val result = cookieless(app, "/auth", signIn(email, "secret"): _*)
         status(result) === FORBIDDEN
         session(result).get(Secured.UserName) must beNone
         session(result).get(Secured.AccountId) must beNone
@@ -62,7 +61,7 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat wi
       // the setup form as it would pass (the configured token, an empty installation): refused only for CSRF
       withSetupApp { implicit app =>
         forall(Seq(
-          "/setup" -> Seq("token" -> SetupToken, "login" -> "root@example.com", "password" -> "root-password",
+          "/setup" -> Seq("token" -> SetupToken, "login" -> Unique.email("root"), "password" -> "root-password",
             "repeat.password" -> "root-password"),
           "/invitation" -> Seq("token" -> "t", "password" -> "a-long-password"),
           "/email/confirm" -> Seq("token" -> "t")
@@ -75,10 +74,10 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat wi
 
     "be refused with a token the session doesn't hold" in {
       ProductionFilters.withSharedApp { implicit app =>
-        createContests(10)
-        account(email, Some(10), "jury", verified = true)
+        val contest = newContest()
+        val email = account(Unique.email("juror"), contest.id, "jury", verified = true).email
         val forged = CsrfTestApp.token(app)
-        val result = cookieless(app, "/auth", signIn("secret") :+ ("csrfToken" -> forged): _*)
+        val result = cookieless(app, "/auth", signIn(email, "secret") :+ ("csrfToken" -> forged): _*)
         status(result) === FORBIDDEN
         session(result).get(Secured.UserName) must beNone
       }
@@ -88,8 +87,9 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat wi
   "the sign-in page [J-34]" should {
     "set the CSRF token in the session and the form, which lets the sign-in in" in {
       ProductionFilters.withSharedApp { implicit app =>
-        createContests(10)
-        val juror = account(email, Some(10), "jury", verified = true)
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury", verified = true)
+        val email = juror.email
         val page = route(app, FakeRequest(GET, "/auth").withHeaders(ACCEPT -> "text/html")).get
         status(page) === OK
         val inSession = session(page).get("csrfToken")
@@ -101,7 +101,7 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat wi
           FakeRequest(POST, "/auth")
             .withHeaders(ACCEPT -> "text/html", COOKIE -> "PLAY_SESSION=from-the-page")
             .withSession("csrfToken" -> inSession.get)
-            .withFormUrlEncodedBody(signIn("secret") ++ Seq("csrfToken" -> inForm.get,
+            .withFormUrlEncodedBody(signIn(email, "secret") ++ Seq("csrfToken" -> inForm.get,
               "returnTo" -> s"/users/edit/${juror.getId}"): _*))
           .get
         status(result) === SEE_OTHER
@@ -130,7 +130,8 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat wi
           FakeRequest(POST, "/setup")
             .withHeaders(ACCEPT -> "text/html", COOKIE -> "PLAY_SESSION=from-the-page")
             .withSession("csrfToken" -> inSession)
-            .withFormUrlEncodedBody("token" -> SetupToken, "login" -> "root@example.com", "password" -> "root-password",
+            .withFormUrlEncodedBody("token" -> SetupToken, "login" -> Unique.email("root"),
+              "password" -> "root-password",
               "repeat.password" -> "root-password", "csrfToken" -> inForm))
           .get
         status(created) === SEE_OTHER
@@ -142,25 +143,26 @@ class LoginCsrfSpec extends AppDbSpec with AccountTestSupport with JsonFormat wi
   "the API" should {
     "let a tool's Bearer write in without a CSRF token, and refuse a cookieless write with no credentials" in {
       ProductionFilters.withSharedApp { implicit app =>
-        createContests(10)
+        newContest()
         val root = verifiedRoot()
         val token = TestData.createApiToken(root.getId, "cli", Some(90))
+        val name = Unique.name("created by a tool")
         val contest =
-          Json.toJson(ContestJury(None, "created by a tool", 2026, "Ukraine", images = None))
+          Json.toJson(ContestJury(None, name, 2026, "Ukraine", images = None))
 
         val tool = route(app,
           FakeRequest(POST, "/api/contests").withHeaders(AUTHORIZATION -> s"Bearer $token")
             .withJsonBody(contest))
           .get
         status(tool) === OK
-        ContestJuryJdbc.findAll().map(_.name) must contain("created by a tool")
+        ContestJuryJdbc.findAll().map(_.name) must contain(name)
 
         val anonymous = route(app, FakeRequest(POST, "/api/contests").withJsonBody(contest)).get
         status(anonymous) === FORBIDDEN
         (contentAsJson(anonymous) \ "error").as[String] === "csrf"
         // what csrf means here for a tool: send the token
         (contentAsJson(anonymous) \ "hint").as[String] must contain("Authorization: Bearer")
-        ContestJuryJdbc.findAll().count(_.name == "created by a tool") === 1
+        ContestJuryJdbc.findAll().count(_.name == name) === 1
       }
     }
   }
