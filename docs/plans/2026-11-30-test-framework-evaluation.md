@@ -2992,7 +2992,7 @@ margin left at 4 in flight (pool 8, peak 8). So the pool should follow the setti
 **Where a serial fork's time goes.** The database is not saturated, but it is not idle either. The low averages
 above (0.1–0.5 active) come from cells that fail 70–75 % of their examples early: their MariaDB used 10–18 CPU s,
 against 61 s in the green run. In the green `today-f1-a` (147 s, one example at a time) a connection was held for
-83 s in all and at least one was active in 77 % of the samples, and MariaDB used 61 CPU s (about 9 s of them the
+83 s in all by HikariCP's usage timer and at least one was active in 77 % of the samples (the sampler's average, 0.90 active over the samples, is about 125–130 connection-seconds; the timer's 83 s is lower because it records each of the run's 160,250 borrows in whole milliseconds, rounded down, and most borrows are shorter than one: the sampler's figure is the closer one, and either way a held connection is not the database working), and MariaDB used 61 CPU s (about 9 s of them the
 migrations), about 0.4 of a core of 12. So a serial fork's time is one example after another: roughly a third of it
 MariaDB working and the rest the JVM's side (fixtures, the app's code, specs2), plus each fork's start (about 13 s
 of wall, about 64 CPU s) and its longest spec. No wait above 15 ms but the starved ones. What share the database
