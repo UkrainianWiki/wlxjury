@@ -14,7 +14,7 @@ import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
 import services.CommonsLinks
-import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.Fixtures.{adminContestAt, verifiedRoot}
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
@@ -187,7 +187,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
 
     "have its email changed by an admin directly, password or not; an invitee's new invitation only if asked for" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"))
         val mail = new RecordingMail
 
@@ -238,7 +238,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
 
     "have its wiki account set by an admin only valid, normalised, not another account's, and unverified (N4)" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
         account("other@example.com", Some(10), "jury", wikiAccount = Some("Taken name"))
         val mail = new RecordingMail
@@ -262,7 +262,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
   "the users page" should {
     "URL-encode a wiki account in its Commons links, and show unverified emails" in {
       testDbApp { implicit app =>
-        val ac = adminContest()
+        val ac = adminContestAt()
         val (contest, admin) = (ac.contest, ac.admin)
         // stored before names were validated
         val juror = account("juror@example.com", Some(10), "jury", wikiAccount = Some("A&preload=x?y#z"))
@@ -282,7 +282,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
 
     "ask a juror without wiki email to enable it, with the configured preload page" in {
       testDbApp { implicit app =>
-        val ac = adminContest()
+        val ac = adminContestAt()
         val (contest, admin) = (ac.contest, ac.admin)
         val juror = account("juror@example.com", Some(10), "jury", wikiAccount = Some("Juror A"))
         implicit val request: RequestHeader = FakeRequest(GET, "/admin/users").withCSRFToken
@@ -303,7 +303,7 @@ class OwnAccountSpec extends AppDbSpec with AccountTestSupport {
   "an unverified email's hint" should {
     "tell the owner whom to ask, and an admin what an invitation does" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"))
         def hint(as: User) = {
           val result = route(app,

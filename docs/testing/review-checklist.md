@@ -15,6 +15,9 @@ For every change with tests, and every change that should have them. Each line p
   or reads; a wrapper only for `localTx` atomicity or a deliberate second connection (§1.4).
 - [ ] A spec's own helpers and fixtures are `private` (`protected` in a base); one another spec
   reads is on `SpecMembersSpec`'s allowance with its reader as the reason (§1.4a).
+- [ ] A new or changed fixture takes the ids its inserts return (no contest 10, round 1) and its
+  emails, unique names and page ids from `testkit.Unique` (`newContests`, `adminContest`,
+  `newFiles`), not the fixed-id paths `createContests(10)`, `adminContestAt`, `createFiles(1L to 8L)` (§1.9a).
 - [ ] A reusable component (model and template) is tested by a pure spec and a view spec; a page
   using it checks only the values it passes, not the component's rendering (§1.5).
 - [ ] A page's logic is in a page model tested by a pure spec; its rows' SQL by a DAO spec with a

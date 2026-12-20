@@ -11,7 +11,7 @@ import play.api.test._
 import scalikejdbc._
 import services.{AccountNotices, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.Fixtures.{adminContestAt, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
@@ -62,7 +62,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
     "add nothing yet and show the matching accounts by name only, none preselected" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest(contests = Seq(10, 20), named = true).admin
+        val admin = adminContestAt(contests = Seq(10, 20), named = true).admin
         val first = person("Olena First", "olena@example.org", Some(20), wiki = Some("Same Wiki"))
         val second = person("Olena Second", "second@example.org", None, verified = false, wiki = Some("Same Wiki"))
 
@@ -106,7 +106,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
     "require the pick and the box on the server, then add the account with the email path's rule" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest(contests = Seq(10, 20), named = true).admin
+        val admin = adminContestAt(contests = Seq(10, 20), named = true).admin
         val first = person("Olena First", "olena@example.org", Some(20), wiki = Some("Same Wiki"))
         val second = person("Olena Second", "second@example.org", None, verified = false, wiki = Some("Same Wiki"))
 
@@ -156,7 +156,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
     "route a placeholder through the confirmation, never joining it unconfirmed" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest(contests = Seq(10, 20), named = true).admin
+        val admin = adminContestAt(contests = Seq(10, 20), named = true).admin
         // no password, no email, in another contest: this admin may not share its link
         val placeholder = person("Placeholder Person", "", Some(20), "jury", verified = false, password = None,
           wiki = Some("Placeholder Wiki"))
@@ -220,7 +220,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
 
     "add in the contest named by the URL, never switching the session's; without one, the session's" in {
       testDbApp { implicit app =>
-        val admin = adminContest(contests = Seq(10, 20), named = true).admin
+        val admin = adminContestAt(contests = Seq(10, 20), named = true).admin
         TestData.addMembership(admin.getId, 20, "admin")
         val target = person("Target", "target@example.org", None, wiki = Some("Target Wiki"))
         val other = person("Other", "other@example.org", None, wiki = Some("Other Wiki"))
@@ -268,7 +268,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
     "mail the invitation only with Send an invitation email ticked on the page" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest(named = true).admin
+        val admin = adminContestAt(named = true).admin
         val quiet = person("Quiet", "quiet@example.org", None, verified = false, wiki = Some("Quiet Wiki"))
         val mailed = person("Mailed", "mailed@example.org", None, verified = false, wiki = Some("Mailed Wiki"))
         val mail = new RecordingMail
@@ -296,7 +296,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
 
     "log an account with an email but no password, which joins, as added, and count it as joined without a password" in {
       testDbApp { implicit app =>
-        val admin = adminContest(named = true).admin
+        val admin = adminContestAt(named = true).admin
         val noPassword = person("No Password", "nopass@example.org", None, verified = false, password = None,
           wiki = Some("No Password Wiki"))
         val (r, lines) = accountLog { val r = confirm(admin, 10, "No Password Wiki", noPassword.id); status(r); r }
@@ -318,7 +318,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
     "confirm after a name of the column's length typed in the add row, which refuses a longer one at its field" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest(named = true).admin
+        val admin = adminContestAt(named = true).admin
         val target = person("Target", "target@example.org", None, wiki = Some("Long Name Wiki"))
         // longer than users.fullname: the add row's field error (controllers.ColumnLength), no confirmation asked
         val longer = addRow(admin, 10, "Long Name Wiki", name = "N" * (User.FullnameMaxLength + 1))
@@ -341,7 +341,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
 
     "keep a typed name of the column's length in emoji whole, never cut inside a character, and confirm with it" in {
       testDbApp { implicit app =>
-        val admin = adminContest(named = true).admin
+        val admin = adminContestAt(named = true).admin
         val target = person("Target", "target@example.org", None, wiki = Some("Emoji Name Wiki"))
         // a camera emoji (U+1F4F7): one character of users.fullname, two UTF-16 units
         val name = "\uD83D\uDCF7" * User.FullnameMaxLength
@@ -360,7 +360,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a pick the wiki account doesn't name, a deleted or root account, and a role that isn't one" in {
       testDbApp { implicit app =>
-        val admin = adminContest(named = true).admin
+        val admin = adminContestAt(named = true).admin
         val named = person("Named", "named@example.org", None, wiki = Some("Named Wiki"))
         val other = person("Other", "other@example.org", None, wiki = Some("Other Wiki"))
 
