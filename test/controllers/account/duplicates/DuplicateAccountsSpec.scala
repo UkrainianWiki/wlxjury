@@ -9,7 +9,7 @@ import play.api.mvc.Result
 import play.api.test._
 import services.DuplicateAccounts
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.Fixtures.{adminContestAt, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.{AccountTestSupport, AppDbSpec}
 
@@ -42,7 +42,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
     "group accounts by their normalised wiki account, in a contest's report only with one of its accounts, all for root [R-06]" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
+        val admin = adminContestAt(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val member = person("Anna Member", "anna@example.org", Some(10), wiki = Some("Anna K"))
         val other = person("Anna Other", "anna.other@example.org", Some(20), "organizer", wiki = Some("anna_k"))
         val loose = person("Anna Loose", "loose@example.org", None, wiki = Some(" User:Anna  K "))
@@ -99,7 +99,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
 
     "keep one account apart from the others, then the rest, for good; a pair kept apart still linked by a third" in {
       testDbApp { implicit app =>
-        val admin = adminContest(adminName = Some("Admin Ten")).admin
+        val admin = adminContestAt(adminName = Some("Admin Ten")).admin
         val a = person("Portion A", "a@example.org", Some(10), wiki = Some("Screener"))
         val b = person("Portion B", "b@example.org", Some(10), wiki = Some("screener"))
         val c = person("Portion C", "c@example.org", Some(10), wiki = Some("Screener"))
@@ -144,7 +144,7 @@ class DuplicateAccountsSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse Keep separate to an admin of only some of the accounts' contests, writing nothing" in {
       testDbApp { implicit app =>
-        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
+        val admin = adminContestAt(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val a = person("A", "a@example.org", Some(10), wiki = Some("Twice"))
         val b = person("B", "b@example.org", Some(20), wiki = Some("Twice"))
         val r = keep(admin, Some(10), Seq(a, b))

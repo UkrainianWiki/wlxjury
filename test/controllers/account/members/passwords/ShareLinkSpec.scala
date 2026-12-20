@@ -13,7 +13,7 @@ import scalikejdbc._
 import services.oauth.OAuthSettings
 import services.{AccountTokenService, ApiTokenService, PasswordHasher}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.Fixtures.{adminContestAt, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, OfflineWikiAccounts, RecordingMail}
@@ -106,7 +106,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
     "show the link once, replace the mailed one, set the first password and show the link as used" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val mail = new RecordingMail
         status(add(mail, admin, 10, "new@example.com")) === SEE_OTHER
         val mailed = mail.lastToken
@@ -159,7 +159,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "give a pending invitee's role, and stop working once the invitation is mailed again" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         // an unverified account with a password: an add invites it, the role pending (O2)
         val pending = account("pending@example.com", None, "no", password = Some("old-password"))
         val mail = new RecordingMail
@@ -186,7 +186,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
     "work for an account without an email, which then signs in by its wiki account" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val wiki = TestData.createAccount(
           User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
         val mail = new RecordingMail
@@ -205,7 +205,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
   "an admin's or root's link to share for a reset [A-19]" should {
     "keep the old password until used, then end the other sessions and API tokens, and show the links' status" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val apiToken = TestData.createApiToken(juror.getId, "tool", Some(30))
         UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId))
@@ -252,7 +252,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "be refused when used after the account joined a contest its creator doesn't administer" in {
       testDbApp { implicit app =>
-        val admin10 = adminContest(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
+        val admin10 = adminContestAt(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val mail = new RecordingMail
         status(add(mail, admin10, 10, "new@example.com")) === SEE_OTHER
@@ -269,7 +269,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
   "an admin's link to share for a new admin [A-19]" should {
     "let an admin added without mail set the first password, and no admin's password after that" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val mail = new RecordingMail
         status(add(mail, admin, 10, "new@example.com", "admin")) === SEE_OTHER
         val added = User.findByEmail("new@example.com").head
@@ -296,7 +296,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "give the Admin role that waits for an organizer's invitation, but no reset meanwhile" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         // unverified with a password, an invitation that waits to make them an admin (made before a member's role
         // change was given at once)
         val organizer = account("organizer@example.com", Some(10), "organizer", password = Some("old-password"))
@@ -315,7 +315,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "let an invited organizer made an admin before joining in by the mailed link, and then add another admin" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val mail = new RecordingMail
         status(add(mail, admin, 10, "organizer@example.com", "organizer")) === SEE_OTHER
         val mailed = mail.lastToken
@@ -339,7 +339,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "make an organizer who joined by a shared link an admin at once, their password unchanged" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val mail = new RecordingMail
         status(add(mail, admin, 10, "organizer@example.com", "organizer")) === SEE_OTHER
         val organizer = User.findByEmail("organizer@example.com").head
@@ -356,7 +356,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "be refused for an admin who could sign in before, or is tied to a contest the actor doesn't administer" in {
       testDbApp { implicit app =>
-        val admin = adminContest(contests = Seq(10, 20)).admin
+        val admin = adminContestAt(contests = Seq(10, 20)).admin
         def newAdmin(name: String, password: Option[String] = None, verified: Boolean = false) =
           account(s"$name@example.com", Some(10), "admin", password = password, verified = verified)
         val withPassword = newAdmin("password", password = Some("old-password"))
@@ -392,7 +392,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "give an invitee with a password the waiting Admin role, unless they are tied to another contest too" in {
       testDbApp { implicit app =>
-        val admin = adminContest(contests = Seq(10, 20)).admin
+        val admin = adminContestAt(contests = Seq(10, 20)).admin
         val invitee = account("invitee@example.com", None, "no", password = Some("old-password"))
         val tied = account("tied@example.com", Some(20), "jury", password = Some("old-password"))
         val mail = new RecordingMail
@@ -409,7 +409,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "be refused at use once a juror with a retired password was made an admin" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${juror.getId}".update.apply()
         val mail = new RecordingMail
@@ -438,7 +438,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "work at use for a juror made an admin since, and not once the account is in another contest" in {
       testDbApp { implicit app =>
-        val admin = adminContest(contests = Seq(10, 20)).admin
+        val admin = adminContestAt(contests = Seq(10, 20)).admin
         val promoted = account("promoted@example.com", Some(10), "jury", password = None)
         val joined = account("joined@example.com", Some(10), "admin", password = None)
         val mail = new RecordingMail
@@ -564,7 +564,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
   "an account whose password a shared link set [A-19]" should {
     "be unverified, so that another contest's admin invites it by email or by wiki account not at all" in {
       testDbApp { implicit app =>
-        val admin10 = adminContest(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
+        val admin10 = adminContestAt(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val juror = account("juror@example.com", Some(10), "jury", password = Some("old-password"), verified = true,
           wikiAccount = Some("Juror wiki"))
@@ -597,7 +597,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
   "the rule's other refusals [A-19]" should {
     "refuse an admin's reset for a pending invitee (the invitation's link only), and inactive or past ties elsewhere" in {
       testDbApp { implicit app =>
-        val admin = adminContest(contests = Seq(10, 20)).admin
+        val admin = adminContestAt(contests = Seq(10, 20)).admin
         val pending = account("pending@example.com", None, "no", password = Some("old-password"))
         val board = account("board@example.com", Some(10), "jury", verified = true)
         TestData.addMembership(board.getId, 20, "board")
@@ -620,7 +620,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
 
     "refuse a link at use once its account became an admin, or its creator is no longer one" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val promoted =
           account("promoted@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
         val other = account("other@example.com", Some(10), "jury", password = Some("old-password"), verified = true)
@@ -642,7 +642,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
     "refuse a password link for an account without an email where Wikimedia sign-in is offered, and say why" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val wiki = TestData.createAccount(
           User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
         val settings = new OAuthSettings(Configuration.from(Map(
@@ -668,7 +668,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
     "refuse at use a link of an account without an email made before Wikimedia sign-in was offered" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val wiki = TestData.createAccount(
           User("Wiki juror", "", None, Set("jury"), None, Some(10), wikiAccount = Some("Wiki juror")))
         val mail = new RecordingMail

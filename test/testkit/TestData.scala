@@ -34,7 +34,7 @@ import java.time.{LocalDate, ZonedDateTime}
   * val a = createContest()
   * val round = createRound(a, 2, "Round 2")
   * val juror = createUser("Juror 1", "jury", a.id)
-  * val images = createFiles(1L to 8L)(id => s"12-345-$id")
+  * val images = newFiles(8)(n => s"12-345-$n")
   * addJurors(round, juror)
   * saveVotes(votes(round, juror, images.take(3), 1, 0, -1))
   * addComment(juror, round, 1, "one by juror 1")
@@ -44,6 +44,9 @@ import java.time.{LocalDate, ZonedDateTime}
   * that passes its session has the rows rolled back with its own. A spec's own setup stays where it is the spec's
   * subject (a raw row a migration must read, a state no DAO writes). The spec bases and `RoundPhaseFixtures` (a
   * round in each phase) are beside it.
+  *
+  * Ids are the database's: a builder returns what it inserted, with the id its insert returned, and the spec passes
+  * that on. Emails and Commons page ids a builder picks are its example's own ([[Unique]]; testing practices §1.9a).
   */
 object TestData {
 
@@ -129,11 +132,12 @@ object TestData {
       contestId = contestId, lang = lang, createdAt = createdAt))
 
   /** An account named `name`, without a password, with the role in the contest (if any); its email is the name in
-    * lower case without spaces at example.com ("Juror 1": `juror1@example.com`).
+    * lower case without spaces, with a suffix no other account has, at example.com ("Juror 1": `juror1-<n>@example.com`,
+    * [[Unique.email]]).
     */
   def createUser(name: String, role: String, contestId: Option[Long], wikiAccount: Option[String] = None)(
       implicit session: DBSession = AutoSession): User =
-    TestData.createAccountIn(User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role),
+    TestData.createAccountIn(User(name, Unique.email(name.toLowerCase.replace(" ", "")), None, Set(role),
       contestId = contestId, wikiAccount = wikiAccount))
 
   /** An account named by its email, with the password "secret", a member of the contest with the role. */
@@ -181,10 +185,10 @@ object TestData {
       scope: ApiTokenScope = ApiTokenScope.Full)(implicit session: DBSession = AutoSession): String =
     ApiTokenService.create(userId, name, expiresInDays, createNonce, scope)
 
-  /** A root account of its own (a new email each time). */
+  /** A root account of its own (a new email each time, [[Unique.email]]). */
   def createRoot()(implicit session: DBSession = AutoSession): User =
     TestData.createAccountIn(
-      User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+      User("Root", Unique.email("root", "example.org"), None, Set(User.ROOT_ROLE), isRoot = true))
 
   /** A round of the contest, open unless `active` is false, binary unless `rates` says otherwise. */
   def createRound(contest: ContestJury, number: Long, name: String, rates: Rates = Round.binaryRound,
@@ -254,7 +258,22 @@ object TestData {
   def setRoundColumns(roundId: Long, columns: (String, Any)*)(implicit session: DBSession = AutoSession): Unit =
     Round.updateColumns(roundId, columns: _*)
 
-  /** Files `File:Image<id>.jpg` of `width`×`height` (640×480 unless given), each with its monument id, inserted. */
+  /** `count` files of their own, `File:Image<page id>.jpg` of `width`×`height` (640×480 unless given), inserted: their
+    * page ids from [[Unique.pageIds]], so no other example has them (testing practices §1.9a); the n-th file's
+    * monument id is `monumentId(n)`, from 1.
+    */
+  def newFiles(count: Int, width: Int = 640, height: Int = 480)(monumentId: Int => String)(
+      implicit session: DBSession = AutoSession): Seq[Image] = {
+    val images = Unique.pageIds(count).zipWithIndex.map { case (id, i) =>
+      Image(id, s"File:Image$id.jpg", None, None, width, height, Some(monumentId(i + 1)))
+    }
+    ImageJdbc.batchInsert(images)
+    images
+  }
+
+  /** Files `File:Image<id>.jpg` of the page ids given, of `width`×`height` (640×480 unless given), each with its
+    * monument id, inserted: the fixed page ids of the specs not yet moved to [[newFiles]].
+    */
   def createFiles(ids: Seq[Long], width: Int = 640, height: Int = 480)(monumentId: Long => String)(
       implicit session: DBSession = AutoSession): Seq[Image] = {
     val images = ids.map(id => Image(id, s"File:Image$id.jpg", None, None, width, height, Some(monumentId(id))))

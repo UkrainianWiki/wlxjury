@@ -13,7 +13,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.UserService
-import testkit.Fixtures.adminContest
+import testkit.Fixtures.adminContestAt
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
@@ -83,7 +83,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
   "Import Users" should {
     "add the lines it can, and show each line not added after a redirect, with the reference of its log line" in {
       testDbApp { implicit app =>
-        val admin = adminContest(contests = Seq(10, 11)).admin
+        val admin = adminContestAt(contests = Seq(10, 11)).admin
         val otherAdmin = account("admin2@example.com", Some(10), "admin", verified = true)
         val existing = account("existing@example.com", Some(11), "jury", verified = true)
         // an account with a password and no verified email: invited into the contest (O2)
@@ -140,7 +140,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
 
     "go back to the users page when every line is added" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val result = importUsers(new RecordingMail, admin, 10, "first@example.com\nUser:Wiki_first")
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome("/admin/users?contestId=10")) and
           (flash(result).get("users-added") must beSome(contain("New accounts: 2.")))
@@ -151,7 +151,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
   "the invitation's change log entry" should {
     "say whether the mail went out, written after it" in {
       testDbApp { implicit app =>
-        val admin = adminContest(contests = Seq(10, 11)).admin
+        val admin = adminContestAt(contests = Seq(10, 11)).admin
         // with a password and no verified email: the role waits for an invitation, kept unsent
         // without "Send an invitation email" (a new account gets none then: nothing to log)
         val waiting = account("waiting@example.com", Some(11), "jury")
@@ -167,7 +167,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
     "stay, without the flag, if the flag can't be written once the mail is out: the add succeeds" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val mail = new RecordingMail
         val failingFlag = new UserService(mail, app.configuration, tx = PoolTxRunner) {
           override protected def mailInBackground(send: => Unit): Unit = send
@@ -209,7 +209,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
   "a non-root admin's add of a new person on production's users table" should {
     "fail before V98, as on production since 26.11" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         try {
           productionShape()
           val formUser = User("Сергій Тестовий", "first+tag@example.com", roles = Set("jury"), contestId = Some(10))
@@ -222,7 +222,7 @@ class NewAccountProductionSchemaSpec extends AppDbSpec with AccountTestSupport {
 
     "after V98, create each account without a password: mail off and on, a wiki account only, and an import" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val mail = new RecordingMail
         try {
           productionShape()

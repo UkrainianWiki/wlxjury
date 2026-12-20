@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.TestRoundServices
-import testkit.Fixtures.adminContest
+import testkit.Fixtures.adminContestAt
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
@@ -30,7 +30,7 @@ class UserOrderSpec extends AppDbSpec with AccountTestSupport {
 
   /** Three jurors whose stored sort values are the reverse of their ids, and an admin. */
   private def fixture(): (User, Seq[User]) = {
-    val admin = adminContest(verified = false).admin
+    val admin = adminContestAt(verified = false).admin
     val jurors = (1 to 3).map(i => account(s"juror$i@example.com", Some(10), "jury"))
     jurors.zipWithIndex.foreach { case (j, i) => setSort(j.getId, 3 - i) }
     (admin, jurors)

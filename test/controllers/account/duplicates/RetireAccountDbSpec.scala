@@ -11,7 +11,7 @@ import services.distribution.RoundDistributionHandler
 import services.distribution.{RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
 import services.{AccountRetirement, TestRoundServices}
-import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.Fixtures.{adminContestAt, verifiedRoot}
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 import testkit.{AccountTestSupport, DbSpec}
@@ -101,7 +101,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
   "an account that is not empty [A-25]" should {
 
     "be refused for each of its votes, set-aside votes, orphans, rounds, comments, identities and API tokens" in {
-      val admin = adminContest(adminEmail = "admin10@example.com", adminName = Some("Admin Ten")).admin
+      val admin = adminContestAt(adminEmail = "admin10@example.com", adminName = Some("Admin Ten")).admin
       def juror(n: Int) = person(s"Juror $n", s"juror$n@example.org", Some(10))
       val round = roundOf(10)
       val (voted, aside, orphan, assigned, commented, linked, tokened) =
@@ -261,7 +261,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
     }
 
     "lock both accounts: of two crossed retirements, only one retires" in {
-      val admin = adminContest(adminEmail = "admin10@example.com", adminName = Some("Admin Ten")).admin
+      val admin = adminContestAt(adminEmail = "admin10@example.com", adminName = Some("Admin Ten")).admin
       val (x, y) = (person("X", "x@example.org", Some(10)), person("Y", "y@example.org", Some(10)))
       AccountRetirement.retire(admin, x.getId, Some(10), Some(y.getId)).isRight must beTrue
       AccountRetirement.retire(admin, y.getId, Some(10), Some(x.getId)) === Left(KeptGone)

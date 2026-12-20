@@ -14,6 +14,8 @@ import services.series.{ContestSeries, SeriesAdmins}
 import testkit.RoundPhaseFixtures.Who
 import testkit.TestData.addContestFiles
 
+import java.util.concurrent.atomic.AtomicInteger
+
 /** A contest with an account of each kind and a round in each phase (`flow.Phase`), made as the specs of the
   * round's states make them: for specs that hold what a round page offers to `flow.RoundActions`. For a spec with
   * the test database, its tables truncated before each example.
@@ -44,9 +46,14 @@ trait RoundPhaseFixtures { self: TestDb =>
   /** A contest with files in its category and its accounts, by default 8 files (1-4 small, 5-8 large), two jurors,
     * root, then its admin, the admin who judges and its organizer.
     *
-    *  - `files`, `smallFiles`: how many files, the first `smallFiles` of them 1000×800, the rest 3000×2000;
-    *  - `plain`: as the round form's specs make theirs: the files numbered from 1 (`File:Image1.jpg`), the emails
-    *    without the contest's tag (`admin@example.com`), the organizer made before the admin;
+    *  - `files`, `smallFiles`: how many files (under 1000), the first `smallFiles` of them 1000×800, the rest
+    *    3000×2000, the n-th of page id `1000 × contest id + n`, from the id the database assigned (so no other
+    *    example's; the specs of its files compute them so), titled `File:<tag> <n>.jpg`;
+    *  - the emails `<account>.<tag>@example.com`, the tag the contest's name and country with a suffix no other
+    *    call has (`wlm-ukraine-<n>`), and root one of its own at `root.<tag>@example.com` (testing practices §1.9a);
+    *  - `plain`: as the round form's specs not moved yet make theirs: the files numbered from 1
+    *    (`File:Image1.jpg`), the emails fixed (`admin@example.com`, root `root@example.com`, made once), the
+    *    organizer made before the admin;
     *  - `jurors`: how many (`juror1`, `juror2`, …); `organizer`, `adminJuror`, `root`: whether to make them;
     *  - `other`: another contest (name, country), made right after this one, and its admin (`other-admin`), made last.
     */
@@ -57,8 +64,9 @@ trait RoundPhaseFixtures { self: TestDb =>
     val otherContest = other.map { case (otherName, otherCountry) =>
       TestData.insertContest(None, otherName, 2026, otherCountry)
     }
-    val tag = s"${name.toLowerCase}-${country.toLowerCase}"
+    val tag = s"${name.toLowerCase}-${country.toLowerCase}${Unique.tag()}"
     TestDb.setSource(contest.getId, Some(s"Category:$name images"))
+    require(files < 1000, s"files $files: the page ids of the next contest's")
     val first = if (plain) 0L else 1000L * contest.getId
     val imgs = (1L to files.toLong).map { i =>
       val file = if (plain) s"File:Image$i.jpg" else s"File:$tag $i.jpg"
@@ -71,9 +79,11 @@ trait RoundPhaseFixtures { self: TestDb =>
       TestData.createAccount(User(email, email, None, Set(role), Some(TestPasswords.secretHash), in.id))
     }
     val jurorAccounts = (1 to jurors).map(i => member(s"juror$i", "jury"))
-    val rootAccount = Option.when(root)(User.findByEmail("root@example.com").headOption.getOrElse(
-      TestData.createAccount(
-        User("root@example.com", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))))
+    val rootEmail = if (plain) "root@example.com" else s"root.$tag@example.com"
+    def newRoot = TestData.createAccount(User(rootEmail, rootEmail, roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    // the plain contest's root is shared by the example's contests; any other is the contest's own
+    val rootAccount =
+      Option.when(root)(if (plain) User.findByEmail(rootEmail).headOption.getOrElse(newRoot) else newRoot)
     val (admin, adminJurorAccount, organizerAccount) =
       if (plain) {
         val organizerAccount = Option.when(organizer)(member("organizer", "organizer"))
@@ -107,9 +117,9 @@ trait RoundPhaseFixtures { self: TestDb =>
   def viewers(c: PhaseContest, series: Boolean = true)(implicit session: DBSession): Viewers = {
     val other = phaseContest("WLE", "Nepal")
     val grantees = Option.when(series)(seriesAccounts(c))
+    val formerEmail = Unique.email("former-admin")
     val former =
-      TestData.createAccount(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE),
-        Some("hash"), c.contest.id))
+      TestData.createAccount(User(formerEmail, formerEmail, None, Set(User.ADMIN_ROLE), Some("hash"), c.contest.id))
     TestData.setRole(former.getId, c.id, User.NO_ROLE)
     def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
     Viewers(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
@@ -133,20 +143,22 @@ trait RoundPhaseFixtures { self: TestDb =>
     */
   def seriesAdmin(c: PhaseContest): User = granted(c, inSeries(c), "series-admin", c.contest.year)
 
-  /** A series made for `c` (by its root), with `c` in it. */
+  /** A series made for `c` (by its root), with `c` in it, named `Ukraine <n>` (a live series' name is unique). */
   private def inSeries(c: PhaseContest): Long = {
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
+    val series =
+      ContestSeries.createSeriesTx(Unique.name("Ukraine"), Some("wlm"), Some("Ukraine"), None,
+        c.root.getId).toOption.get
     require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
     series
   }
 
-  /** `<account>@example.com`, granted the series from `fromYear`: a member of a contest of the series when granted
-    * (the grant's rule), then no longer.
+  /** `<account>-<n>@example.com` ([[Unique.email]]), granted the series from `fromYear`: a member of a contest of the
+    * series when granted (the grant's rule), then no longer.
     */
   private def granted(c: PhaseContest, series: Long, account: String, fromYear: Int): User = {
+    val email = Unique.email(account)
     val u =
-      TestData.createAccount(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head),
-        Some("hash"), c.contest.id))
+      TestData.createAccount(User(email, email, None, Set(User.ORG_COM_ROLES.head), Some("hash"), c.contest.id))
     require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
     TestData.removeMembership(u.getId, c.id)
     u
@@ -165,14 +177,14 @@ trait RoundPhaseFixtures { self: TestDb =>
     Outsiders(other.admin, other.adminJuror, other)
   }
 
-  private var rounds = 0
+  /** The rounds' numbers in their names: a counter of the spec's, safe when its examples run at once. */
+  private val rounds = new AtomicInteger(0)
 
   private def stored(id: Long): Round = roundDao.findById(id).get
 
   /** Held in review with its files matched (its fill runs inline), no juror; `monuments`: its filter. */
   private def inReview(c: PhaseContest, monuments: Option[String] = None): Round = {
-    rounds += 1
-    val r = Round(None, 0, Some(s"Round $rounds"), c.id, active = true, monuments = monuments)
+    val r = Round(None, 0, Some(s"Round ${rounds.incrementAndGet()}"), c.id, active = true, monuments = monuments)
     stored(TestRoundServices.roundService().submit(r, Nil, None, review = true).round.getId)
   }
 
@@ -209,8 +221,8 @@ trait RoundPhaseFixtures { self: TestDb =>
     * be held in review after it.
     */
   private def creating(c: PhaseContest, status: String, jobStatus: Option[String]): Round = {
-    rounds += 1
-    val r = TestData.insertRound(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0, active = false,
+    val number = rounds.incrementAndGet()
+    val r = TestData.insertRound(Round(None, number, Some(s"Round $number"), c.id, distribution = 0, active = false,
       distributing = true, status = Some(status)))
     jobStatus.foreach(st =>
       job(c, r, RoundDistributionHandler.Kind, Some(st), "roundId" -> r.getId,
@@ -266,8 +278,8 @@ trait RoundPhaseFixtures { self: TestDb =>
     case Phase.FrozenForOther     =>
       // a next round being created reads it: that round's job lists it among those it froze
       val r = open(c)
-      rounds += 1
-      val next = stored(TestData.insertRound(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0,
+      val number = rounds.incrementAndGet()
+      val next = stored(TestData.insertRound(Round(None, number, Some(s"Round $number"), c.id, distribution = 0,
         active = false,
         distributing = true, status = Some(Round.Status.Draft),
         previous = Some(r.getId.toString)))

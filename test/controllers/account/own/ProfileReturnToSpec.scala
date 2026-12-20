@@ -8,7 +8,7 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
-import testkit.Fixtures.adminContest
+import testkit.Fixtures.adminContestAt
 import testkit.SignIn._
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
 
@@ -41,7 +41,7 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
 
     "carry the page shown as returnTo" in {
       testDbApp { implicit app =>
-        val admin = adminContest(verified = false).admin
+        val admin = adminContestAt(verified = false).admin
         val html =
           contentAsString(route(app, session(admin)(FakeRequest(GET, "/admin/rounds?contestId=10")).withCSRFToken).get)
         val href = Jsoup.parse(html).select(s"a.dropdown-item[href^=/users/edit/${admin.getId}]").attr("href")

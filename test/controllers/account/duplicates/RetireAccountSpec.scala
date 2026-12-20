@@ -15,7 +15,7 @@ import play.api.test._
 import scalikejdbc._
 import services.{AccountRetirement, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.Fixtures.{adminContestAt, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
@@ -73,7 +73,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "retire the edited account with the add: memberships, links and sessions gone, the address freed, logged, no mail" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
+        val admin = adminContestAt(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
         val edited = person("Edited Person", "edited@example.org", Some(10), wiki = Some("Old Name"))
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
         invitation(edited, 10, "organizer")
@@ -158,7 +158,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "say why it can't be retired, and offer nothing to whom may not retire it at all" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val ac = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten"), named = true, root = true)
+        val ac = adminContestAt(contests = Seq(10, 20), adminName = Some("Admin Ten"), named = true, root = true)
         val (root, admin) = (ac.root, ac.admin)
         val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
         val voter = person("Voter", "voter@example.org", Some(10))
@@ -207,7 +207,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "retire nothing when the add gives nothing, and refuse a save of an account retired meanwhile" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val ac = adminContest(contests = Seq(10, 20), adminName = Some("Admin Ten"), named = true, root = true)
+        val ac = adminContestAt(contests = Seq(10, 20), adminName = Some("Admin Ten"), named = true, root = true)
         val (root, admin) = (ac.root, ac.admin)
         val edited = person("Edited Person", "edited@example.org", Some(10))
         // an account with a password and no address: an add by id gives it nothing (no invitation can reach it)
