@@ -298,13 +298,19 @@ test, and never retried away. Its report gives the specs' order in the fork, the
     round or account ids (log lines identify accounts by id, secure-coding §13, and database-assigned ids are the
     example's own); each logger's lowering is counted, so the last capture to end restores the level; the specs that
     build their own app are in the serial group. A guard or check: a capture's "nothing logged" or "exactly these
-    lines" is scoped to the example's ids.
+    lines" is scoped to the example's ids. Lines that carry no entity id (ScalikeJDBC's statement lines, a check that
+    a secret is absent: `TxRunnerSpec`, `SqlLoggingSpec`) can't be scoped by id: where the work stays on the
+    example's own thread (a spec without the app), the capture keeps that thread's lines; otherwise the spec stays in
+    the serial group, since an id filter would let a negative assertion pass without checking the output.
   - **`SharedWikimedia`** holds one set of fakes for the shared app, for the JVM, reset by every cleanup; its doc says
     it is for `sequential` specs (testing practices §2.6). In parallel runs one example's fake answers reach another's
     requests, and one example's cleanup wipes another's fakes. The fix: fakes keyed by what is asked. Each example
     registers answers for its own category names, file titles and page ids (its own once the suffixes exist), the
-    bindings dispatch by the key, and a key nobody registered falls through to the app's own source; no global reset
-    at cleanup. The answers `RoundDistributionHandler` and `CommonsFileCheck` keep are keyed the same way.
+    bindings dispatch by the key's suffix to that example's fake, and a key of the example that its fake doesn't know
+    gets that fake's default answer (a missing page, as `FakeCommonsSource` gives today: `RoundSourceCheckSpec`'s
+    `File:Missing.jpg`, which becomes the example's own missing title); a key that belongs to no example fails the
+    request, never reaching the live source (no spec of the default suite reaches Wikimedia, testing practices §5.3);
+    no global reset at cleanup. The answers `RoundDistributionHandler` and `CommonsFileCheck` keep are keyed the same way.
   - **System properties** are not shared state here: no spec sets one; the only setter is the Gatling setup
     (`UiShotsServer`), outside the suite.
   - **The app's caches** (`CountryFilesCache`, `RegionCountCache`, `RoundImageCounts`) are production code, serving
