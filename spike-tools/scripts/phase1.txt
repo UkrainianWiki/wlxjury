@@ -1,0 +1,11 @@
+# baseline: the 14 RollbackDbSpec files that already run their examples at once (today: threadsnb = cores)
+base14-today --today --specset .superpowers/tmp/spike/baseline14.txt --gb 5
+base14-t1 --threads 1 --specset .superpowers/tmp/spike/baseline14.txt --gb 5
+# today's setup on the spec set, 1 fork
+today-f1-a --today --gb 5
+# examples in flight, 1 fork, cleanup once per spec, DbSpec not sequential
+e-f1-t1-p8-a --threads 1 --pool 8 --cleanup spec --parallel true --gb 5
+e-f1-t4-p8-a --threads 4 --pool 8 --cleanup spec --parallel true --gb 5
+e-f1-t8-p16-a --threads 8 --pool 16 --cleanup spec --parallel true --gb 5
+e-f1-t12-p24-a --threads 12 --pool 24 --cleanup spec --parallel true --gb 5
+e-f1-t2-p4-a --threads 2 --pool 4 --cleanup spec --parallel true --gb 5

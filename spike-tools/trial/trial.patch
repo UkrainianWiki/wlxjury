@@ -1,0 +1,179 @@
+diff --git a/build.sbt b/build.sbt
+index 3ed84774..be8fb6c2 100644
+--- a/build.sbt
++++ b/build.sbt
+@@ -655,7 +655,8 @@ Gatling / scalacOptions ~= (_.filterNot(testUnusedPrivates.contains))
+ // -Dwlxjury.test.mariadb-image (SharedTestDb.Image), -Dwlxjury.test.mariadb-args (db.scalikejdbc.MariaDbProfile)
+ // and -Dwlxjury.test.db-direct (db.TestDbAddress) to the forked test JVM
+ Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "import.scale", "import.latencyMs",
+-  "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args", "wlxjury.test.db-direct").flatMap {
++  "import.pageSize", "wlxjury.test.mariadb-image", "wlxjury.test.mariadb-args", "wlxjury.test.db-direct",
++  "wlxjury.trial.cleanup", "wlxjury.trial.parallel", "wlxjury.trial.pool", "wlxjury.trial.stats").flatMap {
+   key =>
+     sys.props.get(key).map(v => s"-D$key=$v")
+ }
+@@ -718,7 +719,12 @@ Test / trimSbtHeap := {
+ // out (testing practices §4.5).
+ Test / testGrouping := {
+   (Test / trimSbtHeap).value
+-  val (plans, others) = (Test / definedTests).value.partition(_.name == "plans.QueryPlanSpec")
++  val (plans, allOthers) = (Test / definedTests).value.partition(_.name == "plans.QueryPlanSpec")
++  // SPIKE: only the trial's spec set, so that the forks are balanced over it
++  val others = sys.props.get("wlxjury.trial.specset").fold(allOthers) { f =>
++    val names = IO.readLines(file(f)).map(_.trim).filter(_.nonEmpty).toSet
++    allOthers.filter(t => names(t.name))
++  }
+   // all the defined specs, before testOnly's filter: a renamed or moved spec fails the build
+   // instead of landing in the default group, where it would skip
+   require(plans.nonEmpty, "QueryPlanSpec not found: update the query-plans group (build.sbt)")
+@@ -732,7 +738,8 @@ Test / testGrouping := {
+   // their own JVM settings (performance §1).
+   val options = {
+     val test = (Test / forkOptions).value
+-    test.withRunJVMOptions(wlxjury.build.TestForks.forkJvmOptions(test.runJVMOptions))
++    test.withRunJVMOptions(wlxjury.build.TestForks.forkJvmOptions(test.runJVMOptions) ++ spikeSpecsInFlight.toSeq.flatMap(n =>
++      Seq(s"-XX:ActiveProcessorCount=$n", "-XX:CICompilerCount=4")))
+       .withEnvVars(test.envVars + ("MALLOC_ARENA_MAX" -> "2"))
+   }
+   val ownJvm = options.withRunJVMOptions(options.runJVMOptions :+ "-Dwlxjury.query-plans.own-jvm=true")
+@@ -771,7 +778,26 @@ Test / testGrouping := {
+ // in parallel and in no set order, up to N at once by sbt's limit on forked test groups below, also
+ // when there are more groups than forks (recycled forks). Each forked JVM runs its specs one after
+ // another either way (Test / testForkedParallel is off).
+-Test / parallelExecution := testForkCount > 1
++Test / parallelExecution := testForkCount > 1 || spikeSpecsInFlight.nonEmpty
++// SPIKE: specs in flight in each forked JVM (sbt's ForkMain runs them on a pool of availableProcessors
++// threads, so the fork's processor count is the bound; sbt forks them in parallel only when parallelExecution
++// is on too: ForkTests gets parallel = parallelExecution && testForkedParallel), and specs2's threadsnb
++lazy val spikeSpecsInFlight: Option[Int] = sys.props.get("wlxjury.trial.specs").map(_.toInt).filter(_ > 1)
++Test / testForkedParallel := spikeSpecsInFlight.nonEmpty
++// (the examples run on specs2's own pool, specs2ThreadsNb; at 1 it deadlocks: one of its threads awaits the others)
++Test / testOptions ++= sys.props.get("wlxjury.trial.threads").filter(_.toInt > 1).toSeq.map(n =>
++  Tests.Argument(TestFrameworks.Specs2, "threadsnb", n, "specs2ThreadsNb", n))
++// SPIKE: Play's sbt plugin (PlaySettings) passes specs2 "sequential true" to every spec; the trial drops it
++Test / testOptions := {
++  val options = (Test / testOptions).value
++  if (!sys.props.get("wlxjury.trial.parallel").contains("true")) options
++  else options.map {
++    case Tests.Argument(Some(TestFrameworks.Specs2), args) =>
++      val i = args.indexOf("sequential")
++      Tests.Argument(Some(TestFrameworks.Specs2), if (i < 0) args else args.patch(i, Nil, 2))
++    case other => other
++  }
++}
+ // sbt's own default rules (Defaults.defaultRestrictions), with N forked test groups at once instead of 1
+ Global / concurrentRestrictions := {
+   if (testForkCount == 1) (Global / concurrentRestrictions).value
+diff --git a/test/db/scalikejdbc/AutoRollbackDb.scala b/test/db/scalikejdbc/AutoRollbackDb.scala
+index 3f40219c..5e521251 100644
+--- a/test/db/scalikejdbc/AutoRollbackDb.scala
++++ b/test/db/scalikejdbc/AutoRollbackDb.scala
+@@ -27,7 +27,7 @@ trait AutoRollbackDb extends SJAutoRollback with TestDb {
+   // called by AutoRollbackLike before it opens the test's transaction
+   override def db(): DB = {
+     SharedTestDb.init()
+-    SharedTestDb.truncateAll()
++    if (SpikeTrial.perExample) SharedTestDb.truncateAll()
+     super.db()
+   }
+ }
+diff --git a/test/db/scalikejdbc/HikariTestPool.scala b/test/db/scalikejdbc/HikariTestPool.scala
+index fc0dd5b8..aeadae37 100644
+--- a/test/db/scalikejdbc/HikariTestPool.scala
++++ b/test/db/scalikejdbc/HikariTestPool.scala
+@@ -1,6 +1,7 @@
+ package db.scalikejdbc
+ 
+ import com.zaxxer.hikari.{HikariConfig, HikariDataSource}
++import com.zaxxer.hikari.metrics.MetricsTrackerFactory
+ import scalikejdbc.{DataSourceCloser, DataSourceConnectionPool}
+ 
+ /** A HikariCP pool as ScalikeJDBC's pool, for the tests and tools that register their own pool
+@@ -39,7 +40,8 @@ object HikariTestPool {
+     */
+   def apply(url: String, user: String, password: String, name: String,
+       minimumIdle: Int, maximumPoolSize: Int,
+-      isolation: Option[String] = Some(ReadCommitted)): HikariTestPool = {
++      isolation: Option[String] = Some(ReadCommitted),
++      metrics: Option[MetricsTrackerFactory] = None): HikariTestPool = {
+     val c = new HikariConfig()
+     c.setJdbcUrl(url)
+     c.setUsername(user)
+@@ -53,6 +55,7 @@ object HikariTestPool {
+     c.setMaxLifetime(1800000L)
+     c.setInitializationFailTimeout(-1L)
+     isolation.foreach(c.setTransactionIsolation)
++    metrics.foreach(c.setMetricsTrackerFactory)
+     new HikariTestPool(new HikariDataSource(c))
+   }
+ }
+diff --git a/test/db/scalikejdbc/SharedTestDb.scala b/test/db/scalikejdbc/SharedTestDb.scala
+index d053a31b..4d25f50f 100644
+--- a/test/db/scalikejdbc/SharedTestDb.scala
++++ b/test/db/scalikejdbc/SharedTestDb.scala
+@@ -304,11 +304,17 @@ object SharedTestDb {
+     * something replaced it ([[reregisterDefault]]).
+     */
+   private def registerPools(): Unit = {
+-    val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8)
++    val registered = HikariTestPool(_url, _user, _password, name = "test-default",
++      minimumIdle = math.min(2, SpikeTrial.poolSize), maximumPoolSize = SpikeTrial.poolSize,
++      metrics = SpikeTrial.statsDir.map(_ => SpikeTrial.trackerFactory))
+     ConnectionPool.singleton(registered)
+     pool = registered
++    SpikeTrial.start()
+   }
+ 
++  /** The shared pool, for the spike's sampler. */
++  private[scalikejdbc] def currentPool: Option[HikariTestPool] = Option(pool)
++
+   /** The shared pool last registered. */
+   @volatile private var pool: HikariTestPool = _
+ 
+diff --git a/test/testkit/DbSpec.scala b/test/testkit/DbSpec.scala
+index b99ed394..1b0b3f74 100644
+--- a/test/testkit/DbSpec.scala
++++ b/test/testkit/DbSpec.scala
+@@ -1,6 +1,6 @@
+ package testkit
+ 
+-import db.scalikejdbc.{SharedTestDb, TestDb}
++import db.scalikejdbc.{SharedTestDb, SpikeTrial, TestDb}
+ import org.specs2.mutable.Specification
+ import org.specs2.specification.{BeforeAll, BeforeEach}
+ import scalikejdbc.{AutoSession, DBSession}
+@@ -16,11 +16,15 @@ import scalikejdbc.{AutoSession, DBSession}
+   * abstract class, so that the traits' forwarders are generated once, not in each spec (plan
+   * 2026-11-30-test-framework-evaluation.md §5.1's base classes).
+   */
+-abstract class DbSpec extends Specification with TestDb with BeforeAll with BeforeEach {
+-  sequential
++abstract class DbSpec extends Specification with TestDb with BeforeAll with SpikeBarrierEach with BeforeEach {
++  if (!SpikeTrial.parallel) sequential
+ 
+-  override def beforeAll(): Unit = SharedTestDb.init()
+-  override protected def before: Any = SharedTestDb.truncateAll()
++  override def beforeAll(): Unit = {
++    SharedTestDb.init()
++    SpikeTrial.specStarted(getClass.getName)
++    if (SpikeTrial.perSpec) SharedTestDb.truncateAll()
++  }
++  override protected def before: Any = if (SpikeTrial.perExample) SharedTestDb.truncateAll()
+ 
+   /** The session of the spec's own reads and writes outside a transaction: the auto session, which each
+     * DAO method once defaulted to (the explicit-sessions plan's `readers-no-default`: the app's methods take
+@@ -39,8 +43,12 @@ abstract class DbSpec extends Specification with TestDb with BeforeAll with Befo
+   * `sequential` itself. A spec that reads committed data (a DAO method on `autoSession`) extends
+   * [[DbSpec]] instead: a rolled-back transaction is invisible to it (testing practices §2.1).
+   */
+-abstract class RollbackDbSpec extends Specification with TestDb with BeforeAll {
+-  override def beforeAll(): Unit = SharedTestDb.init()
++abstract class RollbackDbSpec extends Specification with TestDb with BeforeAll with SpikeBarrierEach {
++  override def beforeAll(): Unit = {
++    SharedTestDb.init()
++    SpikeTrial.specStarted(getClass.getName)
++    if (SpikeTrial.perSpec) SharedTestDb.truncateAll()
++  }
+ 
+   /** The session of the spec's own reads outside an example's transaction: the auto session, which each
+     * DAO method once defaulted to (the explicit-sessions plan's `readers-no-default`; the maintainer's

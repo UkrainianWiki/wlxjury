@@ -1,0 +1,18 @@
+probe-t4 --threads 4 --pool 8 --cleanup spec --parallel true --specset .superpowers/tmp/spike/probe.txt --gb 5
+e-f1-t8-p16-a --threads 8 --pool 16 --cleanup spec --parallel true --gb 5
+# examples in flight, 1 fork: the rest of the pool matrix
+e-f1-t2-p2-a --threads 2 --pool 2 --cleanup spec --parallel true --gb 5
+e-f1-t2-p8-a --threads 2 --pool 8 --cleanup spec --parallel true --gb 5
+e-f1-t4-p4-a --threads 4 --pool 4 --cleanup spec --parallel true --gb 5
+e-f1-t4-p16-a --threads 4 --pool 16 --cleanup spec --parallel true --gb 5
+e-f1-t8-p8-a --threads 8 --pool 8 --cleanup spec --parallel true --gb 5
+e-f1-t8-p32-a --threads 8 --pool 32 --cleanup spec --parallel true --gb 5
+e-f1-t12-p12-a --threads 12 --pool 12 --cleanup spec --parallel true --gb 5
+e-f1-t12-p32-a --threads 12 --pool 32 --cleanup spec --parallel true --gb 5
+# specs in flight, 1 fork, sequential inside, cleanup once per fork (a per-spec cleanup would wipe the specs beside it)
+s-f1-s2-p4-a --specs 2 --threads 2 --pool 4 --cleanup fork --gb 5
+s-f1-s4-p8-a --specs 4 --threads 4 --pool 8 --cleanup fork --gb 5
+s-f1-s8-p16-a --specs 8 --threads 8 --pool 16 --cleanup fork --gb 5
+s-f1-s12-p24-a --specs 12 --threads 12 --pool 24 --cleanup fork --gb 5
+# the per-spec cleanup beside other specs: its collisions
+s-f1-s4-p8-specclean --specs 4 --threads 4 --pool 8 --cleanup spec --gb 5

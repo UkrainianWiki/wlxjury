@@ -1,0 +1,87 @@
+{
+ "name": "today-f2-b",
+ "args": {
+  "name": "today-f2-b",
+  "forks": 2,
+  "threads": 1,
+  "specs": 1,
+  "pool": 8,
+  "cleanup": "example",
+  "parallel": "false",
+  "specset": ".superpowers/tmp/spike/specset.txt",
+  "dump_after": 400,
+  "today": true,
+  "full": false,
+  "cpus": null
+ },
+ "rc": 0,
+ "wall_s": 97.6,
+ "sbt_total_times": [
+  "91"
+ ],
+ "tests": 1524,
+ "failures": 0,
+ "errors": 0,
+ "skipped": 6,
+ "by_cause": {},
+ "failed_specs": [],
+ "peak_rss_total_mb": 2293,
+ "peak_rss_sbt_mb": 1397,
+ "fork_peaks_mb": [
+  647,
+  680
+ ],
+ "peak_containers_mb": 483,
+ "peak_all_gb": 2.71,
+ "run_cpu_s": 213.6,
+ "host_busy_cpu_s": 324.6,
+ "vm_cpu_s": 0.9,
+ "others_cpu_s": 42.5,
+ "container_cpu_s": 67.6,
+ "container_peaks_mb": [
+  6,
+  6,
+  7,
+  243,
+  260
+ ],
+ "fork_uptimes_s": [
+  85.788,
+  88.239
+ ],
+ "pool": {
+  "1": {
+   "peak_active": "6",
+   "avg_active": "0.815",
+   "avg_active_when_busy": "1.054",
+   "peak_pending": "0",
+   "avg_pending": "0.0000",
+   "share_with_pending": "0.0000",
+   "acquisitions": "98961",
+   "wait_total_ms": "40.8",
+   "wait_max_ms": "2.9",
+   "waits_over_10ms": "0",
+   "waits_over_100ms": "0",
+   "timeouts": "0",
+   "usage_total_s": "37.509",
+   "active_histogram": "0:1787 1:5838 2:204 3:12 4:12 5:15 6:1"
+  },
+  "2": {
+   "peak_active": "6",
+   "avg_active": "0.920",
+   "avg_active_when_busy": "1.261",
+   "peak_pending": "19",
+   "avg_pending": "0.0054",
+   "share_with_pending": "0.0007",
+   "acquisitions": "61203",
+   "wait_total_ms": "608.6",
+   "wait_max_ms": "10.4",
+   "waits_over_10ms": "2",
+   "waits_over_100ms": "0",
+   "timeouts": "0",
+   "usage_total_s": "56.561",
+   "active_histogram": "0:2190 1:4912 2:594 3:356 4:13 5:41 6:7"
+  }
+ },
+ "dumps": 0
+}

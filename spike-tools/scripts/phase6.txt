@@ -1,0 +1,15 @@
+# the ceiling: the whole suite at 5 forks, today's setup
+ceiling-f5-full --today --full --forks 5 --gb 10 --dump-after 900
+# CI's shape: 3 forks with sbt and its forks held to 4 cores (taskset; the containers not held)
+today-f3-cpu4-a --today --forks 3 --cpus 0-3 --gb 7
+# today's setup again, interleaved, for the spread
+today-f1-b --today --gb 5
+today-f2-b --today --forks 2 --gb 6
+today-f3-b --today --forks 3 --gb 7
+today-f5-b --today --forks 5 --gb 10
+today-f1-c --today --gb 5
+today-f2-c --today --forks 2 --gb 6
+today-f3-c --today --forks 3 --gb 7
+today-f5-c --today --forks 5 --gb 10
+today-f1-cpu4-a --today --forks 1 --cpus 0-3 --gb 5
+today-f2-cpu4-a --today --forks 2 --cpus 0-3 --gb 6

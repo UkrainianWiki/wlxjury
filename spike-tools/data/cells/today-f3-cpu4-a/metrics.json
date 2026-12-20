@@ -1,0 +1,108 @@
+{
+ "name": "today-f3-cpu4-a",
+ "args": {
+  "name": "today-f3-cpu4-a",
+  "forks": 3,
+  "threads": 1,
+  "specs": 1,
+  "pool": 8,
+  "cleanup": "example",
+  "parallel": "false",
+  "specset": ".superpowers/tmp/spike/specset.txt",
+  "dump_after": 400,
+  "today": true,
+  "full": false,
+  "cpus": "0-3"
+ },
+ "rc": 0,
+ "wall_s": 85.2,
+ "sbt_total_times": [
+  "78"
+ ],
+ "tests": 1524,
+ "failures": 0,
+ "errors": 0,
+ "skipped": 6,
+ "by_cause": {},
+ "failed_specs": [],
+ "peak_rss_total_mb": 2676,
+ "peak_rss_sbt_mb": 1464,
+ "fork_peaks_mb": [
+  584,
+  596,
+  598
+ ],
+ "peak_containers_mb": 722,
+ "peak_all_gb": 3.32,
+ "run_cpu_s": 215.3,
+ "host_busy_cpu_s": 331.8,
+ "vm_cpu_s": 0.8,
+ "others_cpu_s": 40.1,
+ "container_cpu_s": 75.7,
+ "container_peaks_mb": [
+  6,
+  6,
+  6,
+  6,
+  6,
+  232,
+  243,
+  258
+ ],
+ "fork_uptimes_s": [
+  72.306,
+  73.172,
+  74.454
+ ],
+ "pool": {
+  "1": {
+   "peak_active": "5",
+   "avg_active": "0.920",
+   "avg_active_when_busy": "1.184",
+   "peak_pending": "1",
+   "avg_pending": "0.0002",
+   "share_with_pending": "0.0002",
+   "acquisitions": "70562",
+   "wait_total_ms": "46.5",
+   "wait_max_ms": "7.1",
+   "waits_over_10ms": "0",
+   "waits_over_100ms": "0",
+   "timeouts": "0",
+   "usage_total_s": "41.323",
+   "active_histogram": "0:1460 1:4574 2:171 3:327 4:7 5:23"
+  },
+  "2": {
+   "peak_active": "6",
+   "avg_active": "0.800",
+   "avg_active_when_busy": "1.076",
+   "peak_pending": "3",
+   "avg_pending": "0.0011",
+   "share_with_pending": "0.0006",
+   "acquisitions": "49983",
+   "wait_total_ms": "92.8",
+   "wait_max_ms": "12.6",
+   "waits_over_10ms": "2",
+   "waits_over_100ms": "0",
+   "timeouts": "0",
+   "usage_total_s": "35.62",
+   "active_histogram": "0:1629 1:4503 2:149 3:3 4:12 5:41 6:1"
+  },
+  "3": {
+   "peak_active": "8",
+   "avg_active": "0.792",
+   "avg_active_when_busy": "1.139",
+   "peak_pending": "11",
+   "avg_pending": "0.0043",
+   "share_with_pending": "0.0012",
+   "acquisitions": "38893",
+   "wait_total_ms": "383.7",
+   "wait_max_ms": "12.6",
+   "waits_over_10ms": "4",
+   "waits_over_100ms": "0",
+   "timeouts": "0",
+   "usage_total_s": "38.732",
+   "active_histogram": "0:1964 1:3963 2:469 3:46 4:1 5:2 6:5 7:2 8:2"
+  }
+ },
+ "dumps": 0
+}

@@ -1,0 +1,1 @@
+b-f1-s4-p8-a --specs 4 --threads 8 --pool 8 --cleanup barrier --gb 5

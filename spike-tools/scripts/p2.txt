@@ -1,0 +1,13 @@
+probe-t2 --threads 2 --pool 8 --cleanup spec --parallel true --specset .superpowers/tmp/spike/probe.txt --gb 5
+# baseline: the 14 RollbackDbSpec files without Play's sequential (their examples at once), against today's (base14-today)
+base14-t12 --threads 12 --pool 12 --cleanup example --parallel true --specset .superpowers/tmp/spike/baseline14.txt --gb 5
+base14-t4 --threads 4 --pool 8 --cleanup example --parallel true --specset .superpowers/tmp/spike/baseline14.txt --gb 5
+# examples in flight, 1 fork, the full set (collision census)
+e-f1-t4-p8-a --threads 4 --pool 8 --cleanup spec --parallel true --gb 5
+e-f1-t12-p24-a --threads 12 --pool 24 --cleanup spec --parallel true --gb 5
+# specs in flight, 1 fork, sequential inside
+s-f1-s4-p8-a --specs 4 --threads 4 --pool 8 --cleanup fork --gb 5
+s-f1-s8-p16-a --specs 8 --threads 8 --pool 16 --cleanup fork --gb 5
+s-f1-s4-p8-specclean --specs 4 --threads 4 --pool 8 --cleanup spec --gb 5
+s-f1-s4-p8-exclean --specs 4 --threads 4 --pool 8 --cleanup example --gb 5
+e-f1-t8-p16-a --threads 8 --pool 16 --cleanup spec --parallel true --gb 5

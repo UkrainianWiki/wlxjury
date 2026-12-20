@@ -1,0 +1,25 @@
+# today's setup at 2, 3, 5 forks on the spec set (valid timing: forks isolate by container)
+today-f2-a --today --forks 2 --gb 6
+today-f3-a --today --forks 3 --gb 7
+today-f5-a --today --forks 5 --gb 10
+# pools against examples in flight (1 fork): waits, pending, timeouts
+e-f1-t2-p2-a --threads 2 --pool 2 --cleanup spec --parallel true --gb 5
+e-f1-t4-p4-a --threads 4 --pool 4 --cleanup spec --parallel true --gb 5
+e-f1-t8-p8-a --threads 8 --pool 8 --cleanup spec --parallel true --gb 5
+e-f1-t12-p12-a --threads 12 --pool 12 --cleanup spec --parallel true --gb 5
+e-f1-t2-p8-a --threads 2 --pool 8 --cleanup spec --parallel true --gb 5
+e-f1-t4-p16-a --threads 4 --pool 16 --cleanup spec --parallel true --gb 5
+e-f1-t8-p32-a --threads 8 --pool 32 --cleanup spec --parallel true --gb 5
+e-f1-t12-p32-a --threads 12 --pool 32 --cleanup spec --parallel true --gb 5
+e-f1-t2-p4-a --threads 2 --pool 4 --cleanup spec --parallel true --gb 5
+# specs in flight with the barrier at other S
+b-f1-s1-p8-a --threads 1 --pool 8 --cleanup barrier --gb 5
+b-f1-s2-p4-a --specs 2 --threads 4 --pool 4 --cleanup barrier --gb 5
+b-f1-s8-p16-a --specs 8 --threads 16 --pool 16 --cleanup barrier --gb 5
+b-f1-s12-p24-a --specs 12 --threads 24 --pool 24 --cleanup barrier --gb 5
+# forks with parallelism: collisions per fork
+e-f2-t4-p8-a --forks 2 --threads 4 --pool 8 --cleanup spec --parallel true --gb 6
+e-f2-t8-p16-a --forks 2 --threads 8 --pool 16 --cleanup spec --parallel true --gb 6
+e-f3-t4-p8-a --forks 3 --threads 4 --pool 8 --cleanup spec --parallel true --gb 7
+b-f2-s4-p8-a --forks 2 --specs 4 --threads 8 --pool 8 --cleanup barrier --gb 6
+b-f3-s4-p8-a --forks 3 --specs 4 --threads 8 --pool 8 --cleanup barrier --gb 7

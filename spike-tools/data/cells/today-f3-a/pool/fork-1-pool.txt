@@ -1,0 +1,20 @@
+fork	1
+uptime_s	69.68
+pool_max	8
+samples	6222
+peak_active	6
+avg_active	0.921
+avg_active_when_busy	1.192
+peak_pending	0
+avg_pending	0.0000
+share_with_pending	0.0000
+acquisitions	70260
+wait_total_ms	37.6
+wait_avg_us	0.5
+wait_max_ms	2.2
+waits_over_1ms	1
+waits_over_10ms	0
+waits_over_100ms	0
+timeouts	0
+usage_total_s	37.758
+active_histogram	0:1415 1:4284 2:172 3:323 4:10 5:16 6:2

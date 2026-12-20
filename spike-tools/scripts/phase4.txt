@@ -1,0 +1,6 @@
+# specs in flight with the barrier cleanup (the cleanup before each example, while no other spec's example runs)
+b-f1-s4-p8-a --specs 4 --threads 8 --pool 8 --cleanup barrier --gb 5
+b-f1-s1-p8-a --threads 1 --pool 8 --cleanup barrier --gb 5
+b-f1-s8-p16-a --specs 8 --threads 16 --pool 16 --cleanup barrier --gb 5
+b-f1-s2-p4-a --specs 2 --threads 4 --pool 4 --cleanup barrier --gb 5
+b-f1-s12-p24-a --specs 12 --threads 24 --pool 24 --cleanup barrier --gb 5

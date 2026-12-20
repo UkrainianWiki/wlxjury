@@ -1,0 +1,65 @@
+{
+ "name": "base14-t1",
+ "args": {
+  "name": "base14-t1",
+  "forks": 1,
+  "threads": 1,
+  "specs": 1,
+  "pool": 8,
+  "cleanup": "example",
+  "parallel": "false",
+  "specset": ".superpowers/tmp/spike/baseline14.txt",
+  "dump_after": 600,
+  "today": false
+ },
+ "rc": 0,
+ "wall_s": 17.5,
+ "sbt_total_times": [
+  "12"
+ ],
+ "tests": 111,
+ "failures": 0,
+ "errors": 0,
+ "skipped": 0,
+ "by_cause": {},
+ "failed_specs": [],
+ "peak_rss_total_mb": 1301,
+ "peak_rss_sbt_mb": 1301,
+ "fork_peaks_mb": [
+  335
+ ],
+ "peak_containers_mb": 196,
+ "peak_all_gb": 1.46,
+ "run_cpu_s": 61.7,
+ "host_busy_cpu_s": 75.0,
+ "vm_cpu_s": 0.3,
+ "others_cpu_s": 10.7,
+ "container_cpu_s": 2.4,
+ "container_peaks_mb": [
+  6,
+  7,
+  194
+ ],
+ "fork_uptimes_s": [
+  8.537
+ ],
+ "pool": {
+  "1": {
+   "peak_active": "2",
+   "avg_active": "0.328",
+   "avg_active_when_busy": "1.039",
+   "peak_pending": "0",
+   "avg_pending": "0.0000",
+   "share_with_pending": "0.0000",
+   "acquisitions": "222",
+   "wait_total_ms": "1.8",
+   "wait_max_ms": "0.2",
+   "waits_over_10ms": "0",
+   "waits_over_100ms": "0",
+   "timeouts": "0",
+   "usage_total_s": "0.997",
+   "active_histogram": "0:222 1:98 2:4"
+  }
+ },
+ "dumps": 0
+}

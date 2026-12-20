@@ -1,0 +1,10 @@
+controllers.account.own.OwnAccountDbSpec
+controllers.contest.imports.ImagesFromListSpec
+db.ColumnLengthSpec
+db.scalikejdbc.image.ImageColumnsSpec
+db.scalikejdbc.image.MonumentSpec
+db.scalikejdbc.image.RegionStatSpec
+db.scalikejdbc.platform.SqlLoggingSpec
+db.scalikejdbc.round.RoundCriteriaStarsSpec
+db.scalikejdbc.vote.VoteMoveIndexesSpec
+services.imports.ImportScaleSpec

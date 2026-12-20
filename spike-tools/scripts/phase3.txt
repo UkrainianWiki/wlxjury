@@ -1,0 +1,6 @@
+# specs in flight (specs2's pool at 2S: each spec in flight holds one of its threads), 1 fork, sequential inside
+s-f1-s4-p8-exclean --specs 4 --threads 8 --pool 8 --cleanup example --gb 5
+s-f1-s4-p8-a --specs 4 --threads 8 --pool 8 --cleanup fork --gb 5
+s-f1-s8-p16-a --specs 8 --threads 16 --pool 16 --cleanup fork --gb 5
+s-f1-s4-p8-specclean --specs 4 --threads 8 --pool 8 --cleanup spec --gb 5
+s-f1-s2-p4-exclean --specs 2 --threads 4 --pool 4 --cleanup example --gb 5

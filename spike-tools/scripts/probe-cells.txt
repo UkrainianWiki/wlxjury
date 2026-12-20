@@ -1,0 +1,1 @@
+probe-s2 --specs 2 --threads 4 --pool 8 --cleanup fork --specset .superpowers/tmp/spike/probe.txt --dump-after 25 --gb 5

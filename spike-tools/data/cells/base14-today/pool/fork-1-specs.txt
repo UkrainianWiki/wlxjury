@@ -1,0 +1,14 @@
+6240	db.ColumnLengthSpec
+6443	db.scalikejdbc.image.ImageDbNewDbSpec
+7135	db.scalikejdbc.image.ImageJdbcSpec
+7242	db.scalikejdbc.image.ImageSpec
+7354	db.scalikejdbc.image.MonumentSpec
+7452	db.scalikejdbc.image.RegionStatSpec
+7544	db.scalikejdbc.round.RoundCriteriaStarsSpec
+7642	db.scalikejdbc.round.RoundSpec
+7832	db.scalikejdbc.user.UserContestSpec
+7978	db.scalikejdbc.user.UserDbSpec
+8054	db.scalikejdbc.user.UserIdentityJdbcSpec
+8117	db.scalikejdbc.vote.JurorImagesSpec
+8320	db.scalikejdbc.vote.SelectionSpec
+8415	db.scalikejdbc.vote.VoteMoveIndexesSpec
