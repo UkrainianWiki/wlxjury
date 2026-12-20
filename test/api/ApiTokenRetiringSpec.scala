@@ -9,6 +9,7 @@ import services.ApiTokenService
 import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
+import testkit.Unique
 
 /** An account an account join retires (J-2) is refused on the API as it is on the session path:
   * its tokens, of either scope, get 401 on a REST endpoint and on `/api/graphql`, the refusal is
@@ -17,13 +18,14 @@ import testkit.TestData
   */
 class ApiTokenRetiringSpec extends AppDbSpec {
 
-  private val rootEmail = "root@example.com"
-  private val retiringEmail = "retiring@example.com"
+  /** What [[setUp]] built: a contest, and root's and the retiring account's emails. */
+  private final case class World(contestId: Long, rootEmail: String, retiringEmail: String)
 
-  private def setUp(): Unit = {
-    createContests(10)
-    TestData.createAccount(User(rootEmail, rootEmail, isRoot = true))
-    TestData.createAccount(User(retiringEmail, retiringEmail, isRoot = true))
+  private def setUp(): World = {
+    val w = World(newContest().getId, Unique.email("root"), Unique.email("retiring"))
+    TestData.createAccount(User(w.rootEmail, w.rootEmail, isRoot = true))
+    TestData.createAccount(User(w.retiringEmail, w.retiringEmail, isRoot = true))
+    w
   }
 
   private def userId(email: String): Long = User.findByEmail(email).head.getId
@@ -32,10 +34,11 @@ class ApiTokenRetiringSpec extends AppDbSpec {
     TestData.createApiToken(userId(email), "cli", Some(90), scope = scope)
 
   /** A running join of root's account (kept) with the retiring one (joined). */
-  private def holdJoin(): Unit =
+  private def holdJoin(w: World): Unit =
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
-          VALUES (${AccountJoinJdbc.Kind}, 10, 'user', ${userId(rootEmail)}, 'join-test', 'running',
-            ${s"""{"joinedId": ${userId(retiringEmail)}}"""}, '{}')""".update()
+          VALUES (${AccountJoinJdbc.Kind}, ${w.contestId}, 'user', ${userId(w.rootEmail)}, ${"join-test" + Unique.tag()},
+            'running',
+            ${s"""{"joinedId": ${userId(w.retiringEmail)}}"""}, '{}')""".update()
 
   private def tokenId(token: String): Long = ApiTokenJdbc.findByHash(ApiTokenService.hash(token)).get.id
 
@@ -43,10 +46,10 @@ class ApiTokenRetiringSpec extends AppDbSpec {
 
     "be refused with 401 on REST and GraphQL, both scopes, logged by id; a normal account's token works" in {
       testDbApp { app =>
-        setUp()
-        val full = tokenOf(retiringEmail)
-        val local = tokenOf(retiringEmail, ApiTokenScope.LocalRead)
-        val normal = tokenOf(rootEmail)
+        val w = setUp()
+        val full = tokenOf(w.retiringEmail)
+        val local = tokenOf(w.retiringEmail, ApiTokenScope.LocalRead)
+        val normal = tokenOf(w.rootEmail)
         def rest(t: String) =
           route(app, FakeRequest(GET, "/api/contests").withHeaders(AUTHORIZATION -> s"Bearer $t")).get
         def gql(t: String) = route(app,
@@ -56,7 +59,7 @@ class ApiTokenRetiringSpec extends AppDbSpec {
         status(rest(full)) === OK
         status(gql(full)) === OK
 
-        holdJoin()
+        holdJoin(w)
         val (results, logs) = LogCapture("services.ApiTokenService") {
           Seq(rest(full), rest(local), gql(full), gql(local)).map(status(_))
         }

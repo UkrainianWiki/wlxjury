@@ -3,6 +3,7 @@ package site
 
 import controllers.site.JurorContestsFixture.{member, openRound}
 import db.scalikejdbc.{Round, RoundUser, User}
+import org.intracer.wmua.ContestJury
 import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
@@ -11,6 +12,7 @@ import play.api.test._
 import services.GalleryService
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -37,44 +39,47 @@ class JurorContestsSpec extends AppDbSpec {
     Jsoup.parse(html).select("form.navbar-menu-form[action^=/switch-contest/]").asScala.map(_.attr("action")).toSeq
   }
 
+  /** The switch form's action to the contest. */
+  private def switchTo(contest: ContestJury): String = s"/switch-contest/${contest.getId}"
+
   "a juror with last year's membership and this year's round" should {
 
     "see no switcher in this year's contest: last year's has no open round" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val juror = member("juror@example.com", 20L -> "jury", 10L -> "jury")
-        openRound(20, juror)
-        (switcher(app, juror, 20) must beEmpty) and
+        val Seq(lastYear, thisYear) = newContests(2)
+        val juror = member(Unique.email("juror"), thisYear.getId -> "jury", lastYear.getId -> "jury")
+        openRound(thisYear.getId, juror)
+        (switcher(app, juror, thisYear.getId) must beEmpty) and
           // in last year's contest (switched by hand), both: where they are and where to go
-          (switcher(app, juror, 10).sorted === Seq("/switch-contest/10", "/switch-contest/20"))
+          (switcher(app, juror, lastYear.getId).sorted === Seq(switchTo(lastYear), switchTo(thisYear)).sorted)
       }
     }
 
     "still switch to last year's contest by a POST, and be taken back by the start page" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val juror = member("juror@example.com", 20L -> "jury", 10L -> "jury")
-        val round = openRound(20, juror)
+        val Seq(lastYear, thisYear) = newContests(2)
+        val juror = member(Unique.email("juror"), thisYear.getId -> "jury", lastYear.getId -> "jury")
+        val round = openRound(thisYear.getId, juror)
 
-        val switched = send(app, POST, "/switch-contest/10", juror, 20)
-        val start = send(app, GET, "/", juror, 10)
+        val switched = send(app, POST, switchTo(lastYear), juror, thisYear.getId)
+        val start = send(app, GET, "/", juror, lastYear.getId)
         (status(switched) === SEE_OTHER) and
-          (session(switched).get(Secured.CurrentContestId) must beSome("10")) and
+          (session(switched).get(Secured.CurrentContestId) must beSome(lastYear.getId.toString)) and
           (status(start) === SEE_OTHER) and
           (redirectLocation(start) must beSome(contain(s"/round/${round.getId}/"))) and
-          (session(start).get(Secured.CurrentContestId) must beSome("20"))
+          (session(start).get(Secured.CurrentContestId) must beSome(thisYear.getId.toString))
       }
     }
 
     "open this year's round from a gallery link without a round in last year's contest" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val juror = member("juror@example.com", 20L -> "jury", 10L -> "jury")
-        openRound(20, juror)
-        val gallery = send(app, GET, s"/gallery/user/${juror.getId}/page/1", juror, 10)
+        val Seq(lastYear, thisYear) = newContests(2)
+        val juror = member(Unique.email("juror"), thisYear.getId -> "jury", lastYear.getId -> "jury")
+        openRound(thisYear.getId, juror)
+        val gallery = send(app, GET, s"/gallery/user/${juror.getId}/page/1", juror, lastYear.getId)
         (status(gallery) === OK) and
           (contentAsString(gallery) must not(contain("No round configured yet."))) and
-          (session(gallery).get(Secured.CurrentContestId) must beSome("20"))
+          (session(gallery).get(Secured.CurrentContestId) must beSome(thisYear.getId.toString))
       }
     }
   }
@@ -82,19 +87,19 @@ class JurorContestsSpec extends AppDbSpec {
   "a juror waiting for this year's first round" should {
     "stay in this year's contest, last year's open round offered as a switch, not entered" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val juror = member("juror@example.com", 20L -> "jury", 10L -> "jury")
+        val Seq(lastYear, thisYear) = newContests(2)
+        val juror = member(Unique.email("juror"), thisYear.getId -> "jury", lastYear.getId -> "jury")
         // last year's final round stays active
-        openRound(10, juror)
-        val start = send(app, GET, "/", juror, 20)
-        val gallery = send(app, GET, s"/gallery/user/${juror.getId}/page/1", juror, 20)
+        openRound(lastYear.getId, juror)
+        val start = send(app, GET, "/", juror, thisYear.getId)
+        val gallery = send(app, GET, s"/gallery/user/${juror.getId}/page/1", juror, thisYear.getId)
         val page = Jsoup.parse(contentAsString(start))
         (status(start) === OK) and
           (page.text must contain("No round configured yet.")) and
-          (page.select("form.no-round-switch").asScala.map(_.attr("action")).toSeq === Seq("/switch-contest/10")) and
-          (session(start).get(Secured.CurrentContestId) must not(beSome("10"))) and
+          (page.select("form.no-round-switch").asScala.map(_.attr("action")).toSeq === Seq(switchTo(lastYear))) and
+          (session(start).get(Secured.CurrentContestId) must not(beSome(lastYear.getId.toString))) and
           (contentAsString(gallery) must contain("No round configured yet.")) and
-          (session(gallery).get(Secured.CurrentContestId) must not(beSome("10")))
+          (session(gallery).get(Secured.CurrentContestId) must not(beSome(lastYear.getId.toString)))
       }
     }
   }
@@ -102,9 +107,9 @@ class JurorContestsSpec extends AppDbSpec {
   "the move to a newer contest" should {
     "not happen for a script request or a prefetch, which leave the session's contest" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val juror = member("juror@example.com", 10L -> "jury", 20L -> "jury")
-        openRound(20, juror)
+        val Seq(lastYear, thisYear) = newContests(2)
+        val juror = member(Unique.email("juror"), lastYear.getId -> "jury", thisYear.getId -> "jury")
+        openRound(thisYear.getId, juror)
         val gallery = s"/gallery/user/${juror.getId}/page/1"
         val notPages = Seq(
           "/" -> ("X-Requested-With" -> "XMLHttpRequest"),
@@ -112,23 +117,24 @@ class JurorContestsSpec extends AppDbSpec {
           gallery -> ("Sec-Fetch-Mode" -> "cors"),
           gallery -> ("Purpose" -> "prefetch"))
         val switched = notPages.map { case (path, header) =>
-          (path, header) -> session(send(app, GET, path, juror, 10, header)).get(Secured.CurrentContestId)
+          (path, header) -> session(send(app, GET, path, juror, lastYear.getId, header)).get(Secured.CurrentContestId)
         }
-        (switched.filter(_._2.contains("20")) must beEmpty) and
+        (switched.filter(_._2.contains(thisYear.getId.toString)) must beEmpty) and
           // the same page opened in the browser does move
-          (session(send(app, GET, "/", juror, 10)).get(Secured.CurrentContestId) must beSome("20"))
+          (session(send(app, GET, "/", juror, lastYear.getId)).get(Secured.CurrentContestId) must
+            beSome(thisYear.getId.toString))
       }
     }
 
     "not happen for an organizer of the current contest who is a juror in a newer one" in {
       testDbApp { implicit app =>
-        createContests(20, 30)
-        val organizer = member("org@example.com", 20L -> "organizer", 30L -> "jury")
-        openRound(30, organizer)
-        val gallery = send(app, GET, s"/gallery/user/${organizer.getId}/page/1", organizer, 20)
-        val large = send(app, GET, "/large/pageid/1", organizer, 20)
-        (session(gallery).get(Secured.CurrentContestId) must not(beSome("30"))) and
-          (session(large).get(Secured.CurrentContestId) must not(beSome("30"))) and
+        val Seq(current, newer) = newContests(2)
+        val organizer = member(Unique.email("org"), current.getId -> "organizer", newer.getId -> "jury")
+        openRound(newer.getId, organizer)
+        val gallery = send(app, GET, s"/gallery/user/${organizer.getId}/page/1", organizer, current.getId)
+        val large = send(app, GET, "/large/pageid/1", organizer, current.getId)
+        (session(gallery).get(Secured.CurrentContestId) must not(beSome(newer.getId.toString))) and
+          (session(large).get(Secured.CurrentContestId) must not(beSome(newer.getId.toString))) and
           (contentAsString(gallery) must contain("No round configured yet."))
       }
     }
@@ -137,16 +143,16 @@ class JurorContestsSpec extends AppDbSpec {
   "a juror without an open round anywhere" should {
     "get the no-round page with Sign out and no link back to the start page" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val juror = member("juror@example.com", 20L -> "jury", 10L -> "jury")
-        val start = send(app, GET, "/", juror, 20)
+        val Seq(lastYear, thisYear) = newContests(2)
+        val juror = member(Unique.email("juror"), thisYear.getId -> "jury", lastYear.getId -> "jury")
+        val start = send(app, GET, "/", juror, thisYear.getId)
         val alert = Jsoup.parse(contentAsString(start)).select("main .alert, .alert").first()
         (status(start) === OK) and
           (alert.text must contain("No round configured yet.")) and
           (alert.select("form.no-round-logout[method=post][action=/logout]").size === 1) and
           (alert.select("a[href=/]").size === 0) and
           (alert.select("form.no-round-switch").size === 0) and
-          (session(start).get(Secured.CurrentContestId) must beNone.or(beSome("20")))
+          (session(start).get(Secured.CurrentContestId) must beNone.or(beSome(thisYear.getId.toString)))
       }
     }
   }
@@ -154,9 +160,9 @@ class JurorContestsSpec extends AppDbSpec {
   "an organizer" should {
     "keep all their contests in the switcher" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val organizer = member("org@example.com", 20L -> "organizer", 10L -> "organizer")
-        switcher(app, organizer, 20).sorted === Seq("/switch-contest/10", "/switch-contest/20")
+        val Seq(lastYear, thisYear) = newContests(2)
+        val organizer = member(Unique.email("org"), thisYear.getId -> "organizer", lastYear.getId -> "organizer")
+        switcher(app, organizer, thisYear.getId).sorted === Seq(switchTo(lastYear), switchTo(thisYear)).sorted
       }
     }
   }
@@ -164,14 +170,15 @@ class JurorContestsSpec extends AppDbSpec {
   "a juror in one contest and an organizer in another" should {
     "be offered the organizer's contest, not a juror one without an open round, also on the no-round page" in {
       testDbApp { implicit app =>
-        createContests(10, 20, 30)
-        val mixed = member("mixed@example.com", 30L -> "jury", 20L -> "organizer", 10L -> "jury")
-        val start = send(app, GET, "/", mixed, 30)
+        val Seq(juryOld, organized, juryNow) = newContests(3)
+        val mixed = member(Unique.email("mixed"), juryNow.getId -> "jury", organized.getId -> "organizer",
+          juryOld.getId -> "jury")
+        val start = send(app, GET, "/", mixed, juryNow.getId)
         val switches =
           Jsoup.parse(contentAsString(start)).select("form.no-round-switch").asScala.map(_.attr("action")).toSeq
-        (switcher(app, mixed, 30).sorted === Seq("/switch-contest/20", "/switch-contest/30")) and
+        (switcher(app, mixed, juryNow.getId).sorted === Seq(switchTo(organized), switchTo(juryNow)).sorted) and
           (status(start) === OK) and
-          (switches === Seq("/switch-contest/20"))
+          (switches === Seq(switchTo(organized)))
       }
     }
   }
@@ -185,13 +192,15 @@ class JurorContestsSpec extends AppDbSpec {
 
     "see each of their rounds and why it is closed, headed 'Your rounds are closed now'" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = member("juror@example.com", 10L -> "jury")
-        val stopped = TestData.insertRound(Round(None, 1, contestId = 10, active = false, name = Some("Stopped round")))
+        val contest = newContest()
+        val juror = member(Unique.email("juror"), contest.getId -> "jury")
+        val stopped =
+          TestData.insertRound(Round(None, 1, contestId = contest.getId, active = false, name = Some("Stopped round")))
         TestData.addRoundUsers(stopped, Seq(RoundUser(stopped.getId, juror.getId, "jury", active = true)))
-        val paused = TestData.insertRound(Round(None, 2, contestId = 10, active = true, name = Some("Paused juror round")))
+        val paused = TestData.insertRound(
+          Round(None, 2, contestId = contest.getId, active = true, name = Some("Paused juror round")))
         TestData.addRoundUsers(paused, Seq(RoundUser(paused.getId, juror.getId, "jury", active = false)))
-        val start = send(app, GET, "/", juror, 10)
+        val start = send(app, GET, "/", juror, contest.getId)
         val html = contentAsString(start)
         val page = Jsoup.parse(html)
         (status(start) === OK) and
@@ -211,10 +220,10 @@ class JurorContestsSpec extends AppDbSpec {
 
     "see a round still being prepared, and the same list in the gallery without a round" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = member("juror@example.com", 10L -> "jury")
-        val distributing = openRound(10, juror, distributing = true)
-        val gallery = send(app, GET, s"/gallery/user/${juror.getId}/page/1", juror, 10)
+        val contest = newContest()
+        val juror = member(Unique.email("juror"), contest.getId -> "jury")
+        val distributing = openRound(contest.getId, juror, distributing = true)
+        val gallery = send(app, GET, s"/gallery/user/${juror.getId}/page/1", juror, contest.getId)
         (status(gallery) === OK) and
           (closedItems(contentAsString(gallery)).map(i => (i._1, i._2)) ===
             Seq(distributing.getId.toString -> "round_distributing"))
@@ -223,24 +232,24 @@ class JurorContestsSpec extends AppDbSpec {
 
     "never see another contest's rounds or rounds they are not a juror of" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val juror = member("juror@example.com", 10L -> "jury", 20L -> "jury")
-        val other = member("other@example.com", 10L -> "jury")
+        val Seq(contest, otherContest) = newContests(2)
+        val juror = member(Unique.email("juror"), contest.getId -> "jury", otherContest.getId -> "jury")
+        val other = member(Unique.email("other"), contest.getId -> "jury")
         // their own stopped round, but of another contest
-        openRound(20, juror, active = false)
+        openRound(otherContest.getId, juror, active = false)
         // a stopped round and a juror-stopped one of the current contest, of another juror only
-        openRound(10, other, active = false)
-        openRound(10, other, jurorActive = false)
+        openRound(contest.getId, other, active = false)
+        openRound(contest.getId, other, jurorActive = false)
         // a stopped round of the current contest with no juror
-        TestData.insertRound(Round(None, 3, contestId = 10, active = false))
-        val start = send(app, GET, "/", juror, 10)
+        TestData.insertRound(Round(None, 3, contestId = contest.getId, active = false))
+        val start = send(app, GET, "/", juror, contest.getId)
         val html = contentAsString(start)
         (status(start) === OK) and
           (closedItems(html) must beEmpty) and
           (Jsoup.parse(html).select(".alert h1").text === "No round yet") and
           (html must contain("No round configured yet.")) and
           (GalleryService.closedRounds(
-            Secured.inCurrentContest(User.findById(juror.getId).get, Some("10"))) must beEmpty)
+            Secured.inCurrentContest(User.findById(juror.getId).get, Some(contest.getId.toString))) must beEmpty)
       }
     }
   }

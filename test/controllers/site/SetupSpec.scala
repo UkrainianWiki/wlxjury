@@ -18,6 +18,8 @@ import java.util.concurrent.{Callable, Executors}
   * setup token, never by a public form; once an account exists, or without a token, there is
   * no such page; of two concurrent setups only one creates root.
   */
+// Fixed emails kept (testing practices §1.9a): /setup creates root only on an empty database, so these examples run
+// alone (no example beside them has an account), and the emails' case and spaces are what the examples test.
 class SetupSpec extends AppDbSpec with AccountTestSupport {
 
   private val SetupToken = "s" * 40

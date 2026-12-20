@@ -13,6 +13,7 @@ import scalikejdbc.SQL
 import services.distribution.RoundSourceSnapshot
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 import views.{ExternalLinksCheck, HelpLinks, HelpLinksCheck}
 
 import scala.jdk.CollectionConverters._
@@ -27,7 +28,7 @@ import scala.jdk.CollectionConverters._
 class HelpLinksPageSpec extends AppDbSpec {
 
   private case class Fixture(contest: ContestJury, previous: Round, round: Round, admin: User, organizer: User,
-      juror: User)
+      juror: User, pageIds: Seq[Long])
 
   private def fixture(): Fixture = {
     val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
@@ -35,16 +36,18 @@ class HelpLinksPageSpec extends AppDbSpec {
     val round =
       TestData.insertRound(Round(None, 2, Some("Round 2"), contest.getId, active = true, rates = Round.ratesById(5)))
     def user(name: String, role: String) =
-      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = contest.id))
+      TestData.createAccount(User(name, Unique.email(name.toLowerCase), None, Set(role), contestId = contest.id))
     val admin = user("Admin", "admin")
     val organizer = user("Org", "organizer")
     val juror = user("Juror", "jury")
-    val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
+    val images = Unique.pageIds(2).zipWithIndex.map { case (id, i) =>
+      Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-${i + 1}"))
+    }
     TestData.insertImages(images)
     TestData.insertMonuments(Seq(Monument(page = "List of monuments", id = "12-345-1", name = "Town hall")))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     TestData.insertVotes(images.map(i => Vote(i, juror, round, 0)))
-    Fixture(contest, previous, round, admin, organizer, juror)
+    Fixture(contest, previous, round, admin, organizer, juror, images.map(_.pageId))
   }
 
   private def page(app: Application, viewer: User, path: String): Document = {
@@ -307,7 +310,7 @@ class HelpLinksPageSpec extends AppDbSpec {
         // stopped, with a disqualified file: Requalify's reason, and its help, as the old page offered them
         TestData.setRoundActive(f.round.getId, active = false)
         SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) " +
-          s"WHERE round_id = ${f.round.getId} AND page_id = 1")
+          s"WHERE round_id = ${f.round.getId} AND page_id = ${f.pageIds.head}")
           .update.apply()
         val stopped = page(app, f.admin, s"/admin/rounds/${f.round.getId}/files?tab=dq")
         (topics(doc) must containAllOf(
@@ -366,7 +369,7 @@ class HelpLinksPageSpec extends AppDbSpec {
     "show root the Contests, Series and file list repair topics" in {
       testDbApp { app =>
         val f = fixture()
-        val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
         val contests = page(app, root, "/contests")
         val series = page(app, root, "/admin/series")
         val rounds = page(app, root, s"/admin/rounds?contestId=${f.contest.getId}")

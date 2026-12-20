@@ -7,6 +7,7 @@ import scalikejdbc.{DB, SQL}
 import services.GalleryService
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** A juror who keeps a past year's membership ([[JurorContests]]) on the database, without the Play app: the contests
   * with a round open to a juror, and an organizer's closed rounds. The examples that send a request stay in
@@ -16,13 +17,14 @@ class JurorContestsDbSpec extends DbSpec {
 
   "the contests with an open round" should {
     "be those with an active, not distributing round where the juror is active" in {
-      createContests(10, 20, 30, 40, 50)
-      val juror = member("juror@example.com", 10L -> "jury")
-      openRound(10, juror)
-      openRound(20, juror, active = false)
-      openRound(30, juror, jurorActive = false)
-      openRound(40, juror, distributing = true)
-      (Round.contestsWithOpenRound(juror.getId, Seq(10L, 20L, 30L, 40L, 50L)) === Set(10L)) and
+      val Seq(open, stopped, jurorStopped, distributing, noRound) = newContests(5)
+      val juror = member(Unique.email("juror"), open.getId -> "jury")
+      openRound(open.getId, juror)
+      openRound(stopped.getId, juror, active = false)
+      openRound(jurorStopped.getId, juror, jurorActive = false)
+      openRound(distributing.getId, juror, distributing = true)
+      (Round.contestsWithOpenRound(juror.getId,
+        Seq(open, stopped, jurorStopped, distributing, noRound).map(_.getId)) === Set(open.getId)) and
         (Round.contestsWithOpenRound(juror.getId, Nil) === Set.empty[Long])
     }
   }
@@ -30,11 +32,11 @@ class JurorContestsDbSpec extends DbSpec {
   "a juror whose rounds are closed now" should {
 
     "not be listed for an organizer, who sees every round" in {
-      createContests(10)
-      val organizer = member("org@example.com", 10L -> "organizer")
-      openRound(10, organizer, active = false)
+      val contest = newContest()
+      val organizer = member(Unique.email("org"), contest.getId -> "organizer")
+      openRound(contest.getId, organizer, active = false)
       GalleryService.closedRounds(
-        Secured.inCurrentContest(User.findById(organizer.getId).get, Some("10"))) must beEmpty
+        Secured.inCurrentContest(User.findById(organizer.getId).get, Some(contest.getId.toString))) must beEmpty
     }
   }
 }

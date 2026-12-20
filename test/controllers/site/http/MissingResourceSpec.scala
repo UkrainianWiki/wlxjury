@@ -8,6 +8,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.concurrent.Future
 
@@ -25,7 +26,8 @@ class MissingResourceSpec extends AppDbSpec {
     "find no contest's images page or import for a missing contest" in {
       testDbApp { app =>
         val root =
-          TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+          TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
+        // 999999: an id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
         val images = request(app, GET, "/contest/999999/images", root)
         status(images) === NOT_FOUND
         contentAsString(images) must contain("There is no such contest.")
@@ -39,7 +41,8 @@ class MissingResourceSpec extends AppDbSpec {
     "find no user to reset the password of for a missing user" in {
       testDbApp { app =>
         val root =
-          TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
+          TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
+        // an id the database never assigns, as above
         val reset = request(app, POST, "/users/resetpasswd/999999", root)
         status(reset) === NOT_FOUND
         contentAsString(reset) must contain("There is no such user.")
