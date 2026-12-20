@@ -34,8 +34,10 @@ seed its bot first.
 **1.2 A bot password only in production.** `commons.user` / `commons.password` (`COMMONS_USER` /
 `COMMONS_PASSWORD` in the server's `runtime.env`) is a bot password (`User@name`,
 Special:BotPasswords with "High-volume (bot) access") of a Commons account in the bot group.
-Nowhere else: tests are anonymous by config and by `CommonsLogin`'s Mode.Test rule (testing §5.1),
-and reach no Wikimedia at all without a fake unless a live flag allows it (testing §5.3), the bench server passes no Commons environment, CI passes no secrets but `GITHUB_TOKEN`.
+Nowhere else. Tests are anonymous by config and by `CommonsLogin`'s Mode.Test rule (testing §5.1),
+and without a fake or a live flag their test apps' sources, thumbnail downloads and scalawiki bots
+refuse to reach Wikimedia (testing §5.3, which lists what isn't covered). The bench server passes no
+Commons environment, and CI passes no secrets but `GITHUB_TOKEN`.
 
 **1.3 `apihighlimits` sets the page sizes.** `CommonsLogin` logs the shared bot in and checks
 `meta=userinfo` for `apihighlimits`: 500 page ids or titles per request with it
@@ -158,7 +160,7 @@ with `oauth.connectTimeout`/`readTimeout`; at most `oauth.maxConcurrent` exchang
 |---|---|---|
 | 1.1 bots anonymous, seeded at start | `AnonymousBotsSpec` | enforced |
 | 1.2 no credentials in tests or CI | `TestConfigAnonymousSpec` | enforced |
-| 1.2 tests reach no live Wikimedia without a fake or a flag | `testkit.SharedWikimediaSpec` (testing §5.3) | enforced |
+| 1.2 test apps' sources, thumbnail downloads and the test JVM's bots refuse Wikimedia without a fake or a flag | `testkit.SharedWikimediaSpec` (testing §5.3) | enforced (own-builder specs: bots only) |
 | 1.3 page sizes and relogin | `CommonsLoginSpec`, `MwCommonsSourceSpec` | enforced |
 | 1.5 retries | `MwCommonsSourceSpec` (with a short `retryDelay`); `LocalImageCacheServiceSpec` (429, `Retry-After`, `maxAttempts`) | enforced |
 | 1.7 outbound hosts | `LocalImageCacheServiceSpec` ("a fetch"), `ImageProxyFileCheckSpec`; G10 `OutboundHostsSpec` | enforced per path; G10 planned |

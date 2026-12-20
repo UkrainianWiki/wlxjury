@@ -22,6 +22,7 @@ import services.imports.{
   MwMonumentListSource,
   NameProbe
 }
+import services.{LocalImageCacheService, NoLiveThumbnails}
 
 import javax.inject.{Inject, Singleton}
 import scala.concurrent.duration.FiniteDuration
@@ -41,7 +42,8 @@ import scala.jdk.CollectionConverters._
   * and `AutoRollbackDb`) resets them too, with the shared app's caches of their answers, so that no example's
   * answers reach the next; a truncate inside the body resets them as well (not the refusals recorded). One
   * JVM-wide setting, for `sequential` specs: a fork runs its specs one after another, and each fork has its
-  * own shared app.
+  * own shared app. Parallel runs: the fakes, like [[LiveWikimedia]]'s record of refusals, are JVM-wide state;
+  * examples that run at once in one JVM would need them per example.
   */
 object SharedWikimedia {
 
@@ -85,11 +87,12 @@ object SharedWikimedia {
     */
   def reset(): Unit = current = Fakes()
 
-  /** The shared app's bindings of the sources. */
+  /** The test apps' bindings of the sources, and of the thumbnail downloads ([[services.NoLiveThumbnails]]). */
   def bindings: Seq[GuiceableModule] = Seq(
     bind[CommonsSource].to[SwappableCommonsSource],
     bind[MonumentListSource].to[SwappableMonumentListSource],
-    bind[DistributeImages].to[SwappableDistributeImages]
+    bind[DistributeImages].to[SwappableDistributeImages],
+    bind[LocalImageCacheService].to[NoLiveThumbnails]
   ).map(GuiceableModule.fromPlayBinding)
 
   /** An app of its own's overrides: [[bindings]] under `overrides`, in one module, so that a key both bind takes
@@ -106,9 +109,11 @@ object SharedWikimedia {
     def disable(classes: Seq[Class[_]]): GuiceableModule = layered(over.map(_.disable(classes)))
   }
 
-  /** Where a source's call goes: the example's fake, else the live source under a flag, else `refusing`. */
-  private[testkit] def source[S](fake: Option[S], live: => S, refusing: S): S =
-    fake.getOrElse(if (LiveWikimedia.allowed) live else refusing)
+  /** Where a source's call goes: the example's fake, else the live source when `liveAllowed` (a flag,
+    * [[LiveWikimedia.allowed]]), else `refusing`.
+    */
+  private[testkit] def source[S](fake: Option[S], live: => S, refusing: S, liveAllowed: Boolean): S =
+    fake.getOrElse(if (liveAllowed) live else refusing)
 }
 
 /** A test app's [[CommonsSource]]: the example's fake ([[SharedWikimedia.Fakes.commons]]), else refused
@@ -118,8 +123,11 @@ object SharedWikimedia {
 final class SwappableCommonsSource @Inject() (live: MwCommonsSource) extends CommonsSource {
 
   /** Where this call goes. */
-  def delegate: CommonsSource =
-    SharedWikimedia.source(SharedWikimedia.fakes.commons, live, LiveWikimedia.RefusingCommonsSource)
+  def delegate: CommonsSource = delegateWhen(LiveWikimedia.allowed)
+
+  /** Where a call goes when a live flag is set, or not. */
+  def delegateWhen(liveAllowed: Boolean): CommonsSource =
+    SharedWikimedia.source(SharedWikimedia.fakes.commons, live, LiveWikimedia.RefusingCommonsSource, liveAllowed)
 
   def maxIdsPerRequest: Int = delegate.maxIdsPerRequest
   def listFiles(source: ImportSource, cursor: JsObject, limit: Int): FilePage = delegate.listFiles(source, cursor, limit)
@@ -147,8 +155,12 @@ final class SwappableCommonsSource @Inject() (live: MwCommonsSource) extends Com
 final class SwappableMonumentListSource @Inject() (live: MwMonumentListSource) extends MonumentListSource {
 
   /** Where this call goes. */
-  def delegate: MonumentListSource =
-    SharedWikimedia.source(SharedWikimedia.fakes.monumentLists, live, LiveWikimedia.RefusingMonumentListSource)
+  def delegate: MonumentListSource = delegateWhen(LiveWikimedia.allowed)
+
+  /** Where a call goes when a live flag is set, or not. */
+  def delegateWhen(liveAllowed: Boolean): MonumentListSource =
+    SharedWikimedia.source(SharedWikimedia.fakes.monumentLists, live, LiveWikimedia.RefusingMonumentListSource,
+      liveAllowed)
 
   def listPages(contest: Contest, template: String, cursor: JsObject, limit: Int): (Seq[String], Option[JsObject]) =
     delegate.listPages(contest, template, cursor, limit)
@@ -163,9 +175,12 @@ final class SwappableMonumentListSource @Inject() (live: MwMonumentListSource) e
 final class SwappableDistributeImages @Inject() (imageRepo: ImageRepo) extends DistributeImages(imageRepo) {
 
   /** Where a category's files come from now. */
-  def categoryFiles: Option[String] => Iterable[Long] =
+  def categoryFiles: Option[String] => Iterable[Long] = categoryFilesWhen(LiveWikimedia.allowed)
+
+  /** Where a category's files come from when a live flag is set, or not. */
+  def categoryFilesWhen(liveAllowed: Boolean): Option[String] => Iterable[Long] =
     SharedWikimedia.source(SharedWikimedia.fakes.categoryFiles, super.categoryFileIds,
-      LiveWikimedia.refusingCategoryFiles)
+      LiveWikimedia.refusingCategoryFiles, liveAllowed)
 
   override def categoryFileIds(maybeCategory: Option[String]): Iterable[Long] = categoryFiles(maybeCategory)
 }

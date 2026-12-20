@@ -583,10 +583,13 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
   `testDbApp` does), then sets the fakes for its body, and resets them when the body ends, also on a
   failure: nothing outlives its example, so a spec that uses `SharedPlayApp.app` without a truncate
   (`ReadinessDatabaseSpec`) still gets no fakes, and its sources refuse.
-- **A caught refusal fails the example:** every refusal is recorded, and `testDbApp`, `testDbAppFaking`,
-  `testDbAppWith`, an `OwnDbApp`'s call, `ReadOnlyFixtureSpec`'s `readApp` and `ProductionFilters`'
-  apps fail an example that returned after one ("N calls refused and caught: …"), so that a refusal
-  the app turned into an error page or a job's error isn't hidden. The outermost of these scopes
+- **A caught refusal fails the example:** every refusal is recorded, and an example scope
+  (`LiveWikimedia.checked`: `testDbApp`, `testDbAppFaking`, `testDbAppWith`, an `OwnDbApp`'s call,
+  `ReadOnlyFixtureSpec`'s `readApp`, `ProductionFilters`' apps, and each example of `DbSpec` and
+  `RollbackDbSpec`) fails an example that returned after one ("N calls refused and caught: …"), so that
+  a refusal the app turned into an error page or a job's error isn't hidden. A spec with an app of its
+  own outside these (its own `GuiceApplicationBuilder`) or on `AppSpec` without them has no such check
+  (§5.3's "Not covered"). The outermost of these scopes
   forgets them when it starts (a config's `testDbApp` included); a truncate inside the body keeps them.
   `ProductionFilters`' shared app and `OwnApp` also forget their caches of Wikimedia's answers before
   each example, as the shared app does.
@@ -599,7 +602,8 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
   `testDbApp`) resets the fakes as well: set them again after it (`SharedWikimedia.set`).
 - **Sequential specs only:** the setting is JVM-wide, so `testDbAppFaking` is for a `sequential`
   spec (`AppDbSpec` is); a fork runs its specs one after another, and each fork has its own shared
-  app.
+  app. So is the record of refusals (and the scopes' depth): examples that run at once in one JVM
+  would need both per example (a parallel-runs item).
 - **The apps of their own refuse too:** a per-test app, an `OwnDbApp` and `ProductionFilters`' apps
   bind the same swappable sources under their overrides (`SharedWikimedia.under`): a source a spec
   overrides is its fake, the rest refuse without one. A spec that binds something else keeps
@@ -614,8 +618,9 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
   `.withCategoryFiles(category => ids)`.
 
 `testkit.SharedWikimediaSpec` checks the binding, the answers through the app's services, the
-reset, the refusals (each source, the apps of their own, the bots, a caught refusal) and the live
-sources under a flag.
+reset, the refusals (each source, the apps of their own, the bots at once and once, the thumbnail
+downloads, a caught refusal, also after a truncate) and the live sources when a flag is set (through
+`delegateWhen`, without setting one); a flagged run skips it.
 *Why:* an app built only to swap Commons cost about 0.2 s, and the suite built 235 of them
 ([plan](../plans/2026-11-30-test-framework-evaluation.md) §12, "For `swappable-commons-source`").
 On the shared app the examples cost what a `testDbApp` example does.
@@ -812,23 +817,40 @@ Gatling flags (`gatling.*`, the stress flags of performance §1.3) go through
 `Gatling / javaOptions`. Everything else uses fakes: `FakeCommonsSource`, `FakeWikimedia`,
 `FakeMonumentListSource`, mock servers.
 - **Refused by default** (enforced, `testkit.LiveWikimedia`; the maintainer, 2026-12-20): a test can't
-  reach the live Wikimedia without a fake. A test app's Commons, monument lists and category files
-  refuse a call the example set no fake for (§2.6), on the shared app and on the apps of their own,
-  and the test JVM's scalawiki bots of commons and uk.wikipedia (`MwBot.cache`, put there by
-  `SharedTestDb.init` before any app seeds its own: `Global.commons`, the app's `MwBot`, scalawiki's
-  default calls such as `CampaignList` and the special nominations' monument query) refuse every
-  request, as an `MwException` (`live-wikimedia-refused`) that `MwApi` doesn't retry. Only
-  `-Dintegration=true`, `-Ddocker.tests=true` or `-Dimport.scale=true` (`LiveWikimedia.Flags`) let the
-  live sources and bots through, for the specs above; anonymous as ever (§5.1).
+  reach the live Wikimedia without a fake. What refuses:
+  - a test app's Commons, monument lists and category files, for a call the example set no fake for
+    (§2.6), on the shared app and on the apps of their own (`testDbAppWith`, a config's `testDbApp`,
+    `OwnDbApp`, `ProductionFilters`' apps);
+  - a test app's thumbnail downloads from a Wikimedia host (`services.NoLiveThumbnails`, the app's
+    `LocalImageCacheService`); a spec's own server on the loopback (`wlxjury.thumbs.wiki-base-url`)
+    is reached as before;
+  - the test JVM's scalawiki bots of commons and uk.wikipedia (`MwBot.cache`, put there by
+    `SharedTestDb.init` before any app seeds its own): `Global.commons`, the app's `MwBot`, scalawiki's
+    default calls such as `CampaignList` and the special nominations' monument query, and a
+    `new DistributeImages(ImageJdbc)` with a category. A bot's request is answered at once with the API
+    error `live-wikimedia-refused`, which scalawiki turns into an `MwException` without a retry (a
+    failed request would be retried by its `DslQuery` for about two minutes), and which `MwApi` doesn't
+    retry either.
+
+  Each refusal is recorded, and an example scope fails an example that caught one (§2.6): the shared and
+  own apps' wrappers, `DbSpec`'s and `RollbackDbSpec`'s examples. Not covered: a spec that builds its own
+  `GuiceApplicationBuilder` (`AllowedHostsSpec`, `MigrationOrderSpec`, `ConnectionPoolConfigSpec`,
+  `SchemaBaselineSpec`, `LocalImageCacheServiceDockerSpec`) keeps production's sources, and only the
+  bots refuse there, without the scope's check; a spec on `AppSpec` without the shared database has no
+  scope either; `LocalImageCacheService`s a spec makes itself download from wherever their config says.
+  Only `-Dintegration=true` or `-Ddocker.tests=true` (`LiveWikimedia.Flags`) let the live sources, bots
+  and downloads through: JVM-wide, while the flag is set, for the whole run (the flagged runs carry only
+  the live specs above; `SharedWikimediaSpec` skips itself there); anonymous as ever (§5.1).
+  `ImportScaleSpec` runs on a fake Commons and needs no live access.
 - **What a spec takes:** one whose request runs an import or a distribution job (jobs run inline) or
   asks Commons on the request's thread takes the fakes it needs, or
   `testDbAppFaking(SharedWikimedia.Fakes.offline)` or `testDbAppWith(services.NoLiveWikimedia.bindings: _*)`
   when it needs nothing back (an empty Commons, no monument lists, empty categories); the users page's
   wiki-account look-up (`Global.commons`) is answered by the account specs' `OfflineWikiAccounts`.
-  *Why:* a test that relied on the live Wikimedia passed or failed for reasons nobody controls, and
-  waited on it. A sweep: the suite under
-`strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address is a leak (`jsTest`'s
-`npm ci` reaches the npm registry, which is not a spec). *Why:* no network
+
+A sweep: the suite under `strace -f -e trace=connect`; a test JVM's `connect()` to a non-loopback address
+is a leak (`jsTest`'s `npm ci` reaches the npm registry, which is not a spec). *Why:* a test that relied
+on the live Wikimedia passed or failed for reasons nobody controls, and waited on it; no network
 flakiness by default, and no load on Wikimedia from every run. The live group by hand:
 `sbt -Dintegration=true "testOnly controllers.contest.imports.AppendImagesSpec controllers.contest.imports.ImagesFromListSpec services.images.LocalImageCacheServiceIntegrationSpec services.imports.commons.MwMonumentListSourceSpec"`
 (with the direct launcher on Windows the `-D` goes before `-jar`).
