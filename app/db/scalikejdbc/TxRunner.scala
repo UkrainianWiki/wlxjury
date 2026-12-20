@@ -97,25 +97,29 @@ object TxRunner {
 }
 
 /** The production runner: connections of the default pool, their sessions with ScalikeJDBC's
-  * settings ([[TxRunner.QuietSettings]] for [[quiet]]'s).
+  * settings ([[TxRunner.QuietSettings]] for [[quiet]]'s). While a session is open its thread is marked
+  * ([[OpenSessions]]), after the connection was borrowed: the tests' pool refuses another borrow from it.
   */
 class PoolTxRunner extends TxRunner {
 
-  override def write[A](f: DBSession => A): A = TxRunner.retry(DB.localTx(f))
+  override def write[A](f: DBSession => A): A = TxRunner.retry(DB.localTx(marked(f)))
 
-  override def localTx[A](f: DBSession => A): A = DB.localTx(f)
+  override def localTx[A](f: DBSession => A): A = DB.localTx(marked(f))
 
-  override def read[A](f: DBSession => A): A = DB.readOnly(f)
+  override def read[A](f: DBSession => A): A = DB.readOnly(marked(f))
 
-  override def autoCommit[A](f: DBSession => A): A = DB.autoCommit(f)
+  override def autoCommit[A](f: DBSession => A): A = DB.autoCommit(marked(f))
 
   override val quiet: QuietTxRunner = new QuietTxRunner {
     private implicit val settings: SettingsProvider = TxRunner.QuietSettings
 
-    override def localTx[A](f: QuietSession => A): A = DB.localTx(s => f(new QuietSession(s)))
+    override def localTx[A](f: QuietSession => A): A = DB.localTx(s => OpenSessions.within(f(new QuietSession(s))))
 
-    override def autoCommit[A](f: QuietSession => A): A = DB.autoCommit(s => f(new QuietSession(s)))
+    override def autoCommit[A](f: QuietSession => A): A =
+      DB.autoCommit(s => OpenSessions.within(f(new QuietSession(s))))
   }
+
+  private def marked[S, A](f: S => A): S => A = s => OpenSessions.within(f(s))
 }
 
 /** The one production runner, for the code that isn't injected yet ([[WriteTx]]) and for

@@ -94,7 +94,7 @@ object PlanDb {
       Class.forName(container.driverClassName)
       val url = TestDbAddress.jdbcUrl("the query plan database", container)
       ConnectionPool.singleton(HikariTestPool(url, container.username, container.password,
-        name = "query-plans", minimumIdle = 1, maximumPoolSize = 4))
+        name = "query-plans", minimumIdle = 1, maximumPoolSize = 4, refuseNested = true))
       val t1 = System.nanoTime()
       Migrations.migrate(url, container.username, container.password)
       new PlanDb(container, url, started, (System.nanoTime() - t1) / 1e9)

@@ -11,6 +11,7 @@ import services.counts.RoundCountsRecompute
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
+import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
@@ -47,8 +48,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     @volatile var pausedSeen: Option[Boolean] = None
     override protected def beforeQuorumLock(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = {
       // read on its own connection: the "stop" step that paused the round has committed
-      if (pausedSeen.isEmpty) pausedSeen = Some(DB.readOnly(s => Round.isPaused(roundId)(s)))
-      onLock.foreach { f => onLock = None; f(pageIds) }
+      if (pausedSeen.isEmpty) pausedSeen = Some(AnotherRequest(DB.readOnly(s => Round.isPaused(roundId)(s))))
+      onLock.foreach { f => onLock = None; AnotherRequest(f(pageIds)) }
     }
     override protected def beforeQuorumTrim(roundId: Long, voteIds: Seq[Long])(implicit session: DBSession): Unit = {
       val n = trims.incrementAndGet()
@@ -373,7 +374,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         val h = new Hooks(chunkRows = 10) {
           @volatile var first: Option[() => Unit] = None
           override def step(job: Job, ctx: StepContext): StepResult = {
-            first.foreach { f => first = None; f() }
+            first.foreach { f => first = None; AnotherRequest(f()) }
             super.step(job, ctx)
           }
         }

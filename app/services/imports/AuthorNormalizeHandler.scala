@@ -1,6 +1,6 @@
 package services.imports
 
-import db.scalikejdbc.User
+import db.scalikejdbc.{PoolTxRunner, User}
 import org.intracer.wmua.Image
 import play.api.Logging
 import play.api.libs.json._
@@ -129,7 +129,7 @@ class AuthorNormalizeHandler(source: CommonsSource, scanRows: Int, chunkRows: In
 
   def fetch(job: Job): AuthorChunk = {
     val st = stateOf(job)
-    val (rows, windowEnd, total) = DB.readOnly { implicit session =>
+    val (rows, windowEnd, total) = PoolTxRunner.read { implicit session =>
       val total = st.total.orElse(Some(
         sql"SELECT COUNT(*) FROM images WHERE ${StoredAuthors.markupSql(sqls"author")}".map(
           _.long(1)).single().getOrElse(0L)))

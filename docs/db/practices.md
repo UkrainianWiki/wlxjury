@@ -298,7 +298,10 @@ or the caller of a DAO's `…In(…)(implicit session)` method. Other tables' tr
 `…In` methods never open their own; a DAO method without a session wraps its `…In` in
 `WriteTx.write` (`VoteJdbc.rate`, `VoteJdbc.scala:177-184`). *Why:* a `DB.localTx` nested in
 a caller's transaction is a second connection: it doesn't see the caller's writes and can wait
-on the caller's own locks until 1205.
+on the caller's own locks until 1205. The tests' pool refuses one: a borrow from a thread inside
+a session of the runner fails the test (testing §2.4a, the explicit-sessions plan's `nesting-guard`),
+so code opens its sessions through the runner, not ScalikeJDBC's `DB` directly (`PoolTxRunner` in
+the objects and jobs that can't inject it).
 
 **5.1a Isolation is the pool's.** Don't set it per transaction: every connection is READ
 COMMITTED (§6.1), so the runner sets no level (C2's `ReadCommitted.localTx`, which set it for
@@ -310,7 +313,8 @@ each call on its own autocommit connection. Inside a transaction pass the sessio
 take `(implicit session: DBSession)` without a default, and so do the readers: the explicit-sessions plan's
 `readers-no-default` has done every area (the series, contests, comments, files, distribution and jobs, the accounts,
 the votes and the rounds), so no app method defaults to one and no object provides one (`SessionDefaultsSpec`'s
-allowances are empty); the ORM's inherited finders (`findById`, `findAll`, `where`, …) keep the library's default.
+allowances are empty); the ORM's inherited finders (`findById`, `findAll`, `where`, …) keep the library's default
+(one called inside a session of the runner without its session is refused in the tests, testing §2.4a).
 **One read per action** (the maintainer, 2026-12-19): each controller action, job step or service entry point opens one
 read on the injected `TxRunner` (`PoolTxRunner` only in an object or a job that can't inject one), does all its reads
 in it and renders after it (its templates' own reads, the navbar's, then take their connection once this one is back);
@@ -971,6 +975,7 @@ SCALAWIKI_PASSWORD`; live-Commons specs only with `-Dintegration=true`.
 | 3.3 no filesort on the juror gallery (10.8+) | `db.migrations.VoteGalleryIndexSpec` |
 | 3.5 batches fit 1M packets | `DistributeImagesBatchSpec` |
 | 5.2 no new `AutoSession` defaults or implicit auto sessions; each file's allowances only shrink | `security.data.SessionDefaultsSpec` |
+| 5.1, 5.2 no second connection inside a session of the runner (an auto session's statement, a nested read or transaction) | `HikariTestPool` in the tests, at run time (testing §2.4a; `NestingGuardSpec`) |
 | 6.1 READ COMMITTED | `ReadinessControllerSpec`, `ReadinessDatabaseSpec`, `ProductionConfigSpec`, `CriteriaRateSpec` |
 | 7.2 round first | `RoundWritesGuardSpec`, `RoundImageEventSpec` and `RoundCountsSpec` (run time), `security.data.StructuralWritesSpec` (raw writes, `round_image_event` too since V88, `round_image_dirty` since V89) |
 | 7.3 vote rows locked by primary key | `db.VoteRowLockSpec` (new): a tripwire for literal SQL of the pre-h4 shape (locking, writing or upserting a vote by `page_id` and `jury_id` without the id), not full enforcement |

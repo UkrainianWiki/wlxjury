@@ -240,6 +240,7 @@
 4.9	db.scalikejdbc.locking.VotePauseLockSpec
 1.4	db.scalikejdbc.locking.WritePathLockSpec
 0.2	db.scalikejdbc.platform.DbTimeZoneSpec
+0.5	db.scalikejdbc.platform.NestingGuardSpec
 0.0	db.scalikejdbc.platform.SchemaBaselineSpec
 1.6	db.scalikejdbc.platform.SharedMessagesSpec
 0.0	db.scalikejdbc.platform.SqlLoggingSpec

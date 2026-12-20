@@ -27,7 +27,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AppDbSpec, RoundPhaseFixtures}
+import testkit.{AnotherRequest, AppDbSpec, RoundPhaseFixtures}
 import views.{HelpLinksCheck, RoundLabel}
 
 import java.time.LocalDate
@@ -1662,7 +1662,7 @@ class RoundJurorsPageSpec extends AppDbSpec with RoundPhaseFixtures {
         PoolTxRunner) {
         override def getRoundStat(roundId: Long, round: Round, withDeletedFiles: Boolean)(implicit
             session: DBSession): RoundStat = {
-          if (armed.compareAndSet(roundId, 0L)) {
+          if (armed.compareAndSet(roundId, 0L)) AnotherRequest {
             Round.setActiveOutcome(roundId, active = true, c.get.admin.id)
             // committed on a connection of its own, before the counts are read in the page's read
             sql"UPDATE vote SET rate = 1 WHERE round_id = $roundId AND jury_id = ${c.get.jurors.head.getId} ORDER BY page_id LIMIT 1"

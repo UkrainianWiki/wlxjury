@@ -212,7 +212,7 @@ object RoundRulesPage {
   /** Whether `user` reads `round`'s files' disqualified ones on Matching files' Disqualified tab. */
   def mayOpenDisqualified(user: User, round: Round): Boolean = user.canViewRoundConflicts(round.contestId)
 
-  /** The contest's retired flag, from the contest the page read (None: read it). */
-  def retired(contest: Option[ContestJury], round: Round): Boolean =
-    contest.fold(ContestJuryJdbc.findById(round.contestId).exists(_.retired))(_.retired)
+  /** The contest's retired flag, from the contest the page read (None: read it, in the page's read). */
+  def retired(contest: Option[ContestJury], round: Round)(implicit session: DBSession): Boolean =
+    contest.fold(ContestJuryJdbc.findById(round.contestId)(session).exists(_.retired))(_.retired)
 }

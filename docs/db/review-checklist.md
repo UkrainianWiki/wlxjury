@@ -63,6 +63,9 @@ quotes the lines they checked; each item points to its section of
 
 - [ ] One transaction owner (the runner's `write` (`WriteTx.write`), a job step, or the caller of a `…In` method); no
   `DB.localTx` or `AutoSession` call inside a transaction (§5.1, §5.2).
+- [ ] Sessions through the runner (`TxRunner`, `PoolTxRunner` where it can't be injected), not ScalikeJDBC's `DB`
+  directly: the tests' pool refuses a second connection only inside the runner's sessions (§5.1; testing §2.4a). By
+  review until a bypass guard exists.
 - [ ] No network, mail or file I/O inside; caches, logs and wake-ups after commit (§5.3).
 - [ ] Work that can outlast a request is a job (`JobHandler`), one short transaction per step (§5.5a).
 - [ ] Every decision re-read inside the transaction, after its locks (§5.4).

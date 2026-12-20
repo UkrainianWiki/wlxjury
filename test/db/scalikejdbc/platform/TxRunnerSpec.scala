@@ -4,9 +4,9 @@ package platform
 import scalikejdbc._
 import testkit.{DbSpec, LogCapture}
 
-import java.sql.SQLException
 import java.sql.SQLTransactionRollbackException
-import scala.util.Try
+import java.sql.{DriverManager, SQLException}
+import scala.util.{Try, Using}
 
 /** The production transaction runner ([[PoolTxRunner]], db practices §5.1): what it commits, what it
   * rolls back, the retry of a deadlock's victim, the auto-commit and the read-only sessions, and its quiet
@@ -20,9 +20,13 @@ class TxRunnerSpec extends DbSpec {
   private def add(title: String)(implicit s: DBSession): Int =
     sql"INSERT INTO category (title) VALUES ($title)".update.apply()
 
-  /** The titles committed, read on a connection of their own. */
+  /** The titles committed, read on a connection of their own, outside the pool: inside a session of the runner
+    * the pool refuses a second connection (testing practices §2.4a).
+    */
   private def titles(): Set[String] =
-    sql"SELECT title FROM category".map(_.string(1)).list.apply().toSet
+    Using.resource(DriverManager.getConnection(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password)) {
+      c => DB(c).readOnly(implicit s => sql"SELECT title FROM category".map(_.string(1)).list.apply().toSet)
+    }
 
   private def deadlock = new SQLException("Deadlock found when trying to get lock", "40001", DbErrors.DeadlockErrorCode)
   private def lockWaitTimeout =

@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs._
 import services.{RoundService, TestRoundServices}
+import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
@@ -53,7 +54,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       gate.await(10, TimeUnit.SECONDS)
       val phase = RoundRebalanceHandler.reassignStateOf(job).phase
       // committed on its own connection before the step takes the round's lock
-      beforeStep.filter(_._1 == phase).foreach { case (_, f) => beforeStep = None; f() }
+      beforeStep.filter(_._1 == phase).foreach { case (_, f) => beforeStep = None; AnotherRequest(f()) }
       val result = super.step(job, ctx)
       afterStep.filter(_._1 == phase).foreach { case (_, f) => afterStep = None; ctx.afterCommit(f()) }
       result

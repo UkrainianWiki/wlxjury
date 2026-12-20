@@ -10,6 +10,7 @@ import play.api.libs.json.Json
 import scalikejdbc._
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
+import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
@@ -47,7 +48,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
     override protected def beforeGive(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = {
       val n = gives.incrementAndGet()
       if (sleepMs > 0) Thread.sleep(sleepMs)
-      atGive.filter(_._1 == n).foreach(_._2())
+      atGive.filter(_._1 == n).foreach(g => AnotherRequest(g._2()))
       if (failAtGive.contains(n)) { failAtGive = None; throw new RuntimeException(s"simulated failure in give $n") }
     }
 
@@ -844,10 +845,10 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
     @volatile var preLock: Option[Seq[Long] => Unit] = None
     @volatile var locked: Option[Seq[Long] => Unit] = None
     override protected def beforeLock(roundId: Long, voteIds: Seq[Long])(implicit session: DBSession): Unit =
-      preLock.foreach { f => preLock = None; f(voteIds) }
+      preLock.foreach { f => preLock = None; AnotherRequest(f(voteIds)) }
     override protected def beforeMove(roundId: Long, voteIds: Seq[Long])(implicit session: DBSession): Unit = {
       val n = moves.incrementAndGet()
-      locked.foreach { f => locked = None; f(voteIds) }
+      locked.foreach { f => locked = None; AnotherRequest(f(voteIds)) }
       if (failAt.contains(n)) { failAt = None; throw new RuntimeException(s"simulated failure in move $n") }
     }
   }
@@ -1293,7 +1294,7 @@ class RoundRebalanceJobSpec extends DbSpec with AfterEach {
   }
 
   /** The round as committed, and as its juror sees it, read on other connections. */
-  private def jurorsView(r: Long, juror: User) = {
+  private def jurorsView(r: Long, juror: User) = AnotherRequest {
     val fresh = Round.findById(r).get
     (roundState(r), fresh.openToJurors, Round.isPaused(r), new GalleryService().pausedFor(juror, fresh),
       Round.activeRounds(juror).exists(_.id.contains(r)))
