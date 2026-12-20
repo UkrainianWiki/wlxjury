@@ -28,10 +28,10 @@ import scalikejdbc.{AutoSession, DBSession}
   * @param other    another contest, whose members are refused in [[contest]]
   * @param jurors   the names of [[contest]]'s jurors, in the order they are created
   * @param inactive the inactive member, if any
-  * @param others   the roles of [[other]]'s members: `other-admin@example.com` (always the first), and
-  *                 `other-juror@` and `other-organizer@` if given
-  * @param root     whether the cast has root (`root@example.com`)
-  * @param admin    whether the cast has [[contest]]'s admin (`admin@example.com`); false where the spec's helper that
+  * @param others   the roles of [[other]]'s members: `other-admin<tag>@example.com` (always the first), and
+  *                 `other-juror<tag>@` and `other-organizer<tag>@` if given
+  * @param root     whether the cast has root (`root<tag>@example.com`)
+  * @param admin    whether the cast has [[contest]]'s admin (`admin<tag>@example.com`); false where the spec's helper that
   *                 makes the contest makes its admin too (an example that adds the cast to that contest)
   * @param tag      appended to each email's name (`admin<tag>@example.com`): `Unique.tag()` for a cast built in its
   *                 example, with the contests' assigned ids, so that no other example has its emails (testing practices
@@ -47,7 +47,7 @@ final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq
   /** The email of the cast's account of that name: `<name><tag>@example.com`. */
   def email(name: String): String = AuthzCast.email(name + tag)
 
-  /** The emails of [[other]]'s members, `other-<role>@example.com` (the jury role's: `other-juror@`). */
+  /** The emails of [[other]]'s members, `other-<role><tag>@example.com` (the jury role's: `other-juror<tag>@`). */
   val otherEmails: Seq[String] = others.map(role => email(s"other-${if (role == User.JURY_ROLE) "juror" else role}"))
 
   /** The contest a session of `email` is in: [[other]] for the other contest's members, [[contest]] for everyone
@@ -100,10 +100,10 @@ object AuthzCast {
     /** None in the cast. */
     case object Absent extends Inactive
 
-    /** A member of the contest with the role "no" (`<name>@example.com`). */
+    /** A member of the contest with the role "no" (`<name><tag>@example.com`). */
     final case class NoRole(name: String = "inactive") extends Inactive
 
-    /** `inactive@example.com`: a member of the other contest with `role`, and of this one with the role "no". */
+    /** `inactive<tag>@example.com`: a member of the other contest with `role`, and of this one with the role "no". */
     final case class NoRoleHere(role: String) extends Inactive
   }
 

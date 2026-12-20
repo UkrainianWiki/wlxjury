@@ -80,8 +80,10 @@ trait RoundPhaseFixtures { self: TestDb =>
     }
     val jurorAccounts = (1 to jurors).map(i => member(s"juror$i", "jury"))
     val rootEmail = if (plain) "root@example.com" else s"root.$tag@example.com"
-    val rootAccount = Option.when(root)(User.findByEmail(rootEmail).headOption.getOrElse(
-      TestData.createAccount(User(rootEmail, rootEmail, roles = Set(User.ROOT_ROLE), password = Some("hash")))))
+    def newRoot = TestData.createAccount(User(rootEmail, rootEmail, roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    // the plain contest's root is shared by the example's contests; any other is the contest's own
+    val rootAccount =
+      Option.when(root)(if (plain) User.findByEmail(rootEmail).headOption.getOrElse(newRoot) else newRoot)
     val (admin, adminJurorAccount, organizerAccount) =
       if (plain) {
         val organizerAccount = Option.when(organizer)(member("organizer", "organizer"))

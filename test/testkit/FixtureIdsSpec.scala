@@ -64,7 +64,7 @@ class FixtureIdsSpec extends DbSpec with RoundPhaseFixtures {
 
   "phaseContest" should {
 
-    "build the same contest twice apart: its files, accounts, root and series" in {
+    "build the same contest twice apart: its files, accounts, root, series, viewers and outsiders" in {
       val one = phaseContest()
       val two = phaseContest()
       def accounts(c: PhaseContest) = Seq(c.admin, c.adminJuror, c.organizer, c.root) ++ c.jurors
@@ -72,7 +72,14 @@ class FixtureIdsSpec extends DbSpec with RoundPhaseFixtures {
       (accounts(one).map(_.email).intersect(accounts(two).map(_.email)) must beEmpty) and
         (files.head.size === 8) and (files.head.intersect(files(1)) must beEmpty) and
         (files.head === (1L to 8L).map(_ + 1000L * one.id).toSet) and
-        (seriesAdmin(one).email !== seriesAdmin(two).email)
+        (seriesAdmin(one).email !== seriesAdmin(two).email) and {
+          def signedIn(v: Viewers) = v.all.flatMap(_.user).map(_.email)
+          val viewed = Seq(one, two).map(c => signedIn(viewers(c)))
+          val outside = Seq(one, two).map { c =>
+            val o = outsiders(c); Seq(o.otherAdmin, o.inactiveHere).map(_.email)
+          }
+          (viewed.head.intersect(viewed(1)) must beEmpty) and (outside.head.intersect(outside(1)) must beEmpty)
+        }
     }
   }
 

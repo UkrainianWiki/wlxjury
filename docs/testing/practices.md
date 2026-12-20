@@ -388,7 +388,7 @@ changed fixture doesn't take them. *Why:* examples running at once share one dat
 inserts of contest 10 or of `admin@example.com` are a duplicate key, and in rolled-back examples a
 deadlock between InnoDB's locks on the key (the test-cost plan's parallel spike, 2026-12-20). `Unique`
 is a counter per JVM: each test JVM has its own database (§8.5), whose rows a cleanup once per fork
-keeps, so a value never comes back within the JVM.
+will keep, so a value never comes back within the JVM.
 
 ## 2. Isolation and the shared server
 
@@ -1537,11 +1537,6 @@ Ids continue the dependencies doc's T1–T4.
   timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
-- **fixed-ids (1.9a):** specs and package fixtures that pick contest and round ids, emails and
-  page ids themselves (`createContests(10)`, `adminContestAt`, `AuthzCast` without a tag,
-  `phaseContest(plain = true)`, `createFiles(1L to 8L)`, literal `Image(61, …)`, `Round(Some(1), …)`,
-  `"admin@example.com"`; `VoteGalleryIndexSpec`'s scratch database `v85_rerun`). Fix: the
-  explicit-sessions plan's `db-assigned-ids` package PRs, which end with a guard.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
   round job of `review.spec.js`, `round-form-back.spec.js` or `round-menu.spec.js` in another
   worker can reload or change (their rounds are listed there). The reload is held
@@ -1551,6 +1546,11 @@ Ids continue the dependencies doc's T1–T4.
   test ("keeps the Rounds page's filter through Matching files") clicks a link there, and retries the page's load and
   the click until it lands. Fix: give the round-creating specs a contest of their own (images of the two monuments,
   jurors, an admin), or point these at one no spec writes to.
+- **fixed-ids (1.9a):** specs and package fixtures that pick contest and round ids, emails and
+  page ids themselves (`createContests(10)`, `adminContestAt`, `AuthzCast` without a tag,
+  `phaseContest(plain = true)`, `createFiles(1L to 8L)`, literal `Image(61, …)`, `Round(Some(1), …)`,
+  `"admin@example.com"`; `VoteGalleryIndexSpec`'s scratch database `v85_rerun`). Fix: the
+  explicit-sessions plan's `db-assigned-ids` package PRs, which end with a guard.
 - **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
   browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
   its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and
