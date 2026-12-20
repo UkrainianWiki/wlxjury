@@ -8,9 +8,9 @@ import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test._
-import testkit.Fixtures.adminContestAt
+import testkit.Fixtures.adminContest
 import testkit.SignIn._
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
 
 import java.net.URLEncoder
 import scala.concurrent.Future
@@ -22,8 +22,9 @@ import scala.concurrent.Future
   */
 class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
 
+  /** In the account's own contest (each example's contest is the first membership of its accounts). */
   private def session[A](user: User)(request: FakeRequest[A]): FakeRequest[A] =
-    request.signedInAs(user, Some(10L))
+    request.signedInAs(user, user.currentContest)
 
   private def save(user: User, fields: (String, String)*)(implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
@@ -41,11 +42,12 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
 
     "carry the page shown as returnTo" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(verified = false).admin
-        val html =
-          contentAsString(route(app, session(admin)(FakeRequest(GET, "/admin/rounds?contestId=10")).withCSRFToken).get)
+        val ac = adminContest(verified = false)
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val html = contentAsString(
+          route(app, session(admin)(FakeRequest(GET, s"/admin/rounds?contestId=$contestId")).withCSRFToken).get)
         val href = Jsoup.parse(html).select(s"a.dropdown-item[href^=/users/edit/${admin.getId}]").attr("href")
-        href === s"/users/edit/${admin.getId}?returnTo=%2Fadmin%2Frounds%3FcontestId%3D10"
+        href === s"/users/edit/${admin.getId}?returnTo=%2Fadmin%2Frounds%3FcontestId%3D$contestId"
       }
     }
 
@@ -68,8 +70,8 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
     "keep returnTo in its form" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val juror = account("juror@example.com", Some(10), "jury")
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury")
         val html = contentAsString(call(userController(new RecordingMail).editUser(juror.getId, None, Some(Gallery)),
           session(juror)(
             FakeRequest(GET, s"/users/edit/${juror.getId}?returnTo=${URLEncoder.encode(Gallery, "UTF-8")}"))
@@ -81,8 +83,8 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
     "go back to returnTo on Cancel, and where it did without one" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val juror = account("juror@example.com", Some(10), "jury")
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury")
         def cancel(returnTo: Option[String]) = {
           val query = returnTo.fold("")(r => "?returnTo=" + URLEncoder.encode(r, "UTF-8"))
           val html = contentAsString(call(userController(new RecordingMail).editUser(juror.getId, None, returnTo),
@@ -95,8 +97,8 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
 
     "go back to a safe returnTo after a save" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = account("juror@example.com", Some(10), "jury")
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury")
         val result = save(juror, own(juror, "returnTo" -> Gallery): _*)
         (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(Gallery)) and
           (User.findById(juror.getId).map(_.fullname) must beSome("New Name"))
@@ -105,22 +107,22 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
 
     "go where it did before for an unsafe or looping returnTo" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = account("juror@example.com", Some(10), "jury")
-        val admin = account("admin@example.com", Some(10), "admin")
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury")
+        val admin = account(Unique.email("admin"), contest.id, "admin")
         val unsafe = Seq("//evil.example", "https://evil.example", "/\\evil.example", s"/users/edit/${juror.getId}",
-          "/users/save", "/logout", "/switch-contest/10", "/./users/edit/1", "/./logout")
+          "/users/save", "/logout", s"/switch-contest/${contest.getId}", "/./users/edit/1", "/./logout")
         val juror_ = unsafe.map(r => r -> redirectLocation(save(juror, own(juror, "returnTo" -> r): _*)))
         val admin_ = unsafe.map(r => r -> redirectLocation(save(admin, own(admin, "returnTo" -> r): _*)))
         (juror_.filterNot(_._2.contains("/")) must beEmpty) and
-          (admin_.filterNot(_._2.contains("/admin/users?contestId=10")) must beEmpty)
+          (admin_.filterNot(_._2.contains(s"/admin/users?contestId=${contest.getId}")) must beEmpty)
       }
     }
 
     "keep returnTo when a save is refused" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = account("juror@example.com", Some(10), "jury")
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury")
         val result = save(juror, own(juror, "fullname" -> "", "returnTo" -> Gallery): _*)
         (status(result) === BAD_REQUEST) and
           (Jsoup.parse(contentAsString(result)).select("form[action=/users/save] input[name=returnTo]").attr(
@@ -130,11 +132,11 @@ class ProfileReturnToSpec extends AppDbSpec with AccountTestSupport {
 
     "keep returnTo on the profile that shows a save's notice" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = account("juror@example.com", Some(10), "jury")
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury")
         // an own email change: the link is mailed, the profile says so
         val result = save(juror,
-          own(juror, "email" -> "new@example.com", "currentPassword" -> "secret",
+          own(juror, "email" -> Unique.email("new"), "currentPassword" -> "secret",
             "returnTo" -> Gallery): _*)
         (status(result) === SEE_OTHER) and
           (redirectLocation(result) must beSome(
