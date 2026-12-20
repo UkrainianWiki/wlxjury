@@ -17,6 +17,7 @@ import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.createRoot
+import testkit.Unique
 
 import scala.concurrent.Await
 import scala.concurrent.Future
@@ -49,13 +50,14 @@ class ReuseApiSpec extends AppDbSpec {
     "give root the latest scan and a contest's clusters, by session and by the read-only token from the server" in {
       testDbApp { app =>
         SharedTestDb.truncateAll()
-        val c = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, (1L to 10L) ++ (101L to 110L))
-        HealthFixtures.inCountries("Category:Images from Wiki Loves Earth 2021 in ", "Nepal" -> (101L to 110L))
-        val juror = TestData.createAccount(User("Secret Juror", "secret.juror@example.org"))
-        HealthFixtures.round(c, 1, "2020", status = Round.Status.Paused, files = 1L to 10L)
+        val (files2020, files2021) = Unique.pageIds(20).splitAt(10)
+        val c = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, files2020 ++ files2021)
+        HealthFixtures.inCountries("Category:Images from Wiki Loves Earth 2021 in ", "Nepal" -> files2021)
+        val juror = TestData.createAccount(User("Secret Juror", Unique.email("secret.juror", "example.org")))
+        HealthFixtures.round(c, 1, "2020", status = Round.Status.Paused, files = files2020)
         val r2021 =
           HealthFixtures.round(c, 2, "2021", category = Some("Category:Images from Wiki Loves Earth 2021 in Nepal"),
-            files = 101L to 110L, jurors = Seq(juror))
+            files = files2021, jurors = Seq(juror))
         val rootUser = createRoot()
 
         val none = json(get(app, "/api/diagnostics/reuse", as = Some(rootUser)))
@@ -96,6 +98,7 @@ class ReuseApiSpec extends AppDbSpec {
         val token = TestData.createApiToken(rootUser.getId, "diag", Some(90), scope = ApiTokenScope.LocalRead)
         status(get(app, "/api/diagnostics/reuse", token = Some(token))) === OK
         status(get(app, s"/api/diagnostics/reuse/${c.getId}", token = Some(token))) === OK
+        // 999999: an id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
         status(get(app, "/api/diagnostics/reuse/999999", as = Some(rootUser))) === NOT_FOUND
       }
     }
@@ -103,11 +106,12 @@ class ReuseApiSpec extends AppDbSpec {
     "refuse signed out, a contest's admin, and the read-only token from elsewhere or through a proxy" in {
       testDbApp { app =>
         SharedTestDb.truncateAll()
-        val c = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, 1L to 5L)
+        val c = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, Unique.pageIds(5))
         val paths = Seq("/api/diagnostics/reuse", s"/api/diagnostics/reuse/${c.getId}")
         paths.map(p => status(get(app, p))).distinct === Seq(UNAUTHORIZED)
 
-        val admin = TestData.createAccount(User("Admin", "admin@example.org", None, Set("admin"), contestId = c.id))
+        val admin = TestData.createAccount(
+          User("Admin", Unique.email("admin", "example.org"), None, Set("admin"), contestId = c.id))
         val (statuses, logs) = LogCapture("security.authz")(paths.map(p => status(get(app, p, as = Some(admin)))))
         statuses.distinct === Seq(FORBIDDEN)
         logs("security.authz").count(_.contains("requiredRoles=\"root\"")) === 2

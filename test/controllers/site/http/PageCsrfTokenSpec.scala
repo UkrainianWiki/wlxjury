@@ -8,7 +8,7 @@ import play.api.test.FakeRequest
 import security.{ProductionFilters, SourceScan}
 import testkit.Fixtures.verifiedRoot
 import testkit.SharedWikimedia.Fakes
-import testkit.{AccountTestSupport, AppDbSpec}
+import testkit.{AccountTestSupport, AppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -46,7 +46,7 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
   "a signed-out page with a form, for a client that doesn't ask for HTML" should {
     "render the sign-in page with the token in the form and the session, never a 500" in {
       ProductionFilters.withSharedApp { implicit app =>
-        createContests(10)
+        newContest()
         forall(NonHtmlAccepts) { accept =>
           val page = get(app, "/auth", accept)
           status(page) aka s"$accept" must_== OK
@@ -85,20 +85,20 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
 
     "let the sign-in in with the token the page gave a non-HTML client" in {
       ProductionFilters.withSharedApp { implicit app =>
-        createContests(10)
-        val juror = account("juror@example.com", Some(10), "jury", verified = true)
+        val contest = newContest()
+        val juror = account(Unique.email("juror"), contest.id, "jury", verified = true)
         val page = get(app, "/auth", Some("application/json"))
         val inSession = session(page).get("csrfToken").get
         val result = route(app,
           FakeRequest(POST, "/auth")
             .withHeaders(ACCEPT -> "text/html", COOKIE -> "PLAY_SESSION=from-the-page")
             .withSession("csrfToken" -> inSession)
-            .withFormUrlEncodedBody("login" -> "juror@example.com", "password" -> "secret",
+            .withFormUrlEncodedBody("login" -> juror.email, "password" -> "secret",
               "csrfToken" -> tokenIn(page).get, "returnTo" -> s"/users/edit/${juror.getId}"))
           .get
         status(result) === SEE_OTHER
         redirectLocation(result) must beSome(s"/users/edit/${juror.getId}")
-        session(result).get(Secured.UserName) must beSome("juror@example.com")
+        session(result).get(Secured.UserName) must beSome(juror.email)
       }
     }
   }
@@ -145,14 +145,14 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
     "render with the token, never a 500" in {
       // the import page counts the contest's category on Commons: none here
       ProductionFilters.withSharedAppFaking(Fakes.offline) { implicit app =>
-        createContests(10)
+        val c = newContest().getId
         val root = verifiedRoot()
-        val juror = account("juror@example.com", Some(10), "jury", verified = true)
-        val asRoot = Seq(Secured.UserName -> root.email, Secured.CurrentContestId -> "10")
+        val juror = account(Unique.email("juror"), Some(c), "jury", verified = true)
+        val asRoot = Seq(Secured.UserName -> root.email, Secured.CurrentContestId -> c.toString)
         val pages = Seq(
-          "/contests", "/admin/users?contestId=10", "/admin/allUsers", "/admin/rounds?contestId=10",
-          "/admin/rounds/new?contestId=10", s"/users/edit/${juror.getId}", "/admin/importusers?contestId=10",
-          "/admin/greeting?contestId=10", "/admin/criteria?contestId=10", "/contest/10/images",
+          "/contests", s"/admin/users?contestId=$c", "/admin/allUsers", s"/admin/rounds?contestId=$c",
+          s"/admin/rounds/new?contestId=$c", s"/users/edit/${juror.getId}", s"/admin/importusers?contestId=$c",
+          s"/admin/greeting?contestId=$c", s"/admin/criteria?contestId=$c", s"/contest/$c/images",
           s"/admin/users/${juror.getId}/tokens"
         )
         forall(for (path <- pages; accept <- Seq(Some("application/json"), Some("text/plain"))) yield (path, accept)) {
@@ -161,7 +161,7 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
             status(page) aka s"$path $accept" must_== OK
             tokenIn(page) aka s"$path $accept" must beSome
         }
-        val asJuror = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> "10")
+        val asJuror = Seq(Secured.UserName -> juror.email, Secured.CurrentContestId -> c.toString)
         val home = get(app, "/", Some("application/json"), session = asJuror)
         status(home) must be_<(500)
       }
