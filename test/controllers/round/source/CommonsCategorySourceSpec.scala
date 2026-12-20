@@ -20,7 +20,7 @@ import services.jobs.JobStatus
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, AuthzCast, CsrfTestApp}
+import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, Unique}
 import views.RoundLabel
 
 import java.time.Instant
@@ -38,9 +38,18 @@ class CommonsCategorySourceSpec extends AppDbSpec {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 1000, 800)
 
-  /** Commons: the contest's files 1-3 and file 101, outside the contest; the category has 1 and 101. */
-  private class Commons extends FakeCommonsSource((Seq(1L, 2L, 3L, 101L)).map(i => FakeFile(image(i))),
-        members = Map(Intake -> Seq(1L, 101L), Empty -> Nil)) {
+  /** An example's files, their page ids its own ([[Unique.pageIds]]), allocated before its app: the contest's 1-3 and
+    * the 4th ([[outside]]), outside the contest; and its [[Commons]].
+    */
+  private final class Files(val ids: Seq[Long]) {
+    def id(n: Int): Long = ids(n - 1)
+    def outside: Long = id(4)
+    val commons = new Commons(this)
+  }
+
+  /** Commons: the contest's files 1-3 and file 4, outside the contest; the category has 1 and 4. */
+  private class Commons(files: Files) extends FakeCommonsSource(files.ids.map(i => FakeFile(image(i))),
+        members = Map(Intake -> Seq(files.id(1), files.outside), Empty -> Nil)) {
 
     /** The category Intake with no file on Commons now (a newer reading of it fails). */
     @volatile var intakeEmptied = false
@@ -51,25 +60,25 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     override def categoryFileCount(category: String): Option[Long] =
       if (intakeEmptied && category == Intake) Some(0L) else super.categoryFileCount(category)
   }
-  private val commons = new Commons
 
   /** A category with no file on Commons. */
   private lazy val Empty = "Category:Empty"
 
   /** The category filter's files, from the same members. */
-  private def categoryFiles(category: Option[String]): Iterable[Long] =
-    category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(1L, 101L))
+  private def categoryFiles(files: Files)(category: Option[String]): Iterable[Long] =
+    category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(files.id(1), files.outside))
 
-  private def app[T](body: Application => T): T = {
-    commons.intakeEmptied = false
-    testDbAppFaking(Fakes.commons(commons).withCategoryFiles(categoryFiles))(body)
+  /** The example's app, with its files' Commons. */
+  private def app[T](body: Files => Application => T): T = {
+    val files = new Files(Unique.pageIds(4))
+    testDbAppFaking(Fakes.commons(files.commons).withCategoryFiles(categoryFiles(files)))(body(files))
   }
 
   "a Commons category source" should {
 
     "be offered on the round form apart from Category within contest files, with its own box unticked" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/new?contestId=${contest.getId}")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val label = page.select("label[for=source-mode-commons_category]").text
@@ -82,8 +91,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     }
 
     "be saved with the one button, take the category's files from Commons and link the outside ones when ticked" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         val saved = postAs(app, Some(admin.email),
           fields(contest.getId) ++ Seq("categoryToContest" -> "true", "categoryToContestConfirmed" -> "true"))
         // the save (and its inline fill) done before the round is read
@@ -97,7 +106,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         val category = contestDao.findById(contest.getId).get.categoryId.get
         (status(saved) === SEE_OTHER) and (redirectLocation(saved) must beSome(contain("/files"))) and
           (DistributionSource.currentSource(round.getId).map(_._2) must beSome(RoundSourceSnapshot.CommonsCategory)) and
-          (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
+          (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(files.id(1), files.outside)) and
           (review.select(s"#round-review-source a[href^='/admin/rounds/${round.getId}/files?tab=lines']").text ===
             messages("round.source.summary.commons_category", 2, 0, 0)) and
           (browse.select("h2#round-source-title").text must startWith(
@@ -105,24 +114,24 @@ class CommonsCategorySourceSpec extends AppDbSpec {
               RoundLabel.of(round)(messages)))) and
           (browse.select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq === Seq("found",
             "found")) and
-          (linkedIn(category, Seq(101L)) === Set(101L))
+          (linkedIn(category, Seq(files.outside)) === Set(files.outside))
       }
     }
 
     "keep its outside files the round's only when unticked" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
-        (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
-          (linkedIn(category, Seq(101L)) must beEmpty)
+        (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(files.id(1), files.outside)) and
+          (linkedIn(category, Seq(files.outside)) must beEmpty)
       }
     }
 
     "be refused without a category, and take a name without its namespace as the category" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val none = postAs(app, Some(admin.email), fields(contest.getId, ""))
         val page = Jsoup.parse(contentAsString(none))
@@ -133,17 +142,17 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         status(postAs(app, Some(admin.email), fields(contest.getId, "Intake"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         (refused === ((BAD_REQUEST, true, false, 0))) and (round.category must beSome(Intake)) and
-          (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L))
+          (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(files.id(1), files.outside))
       }
     }
 
     "not be saved by an organizer, a juror, another contest's admin, an inactive member or a signed-out user" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
         // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
         val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
-          root = false, admin = false).create()
+          root = false, admin = false, tag = Unique.tag()).create()
         // the inactive member in the round's contest, where its membership is 'no'
         val denied = Seq(cast.organizer -> contest.getId, cast.juror -> contest.getId, cast.otherAdmin -> other.getId,
           cast.inactive.get -> contest.getId).map { case (u, current) =>
@@ -162,8 +171,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
   "the round form's POST with a Commons category" should {
 
     "show a failed reading's reason in its summary, not 0 eligible files (review F51)" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val saved = postAs(app, Some(admin.email), fields(contest.getId, Empty))
         val review = Jsoup.parse(contentAsString(getAs(app, admin, redirectLocation(saved).get)))
@@ -176,8 +185,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     }
 
     "say beside Count that it counts the category's last reading and when, or that it isn't read (F52, G3)" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         // the database's clock around the reading (DbTime: whatever the JVM's and the session's zones)
         def dbNow = sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs =>
           DbTime.fromEpochSeconds(rs.bigDecimal(1))).single().get
@@ -204,7 +213,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     }
 
     "render both choices of the refusals' category count, through the job's message (review of G3)" in {
-      app { implicit app =>
+      app { files => implicit app =>
         implicit val messages: Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         import services.jobs.JobError
         val max = RoundSourceSnapshot.MaxLines.toString
@@ -220,8 +229,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     }
 
     "show a failed reading on the Rounds page with its reason, Retry beside the job's status for an admin only" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         val organizer = TestData.createAccount(User("Org", s"org${contest.getId}@example.com", None, Set("organizer"),
           contestId = contest.id))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
@@ -243,8 +252,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     }
 
     "keep the last reading's lines, left-out files and entries on the review page while a newer reading fails" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val saved = postAs(app, Some(admin.email), fields(contest.getId))
         status(saved) must_== SEE_OTHER
@@ -255,7 +264,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
         sql"""UPDATE job SET state = JSON_SET(state, '$$.pruned',
           JSON_OBJECT('leftOut', 1, 'leftOutTitles', JSON_ARRAY('File:Left.jpg'))) WHERE id = ${fill.id}""".update()
         // a newer reading fails: the category empty on Commons now
-        commons.intakeEmptied = true
+        files.commons.intakeEmptied = true
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, Some(admin.getId))
         val review = Jsoup.parse(contentAsString(getAs(app, admin, redirectLocation(saved).get)))
         // the lines tab, without a version: the version the round shows, the last one read
@@ -275,8 +284,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     }
 
     "keep the Commons category title on the page of a version read before the current one (review of #263)" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
@@ -292,8 +301,8 @@ class CommonsCategorySourceSpec extends AppDbSpec {
     }
 
     "say on Count that the category is being read, not read, or read at a time not known (review of G3)" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         def note(r: Round) =
           (contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${r.getId}")) \ "note").asOpt[String]
@@ -318,7 +327,7 @@ class CommonsCategorySourceSpec extends AppDbSpec {
 
     "be refused without the CSRF token, writing nothing" in {
       CsrfTestApp.withCsrfApp { implicit app =>
-        val (contest, admin) = contestWithFiles()
+        val (contest, admin) = contestWithFiles(new Files(Unique.pageIds(4)))
         val response = route(app,
           FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields(contest.getId): _*)
             .withSession(Secured.UserName -> admin.email))
@@ -330,10 +339,10 @@ class CommonsCategorySourceSpec extends AppDbSpec {
   }
 
   /** A contest with files 1-3 in its category, and its admin. */
-  private def contestWithFiles()(implicit app: Application) = {
+  private def contestWithFiles(files: Files)(implicit app: Application) = {
     val contest = TestData.insertContest(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
-    val images = Seq(1L, 2L, 3L).map(image)
+    val images = files.ids.take(3).map(image)
     addContestFiles(contest.getId, images)
     (contest,
       TestData.createAccount(

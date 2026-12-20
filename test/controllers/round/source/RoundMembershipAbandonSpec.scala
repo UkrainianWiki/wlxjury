@@ -21,7 +21,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
-import testkit.{AppDbSpec, AuthzCast, RulesSection}
+import testkit.{AppDbSpec, AuthzCast, RulesSection, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -48,19 +48,21 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
     * no role; another contest's admin; root; a series admin whose grant reaches the contest (no real row).
     */
   private def setUp(): Fixture = {
-    val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+    val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
     val seriesId = ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
       .toOption.get
     val contest = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal")
     val c = contest.getId
     ContestSeries.setSeries(c, Some(seriesId), root.getId, None)
     TestDb.setSource(c, Some(s"Images from ${contest.name} $thisYear"))
-    val imgs = (1L to 6L).map(i => Image(c * 100 + i, s"File:C$c-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
+    val imgs = Unique.pageIds(6).zipWithIndex.map { case (id, i) =>
+      Image(id, s"File:C$c-${i + 1}.jpg", None, None, 3000, 2000, Some(s"12-345-${i + 1}"))
+    }
     addContestFiles(c, imgs)
-    val other = createContests(20).head.getId
-    val cast = AuthzCast(c, other, inactive = AuthzCast.Inactive.NoRole(), root = false)
+    val other = newContest().getId
+    val cast = AuthzCast(c, other, inactive = AuthzCast.Inactive.NoRole(), root = false, tag = Unique.tag())
     val juror = cast.create().juror
-    val sa = member("series@example.com", "organizer", c)
+    val sa = member(cast.email("series"), "organizer", c)
     SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
     TestData.removeMembership(sa.getId, c)
     val round = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), c, active = true),
@@ -72,6 +74,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
   private def job(f: Fixture, kind: String = RoundMembershipHandler.Kind, status: String = JobStatus.Failed,
       committed: Boolean = true, round: Long = 0L): Long = DB.localTx { implicit s =>
     val r = if (round > 0) round else f.round.getId
+    // 999999: a source version the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
     val state = s"""{"phase": "remove", "committed": $committed, "sourceVersion": 999999}"""
     val params = s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
@@ -96,14 +99,14 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
         val f = setUp()
         val id = job(f)
         val half = RoundMembershipHandler.halfApplied(f.round.getId).map(_.id)
-        val result = abandon(app, f, Some("root@example.com"), id, "Settings changed by hand")
+        val result = abandon(app, f, Some(f.root.email), id, "Settings changed by hand")
         // done before anything is read
         val code = status(result)
         val entry = sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')), comment, actor_id
           FROM contest_change ORDER BY id DESC LIMIT 1""".map(rs =>
           (rs.stringOpt(1), rs.stringOpt(2), rs.long(3))).single()
         def page(url: String) = contentAsString(route(app,
-          FakeRequest(GET, url).withSession(Secured.UserName -> "root@example.com",
+          FakeRequest(GET, url).withSession(Secured.UserName -> f.root.email,
             Secured.CurrentContestId -> f.contest.toString).withCSRFToken)
           .get)
         val stats = page(s"/roundstat/${f.round.getId}")
@@ -123,8 +126,9 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
         val f = setUp()
         val id = job(f)
         val before = changeCount
-        val refused = Seq("admin@example.com", "other-admin@example.com", "organizer@example.com", "juror@example.com",
-          "inactive@example.com", "series@example.com").map(e => e -> status(abandon(app, f, Some(e), id)))
+        val refused =
+          Seq(f.cast.email("admin"), f.cast.email("other-admin"), f.cast.email("organizer"), f.cast.email("juror"),
+            f.cast.email("inactive"), f.seriesAdmin.email).map(e => e -> status(abandon(app, f, Some(e), id)))
         val signedOut = abandon(app, f, None, id)
         (refused.filterNot(_._2 == FORBIDDEN) must beEmpty) and (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue) and
@@ -141,7 +145,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           route(app,
             FakeRequest(POST, s"/admin/jobs/$id/abandon")
               .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-              .withSession(Secured.UserName -> "root@example.com", Secured.CurrentContestId -> f.contest.toString,
+              .withSession(Secured.UserName -> f.root.email, Secured.CurrentContestId -> f.contest.toString,
                 "csrfToken" -> sessionToken)
               .withFormUrlEncodedBody(body: _*))
             .get
@@ -161,7 +165,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
         val early = job(f, committed = false)
         val failed = job(f)
         val before = changeCount
-        def root(id: Long, reason: String = "Stuck") = abandon(app, f, Some("root@example.com"), id, reason)
+        def root(id: Long, reason: String = "Stuck") = abandon(app, f, Some(f.root.email), id, reason)
         val otherKind = status(root(fill))
         val whileRunning = root(running)
         val beforeSave = root(early)
@@ -191,10 +195,10 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
             .withSession(Secured.UserName -> email, Secured.CurrentContestId -> f.contest.toString).withCSRFToken)
           .get)
         val early = job(f, committed = false)
-        val rootBefore = page("root@example.com")
+        val rootBefore = page(f.root.email)
         val id = job(f)
-        val rootNow = page("root@example.com")
-        val adminNow = page("admin@example.com")
+        val rootNow = page(f.root.email)
+        val adminNow = page(f.cast.email("admin"))
         (rootBefore must not(contain("round-membership-abandon"))) and (early must be_>(0L)) and
           (rootNow must contain(s"""class="mt-1 round-membership-abandon" data-job="$id"""")) and
           (rootNow must contain(s"/admin/jobs/$id/abandon")) and
@@ -214,7 +218,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
             "contest" -> f.contest.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> r.rates.id.toString,
             "minMpx" -> "", "minSize" -> "", "mediaType" -> "all").filterNot(b =>
             extra.exists(_._1 == b._1)) ++ extra): _*)
-          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
+          .withSession(Secured.UserName -> f.cast.email("admin"), Secured.CurrentContestId -> f.contest.toString)
           .withCSRFToken)
         .get
 
@@ -244,7 +248,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           // the edit page: the conflicts read, with why
           val page = Jsoup.parse(contentAsString(route(app,
             FakeRequest(GET,
-              s"/admin/rounds/${r.getId}/rules").withSession(Secured.UserName -> "admin@example.com",
+              s"/admin/rounds/${r.getId}/rules").withSession(Secured.UserName -> f.cast.email("admin"),
               Secured.CurrentContestId -> f.contest.toString).withCSRFToken)
             .get))
           (coiCode === BAD_REQUEST) and
@@ -279,7 +283,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
             .filterNot(kv => Set("name", "csrfToken")(kv._1)) :+ ("name" -> "Posted again")
           val posted = route(app,
             FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(again: _*)
-              .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
+              .withSession(Secured.UserName -> f.cast.email("admin"), Secured.CurrentContestId -> f.contest.toString)
               .withCSRFToken)
             .get
           val postedCode = status(posted)
@@ -294,7 +298,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
       "half applied, rolled back" in {
         testDbApp { app =>
           val f = setUp()
-          val juror = User.findByEmail("juror@example.com").head
+          val juror = User.findByEmail(f.cast.email("juror")).head
           val service = TestRoundServices.roundService()
           // a rated round held in review, and a round whose previous round it is, with a half-applied change
           val held = service.submit(Round(None, 0, Some("Held"), f.contest, active = true, rates = Round.ratesById(5)),
@@ -333,7 +337,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
     "refuse as a whole a change of the score rule of a round whose files it takes, naming it; save the rest" in {
       testDbApp { app =>
         val f = setUp()
-        val juror = User.findByEmail("juror@example.com").head
+        val juror = User.findByEmail(f.cast.email("juror")).head
         val service = TestRoundServices.roundService()
         val first = service.createNewRound(
           Round(None, 0, Some("Rated"), f.contest, active = true,
@@ -351,7 +355,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
           FakeRequest(POST, s"/admin/rounds/${stored.getId}/jurors/rating")
             .withFormUrlEncodedBody((RatingChoice.fields(stored.rates.id).toSeq ++
               Seq("averageRule" -> rule, "worstMarkShown" -> "true", "worstMark" -> "true")): _*)
-            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
+            .withSession(Secured.UserName -> f.cast.email("admin"), Secured.CurrentContestId -> f.contest.toString)
             .withCSRFToken)
           .get
         // the round taking its files has a half-applied change

@@ -22,7 +22,7 @@ import services.jobs.{JobJdbc, NewJob}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture}
+import testkit.{AppDbSpec, AuthzCast, CsrfTestApp, LogCapture, Unique}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -38,28 +38,38 @@ class RoundListCsvSpec extends AppDbSpec {
 
   private val Boundary = "----wlxjuryTestBoundary7MA4YWxk"
 
+  /** An example's page ids: `pg(n)` the n-th (up to 103) of a block no other example has ([[Unique.pageIds]]), so its
+    * files' keys are its own (testing practices §1.9a).
+    */
+  private final class Pages {
+    private val first = Unique.pageIds(104).head
+    def apply(n: Long): Long = first + n
+  }
+
   "an uploaded CSV file" should {
 
     "be the round's list, each row's outcome by its row number, a disagreeing file_id reported, not taken [A-35]" in {
-      val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)),
-        FakeFile(Image(102L, "File:New two.jpg", None, None, 1000, 800)),
-        FakeFile(Image(103L, "File:Three.jpg", None, None, 1000, 800)))
+      val pg = new Pages
+      val files = Seq(FakeFile(Image(pg(101), "File:One.jpg", None, None, 1000, 800)),
+        FakeFile(Image(pg(102), "File:New two.jpg", None, None, 1000, 800)),
+        FakeFile(Image(pg(103), "File:Three.jpg", None, None, 1000, 800)))
       val commons = new FakeCommonsSource(files, renamed = Map("File:Old two.jpg" -> "File:New two.jpg"))
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
-        val csv = "filename;file_id;note\r\nOne.jpg;101;a\r\nOld two.jpg;102;b\r\nOne.jpg;;c\r\nMissing.jpg;;d\r\n" +
-          "Three.jpg;999;e\r\nFour.jpg;1.2E+5;f\r\nThree.jpg;103;g\r\n"
+        // 999: a file_id no file of the example has (its page ids are Unique.pageIds', from 1,500,000,000)
+        val csv = s"filename;file_id;note\r\nOne.jpg;${pg(101)};a\r\nOld two.jpg;${pg(102)};b\r\nOne.jpg;;c\r\n" +
+          s"Missing.jpg;;d\r\nThree.jpg;999;e\r\nFour.jpg;1.2E+5;f\r\nThree.jpg;${pg(103)};g\r\n"
         val saved =
           status(postMultipart(app, admin, listFields(contest.getId, ""), Some(csv.getBytes(StandardCharsets.UTF_8))))
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
         val lines = RoundSourceSnapshot.allLines(sourceId).map(l => (l.number, l.shownOutcome, l.pageId))
         (saved === SEE_OTHER) and
-          (lines === Seq((2, "found", Some(101L)), (3, "renamed", Some(102L)), (4, "duplicate", Some(101L)),
-            (5, "missing", None), (6, RoundSourceSnapshot.Mismatch, Some(103L)), (7, RoundSourceSnapshot.BadId, None),
+          (lines === Seq((2, "found", Some(pg(101))), (3, "renamed", Some(pg(102))), (4, "duplicate", Some(pg(101))),
+            (5, "missing", None), (6, RoundSourceSnapshot.Mismatch, Some(pg(103))), (7, RoundSourceSnapshot.BadId, None),
             // a wrong file_id on an earlier row doesn't make the right one a duplicate (#258)
-            (8, "found", Some(103L)))) and
-          (inRound(round.getId) === Set(101L, 102L, 103L))
+            (8, "found", Some(pg(103))))) and
+          (inRound(round.getId) === Set(pg(101), pg(102), pg(103)))
       }
     }
 
@@ -83,7 +93,9 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "take a list of 100,000 rows through the round's job, its saved list kept off the form, and refuse 100,001 [A-35]" in {
-      val listed = (1 to 3).map(i => Image(100000L + i, s"File:Real $i.jpg", None, None, 1000, 800))
+      val listed = Unique.pageIds(3).zipWithIndex.map { case (id, i) =>
+        Image(id, s"File:Real ${i + 1}.jpg", None, None, 1000, 800)
+      }
       // Commons answers 5,000 titles a step: 20 lookup steps for the list
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(listed.map(FakeFile(_)), 5000))) {
         implicit app =>
@@ -124,7 +136,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "refuse a signed-out multipart body before reading it, and more files at once than MaxInFlight with a 503 (#258)" in {
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      val pg = new Pages
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(pg(101), "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
@@ -163,7 +176,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "ask for the file again, never show a saved list as kept, when a refused form had a new file instead (#258)" in {
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      val pg = new Pages
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(pg(101), "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
@@ -190,7 +204,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "ignore a posted field named as the parser's conversion, url-encoded or multipart (#258)" in {
-      val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
+      val pg = new Pages
+      val commons = new FakeCommonsSource(Seq(FakeFile(Image(pg(101), "File:One.jpg", None, None, 1000, 800))))
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         // no file: a posted "list" is not a list, and a posted "refusal" refuses nothing
@@ -211,7 +226,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "log a repost of a new round's form with the same file as the same form, not a changed one (#258)" in {
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      val pg = new Pages
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(pg(101), "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val fields = listFields(contest.getId, "") :+ ("submitToken" -> UUID.randomUUID().toString)
@@ -229,7 +245,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "keep a saved list kept, not asked for again, when a re-apply is refused after its fields bound (#258)" in {
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      val pg = new Pages
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(pg(101), "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
@@ -254,7 +271,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "refuse lines typed into a kept saved list's box, the list kept, its box read only (review F40)" in {
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      val pg = new Pages
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(pg(101), "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
@@ -278,7 +296,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "refuse a body larger than it declared with a 413, nothing saved (#269)" in {
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+      val pg = new Pages
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(Image(pg(101), "File:One.jpg", None,
         None, 1000, 800)))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
@@ -337,7 +356,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "go through the release's filters: the CSRF token in the multipart body, refused without it, 413 over 10 MB [S7]" in {
-      val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
+      val pg = new Pages
+      val commons = new FakeCommonsSource(Seq(FakeFile(Image(pg(101), "File:One.jpg", None, None, 1000, 800))))
       ProductionFilters.withAppWith(Map.empty, bind[CommonsSource].toInstance(commons)) { app =>
         val (contest, admin) = contestWithFiles(Nil)
         val token = CsrfTestApp.token(app)
@@ -362,7 +382,7 @@ class RoundListCsvSpec extends AppDbSpec {
           (status(pasted) === REQUEST_ENTITY_TOO_LARGE) and
           (Jsoup.parse(contentAsString(pasted)).text must contain(messages("round.form.too.large"))) and
           (Jsoup.parse(contentAsString(tooLarge)).text must contain(messages("round.form.file.too.large"))) and
-          (saved === SEE_OTHER) and (round.map(r => inRound(r.getId)) === Some(Set(101L)))
+          (saved === SEE_OTHER) and (round.map(r => inRound(r.getId)) === Some(Set(pg(101))))
       }
     }
   }
@@ -370,16 +390,17 @@ class RoundListCsvSpec extends AppDbSpec {
   "a list version's line report" should {
 
     "download its lines as CSV for the contest's admins and organizers, 404 for anyone else [A-35]" in {
-      val files = Seq(FakeFile(Image(101L, "File:=SUM(A1).jpg", None, None, 1000, 800)))
+      val pg = new Pages
+      val files = Seq(FakeFile(Image(pg(101), "File:=SUM(A1).jpg", None, None, 1000, 800)))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
         // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
         val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
-          root = false, admin = false).create()
+          root = false, admin = false, tag = Unique.tag()).create()
         val (organizer, juror, outsider, inactive) = (cast.organizer, cast.juror, cast.otherAdmin, cast.inactive.get)
         status(postMultipart(app, admin, listFields(contest.getId, ""),
-          Some("filename,file_id\n=SUM(A1).jpg,101\nMissing.jpg,\nBad.jpg,1.2E+5\n".getBytes(
+          Some(s"filename,file_id\n=SUM(A1).jpg,${pg(101)}\nMissing.jpg,\nBad.jpg,1.2E+5\n".getBytes(
             StandardCharsets.UTF_8)))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
@@ -392,7 +413,8 @@ class RoundListCsvSpec extends AppDbSpec {
           (header(CONTENT_DISPOSITION, report) must beSome(contain(".csv"))) and
           (rows.head === RoundSourceController.ReportHeader.mkString(",")) and
           // the formula guard: the name and the title start with '
-          (rows(1) must startWith("2,'=SUM(A1).jpg,101,found,eligible,Eligible,File:=SUM(A1).jpg,101")) and
+          (rows(1) must startWith(
+            s"2,'=SUM(A1).jpg,${pg(101)},found,eligible,Eligible,File:=SUM(A1).jpg,${pg(101)}")) and
           (rows(2) must startWith("3,Missing.jpg,,missing,missing,")) and
           // a file_id that is no page id: exported as given (#258)
           (rows(3) must startWith("4,Bad.jpg,1.2E+5,unreadable,badid,")) and
@@ -410,21 +432,22 @@ class RoundListCsvSpec extends AppDbSpec {
   "a round's entries export" should {
 
     "list its files by page id with source, how added and disqualification, no votes, and upload again as a list [O-10]" in {
+      val pg = new Pages
       val images =
-        Seq(Image(1L, "File:-minus.jpg", None, None, 1000, 800), Image(2L, "File:Two.jpg", None, None, 1000, 800),
-          Image(3L, "File:Three.jpg", None, None, 1000, 800))
+        Seq(Image(pg(1), "File:-minus.jpg", None, None, 1000, 800), Image(pg(2), "File:Two.jpg", None, None, 1000, 800),
+          Image(pg(3), "File:Three.jpg", None, None, 1000, 800))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
         // the admin is contestWithFiles'
-        val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false).create()
+        val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false, tag = Unique.tag()).create()
         val (organizer, juror, outsider) = (cast.organizer, cast.juror, cast.otherAdmin)
         status(postAs(app, admin,
           listFields(contest.getId, "File:-minus.jpg\nFile:Two.jpg\nFile:Three.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
         sql"""UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3)
-                WHERE round_id = ${round.getId} AND page_id = 3""".update()
+                WHERE round_id = ${round.getId} AND page_id = ${pg(3)}""".update()
         val path = s"/admin/rounds/${round.getId}/entries"
         val exported = getAs(app, Some(organizer), path)
         val body = contentAsString(exported)(defaultAwaitTimeout, app.materializer)
@@ -439,12 +462,12 @@ class RoundListCsvSpec extends AppDbSpec {
         val againLines = Jsoup.parse(contentAsString(getAs(app, Some(admin),
           s"/admin/rounds/${again.getId}/files?tab=lines")))
         (status(exported) === OK) and (rows.head === RoundSourceController.EntriesHeader.mkString(",")) and
-          (rows(1) must startWith(s"'-minus.jpg,1,File:-minus.jpg,in,fill,")) and
+          (rows(1) must startWith(s"'-minus.jpg,${pg(1)},File:-minus.jpg,in,fill,")) and
           (rows(1) must contain(s",$sourceId,list,1,eligible,,")) and
           (rows(3) must contain(s",$sourceId,list,3,eligible,manual,")) and
           (review.select(s"a[href='$path']").size === 1) and
           // only its files `in` the round (Q8): the disqualified one listed as not taken, and why
-          (inRound(again.getId) === Set(1L, 2L)) and
+          (inRound(again.getId) === Set(pg(1), pg(2))) and
           (RoundSourceSnapshot.allLines(DistributionSource.currentList(again.getId).get).map(_.shownOutcome) ===
             Seq("found", "found", "skipped_dq")) and
           // counted apart from "not found", with its own status tab on List lines
@@ -467,9 +490,10 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "upload again as the same files when names start with ', '= or =, one guard removed (#258)" in {
+      val pg = new Pages
       val images =
-        Seq(Image(1L, "File:'@Beach.jpg", None, None, 1000, 800), Image(2L, "File:'=x.jpg", None, None, 1000, 800),
-          Image(3L, "File:=x.jpg", None, None, 1000, 800))
+        Seq(Image(pg(1), "File:'@Beach.jpg", None, None, 1000, 800), Image(pg(2), "File:'=x.jpg", None, None, 1000, 800),
+          Image(pg(3), "File:=x.jpg", None, None, 1000, 800))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
         status(postAs(app, admin, listFields(contest.getId, images.map(_.title).mkString("\n")))) must_== SEE_OTHER
@@ -484,7 +508,7 @@ class RoundListCsvSpec extends AppDbSpec {
         // a name starting with ' gets one guard more in this export (the other exports write it as it is)
         (rows.tail.map(_.split(",").head) === Seq("''@Beach.jpg", "''=x.jpg", "'=x.jpg")) and
           (lines.map(_.name) === Seq("'@Beach.jpg", "'=x.jpg", "=x.jpg")) and
-          (lines.map(_.shownOutcome).distinct === Seq("found")) and (inRound(again.getId) === Set(1L, 2L, 3L))
+          (lines.map(_.shownOutcome).distinct === Seq("found")) and (inRound(again.getId) === Set(pg(1), pg(2), pg(3)))
       }
     }
   }
@@ -492,8 +516,9 @@ class RoundListCsvSpec extends AppDbSpec {
   "Also add these files to the contest's files" should {
 
     "link a list's outside files into the contest's files when ticked, so an all-files round counts them [A-36]" in {
-      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val inContest = Image(pg(1), "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
@@ -506,7 +531,7 @@ class RoundListCsvSpec extends AppDbSpec {
           status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
           val listRound = Round.findByContest(contest.getId).filterNot(_.id == allRound.id).head
           val category = contestDao.findById(contest.getId).get.categoryId.get
-          val linked = linkedIn(category, Seq(1L, 101L))
+          val linked = linkedIn(category, Seq(pg(1), pg(101)))
           val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/files")))
           val logged = sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundCreated}
           ORDER BY id DESC LIMIT 1""".map(_.string(1)).single().get
@@ -520,7 +545,7 @@ class RoundListCsvSpec extends AppDbSpec {
           sql"UPDATE job SET status = 'done' WHERE id = $id".update()
           val afterDistribute =
             Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/files")))
-          (before === 0L) and (inRound(listRound.getId) === Set(101L)) and (linked === Set(1L, 101L)) and
+          (before === 0L) and (inRound(listRound.getId) === Set(pg(101))) and (linked === Set(pg(1), pg(101))) and
             (handler.countNew(allRound.getId) === 1L) and
             (review.select("#round-review-to-contest").text must contain("1")) and
             (afterDistribute.select("#round-review-to-contest").text must contain("1")) and
@@ -533,7 +558,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "be refused without “Yes, add them” when ticked, nothing saved, the form saying so at the box (Q9)" in {
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(outside))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
@@ -555,8 +581,9 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "leave a list's files the round's only when unticked, as before" in {
-      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val inContest = Image(pg(1), "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
@@ -564,14 +591,15 @@ class RoundListCsvSpec extends AppDbSpec {
           status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
           val round = Round.findByContest(contest.getId).head
           val category = contestDao.findById(contest.getId).get.categoryId
-          (inRound(round.getId) === Set(101L)) and (category === categoryBefore) and
-            (linkedIn(category.get, Seq(101L)) must beEmpty)
+          (inRound(round.getId) === Set(pg(101))) and (category === categoryBefore) and
+            (linkedIn(category.get, Seq(pg(101))) must beEmpty)
       }
     }
 
     "link the extra files (Add files) when ticked beside them" in {
-      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val inContest = Image(pg(1), "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
@@ -583,16 +611,17 @@ class RoundListCsvSpec extends AppDbSpec {
           status(postAs(app, admin, fields)) must_== SEE_OTHER
           val round = Round.findByContest(contest.getId).head
           val category = contestDao.findById(contest.getId).get.categoryId.get
-          (inRound(round.getId) === Set(1L, 101L)) and
-            (linkedIn(category, Seq(101L)) === Set(101L)) and
+          (inRound(round.getId) === Set(pg(1), pg(101))) and
+            (linkedIn(category, Seq(pg(101))) === Set(pg(101))) and
             // an extra files' choice is the add's, not the round's setting; what it added is logged (Q7b)
             (round.alsoToContest must beFalse) and (toContestEntries(round.getId) === Seq((Some(1L), None)))
       }
     }
 
     "log an edit's Add files choice with the job that links them, and only then (#258)" in {
-      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val inContest = Image(pg(1), "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
@@ -608,20 +637,21 @@ class RoundListCsvSpec extends AppDbSpec {
             extrasToContest = true)
           val category = contestDao.findById(contest.getId).get.categoryId.get
           (before === 0) and (logged === 1) and
-            (linkedIn(category, Seq(101L)) === Set(101L))
+            (linkedIn(category, Seq(pg(101))) === Set(pg(101)))
       }
     }
 
     "turned on by a re-apply, link the files already in the round, log the setting and the count added (F44, Q7a, Q7b)" in {
-      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val inContest = Image(pg(1), "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
           val round = Round.findByContest(contest.getId).head
           val category = contestDao.findById(contest.getId).get.categoryId.get
-          val unlinked = linkedIn(category, Seq(101L))
+          val unlinked = linkedIn(category, Seq(pg(101)))
           // the round form shows it unticked; the re-apply posts the same list with the box ticked and confirmed
           val formBefore = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
           val reapply = listFields(contest.getId, "File:Outside.jpg").map {
@@ -635,7 +665,7 @@ class RoundListCsvSpec extends AppDbSpec {
           WHERE kind = ${ContestChangeJdbc.RoundFiltersReapplied} ORDER BY id DESC LIMIT 1""".map(_.string(1)).single()
           val formAfter = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/rules")))
           (unlinked must beEmpty) and (stored.alsoToContest must beTrue) and
-            (linkedIn(now, Seq(1L, 101L)) === Set(1L, 101L)) and
+            (linkedIn(now, Seq(pg(1), pg(101))) === Set(pg(1), pg(101))) and
             (logged must beSome(contain("alsoToContest"))) and
             (toContestEntries(round.getId) === Seq((Some(1L), None))) and
             (formBefore.select("input[name=listToContest]").hasAttr("checked") must beFalse) and
@@ -646,7 +676,8 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "refuse a forged re-apply turning it on without the source controls' flag or Yes, add them; nothing written (review of #275)" in {
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(FakeFile(outside))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
@@ -665,9 +696,10 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "on as stored, ask nothing for a re-apply that unticks it and ticks the extra files, as the form shows (review of #275)" in {
-      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
-      val extra = Image(102L, "File:Extra.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val inContest = Image(pg(1), "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
+      val extra = Image(pg(102), "File:Extra.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside, extra).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
@@ -686,12 +718,14 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "count only the links it adds, as its inserts count them (#258)" in {
-      val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
+      val pg = new Pages
+      val images = (pg(1) to pg(3)).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Nil))) { implicit app =>
         contestWithFiles(images)
         val counted = DB.localTx { implicit s =>
           val category = TestData.findOrInsertCategory("Category:Counted")
-          (CategoryLinkJdbc.linkCounted(category, Seq(2L, 1L, 2L)), CategoryLinkJdbc.linkCounted(category, Seq(3L, 2L)),
+          (CategoryLinkJdbc.linkCounted(category, Seq(pg(2), pg(1), pg(2))),
+            CategoryLinkJdbc.linkCounted(category, Seq(pg(3), pg(2))),
             CategoryLinkJdbc.linkCounted(category, Nil))
         }
         counted === ((2, 1, 0))
@@ -699,14 +733,15 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "switch a contest whose files are a category of its own name to its own category first, its files copied" in {
-      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val inContest = Image(pg(1), "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
           val legacy = {
             val id = sql"INSERT INTO category (title) VALUES ('Category:Legacy files')".updateAndReturnGeneratedKey()
-            sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, 1)".update()
+            sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, ${pg(1)})".update()
             id
           }
           TestData.setContestCategory(contest.getId, legacy)
@@ -719,7 +754,7 @@ class RoundListCsvSpec extends AppDbSpec {
           val entry = sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
           AND detail LIKE '%to_contest%' ORDER BY id DESC LIMIT 1""".map(_.string(1)).single()
           (now must not(beEqualTo(legacy))) and
-            (linkedIn(now, Seq(1L, 101L)) === Set(1L, 101L)) and
+            (linkedIn(now, Seq(pg(1), pg(101))) === Set(pg(1), pg(101))) and
             // the change log says the contest now uses its own file list, which category it copied and how many (Q9)
             (entry must beSome(contain("Category:Legacy files"))) and
             (form.select("label[for=listToContestConfirmed]").text ===
@@ -729,8 +764,9 @@ class RoundListCsvSpec extends AppDbSpec {
     }
 
     "never link into a category another contest has too: none linked, said on the review page" in {
-      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
-      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val pg = new Pages
+      val inContest = Image(pg(1), "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(pg(101), "File:Outside.jpg", None, None, 1000, 800)
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) {
         implicit app =>
           val (contest, admin) = contestWithFiles(Seq(inContest))
@@ -738,7 +774,7 @@ class RoundListCsvSpec extends AppDbSpec {
           val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
           val shared = {
             val id = sql"INSERT INTO category (title) VALUES ('Category:Shared')".updateAndReturnGeneratedKey()
-            sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, 1)".update()
+            sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, ${pg(1)})".update()
             id
           }
           Seq(contest.getId, other.getId).foreach(TestData.setContestCategory(_, shared))
@@ -750,8 +786,9 @@ class RoundListCsvSpec extends AppDbSpec {
           val round = Round.findByContest(contest.getId).head
           val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files")))
           val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-          (inRound(round.getId) === Set(101L)) and (contestDao.findById(contest.getId).get.categoryId === category) and
-            (linkedIn(category.get, Seq(101L)) must beEmpty) and
+          (inRound(round.getId) === Set(pg(101))) and (contestDao.findById(
+            contest.getId).get.categoryId === category) and
+            (linkedIn(category.get, Seq(pg(101))) must beEmpty) and
             (review.select("#round-review-to-contest").text === messages("round.review.to.contest.shared")) and
             (form.select("#listToContest-shared").text === messages("round.to.contest.shared.note")) and
             (form.select("#listToContestConfirmed").isEmpty must beTrue)
@@ -763,7 +800,7 @@ class RoundListCsvSpec extends AppDbSpec {
         val (contest, _) = contestWithFiles(Nil)
         val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
         // the admin is contestWithFiles'
-        val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false).create()
+        val cast = AuthzCast(contest.getId, other.getId, root = false, admin = false, tag = Unique.tag()).create()
         val csv = Some("filename\nA.jpg\n".getBytes(StandardCharsets.UTF_8))
         val fields = listFields(contest.getId, "") :+ ("listToContest" -> "true")
         val answers =
@@ -801,7 +838,7 @@ class RoundListCsvSpec extends AppDbSpec {
     if (images.nonEmpty) {
       addContestFiles(contest.getId, images)
     }
-    (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
+    (contest, TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id)))
   }
 
   private def inRound(roundId: Long): Set[Long] = RoundImageJdbc.byRound(roundId).map(_.pageId).toSet

@@ -17,10 +17,10 @@ import services.CriteriaSwitch
 import services.RoundService
 import services.distribution.RoundConflictsService
 import services.imports.DeletedFiles
-import testkit.AppDbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData._
+import testkit.{AppDbSpec, Unique}
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import scala.concurrent.Future
@@ -34,7 +34,15 @@ import scala.jdk.CollectionConverters._
 class RoundStatCountsSpec extends AppDbSpec {
 
   private case class Fixture(a: ContestJury, b: ContestJury, round: Round, history: Round, empty: Round, roundB: Round,
-      admin: User, organizer: User, juror: User, organizerB: User, adminB: User, root: User)
+      admin: User, organizer: User, juror: User, organizerB: User, adminB: User, root: User, pg: Pages)
+
+  /** The fixture's page ids: `pg(n)` the n-th (up to 30) of a block no other example has ([[Unique.pageIds]]), so its
+    * files' keys are its own (testing practices §1.9a).
+    */
+  private final class Pages {
+    private val first = Unique.pageIds(31).head
+    def apply(n: Long): Long = first + n
+  }
 
   private val OrgAccount = "Org account"
 
@@ -50,6 +58,7 @@ class RoundStatCountsSpec extends AppDbSpec {
     * people (its organizer has no wiki account).
     */
   private def fixture(): Fixture = {
+    val pg = new Pages
     val a = createContest()
     val b = createContest("WLE")
     val admin = createUser("Admin", "admin", a.id)
@@ -58,9 +67,10 @@ class RoundStatCountsSpec extends AppDbSpec {
     val organizerB = createUser("OrgB", "organizer", b.id)
     val adminB = createUser("AdminB", "admin", b.id)
     val root = createUser("Root", "root", None)
-    val authors = Seq(1L -> Some("Ivan"), 2L -> Some("ivan"), 3L -> Some("[[User:Ivan|Ivan]]"),
-      4L -> Some("{{Unknown|author}}"), 5L -> Some("  "), 6L -> None, 7L -> Some(OrgAccount), 8L -> Some(OrgAccount),
-      9L -> Some(OrgAccount), 20L -> Some("Someone"), 30L -> Some(OrgAccount))
+    val authors = Seq(pg(1) -> Some("Ivan"), pg(2) -> Some("ivan"), pg(3) -> Some("[[User:Ivan|Ivan]]"),
+      pg(4) -> Some("{{Unknown|author}}"), pg(5) -> Some("  "), pg(6) -> None, pg(7) -> Some(OrgAccount),
+      pg(8) -> Some(OrgAccount),
+      pg(9) -> Some(OrgAccount), pg(20) -> Some("Someone"), pg(30) -> Some(OrgAccount))
     val images = authors.map { case (id, author) => Image(id, s"File:F$id.jpg", None, None, 640, 480, author = author) }
     TestData.insertImages(images)
     def img(id: Long) = images.find(_.pageId == id).get
@@ -69,22 +79,22 @@ class RoundStatCountsSpec extends AppDbSpec {
     val history = createRound(a, 3, "H")
     val empty = createRound(a, 4, "E")
     val roundB = createRound(b, 1, "B")
-    saveVotes((1L to 9L).map(id => Vote(img(id), juror, round, 0)))
-    saveVotes(Seq(1L, 2L).map(id => Vote(img(id), juror, history, 0)))
-    saveVotes(Seq(Vote(img(30L), juror, roundB, 0)))
+    saveVotes((pg(1) to pg(9)).map(id => Vote(img(id), juror, round, 0)))
+    saveVotes(Seq(pg(1), pg(2)).map(id => Vote(img(id), juror, history, 0)))
+    saveVotes(Seq(Vote(img(pg(30)), juror, roundB, 0)))
     DB.localTx { implicit s =>
-      DeletedFiles.markDeleted(Seq(8L))
-      sql"UPDATE round_image SET status = 'dq', dq_code = 'coi' WHERE round_id = ${round.getId} AND page_id = 9".update()
+      DeletedFiles.markDeleted(Seq(pg(8)))
+      sql"UPDATE round_image SET status = 'dq', dq_code = 'coi' WHERE round_id = ${round.getId} AND page_id = ${pg(9)}".update()
       sql"""INSERT INTO round_image_event (round_id, page_id, action, code, prior_status, new_status, created_by)
-            VALUES (${history.getId}, 1, 'disqualify', 'coi', 'in', 'dq', ${admin.getId}),
-                   (${history.getId}, 1, 'requalify', 'mistaken_match', 'dq', 'in', ${admin.getId})""".update()
+            VALUES (${history.getId}, ${pg(1)}, 'disqualify', 'coi', 'in', 'dq', ${admin.getId}),
+                   (${history.getId}, ${pg(1)}, 'requalify', 'mistaken_match', 'dq', 'in', ${admin.getId})""".update()
     }
     def comment(r: Round, contest: ContestJury, room: Long) =
       TestData.insertComment(admin.getId, "Admin", r.getId, contest.id, room, s"on $room")
-    Seq(1L, 1L, 2L, 8L).foreach(comment(round, a, _))
-    Seq(1L, 3L, 20L).foreach(comment(pre, a, _))
-    comment(roundB, b, 1L)
-    Fixture(a, b, round, history, empty, roundB, admin, organizer, juror, organizerB, adminB, root)
+    Seq(pg(1), pg(1), pg(2), pg(8)).foreach(comment(round, a, _))
+    Seq(pg(1), pg(3), pg(20)).foreach(comment(pre, a, _))
+    comment(roundB, b, pg(1))
+    Fixture(a, b, round, history, empty, roundB, admin, organizer, juror, organizerB, adminB, root, pg)
   }
 
   private def request(path: String, viewer: Option[User], script: Boolean, contestId: Option[Long] = None) = {
@@ -200,7 +210,7 @@ class RoundStatCountsSpec extends AppDbSpec {
         val e = okCounts(app, f.empty, f.admin)
         // contest B has no conflict-of-interest people: its file by A's organizer is none
         val b = okCounts(app, f.roundB, f.adminB)
-        ((r \ "conflicts").as[Int] === review.matchesTotal) and (review.matches.map(_._1) === Seq(7L, 8L)) and
+        ((r \ "conflicts").as[Int] === review.matchesTotal) and (review.matches.map(_._1) === Seq(f.pg(7), f.pg(8))) and
           ((r \ "disqualified").as[Int] === review.disqualifiedTotal) and (review.disqualifiedTotal === 1) and
           // the history is read only with neither a conflict nor a disqualified file
           ((r \ "history").toOption must beNone) and
@@ -241,7 +251,7 @@ class RoundStatCountsSpec extends AppDbSpec {
     "answer an organizer of both contests, with the session in B, for A's round, keeping the session in B" in {
       testDbApp { app =>
         val f = fixture()
-        val both = TestData.createAccount(User("Both", "both@example.com", None, Set("organizer"), contestId = f.b.id))
+        val both = TestData.createAccount(User("Both", Unique.email("both"), None, Set("organizer"), contestId = f.b.id))
         TestData.addMembership(both.getId, f.a.getId, "organizer")
         forall(Seq(true, false)) { script =>
           val result = route(app, request(s"/roundstat/${f.round.getId}/counts", Some(both), script, f.b.id)).get
@@ -258,7 +268,7 @@ class RoundStatCountsSpec extends AppDbSpec {
         def events(n: Int): Unit = {
           val rows = SQLSyntax.createUnsafely(s"seq_1_to_$n") // MariaDB's sequence engine
           sql"""INSERT INTO round_image_event (round_id, page_id, action, code, prior_status, new_status, created_by)
-                SELECT ${f.empty.getId}, 1, 'disqualify', 'coi', 'in', 'dq', ${f.admin.getId} FROM $rows""".update()
+                SELECT ${f.empty.getId}, ${f.pg(1)}, 'disqualify', 'coi', 'in', 'dq', ${f.admin.getId} FROM $rows""".update()
         }
         events(RoundConflicts.HistoryLimit)
         val atLimit = (okCounts(app, f.empty, f.admin) \ "history").as[Int]
