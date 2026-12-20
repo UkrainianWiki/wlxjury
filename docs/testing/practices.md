@@ -368,6 +368,28 @@ options (files from 1, fewer accounts, another contest's admin), as `RoundFormRe
 authorization matrix, takes that cast from `AuthzCast`, as `CriteriaOffSpec` does. A set-up takes
 its accounts from one of the two, not both.
 
+**1.9a A fixture takes the ids the database assigns; its unique values are its example's own.** A
+contest, round, account or comment gets its id from its insert, as in the app: the fixture returns
+what it inserted and the spec passes that id on (`ac.contest.getId`, `round.getId`), never contest
+10 or round 1. What a fixture picks itself and a unique key holds, or a spec asserts on, comes from
+`testkit.Unique`: an account's email (`Unique.email("admin")`, `admin-<n>@example.com`: one
+account per email), a live series' name (`Unique.name`), a cast's emails (`AuthzCast(…, tag =
+Unique.tag())`); and a file's Commons page id (`images.page_id`, the file's key, from Wikimedia,
+not the database) from `Unique.pageIds(n)` (`TestData.newFiles(n)`), or a file shared read-only
+by the spec's examples. The shared builders do so: `TestDb.newContests(n)` / `newContest()`,
+`Fixtures.adminContest(contests = n)` (its admin, root and jurors at unique emails), `verifiedRoot`,
+`TestData.createUser`, `createRoot`, `newFiles`, `TestDb.contestUser` / `createUsers` (`email<i>-<n>`),
+and `RoundPhaseFixtures.phaseContest` (its emails, root, series and grants; its page ids are
+`1000 × contest id + n`, from the id the database assigned). The
+fixed-id paths stay for the specs not moved yet (the explicit-sessions plan's `db-assigned-ids`):
+`createContests(10, 20)`, `Fixtures.adminContestAt` (contest 10, `admin@example.com`),
+`createFiles(1L to 8L)`, an `AuthzCast` without a tag and `phaseContest(plain = true)`; a new or
+changed fixture doesn't take them. *Why:* examples running at once share one database: two
+inserts of contest 10 or of `admin@example.com` are a duplicate key, and in rolled-back examples a
+deadlock between InnoDB's locks on the key (the test-cost plan's parallel spike, 2026-12-20). `Unique`
+is a counter per JVM: each test JVM has its own database (§8.5), whose rows a cleanup once per fork
+keeps, so a value never comes back within the JVM.
+
 ## 2. Isolation and the shared server
 
 **2.1 Choose isolation by session.** Pure DAO specs with the session threaded:
@@ -1515,6 +1537,11 @@ Ids continue the dependencies doc's T1–T4.
   timestamps set back by SQL, as `RoundJobHoldDbSpec` does for a contest change.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
+- **fixed-ids (1.9a):** specs and package fixtures that pick contest and round ids, emails and
+  page ids themselves (`createContests(10)`, `adminContestAt`, `AuthzCast` without a tag,
+  `phaseContest(plain = true)`, `createFiles(1L to 8L)`, literal `Image(61, …)`, `Round(Some(1), …)`,
+  `"admin@example.com"`; `VoteGalleryIndexSpec`'s scratch database `v85_rerun`). Fix: the
+  explicit-sessions plan's `db-assigned-ids` package PRs, which end with a guard.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
   round job of `review.spec.js`, `round-form-back.spec.js` or `round-menu.spec.js` in another
   worker can reload or change (their rounds are listed there). The reload is held

@@ -2,7 +2,7 @@ package db.scalikejdbc
 
 import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc.{AutoSession, DBSession, scalikejdbcSQLInterpolationImplicitDef}
-import testkit.TestData
+import testkit.{TestData, Unique}
 
 import java.time.ZonedDateTime
 
@@ -56,6 +56,24 @@ trait TestDb {
       TestData.insertImages(missing.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None)))
   }
 
+  /** A contest of one country with its source and own category, as [[createContests]] makes them, with the id the
+    * database assigns: named `contest-<n>` ([[testkit.Unique]]), of 2026 (testing practices §1.9a).
+    */
+  def newContest()(implicit in: SessionOrAuto): ContestJury = newContests(1).head
+
+  /** `count` contests as [[newContest]] makes them, in order. */
+  def newContests(count: Int)(implicit in: SessionOrAuto): Seq[ContestJury] = {
+    implicit val session: DBSession = in.session
+    (1 to count).map { _ =>
+      val contest = TestData.insertContest(None, s"contest${Unique.tag()}", 2026, TestDb.Country)
+      TestDb.setSource(contest.getId, Some(s"Images from ${contest.name}"))
+      contest
+    }
+  }
+
+  /** Contests of the ids given, each `contest<id>` of the year 2000 + id: the fixed ids the specs not yet moved to
+    * [[newContests]] pass (contest 10, 20); a new fixture takes [[newContests]] (testing practices §1.9a).
+    */
   def createContests(contestIds: Long*)(implicit in: SessionOrAuto): Seq[ContestJury] = {
     implicit val session: DBSession = in.session
     contestIds.map { id =>
@@ -68,9 +86,12 @@ trait TestDb {
     }
   }
 
+  /** An account of the contest named `fullname<i>`, its email `email<i>-<n>` ([[testkit.Unique]]): one no other
+    * example has (`users.email` is unique, testing practices §1.9a).
+    */
   def contestUser(i: Long, role: String = "jury")(implicit contest: ContestJury): User =
     User(
-      s"fullname$i", s"email$i", None, Set(role),
+      s"fullname$i", s"email$i${Unique.tag()}", None, Set(role),
       Some("password hash"), contest.id, Some("en"),
       Some(TestDb.now)
     )

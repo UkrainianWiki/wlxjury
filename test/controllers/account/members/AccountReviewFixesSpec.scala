@@ -11,7 +11,7 @@ import play.api.{Application, Configuration}
 import scalikejdbc._
 import services.{AccountTokenService, LinkHost, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import testkit.Fixtures.{adminContest, verifiedRoot}
+import testkit.Fixtures.{adminContestAt, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
@@ -60,7 +60,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
   "H1: an add by wiki account only" should {
     "not join a verified-email account, nor a passwordless one, with an access role" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val verified = account("verified@example.com", None, "no", verified = true, wikiAccount = Some("Wiki one"))
         val passwordless = account("placeholder@example.com", None, "no", password = None, wikiAccount = Some("Wiki two"))
         val mail = new RecordingMail
@@ -80,7 +80,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
   "H2: a session" should {
     "from before S2 not resolve to an account created later for the same address" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val old = account("victim@example.com", None, "no", password = Some("claimer"))
         sql"DELETE FROM users WHERE id = ${old.getId}".update.apply()
 
@@ -116,7 +116,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
   "M1: accepting an invitation" should {
     "kill a pending email-change link the former password holder asked for" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val claimed = account("victim@example.com", None, "no", password = Some("claimer"))
         val (_, emailLink) =
           TestData.createLink(claimed.getId, AccountTokenJdbc.EmailChange, "claimer@example.com")
@@ -193,7 +193,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
     "be cancelled by an admin of its contest only (CSRF, through the router), and give no role once cancelled" in {
       withCsrfApp { app =>
         implicit val a: Application = app
-        val admin10 = adminContest(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
+        val admin10 = adminContestAt(contests = Seq(10, 20), adminEmail = "admin10@example.com").admin
         val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
         val invitee = account("invitee@example.com", None, "no", password = Some("pw"))
         val (_, token) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email,
@@ -218,7 +218,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
 
     "give no role if whoever sent it is no longer an admin of the contest" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val invitee = account("invitee@example.com", None, "no", password = Some("pw"))
         val mail = new RecordingMail
         status(add(mail, admin, 10, "invitee@example.com", "organizer")) === SEE_OTHER
@@ -296,7 +296,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
       implicit val config: Map[String, String] = Map("wlxjury.allowedHosts" -> "jury.wlm.org.ua")
       testDbApp { implicit app =>
         SharedTestDbAccess.truncate()
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val mail = new RecordingMail
         implicit val mat: Materializer = app.materializer
         def addVia(host: String, email: String) =
@@ -317,7 +317,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
     "let an admin send the invitation again to a verified member without a password" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val member = account("member@example.com", Some(10), "jury", password = None, verified = true)
         val mail = new RecordingMail
         status(call(userController(mail).reinvite(member.getId, 10),
@@ -331,7 +331,7 @@ class AccountReviewFixesSpec extends AppDbSpec with AccountTestSupport {
   "nits" should {
     "invite a passwordless account joined by email instead of greeting it with its existing password" in {
       testDbApp { implicit app =>
-        val admin = adminContest().admin
+        val admin = adminContestAt().admin
         val placeholder = account("placeholder@example.com", None, "no", password = None)
         val mail = new RecordingMail
         status(add(mail, admin, 10, "placeholder@example.com")) === SEE_OTHER
