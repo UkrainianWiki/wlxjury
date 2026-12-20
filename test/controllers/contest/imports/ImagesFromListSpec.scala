@@ -14,7 +14,6 @@ class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
   private val categoryDao = CategoryJdbc
 
   private val categoryName = "Category:Category Name"
-  private val contestId = 10
 
   "contest" should {
 
@@ -24,7 +23,7 @@ class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
       val list = resourceAsString("ArmeniaImageList.txt")
       val uniqueNormalizedNames = ImportSource.titles(list)
 
-      val contest = TestData.insertContest(Some(contestId), "WLE", 2020, "Armenia", Some(categoryName))
+      val contest = TestData.insertContest(None, "WLE", 2020, "Armenia", Some(categoryName))
 
       val commons = new MwCommonsSource(Global.commons, CommonsLogin.anonymous(Global.commons))
       new TestImportServices(commons).imageService.importFiles(contest, categoryName, list)

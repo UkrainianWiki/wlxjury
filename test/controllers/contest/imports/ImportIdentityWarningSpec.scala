@@ -12,7 +12,7 @@ import services.imports.{FakeCommonsSource, FakeFile, FakeMonumentListSource, Im
 import services.jobs.JobJdbc
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast}
+import testkit.{AppDbSpec, AuthzCast, Unique}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
@@ -31,17 +31,18 @@ class ImportIdentityWarningSpec extends AppDbSpec {
   private val warning =
     "This contest is Wiki Loves Earth 2020, but the source names Wiki Loves Monuments 2026 in Nepal."
 
-  private val file = FakeFile(Image(9101L, "File:Nepal temple.jpg", None, None, 640, 480, None))
-
-  private def withCommons[T](body: Application => T): T =
+  private def withCommons[T](body: Application => T): T = {
+    // the stub Commons file: an import writes it, so its page id is the example's own
+    val file = FakeFile(Image(Unique.pageIds(1).head, "File:Nepal temple.jpg", None, None, 640, 480, None))
     testDbAppFaking(
       Fakes.commons(new FakeCommonsSource(Seq(file),
         names = Map(nepalName -> NameProbe(page = true, category = true, categoryFiles = 12, pageFiles = Some(3)))))
         .withMonumentLists(new FakeMonumentListSource())
     )(body)
+  }
 
   /** An old international WLE 2020 contest (the Nepal case), with its admin. */
-  private def fixture(source: Option[String] = None, email: String = "admin@example.com"): (ContestJury, User) = {
+  private def fixture(source: Option[String] = None, email: String = Unique.email("admin")): (ContestJury, User) = {
     val contest = TestData.insertContest(None, "Wiki Loves Earth", 2020, "", images = source)
     val admin = TestData.createAccount(User("Admin", email, None, Set("admin"), contestId = contest.id))
     (contest, admin)
@@ -71,7 +72,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
           """(?s).*<div id="source-identity-warning" class="alert alert-warning py-2" role="status"\s+data-src="[^"]+"\s+>This contest.*""")
         html must contain(s"""data-src="/contest/${contest.getId}/importimages/source-identity"""")
 
-        val (own, ownAdmin) = fixture(Some("Category:Images from Wiki Loves Earth 2020"), "own.admin@example.com")
+        val (own, ownAdmin) = fixture(Some("Category:Images from Wiki Loves Earth 2020"), Unique.email("own.admin"))
         val ownHtml = contentAsString(get(app, s"/contest/${own.getId}/images", ownAdmin))
         ownHtml must beMatching("""(?s).*<div id="source-identity-warning"[^>]*\s+hidden></div>.*""")
       }
@@ -92,7 +93,8 @@ class ImportIdentityWarningSpec extends AppDbSpec {
         val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "")
         // the admin is the fixture's; the inactive member has the role "no" here
         val cast =
-          AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRole(), admin = false).create()
+          AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRole(), admin = false,
+            tag = Unique.tag()).create()
         for (user <- Seq(cast.organizer, cast.juror, cast.inactive.get, cast.otherAdmin)) {
           val denied = check(app, contest, user, nepalCategory)
           status(denied) === FORBIDDEN
@@ -113,7 +115,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
     "never switch the session's contest: a script's request (CLAUDE.md, Contest switching)" in {
       withCommons { implicit app =>
         val (contest, admin) = fixture()
-        val (second, _) = fixture(None, "second.admin@example.com")
+        val (second, _) = fixture(None, Unique.email("second.admin"))
         TestData.addMembership(admin.getId, second.getId, "admin")
         val r = route(app,
           FakeRequest(GET, s"/contest/${second.getId}/importimages/source-identity?source=x")
@@ -150,7 +152,7 @@ class ImportIdentityWarningSpec extends AppDbSpec {
         // later, without the flash: the box says it for the contest's source
         contentAsString(get(app, s"/contest/${contest.getId}/images", admin)) must contain(warning)
         // a matching source: no flash
-        val (own, ownAdmin) = fixture(None, "own.admin@example.com")
+        val (own, ownAdmin) = fixture(None, Unique.email("own.admin"))
         val ok = route(app,
           FakeRequest(POST, s"/contest/${own.getId}/importimages")
             .withSession(Secured.UserName -> ownAdmin.email)
