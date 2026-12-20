@@ -251,7 +251,9 @@ the tests keep 1 MB so an oversized batch fails there first, `DistributeImagesBa
 
 **4.5 Pool and thread budget.** The connection pool, the dispatchers and the job workers have the
 sizes of db §5.5–§5.6; a new pool, dispatcher or worker count is checked against that budget, and
-MariaDB's `max_connections` (151) must allow the app's pool.
+MariaDB's `max_connections` (151) must allow the app's pool. The Gatling setups' and `WritePathStress`'s
+`HikariTestPool`s keep the nesting guard off (`refuseNested`, testing §2.4a): a benchmark measures the nested borrows
+production allows, it doesn't refuse them.
 
 **4.6 MariaDB memory.** Production: a 256 MiB buffer pool (applied 2026-11-24)
 (`bench/cnf/recommended-60-wlxjury.cnf`: concurrent buffer-pool reads 9,843 → 49, MariaDB peak

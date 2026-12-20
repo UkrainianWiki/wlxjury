@@ -4,7 +4,6 @@ import controllers.Secured
 import db.scalikejdbc.DbErrors
 import db.scalikejdbc.{PoolTxRunner, SqlLogging}
 import play.api.{Configuration, Logging}
-import scalikejdbc.DB
 import scalikejdbc.DBSession
 import services.jobs.FetchingJobHandler.Step
 
@@ -337,7 +336,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   def cancelOrRefuse(jobId: Long, by: Option[Long] = None): Either[JobScheduler.CancelRefused, Option[Job]] = {
     val ctx =
       try
-        Right(DB.localTx { implicit s =>
+        Right(PoolTxRunner.localTx { implicit s =>
           JobJdbc.lock(jobId).filter(j => j.isActive || j.isFailed).map { j =>
             val ctx = new StepContext(s, by)
             val state = handlers.get(j.kind).fold(j.state)(_.onCancelled(j, ctx))
@@ -367,7 +366,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   def retry(jobId: Long, explicit: Boolean = true, by: Option[Long] = None): Either[JobScheduler.RetryRefused, Job] = {
     val result =
       try
-        DB.localTx { implicit s =>
+        PoolTxRunner.localTx { implicit s =>
           JobJdbc.lock(jobId) match {
             case None                   => Left(JobScheduler.RetryRefused("job.retry.missing"))
             case Some(j) if !j.isFailed => Left(JobScheduler.RetryRefused("job.retry.not.failed", j.status))
@@ -474,7 +473,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
     var attempt = 0
     while (true) {
       try {
-        val outcome = DB.localTx { implicit s =>
+        val outcome = PoolTxRunner.localTx { implicit s =>
           JobJdbc.lock(jobId).filter(j => j.status == JobStatus.Running && j.owner.contains(instanceId)).map { j =>
             val ctx = new StepContext(s)
             val result = step(j, ctx)
@@ -548,7 +547,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   /** Marks a job this instance runs as failed, with its handler's cleanup. */
   private def fail(jobId: Long, error: JobError): Unit =
     try {
-      val ctx = DB.localTx { implicit s =>
+      val ctx = PoolTxRunner.localTx { implicit s =>
         JobJdbc.lock(jobId).filter(j => j.status == JobStatus.Running && j.owner.contains(instanceId)).map { j =>
           val ctx = new StepContext(s)
           val state = handlers.get(j.kind).fold(j.state)(_.onFailed(j.copy(error = Some(error.encode)), ctx))
@@ -571,7 +570,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
   private[jobs] def giveUpIfExhausted(jobId: Long): Unit = {
     val reference = Secured.newReference()
     def record(cleanup: Boolean): Option[(Job, StepContext)] =
-      DB.localTx { implicit s =>
+      PoolTxRunner.localTx { implicit s =>
         JobJdbc.lockExhausted(jobId, settings.lease.toSeconds, settings.maxAttempts).map { j =>
           val ctx = new StepContext(s)
           val error = JobError.attemptsExhausted(j.attempts, reference)

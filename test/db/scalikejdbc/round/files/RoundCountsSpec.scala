@@ -267,7 +267,7 @@ class RoundCountsSpec extends DbSpec {
       // the pool at REPEATABLE READ, as a misconfigured production pool would be
       ConnectionPool.singleton(HikariTestPool(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,
         name = "counts-repeatable-read", minimumIdle = 1, maximumPoolSize = 4,
-        isolation = Some("TRANSACTION_REPEATABLE_READ")))
+        isolation = Some("TRANSACTION_REPEATABLE_READ"), refuseNested = true))
       val refused = try recompute.untilClean()
       finally SharedTestDb.reregisterDefault()
       val kept = (entries(r), gen(r), counts(r, 1L))

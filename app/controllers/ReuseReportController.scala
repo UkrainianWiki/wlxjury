@@ -1,11 +1,10 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, SeriesJdbc, User, WriteTx}
+import db.scalikejdbc.{ContestJuryJdbc, SeriesJdbc, TxRunner, User, WriteTx}
 import modules.BlockingExecutionContext
 import play.api.Configuration
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
-import scalikejdbc.DB
 import services.jobs.{Job, JobJdbc, JobScheduler}
 import services.series.{ReuseReport, ReuseScanHandler}
 
@@ -17,12 +16,12 @@ import javax.inject.Inject
   * token, queuing the job; one at a time: the button is disabled with its reason while a scan is
   * queued or running, and a send all the same is refused); and one contest's report, `/admin/contests/:id/reuse`,
   * read now (one contest: bounded) with the latest finished scan's eras. The pages read in
-  * `DB.readOnly` sessions; the scan's only write is its own job row. Nothing is moved, whatever it
+  * the runner's reads; the scan's only write is its own job row. Nothing is moved, whatever it
   * proposes (CY-4). Root only: everyone else is denied (403, logged on `security.authz`); signed
   * out, the login page. On the blocking pool: a contest's report reads its rounds' files' categories.
   */
 class ReuseReportController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext, jobs: JobScheduler,
-    config: Configuration)
+    config: Configuration, tx: TxRunner)
     extends Secured(cc)
     with I18nSupport {
 
@@ -31,7 +30,7 @@ class ReuseReportController @Inject() (cc: ControllerComponents, blocking: Block
 
   def list(): EssentialAction = withAuthOn(blocking)(root) { user => implicit request =>
     // `active`: the scan that holds the button, by its dedupe key (a retried older scan is not the latest)
-    val (scan, done, series, active) = DB.readOnly { implicit s =>
+    val (scan, done, series, active) = tx.read { implicit s =>
       (ReuseScanHandler.latest(), ReuseScanHandler.latestDone(), SeriesJdbc.findAll().map(x => x.id -> x.name).toMap,
         JobJdbc.activeByDedupeKey(ReuseScanHandler.DedupeKey))
     }
@@ -54,7 +53,7 @@ class ReuseReportController @Inject() (cc: ControllerComponents, blocking: Block
     ContestJuryJdbc.findById(contestId).fold[Result](
       NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
     ) { contest =>
-      val (report, series) = DB.readOnly { implicit s =>
+      val (report, series) = tx.read { implicit s =>
         (ReuseReport.report(contest, ReuseScanHandler.latestEras(), settings),
           SeriesJdbc.findAll().map(x => x.id -> x.name).toMap)
       }

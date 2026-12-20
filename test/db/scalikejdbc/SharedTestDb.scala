@@ -8,8 +8,9 @@ import scalikejdbc.SQL
 import scalikejdbc.{ConnectionPool, DB}
 import testkit.LiveWikimedia
 
+import java.sql.DriverManager
 import java.util.{Map => JMap}
-import scala.util.Try
+import scala.util.{Try, Using}
 
 object SharedTestDb {
 
@@ -226,11 +227,13 @@ object SharedTestDb {
     */
   val Image: String = sys.props.getOrElse("wlxjury.test.mariadb-image", "mariadb:10.6.22")
 
-  /** The test server's version, (major, minor), e.g. (10, 6). */
+  /** The test server's version, (major, minor), e.g. (10, 6). Read on a connection of its own, outside the pool: its
+    * first reader may be inside an example's transaction, where the pool refuses a second one (testing §2.4a).
+    */
   lazy val serverVersion: (Int, Int) = {
     require(initialized)
-    val version = DB.readOnly { implicit s =>
-      SQL("SELECT VERSION()").map(_.string(1)).single.apply().getOrElse("")
+    val version = Using.resource(DriverManager.getConnection(_url, _user, _password)) { c =>
+      DB(c).readOnly(implicit s => SQL("SELECT VERSION()").map(_.string(1)).single.apply().getOrElse(""))
     }
     version.split("[.-]").take(2).map(_.toInt) match { case Array(major, minor) => (major, minor) }
   }
@@ -305,7 +308,8 @@ object SharedTestDb {
     * something replaced it ([[reregisterDefault]]).
     */
   private def registerPools(): Unit = {
-    val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8)
+    val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8,
+      refuseNested = true)
     ConnectionPool.singleton(registered)
     pool = registered
   }

@@ -8,6 +8,7 @@ import org.specs2.specification.AfterEach
 import play.api.libs.json.{JsObject, Json}
 import scalikejdbc._
 import services.jobs._
+import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData._
 
@@ -54,7 +55,7 @@ class RoundHoldSpec extends DbSpec with AfterEach {
     override def step(job: Job, ctx: StepContext): StepResult = {
       implicit val s: DBSession = ctx.session
       val n = (job.state \ "step").asOpt[Int].getOrElse(0) + 1
-      before.remove(n).foreach(_())
+      before.remove(n).foreach(f => AnotherRequest(f()))
       val r = roundOf(job)
       Round.lock(Seq(r))
       val frozen = if (frozenOf(job).nonEmpty) frozenOf(job) else { Round.freeze(Seq(r)); Seq(r) }

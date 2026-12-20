@@ -20,6 +20,7 @@ import services.imports.{
 }
 import services.jobs._
 import services.{GalleryService, RoundService, TestRoundServices}
+import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
@@ -64,11 +65,11 @@ class RoundMembershipHandlerSpec extends DbSpec {
     val afterPhases: mutable.Map[String, () => Unit] = mutable.Map.empty
 
     override protected def beforeLock(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit =
-      atLock.foreach(_(pageIds))
+      atLock.foreach(f => AnotherRequest(f(pageIds)))
 
     override protected def beforeRemove(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = {
       val n = removes.incrementAndGet()
-      duringRemove.foreach(_())
+      duringRemove.foreach(f => AnotherRequest(f()))
       if (failAtRemove.contains(n)) { failAtRemove = None; throw new RuntimeException(s"simulated failure in remove $n") }
     }
 

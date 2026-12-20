@@ -1,6 +1,6 @@
 package services.imports
 
-import db.scalikejdbc.{FirstUploadJdbc, ImageJdbc, User}
+import db.scalikejdbc.{FirstUploadJdbc, ImageJdbc, PoolTxRunner, User}
 import play.api.libs.json._
 import scalikejdbc._
 import services.jobs._
@@ -55,7 +55,7 @@ class FirstUploadBackfillHandler(source: CommonsSource, chunkRows: Int) extends 
 
   def fetch(job: Job): FirstUploadChunk = {
     val st = stateOf(job)
-    val (ids, total) = DB.readOnly { implicit s =>
+    val (ids, total) = PoolTxRunner.read { implicit s =>
       val total = st.total.orElse(sql"""SELECT COUNT(*) FROM images
         WHERE first_upload_checked = FALSE AND deleted_at IS NULL""".map(_.long(1)).single())
       val ids = sql"""SELECT page_id FROM images WHERE page_id > ${st.cursor} AND first_upload_checked = FALSE

@@ -539,7 +539,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     */
   def computeAll(stored: Round, proposed: Round, proposedSource: Option[Long] = None): State = {
     val p = prepare(stored, proposed, None, None, proposedSource)
-    DB.readOnly { implicit session =>
+    PoolTxRunner.read { implicit session =>
       // a list's version looked up already: the lookup writes (a job's step), never this read
       require(proposedSource.forall(id => !DistributionSource.hasPending(id) && !DistributionSource.needsIntake(id)),
         "the proposed list is not looked up yet")

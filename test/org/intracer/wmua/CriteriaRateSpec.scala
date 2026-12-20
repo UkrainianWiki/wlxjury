@@ -3,8 +3,8 @@ package org.intracer.wmua
 import db.scalikejdbc._
 import scalikejdbc._
 import services.imports.DeletedFiles
-import testkit.DbSpec
 import testkit.TestData
+import testkit.{AnotherRequest, DbSpec}
 
 import java.sql.SQLException
 import java.sql.SQLTransactionRollbackException
@@ -295,8 +295,8 @@ class CriteriaRateSpec extends DbSpec {
       val seen: (String, Int, Int) = WriteTx.write { s =>
         val before = count(s)
         // committed by another transaction after this one's first read
-        DB.autoCommit(other =>
-          sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, 1, 2)".update.apply()(other))
+        AnotherRequest(DB.autoCommit(other =>
+          sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES ($id, 1, 2)".update.apply()(other)))
         (isolation(s), before, count(s))
       }
       seen === (("READ-COMMITTED", 0, 1))

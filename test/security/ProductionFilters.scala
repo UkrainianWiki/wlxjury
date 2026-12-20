@@ -5,7 +5,7 @@ import db.scalikejdbc.{SharedDbApp, SharedMessages, SharedPlayApp, SharedTestDb}
 import play.api.inject.guice.GuiceableModule
 import play.api.{Application, Configuration}
 import play.filters.csp.CSPConfig
-import testkit.{LiveWikimedia, SharedWikimedia}
+import testkit.{ExampleScope, LiveWikimedia, SharedWikimedia}
 
 import java.io.File
 import scala.concurrent.Await
@@ -64,7 +64,7 @@ object ProductionFilters {
     SharedTestDb.truncateAll()
     // what the app's singletons kept of Wikimedia's answers, as the shared app's cleanup does
     SharedPlayApp.forgetAnswers(app)
-    LiveWikimedia.checked(body(app))
+    ExampleScope.checked(body(app))
   }
 
   /** [[withSharedApp]] whose Commons, monument lists and category files answer from `fakes` for this example
@@ -100,7 +100,7 @@ object ProductionFilters {
     SharedTestDb.init()
     SharedTestDb.truncateAll()
     val app = build(config, overrides)
-    LiveWikimedia.checked {
+    ExampleScope.checked {
       try body(app)
       finally stop(app)
     }
@@ -125,7 +125,7 @@ object ProductionFilters {
       }
       SharedTestDb.truncateAll()
       SharedPlayApp.forgetAnswers(started)
-      LiveWikimedia.checked(body(started))
+      ExampleScope.checked(body(started))
     }
 
     def stop(): Unit = synchronized {

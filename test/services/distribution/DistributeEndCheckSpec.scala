@@ -6,6 +6,7 @@ import org.intracer.wmua.cmd.DistributeImages
 import scalikejdbc._
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext, StepResult}
 import services.{RoundService, TestRoundServices}
+import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
@@ -47,11 +48,12 @@ class DistributeEndCheckSpec extends DbSpec {
       if (phase == RoundDistributionHandler.Phase.Complete) {
         endChecks.incrementAndGet()
         beforeEndCheck match {
-          case first :: rest => beforeEndCheck = rest; first()
+          case first :: rest => beforeEndCheck = rest; AnotherRequest(first())
           case Nil           => ()
         }
       }
-      if (phase == RoundDistributionHandler.Phase.TopUp) beforeTopUp.get(topUps.incrementAndGet()).foreach(_())
+      if (phase == RoundDistributionHandler.Phase.TopUp)
+        beforeTopUp.get(topUps.incrementAndGet()).foreach(f => AnotherRequest(f()))
       super.step(job, ctx)
     }
   }

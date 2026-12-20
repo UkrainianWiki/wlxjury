@@ -297,7 +297,7 @@ class RoundCountsLockSpec extends DbSpec {
       implicit val contest: ContestJury = createContests(10).head
       // 24 connections, enough for 20 voters, the recompute and the checks at once
       ConnectionPool.singleton(HikariTestPool(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,
-        name = "counts-concurrency", minimumIdle = 2, maximumPoolSize = 24))
+        name = "counts-concurrency", minimumIdle = 2, maximumPoolSize = 24, refuseNested = true))
       try withPool(22) { implicit ec =>
           val (binary, jurors) = setUp(20)
           val criteriaRound = TestData.insertRound(Round(None, 2, None, contest.getId, rates = Round.ratesById(10),
