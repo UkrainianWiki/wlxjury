@@ -13,7 +13,7 @@ import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
 import testkit.LogCapture
 import testkit.TestData
-import testkit.{AppDbSpec, AuthzCast}
+import testkit.{AppDbSpec, AuthzCast, Unique}
 
 import scala.concurrent.Await
 import scala.concurrent.Future
@@ -31,7 +31,7 @@ import scala.concurrent.duration.Duration
 class DiagnosticsApiSpec extends AppDbSpec {
 
   private def root(): User =
-    TestData.createAccount(User("Root", "root@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+    TestData.createAccount(User("Root", Unique.email("root", "example.org"), None, Set(User.ROOT_ROLE), isRoot = true))
 
   private def get(app: Application, path: String, as: Option[User] = None, token: Option[String] = None,
       current: Option[Long] = None): Future[Result] = {
@@ -87,10 +87,10 @@ class DiagnosticsApiSpec extends AppDbSpec {
         val id = n.contest.getId
         status(get(app, s"/api/contests/$id/health")) === UNAUTHORIZED
 
-        val otherContest = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(800L))
+        val otherContest = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "", None, Unique.pageIds(1))
         // the admin is the fixture's; the inactive member has the role "no" here
         val cast = AuthzCast(id, otherContest.getId, inactive = AuthzCast.Inactive.NoRole(), root = false,
-          admin = false).create()
+          admin = false, tag = Unique.tag()).create()
         val otherAdmin = cast.otherAdmin
         val refused = Seq(cast.organizer, cast.juror, cast.inactive.get).map(_ -> n.contest.id) ++
           Seq(otherAdmin -> otherContest.id, otherAdmin -> n.contest.id)
@@ -129,6 +129,7 @@ class DiagnosticsApiSpec extends AppDbSpec {
     "answer 404 for root on a contest that doesn't exist, and 400 for an id that isn't one" in {
       testDbApp { app =>
         val rootUser = root()
+        // 999999: an id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a)
         status(get(app, "/api/contests/999999/health", as = Some(rootUser))) === NOT_FOUND
         (json(get(app, "/api/contests/999999/health", as = Some(rootUser))) \ "error").as[String] === "not_found"
         status(get(app, "/api/contests/abc/health", as = Some(rootUser))) must beOneOf(BAD_REQUEST, NOT_FOUND)
@@ -144,15 +145,15 @@ class DiagnosticsApiSpec extends AppDbSpec {
         val failed = HealthFixtures.importJob(n.contest, "Category:Broken", ImportState(), status = JobStatus.Failed,
           error = Some(JobError("job.error.unexpected", reference = Some("1a2b3c4d")).encode))
         // an import running for 40 minutes, past the setting's 30 (diagnostics.health.distributingMinutes)
-        val slow = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "Armenia", None, Seq(910L))
+        val slow = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "Armenia", None, Unique.pageIds(1))
         val slowJob = HealthFixtures.importJob(slow, "Category:Slow", ImportState(), status = JobStatus.Running)
         sql"UPDATE job SET created_at = NOW(3) - INTERVAL 40 MINUTE WHERE id = $slowJob".update.apply()
         // the latest jobs, read first: the report puts this contest last by its outcome; its running import is
         // under the 30 minutes
-        val quiet = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "Ukraine", None, Seq(900L))
+        val quiet = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2026, "Ukraine", None, Unique.pageIds(1))
         HealthFixtures.importJob(quiet, "Category:Quiet", ImportState(seen = 1, inserted = 1))
         HealthFixtures.importJob(quiet, "Category:Quiet", ImportState(), status = JobStatus.Running)
-        val old = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2019, "", None, Seq(950L))
+        val old = HealthFixtures.contestWithFiles("Wiki Loves Earth", 2019, "", None, Unique.pageIds(1))
         HealthFixtures.importJob(old, "Category:Old", ImportState(), daysAgo = 40)
         sql"UPDATE job SET finished_at = created_at WHERE contest_id = ${old.getId}".update.apply()
         sql"UPDATE round SET status_changed_at = NOW(3) WHERE id = ${n.round1974.getId}".update.apply()

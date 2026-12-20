@@ -13,7 +13,7 @@ import scalikejdbc._
 import services.LastAdminGuard
 import services.series.{ContestSeries, SeriesAdmins}
 import testkit.Fixtures.verifiedRoot
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -56,71 +56,72 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
 
     "be refused when the last admin demotes themselves, to No role or another role, changing nothing" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val a = admin("a@example.com")
+        val c = newContest()
+        val a = admin(Unique.email("a"), c.getId)
         val outcomes = Seq("no", "jury", "organizer", "board").map { r =>
-          val result = save(a, 10, form(a, 10, r))
+          val result = save(a, c.getId, form(a, c.getId, r))
           (r, status(result), contentAsString(result).contains(Refusal))
         }
         (outcomes === Seq("no", "jury", "organizer", "board").map(r => (r, BAD_REQUEST, true))) and
-          (role(a) === Some(User.ADMIN_ROLE))
+          (role(a, c.getId) === Some(User.ADMIN_ROLE))
       }
     }
 
     "be refused for an admin with an unverified email too, creating no invitation" in {
       testDbApp { implicit app =>
-        createContests(10)
+        val c = newContest()
         // a password and an unverified email: another access role is given at once, as any member's
-        val a = admin("a@example.com", verified = false)
-        val result = save(a, 10, form(a, 10, "jury", "sendInvitation" -> "true"))
+        val a = admin(Unique.email("a"), c.getId, verified = false)
+        val result = save(a, c.getId, form(a, c.getId, "jury", "sendInvitation" -> "true"))
         (status(result) === BAD_REQUEST) and (contentAsString(result) must contain(Refusal)) and
-          (role(a) === Some(User.ADMIN_ROLE)) and (invitations(a) === 0L)
+          (role(a, c.getId) === Some(User.ADMIN_ROLE)) and (invitations(a) === 0L)
       }
     }
 
     "let an admin demote another admin, or themselves, while another admin remains; then refuse the last one" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val (a, b, c) = (admin("a@example.com"), admin("b@example.com"), admin("c@example.com"))
-        val other = status(save(a, 10, form(b, 10, "jury")))
-        val self = status(save(c, 10, form(c, 10, "no")))
-        val last = save(a, 10, form(a, 10, "organizer"))
+        val contest = newContest()
+        val id = contest.getId
+        val (a, b, c) = (admin(Unique.email("a"), id), admin(Unique.email("b"), id), admin(Unique.email("c"), id))
+        val other = status(save(a, id, form(b, id, "jury")))
+        val self = status(save(c, id, form(c, id, "no")))
+        val last = save(a, id, form(a, id, "organizer"))
         (other === SEE_OTHER) and (self === SEE_OTHER) and (status(last) === BAD_REQUEST) and
           (contentAsString(last) must contain(Refusal)) and
-          ((role(a), role(b), role(c)) === ((Some("admin"), Some("jury"), Some("no"))))
+          ((role(a, id), role(b, id), role(c, id)) === ((Some("admin"), Some("jury"), Some("no"))))
       }
     }
 
     "count only this contest's admins: an admin of another contest leaves this one's last admin the last" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val a = admin("a@example.com")
-        admin("elsewhere@example.com", contestId = 20)
-        val result = save(a, 10, form(a, 10, "no"))
-        (status(result) === BAD_REQUEST) and (role(a) === Some(User.ADMIN_ROLE))
+        val Seq(c, other) = newContests(2)
+        val a = admin(Unique.email("a"), c.getId)
+        admin(Unique.email("elsewhere"), other.getId)
+        val result = save(a, c.getId, form(a, c.getId, "no"))
+        (status(result) === BAD_REQUEST) and (role(a, c.getId) === Some(User.ADMIN_ROLE))
       }
     }
 
     "let root demote the last admin" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val a = admin("a@example.com")
+        val c = newContest()
+        val a = admin(Unique.email("a"), c.getId)
         val r = verifiedRoot()
-        (status(save(r, 10, form(a, 10, "no"))) === SEE_OTHER) and (role(a) === Some(User.NO_ROLE))
+        (status(save(r, c.getId, form(a, c.getId, "no"))) === SEE_OTHER) and (role(a, c.getId) === Some(User.NO_ROLE))
       }
     }
 
     "of two admins demoting each other at once, refuse the second: it waits for the first's lock, then sees one admin" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val (a, b) = (admin("a@example.com"), admin("b@example.com"))
+        val c = newContest()
+        val (a, b) = (admin(Unique.email("a"), c.getId), admin(Unique.email("b"), c.getId))
         val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
         // a's demotion of b as Edit user's save runs it (the account's row, the guard, the role), held before its commit
         val first = Future {
           DB.localTx { s =>
             User.lockRow(b.getId)(s)
-            val refused = LastAdminGuard.refuses(a, b.getId, 10, "jury")(s)
-            if (!refused) UserContestJdbc.updateRole(b.getId, 10, "jury")(s)
+            val refused = LastAdminGuard.refuses(a, b.getId, c.getId, "jury")(s)
+            if (!refused) UserContestJdbc.updateRole(b.getId, c.getId, "jury")(s)
             held.countDown()
             release.await(60, TimeUnit.SECONDS)
             refused
@@ -128,65 +129,66 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
         }
         held.await(30, TimeUnit.SECONDS)
         // b's demotion of a, through the controller, meanwhile: b is still an admin as committed
-        val second = save(b, 10, form(a, 10, "jury"))
+        val second = save(b, c.getId, form(a, c.getId, "jury"))
         val waited = LockWaits.lockWait(second)
         release.countDown()
         val firstRefused = Await.result(first, 30.seconds)
         (waited === "LOCK WAIT") and (firstRefused must beFalse) and (status(second) === BAD_REQUEST) and
           (contentAsString(second) must contain(Refusal)) and
-          ((role(a), role(b)) === ((Some("admin"), Some("jury"))))
+          ((role(a, c.getId), role(b, c.getId)) === ((Some("admin"), Some("jury"))))
       }
     }
   }
 
   "a live series grant" should {
 
-    /** A series with contest 10 in it (its year 2010), and `holder` granted Admin there by root from `fromYear`. */
-    def series(r: User, holder: User, fromYear: Option[Int]): Unit = {
-      val s = ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId)
+    /** A series with the contest in it, and `holder` granted Admin there by root from `fromYear`. */
+    def series(contest: ContestJury, r: User, holder: User, fromYear: Option[Int]): Unit = {
+      val s = ContestSeries.createSeriesTx(Unique.name("Series"), None, None, None, r.getId)
         .toOption.get
-      ContestSeries.setSeries(10, Some(s), r.getId, None) must beRight
-      SeriesAdmins.grant(r, s, holder.getId, fromYear, None, thisYear = 2010) must beRight
+      ContestSeries.setSeries(contest.getId, Some(s), r.getId, None) must beRight
+      SeriesAdmins.grant(r, s, holder.getId, fromYear, None, thisYear = contest.year) must beRight
     }
 
     "count as an admin of the contests it gives Admin in: the last Admin membership may be demoted" in {
       testDbApp { implicit app =>
-        val contest: ContestJury = createContests(10).head
-        val a = admin("a@example.com")
-        val holder = account("holder@example.com", contest.id, "organizer", verified = true)
-        series(verifiedRoot(), holder, Some(contest.year))
-        (status(save(a, 10, form(a, 10, "no"))) === SEE_OTHER) and (role(a) === Some(User.NO_ROLE))
+        val c = newContest()
+        val a = admin(Unique.email("a"), c.getId)
+        val holder = account(Unique.email("holder"), c.id, "organizer", verified = true)
+        series(c, verifiedRoot(), holder, Some(c.year))
+        (status(save(a, c.getId, form(a, c.getId, "no"))) === SEE_OTHER) and (role(a, c.getId) === Some(User.NO_ROLE))
       }
     }
 
     "not count where it doesn't give Admin (a later start year), nor revoked, nor waiting for root's confirmation" in {
       testDbApp { implicit app =>
-        val contest: ContestJury = createContests(10).head
-        val a = admin("a@example.com")
-        val holder = account("holder@example.com", contest.id, "organizer", verified = true)
-        series(verifiedRoot(), holder, Some(contest.year))
+        val c = newContest()
+        val a = admin(Unique.email("a"), c.getId)
+        val holder = account(Unique.email("holder"), c.id, "organizer", verified = true)
+        series(c, verifiedRoot(), holder, Some(c.year))
         def refusedWith(change: SQLSyntax) = {
-          sql"UPDATE series_admin SET $change".update()
-          val outcome = (status(save(a, 10, form(a, 10, "no"))), role(a))
-          sql"""UPDATE series_admin SET admin_from_year = ${contest.year}, revoked_at = NULL,
-                confirm_needed_at = NULL""".update()
+          sql"UPDATE series_admin SET $change WHERE user_id = ${holder.getId}".update()
+          val outcome = (status(save(a, c.getId, form(a, c.getId, "no"))), role(a, c.getId))
+          sql"""UPDATE series_admin SET admin_from_year = ${c.year}, revoked_at = NULL,
+                confirm_needed_at = NULL WHERE user_id = ${holder.getId}""".update()
           outcome
         }
-        (refusedWith(sqls"admin_from_year = ${contest.year + 1}") === ((BAD_REQUEST, Some("admin")))) and
+        (refusedWith(sqls"admin_from_year = ${c.year + 1}") === ((BAD_REQUEST, Some("admin")))) and
           (refusedWith(sqls"revoked_at = NOW(3)") === ((BAD_REQUEST, Some("admin")))) and
           (refusedWith(sqls"confirm_needed_at = NOW(3)") === ((BAD_REQUEST, Some("admin")))) and
           // the grant as given again: it counts
-          (status(save(a, 10, form(a, 10, "no"))) === SEE_OTHER)
+          (status(save(a, c.getId, form(a, c.getId, "no"))) === SEE_OTHER)
       }
     }
 
     "let the series admin (an Admin by the grant, no Admin membership) demote the last Admin membership" in {
       testDbApp { implicit app =>
-        val contest: ContestJury = createContests(10).head
-        val a = admin("a@example.com")
-        val holder = account("holder@example.com", contest.id, "organizer", verified = true)
-        series(verifiedRoot(), holder, Some(contest.year))
-        (status(save(holder, 10, form(a, 10, "no"))) === SEE_OTHER) and (role(a) === Some(User.NO_ROLE))
+        val c = newContest()
+        val a = admin(Unique.email("a"), c.getId)
+        val holder = account(Unique.email("holder"), c.id, "organizer", verified = true)
+        series(c, verifiedRoot(), holder, Some(c.year))
+        (status(save(holder, c.getId, form(a, c.getId, "no"))) === SEE_OTHER) and (role(a, c.getId) === Some(
+          User.NO_ROLE))
       }
     }
   }
@@ -204,54 +206,54 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
 
     "not demote the contest's last admin when accepted (an invitation a fellow admin, or they, sent): dropped, logged" in {
       testDbApp { implicit app =>
-        createContests(10)
+        val c = newContest()
         // a password and an unverified email; its own invitation, made while another admin remained
-        val b = admin("b@example.com", verified = false)
-        val token = invitation(b, "jury", b)
+        val b = admin(Unique.email("b"), c.getId, verified = false)
+        val token = invitation(b, "jury", b, c.getId)
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.ADMIN_ROLE)) and
-          (dropped(log, b) must beTrue)
+        (accepted.header.status must beLessThan(400)) and (role(b, c.getId) === Some(User.ADMIN_ROLE)) and
+          (dropped(log, b, c.getId) must beTrue)
       }
     }
 
     "demote the last admin when root sent it (root as stored now)" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val b = admin("b@example.com", verified = false)
-        val token = invitation(b, "jury", verifiedRoot())
+        val c = newContest()
+        val b = admin(Unique.email("b"), c.getId, verified = false)
+        val token = invitation(b, "jury", verifiedRoot(), c.getId)
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b) === Some(User.JURY_ROLE)) and
-          (dropped(log, b) must beFalse)
+        (accepted.header.status must beLessThan(400)) and (role(b, c.getId) === Some(User.JURY_ROLE)) and
+          (dropped(log, b, c.getId) must beFalse)
       }
     }
 
     "apply root's invitations into several contests in one acceptance (their Admin rows locked first, in order)" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val b = admin("b@example.com", verified = false)
-        UserContestJdbc.createMembership(b.getId, 20, User.ADMIN_ROLE)
+        val Seq(c, other) = newContests(2)
+        val b = admin(Unique.email("b"), c.getId, verified = false)
+        UserContestJdbc.createMembership(b.getId, other.getId, User.ADMIN_ROLE)
         val r = verifiedRoot()
         // the later contest's first: the writes go in the invitations' order, the locks in contest order
-        val token = invitation(b, "organizer", r, 20)
-        invitation(b, "jury", r)
+        val token = invitation(b, "organizer", r, other.getId)
+        invitation(b, "jury", r, c.getId)
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("jury")) and
-          (role(b, 20) === Some("organizer")) and (dropped(log, b, 10) must beFalse) and
-          (dropped(log, b, 20) must beFalse)
+        (accepted.header.status must beLessThan(400)) and (role(b, c.getId) === Some("jury")) and
+          (role(b, other.getId) === Some("organizer")) and (dropped(log, b, c.getId) must beFalse) and
+          (dropped(log, b, other.getId) must beFalse)
       }
     }
 
     "drop it in each contest where they are the last admin, in one acceptance" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val b = admin("b@example.com", verified = false)
-        UserContestJdbc.createMembership(b.getId, 20, User.ADMIN_ROLE)
-        val token = invitation(b, "jury", b, 20)
-        invitation(b, "organizer", b)
+        val Seq(c, other) = newContests(2)
+        val b = admin(Unique.email("b"), c.getId, verified = false)
+        UserContestJdbc.createMembership(b.getId, other.getId, User.ADMIN_ROLE)
+        val token = invitation(b, "jury", b, other.getId)
+        invitation(b, "organizer", b, c.getId)
         val (accepted, log) = accountLog(accept(token))
-        (accepted.header.status must beLessThan(400)) and (role(b, 10) === Some("admin")) and
-          (role(b, 20) === Some("admin")) and
-          (dropped(log, b, 10) must beTrue) and (dropped(log, b, 20) must beTrue)
+        (accepted.header.status must beLessThan(400)) and (role(b, c.getId) === Some("admin")) and
+          (role(b, other.getId) === Some("admin")) and
+          (dropped(log, b, c.getId) must beTrue) and (dropped(log, b, other.getId) must beTrue)
       }
     }
   }
@@ -260,21 +262,22 @@ class LastAdminGuardSpec extends AppDbSpec with AccountTestSupport {
 
     "change nothing: another contest's admin, an organizer, a juror, an inactive membership, signed out" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val a = admin("a@example.com")
-        val otherAdmin = admin("other@example.com", contestId = 20)
-        val organizer = account("org@example.com", Some(10), "organizer", verified = true)
-        val juror = account("juror@example.com", Some(10), "jury", verified = true)
-        val inactive = account("inactive@example.com", Some(10), "no", verified = true)
+        val Seq(c, other) = newContests(2)
+        val a = admin(Unique.email("a"), c.getId)
+        val otherAdmin = admin(Unique.email("other"), other.getId)
+        val organizer = account(Unique.email("org"), c.id, "organizer", verified = true)
+        val juror = account(Unique.email("juror"), c.id, "jury", verified = true)
+        val inactive = account(Unique.email("inactive"), c.id, "no", verified = true)
         val outcomes = Seq(
-          "another contest's admin" -> status(save(otherAdmin, 20, form(a, 10, "no"))),
-          "an organizer" -> status(save(organizer, 10, form(a, 10, "no"))),
-          "a juror" -> status(save(juror, 10, form(a, 10, "no"))),
-          "an inactive membership" -> status(save(inactive, 10, form(a, 10, "no"))),
-          "signed out" -> status(save(a, 10, form(a, 10, "no"), signedIn = false)))
+          "another contest's admin" -> status(save(otherAdmin, other.getId, form(a, c.getId, "no"))),
+          "an organizer" -> status(save(organizer, c.getId, form(a, c.getId, "no"))),
+          "a juror" -> status(save(juror, c.getId, form(a, c.getId, "no"))),
+          "an inactive membership" -> status(save(inactive, c.getId, form(a, c.getId, "no"))),
+          "signed out" -> status(save(a, c.getId, form(a, c.getId, "no"), signedIn = false)))
         // only an admin of the page's contest, or root, saves another's account; signed out, to the sign-in page
         (outcomes === Seq("another contest's admin" -> FORBIDDEN, "an organizer" -> FORBIDDEN, "a juror" -> FORBIDDEN,
-          "an inactive membership" -> FORBIDDEN, "signed out" -> SEE_OTHER)) and (role(a) === Some(User.ADMIN_ROLE))
+          "an inactive membership" -> FORBIDDEN, "signed out" -> SEE_OTHER)) and (role(a, c.getId) === Some(
+          User.ADMIN_ROLE))
       }
     }
   }

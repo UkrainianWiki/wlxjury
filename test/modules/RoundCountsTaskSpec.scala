@@ -6,6 +6,7 @@ import play.api.Configuration
 import services.counts.RoundCountsRecompute
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.concurrent.duration._
@@ -26,18 +27,19 @@ class RoundCountsTaskSpec extends DbSpec {
 
   "the counts' timer" should {
     "recount a dirty round in the background, with real ticks" in {
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
       val jurors = createUsers("jury", 1, 2)
       val r = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
-      TestData.insertImages(Seq(Image(1L, "File:Image1.jpg", None, None, 640, 480, Some("07-101-0001"))))
-      TestData.insertVotes(jurors.map(j => Vote(1L, j.getId, r, 1)))
+      val Seq(pageId) = Unique.pageIds(1)
+      TestData.insertImages(Seq(Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some("07-101-0001"))))
+      TestData.insertVotes(jurors.map(j => Vote(pageId, j.getId, r, 1)))
       val dirtyBefore = RoundCounts.isClean(r)
       val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
       val timer = new RoundCountsTimer(100.millis, () => { recompute.runOnce(); () }, name = "round-counts-spec")
       val clean = try eventually(15.seconds)(RoundCounts.isClean(r))
       finally timer.stop(1.second)
       (dirtyBefore must beFalse) and (clean must beTrue) and
-        (RoundCounts.of(r, 1L) === Some(RoundCounts.Counts(2, 2, 2, 0, 2))) and
+        (RoundCounts.of(r, pageId) === Some(RoundCounts.Counts(2, 2, 2, 0, 2))) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 

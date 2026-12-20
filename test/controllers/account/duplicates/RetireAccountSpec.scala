@@ -15,10 +15,10 @@ import play.api.test._
 import scalikejdbc._
 import services.{AccountRetirement, UserService}
 import testkit.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import testkit.Fixtures.{adminContestAt, verifiedRoot}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
-import testkit.TestData
 import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{TestData, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -73,15 +73,19 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "retire the edited account with the add: memberships, links and sessions gone, the address freed, logged, no mail" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val admin = adminContestAt(contests = Seq(10, 20), adminName = Some("Admin Ten")).admin
-        val edited = person("Edited Person", "edited@example.org", Some(10), wiki = Some("Old Name"))
-        val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
-        invitation(edited, 10, "organizer")
+        val ac = adminContest(contests = 2, adminName = Some("Admin Ten"))
+        val (admin, contest, other) = (ac.admin, ac.contests(0), ac.contests(1))
+        val c = contest.getId
+        val editedEmail = Unique.email("edited", "example.org")
+        val edited = person("Edited Person", editedEmail, contest.id, wiki = Some("Old Name"))
+        val elsewhere = person("Shared Elsewhere", Unique.email("else.where", "example.org"), other.id,
+          wiki = Some("Shared Wiki"))
+        invitation(edited, c, "organizer")
         val versionBefore = stored(edited).authVersion
-        CoiMembers.forContest(10).keySet must contain(CoiMembers.normalize("Old Name"))
+        CoiMembers.forContest(c).keySet must contain(CoiMembers.normalize("Old Name"))
         val mail = new RecordingMail
 
-        val html = contentAsString(save(mail, admin, 10, form(edited, 10, "jury", "wikiAccount" -> "Shared Wiki")))
+        val html = contentAsString(save(mail, admin, c, form(edited, c, "jury", "wikiAccount" -> "Shared Wiki")))
         val add = item(html, elsewhere).selectFirst("form.wiki-taken-add")
         // unticked, with what it changes in the conflict-of-interest filter before the confirm
         val box = add.selectFirst("input[name=retireAccountId]")
@@ -96,13 +100,13 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         unticked.map(_._1).toSet === Set("csrfToken", "accountId", "role")
 
         val (r, lines) = accountLog {
-          val r = addExisting(admin, 10, unticked :+ ("retireAccountId" -> edited.getId.toString), mail)
+          val r = addExisting(admin, c, unticked :+ ("retireAccountId" -> edited.getId.toString), mail)
           status(r)
           r
         }
         status(r) === SEE_OTHER
         flash(r).get("users-added") must beSome(contain("Account Edited Person was retired."))
-        UserContestJdbc.find(elsewhere.getId, 10) must beSome(UserContest(elsewhere.getId, 10, "jury"))
+        UserContestJdbc.find(elsewhere.getId, c) must beSome(UserContest(elsewhere.getId, c, "jury"))
 
         val gone = stored(edited)
         gone.deletedAt must beSome
@@ -115,25 +119,25 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         liveLinks(edited) === 0L
         // the change log: on the retired account (its address) and on the account added instead
         AccountChangeJdbc.findByUser(edited.getId, None, 10).map(c => (c.field, c.oldValue, c.comment, c.actorId)) ===
-          Seq((AccountChangeJdbc.AccountRetired, Some("edited@example.org"), Some("#" + elsewhere.getId), admin.getId))
-        AccountChangeJdbc.findByUser(elsewhere.getId, Some(10), 10).map(c => (c.field, c.comment)) must contain(
+          Seq((AccountChangeJdbc.AccountRetired, Some(editedEmail), Some("#" + elsewhere.getId), admin.getId))
+        AccountChangeJdbc.findByUser(elsewhere.getId, contest.id, 10).map(c => (c.field, c.comment)) must contain(
           (AccountChangeJdbc.AccountRetired, Some("#" + edited.getId)))
-        lines must contain(s"account_retired accountId=${edited.getId} byAccountId=${admin.getId} contestId=10 " +
+        lines must contain(s"account_retired accountId=${edited.getId} byAccountId=${admin.getId} contestId=$c " +
           s"keptAccountId=${elsewhere.getId} memberships=1 links=1")
-        lines.mkString must not(contain("edited@example.org"))
+        lines.mkString must not(contain(editedEmail))
         mail.sent must beEmpty
 
         // signed in nowhere: by its old address, its wiki account, or an old session
-        User.login("edited@example.org", "secret") must beNone
+        User.login(editedEmail, "secret") must beNone
         User.byUserName("Old Name") must beNone
-        Secured.sessionUser("edited@example.org", Some("10"), Some(versionBefore.toString),
+        Secured.sessionUser(editedEmail, Some(c.toString), Some(versionBefore.toString),
           Some(edited.getId.toString)) must
           beNone
         // the conflict-of-interest filter: its wiki account gone, the added one's in
-        CoiMembers.forContest(10).keySet must not(contain(CoiMembers.normalize("Old Name")))
-        CoiMembers.forContest(10).keySet must contain(CoiMembers.normalize("Shared Wiki"))
+        CoiMembers.forContest(c).keySet must not(contain(CoiMembers.normalize("Old Name")))
+        CoiMembers.forContest(c).keySet must contain(CoiMembers.normalize("Shared Wiki"))
         // listed nowhere: the contest's users, root's all users, the search, the wiki account check
-        User.findByContest(10).map(_.getId) must not(contain(edited.getId))
+        User.findByContest(c).map(_.getId) must not(contain(edited.getId))
         User.findAllLive().map(_.getId) must not(contain(edited.getId))
         User.searchAccounts("Edited", None, 10).map(_._1.getId) must beEmpty
         User.otherAccountsWithWikiAccount(0L, "Old Name") must beEmpty
@@ -141,14 +145,14 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         // its address is free: an add by email creates a new account with it
         implicit val messages: Messages = messagesOf(app)
         val added = userService(mail).addToContest(admin,
-          User("Edited Again", "edited@example.org", None, Set("jury"),
-            None, Some(10)),
-          ContestJuryJdbc.findById(10))
+          User("Edited Again", editedEmail, None, Set("jury"),
+            None, contest.id),
+          ContestJuryJdbc.findById(c))
         added must beAnInstanceOf[UserService.NewAccount]
         added.user.getId must not(beEqualTo(edited.getId))
-        User.findByEmail("edited@example.org").map(_.getId) === Seq(added.user.getId)
+        User.findByEmail(editedEmail).map(_.getId) === Seq(added.user.getId)
         // a stale copy of the retired account is never invited
-        userService(mail).invite(admin, edited, ContestJuryJdbc.findById(10), Some("jury"), mail = false) must
+        userService(mail).invite(admin, edited, ContestJuryJdbc.findById(c), Some("jury"), mail = false) must
           throwA[UserService.AccountNotFound]
         liveLinks(edited) === 0L
         mail.sent must beEmpty
@@ -158,16 +162,18 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "say why it can't be retired, and offer nothing to whom may not retire it at all" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val ac = adminContestAt(contests = Seq(10, 20), adminName = Some("Admin Ten"), named = true, root = true)
-        val (root, admin) = (ac.root, ac.admin)
-        val elsewhere = person("Shared Elsewhere", "else.where@example.org", Some(20), wiki = Some("Shared Wiki"))
-        val voter = person("Voter", "voter@example.org", Some(10))
-        TestData.insertVotes(Seq(Vote(image().pageId, voter.getId, roundOf(10).getId, 1)))
-        val adminTarget = person("Other Admin", "other.admin@example.org", Some(10), "admin")
+        val ac = adminContest(contests = 2, adminName = Some("Admin Ten"), named = true, root = true)
+        val (root, admin, contest, other) = (ac.root, ac.admin, ac.contests(0), ac.contests(1))
+        val c = contest.getId
+        val elsewhere = person("Shared Elsewhere", Unique.email("else.where", "example.org"), other.id,
+          wiki = Some("Shared Wiki"))
+        val voter = person("Voter", Unique.email("voter", "example.org"), contest.id)
+        TestData.insertVotes(Seq(Vote(image().pageId, voter.getId, roundOf(c).getId, 1)))
+        val adminTarget = person("Other Admin", Unique.email("other.admin", "example.org"), contest.id, "admin")
         val mail = new RecordingMail
 
         def addForm(by: User, edited: User, role: String) =
-          item(contentAsString(save(mail, by, 10, form(edited, 10, role, "wikiAccount" -> "Shared Wiki"))), elsewhere)
+          item(contentAsString(save(mail, by, c, form(edited, c, role, "wikiAccount" -> "Shared Wiki"))), elsewhere)
             .selectFirst("form.wiki-taken-add")
 
         val notEmpty = addForm(admin, voter, "jury")
@@ -183,17 +189,17 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         byRoot.select(".wiki-taken-retire-coi").size === 0
 
         // a forged retire with the add: refused by the same rules, the add stays
-        val r = addExisting(admin, 10,
+        val r = addExisting(admin, c,
           Seq("accountId" -> elsewhere.getId.toString, "role" -> "jury",
             "retireAccountId" -> adminTarget.getId.toString))
         status(r) === SEE_OTHER
         flash(r).get("users-added") must beSome(contain(
           "Other Admin was not retired: it is an admin; only root can retire it."))
         retired(adminTarget) must beFalse
-        UserContestJdbc.find(elsewhere.getId, 10) must beSome
+        UserContestJdbc.find(elsewhere.getId, c) must beSome
         // an account the admin may not change: named by its id only
-        val inTwenty = person("Twenty Only", "twenty@example.org", Some(20))
-        val forged = addExisting(admin, 10,
+        val inTwenty = person("Twenty Only", Unique.email("twenty", "example.org"), other.id)
+        val forged = addExisting(admin, c,
           Seq("accountId" -> elsewhere.getId.toString, "role" -> "jury",
             "retireAccountId" -> inTwenty.getId.toString))
         flash(forged).get("users-added") must beSome(
@@ -207,13 +213,14 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "retire nothing when the add gives nothing, and refuse a save of an account retired meanwhile" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        val ac = adminContestAt(contests = Seq(10, 20), adminName = Some("Admin Ten"), named = true, root = true)
-        val (root, admin) = (ac.root, ac.admin)
-        val edited = person("Edited Person", "edited@example.org", Some(10))
+        val ac = adminContest(contests = 2, adminName = Some("Admin Ten"), named = true, root = true)
+        val (root, admin, contest, other) = (ac.root, ac.admin, ac.contests(0), ac.contests(1))
+        val c = contest.getId
+        val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)
         // an account with a password and no address: an add by id gives it nothing (no invitation can reach it)
-        val noEmail = TestData.createAccountIn(User("No Email", "", None, Set("jury"), Some(hash("secret")), Some(20),
+        val noEmail = TestData.createAccountIn(User("No Email", "", None, Set("jury"), Some(hash("secret")), other.id,
           wikiAccount = Some("Shared Wiki")))
-        val r = addExisting(admin, 10,
+        val r = addExisting(admin, c,
           Seq("accountId" -> noEmail.getId.toString, "role" -> "jury",
             "retireAccountId" -> edited.getId.toString))
         status(r) === SEE_OTHER
@@ -221,8 +228,8 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         retired(edited) must beFalse
 
         // root's form of the account, saved after it was retired: nothing written
-        AccountRetirement.retire(root, edited.getId, Some(10), None).isRight must beTrue
-        val saved = save(new RecordingMail, root, 10, form(edited, 10, "jury", "fullname" -> "Renamed"))
+        AccountRetirement.retire(root, edited.getId, contest.id, None).isRight must beTrue
+        val saved = save(new RecordingMail, root, c, form(edited, c, "jury", "fullname" -> "Renamed"))
         status(saved) === BAD_REQUEST
         contentAsString(saved) must contain("This account has been retired meanwhile; nothing was saved.")
         stored(edited).fullname === "Edited Person"
@@ -232,13 +239,14 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
     "need the CSRF token, through the router" in {
       withCsrfApp { app =>
         implicit val a: Application = app
-        createContests(30)
+        val contest = newContest()
         val root = verifiedRoot(named = true)
-        val edited = person("Edited Person", "edited@example.org", Some(30))
-        val elsewhere = person("Shared Elsewhere", "else.where@example.org", None, wiki = Some("Shared Wiki"))
+        val edited = person("Edited Person", Unique.email("edited", "example.org"), contest.id)
+        val elsewhere = person("Shared Elsewhere", Unique.email("else.where", "example.org"), None,
+          wiki = Some("Shared Wiki"))
         val sessionToken = csrfToken(app)
         val refused = route(app,
-          FakeRequest(POST, "/admin/users/add-existing?contestId=30")
+          FakeRequest(POST, s"/admin/users/add-existing?contestId=${contest.getId}")
             .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
             .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury",
@@ -249,7 +257,7 @@ class RetireAccountSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.findByUser(elsewhere.getId) must beEmpty
 
         val done = route(app,
-          FakeRequest(POST, "/admin/users/add-existing?contestId=30")
+          FakeRequest(POST, s"/admin/users/add-existing?contestId=${contest.getId}")
             .withHeaders(COOKIE -> "PLAY_SESSION=x", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> root.email, "csrfToken" -> sessionToken)
             .withFormUrlEncodedBody("accountId" -> elsewhere.getId.toString, "role" -> "jury",

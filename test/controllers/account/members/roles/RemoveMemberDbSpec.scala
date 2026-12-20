@@ -8,9 +8,9 @@ import scalikejdbc._
 import services.MembershipRemoval._
 import services.distribution.RoundDistributionHandler
 import services.{MembershipRemoval, TestRoundServices}
-import testkit.TestData
-import testkit.TestData.{addToContestCategory, createFiles}
+import testkit.TestData.{addToContestCategory, newFiles}
 import testkit.{AccountTestSupport, DbSpec}
+import testkit.{TestData, Unique}
 
 import java.util.concurrent.CountDownLatch
 import scala.concurrent.ExecutionContext.Implicits.global
@@ -26,19 +26,19 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
   "removing a member [D1, D6]" should {
 
     "refuse the second of two admins removing each other at once: it waits, then finds the last admin [D2, D8]" in {
-      createContests(10)
-      val (a, b) = (admin("a@example.com"), admin("b@example.com"))
+      implicit val contest: ContestJury = newContest()
+      val (a, b) = (admin(Unique.email("a")), admin(Unique.email("b")))
       val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
       val first = Future {
         DB.localTx { s =>
-          val r = MembershipRemoval.removeIn(a, b.getId, 10)(s)
+          val r = MembershipRemoval.removeIn(a, b.getId, contest.getId)(s)
           held.countDown()
           release.await()
           r
         }
       }
       held.await()
-      val second = Future(MembershipRemoval.remove(b, a.getId, 10))
+      val second = Future(MembershipRemoval.remove(b, a.getId, contest.getId))
       val waited = LockWaits.lockWait(second)
       release.countDown()
       Await.result(first, 30.seconds)
@@ -50,10 +50,10 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
   "a placeholder with work elsewhere, and a round job queued during the removal" should {
 
     "refuse as a round job, writing nothing, when the placeholder's retirement finds a job queued after the rules' read" in {
-      createContests(10)
-      val a = admin("a@example.com")
+      implicit val contest: ContestJury = newContest()
+      val a = admin(Unique.email("a"))
       val p = placeholder("Raced Wiki")
-      val link = invitation(p, 10, AccountTokenJdbc.PasswordReset)
+      val link = invitation(p, contest.getId, AccountTokenJdbc.PasswordReset)
       val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
       // holds the password link's row: the removal reads its rules, then waits to revoke it
       val holding = Future {
@@ -65,10 +65,10 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
       }
       held.await()
       val (removing, log) = {
-        val f = Future(accountLog(MembershipRemoval.remove(a, p.getId, 10)))
+        val f = Future(accountLog(MembershipRemoval.remove(a, p.getId, contest.getId)))
         val waited = LockWaits.lockWait(f)
         sql"""INSERT INTO job (kind, contest_id, status, params, state)
-              VALUES (${RoundDistributionHandler.Kind}, 10, 'running', '{}', '{}')""".update()
+              VALUES (${RoundDistributionHandler.Kind}, ${contest.getId}, 'running', '{}', '{}')""".update()
         release.countDown()
         Await.result(holding, 30.seconds)
         val (result, lines) = Await.result(f, 30.seconds)
@@ -77,19 +77,19 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
       (removing === ("LOCK WAIT" -> Left(RoundJob))) and (role(p) must beSome("jury")) and (retired(p) must beFalse) and
         (liveLinks(p) === 1L) and (changes(p, AccountChangeJdbc.MembershipRemoved) must beEmpty) and
         (log === Seq(
-          s"membership_remove_refused accountId=${p.getId} byAccountId=${a.getId} contestId=10 reason=round_job"))
+          s"membership_remove_refused accountId=${p.getId} byAccountId=${a.getId} contestId=${contest.getId} reason=round_job"))
     }
   }
 
   "a removal and a round's jurors" should {
 
     def setUp(): (ContestJury, Seq[User], User, User) = {
-      implicit val contest: ContestJury = createContests(10).head
-      val imgs = createFiles(1L to 4L)(i => s"12-345-$i")
+      implicit val contest: ContestJury = newContest()
+      val imgs = newFiles(4)(i => s"12-345-$i")
       addToContestCategory(contest.getId, imgs)
       val js = createUsers("jury", 1 to 2).sortBy(_.getId)
       val extra = createUsers("jury", 100).head
-      (contest, js, extra, admin("a@example.com"))
+      (contest, js, extra, admin(Unique.email("a")))
     }
 
     def roundUsers(roundId: Long): Seq[Long] =
@@ -105,7 +105,7 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
       val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
       val removing = Future {
         DB.localTx { s =>
-          val r = MembershipRemoval.removeIn(a, extra.getId, 10)(s)
+          val r = MembershipRemoval.removeIn(a, extra.getId, contest.getId)(s)
           held.countDown()
           release.await()
           r
@@ -117,7 +117,8 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
       release.countDown()
       Await.result(removing, 30.seconds).role === "jury"
       val created = Await.result(creating, 60.seconds)
-      (waited === "LOCK WAIT") and (roundUsers(created.getId) === js.map(_.getId)) and (role(extra) must beNone)
+      (waited === "LOCK WAIT") and (roundUsers(created.getId) === js.map(_.getId)) and (role(extra,
+        contest.getId) must beNone)
     }
 
     "make a removal wait for a round creation holding the person's row, then refuse it" in {
@@ -127,7 +128,7 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
       // as every round_user writer that gives a juror tasks does: the jury membership under a shared lock, then the row
       val inserting = Future {
         DB.localTx { s =>
-          User.lockLiveJurors(10, Seq(extra.getId))(s) must contain(extra.getId)
+          User.lockLiveJurors(contest.getId, Seq(extra.getId))(s) must contain(extra.getId)
           sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES (${round.getId}, ${extra.getId}, 'jury', TRUE)"
             .update.apply()(s)
           held.countDown()
@@ -135,12 +136,12 @@ class RemoveMemberDbSpec extends DbSpec with AccountTestSupport {
         }
       }
       held.await()
-      val removing = Future(MembershipRemoval.remove(a, extra.getId, 10))
+      val removing = Future(MembershipRemoval.remove(a, extra.getId, contest.getId))
       val waited = LockWaits.lockWait(removing)
       release.countDown()
       Await.result(inserting, 30.seconds)
       (waited === "LOCK WAIT") and (Await.result(removing, 30.seconds) === Left(Work)) and
-        (role(extra) must beSome("jury"))
+        (role(extra, contest.getId) must beSome("jury"))
     }
   }
 }
@@ -150,10 +151,16 @@ private[members] object RemoveMemberFixture extends AccountTestSupport {
 
   private implicit val autoSession: DBSession = AutoSession
 
-  def admin(email: String, contestId: Long = 10): User =
+  /** An admin of the contest. */
+  def admin(email: String)(implicit contest: ContestJury): User = adminIn(contest.getId, email)
+
+  def adminIn(contestId: Long, email: String): User =
     account(email, Some(contestId), User.ADMIN_ROLE, verified = true)
 
-  def role(u: User, contestId: Long = 10): Option[String] = UserContestJdbc.find(u.getId, contestId).map(_.role)
+  /** The account's role in the contest. */
+  def role(u: User)(implicit contest: ContestJury): Option[String] = role(u, contest.getId)
+
+  def role(u: User, contestId: Long): Option[String] = UserContestJdbc.find(u.getId, contestId).map(_.role)
 
   def changes(u: User, field: String): Seq[AccountChange] =
     AccountChangeJdbc.findByUser(u.getId, None, 50).filter(_.field == field)
@@ -168,6 +175,7 @@ private[members] object RemoveMemberFixture extends AccountTestSupport {
 
   def retired(u: User): Boolean = User.findById(u.getId).exists(_.deletedAt.nonEmpty)
 
-  def placeholder(name: String): User =
-    TestData.createAccountIn(User(name, "", None, Set("jury"), None, Some(10L), wikiAccount = Some(name)))
+  /** A placeholder of the contest: a juror known by the wiki account `name` alone, without an email. */
+  def placeholder(name: String)(implicit contest: ContestJury): User =
+    TestData.createAccountIn(User(name, "", None, Set("jury"), None, contest.id, wikiAccount = Some(name)))
 }

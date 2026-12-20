@@ -19,10 +19,10 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import scalikejdbc._
 import services.AccountTokenService
-import testkit.Fixtures.{adminContestAt, verifiedRoot}
+import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn._
 import testkit.TestData
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AppDbSpec, RecordingMail, Unique}
 import views.ExternalLinksCheck
 
 import scala.concurrent.Future
@@ -91,9 +91,10 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   "the users page's links to Commons" should {
     "open in a new tab, the user page's with Commons' mark, the talk and email buttons unmarked" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
-        account("wiki@example.com", Some(10), "jury", wikiAccount = Some("Jane Doe"))
-        val doc = Jsoup.parse(usersPage(admin, 10))
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        account(Unique.email("wiki"), Some(contestId), "jury", wikiAccount = Some("Jane Doe"))
+        val doc = Jsoup.parse(usersPage(admin, contestId))
         // the user page and the talk page
         (doc.select("a[href^=https://commons.wikimedia.org/wiki/User:Jane_Doe]").size === 1) and
           (doc.select("a[href*=User_talk:Jane_Doe]").size must be_>=(1)) and
@@ -107,73 +108,80 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   "an admin's change of another account's email" should {
     "be made directly for an account with a password and a verified address, which keeps the password" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val admin = account("admin@example.com", Some(10), "admin", verified = true).copy(fullname = "Anna Admin")
+        val contestId = newContest().getId
+        val admin =
+          account(Unique.email("admin"), Some(contestId), "admin", verified = true).copy(fullname = "Anna Admin")
         User.updateUser(admin.getId, "Anna Admin", None)
-        val juror = account("placeholder@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
-        UserIdentityJdbc.create(UserIdentity("google", "g-1", juror.getId, Some("placeholder@example.com"), None))
+        val juror =
+          account(Unique.email("placeholder"), Some(contestId), "jury", password = Some("pw-juror"), verified = true)
+        UserIdentityJdbc.create(UserIdentity("google", s"g-1${Unique.tag()}", juror.getId, Some(juror.email), None))
         val version = authVersion(juror.getId)
         val mail = new RecordingMail
+        // typed with capitals, stored in lower case
+        val newEmail = Unique.email("juror", "example.org")
+        val typed = newEmail.capitalize.replace("@example.org", "@Example.org")
 
-        val result = save(mail, admin, Some(10),
-          form(juror, Some(10), "jury", "email" -> "Juror@Example.org",
+        val result = save(mail, admin, Some(contestId),
+          form(juror, Some(contestId), "jury", "email" -> typed,
             "comment" -> "address from the WLE team list"): _*)
         status(result) === SEE_OTHER
         val notice = flash(result).get("users-added").getOrElse("")
-        notice must contain("juror@example.org")
+        notice must contain(newEmail)
         notice must contain("current password")
         notice must contain("notice was emailed to the former address")
 
         val changed = reloaded(juror)
-        changed.email === "juror@example.org"
+        changed.email === newEmail
         changed.emailVerified must beFalse
         // the same password, with the new address; the old address signs in no more
-        User.login("juror@example.org", "pw-juror") must beSome
-        User.login("placeholder@example.com", "pw-juror") must beNone
+        User.login(newEmail, "pw-juror") must beSome
+        User.login(juror.email, "pw-juror") must beNone
         authVersion(juror.getId) must not(beEqualTo(version))
         UserIdentityJdbc.findByUser(juror.getId) must beEmpty
         // its existing membership stays: it still votes in its rounds
-        UserContestJdbc.findByUser(juror.getId).map(m => (m.contestId, m.role)) === Seq((10L, "jury"))
+        UserContestJdbc.findByUser(juror.getId).map(m => (m.contestId, m.role)) === Seq((contestId, "jury"))
 
         // no invitation (unticked), only the short notice to the former, verified address
-        mail.recipients === Seq("placeholder@example.com")
+        mail.recipients === Seq(juror.email)
         val body = mail.sent.head._4
         body must contain("j***@example.org")
         body must contain("Anna Admin")
         body must not(contain("http"))
-        body must not(contain("juror@example.org"))
+        body must not(contain(newEmail))
         AccountTokenJdbc.findByUser(juror.getId) must beEmpty
 
         val entries = log(juror.getId)
         entries.map(e => (e.field, e.oldValue, e.newValue, e.mailSent, e.contestId, e.actorId, e.comment)) ===
-          Seq((AccountChangeJdbc.Email, Some("placeholder@example.com"), Some("juror@example.org"), Some(true), Some(10L),
+          Seq((AccountChangeJdbc.Email, Some(juror.email), Some(newEmail), Some(true), Some(contestId),
             admin.getId, Some("address from the WLE team list")))
       }
     }
 
     "send no notice when the former address was unverified, and an invitation only if ticked" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
-        val first = account("first@example.com", Some(10), "jury", password = Some("pw-1"))
-        val second = account("second@example.com", Some(10), "jury", password = Some("pw-2"))
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val first = account(Unique.email("first"), Some(contestId), "jury", password = Some("pw-1"))
+        val second = account(Unique.email("second"), Some(contestId), "jury", password = Some("pw-2"))
+        val (firstNew, secondNew) = (Unique.email("first.new"), Unique.email("second.new"))
         val mail = new RecordingMail
 
-        status(save(mail, admin, Some(10), form(first, Some(10), "jury", "email" -> "first.new@example.com"): _*)) ===
+        status(save(mail, admin, Some(contestId), form(first, Some(contestId), "jury", "email" -> firstNew): _*)) ===
           SEE_OTHER
         mail.sent must beEmpty
-        reloaded(first).email === "first.new@example.com"
-        User.login("first.new@example.com", "pw-1") must beSome
+        reloaded(first).email === firstNew
+        User.login(firstNew, "pw-1") must beSome
         log(first.getId).map(e => (e.field, e.mailSent)) === Seq((AccountChangeJdbc.Email, Some(false)))
 
-        val ticked = save(mail, admin, Some(10),
-          form(second, Some(10), "jury", "email" -> "second.new@example.com",
+        val ticked = save(mail, admin, Some(contestId),
+          form(second, Some(contestId), "jury", "email" -> secondNew,
             "sendInvitation" -> "true"): _*)
         status(ticked) === SEE_OTHER
         flash(ticked).get("users-added") must beSome(contain("An invitation has been sent"))
-        mail.recipients === Seq("second.new@example.com")
+        mail.recipients === Seq(secondNew)
         AccountTokenService.check(mail.lastToken, AccountTokenJdbc.SetsPassword) must beRight
         // until the invitation is used, the password still signs in
-        User.login("second.new@example.com", "pw-2") must beSome
+        User.login(secondNew, "pw-2") must beSome
         log(second.getId).map(e => (e.field, e.mailSent)) ===
           Seq((AccountChangeJdbc.Invitation, Some(true)), (AccountChangeJdbc.Email, Some(false)))
       }
@@ -181,52 +189,59 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "be made directly by root, for an account in a contest root is not in" in {
       testDbApp { implicit app =>
-        createContests(10)
+        val contestId = newContest().getId
         val root = verifiedRoot()
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
+        val juror = account(Unique.email("juror"), Some(contestId), "jury", password = Some("pw-juror"), verified = true)
+        val moved = Unique.email("moved")
         val mail = new RecordingMail
 
-        status(save(mail, root, None, form(juror, Some(10), "jury", "email" -> "moved@example.com"): _*)) === SEE_OTHER
-        reloaded(juror).email === "moved@example.com"
-        User.login("moved@example.com", "pw-juror") must beSome
-        mail.recipients === Seq("juror@example.com") // the notice only, no confirmation link
+        status(save(mail, root, None, form(juror, Some(contestId), "jury", "email" -> moved): _*)) === SEE_OTHER
+        reloaded(juror).email === moved
+        User.login(moved, "pw-juror") must beSome
+        mail.recipients === Seq(juror.email) // the notice only, no confirmation link
         mail.sent.head._4 must not(contain("http"))
         log(juror.getId).map(e => (e.field, e.actorId, e.contestId)) === Seq(
-          (AccountChangeJdbc.Email, root.getId, Some(10L)))
+          (AccountChangeJdbc.Email, root.getId, Some(contestId)))
       }
     }
 
     "be refused, writing and logging nothing, for a taken address, for an account the admin may not edit, " +
       "with a password set, or with a comment over 500 characters" in {
         testDbApp { implicit app =>
-          val admin = adminContestAt(contests = Seq(10, 20)).admin
-          val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
-          account("taken@example.com", Some(10), "jury")
+          val ac = adminContest(contests = 2)
+          val (admin, contestId, otherId) = (ac.admin, ac.contest.getId, ac.contests(1).getId)
+          val juror =
+            account(Unique.email("juror"), Some(contestId), "jury", password = Some("pw-juror"), verified = true)
+          val taken = account(Unique.email("taken"), Some(contestId), "jury")
           // also in another contest: only its role here may change
-          val shared = account("shared@example.com", Some(10), "jury", password = Some("pw"), verified = true)
-          TestData.addMembership(shared.getId, 20, "jury")
+          val shared = account(Unique.email("shared"), Some(contestId), "jury", password = Some("pw"), verified = true)
+          val newEmail = Unique.email("new")
+          TestData.addMembership(shared.getId, otherId, "jury")
           val mail = new RecordingMail
 
-          val taken = save(mail, admin, Some(10), form(juror, Some(10), "jury", "email" -> "TAKEN@example.com"): _*)
-          status(taken) === BAD_REQUEST
-          contentAsString(taken) must contain("This email is already used by another account.")
-          val other = save(mail, admin, Some(10), form(shared, Some(10), "jury", "email" -> "new@example.com"): _*)
+          // the taken address in capitals
+          val takenResult =
+            save(mail, admin, Some(contestId),
+              form(juror, Some(contestId), "jury", "email" -> taken.email.toUpperCase): _*)
+          status(takenResult) === BAD_REQUEST
+          contentAsString(takenResult) must contain("This email is already used by another account.")
+          val other = save(mail, admin, Some(contestId), form(shared, Some(contestId), "jury", "email" -> newEmail): _*)
           status(other) === BAD_REQUEST
           contentAsString(other) must contain("also in other contests")
-          val withPassword = save(mail, admin, Some(10),
-            form(juror, Some(10), "jury", "email" -> "new@example.com",
+          val withPassword = save(mail, admin, Some(contestId),
+            form(juror, Some(contestId), "jury", "email" -> newEmail,
               "password" -> "chosen-password"): _*)
           status(withPassword) === BAD_REQUEST
-          val longComment = save(mail, admin, Some(10),
-            form(juror, Some(10), "jury", "email" -> "new@example.com",
+          val longComment = save(mail, admin, Some(contestId),
+            form(juror, Some(contestId), "jury", "email" -> newEmail,
               "comment" -> "x" * 501): _*)
           status(longComment) === BAD_REQUEST
           // the comment is shown again, with its error
           Jsoup.parse(contentAsString(longComment)).select("input[name=comment]").attr("value") === "x" * 501
 
-          reloaded(juror).email === "juror@example.com"
-          reloaded(shared).email === "shared@example.com"
-          User.login("juror@example.com", "pw-juror") must beSome
+          reloaded(juror).email === juror.email
+          reloaded(shared).email === shared.email
+          User.login(juror.email, "pw-juror") must beSome
           mail.sent must beEmpty
           sql"SELECT COUNT(*) FROM account_change".map(_.long(1)).single() === Some(0L)
         }
@@ -236,13 +251,14 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   "one's own email change" should {
     "still go through the link mailed to the new address, and not be in the change log" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("pw-juror"), verified = true)
+        val contestId = newContest().getId
+        val juror = account(Unique.email("juror"), Some(contestId), "jury", password = Some("pw-juror"), verified = true)
+        val mine = Unique.email("mine")
         val mail = new RecordingMail
-        status(save(mail, juror, Some(10), "id" -> juror.getId.toString, "fullname" -> juror.fullname,
-          "email" -> "mine@example.com", "currentPassword" -> "pw-juror")) === SEE_OTHER
-        reloaded(juror).email === "juror@example.com"
-        mail.recipients === Seq("mine@example.com")
+        status(save(mail, juror, Some(contestId), "id" -> juror.getId.toString, "fullname" -> juror.fullname,
+          "email" -> mine, "currentPassword" -> "pw-juror")) === SEE_OTHER
+        reloaded(juror).email === juror.email
+        mail.recipients === Seq(mine)
         val body = mail.sent.head._4
         // what it is about: the account's profile, the site
         body must contain("profile page in WLX Jury (jury.wle.org.ua)")
@@ -255,60 +271,65 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   "the invitation mail" should {
     "not be sent on an add or an import unless asked for, and say so" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
         val mail = new RecordingMail
+        val (newEmail, importedEmail, mailed, imported2) =
+          (Unique.email("new"), Unique.email("imported"), Unique.email("mailed"), Unique.email("imported2"))
 
-        val added = save(mail, admin, Some(10), "id" -> "0", "fullname" -> "New", "email" -> "new@example.com",
-          "roles" -> "jury", "contest" -> "10")
+        val added = save(mail, admin, Some(contestId), "id" -> "0", "fullname" -> "New", "email" -> newEmail,
+          "roles" -> "jury", "contest" -> contestId.toString)
         status(added) === SEE_OTHER
         flash(added).get("users-added") must beSome(contain("Invitations not emailed, as chosen: 1"))
-        val imported = importUsers(mail, admin, 10, "userstoimport" -> "imported@example.com", "role" -> "jury")
+        val imported = importUsers(mail, admin, contestId, "userstoimport" -> importedEmail, "role" -> "jury")
         status(imported) === SEE_OTHER
         flash(imported).get("users-added") must beSome(contain("Invitations not emailed, as chosen: 1"))
         mail.sent must beEmpty
-        val created = User.findByEmail("new@example.com").head
+        val created = User.findByEmail(newEmail).head
         AccountTokenJdbc.findByUser(created.getId) must beEmpty
         log(created.getId).map(e => (e.field, e.newValue)) ===
-          Seq((AccountChangeJdbc.Role, Some("jury")), (AccountChangeJdbc.AccountCreated, Some("new@example.com")))
+          Seq((AccountChangeJdbc.Role, Some("jury")), (AccountChangeJdbc.AccountCreated, Some(newEmail)))
         // the member's row offers the envelope and a link to share instead
-        val page = Jsoup.parse(usersPage(admin, 10))
-        page.select(s"form[action=/users/${created.getId}/invite?contestId=10]").size === 1
-        page.select(s"form[action=/users/${created.getId}/invitation/share?contestId=10]").size === 1
+        val page = Jsoup.parse(usersPage(admin, contestId))
+        page.select(s"form[action=/users/${created.getId}/invite?contestId=$contestId]").size === 1
+        page.select(s"form[action=/users/${created.getId}/invitation/share?contestId=$contestId]").size === 1
         page.select("input#add-user-send-invitation[form=add-user]").hasAttr("checked") must beFalse
 
-        status(save(mail, admin, Some(10), "id" -> "0", "fullname" -> "Mailed", "email" -> "mailed@example.com",
-          "roles" -> "jury", "contest" -> "10", "sendInvitation" -> "true")) === SEE_OTHER
-        status(importUsers(mail, admin, 10, "userstoimport" -> "imported2@example.com", "role" -> "jury",
+        status(save(mail, admin, Some(contestId), "id" -> "0", "fullname" -> "Mailed", "email" -> mailed,
+          "roles" -> "jury", "contest" -> contestId.toString, "sendInvitation" -> "true")) === SEE_OTHER
+        status(importUsers(mail, admin, contestId, "userstoimport" -> imported2, "role" -> "jury",
           "sendInvitation" -> "true")) === SEE_OTHER
-        mail.recipients === Seq("mailed@example.com", "imported2@example.com")
+        mail.recipients === Seq(mailed, imported2)
       }
     }
 
     "keep an invitation an existing account needs unsent, shown as not sent, until the admin sends it" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(contests = Seq(10, 20)).admin
+        val ac = adminContest(contests = 2)
+        val (admin, contestId, otherId) = (ac.admin, ac.contest.getId, ac.contests(1).getId)
         // an unverified account with a password elsewhere: an access role waits for an invitation (O2)
-        val known = account("known@example.com", Some(20), "jury", password = Some("pw"))
+        val known = account(Unique.email("known"), Some(otherId), "jury", password = Some("pw"))
         val mail = new RecordingMail
 
-        val added = save(mail, admin, Some(10), "id" -> "0", "fullname" -> "Known", "email" -> "known@example.com",
-          "roles" -> "jury", "contest" -> "10")
+        val added = save(mail, admin, Some(contestId), "id" -> "0", "fullname" -> "Known", "email" -> known.email,
+          "roles" -> "jury", "contest" -> contestId.toString)
         status(added) === SEE_OTHER
         mail.sent must beEmpty
-        UserContestJdbc.findByUser(known.getId).map(_.contestId) === Seq(20L)
+        UserContestJdbc.findByUser(known.getId).map(_.contestId) === Seq(otherId)
         val pending = AccountTokenJdbc.findByUser(known.getId)
         pending.map(t => (t.purpose, t.role, t.unsent, t.live)) === Seq(
           (AccountTokenJdbc.Invitation, Some("jury"), true, true))
-        val page = Jsoup.parse(usersPage(admin, 10))
+        val page = Jsoup.parse(usersPage(admin, contestId))
         page.select("table.pending-invitations tbody tr").text must contain("Not sent")
         page.select("table.pending-invitations button.reinvite").text === "Send the invitation"
         log(known.getId).map(e => (e.field, e.newValue, e.mailSent)) ===
           Seq((AccountChangeJdbc.Invitation, Some("jury"), Some(false)))
 
         implicit val mat: Materializer = app.materializer
-        status(call(userController(mail).reinvite(known.getId, 10),
-          FakeRequest(POST, s"/users/${known.getId}/invite").signedInAs(admin, Some(10)).withCSRFToken)) === SEE_OTHER
-        mail.recipients === Seq("known@example.com")
+        status(call(userController(mail).reinvite(known.getId, contestId),
+          FakeRequest(POST, s"/users/${known.getId}/invite").signedInAs(admin,
+            Some(contestId)).withCSRFToken)) === SEE_OTHER
+        mail.recipients === Seq(known.email)
         AccountTokenJdbc.findByUser(known.getId).filter(_.live).map(t => (t.role, t.unsent)) === Seq(
           (Some("jury"), false))
       }
@@ -318,53 +339,57 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
   "the account change log" should {
     "record a role change, a name and a password set, with the comment" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
-        val juror = account("juror@example.com", Some(10), "jury", verified = true)
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val juror = account(Unique.email("juror"), Some(contestId), "jury", verified = true)
         val mail = new RecordingMail
-        status(save(mail, admin, Some(10),
-          form(juror, Some(10), "organizer", "fullname" -> "Juror Renamed",
+        status(save(mail, admin, Some(contestId),
+          form(juror, Some(contestId), "organizer", "fullname" -> "Juror Renamed",
             "comment" -> "moved to the organizers"): _*)) === SEE_OTHER
         status(
-          save(mail, admin, Some(10), form(reloaded(juror), Some(10), "organizer", "password" -> "chosen-pw"): _*)) ===
+          save(mail, admin, Some(contestId),
+            form(reloaded(juror), Some(contestId), "organizer", "password" -> "chosen-pw"): _*)) ===
           SEE_OTHER
         log(juror.getId).map(e => (e.field, e.oldValue, e.newValue, e.comment)).toSet === Set(
           (AccountChangeJdbc.Password, None, None, None),
           (AccountChangeJdbc.Role, Some("jury"), Some("organizer"), Some("moved to the organizers")),
-          (AccountChangeJdbc.Name, Some("juror@example.com"), Some("Juror Renamed"), Some("moved to the organizers")))
+          (AccountChangeJdbc.Name, Some(juror.email), Some("Juror Renamed"), Some("moved to the organizers")))
       }
     }
 
     "be shown to the contest's admins and root only" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(contests = Seq(10, 20)).admin
-        val organizer = account("organizer@example.com", Some(10), "organizer", verified = true)
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("pw"), verified = true)
-        val otherAdmin = account("other.admin@example.com", Some(20), "admin", verified = true)
+        val ac = adminContest(contests = 2)
+        val (admin, contestId, otherId) = (ac.admin, ac.contest.getId, ac.contests(1).getId)
+        val organizer = account(Unique.email("organizer"), Some(contestId), "organizer", verified = true)
+        val juror = account(Unique.email("juror"), Some(contestId), "jury", password = Some("pw"), verified = true)
+        val otherAdmin = account(Unique.email("other.admin"), Some(otherId), "admin", verified = true)
         // another juror: the changed one's sessions ended with its email
-        val juror2 = account("juror2@example.com", Some(10), "jury", password = Some("pw"), verified = true)
+        val juror2 = account(Unique.email("juror2"), Some(contestId), "jury", password = Some("pw"), verified = true)
         val root = verifiedRoot()
-        status(save(new RecordingMail, admin, Some(10),
-          form(juror, Some(10), "jury", "email" -> "j.new@example.com",
+        val jNew = Unique.email("j.new")
+        status(save(new RecordingMail, admin, Some(contestId),
+          form(juror, Some(contestId), "jury", "email" -> jNew,
             "comment" -> "typo fixed"): _*)) === SEE_OTHER
         // root's change outside a contest: not in the contest's log
         AccountChangeJdbc.create(juror.getId, root.getId, None, AccountChangeJdbc.SessionsEnded)
 
-        val forAdmin = changesPage(admin, 10, Some(10))
+        val forAdmin = changesPage(admin, contestId, Some(contestId))
         status(forAdmin) === OK
         val page = Jsoup.parse(contentAsString(forAdmin))
         page.select("table.account-changes tbody tr").size === 1
-        page.select("table.account-changes tbody tr").text must contain("j.new@example.com")
+        page.select("table.account-changes tbody tr").text must contain(jNew)
         page.select("table.account-changes tbody tr").text must contain("typo fixed")
         page.select("table.account-changes tbody tr").text must contain("notice to the former address queued")
-        status(changesPage(root, 10, None)) === OK
+        status(changesPage(root, contestId, None)) === OK
 
-        status(changesPage(organizer, 10, Some(10))) === FORBIDDEN
-        status(changesPage(juror2, 10, Some(10))) === FORBIDDEN
-        status(changesPage(otherAdmin, 10, Some(20))) === FORBIDDEN
-        contentAsString(changesPage(otherAdmin, 10, Some(20))) must not(contain("j.new@example.com"))
+        status(changesPage(organizer, contestId, Some(contestId))) === FORBIDDEN
+        status(changesPage(juror2, contestId, Some(contestId))) === FORBIDDEN
+        status(changesPage(otherAdmin, contestId, Some(otherId))) === FORBIDDEN
+        contentAsString(changesPage(otherAdmin, contestId, Some(otherId))) must not(contain(jNew))
 
         // the edit page: the admin, this contest's entries; root, all of them
-        val adminEdit = Jsoup.parse(editPage(admin, juror.getId, Some(10)))
+        val adminEdit = Jsoup.parse(editPage(admin, juror.getId, Some(contestId)))
         adminEdit.select("#account-changes tbody tr").size === 1
         // at the page's width, not in the form's narrow column; on a narrow screen it scrolls in its
         // own box, a region the keyboard can focus, named by the section's heading
@@ -377,11 +402,11 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
           "account-changes-title"))
         // the contest's own page keeps its plain box
         Jsoup.parse(contentAsString(forAdmin)).select("div.table-responsive[role]").size === 0
-        val rootEdit = Jsoup.parse(editPage(root, juror.getId, Some(10)))
+        val rootEdit = Jsoup.parse(editPage(root, juror.getId, Some(contestId)))
         rootEdit.select("#account-changes tbody tr").size === 2
         // the users page links to it
-        Jsoup.parse(usersPage(admin, 10)).select("a.account-changes-link").attr("href") ===
-          "/admin/account-changes?contestId=10"
+        Jsoup.parse(usersPage(admin, contestId)).select("a.account-changes-link").attr("href") ===
+          s"/admin/account-changes?contestId=$contestId"
       }
     }
   }
@@ -390,61 +415,69 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
     "not let an admin hand a co-admin's account to an address they set: no invitation, no re-send, no link" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10, 20)
-        val adminA = account("a@example.com", Some(10), "admin", verified = true)
-        TestData.addMembership(adminA.getId, 20, "admin")
-        val adminB = account("b@example.com", Some(10), "admin", password = Some("pw-b"), verified = true)
+        val Seq(contestId, otherId) = newContests(2).map(_.getId)
+        val adminA = account(Unique.email("a"), Some(contestId), "admin", verified = true)
+        TestData.addMembership(adminA.getId, otherId, "admin")
+        val adminB = account(Unique.email("b"), Some(contestId), "admin", password = Some("pw-b"), verified = true)
+        val alias = Unique.email("a.alias")
         val mail = new RecordingMail
 
         // B's contests are all A's: A may change the address (canEditAccount), but not hand it a password
-        val changed = save(mail, adminA, Some(10),
-          form(adminB, Some(10), "admin", "email" -> "a.alias@example.com",
+        val changed = save(mail, adminA, Some(contestId),
+          form(adminB, Some(contestId), "admin", "email" -> alias,
             "sendInvitation" -> "true"): _*)
         status(changed) === SEE_OTHER
         flash(changed).get("users-added") must beSome(contain("No invitation can be sent to this account."))
-        reloaded(adminB).email === "a.alias@example.com"
-        mail.recipients === Seq("b@example.com") // the notice to B's former address only
+        reloaded(adminB).email === alias
+        mail.recipients === Seq(adminB.email) // the notice to B's former address only
 
-        val resent = call(userController(mail).reinvite(adminB.getId, 10),
-          FakeRequest(POST, s"/users/${adminB.getId}/invite").signedInAs(adminA, Some(10)).withCSRFToken)
+        val resent = call(userController(mail).reinvite(adminB.getId, contestId),
+          FakeRequest(POST, s"/users/${adminB.getId}/invite").signedInAs(adminA, Some(contestId)).withCSRFToken)
         status(resent) === BAD_REQUEST
-        status(call(userController(mail).shareInvitation(adminB.getId, 10),
+        status(call(userController(mail).shareInvitation(adminB.getId, contestId),
           FakeRequest(POST, s"/users/${adminB.getId}/invitation/share").signedInAs(adminA,
-            Some(10)).withCSRFToken)) === FORBIDDEN
+            Some(contestId)).withCSRFToken)) === FORBIDDEN
         // nor through an add of the new address to A's other contest (O2)
-        val added = save(mail, adminA, Some(20), "id" -> "0", "fullname" -> "B", "email" -> "a.alias@example.com",
-          "roles" -> "jury", "contest" -> "20", "sendInvitation" -> "true")
+        val added = save(mail, adminA, Some(otherId), "id" -> "0", "fullname" -> "B", "email" -> alias,
+          "roles" -> "jury", "contest" -> otherId.toString, "sendInvitation" -> "true")
         status(added) === SEE_OTHER
         flash(added).get("users-added") must beSome(contain("Accounts no invitation can be sent to"))
-        mail.recipients === Seq("b@example.com")
+        mail.recipients === Seq(adminB.email)
         AccountTokenJdbc.findByUser(adminB.getId).filter(_.live) must beEmpty
-        User.login("a.alias@example.com", "pw-b") must beSome
+        User.login(alias, "pw-b") must beSome
 
         // root may: the address is the one root wants
         val root = verifiedRoot()
-        status(call(userController(mail).reinvite(adminB.getId, 10),
-          FakeRequest(POST, s"/users/${adminB.getId}/invite").signedInAs(root, Some(10)).withCSRFToken)) === SEE_OTHER
-        mail.recipients.last === "a.alias@example.com"
+        status(call(userController(mail).reinvite(adminB.getId, contestId),
+          FakeRequest(POST, s"/users/${adminB.getId}/invite").signedInAs(root,
+            Some(contestId)).withCSRFToken)) === SEE_OTHER
+        mail.recipients.last === alias
       }
     }
 
     "refuse an admin's change of a root account's email, and of one that worked in another contest" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(contests = Seq(10, 20)).admin
-        val rootAccount = account("chief@example.com", None, "no", root = true, verified = true)
-        TestData.addMembership(rootAccount.getId, 10, "jury")
-        val past = account("past@example.com", Some(10), "jury", password = Some("pw"), verified = true)
-        sql"INSERT INTO round (id, number, contest_id, rates, created_at) VALUES (900, 1, 20, 1, NOW())".update.apply()
-        sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${past.getId}, 900, 'jury', 0)".update.apply()
+        val ac = adminContest(contests = 2)
+        val (admin, contestId, otherId) = (ac.admin, ac.contest.getId, ac.contests(1).getId)
+        val rootAccount = account(Unique.email("chief"), None, "no", root = true, verified = true)
+        TestData.addMembership(rootAccount.getId, contestId, "jury")
+        val past = account(Unique.email("past"), Some(contestId), "jury", password = Some("pw"), verified = true)
+        val roundId = sql"INSERT INTO round (number, contest_id, rates, created_at) VALUES (1, $otherId, 1, NOW())"
+          .updateAndReturnGeneratedKey.apply()
+        sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${past.getId}, $roundId, 'jury', 0)"
+          .update.apply()
         val mail = new RecordingMail
 
-        val forRoot = save(mail, admin, Some(10), form(rootAccount, Some(10), "jury", "email" -> "x@example.com"): _*)
+        val forRoot =
+          save(mail, admin, Some(contestId),
+            form(rootAccount, Some(contestId), "jury", "email" -> Unique.email("x")): _*)
         status(forRoot) === BAD_REQUEST
-        val forPast = save(mail, admin, Some(10), form(past, Some(10), "jury", "email" -> "y@example.com"): _*)
+        val forPast =
+          save(mail, admin, Some(contestId), form(past, Some(contestId), "jury", "email" -> Unique.email("y")): _*)
         status(forPast) === BAD_REQUEST
         contentAsString(forPast) must contain("also in other contests")
-        reloaded(rootAccount).email === "chief@example.com"
-        reloaded(past).email === "past@example.com"
+        reloaded(rootAccount).email === rootAccount.email
+        reloaded(past).email === past.email
         mail.sent must beEmpty
         sql"SELECT COUNT(*) FROM account_change".map(_.long(1)).single() === Some(0L)
       }
@@ -452,20 +485,22 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "decide inside the transaction: a taken address, an address changed meanwhile, the unique key" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("pw"), verified = true)
-        val other = account("other@example.com", Some(10), "jury")
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val juror = account(Unique.email("juror"), Some(contestId), "jury", password = Some("pw"), verified = true)
+        val other = account(Unique.email("other"), Some(contestId), "jury")
         val service = userService(new RecordingMail)
         DB.localTx(implicit s =>
-          service.changeEmailByAdmin(admin, juror.getId, "OTHER@example.com", Some(10), None)) ===
+          service.changeEmailByAdmin(admin, juror.getId, other.email.toUpperCase, Some(contestId), None)) ===
           Left("error.email.already.exist")
         DB.localTx(implicit s =>
-          service.changeEmailByAdmin(admin, juror.getId, "new@example.com", Some(10), None,
-            expectedOld = Some("stale@example.com"))) === Left("user.email.changed.meanwhile")
-        reloaded(juror).email === "juror@example.com"
+          service.changeEmailByAdmin(admin, juror.getId, Unique.email("new"), Some(contestId), None,
+            expectedOld = Some(Unique.email("stale")))) === Left("user.email.changed.meanwhile")
+        reloaded(juror).email === juror.email
         log(juror.getId) must beEmpty
 
-        // only users.email's duplicate key reads as a taken address, not any integrity violation
+        // only users.email's duplicate key reads as a taken address, not any integrity violation (user 999999
+        // and actor 1: ids no account has, the database's start at 1,000,000)
         val duplicate = Try(sql"UPDATE users SET email = ${other.email} WHERE id = ${juror.getId}".update.apply())
           .failed.get
         UserController.isDuplicateKey(duplicate) must beTrue
@@ -478,17 +513,18 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "log root's change in the account's contest only, never root's session contest" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
+        val Seq(contestId, otherId) = newContests(2).map(_.getId)
         val root = verifiedRoot()
-        val admin20 = account("admin20@example.com", Some(20), "admin", verified = true)
-        val loose = account("loose@example.com", None, "no", password = Some("pw"), verified = true)
+        val admin20 = account(Unique.email("admin20"), Some(otherId), "admin", verified = true)
+        val loose = account(Unique.email("loose"), None, "no", password = Some("pw"), verified = true)
+        val looseNew = Unique.email("loose.new")
         val mail = new RecordingMail
-        status(save(mail, root, Some(20), "id" -> loose.getId.toString, "fullname" -> "Loose One",
-          "email" -> "loose.new@example.com")) === SEE_OTHER
-        reloaded(loose).email === "loose.new@example.com"
+        status(save(mail, root, Some(otherId), "id" -> loose.getId.toString, "fullname" -> "Loose One",
+          "email" -> looseNew)) === SEE_OTHER
+        reloaded(loose).email === looseNew
         log(loose.getId).map(e => (e.field, e.contestId)).toSet ===
           Set((AccountChangeJdbc.Email, None), (AccountChangeJdbc.Name, None))
-        val page = Jsoup.parse(contentAsString(changesPage(admin20, 20, Some(20))))
+        val page = Jsoup.parse(contentAsString(changesPage(admin20, otherId, Some(otherId))))
         page.select("table.account-changes tbody tr").size === 0
         page.text must not(contain("loose"))
       }
@@ -496,22 +532,24 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
 
     "not revert an address changed meanwhile from a stale page, and refuse an edit of it" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("pw"), verified = true)
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
+        val juror = account(Unique.email("juror"), Some(contestId), "jury", password = Some("pw"), verified = true)
+        val moved = Unique.email("moved")
         val mail = new RecordingMail
-        // the page showed juror@example.com; someone else changed it since
-        sql"UPDATE users SET email = 'moved@example.com' WHERE id = ${juror.getId}".update.apply()
-        status(save(mail, admin, Some(10),
-          form(juror, Some(10), "jury", "fullname" -> "Renamed",
-            "emailWas" -> "juror@example.com"): _*)) === SEE_OTHER
-        reloaded(juror).email === "moved@example.com"
+        // the page showed the juror's address; someone else changed it since
+        sql"UPDATE users SET email = $moved WHERE id = ${juror.getId}".update.apply()
+        status(save(mail, admin, Some(contestId),
+          form(juror, Some(contestId), "jury", "fullname" -> "Renamed",
+            "emailWas" -> juror.email): _*)) === SEE_OTHER
+        reloaded(juror).email === moved
         reloaded(juror).fullname === "Renamed"
-        val edited = save(mail, admin, Some(10),
-          form(juror, Some(10), "jury", "email" -> "mine@example.com",
-            "emailWas" -> "juror@example.com"): _*)
+        val edited = save(mail, admin, Some(contestId),
+          form(juror, Some(contestId), "jury", "email" -> Unique.email("mine"),
+            "emailWas" -> juror.email): _*)
         status(edited) === BAD_REQUEST
         contentAsString(edited) must contain("changed by someone else meanwhile")
-        reloaded(juror).email === "moved@example.com"
+        reloaded(juror).email === moved
       }
     }
   }
@@ -520,47 +558,51 @@ class AccountOverrideSpec extends AppDbSpec with AccountTestSupport {
     "not let an admin hand a co-admin who signs in only with Google to an address they set" in {
       testDbApp { implicit app =>
         implicit val mat: Materializer = app.materializer
-        createContests(10)
-        val adminA = account("a@example.com", Some(10), "admin", verified = true)
+        val contestId = newContest().getId
+        val adminA = account(Unique.email("a"), Some(contestId), "admin", verified = true)
         // accepted with Google: no password, an identity
-        val adminB = account("b@example.com", Some(10), "admin", password = None, verified = true)
-        UserIdentityJdbc.create(UserIdentity("google", "b-subject", adminB.getId, Some("b@example.com"), None))
+        val adminB = account(Unique.email("b"), Some(contestId), "admin", password = None, verified = true)
+        UserIdentityJdbc.create(
+          UserIdentity("google", s"b-subject${Unique.tag()}", adminB.getId, Some(adminB.email), None))
         val mail = new RecordingMail
 
-        val changed = save(mail, adminA, Some(10),
-          form(adminB, Some(10), "admin", "email" -> "a.alias@example.com",
+        val changed = save(mail, adminA, Some(contestId),
+          form(adminB, Some(contestId), "admin", "email" -> Unique.email("a.alias"),
             "sendInvitation" -> "true"): _*)
         status(changed) === SEE_OTHER
         flash(changed).get("users-added") must beSome(contain("No invitation can be sent to this account."))
         User.emailSetByAdmin(adminB.getId) must beTrue
         // its identity is unlinked (a tombstone): it still counts as an account that signed in
         UserIdentityJdbc.findByUser(adminB.getId) must beEmpty
-        status(call(userController(mail).reinvite(adminB.getId, 10),
+        status(call(userController(mail).reinvite(adminB.getId, contestId),
           FakeRequest(POST, s"/users/${adminB.getId}/invite").signedInAs(adminA,
-            Some(10)).withCSRFToken)) === BAD_REQUEST
-        mail.recipients === Seq("b@example.com")
+            Some(contestId)).withCSRFToken)) === BAD_REQUEST
+        mail.recipients === Seq(adminB.email)
         AccountTokenJdbc.findByUser(adminB.getId).filter(_.live) must beEmpty
       }
     }
 
     "mark an address only when a non-root admin sets it, and clear it once its owner proves it" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt().admin
+        val ac = adminContest()
+        val (admin, contestId) = (ac.admin, ac.contest.getId)
         val root = verifiedRoot()
-        val juror = account("juror@example.com", Some(10), "jury", password = Some("pw"), verified = true)
-        val other = account("other@example.com", Some(10), "jury", password = Some("pw"), verified = true)
+        val juror = account(Unique.email("juror"), Some(contestId), "jury", password = Some("pw"), verified = true)
+        val other = account(Unique.email("other"), Some(contestId), "jury", password = Some("pw"), verified = true)
+        val jurorNew = Unique.email("juror.new")
         val mail = new RecordingMail
 
         status(
-          save(mail, root, None, form(other, Some(10), "jury", "email" -> "other.new@example.com"): _*)) === SEE_OTHER
+          save(mail, root, None, form(other, Some(contestId), "jury", "email" -> Unique.email("other.new")): _*)) ===
+          SEE_OTHER
         User.emailSetByAdmin(other.getId) must beFalse
 
-        status(save(mail, admin, Some(10),
-          form(juror, Some(10), "jury", "email" -> "juror.new@example.com",
+        status(save(mail, admin, Some(contestId),
+          form(juror, Some(contestId), "jury", "email" -> jurorNew,
             "sendInvitation" -> "true"): _*)) === SEE_OTHER
         User.emailSetByAdmin(juror.getId) must beTrue
         // the juror is the admin's alone: invited all the same; using the link proves the address
-        mail.recipients.last === "juror.new@example.com"
+        mail.recipients.last === jurorNew
         implicit val mat: Materializer = app.materializer
         status(call(loginController(new RecordingMail).acceptInvitation(),
           FakeRequest(POST, "/invitation")

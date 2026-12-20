@@ -21,6 +21,7 @@ import testkit.AppDbSpec
 import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.TestData
 import testkit.TestPasswords
+import testkit.Unique
 
 import scala.concurrent.Future
 
@@ -35,34 +36,37 @@ import scala.concurrent.Future
   */
 class StyleSpec extends AppDbSpec with Mockito {
 
-  private val email = "tina@example.com"
-  private val otherEmail = "omar@example.com"
-  private val rootEmail = "root@example.com"
-  private val loneEmail = "lone@example.com"
-  private val seriesEmail = "sam@example.com"
-  private val photoEmail = "pat@example.com"
+  /** What [[setUp]] built: the contests' ids and the accounts' emails, each the example's own. */
+  private final case class World(wlm: Long, wle: Long, photo: Long, seriesPhoto: Long, email: String,
+      otherEmail: String, rootEmail: String, loneEmail: String, seriesEmail: String, photoEmail: String) {
 
-  /** Contest 10, "Wiki Loves Monuments" (Autumn); 20, "Wiki Loves Earth" (Spring); 30, a "Photo
-    * contest" (Codex); 40, another "Photo contest" in a series of type WLE (Spring). Tina, a juror
-    * of 10 and organizer of 20; Omar, a juror of 10; Pat, a juror of 30; Sam, a juror of 40; root
-    * without a contest; and a user in no contest.
+    /** The session's contest value of the contest. */
+    def in(contest: Long): Option[String] = Some(contest.toString)
+  }
+
+  /** "Wiki Loves Monuments" (Autumn); "Wiki Loves Earth" (Spring); a "Photo contest" (Codex); another "Photo contest"
+    * in a series of type WLE (Spring). Tina, a juror of the first and organizer of the second; Omar, a juror of the
+    * first; Pat, a juror of the third; Sam, a juror of the fourth; root without a contest; and a user in no contest.
     */
-  private def setUp(): Unit = {
-    TestData.insertContest(Some(10), "Wiki Loves Monuments", 2025, "Ukraine")
-    TestData.insertContest(Some(20), "Wiki Loves Earth", 2025, "Ukraine")
-    TestData.insertContest(Some(30), "Photo contest", 2025, "Ukraine")
-    TestData.insertContest(Some(40), "Photo contest", 2026, "Ukraine")
+  private def setUp(): World = {
+    val wlm = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine").getId
+    val wle = TestData.insertContest(None, "Wiki Loves Earth", 2025, "Ukraine").getId
+    val photo = TestData.insertContest(None, "Photo contest", 2025, "Ukraine").getId
+    val seriesPhoto = TestData.insertContest(None, "Photo contest", 2026, "Ukraine").getId
+    val w = World(wlm, wle, photo, seriesPhoto, email = Unique.email("tina"), otherEmail = Unique.email("omar"),
+      rootEmail = Unique.email("root"), loneEmail = Unique.email("lone"), seriesEmail = Unique.email("sam"),
+      photoEmail = Unique.email("pat"))
     val hash = Some(TestPasswords.secretHash)
-    val root = TestData.createAccountIn(User(rootEmail, rootEmail, password = hash, isRoot = true))
-    val series = SeriesJdbc.create("Nature photos", Some("wle"), Some("Ukraine"), None, root.getId)
-    sql"UPDATE contest_jury SET series_id = $series WHERE id = 40".update.apply()
-    val tina = TestData.createAccountIn(User(email, email, None, Set("jury"), hash, Some(10L)))
-    UserContestJdbc.createMembership(tina.getId, 20, "organizer")
-    TestData.createAccountIn(User(otherEmail, otherEmail, None, Set("jury"), hash, Some(10L)))
-    TestData.createAccountIn(User(photoEmail, photoEmail, None, Set("jury"), hash, Some(30L)))
-    TestData.createAccountIn(User(seriesEmail, seriesEmail, None, Set("jury"), hash, Some(40L)))
-    TestData.createAccountIn(User(loneEmail, loneEmail, password = hash))
-    ()
+    val root = TestData.createAccountIn(User(w.rootEmail, w.rootEmail, password = hash, isRoot = true))
+    val series = SeriesJdbc.create(Unique.name("Nature photos"), Some("wle"), Some("Ukraine"), None, root.getId)
+    sql"UPDATE contest_jury SET series_id = $series WHERE id = $seriesPhoto".update.apply()
+    val tina = TestData.createAccountIn(User(w.email, w.email, None, Set("jury"), hash, Some(wlm)))
+    UserContestJdbc.createMembership(tina.getId, wle, "organizer")
+    TestData.createAccountIn(User(w.otherEmail, w.otherEmail, None, Set("jury"), hash, Some(wlm)))
+    TestData.createAccountIn(User(w.photoEmail, w.photoEmail, None, Set("jury"), hash, Some(photo)))
+    TestData.createAccountIn(User(w.seriesEmail, w.seriesEmail, None, Set("jury"), hash, Some(seriesPhoto)))
+    TestData.createAccountIn(User(w.loneEmail, w.loneEmail, password = hash))
+    w
   }
 
   private def idOf(userEmail: String): Long = User.findByEmail(userEmail).head.getId
@@ -96,12 +100,12 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "show its contest's set, by the series' type first, and write it to the cookie" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
         forall(Seq(
-          (email, Some("10"), "autumn"), // Wiki Loves Monuments
-          (email, Some("20"), "spring"), // Wiki Loves Earth: the session's contest picks the page's
-          (photoEmail, Some("30"), "codex"), // a contest of no type
-          (seriesEmail, Some("40"), "spring") // in a series of type WLE, whatever its name
+          (w.email, w.in(w.wlm), "autumn"), // Wiki Loves Monuments
+          (w.email, w.in(w.wle), "spring"), // Wiki Loves Earth: the session's contest picks the page's
+          (w.photoEmail, w.in(w.photo), "codex"), // a contest of no type
+          (w.seriesEmail, w.in(w.seriesPhoto), "spring") // in a series of type WLE, whatever its name
         )) { case (as, contest, set) =>
           val result = page(app, as, contest)
           status(result) === OK
@@ -114,22 +118,22 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "show the user's own choice over the contest's, and As the contest again once it is cleared" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
         forall(Seq(Style.Spring, Style.Codex, Style.Autumn)) { set =>
-          User.updateStyle(idOf(email), Some(set))
-          val result = page(app, email, Some("20"))
+          User.updateStyle(idOf(w.email), Some(set))
+          val result = page(app, w.email, w.in(w.wle))
           (shown(result) === set.value) and (styleCookie(result).map(_.value) === Some(set.value))
         }
-        User.updateStyle(idOf(email), None)
-        shown(page(app, email, Some("20"))) === "spring"
+        User.updateStyle(idOf(w.email), None)
+        shown(page(app, w.email, w.in(w.wle))) === "spring"
       }
     }
 
     "show the contest's set whatever the cookie says, and write it over the cookie" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
         forall(Seq("spring", "codex", "SPRING", "\"><script>alert(1)</script>")) { value =>
-          val result = page(app, email, Some("10"), Seq(Cookie(Style.CookieName, value)))
+          val result = page(app, w.email, w.in(w.wlm), Seq(Cookie(Style.CookieName, value)))
           (shown(result) === "autumn") and (styleCookie(result).map(_.value) === Some("autumn")) and
             (contentAsString(result) must not(contain("alert(1)")))
         }
@@ -138,8 +142,8 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "write no cookie when the cookie holds the set shown already" in {
       testDbApp { implicit app =>
-        setUp()
-        val result = page(app, email, Some("10"), Seq(Cookie(Style.CookieName, "autumn")))
+        val w = setUp()
+        val result = page(app, w.email, w.in(w.wlm), Seq(Cookie(Style.CookieName, "autumn")))
         shown(result) === "autumn"
         styleCookie(result) must beNone
       }
@@ -147,8 +151,8 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "write the cookie HttpOnly, SameSite=Lax, path /, for a year, not Secure under the test's session" in {
       testDbApp { implicit app =>
-        setUp()
-        val cookie = styleCookie(page(app, email, Some("10")))
+        val w = setUp()
+        val cookie = styleCookie(page(app, w.email, w.in(w.wlm)))
         cookie.map(_.httpOnly) === Some(true)
         cookie.flatMap(_.sameSite) === Some(Cookie.SameSite.Lax)
         cookie.map(_.path) === Some("/")
@@ -159,13 +163,13 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "be Wikimedia Codex for root without a contest, and for a user in no contest" in {
       testDbApp { implicit app =>
-        setUp()
-        val root = page(app, rootEmail, None, Seq(Cookie(Style.CookieName, "spring")))
+        val w = setUp()
+        val root = page(app, w.rootEmail, None, Seq(Cookie(Style.CookieName, "spring")))
         status(root) === OK
         shown(root) === "codex"
         styleCookie(root).map(_.value) === Some("codex")
         session(root).get(Secured.CurrentContestId) must beNone
-        val lone = page(app, loneEmail, None)
+        val lone = page(app, w.loneEmail, None)
         status(lone) === OK
         shown(lone) === "codex"
       }
@@ -173,14 +177,14 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "write no cookie for a script's request, a prefetch or a POST" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
         forall(Seq(Seq("X-Requested-With" -> "XMLHttpRequest"), Seq("Sec-Fetch-Mode" -> "cors"),
           Seq("Sec-Purpose" -> "prefetch"))) { headers =>
-          styleCookie(page(app, email, Some("10"), headers = headers)) must beNone
+          styleCookie(page(app, w.email, w.in(w.wlm), headers = headers)) must beNone
         }
         val post = route(app,
           FakeRequest(POST, "/theme")
-            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10")
+            .withSession(Secured.UserName -> w.email, Secured.CurrentContestId -> w.wlm.toString)
             .withFormUrlEncodedBody("theme" -> "dark", "returnTo" -> "/users/edit/1"))
           .get
         status(post) === SEE_OTHER
@@ -195,8 +199,8 @@ class StyleSpec extends AppDbSpec with Mockito {
       testDbApp { implicit app =>
         // a fresh app with this config: the shared one's truncation doesn't run
         SharedTestDb.truncateAll()
-        setUp()
-        styleCookie(page(app, email, Some("10"))).map(_.secure) === Some(true)
+        val w = setUp()
+        styleCookie(page(app, w.email, w.in(w.wlm))).map(_.secure) === Some(true)
       }
     }
 
@@ -221,15 +225,15 @@ class StyleSpec extends AppDbSpec with Mockito {
   }
 
   /** A signed-in browser's POST: a session cookie (which makes the CSRF filter check it), the
-    * session's CSRF token and, if given, contest 10.
+    * session's CSRF token and, if given, the contest; as Tina in the first contest unless `as` is given.
     */
-  private def post(app: Application, sessionToken: String, as: String = email, contest: Option[String] = Some("10"),
-      body: Seq[(String, String)]): Future[Result] =
+  private def post(app: Application, sessionToken: String, w: World, as: Option[String] = None,
+      contest: Option[Option[String]] = None, body: Seq[(String, String)]): Future[Result] =
     route(app,
       FakeRequest(POST, "/style")
         .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-        .withSession(Seq(Secured.UserName -> as, "csrfToken" -> sessionToken) ++
-          contest.map(Secured.CurrentContestId -> _): _*)
+        .withSession(Seq(Secured.UserName -> as.getOrElse(w.email), "csrfToken" -> sessionToken) ++
+          contest.getOrElse(w.in(w.wlm)).map(Secured.CurrentContestId -> _): _*)
         .withFormUrlEncodedBody(body: _*))
       .get
 
@@ -237,26 +241,26 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "be refused without the CSRF token, or with a forged one, changing nothing" in {
       withCsrfApp { app =>
-        setUp()
-        val missing = post(app, token(app), body = Seq("style" -> "spring"))
+        val w = setUp()
+        val missing = post(app, token(app), w, body = Seq("style" -> "spring"))
         status(missing) === FORBIDDEN
-        val forged = post(app, token(app), body = Seq("style" -> "spring", "csrfToken" -> "forged"))
+        val forged = post(app, token(app), w, body = Seq("style" -> "spring", "csrfToken" -> "forged"))
         status(forged) === FORBIDDEN
-        styleOf(email) must beNone
+        styleOf(w.email) must beNone
         styleCookie(missing) must beNone
       }
     }
 
     "treat a signed-out POST as other POSTs, changing nothing" in {
       withCsrfApp { app =>
-        setUp()
+        val w = setUp()
         def signedOut(path: String) =
           route(app,
             FakeRequest(POST, path).withHeaders(ACCEPT -> "text/html")
               .withFormUrlEncodedBody("style" -> "spring"))
             .get
         val style = signedOut("/style")
-        val switch = signedOut("/switch-contest/20")
+        val switch = signedOut(s"/switch-contest/${w.wle}")
         status(style) === status(switch)
         redirectLocation(style) === redirectLocation(switch)
         User.findAll().flatMap(_.style) must beEmpty
@@ -265,68 +269,68 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "store the choice in the user's own row only, clear it for As the contest, and go back to the local page" in {
       withCsrfApp { app =>
-        setUp()
+        val w = setUp()
         val sessionToken = token(app)
         forall(Seq("spring" -> Some("spring"), "codex" -> Some("codex"), "autumn" -> Some("autumn"), "contest" -> None)) {
           case (value, stored) =>
-            val result = post(app, sessionToken,
+            val result = post(app, sessionToken, w,
               body = Seq("style" -> value, "csrfToken" -> sessionToken,
-                "returnTo" -> "/contest/10/files?page=2",
+                "returnTo" -> s"/contest/${w.wlm}/files?page=2",
                 // a user id in the form changes nothing: only the session's user is updated
-                "id" -> idOf(otherEmail).toString))
+                "id" -> idOf(w.otherEmail).toString))
             (status(result) === SEE_OTHER) and
-              (redirectLocation(result) === Some("/contest/10/files?page=2")) and
-              (styleOf(email) === stored) and (styleOf(otherEmail) must beNone) and
+              (redirectLocation(result) === Some(s"/contest/${w.wlm}/files?page=2")) and
+              (styleOf(w.email) === stored) and (styleOf(w.otherEmail) must beNone) and
               // the page it goes back to writes the cookie, not the POST; the session's contest stays
               (styleCookie(result) must beNone) and
-              (session(result).get(Secured.CurrentContestId) must beNone.or(beSome("10")))
+              (session(result).get(Secured.CurrentContestId) must beNone.or(beSome(w.wlm.toString)))
         }
       }
     }
 
     "go to the start page for an external, protocol-relative or missing returnTo" in {
       withCsrfApp { app =>
-        setUp()
+        val w = setUp()
         val sessionToken = token(app)
         forall(Seq(Some("https://evil.example/"), Some("//evil.example/x"), Some("/\\evil.example"), None)) {
           returnTo =>
-            val result = post(app, sessionToken,
+            val result = post(app, sessionToken, w,
               body = Seq("style" -> "autumn", "csrfToken" -> sessionToken) ++ returnTo.map("returnTo" -> _))
             (status(result) === SEE_OTHER) and (redirectLocation(result) === Some(routes.LoginController.index.url))
         }
-        styleOf(email) === Some("autumn")
+        styleOf(w.email) === Some("autumn")
       }
     }
 
     "change nothing for any other value" in {
       withCsrfApp { app =>
-        setUp()
+        val w = setUp()
         val sessionToken = token(app)
-        User.updateStyle(idOf(email), Some(Style.Spring))
+        User.updateStyle(idOf(w.email), Some(Style.Spring))
         forall(Seq(Some("purple"), Some("\"><script>alert(1)</script>"), Some("SPRING"), Some("wle"), Some(" autumn"),
           Some(""), Some("dark"), None)) { value =>
-          val result = post(app, sessionToken,
-            body = Seq("csrfToken" -> sessionToken, "returnTo" -> "/contest/10/files") ++ value.map("style" -> _))
-          (status(result) === SEE_OTHER) and (redirectLocation(result) === Some("/contest/10/files")) and
-            (styleOf(email) === Some("spring"))
+          val result = post(app, sessionToken, w,
+            body = Seq("csrfToken" -> sessionToken, "returnTo" -> s"/contest/${w.wlm}/files") ++ value.map("style" -> _))
+          (status(result) === SEE_OTHER) and (redirectLocation(result) === Some(s"/contest/${w.wlm}/files")) and
+            (styleOf(w.email) === Some("spring"))
         }
       }
     }
 
     "work for root without a contest and for a user in no contest" in {
       withCsrfApp { app =>
-        setUp()
+        val w = setUp()
         val sessionToken = token(app)
-        val root = post(app, sessionToken, as = rootEmail, contest = None,
+        val root = post(app, sessionToken, w, as = Some(w.rootEmail), contest = Some(None),
           body = Seq("style" -> "autumn", "csrfToken" -> sessionToken))
         status(root) === SEE_OTHER
-        styleOf(rootEmail) === Some("autumn")
+        styleOf(w.rootEmail) === Some("autumn")
         session(root).get(Secured.CurrentContestId) must beNone
 
-        val lone = post(app, sessionToken, as = loneEmail, contest = None,
+        val lone = post(app, sessionToken, w, as = Some(w.loneEmail), contest = Some(None),
           body = Seq("style" -> "spring", "csrfToken" -> sessionToken))
         status(lone) === SEE_OTHER
-        styleOf(loneEmail) === Some("spring")
+        styleOf(w.loneEmail) === Some("spring")
       }
     }
   }
@@ -348,11 +352,11 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "offer Colours under Brightness, as a POST form with the token and this page, As the contest naming the contest's set and marked" in {
       withCsrfApp { app =>
-        setUp()
+        val w = setUp()
         val result = route(app,
-          FakeRequest(GET, "/users/edit/" + idOf(email))
+          FakeRequest(GET, "/users/edit/" + idOf(w.email))
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10",
+            .withSession(Secured.UserName -> w.email, Secured.CurrentContestId -> w.wlm.toString,
               "csrfToken" -> token(app)))
           .get
         status(result) === OK
@@ -369,7 +373,7 @@ class StyleSpec extends AppDbSpec with Mockito {
           (form.attr("role") === "group") and
           (d.select("#" + form.attr("aria-labelledby")).text === "Colours") and
           (form.select("input[name=csrfToken]").size === 1) and
-          (form.select("input[name=returnTo]").attr("value") === "/users/edit/" + idOf(email)) and
+          (form.select("input[name=returnTo]").attr("value") === "/users/edit/" + idOf(w.email)) and
           (menuItems(d) === Seq(
             ("contest", "As the contest (Autumn)", true),
             ("codex", "Wikimedia Codex", false),
@@ -380,11 +384,11 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "mark the user's own choice, As the contest still naming the contest's set" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
         forall(Seq(Style.Codex -> "Wikimedia Codex", Style.Spring -> "Spring", Style.Autumn -> "Autumn")) {
           case (set, name) =>
-            User.updateStyle(idOf(email), Some(set))
-            val d = doc(page(app, email, Some("20"), Seq(Cookie(Theme.CookieName, "light"))))
+            User.updateStyle(idOf(w.email), Some(set))
+            val d = doc(page(app, w.email, w.in(w.wle), Seq(Cookie(Theme.CookieName, "light"))))
             (d.select("#theme-menu").attr("title") === s"Appearance: Light, $name") and
               (menuItems(d).map(_._2).head === "As the contest (Spring)") and
               (menuItems(d).filter(_._3).map(_._1) === Seq(set.value)) and
@@ -395,10 +399,10 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "name Wikimedia Codex for As the contest of root without a contest, and of a user in no contest" in {
       testDbApp { implicit app =>
-        setUp()
-        User.updateStyle(idOf(rootEmail), Some(Style.Autumn))
-        val root = doc(page(app, rootEmail, None))
-        val lone = doc(page(app, loneEmail, None))
+        val w = setUp()
+        User.updateStyle(idOf(w.rootEmail), Some(Style.Autumn))
+        val root = doc(page(app, w.rootEmail, None))
+        val lone = doc(page(app, w.loneEmail, None))
         (menuItems(root).head === (("contest", "As the contest (Wikimedia Codex)", false))) and
           (menuItems(root).filter(_._3).map(_._1) === Seq("autumn")) and
           (menuItems(lone).head === (("contest", "As the contest (Wikimedia Codex)", true)))
@@ -407,11 +411,11 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "name no set for As the contest on an error page, whose set the builders didn't read" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
         val result = route(app,
           FakeRequest(GET, "/no-such-page")
             .withHeaders(ACCEPT -> "text/html")
-            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10"))
+            .withSession(Secured.UserName -> w.email, Secured.CurrentContestId -> w.wlm.toString))
           .get
         status(result) === NOT_FOUND
         menuItems(doc(result)) === Seq(
@@ -425,16 +429,16 @@ class StyleSpec extends AppDbSpec with Mockito {
 
   "the profile's Appearance [J-30]" should {
 
-    /** The profile form's POST as `as`, in contest 10, for `user`'s row, with `extra` fields. */
-    def save(app: Application, as: String, user: User, extra: (String, String)*) =
+    /** The profile form's POST as `as`, in the contest, for `user`'s row, with `extra` fields. */
+    def save(app: Application, contest: Long, as: String, user: User, extra: (String, String)*) =
       route(app,
         FakeRequest(POST, "/users/save")
-          .withSession(Secured.UserName -> as, Secured.CurrentContestId -> "10")
+          .withSession(Secured.UserName -> as, Secured.CurrentContestId -> contest.toString)
           .withFormUrlEncodedBody(Seq(
             "id" -> user.getId.toString,
             "fullname" -> user.fullname,
             "email" -> user.email,
-            "contest" -> "10"
+            "contest" -> contest.toString
           ) ++ extra: _*))
         .get
 
@@ -448,8 +452,8 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "stack Colours under Brightness in the own profile's Appearance fieldset, the choice checked" in {
       testDbApp { implicit app =>
-        setUp()
-        val d = doc(page(app, email, Some("10")))
+        val w = setUp()
+        val d = doc(page(app, w.email, w.in(w.wlm)))
         val fieldset = d.select("fieldset#appearance")
         val legend = d.select("fieldset#appearance > legend")
         val own = (legend.text must startWith("Appearance")) and
@@ -462,16 +466,17 @@ class StyleSpec extends AppDbSpec with Mockito {
             ("codex", "Wikimedia Codex", false),
             ("spring", "Spring", false),
             ("autumn", "Autumn", false)))
-        User.updateStyle(idOf(email), Some(Style.Spring))
-        val chosen = radios(doc(page(app, email, Some("10")))).filter(_._3).map(_._1) === Seq("spring")
+        User.updateStyle(idOf(w.email), Some(Style.Spring))
+        val chosen = radios(doc(page(app, w.email, w.in(w.wlm)))).filter(_._3).map(_._1) === Seq("spring")
 
         // another user's edit page has none
+        val adminEmail = Unique.email("admin")
         val admin =
           TestData.createAccount(
-            User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+            User(adminEmail, adminEmail, None, Set("admin"), Some("hash"), Some(w.wlm)))
         val other = route(app,
-          FakeRequest(GET, "/users/edit/" + idOf(email))
-            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10"))
+          FakeRequest(GET, "/users/edit/" + idOf(w.email))
+            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> w.wlm.toString))
           .get
         own and chosen and (status(other) === OK) and (doc(other).select("input[name=style]").size === 0)
       }
@@ -479,51 +484,54 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "store the own profile's Colours, clear it for As the contest, and write no cookie" in {
       testDbApp { implicit app =>
-        setUp()
-        val tina = User.findByEmail(email).head
+        val w = setUp()
+        val tina = User.findByEmail(w.email).head
         forall(Seq("spring" -> Some("spring"), "codex" -> Some("codex"), "autumn" -> Some("autumn"), "contest" -> None)) {
           case (value, stored) =>
-            val result = save(app, email, tina, "style" -> value)
-            (status(result) === SEE_OTHER) and (styleOf(email) === stored) and (styleCookie(result) must beNone)
+            val result = save(app, w.wlm, w.email, tina, "style" -> value)
+            (status(result) === SEE_OTHER) and (styleOf(w.email) === stored) and (styleCookie(result) must beNone)
         }
       }
     }
 
     "change nothing for another value, or without the field" in {
       testDbApp { implicit app =>
-        setUp()
-        val tina = User.findByEmail(email).head
+        val w = setUp()
+        val tina = User.findByEmail(w.email).head
         User.updateStyle(tina.getId, Some(Style.Spring))
         forall(Seq(Some("purple"), Some("SPRING"), Some(""), Some("wle"), None)) { value =>
-          val result = save(app, email, tina, value.map("style" -> _).toSeq: _*)
-          (status(result) === SEE_OTHER) and (styleOf(email) === Some("spring"))
+          val result = save(app, w.wlm, w.email, tina, value.map("style" -> _).toSeq: _*)
+          (status(result) === SEE_OTHER) and (styleOf(w.email) === Some("spring"))
         }
       }
     }
 
     "not touch another user's choice when an admin saves their profile, which is saved" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
+        val adminEmail = Unique.email("admin")
         val admin =
           TestData.createAccount(
-            User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
-        val omar = User.findByEmail(otherEmail).head
+            User(adminEmail, adminEmail, None, Set("admin"), Some("hash"), Some(w.wlm)))
+        val omar = User.findByEmail(w.otherEmail).head
         User.updateStyle(omar.getId, Some(Style.Spring))
         forall(Seq("autumn", "contest")) { value =>
           // a new name too: the save went through (a refusal is a redirect as well)
-          val result = save(app, admin.email, omar.copy(fullname = s"Omar $value"), "style" -> value)
-          (status(result) === SEE_OTHER) and (User.findByEmail(otherEmail).head.fullname === s"Omar $value") and
-            (styleOf(otherEmail) === Some("spring")) and (styleOf(admin.email) must beNone)
+          val result = save(app, w.wlm, admin.email, omar.copy(fullname = s"Omar $value"), "style" -> value)
+          (status(result) === SEE_OTHER) and (User.findByEmail(w.otherEmail).head.fullname === s"Omar $value") and
+            (styleOf(w.otherEmail) === Some("spring")) and (styleOf(admin.email) must beNone)
         }
       }
     }
 
     "not give a new account a set when an admin creates it with one" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
+        val adminEmail = Unique.email("admin")
         val admin =
           TestData.createAccount(
-            User("admin@example.com", "admin@example.com", None, Set("admin"), Some("hash"), Some(10L)))
+            User(adminEmail, adminEmail, None, Set("admin"), Some("hash"), Some(w.wlm)))
+        val newEmail = Unique.email("new")
         implicit val mat: Materializer = app.materializer
         // a mailer that sends nothing: a new member may get the contest's greeting
         val controller = new UserController(app.injector.instanceOf[ControllerComponents],
@@ -531,20 +539,20 @@ class StyleSpec extends AppDbSpec with Mockito {
           app.injector.instanceOf[BlockingExecutionContext], tx = PoolTxRunner)
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
-            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
+            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> w.wlm.toString)
             .withFormUrlEncodedBody(
-              "id" -> "0", "fullname" -> "New Juror", "email" -> "new@example.com", "roles" -> "jury",
-              "contest" -> "10", "style" -> "spring").withCSRFToken)
-        (status(result) === SEE_OTHER) and (User.findByEmail("new@example.com").map(_.style) === Seq(None))
+              "id" -> "0", "fullname" -> "New Juror", "email" -> newEmail, "roles" -> "jury",
+              "contest" -> w.wlm.toString, "style" -> "spring").withCSRFToken)
+        (status(result) === SEE_OTHER) and (User.findByEmail(newEmail).map(_.style) === Seq(None))
       }
     }
 
     "keep the Colours sent when the form comes back with an error, storing nothing" in {
       testDbApp { implicit app =>
-        setUp()
-        val tina = User.findByEmail(email).head
-        val result = save(app, email, tina.copy(fullname = ""), "style" -> "spring")
-        (status(result) === BAD_REQUEST) and (styleOf(email) must beNone) and
+        val w = setUp()
+        val tina = User.findByEmail(w.email).head
+        val result = save(app, w.wlm, w.email, tina.copy(fullname = ""), "style" -> "spring")
+        (status(result) === BAD_REQUEST) and (styleOf(w.email) must beNone) and
           (radios(doc(result)).filter(_._3).map(_._1) === Seq("spring"))
       }
     }
@@ -554,7 +562,7 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "show the cookie's set, Codex with none or any other value, and never write the cookie" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
         def login(cookies: Cookie*) = route(app, FakeRequest(GET, "/auth").withCookies(cookies: _*)).get
         forall(Seq("spring", "autumn", "codex")) { set =>
           val result = login(Cookie(Style.CookieName, set))
@@ -568,10 +576,10 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "keep the cookie when signing out" in {
       testDbApp { implicit app =>
-        setUp()
+        val w = setUp()
         val result = route(app,
           FakeRequest(POST, "/logout")
-            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> "10")
+            .withSession(Secured.UserName -> w.email, Secured.CurrentContestId -> w.wlm.toString)
             .withCookies(Cookie(Style.CookieName, "autumn")))
           .get
         status(result) === SEE_OTHER
@@ -581,17 +589,18 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "show an invitation's contest's set, whatever the cookie, and a link without a contest the cookie's" in {
       testDbApp { implicit app =>
-        setUp()
-        val invitee = TestData.createAccount(User("Ivy", "ivy@example.com", None, Set.empty, None))
+        val w = setUp()
+        val invitee = TestData.createAccount(User("Ivy", Unique.email("ivy"), None, Set.empty, None))
         def invitation(contest: Long) = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation,
           invitee.email, Some(contest), Some("jury"))._2
         def open(token: String) = route(app,
           FakeRequest(GET, s"/invitation/$token")
             .withCookies(Cookie(Style.CookieName, "spring")))
           .get
-        forall(Seq(10L -> "autumn", 20L -> "spring", 30L -> "codex", 40L -> "spring")) { case (contest, set) =>
-          val result = open(invitation(contest))
-          (status(result) === OK) and (shown(result) === set) and (styleCookie(result) must beNone)
+        forall(Seq(w.wlm -> "autumn", w.wle -> "spring", w.photo -> "codex", w.seriesPhoto -> "spring")) {
+          case (contest, set) =>
+            val result = open(invitation(contest))
+            (status(result) === OK) and (shown(result) === set) and (styleCookie(result) must beNone)
         }
         val reset = TestData.createLink(invitee.getId, AccountTokenJdbc.PasswordReset, invitee.email)._2
         val resetPage = open(reset)
@@ -602,9 +611,9 @@ class StyleSpec extends AppDbSpec with Mockito {
 
     "show a refused link in the cookie's set, the same page whatever the reason" in {
       testDbApp { implicit app =>
-        setUp()
-        val invitee = TestData.createAccount(User("Ivy", "ivy@example.com", None, Set.empty, None))
-        val used = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(20L),
+        val w = setUp()
+        val invitee = TestData.createAccount(User("Ivy", Unique.email("ivy"), None, Set.empty, None))
+        val used = TestData.createLink(invitee.getId, AccountTokenJdbc.Invitation, invitee.email, Some(w.wle),
           Some("jury"))
         sql"UPDATE account_token SET revoked_at = NOW(3) WHERE id = ${used._1}".update.apply()(AutoSession)
         val unknown = "A" * used._2.length
