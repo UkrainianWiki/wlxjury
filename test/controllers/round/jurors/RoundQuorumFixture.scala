@@ -12,10 +12,10 @@ import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 import services.series.{ContestSeries, SeriesAdmins}
-import testkit.AuthzCast
 import testkit.SignIn._
 import testkit.TestData
 import testkit.TestData.{addContestFiles, member}
+import testkit.{AuthzCast, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -38,25 +38,29 @@ private[jurors] object RoundQuorumFixture extends TestDb {
 
   def setUp(): Fixture = {
     import org.specs2.matcher.MustThrownMatchers._
-    val root = TestData.createAccountIn(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
-    val seriesId = ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+    // the cast's tag: root, made first, at the cast's `root<tag>@example.com` (the cast has no root of its own)
+    val tag = Unique.tag()
+    val root =
+      TestData.createAccountIn(User("Root", AuthzCast.email("root" + tag), None, Set(User.ROOT_ROLE), isRoot = true))
+    val seriesId = ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
       .toOption.get
     val Seq(old, now) = Seq(2019, thisYear).map { y =>
       val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
       ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
       TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
-      val imgs = (1L to 4L).map(i =>
-        Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
+      val imgs = Unique.pageIds(4).zipWithIndex.map { case (p, i) =>
+        Image(p, s"File:C${c.getId}-${i + 1}.jpg", None, None, 3000, 2000, Some(s"12-345-${i + 1}"))
+      }
       addContestFiles(c.getId, imgs)
       c.getId
     }
-    val other = createContests(20).head.getId
+    val other = newContest().getId
     val cast = AuthzCast(now, other, jurors = (1 to 3).map(i => s"juror$i"), inactive = AuthzCast.Inactive.NoRole(),
-      others = Seq("admin", "jury"), root = false)
+      others = Seq("admin", "jury"), root = false, tag = tag)
     val members = cast.create()
     val (jurors, otherJuror) = (members.jurors, members.otherJuror.get)
-    val oldJuror = member("old-juror@example.com", "jury", old)
-    val sa = member("series@example.com", "organizer", now)
+    val oldJuror = member(cast.email("old-juror"), "jury", old)
+    val sa = member(cast.email("series"), "organizer", now)
     SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
     UserContestJdbc.delete(sa.getId, now)
     val service = TestRoundServices.roundService()
@@ -67,7 +71,8 @@ private[jurors] object RoundQuorumFixture extends TestDb {
     Fixture(now, old, other, Round.findById(round.getId).get, oldRound, otherRound, cast)
   }
 
-  /** The contest given, else the series' old contest for its juror (`old-`); the cast's for everyone else. */
+  /** The contest given, else the series' old contest for its juror (`old-juror<tag>@`); the cast's for everyone else.
+    */
   private def contestOf(f: Fixture, email: Option[String], contest: Option[Long]): Option[Long] =
     contest.orElse(Option.when(email.exists(_.startsWith("old-")))(f.old))
 

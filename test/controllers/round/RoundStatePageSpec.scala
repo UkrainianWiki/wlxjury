@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import scalikejdbc.{AutoSession, DB, SQL}
 import testkit.TestData
-import testkit.{AppDbSpec, LogCapture}
+import testkit.{AppDbSpec, LogCapture, Unique}
 
 import scala.concurrent.Future
 import scala.util.Try
@@ -22,16 +22,15 @@ import scala.util.Try
   */
 class RoundStatePageSpec extends AppDbSpec {
 
-  private val pageId = 4242L
-
-  private case class Fixture(contestId: Long, juror: User, open: Round, round: Round)
+  private case class Fixture(contestId: Long, juror: User, open: Round, round: Round, pageId: Long)
 
   /** A contest with a juror, an open round of theirs (named "Open one") and `round`, of which
     * they are a juror too (a round_user row and a vote).
     */
   private def fixture(round: Long => Round): Fixture = {
     val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-    val juror = TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = contest.id))
+    val pageId = Unique.pageIds(1).head
+    val juror = TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), contestId = contest.id))
     TestData.insertImages(Seq(Image(pageId, s"File:Image$pageId.jpg", None, None, 640, 480, Some("UA-1"))))
     val open = TestData.insertRound(Round(None, 1, Some("Open one"), contestId = contest.getId, active = true))
     val tested = TestData.insertRound(round(contest.getId))
@@ -39,7 +38,7 @@ class RoundStatePageSpec extends AppDbSpec {
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       TestData.insertVote(pageId, 0, juror.getId, r.getId)
     }
-    Fixture(contest.getId, juror, open, tested)
+    Fixture(contest.getId, juror, open, tested, pageId)
   }
 
   private def get(app: Application, url: String, user: User, script: Boolean = false): Future[Result] = {
@@ -50,7 +49,7 @@ class RoundStatePageSpec extends AppDbSpec {
 
   private def comment(app: Application, f: Fixture, user: User): Future[Result] =
     route(app,
-      FakeRequest(POST, s"/comment/region/all/pageid/$pageId?round=${f.round.getId}")
+      FakeRequest(POST, s"/comment/region/all/pageid/${f.pageId}?round=${f.round.getId}")
         .withSession(Secured.UserName -> user.email).withFormUrlEncodedBody("id" -> "0", "text" -> "late")
         .withCSRFToken)
       .get
@@ -70,13 +69,14 @@ class RoundStatePageSpec extends AppDbSpec {
   }
 
   private def galleryUrl(round: Round, user: User) = s"/gallery/round/${round.getId}/user/${user.getId}/page/1"
-  private def largeUrl(round: Round, user: User) = s"/large/round/${round.getId}/user/${user.getId}/pageid/$pageId"
+  private def largeUrl(f: Fixture, round: Round, user: User) =
+    s"/large/round/${round.getId}/user/${user.getId}/pageid/${f.pageId}"
 
   /** The page's and the logs' answer for the juror in the gallery and the large view. */
   private def statePages(app: Application, f: Fixture, reason: String, text: String) = {
     val ((gallery, large), logs) = LogCapture("round.access", "security.authz") {
       val g = get(app, galleryUrl(f.round, f.juror), f.juror)
-      val l = get(app, largeUrl(f.round, f.juror), f.juror)
+      val l = get(app, largeUrl(f, f.round, f.juror), f.juror)
       ((status(g), contentAsString(g)), (status(l), contentAsString(l)))
     }
     val line =
@@ -86,7 +86,7 @@ class RoundStatePageSpec extends AppDbSpec {
       page must contain(s"""data-reason="$reason"""")
       page must contain(text)
       // no file of the round: only its state, and the juror's open rounds
-      page must not(contain(s"Image$pageId"))
+      page must not(contain(s"Image${f.pageId}"))
       page must contain(s"""href="/gallery/round/${f.open.getId}/user/${f.juror.getId}/page/1"""")
       page must contain("Open one")
     }
@@ -169,7 +169,7 @@ class RoundStatePageSpec extends AppDbSpec {
         page._2 must contain("data-reason=\"round_preparing\"")
         page._2 must contain("Your comment was not saved.")
         page._2 must beMatching(
-          s"(?s).*id=\"round-state-reload\" href=\"/large/round/${f.round.getId}/user/${f.juror.getId}/[^\"]*pageid/$pageId.*")
+          s"(?s).*id=\"round-state-reload\" href=\"/large/round/${f.round.getId}/user/${f.juror.getId}/[^\"]*pageid/${f.pageId}.*")
         logs("round.access") must haveSize(1)
         logs("security.authz") must beEmpty
         CommentJdbc.findAll() must beEmpty
@@ -186,7 +186,7 @@ class RoundStatePageSpec extends AppDbSpec {
             get(app, galleryUrl(f.round, f.juror), f.juror, script = true),
             // the large view asked for JSON
             route(app,
-              FakeRequest(GET, largeUrl(f.round, f.juror)).withSession(Secured.UserName -> f.juror.email)
+              FakeRequest(GET, largeUrl(f, f.round, f.juror)).withSession(Secured.UserName -> f.juror.email)
                 .withHeaders("Accept" -> "application/json").withCSRFToken)
               .get,
             // the gallery's region menu
@@ -204,7 +204,7 @@ class RoundStatePageSpec extends AppDbSpec {
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
         val (result, logs) = LogCapture("round.access", "security.authz") {
           val r = route(app,
-            FakeRequest(POST, s"/comment/region/all/pageid/$pageId?round=${f.round.getId}")
+            FakeRequest(POST, s"/comment/region/all/pageid/${f.pageId}?round=${f.round.getId}")
               .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody("id" -> "0", "text" -> "late")
               .withCSRFToken)
             .get
@@ -222,7 +222,7 @@ class RoundStatePageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
         val admin =
-          TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = Some(f.contestId)))
+          TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = Some(f.contestId)))
         val (pages, logs) = LogCapture("round.access") {
           Seq(get(app, galleryUrl(f.open, f.juror), f.juror), get(app, galleryUrl(f.round, admin), admin),
             get(app, galleryUrl(f.round, f.juror), admin)).map(r => (status(r), contentAsString(r)))
@@ -239,13 +239,13 @@ class RoundStatePageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
         val stranger =
-          TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = Some(f.contestId)))
+          TestData.createAccount(User("Other", Unique.email("other"), None, Set("jury"), contestId = Some(f.contestId)))
         val elsewhere = TestData.insertContest(None, "WLM", 2024, "Poland")
         val foreign =
-          TestData.createAccount(User("Foreign", "foreign@example.com", None, Set("jury"), contestId = elsewhere.id))
+          TestData.createAccount(User("Foreign", Unique.email("foreign"), None, Set("jury"), contestId = elsewhere.id))
         val (codes, logs) = LogCapture("round.access", "security.authz") {
           Seq(stranger, foreign).flatMap(u =>
-            Seq(get(app, galleryUrl(f.round, u), u), get(app, largeUrl(f.round, u), u),
+            Seq(get(app, galleryUrl(f.round, u), u), get(app, largeUrl(f, f.round, u), u),
               // the region menu and a comment, the paths the state reaches too
               get(app, s"/regions/round/${f.round.getId}/user/${u.getId}/region/all", u, script = true),
               comment(app, f, u)))
@@ -268,7 +268,7 @@ class RoundStatePageSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
         def vote(round: Round) = route(app,
-          FakeRequest(POST, s"/rate/round/${round.getId}/pageid/$pageId/select/1?rates=${round.rates.id}")
+          FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${f.pageId}/select/1?rates=${round.rates.id}")
             .withSession(Secured.UserName -> f.juror.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")
             .withCSRFToken)
           .get
@@ -280,7 +280,7 @@ class RoundStatePageSpec extends AppDbSpec {
         val jurorStopped = vote(f.open)
         status(jurorStopped) === CONFLICT
         (contentAsJson(jurorStopped) \ "error").as[String] === "round_closed"
-        VoteJdbc.findBy(pageId, f.juror.getId, f.round.getId).map(_.rate) === Some(0)
+        VoteJdbc.findBy(f.pageId, f.juror.getId, f.round.getId).map(_.rate) === Some(0)
       }
     }
 
@@ -299,13 +299,13 @@ class RoundStatePageSpec extends AppDbSpec {
         status(gallery) === OK
         contentAsString(gallery) must contain("data-reason=\"juror_stopped\"")
         val vote = route(app,
-          FakeRequest(POST, s"/rate/round/${f.round.getId}/pageid/$pageId/select/1?rates=${f.round.rates.id}")
+          FakeRequest(POST, s"/rate/round/${f.round.getId}/pageid/${f.pageId}/select/1?rates=${f.round.rates.id}")
             .withSession(Secured.UserName -> f.juror.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")
             .withCSRFToken)
           .get
         status(vote) === CONFLICT
         (contentAsJson(vote) \ "error").as[String] === "round_closed"
-        VoteJdbc.findBy(pageId, f.juror.getId, f.round.getId).map(_.rate) === Some(0)
+        VoteJdbc.findBy(f.pageId, f.juror.getId, f.round.getId).map(_.rate) === Some(0)
       }
     }
   }
