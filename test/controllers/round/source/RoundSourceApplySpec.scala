@@ -1072,7 +1072,7 @@ class RoundSourceApplySpec extends AppDbSpec {
             (Jsoup.parse(organizer).getElementById("round-source-apply-out-of-date").text must not(
               contain("below"))) and
             // the Rounds list's jobs column says it, not "Done"
-            (Jsoup.parse(contentAsString(get(app, Some(f.email("admin")), s"/admin/rounds?f.contestId=${f.contestId}")))
+            (Jsoup.parse(contentAsString(get(app, Some(f.email("admin")), s"/admin/rounds?contestId=${f.contestId}")))
               .select(".round-membership-out-of-date").text must contain("not applied: out of date")) and
             (review must contain("not applied, the round had changed since its preview")) and
             ((againCode, redirectLocation(again)) === (SEE_OTHER, Some(page(r, newer.id)))) and
