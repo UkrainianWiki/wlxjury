@@ -1,6 +1,7 @@
 package db.scalikejdbc
 
 import play.api.Application
+import testkit.LiveWikimedia
 
 import scala.util.{Failure, Try}
 
@@ -30,7 +31,7 @@ final class OwnDbApp(config: Map[String, String]) {
       "an OwnDbApp's app was stopped by a spec: never use running(app) or app.stop() on it, only stop()")
     SharedTestDb.truncateAll()
     SharedPlayApp.forgetAnswers(started)
-    PlayTestDb.noneRefused(body(started))
+    LiveWikimedia.checked(body(started))
   }
 
   def stop(): Unit = synchronized {

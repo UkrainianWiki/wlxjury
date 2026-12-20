@@ -47,7 +47,7 @@ trait PlayTestDb extends TestDb {
     if (additionalConfig.isEmpty) {
       SharedPlayApp.init()
       SharedPlayApp.truncateAll()
-      PlayTestDb.noneRefused(body(SharedPlayApp.app))
+      LiveWikimedia.checked(body(SharedPlayApp.app))
     } else perTestApp(additionalConfig, Nil)(body)
   }
 
@@ -60,9 +60,11 @@ trait PlayTestDb extends TestDb {
   def testDbAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T = {
     SharedPlayApp.init()
     SharedPlayApp.truncateAll()
-    SharedWikimedia.set(fakes)
-    try PlayTestDb.noneRefused(body(SharedPlayApp.app))
-    finally SharedPlayApp.resetWikimedia()
+    LiveWikimedia.checked {
+      SharedWikimedia.set(fakes)
+      try body(SharedPlayApp.app)
+      finally SharedPlayApp.resetWikimedia()
+    }
   }
 
   /** Run `body` with a fresh Play application whose bindings `overrides` replace (e.g. a
@@ -80,9 +82,11 @@ trait PlayTestDb extends TestDb {
   private def perTestApp[T](additionalConfig: Map[String, String], overrides: Seq[GuiceableModule])(
       body: Application => T
   ): T = {
-    val perTestApp = PlayTestDb.build(additionalConfig, overrides)
-    try PlayTestDb.noneRefused(body(perTestApp))
-    finally PlayTestDb.stop(perTestApp)
+    LiveWikimedia.checked {
+      val perTestApp = PlayTestDb.build(additionalConfig, overrides)
+      try body(perTestApp)
+      finally PlayTestDb.stop(perTestApp)
+    }
   }
 }
 
@@ -96,14 +100,6 @@ object PlayTestDb {
       .configure(additionalConfig)
       .overrides(SharedMessages.overrides(additionalConfig.keys, SharedWikimedia.under(overrides)): _*)
       .build()
-
-  /** `result`, once the example has returned it, unless it caught a refusal of the live Wikimedia
-    * ([[LiveWikimedia.requireNoneRefused]]).
-    */
-  private[scalikejdbc] def noneRefused[T](result: T): T = {
-    LiveWikimedia.requireNoneRefused()
-    result
-  }
 
   /** Stops an app of [[build]]. */
   private[scalikejdbc] def stop(app: Application): Unit =

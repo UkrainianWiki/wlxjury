@@ -113,6 +113,24 @@ class SharedWikimediaSpec extends AppDbSpec {
       } must throwA[IllegalStateException](message = "1 calls refused and caught: Commons.missingFiles")
     }
 
+    "fail an example that caught a refusal and then truncated" in {
+      testDbApp { implicit app =>
+        Try(commonsOf(app).missingFiles(Seq(501L)))
+        // a cleanup inside the body resets the fakes, not the refusals recorded
+        SharedTestDb.truncateAll()
+        "returned"
+      } must throwA[IllegalStateException](message = "1 calls refused and caught: Commons.missingFiles")
+    }
+
+    "start an example of its own config without the refusals of an earlier one" in {
+      // a refusal outside any example's scope, as one a spec without testDbApp caught
+      Try(LiveWikimedia.RefusingCommonsSource.files(Seq(501L), info = true, text = false))
+      val leftOver = LiveWikimedia.refusals
+      implicit val config: Map[String, String] = Map("gallery.regionCounts" -> "off")
+      (leftOver.lastOption must beSome("Commons.files")) and
+        (testDbApp(app => app.configuration.getOptional[String]("gallery.regionCounts")) must beSome("off"))
+    }
+
     "refuse the requests of the test JVM's scalawiki bots" in testDbApp { _ =>
       val commonsBot = LiveWikimedia.refusingBots(MwBot.commons)
       val answer = Try(Await.result(Global.commons.get(Map("action" -> "query")), 5.seconds))

@@ -1,7 +1,7 @@
 package security
 
 import com.typesafe.config.{Config, ConfigFactory, ConfigResolveOptions}
-import db.scalikejdbc.{SharedDbApp, SharedMessages, SharedTestDb}
+import db.scalikejdbc.{SharedDbApp, SharedMessages, SharedPlayApp, SharedTestDb}
 import play.api.inject.guice.GuiceableModule
 import play.api.{Application, Configuration}
 import play.filters.csp.CSPConfig
@@ -62,7 +62,9 @@ object ProductionFilters {
     require(!app.actorSystem.whenTerminated.isCompleted,
       "the shared production-filter app was stopped by a spec: never use running(app), TestServer or app.stop() on it")
     SharedTestDb.truncateAll()
-    noneRefused(body(app))
+    // what the app's singletons kept of Wikimedia's answers, as the shared app's cleanup does
+    SharedPlayApp.forgetAnswers(app)
+    LiveWikimedia.checked(body(app))
   }
 
   /** [[withSharedApp]] whose Commons, monument lists and category files answer from `fakes` for this example
@@ -72,14 +74,11 @@ object ProductionFilters {
     withSharedApp { app =>
       SharedWikimedia.set(fakes)
       try body(app)
-      finally SharedTestDb.resetCaches()
+      finally {
+        SharedWikimedia.reset()
+        SharedPlayApp.forgetAnswers(app)
+      }
     }
-
-  /** `result`, unless the example caught a refusal of the live Wikimedia ([[LiveWikimedia.requireNoneRefused]]). */
-  private def noneRefused[T](result: T): T = {
-    LiveWikimedia.requireNoneRefused()
-    result
-  }
 
   private lazy val shared: Application = {
     SharedTestDb.init()
@@ -101,8 +100,10 @@ object ProductionFilters {
     SharedTestDb.init()
     SharedTestDb.truncateAll()
     val app = build(config, overrides)
-    try noneRefused(body(app))
-    finally stop(app)
+    LiveWikimedia.checked {
+      try body(app)
+      finally stop(app)
+    }
   }
 
   /** An app with the release's filters and `config` that a spec's examples share: started at
@@ -123,7 +124,8 @@ object ProductionFilters {
         }
       }
       SharedTestDb.truncateAll()
-      noneRefused(body(started))
+      SharedPlayApp.forgetAnswers(started)
+      LiveWikimedia.checked(body(started))
     }
 
     def stop(): Unit = synchronized {

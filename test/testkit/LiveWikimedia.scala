@@ -33,7 +33,7 @@ import scala.jdk.CollectionConverters._
   * uk.wikipedia, `MwBot.cache`: [[controllers.Global.commons]], the app's `MwBot`, scalawiki's own default
   * calls) refuse every request ([[RefusingHttpClient]]). Each refusal throws [[Refused]] (a bot's: an
   * `MwException`, which `MwApi` doesn't retry) and is recorded: an example that caught one fails at its end
-  * ([[requireNoneRefused]]), so that a refusal turned into an error page or a job's error isn't hidden.
+  * ([[checked]]), so that a refusal turned into an error page or a job's error isn't hidden.
   *
   * Live only under `-Dintegration=true`, `-Ddocker.tests=true` or `-Dimport.scale=true` ([[Flags]]), for the
   * flagged live specs of §5.3; the bots are anonymous there as everywhere (§5.1).
@@ -71,11 +71,27 @@ object LiveWikimedia {
   /** The calls refused since the last [[forget]], in order. */
   def refusals: Seq[String] = refused.asScala.toSeq
 
-  /** Forgets the refusals: the cleanup before each example ([[SharedWikimedia.reset]]). */
+  /** Forgets the refusals: the start of a [[checked]] scope; and an example that expects its own. */
   def forget(): Unit = refused.clear()
 
-  /** Fails if a call was refused since the last [[forget]]: at the end of an example that returned (`testDbApp`,
-    * `testDbAppFaking`, `testDbAppWith`, an `OwnDbApp`'s call), whose code caught the refusal.
+  private var depth = 0
+
+  /** `body`, an example's scope (`testDbApp`, `testDbAppFaking`, `testDbAppWith`, a config's `testDbApp`, an
+    * `OwnDbApp`'s call, `readApp`, `ProductionFilters`' apps): the refusals forgotten when the outermost scope
+    * starts, and [[requireNoneRefused]] once `body` returns. A cleanup inside `body` (a truncate) keeps them.
+    */
+  def checked[T](body: => T): T = {
+    val outermost = synchronized { depth += 1; depth == 1 }
+    if (outermost) forget()
+    try {
+      val result = body
+      requireNoneRefused()
+      result
+    } finally synchronized { depth -= 1 }
+  }
+
+  /** Fails if a call was refused since the last [[forget]]: at the end of a [[checked]] scope that returned, whose
+    * code caught the refusal.
     */
   def requireNoneRefused(): Unit = {
     val calls = refusals

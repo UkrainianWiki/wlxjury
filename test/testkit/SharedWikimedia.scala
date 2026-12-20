@@ -38,8 +38,8 @@ import scala.jdk.CollectionConverters._
   * A spec sets them with `testDbAppFaking(fakes) { implicit app => }` ([[db.scalikejdbc.PlayTestDb]]),
   * after the example's cleanup, for its body: they are reset when the body ends. Every cleanup
   * (`SharedTestDb.cleanTables`, under `SharedPlayApp.truncateAll`, `SharedTestDb.truncateAll`, `DbSpec`
-  * and `AutoRollbackDb`) resets them too, with the shared app's caches of their answers and the refusals
-  * recorded, so that no example's answers reach the next; a truncate inside the body resets them as well. One
+  * and `AutoRollbackDb`) resets them too, with the shared app's caches of their answers, so that no example's
+  * answers reach the next; a truncate inside the body resets them as well (not the refusals recorded). One
   * JVM-wide setting, for `sequential` specs: a fork runs its specs one after another, and each fork has its
   * own shared app.
   */
@@ -80,11 +80,10 @@ object SharedWikimedia {
   /** What the example set, or nothing (each source refuses). */
   def fakes: Fakes = current
 
-  /** No fakes again, and no refusals recorded: the cleanup before each example. */
-  def reset(): Unit = {
-    current = Fakes()
-    LiveWikimedia.forget()
-  }
+  /** No fakes again: the cleanup before each example. The refusals recorded stay until the example's scope
+    * has checked them ([[LiveWikimedia.checked]]).
+    */
+  def reset(): Unit = current = Fakes()
 
   /** The shared app's bindings of the sources. */
   def bindings: Seq[GuiceableModule] = Seq(

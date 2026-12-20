@@ -586,7 +586,10 @@ refuses); `Fakes.offline` is `services.NoLiveWikimedia`'s empty Wikimedia.
 - **A caught refusal fails the example:** every refusal is recorded, and `testDbApp`, `testDbAppFaking`,
   `testDbAppWith`, an `OwnDbApp`'s call, `ReadOnlyFixtureSpec`'s `readApp` and `ProductionFilters`'
   apps fail an example that returned after one ("N calls refused and caught: …"), so that a refusal
-  the app turned into an error page or a job's error isn't hidden. The cleanup forgets them.
+  the app turned into an error page or a job's error isn't hidden. The outermost of these scopes
+  forgets them when it starts (a config's `testDbApp` included); a truncate inside the body keeps them.
+  `ProductionFilters`' shared app and `OwnApp` also forget their caches of Wikimedia's answers before
+  each example, as the shared app does.
 - **The reset:** every cleanup (`SharedTestDb.cleanTables`, under `SharedPlayApp.truncateAll`,
   `SharedTestDb.truncateAll`, `DbSpec`'s and `AutoRollbackDb`'s) resets them too, and clears what the
   shared app's singletons keep of their answers: the category files that the cut picker and "Count
