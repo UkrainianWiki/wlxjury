@@ -15,6 +15,7 @@ import services.imports.{FakeCommonsSource, FakeFile}
 import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
+import testkit.Unique
 
 /** [[RoundEditState.load]] on the database: the facts it reads and the locks they give, and the rating type's rules
   * (RoundEditState.rates: the form's, also under the save's lock since I2, and the jurors form's), so that a change of
@@ -30,8 +31,8 @@ class RoundEditStateLoadSpec extends AppDbSpec {
         val c = contest.getId
         def admin(
             email: String) = TestData.createAccount(User(email, email, None, Set(User.ADMIN_ROLE), Some("hash"), Some(c)))
-        val judge = admin("judge@example.com")
-        val other = admin("admin@example.com")
+        val judge = admin(Unique.email("judge"))
+        val other = admin(Unique.email("admin"))
         val round = TestData.insertRound(Round(None, 1, Some("R"), c, active = true, status = Some(Round.Status.Active)))
         TestData.addRoundUsers(round, Seq(RoundUser(round.getId, judge.getId, "jury", active = true)))
         def state(u: User) = {
@@ -63,11 +64,12 @@ class RoundEditStateLoadSpec extends AppDbSpec {
   "the rating type of a list round whose creation's fill failed (the form's rule, also under the save's lock; I2)" should {
 
     "be editable on the round form, taken by its re-apply and by a save without `reapply`, not offered by the jurors form" in {
-      val commons = new FlakyCommons(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
+      val commons = new FlakyCommons(Seq(FakeFile(Image(Unique.pageIds(1).head, "File:One.jpg", None, None, 1000, 800))))
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
         val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
         TestDb.setSource(contest.getId, Some("Category:Contest"))
-        val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val admin =
+          TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
         commons.down = true
         status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
         commons.down = false

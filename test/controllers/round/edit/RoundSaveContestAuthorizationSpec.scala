@@ -19,7 +19,7 @@ import testkit.CsrfTestApp.{token, withCsrfApp}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestPasswords
-import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures}
+import testkit.{AppDbSpec, LogCapture, RoundFormSource, RoundPhaseFixtures, Unique}
 
 import java.time.Year
 import scala.concurrent.Future
@@ -119,7 +119,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
 
   /** An admin of contest `a` with `role` in contest `b`. */
   private def twoContests(a: PhaseContest, b: PhaseContest, role: String): User = {
-    val u = account(s"two-$role@example.com", User.ADMIN_ROLE, a.id)
+    val u = account(Unique.email(s"two-$role"), User.ADMIN_ROLE, a.id)
     UserContestJdbc.createMembership(u.getId, b.id, role) must beTrue
     u
   }
@@ -132,7 +132,8 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
     */
   private def seriesAccount(a: PhaseContest, b: PhaseContest, email: String, fromYear: Int, role: String): User = {
     import services.series.{ContestSeries, SeriesAdmins}
-    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, a.root.getId).toOption.get
+    val series = ContestSeries.createSeriesTx(Unique.name("Ukraine"), Some("wlm"), Some("Ukraine"), None,
+      a.root.getId).toOption.get
     ContestSeries.setSeries(a.id, Some(series), a.root.getId, None) must beRight
     val u = account(email, "organizer", a.id)
     SeriesAdmins.grant(a.root, series, u.getId, Some(fromYear), None) must beRight
@@ -244,7 +245,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
       testDbApp { app =>
         val a = phaseContest()
         val b = phaseContest("WLE", "Nepal")
-        val series = seriesAccount(a, b, "series@example.com", a.contest.year, User.ADMIN_ROLE)
+        val series = seriesAccount(a, b, Unique.email("series"), a.contest.year, User.ADMIN_ROLE)
         val admin = Who("admin", Some(a.admin.email), Some(a.id))
         def run(current: Long) = {
           val who = Who("series", Some(series.email), Some(current))
@@ -276,8 +277,9 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
     }
 
     "save an uploaded CSV list (multipart) of a new round of their contest as with the session there" in {
-      val listed = Seq(FakeFile(Image(900001L, "File:Listed one.jpg", None, None, 1000, 800)),
-        FakeFile(Image(900002L, "File:Listed two.jpg", None, None, 1000, 800)))
+      val Seq(one, two) = Unique.pageIds(2)
+      val listed = Seq(FakeFile(Image(one, "File:Listed one.jpg", None, None, 1000, 800)),
+        FakeFile(Image(two, "File:Listed two.jpg", None, None, 1000, 800)))
       testDbAppFaking(Fakes.commons(new FakeCommonsSource(listed))) { app =>
         val a = phaseContest()
         val b = phaseContest("WLE", "Nepal")
@@ -311,7 +313,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         val (inB, switched, linesB) = run(b.id)
         (inB === inA) and (inA === "303 to /admin/rounds/{id}/files") and (switched must beFalse) and
           (linesA must beSome(
-            Seq((2, "found", Some(900001L)), (3, "found", Some(900002L))))) and (linesB === linesA) and
+            Seq((2, "found", Some(one)), (3, "found", Some(two))))) and (linesB === linesA) and
           (Round.findByContest(b.id) must beEmpty) and (RoundImageInvariants.all() must beEmpty)
       }
     }
@@ -325,17 +327,17 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
         val b = phaseContest("WLE", "Nepal")
         Seq(a.organizer, a.jurors.head).foreach(u =>
           UserContestJdbc.createMembership(u.getId, b.id, User.ADMIN_ROLE) must beTrue)
-        val inactive = account("inactive@example.com", User.ADMIN_ROLE, a.id)
+        val inactive = account(Unique.email("inactive"), User.ADMIN_ROLE, a.id)
         UserContestJdbc.updateRole(inactive.getId, a.id, User.NO_ROLE)
         UserContestJdbc.createMembership(inactive.getId, b.id, User.ADMIN_ROLE) must beTrue
         // a series of one other contest: its series admin has a derived admin role there, none in A
         val root = User.findById(a.root.getId).get
         val seriesId =
-          ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
         val seriesContest = TestData.insertContest(None, "Wiki Loves Monuments", Year.now().getValue, "Nepal")
         ContestSeries.setSeries(seriesContest.getId, Some(seriesId), root.getId, None) must beRight
-        val series = account("series@example.com", "organizer", seriesContest.getId)
+        val series = account(Unique.email("series"), "organizer", seriesContest.getId)
         SeriesAdmins.grant(root, seriesId, series.getId, None, None) must beRight
         UserContestJdbc.delete(series.getId, seriesContest.getId)
 
@@ -372,7 +374,7 @@ class RoundSaveContestAuthorizationSpec extends AppDbSpec with RoundPhaseFixture
       testDbApp { app =>
         val a = phaseContest()
         val b = phaseContest("WLE", "Nepal")
-        val series = seriesAccount(a, b, "series-organizer@example.com", a.contest.year + 1, User.ADMIN_ROLE)
+        val series = seriesAccount(a, b, Unique.email("series-organizer"), a.contest.year + 1, User.ADMIN_ROLE)
         val open = roundIn(a, Phase.Open)
         val ready = roundIn(a, Phase.Ready)
         val admin = Who("admin", Some(a.admin.email), Some(a.id))

@@ -20,7 +20,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
-import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures}
+import testkit.{AppDbSpec, RoundFormSource, RoundPhaseFixtures, Unique}
 
 import java.util.UUID
 
@@ -31,16 +31,16 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
-  /** A contest with an admin, two jurors, four images in the contest's category and a
-    * binary round holding the first two of them.
+  /** A contest with an admin, two jurors, four images in the contest's category (of the page ids `pages`, the
+    * example's own) and a binary round holding the first two of them.
     */
-  private def fixture(): (ContestJury, User, Round) = {
+  private def fixture(pages: Seq[Long] = Unique.pageIds(4)): (ContestJury, User, Round) = {
     val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:WLE images"))
-    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+    val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
     val jurors = (1 to 2).map(i =>
-      TestData.createAccount(User(s"Juror $i", s"juror$i@example.com", None, Set("jury"), contestId = contest.id)))
-    val images = (1L to 4L).map(image)
+      TestData.createAccount(User(s"Juror $i", Unique.email(s"juror$i"), None, Set("jury"), contestId = contest.id)))
+    val images = pages.map(image)
     addContestFiles(contest.getId, images)
     val round = TestData.insertRound(
       Round(None, 1, Some("Round 1"), contest.getId, distribution = 0, active = true))
@@ -49,10 +49,10 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
     (contest, admin, round)
   }
 
-  /** Another contest ("WLM" 2024, Poland) and its admin, "Other" (`other@example.com`, no password). */
+  /** Another contest ("WLM" 2024, Poland) and its admin, "Other" (`other-<n>@example.com`, no password). */
   private def otherContestAdmin(): User = {
     val other = TestData.insertContest(None, "WLM", 2024, "Poland")
-    TestData.createAccount(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+    TestData.createAccount(User("Other", Unique.email("other"), None, Set("admin"), contestId = other.id))
   }
 
   private def get(url: String, user: User) =
@@ -432,11 +432,12 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val (contest, admin, previous) = fixture()
         val jurors = User.findRoundJurors(previous.getId).map(_.getId)
         val service = app.injector.instanceOf[RoundService]
-        val initial = image(5).copy(width = 2000, height = 1000)
+        val Seq(p5, p6, p7) = Unique.pageIds(3)
+        val initial = image(p5).copy(width = 2000, height = 1000)
         addContestFiles(contest.getId, Seq(initial))
         val round = service.createNewRound(
           Round(None, 0, Some("Filtered"), contest.getId, minMpx = Some(1), active = true), jurors)
-        val added = Seq(image(6).copy(width = 2000, height = 1000), image(7))
+        val added = Seq(image(p6).copy(width = 2000, height = 1000), image(p7))
         addContestFiles(contest.getId, added)
         val original = VoteJdbc.byRound(round.getId).head
         TestData.rateVote(original.pageId, original.juryId, round.getId, 1)
@@ -458,7 +459,7 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
         flash(result).get("error") must beNone
         roundDao.findById(round.getId).flatMap(_.minMpx) must beSome(1)
         val selections = VoteJdbc.byRound(round.getId)
-        selections.map(_.pageId).toSet must_== Set(5L, 6L)
+        selections.map(_.pageId).toSet must_== Set(p5, p6)
         selections.find(s => s.pageId == original.pageId && s.juryId == original.juryId).map(_.rate) must beSome(1)
       }
     }
@@ -484,9 +485,10 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "add the pasted files to the round [A-14]" in {
       // Commons as the files are stored; real Commons has other files of these names
-      testDbAppFaking(Fakes.commons(new FakeCommonsSource((1L to 4L).map(i => FakeFile(image(i)))))) {
+      val pages = Unique.pageIds(4)
+      testDbAppFaking(Fakes.commons(new FakeCommonsSource(pages.map(i => FakeFile(image(i)))))) {
         implicit app =>
-          val (contest, admin, round) = fixture()
+          val (contest, admin, round) = fixture(pages)
           TestData.addRoundUsers(round,
             User.findRoundJurors(round.getId).map(u =>
               RoundUser(round.getId, u.getId, "jury", active = true)))
@@ -498,13 +500,13 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
                 "contest" -> contest.getId.toString,
                 "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
                 "mediaType" -> "all",
-                "fileList" -> "Image3.jpg\nhttps://commons.wikimedia.org/wiki/File:Image4.jpg") ++
+                "fileList" -> s"Image${pages(2)}.jpg\nhttps://commons.wikimedia.org/wiki/File:Image${pages(3)}.jpg") ++
                 jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
             .withCSRFToken
           val result = route(app, save).get
           status(result) must_== SEE_OTHER
           flash(result).get("error") must beNone
-          VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 2L, 3L, 4L)
+          VoteJdbc.byRound(round.getId).map(_.pageId).toSet === pages.toSet
       }
     }
 
@@ -842,8 +844,10 @@ class RoundEditPageSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "be 404 for a round that doesn't exist" in {
       testDbApp { implicit app =>
-        val (_, admin, round) = fixture()
-        status(route(app, get(s"/admin/rounds/newfiles?id=${round.getId + 100}", admin)).get) must_== NOT_FOUND
+        val (_, admin, _) = fixture()
+        // 999999: an id the database never assigns (generated ids start at 1,000,000, testing practices §2.1a); the
+        // round after this one could be another example's
+        status(route(app, get("/admin/rounds/newfiles?id=999999", admin)).get) must_== NOT_FOUND
       }
     }
 
