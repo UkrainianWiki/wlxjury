@@ -11,7 +11,7 @@ import play.api.test.FakeRequest
 import services.TestRoundServices
 import testkit.TestData
 import testkit.TestData.addToContestCategory
-import testkit.{AppDbSpec, AuthzCast}
+import testkit.{AppDbSpec, AuthzCast, Unique}
 
 import scala.concurrent.Future
 
@@ -23,37 +23,40 @@ import scala.concurrent.Future
   */
 class RoundAverageRuleFormSpec extends AppDbSpec {
 
-  private val contestId = 10L
+  /** The example's round, its contest's id, its cast and its file. */
+  private final case class F(round: Round, contestId: Long, cast: AuthzCast, file: Image) {
+    def admin: String = cast.email("admin")
+  }
 
-  private def setUp(): Round = {
-    createContests(contestId, 20)
-    TestData.insertImages(Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
-    val juror = AuthzCast(contestId, other = 20, root = false).create().juror
-    val round = TestData.insertRound(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
+  private def setUp(): F = {
+    val Seq(contest, other) = newContests(2)
+    val file = TestData.newFiles(1)(i => s"12-345-$i").head
+    val cast = AuthzCast(contest.getId, other = other.getId, root = false, tag = Unique.tag())
+    val juror = cast.create().juror
+    val round =
+      TestData.insertRound(Round(None, 1, Some("R"), contest.getId, rates = Round.ratesById(5), active = true))
     TestData.addRoundUsers(round, Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
-    TestData.insertVote(1, 0, juror.getId, round.getId)
-    saving = round
-    round
+    TestData.insertVote(file.pageId, 0, juror.getId, round.getId)
+    F(round, contest.getId, cast, file)
   }
 
   /** The Rating section's fields: its rating as stored, and the rule if posted. */
   private def form(round: Round, rule: Option[String]): Seq[(String, String)] =
     Seq("voteType" -> "rated", "maxRate" -> "5") ++ rule.map("averageRule" -> _).toSeq
 
-  /** The Rating section's save of `round` (it is given out). */
-  private var saving: Round = _
-  private def save(app: Application, email: String, body: Seq[(String, String)]): Future[Result] =
+  /** The Rating section's save of the example's round (it is given out). */
+  private def save(app: Application, f: F, email: String, body: Seq[(String, String)]): Future[Result] =
     route(app,
-      FakeRequest(POST, s"/admin/rounds/${saving.getId}/jurors/rating")
-        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+      FakeRequest(POST, s"/admin/rounds/${f.round.getId}/jurors/rating")
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> f.contestId.toString)
         .withFormUrlEncodedBody(body: _*)
         .withCSRFToken)
       .get
 
-  private def page(app: Application, email: String, path: String, lang: String = "en"): Future[Result] =
+  private def page(app: Application, f: F, email: String, path: String, lang: String = "en"): Future[Result] =
     route(app,
       FakeRequest(GET, path)
-        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+        .withSession(Secured.UserName -> email, Secured.CurrentContestId -> f.contestId.toString)
         .withHeaders(ACCEPT_LANGUAGE -> lang)
         .withCSRFToken)
       .get
@@ -64,11 +67,12 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
 
     "be offered to an admin with the three rules, rated chosen for a new round, in every language" in {
       testDbApp { app =>
-        val round = setUp()
-        addToContestCategory(contestId, Seq(Image(1, "File:Image1.jpg", None, None, 640, 480, Some("12-345-1"))))
+        val f = setUp()
+        val round = f.round
+        addToContestCategory(f.contestId, Seq(f.file))
         val created = TestRoundServices.roundService()
-          .submit(Round(None, 2, Some("New"), contestId, active = true), Nil, None, review = true).round
-        val html = contentAsString(page(app, "admin@example.com", s"/admin/rounds/${created.getId}/jurors"))
+          .submit(Round(None, 2, Some("New"), f.contestId, active = true), Nil, None, review = true).round
+        val html = contentAsString(page(app, f, f.admin, s"/admin/rounds/${created.getId}/jurors"))
         val doc = Jsoup.parse(html)
         val select = doc.getElementById("averageRule")
         (select must not(beNull)) and
@@ -76,7 +80,7 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
           (select.select("option[selected]").attr("value") === "rated") and
           (html must contain("Total of the rates (a file a juror skipped adds nothing)")) and
           forall(Seq("uk" -> "Сума оцінок", "ru" -> "Сумма оценок", "fr" -> "Total des notes")) { case (lang, text) =>
-            contentAsString(page(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors", lang)) must contain(
+            contentAsString(page(app, f, f.admin, s"/admin/rounds/${round.getId}/jurors", lang)) must contain(
               text)
           }
       }
@@ -84,17 +88,18 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
 
     "save the rule on an open round, and on a stopped one, keeping it for a client without the select" in {
       testDbApp { app =>
-        val round = setUp()
-        (status(save(app, "admin@example.com", form(round, Some("sum")))) === SEE_OTHER) and
+        val f = setUp()
+        val round = f.round
+        (status(save(app, f, f.admin, form(round, Some("sum")))) === SEE_OTHER) and
           (rule(round) === AverageRule.Sum) and {
             TestData.setRoundActive(round.getId, active = false)
-            (status(save(app, "admin@example.com", form(round, Some("assigned")))) === SEE_OTHER) and
+            (status(save(app, f, f.admin, form(round, Some("assigned")))) === SEE_OTHER) and
               (rule(round) === AverageRule.Assigned)
           } and
-          (status(save(app, "admin@example.com", form(round, None))) === SEE_OTHER) and
+          (status(save(app, f, f.admin, form(round, None))) === SEE_OTHER) and
           (rule(round) === AverageRule.Assigned) and
           // the Rating section shows the stored rule
-          (Jsoup.parse(contentAsString(page(app, "admin@example.com",
+          (Jsoup.parse(contentAsString(page(app, f, f.admin,
             s"/admin/rounds/${round.getId}/jurors")))
             .select("#averageRule option[selected]")
             .attr("value") === "assigned")
@@ -103,19 +108,21 @@ class RoundAverageRuleFormSpec extends AppDbSpec {
 
     "refuse an unknown value, and a juror, an organizer and another contest's admin, the rule unchanged" in {
       testDbApp { app =>
-        val round = setUp()
-        (status(save(app, "admin@example.com", form(round, Some("active")))) === BAD_REQUEST) and
-          (Seq("juror@example.com", "organizer@example.com", "other-admin@example.com").map(email =>
-            status(save(app, email, form(round, Some("sum"))))) === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and
+        val f = setUp()
+        val round = f.round
+        (status(save(app, f, f.admin, form(round, Some("active")))) === BAD_REQUEST) and
+          (Seq("juror", "organizer", "other-admin").map(f.cast.email).map(email =>
+            status(save(app, f, email, form(round, Some("sum"))))) === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN)) and
           (rule(round) === AverageRule.Rated)
       }
     }
 
     "be shown on the round's statistics" in {
       testDbApp { app =>
-        val round = setUp()
+        val f = setUp()
+        val round = f.round
         TestData.updateRound(round.getId, round.copy(averageRule = AverageRule.Sum))
-        contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")) must
+        contentAsString(page(app, f, f.admin, s"/roundstat/${round.getId}")) must
           contain("File score: Total of the rates")
       }
     }

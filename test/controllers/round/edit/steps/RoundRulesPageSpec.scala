@@ -21,7 +21,7 @@ import services.jobs.{JobJdbc, NewJob}
 import testkit.RoundPhaseFixtures.Who
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
-import testkit.{AppDbSpec, CsrfTestApp, RoundPhaseFixtures}
+import testkit.{AppDbSpec, CsrfTestApp, RoundPhaseFixtures, Unique}
 import views.RoundLabel
 
 import java.util.UUID
@@ -446,9 +446,9 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
       testDbApp { app =>
         val c = phaseContest()
         val other = phaseContest("WLE", "Nepal")
+        val twoEmail = Unique.email("two-contests")
         val two =
-          TestData.createAccount(User("two-contests@example.com", "two-contests@example.com", None, Set(User.ADMIN_ROLE),
-            Some("hash"), other.contest.id))
+          TestData.createAccount(User(twoEmail, twoEmail, None, Set(User.ADMIN_ROLE), Some("hash"), other.contest.id))
         TestData.addMembership(two.getId, c.id, User.ORG_COM_ROLES.head)
         val who = Who("two-contests", Some(two), Some(other.id))
         val r = roundIn(c, Phase.Open)
@@ -1087,9 +1087,10 @@ class RoundRulesPageSpec extends AppDbSpec with RoundPhaseFixtures {
         val raced = body.filterNot(_._1 == "name") :+ ("name" -> "Raced name")
         TestData.addRoundUsers(r, c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
         // a conflict of interest in the round: a board member's file
+        val boardEmail = Unique.email("board.rules")
         TestData.createAccount(
-          User("board.rules@example.com", "board.rules@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
-            c.contest.id, wikiAccount = Some("Board member")))
+          User(boardEmail, boardEmail, None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
+            wikiAccount = Some("Board member")))
         SQL(s"UPDATE images SET author = 'Board member' WHERE page_id = ${1000L * c.id + 1}").update.apply()
         val jobsBefore = snapshot(r.getId)("~jobs")
         val pool = Executors.newFixedThreadPool(1)
