@@ -5,6 +5,7 @@ import db.scalikejdbc.{SharedDbApp, SharedMessages, SharedTestDb}
 import play.api.inject.guice.GuiceableModule
 import play.api.{Application, Configuration}
 import play.filters.csp.CSPConfig
+import testkit.{LiveWikimedia, SharedWikimedia}
 
 import java.io.File
 import scala.concurrent.Await
@@ -61,7 +62,23 @@ object ProductionFilters {
     require(!app.actorSystem.whenTerminated.isCompleted,
       "the shared production-filter app was stopped by a spec: never use running(app), TestServer or app.stop() on it")
     SharedTestDb.truncateAll()
-    body(app)
+    noneRefused(body(app))
+  }
+
+  /** [[withSharedApp]] whose Commons, monument lists and category files answer from `fakes` for this example
+    * (testing practices §2.6), reset when `body` ends; a source left out refuses ([[LiveWikimedia]]).
+    */
+  def withSharedAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T =
+    withSharedApp { app =>
+      SharedWikimedia.set(fakes)
+      try body(app)
+      finally SharedTestDb.resetCaches()
+    }
+
+  /** `result`, unless the example caught a refusal of the live Wikimedia ([[LiveWikimedia.requireNoneRefused]]). */
+  private def noneRefused[T](result: T): T = {
+    LiveWikimedia.requireNoneRefused()
+    result
   }
 
   private lazy val shared: Application = {
@@ -84,7 +101,7 @@ object ProductionFilters {
     SharedTestDb.init()
     SharedTestDb.truncateAll()
     val app = build(config, overrides)
-    try body(app)
+    try noneRefused(body(app))
     finally stop(app)
   }
 
@@ -106,7 +123,7 @@ object ProductionFilters {
         }
       }
       SharedTestDb.truncateAll()
-      body(started)
+      noneRefused(body(started))
     }
 
     def stop(): Unit = synchronized {
@@ -120,8 +137,8 @@ object ProductionFilters {
     SharedDbApp.builder()
       .configure(settings)
       .configure(config ++ SharedDbApp.dbConfig)
-      // the shared app's Langs and MessagesApi, unless the config changes them
-      .overrides(SharedMessages.overrides(settings.keys ++ config.keys, overrides): _*)
+      // the shared app's Langs and MessagesApi, unless the config changes them; Wikimedia refused without a fake
+      .overrides(SharedMessages.overrides(settings.keys ++ config.keys, SharedWikimedia.under(overrides)): _*)
       .build()
 
   /** Stops `app`; the shared database's pool stays the default (a no-op unless `body` replaced it). */

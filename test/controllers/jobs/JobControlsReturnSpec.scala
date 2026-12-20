@@ -14,6 +14,7 @@ import services.distribution.RoundDistributionHandler
 import services.imports.ImageImportHandler
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.AppDbSpec
+import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.{addToContestCategory, createFiles}
 import testkit.TestPasswords
@@ -109,7 +110,8 @@ class JobControlsReturnSpec extends AppDbSpec {
   "the contest's files page refused by a POST" should {
 
     "send an import's Retry and Cancel back to the page's GET URL, after a refused upload period and import" in {
-      testDbApp { app =>
+      // the import page counts the contest's category on Commons: none here
+      testDbAppFaking(Fakes.offline) { app =>
         setUp()
         val job = failedJob(ImageImportHandler.Kind, ImageImportHandler.SubjectType, contestId,
           s"""{"contestId": $contestId, "mode": "${ImageImportHandler.Mode.Import}", "source": "Category:Some files"}""")

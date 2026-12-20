@@ -7,6 +7,7 @@ import play.api.mvc.Result
 import play.api.test.FakeRequest
 import security.{ProductionFilters, SourceScan}
 import testkit.Fixtures.verifiedRoot
+import testkit.SharedWikimedia.Fakes
 import testkit.{AccountTestSupport, AppDbSpec}
 
 import scala.concurrent.Future
@@ -142,7 +143,8 @@ class PageCsrfTokenSpec extends AppDbSpec with AccountTestSupport with AfterAll 
 
   "a signed-in page with forms, for a client that doesn't ask for HTML and has no token yet" should {
     "render with the token, never a 500" in {
-      ProductionFilters.withSharedApp { implicit app =>
+      // the import page counts the contest's category on Commons: none here
+      ProductionFilters.withSharedAppFaking(Fakes.offline) { implicit app =>
         createContests(10)
         val root = verifiedRoot()
         val juror = account("juror@example.com", Some(10), "jury", verified = true)
