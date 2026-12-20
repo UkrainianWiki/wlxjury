@@ -11,6 +11,7 @@ import org.specs2.mutable.Specification
   */
 class RoundsFilterUnitSpec extends Specification {
 
+  // rounds in memory only, never written (no database here): fixed ids and contest are theirs
   private def round(id: Long, active: Boolean, rates: Rates = Round.binaryRound,
       criteria: Boolean = false) =
     Round(Some(id), id, Some(s"R$id"), contestId = 1, rates = rates, active = active, hasCriteria = criteria)

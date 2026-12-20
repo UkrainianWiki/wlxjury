@@ -13,10 +13,10 @@ import scalikejdbc._
 import services.RoundService
 import services.distribution.{DistributionSource, RoundSourceSnapshot}
 import services.imports.{FakeCommonsSource, FakeFile}
-import testkit.AppDbSpec
 import testkit.SharedWikimedia.Fakes
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import testkit.{AppDbSpec, Unique}
 
 /** "Re-apply filters" of a round in review posted without the source choice (no `sourceControlsShown`, no
   * `sourceMode`: an older page or a hand-made request; the round form always posts the choice when the filters are
@@ -34,27 +34,40 @@ class RoundReapplySourceSpec extends AppDbSpec {
 
   private val Intake = "Category:Intake"
 
-  private def image(id: Long) = Image(id, s"File:F$id.jpg", None, None, 1000, 800)
+  /** An example's files, their page ids its own ([[Unique.pageIds]]), allocated before its app (whose fake Commons
+    * lists them): the n-th, from 1, `File:F<page id>.jpg`; the contest's 1-3, the 4th ([[outside]]) outside it.
+    */
+  private case class Files(ids: Seq[Long]) {
+    def id(n: Int): Long = ids(n - 1)
+    def title(n: Int): String = s"File:F${id(n)}.jpg"
+    def image(n: Int): Image = Image(id(n), title(n), None, None, 1000, 800)
+    def images: Seq[Image] = (1 to 3).map(image)
+    def outside: Long = id(4)
+    def all: Seq[FakeFile] = (1 to 4).map(n => FakeFile(image(n)))
+  }
 
-  private val images = (1L to 3L).map(image)
+  private def newFiles(): Files = Files(Unique.pageIds(4))
 
-  /** Commons: the contest's files 1-3 and file 101, outside the contest; the category Intake has 1 and 101. */
-  private def commons =
-    new FakeCommonsSource((images :+ image(101L)).map(FakeFile(_)), members = Map(Intake -> Seq(1L, 101L)))
+  /** Commons: the contest's files 1-3 and file 4, outside the contest; the category Intake has 1 and 4. */
+  private def commons(files: Files) =
+    new FakeCommonsSource(files.all, members = Map(Intake -> Seq(files.id(1), files.outside)))
 
   /** Commons that fails its lookups of a list while `down` (a list round's creation's fill fails). */
-  private class FlakyCommons extends FakeCommonsSource((images :+ image(101L)).map(FakeFile(_))) {
+  private class FlakyCommons(files: Files) extends FakeCommonsSource(files.all) {
     @volatile var down = false
     override def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page] =
       if (down) throw new RuntimeException("Commons is down") else super.filesByTitles(titles, info, text)
   }
 
   /** The category filter's files, from the same members. */
-  private def categoryFiles(category: Option[String]): Iterable[Long] =
-    category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(1L, 101L))
+  private def categoryFiles(files: Files)(category: Option[String]): Iterable[Long] =
+    category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(files.id(1), files.outside))
 
-  private def app[T](body: Application => T): T =
-    testDbAppFaking(Fakes.commons(commons).withCategoryFiles(categoryFiles))(body)
+  /** The example's app, with its files' Commons. */
+  private def app[T](body: Files => Application => T): T = {
+    val files = newFiles()
+    testDbAppFaking(Fakes.commons(commons(files)).withCategoryFiles(categoryFiles(files)))(body(files))
+  }
 
   private def messages(
       implicit app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
@@ -62,10 +75,10 @@ class RoundReapplySourceSpec extends AppDbSpec {
   "a re-apply posted without the source choice" should {
 
     "be refused for a list round given previous rounds, with the form's key, nothing saved and no job queued" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
-        val earlier = earlierRound(contest.getId)
-        val round = saved(admin, withSource(contest.getId, "list", "sourceFileList" -> "File:F1.jpg"))
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
+        val earlier = earlierRound(contest.getId, files)
+        val round = saved(admin, withSource(contest.getId, "list", "sourceFileList" -> files.title(1)))
         val before = state(round)
         val refused = postAs(admin, crafted(round, "previousRound[0]" -> earlier.getId.toString))
         (status(refused) === BAD_REQUEST) and
@@ -77,13 +90,14 @@ class RoundReapplySourceSpec extends AppDbSpec {
     }
 
     "be refused for a list round whose creation's fill failed, given previous rounds, nothing saved" in {
-      val flaky = new FlakyCommons
-      testDbAppFaking(Fakes.commons(flaky).withCategoryFiles(categoryFiles)) {
+      val files = newFiles()
+      val flaky = new FlakyCommons(files)
+      testDbAppFaking(Fakes.commons(flaky).withCategoryFiles(categoryFiles(files))) {
         implicit app =>
-          val (contest, admin) = contestWithFiles()
-          val earlier = earlierRound(contest.getId)
+          val (contest, admin) = contestWithFiles(files)
+          val earlier = earlierRound(contest.getId, files)
           flaky.down = true
-          status(postAs(admin, withSource(contest.getId, "list", "sourceFileList" -> "File:F1.jpg"))) must_== SEE_OTHER
+          status(postAs(admin, withSource(contest.getId, "list", "sourceFileList" -> files.title(1)))) must_== SEE_OTHER
           flaky.down = false
           val round = Round.findByContest(contest.getId).filterNot(_.id == earlier.id).head
           val failed = RoundService.failedListCreation(round)
@@ -97,9 +111,9 @@ class RoundReapplySourceSpec extends AppDbSpec {
     }
 
     "be refused for a category round given previous rounds, or left without a category it takes files from" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
-        val earlier = earlierRound(contest.getId)
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
+        val earlier = earlierRound(contest.getId, files)
         val round = saved(admin, withSource(contest.getId, "category", "source" -> Intake))
         val before = state(round)
         val withPrevious = postAs(admin, crafted(round, "source" -> Intake, "previousRound[0]" -> earlier.getId.toString))
@@ -115,9 +129,9 @@ class RoundReapplySourceSpec extends AppDbSpec {
     }
 
     "be refused for a Commons category round given previous rounds, or with no category, nothing saved" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
-        val earlier = earlierRound(contest.getId)
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
+        val earlier = earlierRound(contest.getId, files)
         val round = saved(admin, withSource(contest.getId, RoundSourceSnapshot.CommonsCategory, "source" -> Intake))
         val before = state(round)
         val withPrevious = postAs(admin, crafted(round, "source" -> Intake, "previousRound[0]" -> earlier.getId.toString))
@@ -134,9 +148,9 @@ class RoundReapplySourceSpec extends AppDbSpec {
     }
 
     "be refused for an all contest files round given a category it only takes files from, or previous rounds" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
-        val earlier = earlierRound(contest.getId)
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
+        val earlier = earlierRound(contest.getId, files)
         val round = saved(admin, withSource(contest.getId, "all"))
         val before = state(round)
         val withCategory = postAs(admin, crafted(round, "source" -> "Category:Contest"))
@@ -152,9 +166,9 @@ class RoundReapplySourceSpec extends AppDbSpec {
     }
 
     "be refused for a previous rounds round with its previous rounds removed, and taken with them" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
-        val earlier = earlierRound(contest.getId)
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
+        val earlier = earlierRound(contest.getId, files)
         val round = saved(admin, withSource(contest.getId, "previous", "previousRound[0]" -> earlier.getId.toString))
         val before = state(round)
         val removed = postAs(admin, crafted(round))
@@ -171,9 +185,9 @@ class RoundReapplySourceSpec extends AppDbSpec {
     }
 
     "take a list round's other filters, its list kept as recorded" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
-        val round = saved(admin, withSource(contest.getId, "list", "sourceFileList" -> "File:F1.jpg"))
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
+        val round = saved(admin, withSource(contest.getId, "list", "sourceFileList" -> files.title(1)))
         val before = DistributionSource.currentSource(round.getId)
         val reapplied = postAs(admin, crafted(round, "minMpx" -> "1"))
         (status(reapplied) === SEE_OTHER) and (Round.findById(round.getId).flatMap(_.minMpx) must beSome(1)) and
@@ -182,9 +196,9 @@ class RoundReapplySourceSpec extends AppDbSpec {
     }
 
     "take a round with no recorded source as before: its previous rounds saved, no source recorded" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
-        val earlier = earlierRound(contest.getId)
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
+        val earlier = earlierRound(contest.getId, files)
         // created without a source choice (as rounds were before sources were recorded)
         val round = app.injector.instanceOf[RoundService]
           .submit(Round(None, 0, Some("Legacy"), contest.getId, active = true), Nil, review = true).round
@@ -200,10 +214,10 @@ class RoundReapplySourceSpec extends AppDbSpec {
   "the round form's other saves posted without the source choice" should {
 
     "write no previous rounds to a list round: the plain save and Distribute new files" in {
-      app { implicit app =>
-        val (contest, admin) = contestWithFiles()
-        val earlier = earlierRound(contest.getId)
-        val round = saved(admin, withSource(contest.getId, "list", "sourceFileList" -> "File:F1.jpg"))
+      app { files => implicit app =>
+        val (contest, admin) = contestWithFiles(files)
+        val earlier = earlierRound(contest.getId, files)
+        val round = saved(admin, withSource(contest.getId, "list", "sourceFileList" -> files.title(1)))
         val before = Round.findById(round.getId).map(r => (r.previous, r.minMpx))
         val source = DistributionSource.currentSource(round.getId)
         val plain =
@@ -218,9 +232,9 @@ class RoundReapplySourceSpec extends AppDbSpec {
   }
 
   /** A round of the contest created before the round under test (a previous round is an earlier one), with file 2. */
-  private def earlierRound(contestId: Long): Round = {
+  private def earlierRound(contestId: Long, files: Files): Round = {
     val earlier = TestData.insertRound(Round(None, 1, Some("Earlier"), contestId, active = true))
-    sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${earlier.getId}, 2, 'in')".update()
+    sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${earlier.getId}, ${files.id(2)}, 'in')".update()
     earlier
   }
 
@@ -243,11 +257,11 @@ class RoundReapplySourceSpec extends AppDbSpec {
     RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet)
 
   /** A contest with files 1-3 in its category, and its admin. */
-  private def contestWithFiles() = {
+  private def contestWithFiles(files: Files) = {
     val contest = TestData.insertContest(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
-    addContestFiles(contest.getId, images)
-    (contest, TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id)))
+    addContestFiles(contest.getId, files.images)
+    (contest, TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id)))
   }
 
   private def base(contestId: Long): Seq[(String, String)] =

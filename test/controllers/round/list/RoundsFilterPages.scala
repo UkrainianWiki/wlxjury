@@ -11,7 +11,7 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import play.api.test.Helpers._
-import testkit.{AuthzCast, TestData}
+import testkit.{AuthzCast, TestData, Unique}
 
 import scala.concurrent.Future
 
@@ -46,10 +46,9 @@ private[list] object RoundsFilterPages extends TestDb with MustThrownMatchers {
     val comments = round(a, 4, "Comments", Round.commentsOnlyRound, active = true)
     val fin = round(a, 5, "Final", Round.binaryRound, active = true)
     val roundB = round(b, 1, "Other contest", Round.binaryRound, active = true)
-    val cast = AuthzCast(a.getId, b.getId, root = false).create()
+    val cast = AuthzCast(a.getId, b.getId, root = false, tag = Unique.tag()).create()
     val juror = cast.juror
-    val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
-    TestData.insertImages(images)
+    val images = TestData.newFiles(2)(i => s"12-345-$i")
     for (r <- Seq(pre, stars, fin)) {
       TestData.addRoundUsers(r, Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
       TestData.insertVotes(images.map(i => Vote(i, juror, r, 0)))
