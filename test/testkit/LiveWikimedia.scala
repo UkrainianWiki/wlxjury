@@ -94,8 +94,11 @@ object LiveWikimedia {
     * starts, and [[requireNoneRefused]] once `body` returns. A cleanup inside `body` (a truncate) keeps them.
     */
   def checked[T](body: => T): T = {
-    val outermost = synchronized { depth += 1; depth == 1 }
-    if (outermost) forget()
+    // the forget inside the lock: a scope entered meanwhile starts after it, and its refusals stay
+    synchronized {
+      depth += 1
+      if (depth == 1) forget()
+    }
     try {
       val result = body
       requireNoneRefused()
