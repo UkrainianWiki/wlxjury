@@ -35,10 +35,12 @@ trait AutoRollbackMunitDb extends FunFixtures with TestDb { self: FunSuite =>
     }
   )
 
-  /** Declare a test that receives an implicit DBSession. */
+  /** Declare a test that receives an implicit DBSession. Its body runs marked as inside a session
+    * ([[OpenSessions]]): a borrow of another connection is refused ([[NestedBorrows]]).
+    */
   def dbTest(name: String)(body: DBSession => Any): Unit =
     dbFixture.test(name) { case (_, session) =>
       implicit val s: DBSession = session
-      body(session)
+      OpenSessions.within(body(session))
     }
 }

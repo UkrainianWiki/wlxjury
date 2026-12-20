@@ -23,7 +23,7 @@ abstract class DbSpec extends Specification with TestDb with BeforeAll with Befo
 
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()
-  override protected def around[R: AsResult](r: => R): Result = LiveWikimedia.checked(AsResult(r))
+  override protected def around[R: AsResult](r: => R): Result = ExampleScope.checked(AsResult(r))
 
   /** The session of the spec's own reads and writes outside a transaction: the auto session, which each
     * DAO method once defaulted to (the explicit-sessions plan's `readers-no-default`: the app's methods take
@@ -46,7 +46,7 @@ abstract class DbSpec extends Specification with TestDb with BeforeAll with Befo
   */
 abstract class RollbackDbSpec extends Specification with TestDb with BeforeAll with AroundEach {
   override def beforeAll(): Unit = SharedTestDb.init()
-  override protected def around[R: AsResult](r: => R): Result = LiveWikimedia.checked(AsResult(r))
+  override protected def around[R: AsResult](r: => R): Result = ExampleScope.checked(AsResult(r))
 
   /** The session of the spec's own reads outside an example's transaction: the auto session, which each
     * DAO method once defaulted to (the explicit-sessions plan's `readers-no-default`; the maintainer's

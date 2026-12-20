@@ -1,0 +1,80 @@
+package db.scalikejdbc
+package platform
+
+import scalikejdbc._
+import testkit.{DbSpec, ExampleScope}
+
+import scala.util.Try
+
+/** The nesting guard (the explicit-sessions plan's `nesting-guard`, testing practices §2.4a): the tests' pool
+  * ([[HikariTestPool]]) refuses a borrow from a thread inside a session of the runner ([[PoolTxRunner]]'s
+  * transactions, reads and auto-commit sessions, its quiet ones) or an example's own transaction
+  * ([[AutoRollbackDb]]), and an example that caught a refusal fails at its end ([[ExampleScope]]). Each example
+  * that provokes a refusal forgets it ([[NestedBorrows.forget]]), so that its own scope passes.
+  */
+class NestingGuardSpec extends DbSpec {
+
+  private val tx: TxRunner = PoolTxRunner
+
+  private def one(implicit s: DBSession): Int = sql"SELECT 1".map(_.int(1)).single.apply().get
+
+  /** A statement on an auto session: a connection of its own, borrowed for it. */
+  private def autoOne(): Int = one(AutoSession)
+
+  private def refused[A](body: => A) =
+    try body must throwA[NestedBorrows.Refused]
+    finally NestedBorrows.forget()
+
+  "the tests' pool" should {
+
+    "refuse a read nested in a read" in {
+      refused(tx.read(_ => tx.read(implicit s => one)))
+    }
+
+    "refuse an auto session's statement inside each kind of the runner's sessions" in {
+      (refused(tx.read(_ => autoOne())) and
+        refused(tx.localTx(_ => autoOne())) and
+        refused(tx.write(_ => autoOne())) and
+        refused(tx.autoCommit(_ => autoOne())) and
+        refused(tx.quiet.localTx(_ => autoOne())) and
+        refused(tx.quiet.autoCommit(_ => autoOne())))
+    }
+
+    "leave the transaction refused in, which goes on on its own connection" in {
+      val inside = tx.read { implicit s =>
+        val caught = Try(autoOne())
+        NestedBorrows.forget()
+        (caught.isFailure, one)
+      }
+      inside === ((true, 1))
+    }
+
+    "let a lone read follow a committed transaction, and one that threw" in {
+      tx.localTx(implicit s => sql"INSERT INTO category (title) VALUES ('committed')".update.apply())
+      Try(tx.localTx[Int](_ => throw new IllegalStateException("rolled back")))
+      (tx.read(implicit s => sql"SELECT title FROM category".map(_.string(1)).list.apply()) === List("committed")) and
+        (autoOne() === 1)
+    }
+
+    "refuse an auto session's statement inside an example's own rolled-back transaction" in {
+      var inside: Try[Int] = null
+      new AutoRollbackDb {
+        inside = Try(autoOne())
+      }
+      NestedBorrows.forget()
+      (inside.failed.toOption must beSome(beAnInstanceOf[NestedBorrows.Refused])) and (autoOne() === 1)
+    }
+
+    "let the ORM read a table's column names on a connection of its own inside a session (NestedBorrows.Allowed)" in {
+      // a mapper of its own, whose columns no query has read yet in this JVM
+      object Probe extends SQLSyntaxSupport[Nothing] { override val tableName = "category" }
+      tx.read(_ => Probe.columns) must contain("title")
+    }
+
+    "fail an example's scope whose code caught a refusal" in {
+      val scope = Try(ExampleScope.checked(Try(tx.read(_ => autoOne())).isFailure))
+      NestedBorrows.forget()
+      scope.failed.toOption.map(_.getCause) must beSome(beAnInstanceOf[NestedBorrows.Refused])
+    }
+  }
+}

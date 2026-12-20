@@ -273,9 +273,10 @@ class ImageDbNewDbSpec extends RollbackDbSpec {
     val round = 9102L
 
     /** Three jurors' votes: A (61) 2 approvals and a rejection, B (62) an approval and 2
-      * unrated, C (63) 3 unrated.
+      * unrated, C (63) 3 unrated. In the example's session: outside it, the spec's auto session would commit them on a
+      * second connection (testing practices §2.4a).
       */
-    def votes(): Unit = {
+    def votes()(implicit session: DBSession): Unit = {
       TestData.insertImages(Seq(img(61L, "13-001"), img(62L, "13-002"), img(63L, "13-003")))
       val rates = Map(61L -> Seq(1, 1, -1), 62L -> Seq(0, 0, 1), 63L -> Seq(0, 0, 0))
       TestData.insertVotes(rates.toSeq.flatMap { case (pageId, rs) =>

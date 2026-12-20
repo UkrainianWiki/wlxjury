@@ -3,6 +3,8 @@ package db.scalikejdbc
 import com.zaxxer.hikari.{HikariConfig, HikariDataSource}
 import scalikejdbc.{DataSourceCloser, DataSourceConnectionPool}
 
+import java.sql.Connection
+
 /** A HikariCP pool as ScalikeJDBC's pool, for the tests and tools that register their own pool
   * (SharedTestDb, the Gatling setups, WritePathStress): production's pool is Play's HikariCP
   * pool (db.default.hikaricp in conf/application.conf, ConnectionPoolConfigSpec), so the tests
@@ -16,11 +18,22 @@ import scalikejdbc.{DataSourceCloser, DataSourceConnectionPool}
   * Unlike a plain DataSourceConnectionPool, it closes its HikariDataSource on `close`
   * (ConnectionPool.closeAll, or ScalikeJDBC replacing it as the default pool) and reports its
   * active and idle connections, which ScalikeJDBC waits on before it closes a replaced pool.
+  *
+  * The nesting guard: it refuses a borrow from a thread inside a session of the runner
+  * ([[OpenSessions]]: `PoolTxRunner`'s transactions, reads and auto-commit sessions, and the
+  * examples' own transactions of `AutoRollbackDb` and `dbTest`), a second connection where a request
+  * would hold two of the pool's ([[NestedBorrows]]; testing practices §2.4a). Production's pool
+  * (Play's) doesn't check.
   */
 final class HikariTestPool private (val hikari: HikariDataSource)
     extends DataSourceConnectionPool(hikari, closer = new DataSourceCloser { def close(): Unit = hikari.close() }) {
 
   private def mx = Option(hikari.getHikariPoolMXBean)
+
+  override def borrow(): Connection = {
+    if (OpenSessions.isOpen && !NestedBorrows.allowedHere) throw NestedBorrows.refusal()
+    super.borrow()
+  }
 
   override def numActive: Int = mx.fold(0)(_.getActiveConnections)
   override def numIdle: Int = mx.fold(0)(_.getIdleConnections)

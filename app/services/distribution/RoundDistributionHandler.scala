@@ -353,7 +353,7 @@ class RoundDistributionHandler @Inject() (
 
   private def prepareSteps(job: Job, counted: Boolean): Unit =
     // refused: nothing to prepare, the step fails the job with the refusal
-    contextOf(job).foreach { c =>
+    contextOf(job, None).foreach { c =>
       val st = stateOf(job)
       if (st.phase == Phase.List && st.listIndex < titleCountOf(job) && !listChunks.get(job.id).exists(
           _.index == st.listIndex))
@@ -376,7 +376,7 @@ class RoundDistributionHandler @Inject() (
     * (R4's apply and the source preview: a member is judged by the same facts in both).
     */
   private[distribution] def uploadChunk(c: Context, cursor: Long, members: Option[Long]): UploadChunk = {
-    val ids = DB.readOnly { implicit s =>
+    val ids = PoolTxRunner.read { implicit s =>
       val candidates = DistributionSource.uploadsToCheck(c, cursor, UploadsChunk)
       val own = members.fold(Seq.empty[Long])(DistributionSource.membersToCheck(_, cursor, UploadsChunk))
       (candidates ++ own).distinct.sorted.take(UploadsChunk)
@@ -457,7 +457,7 @@ class RoundDistributionHandler @Inject() (
     */
   private[distribution] def nextResolveChunk(round: Round, sourceId: Long, current: Option[ResolveChunk])
       : Option[ResolveChunk] = {
-    val lines = DB.readOnly(implicit s => DistributionSource.pendingLines(sourceId, commons.maxIdsPerRequest))
+    val lines = PoolTxRunner.read(implicit s => DistributionSource.pendingLines(sourceId, commons.maxIdsPerRequest))
     Option.when(lines.nonEmpty && !current.exists(_.firstLine == lines.head._1))(resolveChunk(round, lines))
   }
 
@@ -471,7 +471,8 @@ class RoundDistributionHandler @Inject() (
     */
   private[distribution] def nextIntakeChunk(round: Round, sourceId: Long, current: Option[IntakeChunk],
       counted: Boolean = false): Option[IntakeChunk] =
-    if (current.exists(_.sourceId == sourceId) || !DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId)))
+    if (current.exists(_.sourceId == sourceId) || !PoolTxRunner.read(implicit s =>
+        DistributionSource.needsIntake(sourceId)))
       None
     else Some((if (counted) None else intakeCount(round, sourceId, None)).getOrElse(intakeChunk(round, sourceId)))
 
@@ -484,7 +485,8 @@ class RoundDistributionHandler @Inject() (
     */
   private[distribution] def intakeCount(round: Round, sourceId: Long, current: Option[IntakeChunk])
       : Option[IntakeChunk] =
-    if (current.exists(_.sourceId == sourceId) || !DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId)))
+    if (current.exists(_.sourceId == sourceId) || !PoolTxRunner.read(implicit s =>
+        DistributionSource.needsIntake(sourceId)))
       None
     else {
       val categories = RoundSourceSnapshot.intakeCategories(round)
@@ -594,16 +596,17 @@ class RoundDistributionHandler @Inject() (
 
   /** The job's context, built once per run; or the refusal of the round's rounds to leave out
     * ([[excludedRounds]], [[requireNoExcluderBusy]]): a refusal of our own checks, which fails the
-    * job with its message ([[refused]]) rather than as a crash.
+    * job with its message ([[refused]]) rather than as a crash. `in`: the step's session, where a step builds it (its
+    * `prepare` was refused, so none is cached): read in it, not on a second connection.
     */
-  private def contextOf(job: Job): Either[ExcludeRoundsRefused, Context] =
+  private def contextOf(job: Job, in: Option[DBSession]): Either[ExcludeRoundsRefused, Context] =
     contexts.get(job.id) match {
       case Some(c) => Right(c)
       case None    =>
         try Right(contexts.getOrElseUpdate(job.id,
             context(roundIdOf(job), Some(jobAverageRules(job)), Some(jobRejectedMode(job)),
               distribute = distributeMode(job), checkPrevious = !listOnly(job) && !distributeMode(job),
-              checkJurors = !fillOnly(job), sourceId = (job.params \ "sourceId").asOpt[Long], jobSource = true)))
+              checkJurors = !fillOnly(job), sourceId = (job.params \ "sourceId").asOpt[Long], jobSource = true, in = in)))
         catch { case refusal: ExcludeRoundsRefused => Left(refusal) }
     }
 
@@ -653,28 +656,34 @@ class RoundDistributionHandler @Inject() (
       rejectedMode: Option[RejectedMode] = None, countOnly: Boolean = false, distribute: Boolean = false,
       checkPrevious: Boolean = true, checkJurors: Boolean = true,
       categoryIds: Option[(Iterable[Long], Iterable[Long])] = None, sourceId: Option[Long] = None,
-      jobSource: Boolean = false): Context =
-    contextFor(Round.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found")),
+      jobSource: Boolean = false, in: Option[DBSession] = None): Context =
+    contextFor(
+      readIn(in)(s => Round.findById(roundId)(s))
+        .getOrElse(throw new NoSuchElementException(s"Round $roundId not found")),
       averageRules, rejectedMode, countOnly, distribute, checkPrevious, checkJurors, categoryIds,
-      sourceId = sourceId, jobSource = jobSource)
+      sourceId = sourceId, jobSource = jobSource, in = in)
+
+  /** `f` in the caller's session `in`, else in a read of its own. */
+  private def readIn[A](in: Option[DBSession])(f: DBSession => A): A = in.fold(PoolTxRunner.read(f))(f)
 
   /** [[context]] of `round` as given: a stored round's, or the round form's settings as posted (the cut
     * picker's ranking of a round not saved yet: no jurors, read only). `categoryIds`: its category
-    * rule's files, read by the caller before its session ([[pickerCategoryIds]]); else read here.
+    * rule's files, read by the caller before its session ([[pickerCategoryIds]]); else read here. `in`: the caller's
+    * session (countNew's and the cut picker's read, a step's transaction), else a read of its own.
     */
   private[distribution] def contextFor(round: Round, averageRules: Option[Long => AverageRule],
       rejectedMode: Option[RejectedMode], countOnly: Boolean, distribute: Boolean,
       checkPrevious: Boolean, checkJurors: Boolean,
       categoryIds: Option[(Iterable[Long], Iterable[Long])] = None, includeVoteChoices: Boolean = false,
-      sourceId: Option[Long] = None, jobSource: Boolean = false): Context = {
+      sourceId: Option[Long] = None, jobSource: Boolean = false, in: Option[DBSession] = None): Context = {
     // a job's run refuses a round to leave out that is being distributed itself (its files still
     // coming); "Count new files" only reads, and counts by the files it has now
     // a distribute (P3) reads no candidates and adds no row: neither check applies to it
     // the previous rounds (checked) and their scores' denominators, the checks, the jurors, the list's version, the
     // conflicts of interest and the contest's category in one read of their own, closed before the categories are read
-    // on Commons (also inside countNew's and the cut picker's read, and a step's transaction: the plan's residual)
+    // on Commons; or in the caller's session (countNew's and the cut picker's read, a step's transaction)
     val (prevRounds, denominators, excluded, jurors, listSource, filterRule, coi, contestCategory) =
-      PoolTxRunner.read { implicit s =>
+      readIn(in) { implicit s =>
         // a yes/no round with its jurors read (its files' score's denominator, Round.numberOfAssignedJurors), the
         // filters scoring its files in memory too (ImageWithRatingSeqFilter); a rated round with its rule as asked
         val prevRounds = RoundDistributionHandler.previousRounds(round)
@@ -1119,7 +1128,7 @@ class RoundDistributionHandler @Inject() (
         return StepResult.Failed(error, Json.toJsObject(stateOf(job)), progress(stateOf(job)))
       case None => ()
     }
-    val c = contextOf(job) match {
+    val c = contextOf(job, Some(ctx.session)) match {
       case Right(context) => context
       case Left(refusal)  => return refused(job, refusal)
     }
@@ -1897,11 +1906,11 @@ class RoundDistributionHandler @Inject() (
   }
 
   private def countNewIn(round: Round, categoryIds: (Iterable[Long], Iterable[Long])): NewFiles =
-    DB.readOnly { implicit session =>
+    PoolTxRunner.read { implicit session =>
       val roundId = round.getId
       // "Count new files": as a distribution queued now would, by the previous round's rule
       val c = contextFor(round, None, None, countOnly = true, distribute = false, checkPrevious = true,
-        checkJurors = true, categoryIds = Some(categoryIds))
+        checkJurors = true, categoryIds = Some(categoryIds), in = Some(session))
       if (c.topN.isDefined && c.listSource.isEmpty) {
         val leftOut = mutable.LinkedHashMap.empty[Long, (String, UploadWindow.Decision)]
         val ranked = DistributionSource.rank(c.prevRounds.flatMap(_.id), c.votes, c.denominators, c.topN.get,
@@ -1935,9 +1944,10 @@ class RoundDistributionHandler @Inject() (
     Option.when(round.previousIds.nonEmpty) {
       // its category rule's files first, outside the session (Commons may take a while), cached briefly
       val categoryIds = pickerCategoryIds(round)
-      DB.readOnly { implicit session =>
+      PoolTxRunner.read { implicit session =>
         val c = contextFor(round, None, None, countOnly = true, distribute = false, checkPrevious = false,
-          checkJurors = false, categoryIds = Some(categoryIds), includeVoteChoices = includeVoteChoices)
+          checkJurors = false, categoryIds = Some(categoryIds), includeVoteChoices = includeVoteChoices,
+          in = Some(session))
         // a yes/no source's order: the round's, else the default, as a save stores it with a top N
         // (Round.withExplicitTopOrder: a new round and a re-apply never keep the legacy rule)
         val order =

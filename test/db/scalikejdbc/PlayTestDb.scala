@@ -3,7 +3,7 @@ package db.scalikejdbc
 import play.api.Application
 import play.api.inject.guice.GuiceableModule
 import scalikejdbc.{AutoSession, DBSession}
-import testkit.{LiveWikimedia, SharedWikimedia}
+import testkit.{ExampleScope, SharedWikimedia}
 
 import scala.concurrent.Await
 import scala.concurrent.duration._
@@ -47,7 +47,7 @@ trait PlayTestDb extends TestDb {
     if (additionalConfig.isEmpty) {
       SharedPlayApp.init()
       SharedPlayApp.truncateAll()
-      LiveWikimedia.checked(body(SharedPlayApp.app))
+      ExampleScope.checked(body(SharedPlayApp.app))
     } else perTestApp(additionalConfig, Nil)(body)
   }
 
@@ -60,7 +60,7 @@ trait PlayTestDb extends TestDb {
   def testDbAppFaking[T](fakes: SharedWikimedia.Fakes)(body: Application => T): T = {
     SharedPlayApp.init()
     SharedPlayApp.truncateAll()
-    LiveWikimedia.checked {
+    ExampleScope.checked {
       SharedWikimedia.set(fakes)
       try body(SharedPlayApp.app)
       finally SharedPlayApp.resetWikimedia()
@@ -82,7 +82,7 @@ trait PlayTestDb extends TestDb {
   private def perTestApp[T](additionalConfig: Map[String, String], overrides: Seq[GuiceableModule])(
       body: Application => T
   ): T = {
-    LiveWikimedia.checked {
+    ExampleScope.checked {
       val perTestApp = PlayTestDb.build(additionalConfig, overrides)
       try body(perTestApp)
       finally PlayTestDb.stop(perTestApp)

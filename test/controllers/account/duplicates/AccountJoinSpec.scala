@@ -22,7 +22,7 @@ import testkit.Fixtures.{adminContest, verifiedRoot}
 import testkit.SignIn.sessionFor
 import testkit.TestData
 import testkit.TestData.addToContestCategory
-import testkit.{AccountTestSupport, AppDbSpec, RecordingMail}
+import testkit.{AccountTestSupport, AnotherRequest, AppDbSpec, RecordingMail}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -103,8 +103,10 @@ class AccountJoinSpec extends AppDbSpec with AccountTestSupport {
       extends AccountJoinHandler(new AccountJoinMail(userService(mail), app.injector.instanceOf[MessagesApi])) {
     @volatile var atRound: Option[Long => Unit] = None
     @volatile var atFinish: Option[() => Unit] = None
-    override protected def beforeRound(roundId: Long)(implicit session: DBSession): Unit = atRound.foreach(_(roundId))
-    override protected def beforeFinish()(implicit session: DBSession): Unit = atFinish.foreach(_())
+    // another request's work, committed while the step's transaction is open
+    override protected def beforeRound(roundId: Long)(implicit session: DBSession): Unit =
+      atRound.foreach(f => AnotherRequest(f(roundId)))
+    override protected def beforeFinish()(implicit session: DBSession): Unit = atFinish.foreach(f => AnotherRequest(f()))
   }
 
   private def serviceStart(h: AccountJoinHandler, by: User, contestId: Option[Long], kept: User, joined: User,

@@ -1,7 +1,7 @@
 package services.distribution
 
-import db.scalikejdbc.Round
 import db.scalikejdbc.{ImageJdbc, RoundImageJdbc}
+import db.scalikejdbc.{PoolTxRunner, Round}
 import org.intracer.wmua.UploadWindow
 import org.intracer.wmua.cmd.FilterReason
 import org.intracer.wmua.{CategoryOperation, CategoryRule, Image}
@@ -164,7 +164,7 @@ object RoundSourceSnapshot {
     */
   def summaries(roundIds: Seq[Long]): Map[Long, Summary] =
     if (roundIds.isEmpty) Map.empty
-    else DB.readOnly(implicit session => summariesIn(roundIds))
+    else PoolTxRunner.read(implicit session => summariesIn(roundIds))
 
   /** [[summaries]] in the caller's session. */
   def summariesIn(roundIds: Seq[Long])(implicit session: DBSession): Map[Long, Summary] =
@@ -243,7 +243,7 @@ object RoundSourceSnapshot {
     if (givenId(raw).contains(None) || skippedStatus(raw).isDefined) None else FileTitles.title(nameOf(raw).trim)
 
   /** The summary of one version, applied or proposed (a source preview's, V120), if it exists. */
-  def summaryOf(sourceId: Long, own: Boolean = false): Option[Summary] = DB.readOnly { implicit session =>
+  def summaryOf(sourceId: Long, own: Boolean = false): Option[Summary] = PoolTxRunner.read { implicit session =>
     val version = sql"SELECT round_id, id, mode, preview_job_id FROM round_source WHERE id = $sourceId"
       .map(rs => (rs.long(1), rs.long(2), rs.string(3), rs.longOpt(4))).single().toSeq
     withListCounts(version, showLast = !own).headOption.map(_._2)
@@ -359,7 +359,7 @@ object RoundSourceSnapshot {
     * Commons: its current version read (`Right`), with when the fill that read it finished, if one did; or not read yet
     * (`Left`, its reading's state). None for any other source.
     */
-  def categoryCountBasis(roundId: Long): Option[Either[Reading, Option[Instant]]] = DB.readOnly {
+  def categoryCountBasis(roundId: Long): Option[Either[Reading, Option[Instant]]] = PoolTxRunner.read {
     implicit session =>
       DistributionSource.currentSource(roundId).collect { case (id, CommonsCategory) => id }.map { id =>
         if (DistributionSource.needsIntake(id)) Left(readingOf(roundId, id, None))
@@ -570,14 +570,16 @@ object RoundSourceSnapshot {
 
   /** The round's list as saved (its non-empty lines), for the form. */
   def inputOf(roundId: Long): Option[String] =
-    DistributionSource.currentSource(roundId)(AutoSession).collect { case (id, "list") => id }.map(versionInput)
+    PoolTxRunner.read { implicit session =>
+      DistributionSource.currentSource(roundId).collect { case (id, "list") => id }.map(versionInputIn)
+    }
 
   /** A list version's lines as submitted (a source preview's proposed version: its "Preview again" posts them). */
-  def versionInput(sourceId: Long): String =
-    DB.readOnly { implicit session =>
-      sql"SELECT submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
-        .map(_.string(1)).list().mkString("\n")
-    }
+  def versionInput(sourceId: Long): String = PoolTxRunner.read(implicit session => versionInputIn(sourceId))
+
+  private def versionInputIn(sourceId: Long)(implicit session: DBSession): String =
+    sql"SELECT submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
+      .map(_.string(1)).list().mkString("\n")
 
   // ── a list version's lines (Matching files' lines tab, RoundReviewController.linesTabView) ──
 
@@ -672,7 +674,7 @@ object RoundSourceSnapshot {
   /** The list version's round and contest, and its preview job if it is a source preview's proposed version
     * (V120); None if it is no list's (a pasted or uploaded list, or a Commons category's files, [[Checked]]).
     */
-  def listRound(sourceId: Long): Option[(Long, Long, Option[Long])] = DB.readOnly { implicit s =>
+  def listRound(sourceId: Long): Option[(Long, Long, Option[Long])] = PoolTxRunner.read { implicit s =>
     sql"SELECT round_id, contest_id, preview_job_id FROM round_source WHERE id = $sourceId AND mode IN ($Checked)"
       .map(rs => (rs.long(1), rs.long(2), rs.longOpt(3))).single()
   }
@@ -690,12 +692,12 @@ object RoundSourceSnapshot {
   }
 
   /** The number of the version's lines of `show`. */
-  def lineCount(sourceId: Long, show: String): Int = DB.readOnly { implicit s =>
+  def lineCount(sourceId: Long, show: String): Int = PoolTxRunner.read { implicit s =>
     sql"SELECT COUNT(*) $linesJoin WHERE i.source_id = $sourceId ${showing(show)}".map(_.int(1)).single().getOrElse(0)
   }
 
   /** A page of the version's lines of `show`, in order. */
-  def linesPage(sourceId: Long, show: String, limit: Int, offset: Int): Seq[Line] = DB.readOnly { implicit s =>
+  def linesPage(sourceId: Long, show: String, limit: Int, offset: Int): Seq[Line] = PoolTxRunner.read { implicit s =>
     sql"""SELECT $lineColumns $linesJoin WHERE i.source_id = $sourceId ${showing(show)}
           ORDER BY i.line_number LIMIT $limit OFFSET $offset""".map(line).list()
   }
@@ -703,7 +705,7 @@ object RoundSourceSnapshot {
   /** The version's next `limit` lines after line `after`, in order (its primary key's range): the line report's
     * windows ([[controllers.RoundSourceController.report]], streamed, a list has up to [[MaxLines]]).
     */
-  def linesAfter(sourceId: Long, after: Int, limit: Int): Seq[Line] = DB.readOnly { implicit s =>
+  def linesAfter(sourceId: Long, after: Int, limit: Int): Seq[Line] = PoolTxRunner.read { implicit s =>
     sql"""SELECT $lineColumns $linesJoin WHERE i.source_id = $sourceId AND i.line_number > $after
           ORDER BY i.line_number LIMIT $limit""".map(line).list()
   }
@@ -749,7 +751,7 @@ object RoundSourceSnapshot {
     FilterReason.Order ++ Dispositions.filterNot(Set("eligible", "ineligible")) :+ NoReason
 
   /** The first line of the version naming each file it found (found or renamed): the entries export's. */
-  def lineOfFiles(sourceId: Long): Map[Long, Int] = DB.readOnly { implicit s =>
+  def lineOfFiles(sourceId: Long): Map[Long, Int] = PoolTxRunner.read { implicit s =>
     sql"""SELECT page_id, MIN(line_number) FROM round_source_input
           WHERE source_id = $sourceId AND outcome IN ('found', 'renamed') AND page_id IS NOT NULL GROUP BY page_id"""
       .map(rs => rs.long(1) -> rs.int(2)).list().toMap

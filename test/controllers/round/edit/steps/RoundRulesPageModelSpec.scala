@@ -8,6 +8,7 @@ import org.intracer.wmua.ContestJury
 import org.specs2.mutable.Specification
 import play.api.libs.json.Json
 import play.api.test.FakeRequest
+import scalikejdbc.{DBSession, NoSession}
 import services.distribution.RoundRebalanceHandler
 import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundQuorum}
 import services.jobs.{Job, JobStatus}
@@ -295,6 +296,8 @@ class RoundRulesPageModelSpec extends Specification {
     "read the retired flag from the contest the page read" in {
       val contest = ContestJury(Some(ContestId), "WLM", 2026, "Ukraine", None)
       val r = roundIn(Phase.Stopped)
+      // the contest given: nothing read
+      implicit val noReads: DBSession = NoSession
       (retired(Some(contest), r) must beFalse) and (retired(Some(contest.copy(retired = true)), r) must beTrue)
     }
   }

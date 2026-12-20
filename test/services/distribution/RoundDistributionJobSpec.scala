@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.imports.DeletedFiles
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext}
 import services.{GalleryService, RoundService, TestRoundServices}
+import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
@@ -55,7 +56,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val n = chunks.incrementAndGet()
       watchedActive.synchronized(watchedActive ++= watch.flatMap(id => Round.findById(id).map(_.active)))
       if (sleepMs > 0) Thread.sleep(sleepMs)
-      atChunk.filter(_._1 == n).foreach(_._2())
+      atChunk.filter(_._1 == n).foreach(c => AnotherRequest(c._2()))
       if (crashAtChunk.contains(n)) { crashAtChunk = None; throw new InterruptedException("simulated crash") }
       if (failBeforeChunk.contains(n)) {
         failBeforeChunk = None; throw new RuntimeException(s"simulated failure in chunk $n")
