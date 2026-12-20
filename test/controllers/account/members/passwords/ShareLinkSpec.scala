@@ -219,7 +219,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         val contestId = ac.contest.getId
         val juror = account(jurorEmail, Some(contestId), "jury", password = Some("old-password"), verified = true)
         val apiToken = TestData.createApiToken(juror.getId, "tool", Some(30))
-        UserIdentityJdbc.create(UserIdentity("google", "juror-subject", juror.getId))
+        val jurorSubject = s"juror-subject${Unique.tag()}"
+        UserIdentityJdbc.create(UserIdentity("google", jurorSubject, juror.getId))
         val mail = new RecordingMail
 
         val page = editPage(mail, admin, juror.getId, Some(contestId))
@@ -231,7 +232,7 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         mail.sent must beEmpty
         User.login(jurorEmail, "old-password") must beSome
         // creating a link cuts nobody's sign-in: the identities go when it is used
-        UserIdentityJdbc.findByUser(juror.getId).map(_.subject) === Seq("juror-subject")
+        UserIdentityJdbc.findByUser(juror.getId).map(_.subject) === Seq(jurorSubject)
         status(accept(first, "new-password")) === NOT_FOUND // replaced by the second
         editPage(mail, admin, juror.getId, Some(contestId)) must contain("link-revoked").and(contain("link-active"))
 
@@ -398,8 +399,8 @@ class ShareLinkSpec extends AppDbSpec with AccountTestSupport {
         sql"UPDATE users SET password = ${PasswordHasher.RetiredLegacy} WHERE id = ${retired.getId}".update.apply()
         val linked = newAdmin("linked")
         val unlinked = newAdmin("unlinked")
-        UserIdentityJdbc.create(UserIdentity("google", "sub-linked", linked.getId))
-        UserIdentityJdbc.create(UserIdentity("google", "sub-unlinked", unlinked.getId))
+        UserIdentityJdbc.create(UserIdentity("google", s"sub-linked${Unique.tag()}", linked.getId))
+        UserIdentityJdbc.create(UserIdentity("google", s"sub-unlinked${Unique.tag()}", unlinked.getId))
         UserIdentityJdbc.deleteByUser(unlinked.getId)
         val verified = newAdmin("verified", verified = true)
         val wikiVerified = newAdmin("wiki")

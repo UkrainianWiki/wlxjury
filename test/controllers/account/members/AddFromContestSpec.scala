@@ -91,6 +91,8 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val otherId = ac.contests(1).getId
         val thirdId = ac.contests(2).getId
         val fourthId = ac.contests(3).getId
+        // the fourth a year older than the other: the year orders them, against their ids
+        sql"UPDATE contest_jury SET year = 2025 WHERE id = $fourthId".update.apply()
         // an organizer of the third, not its admin: not a source
         join(admin, thirdId, "organizer")
         val anna = person("Anna Juror", annaEmail, Some(otherId))
@@ -109,8 +111,8 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         header(CACHE_CONTROL, picker) must beSome("no-store")
         val pickerHtml = contentAsString(picker)
         val options = """<option value="(\d+)"""".r.findAllMatchIn(pickerHtml).map(_.group(1).toLong).toSeq
-        options === Seq(fourthId, otherId)
-        pickerHtml must contain(s"${ac.contests(3).name} ${ac.contests(3).year} in")
+        options === Seq(otherId, fourthId)
+        pickerHtml must contain(s"${ac.contests(3).name} 2025 in")
         pickerHtml must not(contain("id=\"add-from-form\""))
 
         val (listed, listLines) = accountLog {
@@ -619,7 +621,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
         val otherId = ac.contests(1).getId
         val noPassword = person("No Password", nopassEmail, Some(otherId), password = None)
         val google = person("Google", googleEmail, Some(otherId), password = None)
-        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some(googleEmail)))
+        UserIdentityJdbc.create(UserIdentity("google", s"g-sub${Unique.tag()}", google.getId, Some(googleEmail)))
         val noRole = person("No Role", noroleEmail, Some(otherId), User.NO_ROLE)
         val board = person("Board", boardEmail, Some(otherId))
         val juror = person("Juror", jurorEmail, Some(otherId))
@@ -766,7 +768,7 @@ class AddFromContestSpec extends AppDbSpec with AccountTestSupport {
           // signed in with Google once: the invitation accepted by the provider, the identity linked
           invitation(shared = false)
           AccountTokenService.acceptByProvider(u.getId, email)((acc, s) => {
-            UserIdentityJdbc.create(UserIdentity("google", s"g-$role", acc.getId))(s)
+            UserIdentityJdbc.create(UserIdentity("google", s"g-$role${Unique.tag()}", acc.getId))(s)
             Right(())
           }).isRight must beTrue
         case _ => ()

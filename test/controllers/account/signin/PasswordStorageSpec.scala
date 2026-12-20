@@ -399,7 +399,7 @@ class PasswordStorageSpec extends AppDbSpec with Mockito {
     "one's own profile come back as the profile, with its cards, and Retry-After" in {
       testDbApp { implicit app =>
         val user = root()
-        UserIdentityJdbc.create(UserIdentity("google", "busy-subject", user.getId))
+        UserIdentityJdbc.create(UserIdentity("google", s"busy-subject${Unique.tag()}", user.getId))
         val before = stored(user.getId)
         val result = withEveryTurnTaken {
           val r = saveProfile(user, "new-password")

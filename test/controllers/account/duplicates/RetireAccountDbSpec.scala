@@ -180,9 +180,9 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
   "round_user inserts and a retirement" should {
 
     /** A contest of files in its category, a round of `jurors` (every file to every juror), and
-      * `extra`, an empty juror of the contest outside the round.
+      * `extra`, an empty juror of the contest outside the round; with the files.
       */
-    def setUp(): (ContestJury, Round, Seq[User], User, User) = {
+    def setUp(): (ContestJury, Round, Seq[User], User, User, Seq[Image]) = {
       implicit val contest: ContestJury = newContest()
       val imgs = newFiles(4)(i => s"12-345-$i")
       addToContestCategory(contest.getId, imgs)
@@ -192,7 +192,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       val round = TestRoundServices.roundService().createNewRound(
         Round(None, 0, Some("R"), contest.getId, distribution = 0, rates = Round.binaryRound, active = true),
         js.map(_.getId))
-      (contest, Round.findById(round.getId).get, js, extra, root)
+      (contest, Round.findById(round.getId).get, js, extra, root, imgs)
     }
 
     def roundUsers(roundId: Long): Seq[Long] =
@@ -211,7 +211,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
       }
 
     "make a retirement wait for a round_user insert holding its lock, then refuse it" in {
-      val (contest, round, _, extra, root) = setUp()
+      val (contest, round, _, extra, root, _) = setUp()
       val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
       // as every round_user insert does: the share lock on the users row, then the row
       val inserting = Future {
@@ -237,8 +237,8 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
     }
 
     "make a retirement wait for a comment holding its lock, and never write a comment of a retired account" in {
-      val (contest, round, _, extra, root) = setUp()
-      val pageId = sql"SELECT MIN(page_id) FROM vote WHERE round_id = ${round.getId}".map(_.long(1)).single().get
+      val (contest, round, _, extra, root, files) = setUp()
+      val pageId = files.head.pageId
       val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
       val commenting = Future {
         DB.localTx { s =>
@@ -288,7 +288,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
     }
 
     "refuse a retirement once a juror add committed first" in {
-      val (contest, round, js, extra, root) = setUp()
+      val (contest, round, js, extra, root, _) = setUp()
       val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler(
         new RoundRebalanceHandler(Configuration("jobs.roundRebalance.chunkRows" -> 100))))
       val shown = rebalance.preview(round, 0L).signature
@@ -300,7 +300,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
     }
 
     "make a juror add wait for a retirement in progress, then refuse it" in {
-      val (contest, round, _, extra, root) = setUp()
+      val (contest, round, _, extra, root, _) = setUp()
       val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler(
         new RoundRebalanceHandler(Configuration("jobs.roundRebalance.chunkRows" -> 100))))
       val shown = rebalance.preview(round, 0L).signature
@@ -322,7 +322,7 @@ class RetireAccountDbSpec extends DbSpec with AccountTestSupport {
     }
 
     "make a round creation wait for a retirement in progress, then leave the retired account out" in {
-      val (contest, _, js, extra, root) = setUp()
+      val (contest, _, js, extra, root, _) = setUp()
       val (release, held) = (new CountDownLatch(1), new CountDownLatch(1))
       val retiring = retireHeld(contest, root, extra, release, held)
       // the holder is let go whatever fails here: it holds its lock until then

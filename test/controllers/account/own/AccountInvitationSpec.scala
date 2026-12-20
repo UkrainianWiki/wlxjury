@@ -388,13 +388,13 @@ class AccountInvitationSpec extends AppDbSpec with AccountTestSupport {
         val (contestId, admin) = (ac.contest.getId, ac.admin)
         // no password: it signs in with Google only (the identity linked by its verified address)
         val google = account(googleEmail, None, "no", password = None, verified = true)
-        UserIdentityJdbc.create(UserIdentity("google", "g-sub", google.getId, Some(googleEmail)))
+        UserIdentityJdbc.create(UserIdentity("google", s"g-sub${Unique.tag()}", google.getId, Some(googleEmail)))
         // a password and an identity: greeted with "the password you already use", as before
         val both = account(bothEmail, None, "no", verified = true)
-        UserIdentityJdbc.create(UserIdentity("wikimedia", "w-sub", both.getId, Some(bothEmail)))
+        UserIdentityJdbc.create(UserIdentity("wikimedia", s"w-sub${Unique.tag()}", both.getId, Some(bothEmail)))
         // an unlinked identity (a tombstone) signs in no more: an invitation sets a password
         val unlinked = account(unlinkedEmail, None, "no", password = None, verified = true)
-        UserIdentityJdbc.create(UserIdentity("google", "g-gone", unlinked.getId, Some(unlinkedEmail)))
+        UserIdentityJdbc.create(UserIdentity("google", s"g-gone${Unique.tag()}", unlinked.getId, Some(unlinkedEmail)))
         UserIdentityJdbc.deleteByUser(unlinked.getId)
         val mail = new RecordingMail
 

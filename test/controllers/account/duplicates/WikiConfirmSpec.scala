@@ -64,7 +64,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(contests = 2, named = true)
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
-        val (c, o) = (contest.getId, otherContest.getId)
+        val c = contest.getId
         val first = person("Olena First", Unique.email("olena", "example.org"), otherContest.id, wiki = Some("Same Wiki"))
         val second =
           person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some("Same Wiki"))
@@ -111,7 +111,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(contests = 2, named = true)
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
-        val (c, o) = (contest.getId, otherContest.getId)
+        val c = contest.getId
         val first = person("Olena First", Unique.email("olena", "example.org"), otherContest.id, wiki = Some("Same Wiki"))
         val second =
           person("Olena Second", Unique.email("second", "example.org"), None, verified = false, wiki = Some("Same Wiki"))
@@ -164,7 +164,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
         implicit val mat: Materializer = app.materializer
         val ac = adminContest(contests = 2, named = true)
         val (admin, contest, otherContest) = (ac.admin, ac.contests(0), ac.contests(1))
-        val (c, o) = (contest.getId, otherContest.getId)
+        val c = contest.getId
         // no password, no email, in another contest: this admin may not share its link
         val placeholder = person("Placeholder Person", "", otherContest.id, "jury", verified = false, password = None,
           wiki = Some("Placeholder Wiki"))
@@ -209,7 +209,7 @@ class WikiConfirmSpec extends AppDbSpec with AccountTestSupport {
     "say nothing about root's link to root, and keep a role without access as before" in {
       testDbApp { implicit app =>
         val Seq(contest, otherContest) = newContests(2)
-        val (c, o) = (contest.getId, otherContest.getId)
+        val c = contest.getId
         val root = verifiedRoot(named = true)
         val placeholder = person("Root Placeholder", "", otherContest.id, "jury", verified = false, password = None,
           wiki = Some("Root Placeholder Wiki"))

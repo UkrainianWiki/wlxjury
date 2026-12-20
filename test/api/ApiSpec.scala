@@ -161,7 +161,7 @@ class ApiSpec extends AppDbSpec with JsonFormat {
         val expired = tokenOf(w.rootEmail, Some(30))
         sql"UPDATE api_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE id = ${tokenId(expired)}".update.apply()
         val unknown = ApiTokenService.generate()
-        val basic = Base64.getEncoder.encodeToString(s"$w.rootEmail:secret".getBytes)
+        val basic = Base64.getEncoder.encodeToString(s"${w.rootEmail}:secret".getBytes)
         val authorizations = Seq(
           s"Bearer $revoked", s"Bearer $expired", s"Bearer $unknown", "Bearer wlxj_short", "Bearer ", "Bearer",
           s"Basic $basic", s"Token $unknown"

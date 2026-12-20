@@ -163,8 +163,8 @@ class SecuredSpec extends AppDbSpec with Mockito with BeforeAll with BeforeEach 
   "access denial page [J-35]" should {
     def page(user: User, denial: Secured.Denial)(implicit app: Application) = {
       val controller = new Secured(app.injector.instanceOf[ControllerComponents]) {}
-      val target = denial.contestId.getOrElse(user.contestId.getOrElse(0L))
-      val result = controller.onUnAuthorized(user, FakeRequest("GET", s"/admin/rounds?contestId=$target"), denial)
+      // the request's path only: the page reads the denial, not the path (603: no contest's id, below 1,000,000)
+      val result = controller.onUnAuthorized(user, FakeRequest("GET", "/admin/rounds?contestId=603"), denial)
       (result.header.status, result.body.asInstanceOf[HttpEntity.Strict].data.utf8String)
     }
 

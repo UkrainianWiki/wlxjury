@@ -218,7 +218,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         UserContestJdbc.createMembership(otherRoot.getId, contest.getId, "jury")
         val holder = member(Unique.email("holder"), "organizer")
         val series =
-          ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId).toOption.get
+          ContestSeries.createSeriesTx(Unique.name("Series"), None, None, None, r.getId).toOption.get
         ContestSeries.setSeries(contest.getId, Some(series), r.getId, None) must beRight
         SeriesAdmins.grant(r, series, holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
         // as an admin: a root account and a series admin are root's only
@@ -377,7 +377,7 @@ class RemoveMemberSpec extends AppDbSpec with AccountTestSupport {
         val holder = member(Unique.email("holder"), "organizer")
         val target = member(Unique.email("t", "example.org"))
         val series =
-          ContestSeries.createSeriesTx(s"Series ${System.nanoTime()}", None, None, None, r.getId).toOption.get
+          ContestSeries.createSeriesTx(Unique.name("Series"), None, None, None, r.getId).toOption.get
         ContestSeries.setSeries(contest.getId, Some(series), r.getId, None) must beRight
         SeriesAdmins.grant(r, series, holder.getId, Some(contest.year), None, thisYear = contest.year) must beRight
         (status(post(holder, target.getId)) === SEE_OTHER) and (role(target) must beNone)
