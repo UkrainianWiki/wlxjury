@@ -37,12 +37,10 @@ import scala.jdk.CollectionConverters._
 class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
   /** A contest with 8 files in its category, two jurors, an organizer and an admin; another contest's admin. */
-  private def setUp(): ContestJury =
-    phaseContest(smallFiles = 0, plain = true, adminJuror = false, root = false,
-      other = Some("WLE" -> "Ukraine")).contest
+  private def setUp(): PhaseContest =
+    phaseContest(smallFiles = 0, adminJuror = false, root = false, other = Some("WLE" -> "Ukraine"))
 
-  private def admin = User.findByEmail("admin@example.com").head
-  private def jurorIds = Seq("juror1", "juror2").flatMap(j => User.findByEmail(s"$j@example.com").flatMap(_.id))
+  private def jurorIds(c: PhaseContest): Seq[Long] = c.jurors.map(_.getId)
 
   /** A round held in review, its files matched (its fill runs inline), no juror. */
   private def inReview(contest: ContestJury, name: String): Round = {
@@ -74,10 +72,10 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
   private def page(app: Application, email: String, path: String): Document =
     Jsoup.parse(contentAsString(get(app, email, path)))
 
-  private def distribute(app: Application, r: Round): Future[Result] =
+  private def distribute(app: Application, c: PhaseContest, r: Round): Future[Result] =
     route(app,
-      request(POST, "admin@example.com", s"/admin/rounds/${r.getId}/distribute",
-        Seq("jurorsShown" -> "true", "jurors[0]" -> jurorIds.head.toString, "jurors[1]" -> jurorIds(1).toString,
+      request(POST, c.admin.email, s"/admin/rounds/${r.getId}/distribute",
+        Seq("jurorsShown" -> "true", "jurors[0]" -> jurorIds(c).head.toString, "jurors[1]" -> jurorIds(c)(1).toString,
           "distribution" -> "0")))
       .get
 
@@ -90,39 +88,41 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "land on the round's statistics with the notice of the files given out, the round open" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val round = inReview(contest, "Final")
         val r = round.getId
-        val res = distribute(app, round)
+        val res = distribute(app, c, round)
         val location = redirectLocation(res).getOrElse("")
-        val stat = page(app, "admin@example.com", location)
+        val stat = page(app, c.admin.email, location)
         (status(res) === SEE_OTHER) and (location must beMatching(s"/roundstat/$r[?]distributed=[0-9]+")) and
           (Round.findById(r).get.openToJurors must beTrue) and
           (text(stat.selectFirst(
             "#round-distributed-notice.alert-success")) === "Round “Final”: 8 files given out to 2 jurors.") and
           (stat.selectFirst("#round-distributed-notice").attr("role") === "status") and
           // the plain statistics, without the job: no notice
-          (page(app, "admin@example.com", s"/roundstat/$r").select("#round-distributed-notice").size === 0) and
+          (page(app, c.admin.email, s"/roundstat/$r").select("#round-distributed-notice").size === 0) and
           // its organizer sees the same notice (read only, as the page); a juror and another contest's admin are
           // refused the page as before, signed out goes to the sign-in
-          (text(page(app, "organizer@example.com", location).selectFirst("#round-distributed-notice")) ===
+          (text(page(app, c.organizer.email, location).selectFirst("#round-distributed-notice")) ===
             "Round “Final”: 8 files given out to 2 jurors.") and
-          (status(get(app, "juror1@example.com", location)) === FORBIDDEN) and
-          (status(get(app, "other-admin@example.com", location)) === FORBIDDEN) and
+          (status(get(app, c.jurors.head.email, location)) === FORBIDDEN) and
+          (status(get(app, c.otherAdmin.email, location)) === FORBIDDEN) and
           (redirectLocation(route(app, FakeRequest(GET, location)).get) must beSome(startWith("/auth")))
       }
     }
 
     "show no notice for a job that isn't this round's ended distribute" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val first = inReview(contest, "First")
         val second = inReview(contest, "Second")
-        val firstJob = redirectLocation(distribute(app, first)).get.split("=").last.toLong
-        val secondRes = distribute(app, second)
+        val firstJob = redirectLocation(distribute(app, c, first)).get.split("=").last.toLong
+        val secondRes = distribute(app, c, second)
         val secondJob = redirectLocation(secondRes).get.split("=").last.toLong
         val fill = RoundService.latestFillJob(second).map(_.id).get
-        def notices(path: String) = page(app, "admin@example.com", path).select("#round-distributed-notice").size
+        def notices(path: String) = page(app, c.admin.email, path).select("#round-distributed-notice").size
         (notices(s"/roundstat/${first.getId}?distributed=$firstJob") === 1) and
           // another round's job, its fill, an unknown id
           (notices(s"/roundstat/${first.getId}?distributed=$secondJob") === 0) and
@@ -133,17 +133,18 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "go on to the statistics from the review page it was sent to, once its job has ended" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val round = inReview(contest, "Final")
         val r = round.getId
-        val jobId = redirectLocation(distribute(app, round)).get.split("=").last.toLong
+        val jobId = redirectLocation(distribute(app, c, round)).get.split("=").last.toLong
         def review(flashJob: Long) =
           route(app,
-            FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> "admin@example.com")
+            FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> c.admin.email)
               .withFlash(RoundReviewController.DistributeFlash -> flashJob.toString).withCSRFToken)
             .get
         val other = inReview(contest, "Other")
-        val otherJob = redirectLocation(distribute(app, other)).get.split("=").last.toLong
+        val otherJob = redirectLocation(distribute(app, c, other)).get.split("=").last.toLong
         (status(review(jobId)) === SEE_OTHER) and
           (redirectLocation(review(jobId)) must beSome(s"/roundstat/$r?distributed=$jobId")) and
           // another round's job in the flash: the review page itself
@@ -153,12 +154,13 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "leave the review page as it is for a flashed job still running, its job status going on" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val round = inReview(contest, "Final")
         val r = round.getId
         val running = distributionJob(contest, round, "queued", DistributeParams: _*)
         val res = route(app,
-          FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> "admin@example.com")
+          FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> c.admin.email)
             .withFlash(RoundReviewController.DistributeFlash -> running.toString).withCSRFToken)
           .get
         val review = Jsoup.parse(contentAsString(res))
@@ -170,22 +172,23 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "say the round's files given out by all its distributions, after one that failed and Distribute again" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val round = inReview(contest, "Final")
         val r = round.getId
         // a distribute that failed after giving 3 of the 8 files to both jurors: the round's jurors fixed
         DB.localTx { implicit s =>
           RoundWrites.lock(Seq(r))
-          for (p <- 1L to 3L; j <- jurorIds) TestData.insertVote(p, 0, j, r)
-          jurorIds.foreach(j =>
+          for (n <- 1 to 3; j <- jurorIds(c)) TestData.insertVote(1000L * c.id + n, 0, j, r)
+          jurorIds(c).foreach(j =>
             sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES ($j, $r, 'jury', TRUE)".update())
         }
         distributionJob(contest, round, "failed", DistributeParams: _*)
         // Distribute again, to the round's jurors: its job gives out the other 5
-        val res = route(app, request(POST, "admin@example.com", s"/admin/rounds/$r/distribute")).get
+        val res = route(app, request(POST, c.admin.email, s"/admin/rounds/$r/distribute")).get
         val location = redirectLocation(res).getOrElse("")
         val jobId = location.split("=").last.toLongOption
-        val stat = page(app, "admin@example.com", location)
+        val stat = page(app, c.admin.email, location)
         (location must beMatching(s"/roundstat/$r[?]distributed=[0-9]+")) and
           (jobId.flatMap(JobJdbc.findById(_)).map(RoundDistributionHandler.imagesAdded) must beSome(
             5L)) and
@@ -198,9 +201,10 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "be only for a done distribute of the round from its review: not a failed one, a top-up or another contest's" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val round = inReview(contest, "Open")
-        TestRoundServices.roundService().distributeReviewed(round.getId, admin.id, jurors = Some(jurorIds))
+        TestRoundServices.roundService().distributeReviewed(round.getId, c.admin.id, jurors = Some(jurorIds(c)))
         val r = round.getId
         val open = Round.findById(r).get
         val done = distributionJob(contest, open, "done", DistributeParams: _*)
@@ -212,11 +216,11 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val otherRound = TestData.insertRound(Round(None, 0, Some("Elsewhere"), elsewhere.getId, active = true))
         val otherJob = distributionJob(elsewhere, otherRound, "done", DistributeParams: _*)
         def notices(jobId: Long) =
-          page(app, "admin@example.com", s"/roundstat/$r?distributed=$jobId").select("#round-distributed-notice").size
+          page(app, c.admin.email, s"/roundstat/$r?distributed=$jobId").select("#round-distributed-notice").size
         (open.openToJurors must beTrue) and
           (notices(done) === 1) and (notices(failed) === 0) and (notices(topUp) === 0) and (notices(otherJob) === 0) and
           // the other contest's round itself stays refused to this contest's admin
-          (status(get(app, "admin@example.com", s"/roundstat/${otherRound.getId}?distributed=$otherJob")) === FORBIDDEN)
+          (status(get(app, c.admin.email, s"/roundstat/${otherRound.getId}?distributed=$otherJob")) === FORBIDDEN)
       }
     }
   }
@@ -225,16 +229,17 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "keep its review page, its job status going to the statistics when done; another job reloads it" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val round = inReview(contest, "Final")
         val r = round.getId
         val running = distributionJob(contest, round, "queued", DistributeParams: _*)
-        val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
+        val review = page(app, c.admin.email, s"/admin/rounds/$r/files")
         val reapplying = inReview(contest, "Reapply")
         distributionJob(contest, reapplying, "queued", "mode" -> RoundDistributionHandler.Mode.Fill,
           "fromReview" -> true,
           "reapply" -> true)
-        val reapplyPage = page(app, "admin@example.com", s"/admin/rounds/${reapplying.getId}/files")
+        val reapplyPage = page(app, c.admin.email, s"/admin/rounds/${reapplying.getId}/files")
         (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Final”")) and
           (review.title === "Matching files: round “Final”") and
           (text(review.selectFirst("#round-review-state")) ===
@@ -251,15 +256,16 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "stay in review at step 3, its page as before, its statistics without the notice" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val failed = inReview(contest, "Failed")
         val failedJob = distributionJob(contest, failed, "failed", DistributeParams: _*)
         val cancelled = inReview(contest, "Cancelled")
         val cancelledJob = distributionJob(contest, cancelled, "cancelled", DistributeParams: _*)
         foreach(Seq(failed -> failedJob, cancelled -> cancelledJob)) { case (round, jobId) =>
           val r = round.getId
-          val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
-          val stat = page(app, "admin@example.com", s"/roundstat/$r?distributed=$jobId")
+          val review = page(app, c.admin.email, s"/admin/rounds/$r/files")
+          val stat = page(app, c.admin.email, s"/roundstat/$r?distributed=$jobId")
           (Round.findById(r).get.inReview must beTrue) and
             // the header's step 3 (design D, step 3): its numbered tabs, no step bar of the page's own
             (text(review.selectFirst("#round-header-state")) must startWith(
@@ -286,14 +292,15 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "name the page by its tab in the Pages button, cut short, and keep the composed title for the browser, also for a 200-character round name" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val name = "L" * 200
         val round = inReview(contest, name)
         val r = round.getId
-        val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
-        val stat = page(app, "admin@example.com", s"/roundstat/$r")
-        val jurors = page(app, "admin@example.com", s"/admin/rounds/$r/jurors")
-        val form = page(app, "admin@example.com", s"/admin/rounds/$r/rules")
+        val review = page(app, c.admin.email, s"/admin/rounds/$r/files")
+        val stat = page(app, c.admin.email, s"/roundstat/$r")
+        val jurors = page(app, c.admin.email, s"/admin/rounds/$r/jurors")
+        val form = page(app, c.admin.email, s"/admin/rounds/$r/rules")
         def label(d: Document) = d.selectFirst("#pages-menu .wlx-nav-label")
         // the button's label is the tab's name (the other tabs' names it reserves the room of are aria-hidden: the
         // round's frame, part A's fix round) and cut with the project's truncation class; its whole text in its title
@@ -315,14 +322,15 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "say its files were given out, its statistics the header's tab, and of its edits keep only Edit source and filters" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val round = inReview(contest, "Open")
-        TestRoundServices.roundService().distributeReviewed(round.getId, admin.id, jurors = Some(jurorIds))
+        TestRoundServices.roundService().distributeReviewed(round.getId, c.admin.id, jurors = Some(jurorIds(c)))
         val r = round.getId
-        val byAdmin = page(app, "admin@example.com", s"/admin/rounds/$r/files")
-        val byOrganizer = page(app, "organizer@example.com", s"/admin/rounds/$r/files")
+        val byAdmin = page(app, c.admin.email, s"/admin/rounds/$r/files")
+        val byOrganizer = page(app, c.organizer.email, s"/admin/rounds/$r/files")
         // the deleted-on-Commons tab: the same head
-        val deletedTab = page(app, "admin@example.com", s"/admin/rounds/$r/files?tab=deleted")
+        val deletedTab = page(app, c.admin.email, s"/admin/rounds/$r/files?tab=deleted")
         foreach(Seq(byAdmin, byOrganizer, deletedTab)) { review =>
           (review.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq(
             "round-header-name" -> "Round “Open”")) and
@@ -360,12 +368,13 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "be the same for a round never held in review" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         // distributed at its creation (no review step)
         val created = TestRoundServices.roundService().submit(
-          Round(None, 0, Some("Direct"), contest.getId, active = true), jurorIds, None, review = false).round
+          Round(None, 0, Some("Direct"), contest.getId, active = true), jurorIds(c), None, review = false).round
         val r = created.getId
-        val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
+        val review = page(app, c.admin.email, s"/admin/rounds/$r/files")
         (Round.findById(r).get.distributing must beFalse) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Direct”")) and
           (text(review.selectFirst("#round-review-distributed #round-review-state")) === DistributedText) and
@@ -381,9 +390,10 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
 
     "keep its review page under the header: step 2, File rules its tab, Next: jurors and voting, no given-out notice" in {
       testDbApp { implicit app =>
-        val contest = setUp()
+        val c = setUp()
+        val contest = c.contest
         val round = inReview(contest, "Semi")
-        val review = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/files")
+        val review = page(app, c.admin.email, s"/admin/rounds/${round.getId}/files")
         (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Semi”")) and
           // being set up: the form is the header's step 1, File rules, which comes back here (design D, step 3)
           (review.select("a[href$='/rules'], a[href*='/rules?']").asScala.map(a => a.id -> a.attr("href")).toSeq ===

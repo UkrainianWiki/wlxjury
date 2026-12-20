@@ -11,8 +11,8 @@ import play.api.i18n.{Lang, MessagesApi}
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
-import testkit.AppDbSpec
 import testkit.TestData
+import testkit.{AppDbSpec, Unique}
 import views.RoundLabel
 
 import scala.concurrent.Future
@@ -23,6 +23,7 @@ import scala.jdk.CollectionConverters._
   */
 class RoundOriginUnitSpec extends Specification {
 
+  // in memory, never written: the ids are the URLs' expected values
   private val round = Round(Some(7L), 2, Some("R"), contestId = 3L)
   private val filter = RoundsFilter.Default.withStatus(RoundsFilter.Status.Active)
 
@@ -96,10 +97,10 @@ class RoundOriginSpec extends AppDbSpec {
         Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.rateRounds.find(_.id == 5).get,
           active = true))
     def user(name: String, role: String) =
-      TestData.createAccount(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = a.id))
+      TestData.createAccount(User(name, Unique.email(name.toLowerCase), None, Set(role), contestId = a.id))
     val admin = user("Admin", "admin")
     val juror = user("Juror", "jury")
-    val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
+    val images = Unique.pageIds(2).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     TestData.insertImages(images)
     TestData.addRoundUsers(stars, Seq(RoundUser(stars.getId, juror.getId, "jury", active = true)))
     TestData.insertVotes(images.map(i => Vote(i, juror, stars, 0)))

@@ -13,8 +13,8 @@ import play.api.test.FakeRequest
 import scalikejdbc.{AutoSession, SQL}
 import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, NewJob}
-import testkit.AppDbSpec
 import testkit.TestData
+import testkit.{AppDbSpec, Unique}
 
 import scala.concurrent.Future
 
@@ -30,13 +30,15 @@ import scala.concurrent.Future
   */
 class RoundStartBlockSpec extends AppDbSpec {
 
-  private case class Fixture(contestId: Long, admin: User, organizer: User)
+  /** `files`: the page ids of the two files a matched round has, written by its first [[matched]]. */
+  private case class Fixture(contestId: Long, admin: User, organizer: User, files: Seq[Long])
 
   private def fixture(): Fixture = {
     val contest = TestData.insertContest(None, "WLE", 2024, "Serbia")
-    val admin = TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
-    val organizer = TestData.createAccount(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-    Fixture(contest.getId, admin, organizer)
+    val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
+    val organizer =
+      TestData.createAccount(User("Org", Unique.email("org"), None, Set("organizer"), contestId = contest.id))
+    Fixture(contest.getId, admin, organizer, Unique.pageIds(2))
   }
 
   /** A round held in review (P3): filled, `paused`, still `distributing`. */
@@ -70,12 +72,12 @@ class RoundStartBlockSpec extends AppDbSpec {
       owner = None)(AutoSession)
 
   /** `round`'s files matched: `in` it, as its fill leaves them (two of the contest's files). */
-  private def matched(round: Round): Unit = {
-    if (ImageJdbc.findById(1L).isEmpty)
-      TestData.insertImages(Seq(1L, 2L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, None)))
+  private def matched(f: Fixture, round: Round): Unit = {
+    if (ImageJdbc.findById(f.files.head).isEmpty)
+      TestData.insertImages(f.files.map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, None)))
     WriteTx.write { implicit s =>
       Round.lock(Seq(round.getId))
-      RoundImageJdbc.addFilled(round.getId, Seq(1L, 2L), RoundImageJdbc.Origin.Manual)
+      RoundImageJdbc.addFilled(round.getId, f.files, RoundImageJdbc.Origin.Manual)
     }
   }
 
@@ -107,7 +109,7 @@ class RoundStartBlockSpec extends AppDbSpec {
       testDbApp { implicit app =>
         val f = fixture()
         val review = inReview(f, 2)
-        matched(review)
+        matched(f, review)
         val html = contentAsString(roundsPage(app, f, f.admin))
         val link = row(html, review).selectFirst("a.round-start-distribute")
         // one next step to its jurors page per row: its name and its menu's step 3 lead there too (design D, step 6); the
@@ -245,7 +247,7 @@ class RoundStartBlockSpec extends AppDbSpec {
         endedJob(f, cancelledOne, "cancelled")
         // with a juror, so the round form's "Distribute new files" isn't read only
         val juror =
-          TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), contestId = Some(f.contestId)))
+          TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), contestId = Some(f.contestId)))
         TestData.addRoundUsers(cancelledOne, Seq(RoundUser(cancelledOne.getId, juror.getId, "jury", active = true)))
         val unfinished = draft(f, 5)
         val cancelledNoJurors = cancelled(f, 6)
@@ -296,7 +298,7 @@ class RoundStartBlockSpec extends AppDbSpec {
         val f = fixture()
         val stopped = TestData.insertRound(Round(None, 2, Some("Stopped"), contestId = f.contestId, active = false))
         SQL("UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ?").bind(f.contestId).update.apply()
-        val root = TestData.createAccount(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
         val result = setRound(app, root, stopped, active = true)
 
         (status(result) === SEE_OTHER) and
@@ -337,13 +339,13 @@ class RoundStartBlockSpec extends AppDbSpec {
         // a failed distribute: the review's Distribute distributes it again (RoundService.reviewJury refuses
         // only an unfinished re-apply)
         val failedDistribute = inReview(f, 2)
-        matched(failedDistribute)
+        matched(f, failedDistribute)
         endedReviewJob(f, failedDistribute, "failed", "mode" -> RoundDistributionHandler.Mode.Distribute)
         val cancelledReapply = inReview(f, 3)
         endedReviewJob(f, cancelledReapply, "cancelled", reapply: _*)
         // a cancelled distribute leaves the round in review, its jurors form distributing it again
         val cancelledDistribute = inReview(f, 4)
-        matched(cancelledDistribute)
+        matched(f, cancelledDistribute)
         endedReviewJob(f, cancelledDistribute, "cancelled", "mode" -> RoundDistributionHandler.Mode.Distribute)
         val all = Seq(failedReapply, failedDistribute, cancelledReapply, cancelledDistribute)
         val html = contentAsString(roundsPage(app, f, f.admin))
