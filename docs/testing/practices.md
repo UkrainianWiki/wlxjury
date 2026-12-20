@@ -590,18 +590,24 @@ production's tests a pool that never runs.
 **2.4a The pool refuses a second connection** (enforced; the explicit-sessions plan's `nesting-guard`). While a
 session of the runner is open (`PoolTxRunner`'s `write`, `localTx`, `read` and `autoCommit`, its quiet ones), its
 thread is marked (`db.scalikejdbc.OpenSessions`), and so is an example's own transaction (the body of
-`new AutoRollbackDb { }`, `dbTest`). `HikariTestPool` refuses a borrow from a marked thread with
-`NestedBorrows.Refused`: an auto session's statement (an ORM finder's default, an explicit `AutoSession`), another
-runner session or a `DB.readOnly` inside one is a second connection, where a request would hold two of the pool's
-(db §5.1, §5.2), and the test fails instead of passing on the pool's spare connections. A refusal is recorded too: an
-example that caught it (an error page, a job's error, a `Try`) fails at its end (`testkit.ExampleScope`, the bases'
-`around` and the apps' scopes, as the live Wikimedia's refusals, §5.3). The fix is to pass the caller's session on
-(or read before the transaction, or after it ends). The borrows it lets through are listed with their reasons in
-`NestedBorrows.Allowed`, an allowance that only shrinks, by a method on the borrowing thread's stack: today only
-ScalikeJDBC's read of a mapper's column names (`SQLSyntaxSupport.columns`, once a table per JVM, on a connection of its
-own, at whichever query first needs them). Production's pool (Play's) doesn't check; the mark costs it a
+`new AutoRollbackDb { }`, `dbTest`). The specs' pools (`HikariTestPool(…, refuseNested = true)`: `SharedTestDb`'s and
+the ones a spec registers for its examples) refuse a borrow from a marked thread with `NestedBorrows.Refused`: an auto
+session's statement (an ORM finder's default, an explicit `AutoSession`), another runner session or a `DB.readOnly`
+inside one is a second connection, where a request would hold two of the pool's (db §5.1, §5.2), and the test fails
+instead of passing on the pool's spare connections. The Gatling setups' and `WritePathStress`'s pools don't refuse:
+they measure what production does (performance §1). A refusal is recorded too (the first 100 of a scope, the rest
+counted): an example that caught it (an error page, a job's error, a `Try`) fails at its end (`testkit.ExampleScope`:
+the bases' `around`, the apps' scopes and `dbTest`, as the live Wikimedia's refusals, §5.3). The fix is to pass the
+caller's session on (or read before the transaction, or after it ends). A hook that stands for a concurrent request
+inside a step or a read (a vote, a Stop, a committed read) runs on a thread of its own, `testkit.AnotherRequest(…)`, as
+production's request would; it fails after 90 s instead of hanging when it waits on something its caller holds. The
+borrows the guard lets through are listed with their reasons in `NestedBorrows.Allowed`, by a method on the borrowing
+thread's stack, and `NestingGuardSpec` pins the list, so it only shrinks: today only ScalikeJDBC's read of a mapper's
+column names (`SQLSyntaxSupport.columns`, once a table per JVM, on a connection of its own, at whichever query first
+needs them, so allowed whatever the specs' order). Production's pool (Play's) doesn't check; the mark costs it a
 thread-local counter per session. Not caught: work handed to another thread inside a session (the mark is the
-thread's), a spec's own `DB.localTx` (not marked), and the deliberate second connections of the lock-wait specs
+thread's); a refusal on a background thread after its example's scope ended (logged, then forgotten when the next
+scope starts); a spec's own `DB.localTx` (not marked); and the deliberate second connections of the lock-wait specs
 (`LockWaits`, `testkit.DbWrites`: root connections from `DriverManager`, not the pool). A spec that provokes a
 refusal on purpose forgets it (`NestedBorrows.forget()`, `NestingGuardSpec`).
 

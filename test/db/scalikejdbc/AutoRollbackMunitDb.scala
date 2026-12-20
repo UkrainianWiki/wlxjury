@@ -2,6 +2,7 @@ package db.scalikejdbc
 
 import munit.{FunFixtures, FunSuite}
 import scalikejdbc.{ConnectionPool, DB, DBSession}
+import testkit.ExampleScope
 
 /** Mix into munit FunSuite DB tests:
   *
@@ -36,11 +37,12 @@ trait AutoRollbackMunitDb extends FunFixtures with TestDb { self: FunSuite =>
   )
 
   /** Declare a test that receives an implicit DBSession. Its body runs marked as inside a session
-    * ([[OpenSessions]]): a borrow of another connection is refused ([[NestedBorrows]]).
+    * ([[OpenSessions]]): a borrow of another connection is refused ([[NestedBorrows]]), and a refusal its
+    * code caught fails it at its end ([[ExampleScope]]).
     */
   def dbTest(name: String)(body: DBSession => Any): Unit =
     dbFixture.test(name) { case (_, session) =>
       implicit val s: DBSession = session
-      OpenSessions.within(body(session))
+      ExampleScope.checked(OpenSessions.within(body(session)))
     }
 }

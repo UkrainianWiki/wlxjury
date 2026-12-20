@@ -66,9 +66,16 @@ class NestingGuardSpec extends DbSpec {
     }
 
     "let the ORM read a table's column names on a connection of its own inside a session (NestedBorrows.Allowed)" in {
-      // a mapper of its own, whose columns no query has read yet in this JVM
-      object Probe extends SQLSyntaxSupport[Nothing] { override val tableName = "category" }
-      tx.read(_ => Probe.columns) must contain("title")
+      // a mapper of its own on a table no DAO maps; its columns cleared from ScalikeJDBC's cache (keyed by pool and
+      // table), so that the read below borrows whatever ran before in the JVM
+      object Probe extends SQLSyntaxSupport[Nothing] { override val tableName = "job" }
+      Probe.clearLoadedColumns()
+      val before = NestedBorrows.allowed
+      (tx.read(_ => Probe.columns) must contain("kind")) and (NestedBorrows.allowed must be_>(before))
+    }
+
+    "allow only what its allowance lists, which only shrinks" in {
+      NestedBorrows.Allowed.map(_._1) === Seq("scalikejdbc.SQLSyntaxSupportFeature$SQLSyntaxSupport.columns")
     }
 
     "fail an example's scope whose code caught a refusal" in {

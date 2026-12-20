@@ -308,7 +308,8 @@ object SharedTestDb {
     * something replaced it ([[reregisterDefault]]).
     */
   private def registerPools(): Unit = {
-    val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8)
+    val registered = HikariTestPool(_url, _user, _password, name = "test-default", minimumIdle = 2, maximumPoolSize = 8,
+      refuseNested = true)
     ConnectionPool.singleton(registered)
     pool = registered
   }

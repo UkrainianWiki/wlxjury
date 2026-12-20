@@ -19,19 +19,21 @@ import java.sql.Connection
   * (ConnectionPool.closeAll, or ScalikeJDBC replacing it as the default pool) and reports its
   * active and idle connections, which ScalikeJDBC waits on before it closes a replaced pool.
   *
-  * The nesting guard: it refuses a borrow from a thread inside a session of the runner
+  * The nesting guard, with `refuseNested` (the specs' pools: SharedTestDb's and those a spec
+  * registers for its examples): it refuses a borrow from a thread inside a session of the runner
   * ([[OpenSessions]]: `PoolTxRunner`'s transactions, reads and auto-commit sessions, and the
   * examples' own transactions of `AutoRollbackDb` and `dbTest`), a second connection where a request
   * would hold two of the pool's ([[NestedBorrows]]; testing practices §2.4a). Production's pool
-  * (Play's) doesn't check.
+  * (Play's) doesn't check, nor do the Gatling setups' and `WritePathStress`'s pools, which measure
+  * what production does (performance practices §1).
   */
-final class HikariTestPool private (val hikari: HikariDataSource)
+final class HikariTestPool private (val hikari: HikariDataSource, refuseNested: Boolean)
     extends DataSourceConnectionPool(hikari, closer = new DataSourceCloser { def close(): Unit = hikari.close() }) {
 
   private def mx = Option(hikari.getHikariPoolMXBean)
 
   override def borrow(): Connection = {
-    if (OpenSessions.isOpen && !NestedBorrows.allowedHere) throw NestedBorrows.refusal()
+    if (refuseNested && OpenSessions.isOpen && !NestedBorrows.allowedHere) throw NestedBorrows.refusal()
     super.borrow()
   }
 
@@ -47,12 +49,13 @@ object HikariTestPool {
   /** Production's isolation (db.default.hikaricp.transactionIsolation). */
   val ReadCommitted = "TRANSACTION_READ_COMMITTED"
 
-  /** @param isolation a `java.sql.Connection` TRANSACTION_* name, or None for the server's
-    *                  default (WritePathStress sets it per variant with SET GLOBAL)
+  /** @param isolation    a `java.sql.Connection` TRANSACTION_* name, or None for the server's
+    *                     default (WritePathStress sets it per variant with SET GLOBAL)
+    * @param refuseNested the nesting guard on (the specs' pools; off for the benchmarks' and tools')
     */
   def apply(url: String, user: String, password: String, name: String,
       minimumIdle: Int, maximumPoolSize: Int,
-      isolation: Option[String] = Some(ReadCommitted)): HikariTestPool = {
+      isolation: Option[String] = Some(ReadCommitted), refuseNested: Boolean = false): HikariTestPool = {
     val c = new HikariConfig()
     c.setJdbcUrl(url)
     c.setUsername(user)
@@ -66,6 +69,6 @@ object HikariTestPool {
     c.setMaxLifetime(1800000L)
     c.setInitializationFailTimeout(-1L)
     isolation.foreach(c.setTransactionIsolation)
-    new HikariTestPool(new HikariDataSource(c))
+    new HikariTestPool(new HikariDataSource(c), refuseNested)
   }
 }

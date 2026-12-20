@@ -79,7 +79,7 @@ class ConnectionPoolConfigSpec extends Specification {
       val kept = ConnectionPool.get() eq first
       // a spec's own pool replaces it, as RoundCountsSpec's does: registered again after it
       ConnectionPool.singleton(HikariTestPool(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,
-        name = "replacing", minimumIdle = 0, maximumPoolSize = 1))
+        name = "replacing", minimumIdle = 0, maximumPoolSize = 1, refuseNested = true))
       val replacing = ConnectionPool.get().dataSource
       SharedTestDb.reregisterDefault()
       val second = ConnectionPool.get().dataSource
