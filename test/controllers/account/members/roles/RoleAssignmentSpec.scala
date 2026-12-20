@@ -20,9 +20,8 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test._
 import services.LinkHost
 import services.{SMTPOrWikiMail, UserService}
-import testkit.AppDbSpec
-import testkit.Fixtures.adminContestAt
-import testkit.TestData
+import testkit.Fixtures.adminContest
+import testkit.{AppDbSpec, TestData, Unique}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -73,15 +72,17 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   private val rootTicked = Seq("root" -> "true", "root" -> "false")
   private val rootUnticked = Seq("root" -> "false")
 
-  private def page(as: User, action: EssentialAction, path: String)(implicit app: Application): Future[Result] = {
+  private def page(as: User, contestId: Long, action: EssentialAction, path: String)(
+      implicit app: Application): Future[Result] = {
     implicit val mat: Materializer = app.materializer
     call(action,
       FakeRequest(GET, path)
-        .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> "10").withCSRFToken)
+        .withSession(Secured.UserName -> as.email, Secured.CurrentContestId -> contestId.toString).withCSRFToken)
   }
 
   private def editPage(as: User, id: Long, contestId: Long)(implicit app: Application): String =
-    contentAsString(page(as, controller.editUser(id, Some(contestId)), s"/users/edit/$id?contestId=$contestId"))
+    contentAsString(page(as, contestId, controller.editUser(id, Some(contestId)),
+      s"/users/edit/$id?contestId=$contestId"))
 
   /** Each bad role, saved by `as`: a 400 each time and nothing changed. */
   private def refused(as: User, contestId: Long, fields: String => Seq[(String, String)])(implicit app: Application) = {
@@ -93,74 +94,85 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "an admin's /users/save [A-08]" should {
     "refuse a role that is not a contest role for their own account" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(unusablePassword = true).admin
-        refused(admin, 10, form(admin.getId, admin.email, 10, _))
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
+        refused(admin, cid, form(admin.getId, admin.email, cid, _))
       }
     }
 
     "refuse it for another member of the contest" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(unusablePassword = true).admin
-        val bob = member("bob@example.com", 10L -> "jury")
-        refused(admin, 10, form(bob.getId, bob.email, 10, _))
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
+        val bob = member(Unique.email("bob"), cid -> "jury")
+        refused(admin, cid, form(bob.getId, bob.email, cid, _))
       }
     }
 
     "refuse it for a new account (id = 0), creating nothing" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(unusablePassword = true).admin
-        refused(admin, 10, form(0, "new@example.com", 10, _)) and
-          (User.findByEmail("new@example.com") === Nil)
+        val newEmail = Unique.email("new")
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
+        refused(admin, cid, form(0, newEmail, cid, _)) and
+          (User.findByEmail(newEmail) === Nil)
       }
     }
 
     "refuse it for an existing account's email (id = 0), adding no membership" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(contests = Seq(10, 20), unusablePassword = true).admin
-        val carol = member("carol@example.com", 20L -> "jury")
-        refused(admin, 10, form(0, carol.email, 10, _))
+        val ac = adminContest(contests = 2, unusablePassword = true)
+        val admin = ac.admin
+        val Seq(cid, other) = ac.contests.map(_.getId)
+        val carol = member(Unique.email("carol"), other -> "jury")
+        refused(admin, cid, form(0, carol.email, cid, _))
       }
     }
 
     "refuse root for a root user's form" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(unusablePassword = true).admin
-        val boss = root("boss@example.com")
-        TestData.addMembership(boss.getId, 10, "jury")
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
+        val boss = root(Unique.email("boss"))
+        TestData.addMembership(boss.getId, cid, "jury")
         val before = state()
-        (status(save(admin, 10, form(boss.getId, boss.email, 10, User.ROOT_ROLE): _*)) === BAD_REQUEST) and
+        (status(save(admin, cid, form(boss.getId, boss.email, cid, User.ROOT_ROLE): _*)) === BAD_REQUEST) and
           (state() === before)
       }
     }
 
     "change nothing for an empty role (none given)" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(unusablePassword = true).admin
-        val bob = member("bob@example.com", 10L -> "jury")
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
+        val bob = member(Unique.email("bob"), cid -> "jury")
         val before = state()
-        status(save(admin, 10, form(bob.getId, bob.email, 10, ""): _*))
-        status(save(admin, 10, form(admin.getId, admin.email, 10, ""): _*))
+        status(save(admin, cid, form(bob.getId, bob.email, cid, ""): _*))
+        status(save(admin, cid, form(admin.getId, admin.email, cid, ""): _*))
         state() === before
       }
     }
 
     "save each contest role for another member" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(unusablePassword = true).admin
-        val bob = member("bob@example.com", 10L -> "jury")
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
+        val bob = member(Unique.email("bob"), cid -> "jury")
         User.FORM_ROLES.map { role =>
-          (status(save(admin, 10, form(bob.getId, bob.email, 10, role): _*)) === SEE_OTHER) and
-            (UserContestJdbc.find(bob.getId, 10).map(_.role) === Some(role))
+          (status(save(admin, cid, form(bob.getId, bob.email, cid, role): _*)) === SEE_OTHER) and
+            (UserContestJdbc.find(bob.getId, cid).map(_.role) === Some(role))
         }.reduce(_ and _) and (User.findById(bob.getId).map(_.isRoot) === Some(false))
       }
     }
 
     "not change a role in another contest" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(contests = Seq(10, 20), unusablePassword = true).admin
-        val dave = member("dave@example.com", 20L -> "jury")
-        status(save(admin, 10, form(dave.getId, dave.email, 20, "admin"): _*))
-        UserContestJdbc.findByUser(dave.getId).map(m => (m.contestId, m.role)) === Seq((20L, "jury"))
+        val ac = adminContest(contests = 2, unusablePassword = true)
+        val admin = ac.admin
+        val Seq(cid, other) = ac.contests.map(_.getId)
+        val dave = member(Unique.email("dave"), other -> "jury")
+        status(save(admin, cid, form(dave.getId, dave.email, other, "admin"): _*))
+        UserContestJdbc.findByUser(dave.getId).map(m => (m.contestId, m.role)) === Seq((other, "jury"))
       }
     }
   }
@@ -168,23 +180,23 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "an organizer's or a juror's /users/save [S-10]" should {
     "leave their own role as it is" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val org = member("org@example.com", 10L -> "organizer")
-        val jury = member("jury@example.com", 10L -> "jury")
+        val cid = newContest().getId
+        val org = member(Unique.email("org"), cid -> "organizer")
+        val jury = member(Unique.email("jury"), cid -> "jury")
         // their own profile is saved (303) with the role field ignored: only an admin's form
         // sets a role, so neither becomes admin
-        (status(save(org, 10, form(org.getId, org.email, 10, "admin"): _*)),
-          status(save(jury, 10, form(jury.getId, jury.email, 10, "admin"): _*))) === ((SEE_OTHER, SEE_OTHER)) and
-          (UserContestJdbc.find(org.getId, 10).map(_.role) === Some("organizer")) and
-          (UserContestJdbc.find(jury.getId, 10).map(_.role) === Some("jury"))
+        (status(save(org, cid, form(org.getId, org.email, cid, "admin"): _*)),
+          status(save(jury, cid, form(jury.getId, jury.email, cid, "admin"): _*))) === ((SEE_OTHER, SEE_OTHER)) and
+          (UserContestJdbc.find(org.getId, cid).map(_.role) === Some("organizer")) and
+          (UserContestJdbc.find(jury.getId, cid).map(_.role) === Some("jury"))
       }
     }
 
     "refuse a role that is not a contest role" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val jury = member("jury@example.com", 10L -> "jury")
-        refused(jury, 10, form(jury.getId, jury.email, 10, _))
+        val cid = newContest().getId
+        val jury = member(Unique.email("jury"), cid -> "jury")
+        refused(jury, cid, form(jury.getId, jury.email, cid, _))
       }
     }
   }
@@ -192,10 +204,10 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "root's /users/save [R-03]" should {
     "make a member root with the Root field (ticked), writing no contest role" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val boss = root("boss@example.com")
-        val bob = member("bob@example.com", 10L -> "jury")
-        (status(save(boss, 10, form(bob.getId, bob.email, 10, "jury") ++ rootTicked: _*)) === SEE_OTHER) and
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
+        val bob = member(Unique.email("bob"), cid -> "jury")
+        (status(save(boss, cid, form(bob.getId, bob.email, cid, "jury") ++ rootTicked: _*)) === SEE_OTHER) and
           (User.findById(bob.getId).map(_.isRoot) === Some(true)) and
           (UserContestJdbc.findByUser(bob.getId).map(_.role) === Seq("jury"))
       }
@@ -203,39 +215,39 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "keep a root account's root when changing its contest role (ticked, or no Root field)" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val boss = root("boss@example.com")
-        val chief = root("chief@example.com")
-        TestData.addMembership(chief.getId, 10, "jury")
-        (status(save(boss, 10, form(chief.getId, chief.email, 10, "organizer") ++ rootTicked: _*)) === SEE_OTHER) and
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
+        val chief = root(Unique.email("chief"))
+        TestData.addMembership(chief.getId, cid, "jury")
+        (status(save(boss, cid, form(chief.getId, chief.email, cid, "organizer") ++ rootTicked: _*)) === SEE_OTHER) and
           (User.findById(chief.getId).map(_.isRoot) === Some(true)) and
-          (UserContestJdbc.find(chief.getId, 10).map(_.role) === Some("organizer")) and
-          (status(save(boss, 10, form(chief.getId, chief.email, 10, "admin"): _*)) === SEE_OTHER) and
+          (UserContestJdbc.find(chief.getId, cid).map(_.role) === Some("organizer")) and
+          (status(save(boss, cid, form(chief.getId, chief.email, cid, "admin"): _*)) === SEE_OTHER) and
           (User.findById(chief.getId).map(_.isRoot) === Some(true)) and
-          (UserContestJdbc.find(chief.getId, 10).map(_.role) === Some("admin"))
+          (UserContestJdbc.find(chief.getId, cid).map(_.role) === Some("admin"))
       }
     }
 
     "take root away with the Root field unticked, leaving the contest role" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val boss = root("boss@example.com")
-        val chief = root("chief@example.com")
-        TestData.addMembership(chief.getId, 10, "jury")
-        (status(save(boss, 10, form(chief.getId, chief.email, 10, "jury") ++ rootUnticked: _*)) === SEE_OTHER) and
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
+        val chief = root(Unique.email("chief"))
+        TestData.addMembership(chief.getId, cid, "jury")
+        (status(save(boss, cid, form(chief.getId, chief.email, cid, "jury") ++ rootUnticked: _*)) === SEE_OTHER) and
           (User.findById(chief.getId).map(_.isRoot) === Some(false)) and
-          (UserContestJdbc.find(chief.getId, 10).map(_.role) === Some("jury")) and
+          (UserContestJdbc.find(chief.getId, cid).map(_.role) === Some("jury")) and
           (User.findById(boss.getId).map(_.isRoot) === Some(true))
       }
     }
 
     "not take their own root away (a 400 that writes nothing)" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val boss = root("boss@example.com")
-        TestData.addMembership(boss.getId, 10, "jury")
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
+        TestData.addMembership(boss.getId, cid, "jury")
         val before = state()
-        val result = save(boss, 10, form(boss.getId, boss.email, 10, "jury") ++ rootUnticked: _*)
+        val result = save(boss, cid, form(boss.getId, boss.email, cid, "jury") ++ rootUnticked: _*)
         (status(result) === BAD_REQUEST) and (state() === before) and
           (Jsoup.parse(contentAsString(result)).select("#root_field .invalid-feedback").text ===
             "You can't change root for your own account. Another root can change it.")
@@ -244,51 +256,52 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "make no new account root, root's add included: a 400 that creates nothing" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val boss = root("boss@example.com")
-        val withRole = Seq("id" -> "0", "fullname" -> "New", "email" -> "new@example.com", "contest" -> "10",
+        val newEmail = Unique.email("new")
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
+        val withRole = Seq("id" -> "0", "fullname" -> "New", "email" -> newEmail, "contest" -> cid.toString,
           "roles" -> "jury") ++ rootTicked
-        val withoutRole = Seq("id" -> "0", "fullname" -> "New", "email" -> "new@example.com", "contest" -> "10",
+        val withoutRole = Seq("id" -> "0", "fullname" -> "New", "email" -> newEmail, "contest" -> cid.toString,
           "root" -> "true")
         val before = state()
-        (status(save(boss, 10, withRole: _*)) === BAD_REQUEST) and
-          (status(save(boss, 10, withoutRole: _*)) === BAD_REQUEST) and
-          (User.findByEmail("new@example.com") === Nil) and (state() === before)
+        (status(save(boss, cid, withRole: _*)) === BAD_REQUEST) and
+          (status(save(boss, cid, withoutRole: _*)) === BAD_REQUEST) and
+          (User.findByEmail(newEmail) === Nil) and (state() === before)
       }
     }
 
     "make no existing account root from the add row: a 400 that adds no membership" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val boss = root("boss@example.com")
-        val carol = member("carol@example.com", 20L -> "jury")
+        val Seq(cid, other) = newContests(2).map(_.getId)
+        val boss = root(Unique.email("boss"))
+        val carol = member(Unique.email("carol"), other -> "jury")
         val before = state()
-        (status(save(boss, 10, form(0, carol.email, 10, "jury") ++ rootTicked: _*)) === BAD_REQUEST) and
+        (status(save(boss, cid, form(0, carol.email, cid, "jury") ++ rootTicked: _*)) === BAD_REQUEST) and
           (state() === before) and (User.findById(carol.getId).map(_.isRoot) === Some(false))
       }
     }
 
     "not undo another root's change from a page loaded before it (only a toggle of rootWas is saved)" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val boss = root("boss@example.com")
-        val chief = root("chief@example.com")
-        TestData.addMembership(chief.getId, 10, "jury")
-        val bob = member("bob@example.com", 10L -> "jury")
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
+        val chief = root(Unique.email("chief"))
+        TestData.addMembership(chief.getId, cid, "jury")
+        val bob = member(Unique.email("bob"), cid -> "jury")
         // boss's page showed chief as root and bob as not; another root then changed both
         setRootRaw(chief.getId, root = false)
         setRootRaw(bob.getId, root = true)
         (status(
-          save(boss, 10, form(chief.getId, chief.email, 10, "jury") ++ rootTicked :+ ("rootWas" -> "true"): _*)) ===
+          save(boss, cid, form(chief.getId, chief.email, cid, "jury") ++ rootTicked :+ ("rootWas" -> "true"): _*)) ===
           SEE_OTHER) and
           (status(
-            save(boss, 10, form(bob.getId, bob.email, 10, "jury") ++ rootUnticked :+ ("rootWas" -> "false"): _*)) ===
+            save(boss, cid, form(bob.getId, bob.email, cid, "jury") ++ rootUnticked :+ ("rootWas" -> "false"): _*)) ===
             SEE_OTHER) and
           (User.findById(chief.getId).map(_.isRoot) === Some(false)) and
           (User.findById(bob.getId).map(_.isRoot) === Some(true)) and
           // a real toggle of the shown state is saved
           (status(
-            save(boss, 10, form(bob.getId, bob.email, 10, "jury") ++ rootUnticked :+ ("rootWas" -> "true"): _*)) ===
+            save(boss, cid, form(bob.getId, bob.email, cid, "jury") ++ rootUnticked :+ ("rootWas" -> "true"): _*)) ===
             SEE_OTHER) and
           (User.findById(bob.getId).map(_.isRoot) === Some(false))
       }
@@ -296,14 +309,14 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "keep the submitted rootWas on a page shown again, so that a resubmit doesn't undo another root's change" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val boss = root("boss@example.com")
-        val chief = root("chief@example.com")
-        TestData.addMembership(chief.getId, 10, "jury")
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
+        val chief = root(Unique.email("chief"))
+        TestData.addMembership(chief.getId, cid, "jury")
         // boss's page showed chief as root; another root then took it away; boss's save is refused
         setRootRaw(chief.getId, root = false)
-        val result = save(boss, 10,
-          form(chief.getId, chief.email, 10, "jury") ++
+        val result = save(boss, cid,
+          form(chief.getId, chief.email, cid, "jury") ++
             Seq("wikiAccount" -> "Bad|Name", "root" -> "true", "root" -> "false", "rootWas" -> "true"): _*)
         val page = Jsoup.parse(contentAsString(result))
         (status(result) === BAD_REQUEST) and
@@ -315,27 +328,29 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "refuse root and an email change in one save, mailing nothing" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val boss = root("boss@example.com")
+        val inviteeEmail = Unique.email("invitee")
+        val otherEmail = Unique.email("other")
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
         // an invitee who has not set a password: their new email would get an invitation
-        val invitee = TestData.createAccount(User("invitee@example.com", "invitee@example.com", None, Set.empty, None))
-        TestData.addMembership(invitee.getId, 10, "jury")
-        val fields = Seq("id" -> invitee.getId.toString, "fullname" -> invitee.fullname, "email" -> "other@example.com",
-          "roles" -> "jury", "contest" -> "10") ++ rootTicked
-        val result = save(boss, 10, fields: _*)
+        val invitee = TestData.createAccount(User(inviteeEmail, inviteeEmail, None, Set.empty, None))
+        TestData.addMembership(invitee.getId, cid, "jury")
+        val fields = Seq("id" -> invitee.getId.toString, "fullname" -> invitee.fullname, "email" -> otherEmail,
+          "roles" -> "jury", "contest" -> cid.toString) ++ rootTicked
+        val result = save(boss, cid, fields: _*)
         (status(result) === BAD_REQUEST) and
           (contentAsString(result) must contain("Change root and the email in separate saves.")) and
-          (User.findById(invitee.getId).map(u => (u.isRoot, u.email)) === Some((false, "invitee@example.com"))) and
+          (User.findById(invitee.getId).map(u => (u.isRoot, u.email)) === Some((false, inviteeEmail))) and
           (AccountTokenJdbc.findByUser(invitee.getId) must beEmpty)
       }
     }
 
     "refuse every value that is not a contest role, root included (root is no role)" in {
       testDbApp { implicit app =>
-        createContests(10)
-        val boss = root("boss@example.com")
-        val bob = member("bob@example.com", 10L -> "jury")
-        refused(boss, 10, form(bob.getId, bob.email, 10, _)) and
+        val cid = newContest().getId
+        val boss = root(Unique.email("boss"))
+        val bob = member(Unique.email("bob"), cid -> "jury")
+        refused(boss, cid, form(bob.getId, bob.email, cid, _)) and
           (User.findById(bob.getId).map(_.isRoot) === Some(false))
       }
     }
@@ -344,29 +359,31 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "an admin's Root field [A-08]" should {
     "change no account's root: a denial (403) that writes nothing, a 400 for a new account" in {
       testDbApp { implicit app =>
+        val newEmail = Unique.email("new")
         implicit val mat: Materializer = app.materializer
-        val admin = adminContestAt(unusablePassword = true).admin
-        val bob = member("bob@example.com", 10L -> "jury")
-        val boss = root("boss@example.com")
-        TestData.addMembership(boss.getId, 10, "jury")
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
+        val bob = member(Unique.email("bob"), cid -> "jury")
+        val boss = root(Unique.email("boss"))
+        TestData.addMembership(boss.getId, cid, "jury")
         val before = state()
         val denied = Seq(
-          save(admin, 10, form(bob.getId, bob.email, 10, "jury") ++ rootTicked: _*),
-          save(admin, 10, form(bob.getId, bob.email, 10, "jury") :+ ("root" -> "true"): _*),
-          save(admin, 10, form(bob.getId, bob.email, 10, "jury") ++ rootTicked :+ ("rootWas" -> "false"): _*),
-          save(admin, 10, form(boss.getId, boss.email, 10, "jury") ++ rootUnticked: _*),
-          save(admin, 10, form(admin.getId, admin.email, 10, "admin") ++ rootTicked: _*),
+          save(admin, cid, form(bob.getId, bob.email, cid, "jury") ++ rootTicked: _*),
+          save(admin, cid, form(bob.getId, bob.email, cid, "jury") :+ ("root" -> "true"): _*),
+          save(admin, cid, form(bob.getId, bob.email, cid, "jury") ++ rootTicked :+ ("rootWas" -> "false"): _*),
+          save(admin, cid, form(boss.getId, boss.email, cid, "jury") ++ rootUnticked: _*),
+          save(admin, cid, form(admin.getId, admin.email, cid, "admin") ++ rootTicked: _*),
           // the same gate whatever the body's encoding: the bound form's value
           call(controller.saveUser(),
             FakeRequest(POST, "/users/save")
-              .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
+              .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> cid.toString)
               .withJsonBody(
-                Json.toJson((form(bob.getId, bob.email, 10, "jury") :+ ("root" -> "true")).toMap))
+                Json.toJson((form(bob.getId, bob.email, cid, "jury") :+ ("root" -> "true")).toMap))
               .withCSRFToken))
         val statuses = denied.map(status(_))
         (statuses.filterNot(_ == FORBIDDEN) === Nil) and
-          (status(save(admin, 10, form(0, "new@example.com", 10, "jury") ++ rootTicked: _*)) === BAD_REQUEST) and
-          (state() === before) and (User.findByEmail("new@example.com") === Nil)
+          (status(save(admin, cid, form(0, newEmail, cid, "jury") ++ rootTicked: _*)) === BAD_REQUEST) and
+          (state() === before) and (User.findByEmail(newEmail) === Nil)
       }
     }
   }
@@ -374,15 +391,16 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "the edit and users pages" should {
     "show root's Root checkbox with the account, not as a role, and not to an admin" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(unusablePassword = true).admin
-        val boss = root("boss@example.com")
-        val chief = root("chief@example.com")
-        TestData.addMembership(chief.getId, 10, "jury")
-        val bob = member("bob@example.com", 10L -> "jury")
-        val asRoot = Jsoup.parse(editPage(boss, chief.getId, 10))
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
+        val boss = root(Unique.email("boss"))
+        val chief = root(Unique.email("chief"))
+        TestData.addMembership(chief.getId, cid, "jury")
+        val bob = member(Unique.email("bob"), cid -> "jury")
+        val asRoot = Jsoup.parse(editPage(boss, chief.getId, cid))
         val box = asRoot.select("input#root[type=checkbox]")
-        val ownPage = Jsoup.parse(editPage(boss, boss.getId, 10))
-        val asAdmin = Jsoup.parse(editPage(admin, bob.getId, 10))
+        val ownPage = Jsoup.parse(editPage(boss, boss.getId, cid))
+        val asAdmin = Jsoup.parse(editPage(admin, bob.getId, cid))
         (box.size === 1) and (box.attr("name") === "root") and (box.attr("value") === "true") and
           (box.hasAttr("checked") must beTrue) and
           (asRoot.select("label[for=root]").text === "Root (every contest)") and
@@ -404,12 +422,14 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
 
     "describe the role select with the conflicts of interest help" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(unusablePassword = true).admin
-        val bob = member("bob@example.com", 10L -> "jury")
-        val edit = Jsoup.parse(editPage(admin, bob.getId, 10))
-        val users = Jsoup.parse(contentAsString(page(admin, controller.users(Some(10L)), "/admin/users?contestId=10")))
-        val imports = Jsoup.parse(contentAsString(page(admin, controller.showImportUsers(Some(10L)),
-          "/admin/importusers?contestId=10")))
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
+        val bob = member(Unique.email("bob"), cid -> "jury")
+        val edit = Jsoup.parse(editPage(admin, bob.getId, cid))
+        val users =
+          Jsoup.parse(contentAsString(page(admin, cid, controller.users(Some(cid)), s"/admin/users?contestId=$cid")))
+        val imports = Jsoup.parse(contentAsString(page(admin, cid, controller.showImportUsers(Some(cid)),
+          s"/admin/importusers?contestId=$cid")))
         def described(doc: Document, select: String) = {
           val ids = doc.select(select).attr("aria-describedby").split("\\s+").filter(_.nonEmpty).toSeq
           ids.flatMap(id => Option(doc.getElementById(id))).map(_.text)
@@ -425,14 +445,16 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "UserService.addToContest" should {
     "refuse a role that is not a contest role, creating nothing" in {
       testDbApp { implicit app =>
-        val Seq(c10, _) = createContests(10, 20)
-        val admin = member("admin@example.com", 10L -> "admin").copy(contestId = Some(10), roles = Set("admin"))
-        val carol = member("carol@example.com", 20L -> "jury")
+        val newEmail = Unique.email("new")
+        val Seq(contest, other) = newContests(2)
+        val admin =
+          member(Unique.email("admin"), contest.getId -> "admin").copy(contestId = contest.id, roles = Set("admin"))
+        val carol = member(Unique.email("carol"), other.getId -> "jury")
         val before = state()
         val notRefused = for {
           role <- badRoles
-          email <- Seq("new@example.com", carol.email)
-          if Try(userService.addToContest(admin, User("", email, roles = Set(role)), Some(c10))(messages))
+          email <- Seq(newEmail, carol.email)
+          if Try(userService.addToContest(admin, User("", email, roles = Set(role)), Some(contest))(messages))
             .failed.toOption.forall(!_.isInstanceOf[UserService.RoleNotAssignable])
         } yield (role, email)
         (notRefused === Nil) and (state() === before)
@@ -443,7 +465,9 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "saveUser for a new user [A-07]" should {
     "not report another IllegalArgumentException as a refused role" in {
       testDbApp { implicit app =>
-        val admin = adminContestAt(unusablePassword = true).admin
+        val newEmail = Unique.email("new")
+        val ac = adminContest(unusablePassword = true)
+        val (admin, cid) = (ac.admin, ac.contest.getId)
         val failing = new UserService(mailer, app.configuration, tx = PoolTxRunner) {
           override def createNewUser(user: User, formUser: User, sendInvitation: Boolean)(
               implicit messages: Messages,
@@ -455,8 +479,8 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
         implicit val mat: Materializer = app.materializer
         val result = call(controller.saveUser(),
           FakeRequest(POST, "/users/save")
-            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> "10")
-            .withFormUrlEncodedBody(form(0, "new@example.com", 10, "jury"): _*)
+            .withSession(Secured.UserName -> admin.email, Secured.CurrentContestId -> cid.toString)
+            .withFormUrlEncodedBody(form(0, newEmail, cid, "jury"): _*)
             .withCSRFToken)
         status(result) must throwA[IllegalArgumentException](message = "something else")
       }
@@ -466,20 +490,21 @@ class RoleAssignmentSpec extends AppDbSpec with Mockito {
   "a stored membership role that is not a contest role" should {
     "grant no root and leave the membership inactive" in {
       testDbApp { implicit app =>
-        createContests(10, 20)
-        val eve = member("eve@example.com", 20L -> "jury")
+        val Seq(cid, other) = newContests(2).map(_.getId)
+        val eve = member(Unique.email("eve"), other -> "jury")
         try {
-          RoleAllowlistMigration.insertRaw(eve.getId, 10, "jury,root")
-          val inSession = Secured.sessionUser(eve.email, Some("10"), None, None).get
-          val in10 = User.findInContest(eve.getId, 10).get
+          RoleAllowlistMigration.insertRaw(eve.getId, cid, "jury,root")
+          val inSession = Secured.sessionUser(eve.email, Some(cid.toString), None, None).get
+          val inContest = User.findInContest(eve.getId, cid).get
           implicit val mat: Materializer = app.materializer
-          val page = call(controller.users(Some(10L)),
-            FakeRequest(GET, "/users/10").withSession(Secured.UserName -> eve.email, Secured.CurrentContestId -> "10"))
+          val page = call(controller.users(Some(cid)),
+            FakeRequest(GET, s"/users/$cid").withSession(Secured.UserName -> eve.email,
+              Secured.CurrentContestId -> cid.toString))
           (inSession.hasRole(User.ROOT_ROLE) must beFalse) and
-            (inSession.contestId === Some(20L)) and
-            (in10.hasRole(User.ROOT_ROLE) must beFalse) and
-            (in10.contestRoles === Set.empty[String]) and
-            (UserContestJdbc.find(eve.getId, 10).map(_.active) === Some(false)) and
+            (inSession.contestId === Some(other)) and
+            (inContest.hasRole(User.ROOT_ROLE) must beFalse) and
+            (inContest.contestRoles === Set.empty[String]) and
+            (UserContestJdbc.find(eve.getId, cid).map(_.active) === Some(false)) and
             (status(page) === FORBIDDEN)
         } finally RoleAllowlistMigration.restore()
       }
