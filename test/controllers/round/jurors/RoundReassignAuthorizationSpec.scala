@@ -481,7 +481,7 @@ class RoundReassignAuthorizationSpec extends AppDbSpec {
         val before = contentAsString(get(app, Some(ctx.email("admin")), table))
         val jurorsBefore = RoundReassign.reassignableJurors(Round.findById(r).get)
         // an unrated row of juror2's set aside: a reassign hands it on too
-        sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (6, ${users("juror2").getId}, $r, 0)".update()
+        sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (${ctx.files(5)}, ${users("juror2").getId}, $r, 0)".update()
         val aside = contentAsString(get(app, Some(ctx.email("admin")), table))
         val stat = contentAsString(get(app, Some(ctx.email("admin")), s"/roundstat/$r"))
         (before must contain(link(users("juror")))) and (stat must not(contain("?reassign="))) and
