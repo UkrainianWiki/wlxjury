@@ -719,7 +719,9 @@ JVM and container to itself, not the host, so the forks run their serial specs a
 run at once (`Test / testForkedParallel`), `parallel-specs` holds a fork's serial specs alone (proposed: a
 JVM-wide gate that the marker takes exclusively and the bases on the database take shared, sized with specs2's
 pool so that a spec waiting at the gate starves no other); while a fork runs one spec at a time there is
-nothing to hold.
+nothing to hold. A serial spec's own examples stay one at a time as well: when `parallel-specs` drops Play's
+global `sequential true` (decided 2026-12-22, the plan's `parallel-specs` row), a serial spec keeps `sequential`,
+its `serialReason` being the reason.
 *Why not a fork of its own:* one fork for the group would run the serial specs one at a time across the whole
 run (on the plan's count, more than half of the suite's time, `serial-group`'s row), and it would cost a JVM,
 a container and an app's start in every run, the one-fork runs too, which gain most from specs at once.
