@@ -14,7 +14,8 @@ import services.{RoundService, TestRoundServices}
 import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
-import testkit.TestData.{addToContestCategory, createFiles}
+import testkit.TestData.{addToContestCategory, newFiles}
+import testkit.Unique
 
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import java.util.concurrent.{CountDownLatch, TimeUnit}
@@ -77,12 +78,12 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   private val roundService: RoundService = TestRoundServices.roundService()
 
   /** A contest of `n` files, `jurors` jurors in a round created and distributed with each file to
-    * `perFile` jurors (0: every juror), open; its admin.
+    * `perFile` jurors (0: every juror), open; its admin, and file i's page id (from 1, ascending in i).
     */
   private def setUp(n: Int, perFile: Int, jurors: Int, rates: Rates = Round.binaryRound, criteria: Seq[Long] = Nil)
-      : (Round, Seq[User], User) = {
-    implicit val contest: ContestJury = createContests(10).head
-    val imgs = createFiles(1L to n)(i => s"12-345-$i")
+      : (Round, Seq[User], User, Int => Long) = {
+    implicit val contest: ContestJury = newContest()
+    val imgs = newFiles(n)(i => s"12-345-$i")
     addToContestCategory(contest.getId, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     val admin = createUsers("admin", 200).head
@@ -90,7 +91,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       Round(None, 0, Some("R"), contest.getId, distribution = perFile, rates = rates, active = true,
         criterionIds = criteria),
       js.map(_.getId))
-    (Round.findById(round.getId).get, js, admin)
+    (Round.findById(round.getId).get, js, admin, i => imgs(i - 1).pageId)
   }
 
   private def rows(r: Long, jurorId: Long): Seq[(Long, Int)] =
@@ -183,7 +184,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     "move only their unrated files to an even level, keep their votes, stop them; every file keeps N rows" in {
       Seq(1, 2, 3).map { perFile =>
         SharedTestDb.truncateAll()
-        val (round, js, admin) = setUp(30, perFile, jurors = 5)
+        val (round, js, admin, _) = setUp(30, perFile, jurors = 5)
         val r = round.getId
         val x = js.head
         val others = js.tail.map(_.getId)
@@ -217,7 +218,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
 
     "never move a rated round's ✗ or a criteria round's partly rated vote" in {
       val worst = {
-        val (round, js, admin) = setUp(8, 1, jurors = 2, rates = Round.ratesById(5))
+        val (round, js, admin, _) = setUp(8, 1, jurors = 2, rates = Round.ratesById(5))
         val r = round.getId
         val x = js.head
         sql"UPDATE round SET worst_mark = TRUE WHERE id = $r".update()
@@ -230,7 +231,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       }
       SharedTestDb.truncateAll()
       val criteria = {
-        val (round, js, admin) = setUp(6, 1, jurors = 2, rates = Round.ratesById(10), criteria = Seq(1L, 2L))
+        val (round, js, admin, _) = setUp(6, 1, jurors = 2, rates = Round.ratesById(10), criteria = Seq(1L, 2L))
         val r = round.getId
         val x = js.head
         val p = rows(r, x.getId).head._1
@@ -247,7 +248,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "start ticked stopped receivers again (D1) and give unticked ones nothing" in {
-      val (round, js, admin) = setUp(24, 1, jurors = 4)
+      val (round, js, admin, _) = setUp(24, 1, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, c) = js
       TestData.setRoundUserActive(r, b.getId, active = false)
@@ -264,7 +265,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "leave a file every receiver has waiting: the file stays in; the opt-in top-up gives it a juror" in {
-      val (round, js, admin) = setUp(16, 2, jurors = 4)
+      val (round, js, admin, _) = setUp(16, 2, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, c) = js
       implicit val (service, _) = inline(new Hooks(chunkRows = 100))
@@ -291,7 +292,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "not top up waiting files without the tick" in {
-      val (round, js, admin) = setUp(16, 2, jurors = 4)
+      val (round, js, admin, _) = setUp(16, 2, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, _) = js
       sharedWith(r, x, a).take(1).foreach(p => asideFor(r, p, b))
@@ -310,7 +311,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       // x's first two files are a's own, the third b's; ticked: a alone, then a and b
       def run(both: Boolean) = {
         SharedTestDb.truncateAll()
-        val (round, js, admin) = setUp(12, 1, jurors = 3)
+        val (round, js, admin, _) = setUp(12, 1, jurors = 3)
         val r = round.getId
         val Seq(x, a, b) = js
         val xs = rows(r, x.getId).map(_._1)
@@ -339,7 +340,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "give their unrated rows set aside to receivers, so a restore or requalify brings the file to the receiver" in {
-      val (round, js, admin) = setUp(10, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(10, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       val Seq(p1, p2, p3) = rows(r, x.getId).take(3).map(_._1)
@@ -372,7 +373,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "catch in verify a file restored between steps below the cursor, and give it to a receiver" in {
-      val (round, js, admin) = setUp(10, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(10, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       val p = rows(r, x.getId).head._1
@@ -394,37 +395,37 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   "reassigning in a round where every file goes to every juror" should {
 
     "give nothing: remove the juror's unrated rows, keep their votes and the others' rows" in {
-      val (round, js, admin) = setUp(6, 0, jurors = 3)
+      val (round, js, admin, file) = setUp(6, 0, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
-      TestData.rateVote(1, x.getId, r, 1)
+      TestData.rateVote(file(1), x.getId, r, 1)
       val aBefore = rows(r, a.getId)
       implicit val (service, _) = inline(new Hooks(chunkRows = 2))
       val preview = service.reassignPreview(round, x.getId)
       val job = queued(service.reassign(round, x.getId, admin, signature(round), Nil))
       val st = stateOf(job.id)
       (preview.refusal must beNone) and (preview.given must beEmpty) and
-        (st.removed === 5L) and (st.moved === 0L) and (rows(r, x.getId) === Seq(1L -> 1)) and
+        (st.removed === 5L) and (st.moved === 0L) and (rows(r, x.getId) === Seq(file(1) -> 1)) and
         (rows(r, a.getId) === aBefore) and (roundUser(r, x.getId) must beSome(false)) and
         (RoundReassign.waitingCount(Round.findById(r).get) must beNone) and
         (roundFiles(r).forall(_._2 == "in") must beTrue) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "leave with the juror a file no other active juror has (Q6: its author wasn't given it), in vote and aside" in {
-      val (round, js, admin) = setUp(6, 0, jurors = 3)
+      val (round, js, admin, file) = setUp(6, 0, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       // a authored files 2 and 3 and lacks them (an added juror isn't given their own files); b is paused, so of the
       // active jurors only x has them; file 3 is deleted on Commons, its rows set aside
       sql"UPDATE users SET wiki_account = 'Juror_A' WHERE id = ${a.getId}".update()
-      sql"UPDATE images SET author = 'Juror A' WHERE page_id IN (2, 3)".update()
+      sql"UPDATE images SET author = 'Juror A' WHERE page_id IN (${Seq(file(2), file(3))})".update()
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
-        sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN (2, 3)".update()
-        ImageJdbc.moveVotesAsideInRound(r, Seq(3L))
-        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = 3".update()
-        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 3".update()
-        RoundImageJdbc.syncPairs(Seq(r -> 2L))
+        sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN (${Seq(file(2), file(3))})".update()
+        ImageJdbc.moveVotesAsideInRound(r, Seq(file(3)))
+        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = ${file(3)}".update()
+        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = ${file(3)}".update()
+        RoundImageJdbc.syncPairs(Seq(r -> file(2)))
       }
       sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = ${b.getId}".update()
       implicit val (service, _) = inline(new Hooks(chunkRows = 2))
@@ -433,22 +434,22 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val st = stateOf(job.id)
       (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (preview.refusal must beNone) and
         (preview.kept === 2L) and (st.kept === 2L) and (st.removed === 4L) and (st.asideRemoved === 0L) and
-        (rows(r, x.getId).map(_._1) === Seq(2L)) and (asideRows(r, x.getId) === Seq(3L)) and
+        (rows(r, x.getId).map(_._1) === Seq(file(2))) and (asideRows(r, x.getId) === Seq(file(3))) and
         // x's and the paused b's tasks of file 2 stay
-        (perPage(r).get(2L) must beSome(2)) and (roundUser(r, x.getId) must beSome(false)) and
+        (perPage(r).get(file(2)) must beSome(2)) and (roundUser(r, x.getId) must beSome(false)) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "pass the aside rows it keeps: three set aside, the two lowest ids kept, two a window, the job ends" in {
-      val (round, js, admin) = setUp(6, 0, jurors = 3)
+      val (round, js, admin, file) = setUp(6, 0, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       // files 1-3 deleted on Commons, their rows set aside; b paused
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
-        ImageJdbc.moveVotesAsideInRound(r, Seq(1L, 2L, 3L))
-        sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (1, 2, 3)".update()
-        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id IN (1, 2, 3)".update()
+        ImageJdbc.moveVotesAsideInRound(r, (1 to 3).map(file))
+        sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (${(1 to 3).map(file)})".update()
+        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id IN (${(1 to 3).map(file)})".update()
       }
       sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = ${b.getId}".update()
       // the files of x's two lowest aside ids: a's own, a's rows of them gone (only x of the active jurors has them)
@@ -473,7 +474,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   "the reassign's refusals" should {
 
     "refuse a round not running, frozen by another job, legacy, with a job, nothing queued" in {
-      val (round, js, admin) = setUp(6, 1, jurors = 3)
+      val (round, js, admin, file) = setUp(6, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       implicit val (service, _) = inline(new Hooks(chunkRows = 10))
@@ -486,7 +487,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       val frozen = refusedKey(service.reassign(Round.findById(r).get, x.getId, admin, sig, Seq(a.getId, b.getId)))
       DB.localTx { s => Round.release(Seq(r), close = false)(s) }
       val legacy = TestData.insertRound(Round(None, 2, Some("Legacy"), round.contestId, active = true, distribution = 1))
-      TestData.insertVote(1, 0, x.getId, legacy.getId)
+      TestData.insertVote(file(1), 0, x.getId, legacy.getId)
       val legacyKey = refusedKey(service.reassign(legacy, x.getId, admin, "|", Seq(a.getId)))
       JobJdbc.insert(
         NewJob(RoundDistributionHandler.Kind, Some(round.contestId), Some("round"), Some(r),
@@ -502,12 +503,12 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "refuse fewer receivers than N, an inactive member, another contest's juror, a non-juror of the round, x not in it" in {
-      val (round, js, admin) = setUp(8, 2, jurors = 4)
+      val (round, js, admin, _) = setUp(8, 2, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, c) = js
       implicit val (service, _) = inline(new Hooks(chunkRows = 10))
       val sig = signature(round)
-      val other = { implicit val k: ContestJury = createContests(20).head; createUsers("jury", 300).head }
+      val other = { implicit val k: ContestJury = newContest(); createUsers("jury", 300).head }
       val outside = {
         implicit val k: ContestJury = ContestJuryJdbc.findById(round.contestId).get; createUsers("jury", 301).head
       }
@@ -531,7 +532,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "fail when another job freezes the round between its steps, releasing the round" in {
-      val (round, js, admin) = setUp(6, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(6, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       // a freeze by another job between steps
@@ -554,7 +555,8 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     "release the round on a failed step; Retry gives the same result as an uninterrupted run" in {
       def run(failAt: Option[Int]): (Map[Long, Int], Seq[(Long, Long)], Long) = {
         SharedTestDb.truncateAll()
-        val (round, js, admin) = setUp(20, 1, jurors = 3)
+        val (round, js, admin, file) = setUp(20, 1, jurors = 3)
+        val place = (1 to 20).map(i => file(i) -> i.toLong).toMap
         val r = round.getId
         val Seq(x, a, b) = js
         val h = new Hooks(chunkRows = 3)
@@ -567,10 +569,12 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
           afterFail must_=== (true -> 0)
           scheduler.retry(job.id)
         }
-        // each file's holder by the juror's place in js: the two runs' accounts have different ids
+        // each file's holder by the file's place and the juror's place in js: the two runs' files and accounts have
+        // different ids
         val holders = sql"SELECT page_id, jury_id FROM vote WHERE round_id = $r ORDER BY page_id"
-          .map(rs => rs.long(1) -> js.indexWhere(_.getId == rs.long(2)).toLong).list()
-        (perPage(r), holders, JobJdbc.findById(job.id).get.status match { case JobStatus.Done => 1L; case _ => 0L })
+          .map(rs => place(rs.long(1)) -> js.indexWhere(_.getId == rs.long(2)).toLong).list()
+        (perPage(r).map { case (page, n) => place(page) -> n }, holders,
+          JobJdbc.findById(job.id).get.status match { case JobStatus.Done => 1L; case _ => 0L })
       }
       val plain = run(None)
       val retried = run(Some(2))
@@ -587,7 +591,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
         "removed" -> ((r, a) => sql"DELETE FROM round_user WHERE round_id = $r AND user_id = ${a.getId}".update()))
       changes.map { case (what, change) =>
         SharedTestDb.truncateAll()
-        val (round, js, admin) = setUp(4, 0, jurors = 2)
+        val (round, js, admin, _) = setUp(4, 0, jurors = 2)
         val r = round.getId
         val Seq(x, a) = js
         val xBefore = rows(r, x.getId)
@@ -607,7 +611,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
 
     "on Cancel before any row moved put the juror and restarted receivers back; after, keep them" in {
       val nothing = {
-        val (round, js, admin) = setUp(20, 1, jurors = 3)
+        val (round, js, admin, _) = setUp(20, 1, jurors = 3)
         val r = round.getId
         val Seq(x, a, b) = js
         TestData.setRoundUserActive(r, b.getId, active = false)
@@ -621,7 +625,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       }
       SharedTestDb.truncateAll()
       val some = {
-        val (round, js, admin) = setUp(20, 1, jurors = 3)
+        val (round, js, admin, _) = setUp(20, 1, jurors = 3)
         val r = round.getId
         val Seq(x, a, b) = js
         TestData.setRoundUserActive(r, b.getId, active = false)
@@ -644,7 +648,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   "votes cast while the reassign moves" should {
 
     "all be kept with their juror: the stopped juror's vote on a moved file refused, none lost or duplicated" in {
-      val (round, js, admin) = setUp(60, 2, jurors = 4)
+      val (round, js, admin, file) = setUp(60, 2, jurors = 4)
       val r = round.getId
       val x = js.head
       val h = new Hooks(chunkRows = 3)
@@ -665,7 +669,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
           val rnd = new Random(juror.getId)
           var first = true
           while (first || !finished.get) {
-            val page = 1L + rnd.nextInt(60)
+            val page = file(1 + rnd.nextInt(60))
             val rate = rnd.nextInt(3) - 1
             if (TestData.rateVote(page, juror.getId, r, rate) == 1) cast.synchronized(cast((page, juror.getId)) = rate)
             if (first) { first = false; h.gate.countDown() }
@@ -704,7 +708,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   "a Stop saved while the reassign holds the round [F11]" should {
 
     "be saved for the job's end: the reassign finishes, and the round ends stopped" in {
-      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(20, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       val xUnrated = unrated(r, Seq(x.getId)).getOrElse(x.getId, 0L)
@@ -728,7 +732,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   "a Stop while the reassign is queued or cancelled [F11]" should {
 
     "keep a Stop saved while it holds the round when it is cancelled meanwhile, the round ending stopped" in {
-      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(20, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       val h = new Hooks(chunkRows = 2)
@@ -745,7 +749,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "apply a Stop at once while it is queued, not yet holding the round: it is then refused as not running, and its Retry runs once started" in {
-      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(20, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       val h = new Hooks(chunkRows = 10)
@@ -780,18 +784,19 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
       */
     def save(newFiles: Boolean, list: Boolean): (Boolean, Boolean, Long, Long, Job) = {
       SharedTestDb.truncateAll()
-      val (round, js, _) = setUp(16, 2, jurors = 4)
+      val (round, js, _, _) = setUp(16, 2, jurors = 4)
       val r = round.getId
       makeWaiting(r, rows(r, js.head.getId).take(2).map(_._1))
       val waiting = waitingNow(r)
-      val fresh = Image(17L, "File:Image17.jpg", None, None, 640, 480, monumentId = Some("12-345-17"))
-      val listed = Image(18L, "File:Image18.jpg", None, None, 640, 480, monumentId = Some("12-345-18"))
+      val Seq(freshId, listedId) = Unique.pageIds(2)
+      val fresh = Image(freshId, s"File:Image$freshId.jpg", None, None, 640, 480, monumentId = Some("12-345-17"))
+      val listed = Image(listedId, s"File:Image$listedId.jpg", None, None, 640, 480, monumentId = Some("12-345-18"))
       TestData.insertImages(Seq(fresh, listed))
       addToContestCategory(round.contestId, Seq(fresh))
       val start = roundService.distributeNewFiles(r, titles = if (list) Seq(listed.title) else Nil, newFiles = newFiles,
         topUpWaiting = true)
       val files = roundFiles(r).map(_._1).toSet
-      (files(17L), files(18L), waiting, waitingNow(r), start.job)
+      (files(freshId), files(listedId), waiting, waitingNow(r), start.job)
     }
 
     "ticked alone, give out only the waiting files: no new file filled, a distribute queued, no fill" in {
@@ -819,7 +824,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
   "the reassign's review fixes" should {
 
     "leave with the juror an unrated row of a file deleted on Commons whose votes aren't set aside yet" in {
-      val (round, js, admin) = setUp(12, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(12, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       val p = rows(r, x.getId).head._1
@@ -837,7 +842,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "fail verify naming a file it left waiting whose round_image row is gone before it" in {
-      val (round, js, admin) = setUp(16, 2, jurors = 4)
+      val (round, js, admin, _) = setUp(16, 2, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, _) = js
       val held = sharedWith(r, x, a).take(1)
@@ -858,7 +863,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "pass verify with a violation the round had before it (a complete baseline)" in {
-      val (round, js, admin) = setUp(16, 2, jurors = 4)
+      val (round, js, admin, _) = setUp(16, 2, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, c) = js
       // a file of b's, not x's, marked deleted with its votes still there (invariants 1 and 3)
@@ -874,7 +879,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "pass verify when a file it left waiting is deleted on Commons before it, the file then deleted in the round" in {
-      val (round, js, admin) = setUp(16, 2, jurors = 4)
+      val (round, js, admin, _) = setUp(16, 2, jurors = 4)
       val r = round.getId
       val Seq(x, a, b, _) = js
       val held = sharedWith(r, x, a).take(1)
@@ -894,7 +899,7 @@ class RoundReassignJobSpec extends DbSpec with AfterEach {
     }
 
     "say on Cancel part-way to run it again for the rest; nothing to say before a row moved" in {
-      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(20, 1, jurors = 3)
       val r = round.getId
       val Seq(x, a, b) = js
       val h = new Hooks(chunkRows = 2)
