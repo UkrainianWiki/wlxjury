@@ -21,8 +21,8 @@ import scalikejdbc.{AutoSession, DBSession}
   * FakeRequest(POST, path).signedInTo(cast, Some(cast.email("other-admin")))  // in contest b
   * }}}
   *
-  * The specs not moved yet keep the cast a value of the spec with fixed contests (`AuthzCast(contest = 10, other =
-  * 20)`, `createContests(10, 20)`) and no tag, its emails `<name>@example.com` (testing practices §1.9a).
+  * The tag is required: a cast without one, its emails `<name>@example.com` shared by every example, doesn't compile
+  * (testing practices §1.9a).
   *
   * @param contest  the contest the spec tests
   * @param other    another contest, whose members are refused in [[contest]]
@@ -33,13 +33,13 @@ import scalikejdbc.{AutoSession, DBSession}
   * @param root     whether the cast has root (`root<tag>@example.com`)
   * @param admin    whether the cast has [[contest]]'s admin (`admin<tag>@example.com`); false where the spec's helper that
   *                 makes the contest makes its admin too (an example that adds the cast to that contest)
-  * @param tag      appended to each email's name (`admin<tag>@example.com`): `Unique.tag()` for a cast built in its
-  *                 example, with the contests' assigned ids, so that no other example has its emails (testing practices
-  *                 §1.9a); empty for the casts of the specs not moved yet (a spec's value with contest 10)
+  * @param tag      appended to each email's name (`admin<tag>@example.com`): `Unique.tag()`, the cast built in its
+  *                 example with the contests' assigned ids, so that no other example has its emails (testing practices
+  *                 §1.9a)
   */
 final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq("juror"),
     inactive: AuthzCast.Inactive = AuthzCast.Inactive.Absent,
-    others: Seq[String] = Seq(User.ADMIN_ROLE), root: Boolean = true, admin: Boolean = true, tag: String = "") {
+    others: Seq[String] = Seq(User.ADMIN_ROLE), root: Boolean = true, admin: Boolean = true, tag: String) {
   import AuthzCast.{email => _, _}
 
   require(others.headOption.contains(User.ADMIN_ROLE), "the other contest's admin comes first")
@@ -89,7 +89,7 @@ final case class AuthzCast(contest: Long, other: Long, jurors: Seq[String] = Seq
 
 object AuthzCast {
 
-  /** `<name>@example.com`: an email of a cast without a tag. */
+  /** `<name>@example.com`: the email of the name, a cast's with its tag appended (`admin<tag>`). */
   def email(name: String): String = s"$name@example.com"
 
   /** The inactive member: a membership that opens nothing in the contest. */
@@ -109,7 +109,7 @@ object AuthzCast {
 
   /** The accounts [[AuthzCast.create]] wrote. */
   final case class Members(jurors: Seq[User], organizer: User, admin: Option[User], inactive: Option[User],
-      otherAdmin: User, otherJuror: Option[User], otherOrganizer: Option[User], root: Option[User], tag: String = "") {
+      otherAdmin: User, otherJuror: Option[User], otherOrganizer: Option[User], root: Option[User], tag: String) {
 
     /** The first juror. */
     def juror: User = jurors.head

@@ -47,8 +47,8 @@ class CriteriaOffSpec extends AppDbSpec with AfterAll {
 
   /** Contest A with an admin, an organizer, two jurors and four files in its category; contest B's admin; a root. */
   private def fixture(): F = {
-    val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-    val b = TestData.insertContest(None, "WLM", 2024, "Poland")
+    val a = TestData.insertContest("WLE", 2024, "Ukraine")
+    val b = TestData.insertContest("WLM", 2024, "Poland")
     TestDb.setSource(a.getId, Some("Category:WLE images"))
     val cast = AuthzCast(a.getId, b.getId, jurors = Seq("juror1", "juror2"), inactive = AuthzCast.Inactive.NoRole(),
       tag = Unique.tag())

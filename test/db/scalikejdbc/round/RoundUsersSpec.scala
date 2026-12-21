@@ -12,7 +12,7 @@ class RoundUsersSpec extends DbSpec {
 
   "round users" should {
     "assign round to jurors" in {
-      implicit val contest: ContestJury = TestData.insertContest(None, "WLE", 2015, "Ukraine")
+      implicit val contest: ContestJury = TestData.insertContest("WLE", 2015, "Ukraine")
 
       val round1 = TestData.insertRound(Round(None, 1, Some("Round 1"), 10))
       val round2 = TestData.insertRound(Round(None, 2, Some("Round 2"), 10))

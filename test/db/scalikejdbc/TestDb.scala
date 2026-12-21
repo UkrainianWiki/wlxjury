@@ -8,7 +8,7 @@ import java.time.ZonedDateTime
 
 /** The session of a helper that takes numeric varargs: the caller's implicit DBSession, else AutoSession.
   * Not a default argument (`(implicit session: DBSession = AutoSession)`): Scala 2.13.18 miscompiles a
-  * single Int literal passed to `Long*` when a later list's default is used, so `createContests(10)`
+  * single Int literal passed to `Long*` when a later list's default is used, so `insertImagesFor(10)`
   * would hold a boxed Integer and throw ClassCastException (dependencies practices §1.2b).
   */
 final class SessionOrAuto(val session: DBSession) extends AnyVal
@@ -56,8 +56,9 @@ trait TestDb {
       TestData.insertImages(missing.map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None)))
   }
 
-  /** A contest of one country with its source and own category, as [[createContests]] makes them, with the id the
-    * database assigns: named `contest-<n>` ([[testkit.Unique]]), of 2026 (testing practices §1.9a).
+  /** A contest of one country ([[TestDb.Country]]) with its source and own category, with the id the database
+    * assigns: named `contest-<n>` ([[testkit.Unique]]), of 2026. The fixtures have no path to a contest of an id
+    * they pick (testing practices §1.9a).
     */
   def newContest()(implicit in: SessionOrAuto): ContestJury = newContests(1).head
 
@@ -65,23 +66,11 @@ trait TestDb {
   def newContests(count: Int)(implicit in: SessionOrAuto): Seq[ContestJury] = {
     implicit val session: DBSession = in.session
     (1 to count).map { _ =>
-      val contest = TestData.insertContest(None, s"contest${Unique.tag()}", 2026, TestDb.Country)
-      TestDb.setSource(contest.getId, Some(s"Images from ${contest.name}"))
-      contest
-    }
-  }
-
-  /** Contests of the ids given, each `contest<id>` of the year 2000 + id: the fixed ids the specs not yet moved to
-    * [[newContests]] pass (contest 10, 20); a new fixture takes [[newContests]] (testing practices §1.9a).
-    */
-  def createContests(contestIds: Long*)(implicit in: SessionOrAuto): Seq[ContestJury] = {
-    implicit val session: DBSession = in.session
-    contestIds.map { id =>
       // a contest of one country (a real one without regions in scalawiki, so its regions are named
       // by their ids): "country10" would make every test contest international
       // (services.places.PlaceScheme.byCountries), with countries for places
-      val contest = TestData.insertContest(Some(id), s"contest$id", 2000 + id.toInt, TestDb.Country)
-      TestDb.setSource(id, Some(s"Images from ${contest.name}"))
+      val contest = TestData.insertContest(s"contest${Unique.tag()}", 2026, TestDb.Country)
+      TestDb.setSource(contest.getId, Some(s"Images from ${contest.name}"))
       contest
     }
   }
@@ -127,7 +116,7 @@ trait TestDb {
 object TestDb {
   def now: ZonedDateTime = ZonedDateTime.now.withNano(0)
 
-  /** The test contests' country ([[TestDb.createContests]]): one real country, without regions in scalawiki. */
+  /** The test contests' country ([[TestDb.newContests]]): one real country, without regions in scalawiki. */
   val Country = "Andorra"
 
   /** Sets the contest's source and gives it its own category, as its first import does (the test

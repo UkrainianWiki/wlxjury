@@ -212,7 +212,7 @@ class ReviewAfterDistributionSpec extends AppDbSpec with RoundPhaseFixtures {
         val topUp = distributionJob(contest, open, "done", "mode" -> RoundDistributionHandler.Mode.Distribute,
           "topUpWaiting" -> true)
         // a round of another contest, distributed, its done distribute
-        val elsewhere = TestData.insertContest(None, "WLM", 2025, "Armenia")
+        val elsewhere = TestData.insertContest("WLM", 2025, "Armenia")
         val otherRound = TestData.insertRound(Round(None, 0, Some("Elsewhere"), elsewhere.getId, active = true))
         val otherJob = distributionJob(elsewhere, otherRound, "done", DistributeParams: _*)
         def notices(jobId: Long) =

@@ -40,7 +40,7 @@ class LargeImageSpec extends AppDbSpec {
     Image(firstPageId + n, s"File:Image$n.jpg", None, None, 640, 480, Some(s"12-345-$n"))
 
   private def setUp(rates: Rates = Round.binaryRound): Unit = {
-    contest = TestData.insertContest(None, "WLE", 2015, "Ukraine")
+    contest = TestData.insertContest("WLE", 2015, "Ukraine")
     email = Unique.email("email")
     round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
@@ -665,8 +665,8 @@ class LargeImageSpec extends AppDbSpec {
     // vote on two files in their round; A's organizer and admin, a root, and a juror of B
     // whose membership of A is deactivated, still listed in A's round
     def setUpContests() = {
-      val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-      val b = TestData.insertContest(None, "WLM", 2024, "Poland")
+      val a = TestData.insertContest("WLE", 2024, "Ukraine")
+      val b = TestData.insertContest("WLM", 2024, "Poland")
       val roundA =
         TestData.insertRound(
           Round(None, 1, Some("A round"), contestId = a.getId, rates = Round.ratesById(5), active = true))
@@ -874,7 +874,7 @@ class LargeImageSpec extends AppDbSpec {
     "be a page saying so without an active round, not a server error" in {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
-        val contestC = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+        val contestC = TestData.insertContest("WLE", 2024, "Ukraine")
         val idle = TestData.createAccount(User("Idle", Unique.email("idle"), None, Set("jury"), contestId = contestC.id))
         val req = FakeRequest(GET, s"/large/user/${idle.getId}/pageid/1").withSession(Secured.UserName -> idle.email)
 

@@ -34,7 +34,7 @@ class RoundUserStatSpec extends DbSpec {
 
   /** A contest with the id the database assigns, its source set. */
   private def mkContest()(implicit s: DBSession): ContestJury = {
-    val c = TestData.insertContest(None, "contest", 2026, "country")
+    val c = TestData.insertContest("contest", 2026, "country")
     TestDb.setSource(c.getId, Some(s"source${c.getId}"))
     c
   }

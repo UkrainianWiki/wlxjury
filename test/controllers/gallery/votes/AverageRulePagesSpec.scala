@@ -34,7 +34,7 @@ class AverageRulePagesSpec extends AppDbSpec {
 
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
-    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, Some("Rated"), contestId = contest.getId, rates = Round.ratesById(10),
       active = true))
     def user(name: String, role: String) =

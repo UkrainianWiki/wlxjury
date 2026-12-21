@@ -308,7 +308,7 @@ class CommentsReportSpec extends AppDbSpec {
       * 6 + 9 by juror 2; file 2 5 + 5 by juror 1.
       */
     def results() = {
-      val a = TestData.insertContest(None, "WLE", 2026, "Ukraine")
+      val a = TestData.insertContest("WLE", 2026, "Ukraine")
       val rated = TestData.insertRound(Round(None, 1, Some("Rated"), contestId = a.getId, rates = Round.ratesById(5),
         active = true))
       val criteria =

@@ -62,7 +62,7 @@ class JurorListPlacesSpec extends DbSpec {
   }
 
   private def roundOf(rates: Rates, jurors: Int): Fixture = {
-    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true))
     Fixture(round,
       (1 to jurors).map(n =>

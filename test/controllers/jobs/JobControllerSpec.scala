@@ -37,7 +37,7 @@ class JobControllerSpec extends AppDbSpec {
   }
 
   private def setup(app: Application) = {
-    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest("WLE", 2024, "Ukraine")
     val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
     val scheduler = TestRoundServices.inlineScheduler(Crashing)
     val controller = new JobController(
@@ -102,7 +102,7 @@ class JobControllerSpec extends AppDbSpec {
       testDbApp { app =>
         import play.api.libs.json.Json
         import scalikejdbc._
-        val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+        val contest = TestData.insertContest("WLE", 2024, "Ukraine")
         val admin =
           TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))
         val round = TestData.insertRound(Round(None, 3, Some("Final"), contest.getId))

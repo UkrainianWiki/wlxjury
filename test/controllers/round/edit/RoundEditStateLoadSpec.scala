@@ -27,7 +27,7 @@ class RoundEditStateLoadSpec extends AppDbSpec {
 
     "be on the form while the round is open, on File rules as it renders it, as for another admin and once the round is stopped" in {
       testDbApp { implicit app =>
-        val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
+        val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Nepal")
         val c = contest.getId
         def admin(
             email: String) = TestData.createAccount(User(email, email, None, Set(User.ADMIN_ROLE), Some("hash"), Some(c)))
@@ -66,7 +66,7 @@ class RoundEditStateLoadSpec extends AppDbSpec {
     "be editable on the round form, taken by its re-apply and by a save without `reapply`, not offered by the jurors form" in {
       val commons = new FlakyCommons(Seq(FakeFile(Image(Unique.pageIds(1).head, "File:One.jpg", None, None, 1000, 800))))
       testDbAppFaking(Fakes.commons(commons)) { implicit app =>
-        val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
+        val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Nepal")
         TestDb.setSource(contest.getId, Some("Category:Contest"))
         val admin =
           TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))

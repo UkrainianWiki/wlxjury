@@ -41,9 +41,9 @@ class RoundTrackSpec extends AppDbSpec {
       admin: User, organizer: User, juror: User, adminB: User)
 
   private def fixture(): Fixture = {
-    val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest = TestData.insertContest("Wiki Loves Monuments", 2026, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:Images from Wiki Loves Monuments 2026 in Ukraine"))
-    val other = TestData.insertContest(None, "WLE", 2026, "Ukraine")
+    val other = TestData.insertContest("WLE", 2026, "Ukraine")
     def round(n: Int, name: String, previous: Seq[Round] = Nil, category: Option[String] = None,
         active: Boolean = false) =
       TestData.insertRound(Round(None, n, Some(name), contest.getId, active = active, category = category,
@@ -305,7 +305,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "not group by default where every track has one round, the toggle off; ungrouped tabs say their track" in {
       testDbApp { app =>
-        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
+        val contest = TestData.insertContest("Wiki Loves Monuments", 2026, "Ukraine")
         TestDb.setSource(contest.getId, Some("Category:Images from Wiki Loves Monuments 2026 in Ukraine"))
         val org =
           TestData.createAccount(User("OrgS", Unique.email("orgs"), None, Set("organizer"), contestId = contest.id))
@@ -363,7 +363,7 @@ class RoundTrackSpec extends AppDbSpec {
     "not group a contest with one track, and offer no grouping there" in {
       testDbApp { app =>
         val f = fixture()
-        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Nepal")
+        val contest = TestData.insertContest("Wiki Loves Monuments", 2026, "Nepal")
         val org =
           TestData.createAccount(User("OrgN", Unique.email("orgn"), None, Set("organizer"), contestId = contest.id))
         val first = TestData.insertRound(Round(None, 1, Some("WLM 2026 Primary"), contest.getId))
@@ -673,7 +673,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "show a chip on every round of a contest with two tracks, a first round named after itself too, but none for a round alone on a track named after it" in {
       testDbApp { app =>
-        val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Testland")
+        val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Testland")
         val admin =
           TestData.createAccount(User("AdminT", Unique.email("admint"), None, Set("admin"), contestId = contest.id))
         val first = TestData.insertRound(Round(None, 1, Some("First round"), contest.getId))
@@ -691,7 +691,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "call the first round's track Main in a contest without one, in the chips and the Track menu, its key and old links kept (WLA Thatch Ireland 2026)" in {
       testDbApp { app =>
-        val contest = TestData.insertContest(None, "Wiki Loves A Future for Thatch", 2026, "Ireland",
+        val contest = TestData.insertContest("Wiki Loves A Future for Thatch", 2026, "Ireland",
           Some("Category:Images from Wiki Loves A Future for Thatch 2026"))
         val admin =
           TestData.createAccount(User("AdminI", Unique.email("admini"), None, Set("admin"), contestId = contest.id))
@@ -744,7 +744,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "show a category-first contest's chips and Track menu as before, nothing called Main" in {
       testDbApp { app =>
-        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Testland",
+        val contest = TestData.insertContest("Wiki Loves Monuments", 2026, "Testland",
           Some("Category:Images from Wiki Loves Monuments 2026 in Testland"))
         val admin =
           TestData.createAccount(User("AdminC", Unique.email("adminc"), None, Set("admin"), contestId = contest.id))
@@ -780,7 +780,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "show no chips and no Track menu where every round is alone on a track named after it (WLM Serbia 2026)" in {
       testDbApp { app =>
-        val contest = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Serbia",
+        val contest = TestData.insertContest("Wiki Loves Monuments", 2026, "Serbia",
           Some("Category:Prejury selection for Wiki Loves Monuments 2026 in Serbia/Second round"))
         val admin =
           TestData.createAccount(User("AdminS", Unique.email("admins"), None, Set("admin"), contestId = contest.id))
@@ -802,7 +802,7 @@ class RoundTrackSpec extends AppDbSpec {
 
     "drop only the chips of rounds alone on a track named after them (WLE Kyrgyzstan 2026)" in {
       testDbApp { app =>
-        val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Kyrgyzstan",
+        val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Kyrgyzstan",
           Some("Category:Images from Wiki Loves Earth 2026 in Kyrgyzstan"))
         val admin =
           TestData.createAccount(User("AdminK", Unique.email("admink"), None, Set("admin"), contestId = contest.id))
@@ -839,7 +839,7 @@ class RoundTrackSpec extends AppDbSpec {
       testDbApp { app =>
         def contestOf(name: String, country: String, images: String,
             rounds: Seq[(String, Boolean, Option[String], Option[String])]) = {
-          val contest = TestData.insertContest(None, name, 2026, country, Some(images))
+          val contest = TestData.insertContest(name, 2026, country, Some(images))
           val admin =
             TestData.createAccount(
               User(s"Admin $country", Unique.email(s"admin-${country.toLowerCase}"), None, Set("admin"),

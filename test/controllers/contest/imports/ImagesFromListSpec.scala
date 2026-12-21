@@ -23,7 +23,7 @@ class ImagesFromListSpec extends DbSpec with JuryTestHelpers {
       val list = resourceAsString("ArmeniaImageList.txt")
       val uniqueNormalizedNames = ImportSource.titles(list)
 
-      val contest = TestData.insertContest(None, "WLE", 2020, "Armenia", Some(categoryName))
+      val contest = TestData.insertContest("WLE", 2020, "Armenia", Some(categoryName))
 
       val commons = new MwCommonsSource(Global.commons, CommonsLogin.anonymous(Global.commons))
       new TestImportServices(commons).imageService.importFiles(contest, categoryName, list)

@@ -17,7 +17,9 @@ For every change with tests, and every change that should have them. Each line p
   reads is on `SpecMembersSpec`'s allowance with its reader as the reason (§1.4a).
 - [ ] A new or changed fixture takes the ids its inserts return (no contest 10, round 1) and its
   emails, unique names and page ids from `testkit.Unique` (`newContests`, `adminContest`,
-  `newFiles`), not the fixed-id paths `createContests(10)`, `adminContestAt`, `createFiles(1L to 8L)` (§1.9a).
+  `newFiles`); the compiler refuses the old fixed-id helpers, so review checks what no type tells:
+  literal emails, unique keys and page ids written to the database, "no such" ids below 1,000,000,
+  a DAO call with an id, a whole-table statement (§1.9a).
 - [ ] A reusable component (model and template) is tested by a pure spec and a view spec; a page
   using it checks only the values it passes, not the component's rendering (§1.5).
 - [ ] A page's logic is in a page model tested by a pure spec; its rows' SQL by a DAO spec with a

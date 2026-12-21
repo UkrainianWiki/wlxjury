@@ -39,7 +39,7 @@ class ImageProxyControllerSpec extends AppDbSpec {
 
   /** Thumbnails are for signed-in users only: a juror of a contest, a new one for each request. */
   private def thumbRequest(path: String) = {
-    val contest = TestData.insertContest(None, "WLE", 2024, "Ukraine")
+    val contest = TestData.insertContest("WLE", 2024, "Ukraine")
     val juror =
       TestData.createAccount(
         User("Juror", Unique.email("juror", "example.org"), None, Set("jury"), contestId = contest.id))

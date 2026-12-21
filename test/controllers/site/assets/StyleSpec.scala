@@ -49,10 +49,10 @@ class StyleSpec extends AppDbSpec with Mockito {
     * first; Pat, a juror of the third; Sam, a juror of the fourth; root without a contest; and a user in no contest.
     */
   private def setUp(): World = {
-    val wlm = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine").getId
-    val wle = TestData.insertContest(None, "Wiki Loves Earth", 2025, "Ukraine").getId
-    val photo = TestData.insertContest(None, "Photo contest", 2025, "Ukraine").getId
-    val seriesPhoto = TestData.insertContest(None, "Photo contest", 2026, "Ukraine").getId
+    val wlm = TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine").getId
+    val wle = TestData.insertContest("Wiki Loves Earth", 2025, "Ukraine").getId
+    val photo = TestData.insertContest("Photo contest", 2025, "Ukraine").getId
+    val seriesPhoto = TestData.insertContest("Photo contest", 2026, "Ukraine").getId
     val w = World(wlm, wle, photo, seriesPhoto, email = Unique.email("tina"), otherEmail = Unique.email("omar"),
       rootEmail = Unique.email("root"), loneEmail = Unique.email("lone"), seriesEmail = Unique.email("sam"),
       photoEmail = Unique.email("pat"))

@@ -91,7 +91,7 @@ class GroupedListSpec extends DbSpec {
       specialNomination: Option[String] = None, criteria: Boolean = false): Seeded = {
     require(votes.forall(_._1 <= MaxFile), s"files up to $MaxFile")
     val base = Unique.pageIds(MaxFile).head - 1
-    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true,
       worstMark = rates != Round.binaryRound, specialNomination = specialNomination,
       criterionIds = if (criteria) Seq(1L, 2L) else Nil))

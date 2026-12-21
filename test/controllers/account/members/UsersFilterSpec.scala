@@ -52,11 +52,11 @@ class UsersFilterSpec extends AppDbSpec {
     *  - Gus: admin of WLE International 2025, juror of WLM Ukraine 2025.
     */
   private def fixture(): Fixture = {
-    val wlmUa2024 = TestData.insertContest(None, WLM, 2024, "Ukraine")
-    val wlmUa2025 = TestData.insertContest(None, WLM, 2025, "Ukraine")
-    val wleAm2025 = TestData.insertContest(None, WLE, 2025, "Armenia")
-    val wleIntl2025 = TestData.insertContest(None, WLE, 2025, "International")
-    val wleAnimals2025 = TestData.insertContest(None, WLE, 2025, "Ukraine, Animals")
+    val wlmUa2024 = TestData.insertContest(WLM, 2024, "Ukraine")
+    val wlmUa2025 = TestData.insertContest(WLM, 2025, "Ukraine")
+    val wleAm2025 = TestData.insertContest(WLE, 2025, "Armenia")
+    val wleIntl2025 = TestData.insertContest(WLE, 2025, "International")
+    val wleAnimals2025 = TestData.insertContest(WLE, 2025, "Ukraine, Animals")
     val root =
       TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
     def account(name: String, memberships: (ContestJury, String)*): User = {
@@ -185,7 +185,7 @@ class UsersFilterSpec extends AppDbSpec {
     "name the countries and sort them in the page's language" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val wleSe2025 = TestData.insertContest(None, WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
+        val wleSe2025 = TestData.insertContest(WLE, 2025, "Sweden") // Швеція: after Україна in Ukrainian
         val sven = TestData.createAccount(User("Sven", Unique.email("sven"), password = Some("hash")))
         TestData.addMembership(sven.getId, wleSe2025.getId, "jury")
         def ukPage(path: String) = Jsoup.parse(contentAsString(route(app,

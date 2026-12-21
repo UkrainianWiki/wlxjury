@@ -21,7 +21,7 @@ class JurorCountsSpec extends DbSpec {
     * none; two jurors with different votes on them; a third juror with no files.
     */
   private def setUp(rates: Rates): (Round, Seq[User]) = {
-    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     val round = TestData.insertRound(Round(None, 1, contestId = contest.getId, rates = rates, active = true))
     val jurors = (1 to 3).map(n =>
       TestData.createAccount(User(s"juror$n", Unique.email(s"juror$n", "example.org"), None, Set("jury"),

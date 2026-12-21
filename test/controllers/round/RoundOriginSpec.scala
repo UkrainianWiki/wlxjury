@@ -91,7 +91,7 @@ class RoundOriginSpec extends AppDbSpec {
   private case class Fixture(a: ContestJury, stars: Round, admin: User, juror: User)
 
   private def fixture(): Fixture = {
-    val a = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val a = TestData.insertContest("WLM", 2026, "Ukraine")
     val stars =
       TestData.insertRound(
         Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.rateRounds.find(_.id == 5).get,

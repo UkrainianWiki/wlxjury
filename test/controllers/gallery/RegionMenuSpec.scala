@@ -31,7 +31,7 @@ class RegionMenuSpec extends AppDbSpec {
     */
   private def fixture(name: String = "Wiki Loves Monuments", country: String = "Ukraine",
       specialNomination: Option[String] = None): Fixture = {
-    val contest = TestData.insertContest(None, name, 2026, country)
+    val contest = TestData.insertContest(name, 2026, country)
     def user(role: String, n: Int = 0) =
       TestData.createAccount(User(s"$role$n", Unique.email(s"$role$n"), None, Set(role), contestId = contest.id))
     val (admin, juror, other) = (user("admin"), user("jury", 1), user("jury", 2))
@@ -193,7 +193,7 @@ class RegionMenuSpec extends AppDbSpec {
     "refuse a round of a contest the user isn't in, and never switch the session's contest" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val elsewhere = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Ukraine")
+        val elsewhere = TestData.insertContest("Wiki Loves Earth", 2026, "Ukraine")
         val outsider =
           TestData.createAccount(User("outsider", Unique.email("outsider"), None, Set("jury"), contestId = elsewhere.id))
         val result =

@@ -76,7 +76,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
   /** The files stored with the contest, those with a first upload recorded on their shared row. */
   private def contestWithFiles(images: Seq[Image], recorded: Map[Long, Instant])(
       implicit p: Pages): (ContestJury, User) = {
-    val contest = TestData.insertContest(None, "WLE", 2026, "Ukraine")
+    val contest = TestData.insertContest("WLE", 2026, "Ukraine")
     TestDb.setSource(contest.getId, Some("Category:Contest"))
     if (images.nonEmpty) {
       addContestFiles(contest.getId, images)
@@ -561,7 +561,7 @@ class RoundUploadDatesSpec extends AppDbSpec {
       val images = Seq(file(1L))
       testDbAppFaking(Fakes.commons(new Commons(images.map(FakeFile(_))))) { implicit app =>
         val (contest, _) = contestWithFiles(images, Map(1L -> inside))
-        val other = TestData.insertContest(None, "WLE", 2026, "Nepal")
+        val other = TestData.insertContest("WLE", 2026, "Nepal")
         // the admin is contestWithFiles'; the inactive member an admin of the other contest, with no role here
         val cast = AuthzCast(contest.getId, other.getId, inactive = AuthzCast.Inactive.NoRoleHere(User.ADMIN_ROLE),
           root = false, admin = false, tag = Unique.tag()).create()

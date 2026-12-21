@@ -21,7 +21,7 @@ class MonumentListImportSpec extends DbSpec {
 
   private def contest(name: String, year: Int = 2025, country: String = "Ukraine",
       template: Option[String] = Some("Monument Ukraine")): ContestJury =
-    TestData.insertContest(None, name, year, country, monumentIdTemplate = template)
+    TestData.insertContest(name, year, country, monumentIdTemplate = template)
 
   private def m(id: String, name: String, page: String) = Monument(page = page, id = id, name = name)
 

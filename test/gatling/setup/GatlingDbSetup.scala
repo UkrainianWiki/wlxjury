@@ -147,7 +147,7 @@ object GatlingDbSetup {
     // The contest's images come from its category, as in production: a first round
     // (no previous rounds) and the edit page's "new files" count load them from there.
     val categoryId = TestData.findOrInsertCategory(ImageCategory)
-    val contest = TestData.insertContest(id = None, name = ContestName, year = ContestYear, country = ContestCountry,
+    val contest = TestData.insertContest(name = ContestName, year = ContestYear, country = ContestCountry,
       categoryId = Some(categoryId),
       monumentIdTemplate = Some("Monument Ukraine"))
     val contestId = contest.id.get

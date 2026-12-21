@@ -239,7 +239,7 @@ object UiShotsServer {
       import db.scalikejdbc.{ContestJuryJdbc, User, UserContestJdbc}
       def contest(name: String, year: Int) =
         ContestJuryJdbc.findAll().find(c => c.name == name && c.year == year).map(_.getId)
-          .getOrElse(TestData.insertContest(None, name, year, "Ukraine").getId)
+          .getOrElse(TestData.insertContest(name, year, "Ukraine").getId)
       val (source, target) = (contest("UI add-from source", 2025), contest("UI add-from target", 2026))
       def account(name: String, email: String, password: String, contestId: Long, role: String,
           wiki: Option[String] = None): Long =
@@ -276,7 +276,7 @@ object UiShotsServer {
     val retireContest: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
       val name = "UI retire contest"
       ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
-        .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
     }
     val retireTargets = (1 to 3).map { n =>
       val pairs = for (contestId <- retireContest.toSeq; k <- 1 to 3) yield {
@@ -326,7 +326,7 @@ object UiShotsServer {
     val joinContest: Option[Long] = Option.when(f.docsPhotos.isEmpty) {
       val name = "UI join contest"
       ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
-        .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
     }
     val joinPairs = (1 to 3).map { n =>
       val pairs = for (contestId <- joinContest.toSeq; k <- 1 to 3) yield {
@@ -361,7 +361,7 @@ object UiShotsServer {
         import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
         import play.api.libs.json.Json
         val nepalSource = "Category:Images from Wiki Loves Monuments 2026 in Nepal"
-        val contest = TestData.insertContest(None, name, 2020, "")
+        val contest = TestData.insertContest(name, 2020, "")
         val id = contest.getId
         val files = sql"SELECT page_id FROM images ORDER BY page_id LIMIT 32".map(_.long(1)).list()
         val (old, nepal) = files.splitAt(20)
@@ -422,7 +422,7 @@ object UiShotsServer {
       import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User}
       val name = "UI closed rounds"
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
-        .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
       val round = Round.findByContest(contest).headOption
         .getOrElse(TestData.insertRound(Round(None, 1, name = Some("Closed round"), contestId = contest, active = false)))
       (1 to 3).map { n =>
@@ -446,7 +446,7 @@ object UiShotsServer {
       import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
       val name = "UI one juror"
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
-        .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
       val email = "one-juror@ui-shots.test"
       val juror = User.findByEmail(email).headOption.map(_.getId).getOrElse(
         TestData.createAccountIn(User("One Juror", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
@@ -469,7 +469,7 @@ object UiShotsServer {
       import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
       val name = "UI add juror"
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
-        .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
       def juror(n: Int) = {
         val email = s"add-juror-$n@ui-shots.test"
         User.findByEmail(email).headOption.map(_.getId).getOrElse(
@@ -497,7 +497,7 @@ object UiShotsServer {
       import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
       val name = "UI conflicts of interest"
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
-        .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
       def member(fullname: String, email: String, role: String, wiki: String) =
         User.findByEmail(email).headOption.map(_.getId).getOrElse(
           TestData.createAccountIn(
@@ -528,7 +528,7 @@ object UiShotsServer {
       import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
       val name = "UI comments anchor"
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
-        .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
       val email = "anchor-juror@ui-shots.test"
       val juror = User.findByEmail(email).headOption.map(_.getId).getOrElse(
         TestData.createAccountIn(User("Anchor Juror", email, None, Set(User.JURY_ROLE), None, Some(contest))).getId)
@@ -552,7 +552,7 @@ object UiShotsServer {
       import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
       val name = "UI one criterion"
       val contest = ContestJuryJdbc.findAll().find(_.name == name).map(_.getId)
-        .getOrElse(TestData.insertContest(None, name, 2026, "Ukraine").getId)
+        .getOrElse(TestData.insertContest(name, 2026, "Ukraine").getId)
       val jurors = (1 to 3).map { n =>
         val (email, password) = (s"one-criterion-$n@ui-shots.test", s"one-criterion-$n-pass")
         val id = User.findByEmail(email).headOption.map(_.getId).getOrElse(
@@ -587,7 +587,7 @@ object UiShotsServer {
       val name = "Round icons"
       ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).map(_.getId).getOrElse {
         import db.scalikejdbc.Round
-        val id = TestData.insertContest(None, name, 2019, "").getId
+        val id = TestData.insertContest(name, 2019, "").getId
         // each name says its type: yes/no, rated (stars), criteria (rated), comments only
         val binary = Round.binaryRound
         val (five, ten) = (Round.rateRounds(2), Round.rateRounds(7))
@@ -620,7 +620,7 @@ object UiShotsServer {
       import db.scalikejdbc.Round
       val name = "Round tracks"
       val contest = ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
-        val c = TestData.insertContest(None, name, 2019, "Ukraine",
+        val c = TestData.insertContest(name, 2019, "Ukraine",
           Some("Category:Images from Round tracks 2019 in Ukraine"))
         val prefix = "Category:Round tracks in Ukraine 2019 - "
         def round(n: Int, name: String, previous: Seq[Round] = Nil, category: Option[String] = None,
@@ -646,7 +646,7 @@ object UiShotsServer {
       val name = "Round frame"
       val longName = ("A round whose name is long, as a national campaign's final may be named: " * 3).take(200)
       val contest = ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
-        val c = TestData.insertContest(None, name, 2019, "Ukraine")
+        val c = TestData.insertContest(name, 2019, "Ukraine")
         val tracks = Seq("Quality", "Quantity", "Nature", "Main")
         (1 to 30).foreach { n =>
           TestData.insertRound(Round(None, n, Some(if (n == 30) longName else s"Round frame $n"), c.getId,
@@ -666,7 +666,7 @@ object UiShotsServer {
       import db.scalikejdbc.Round
       val name = "Unbroken values"
       val contest = ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
-        val c = TestData.insertContest(None, name, 2019, "Ukraine")
+        val c = TestData.insertContest(name, 2019, "Ukraine")
         val first = TestData.insertRound(Round(None, 1, Some("Previous_" + "p" * 120), c.getId))
         TestData.insertRound(Round(None, 2, Some("Wiki_Loves_Monuments_" + "x" * 110), c.getId,
           track = Some("Track_" + "y" * 50),

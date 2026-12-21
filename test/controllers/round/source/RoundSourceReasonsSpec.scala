@@ -43,8 +43,8 @@ class RoundSourceReasonsSpec extends AppDbSpec {
         val ids = Unique.pageIds(4)
         val files = filesOf(ids)
         testDbAppFaking(Fakes.commons(new FakeCommonsSource(files))) { implicit app =>
-          val contest = TestData.insertContest(None, "WLE", 2026, "Nepal")
-          val other = TestData.insertContest(None, "WLM", 2026, "Nepal")
+          val contest = TestData.insertContest("WLE", 2026, "Nepal")
+          val other = TestData.insertContest("WLM", 2026, "Nepal")
           TestDb.setSource(contest.getId, Some("Category:Contest"))
           val admin =
             TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = contest.id))

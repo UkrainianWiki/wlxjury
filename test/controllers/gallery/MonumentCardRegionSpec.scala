@@ -38,7 +38,7 @@ class MonumentCardRegionSpec extends AppDbSpec {
     * round with the juror's votes on both files.
     */
   private def setUp(): Fixture = {
-    val contest: ContestJury = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contest: ContestJury = TestData.insertContest("Wiki Loves Monuments", 2026, "Ukraine")
     val contestId = contest.getId
     TestDb.setSource(contestId, Some("Images from Wiki Loves Monuments 2026 in Ukraine"))
     val Seq(p1, p2) = Unique.pageIds(2)

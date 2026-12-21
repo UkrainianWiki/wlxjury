@@ -25,7 +25,7 @@ class NavbarMenusReadSpec extends ReadOnlyFixtureSpec[NavbarMenusPages.WithEmpty
   override protected def buildFixture(app: Application): WithEmptyContest = {
     val base = NavbarMenusPages.build()
     // a contest without rounds, its admin and its organizer ("not list Statistics in a contest without rounds")
-    val empty = TestData.insertContest(None, "WLE", 2026, "Ukraine")
+    val empty = TestData.insertContest("WLE", 2026, "Ukraine")
     val admin =
       TestData.createAccount(User("Empty Admin", Unique.email("emptyadmin"), None, Set("admin"), contestId = empty.id))
     val org =

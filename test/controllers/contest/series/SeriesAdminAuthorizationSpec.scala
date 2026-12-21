@@ -66,7 +66,7 @@ class SeriesAdminAuthorizationSpec extends AppDbSpec {
       val id = ContestSeries.createSeriesTx(tagged, Some("wlm"), Some(name), None, root.getId).toOption.get
       (id, tagged,
         years.map { y =>
-          val c = TestData.insertContest(None, "Wiki Loves Monuments", y, name)
+          val c = TestData.insertContest("Wiki Loves Monuments", y, name)
           ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
           c
         })

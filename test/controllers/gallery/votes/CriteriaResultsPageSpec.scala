@@ -42,8 +42,8 @@ class CriteriaResultsPageSpec extends AppDbSpec {
     * 3's vote of file 0 (2) is rated: file 0's average is 16 / 3, file 1's 5.
     */
   private def fixture(single: Boolean = false): Fixture = {
-    val a = TestData.insertContest(None, "WLE", 2024, "Ukraine")
-    val b = TestData.insertContest(None, "WLM", 2024, "Poland")
+    val a = TestData.insertContest("WLE", 2024, "Ukraine")
+    val b = TestData.insertContest("WLM", 2024, "Poland")
     val custom = CriterionJdbc.add(hostileName + Unique.tag(), None).toOption.get
     val round =
       TestData.insertRound(Round(None, 1, Some("Criteria round"), contestId = a.getId, rates = Round.ratesById(10),

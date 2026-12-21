@@ -35,7 +35,6 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
       images: Option[String] = Some(category)
   ): ContestJury =
     TestData.insertContest(
-      id = None,
       name = "WLE",
       year = 2015,
       country = "Ukraine",
@@ -410,7 +409,7 @@ class AppendImagesSpec extends DbSpec with JuryTestHelpers {
           id
         }
         val contests = identities.zipWithIndex.map { case ((n, y, c), i) =>
-          TestData.insertContest(None, n, y, c, images = Some(source))
+          TestData.insertContest(n, y, c, images = Some(source))
         }
         shared.foreach(id => contests.foreach(c => TestData.setContestCategory(c.getId, id)))
 

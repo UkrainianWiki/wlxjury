@@ -59,8 +59,8 @@ class SharedCategoryGuardsSpec extends DbSpec {
     "set the source's text only: no category by its title, and none for an empty source" in {
       val bySource = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2020 in Malaysia")
       blankCategory()
-      val contests = Seq(TestData.insertContest(None, "Wiki Loves Earth", 2026, "Malaysia"),
-        TestData.insertContest(None, "WLE", 2017, "Ukraine"))
+      val contests = Seq(TestData.insertContest("Wiki Loves Earth", 2026, "Malaysia"),
+        TestData.insertContest("WLE", 2017, "Ukraine"))
       TestData.setContestSource(contests(0).getId, Some("Category:Images from Wiki Loves Earth 2020 in Malaysia"))
       TestData.setContestSource(contests(1).getId, Some(""))
       contests.map(c => contestDao.findById(c.getId).get).map(c => c.images -> c.categoryId) ===
@@ -70,7 +70,7 @@ class SharedCategoryGuardsSpec extends DbSpec {
     }
 
     "keep the contest's own category" in {
-      val contest = TestData.insertContest(None, "WLE", 2026, "Ukraine")
+      val contest = TestData.insertContest("WLE", 2026, "Ukraine")
       val own = ownCategory(contest.getId)
       TestData.setContestCategory(contest.getId, own)
       TestData.setContestSource(contest.getId, Some("Category:Other"))
@@ -86,7 +86,7 @@ class SharedCategoryGuardsSpec extends DbSpec {
       insertImagesFor(files: _*)
       val from = TestData.findOrInsertCategory(Unique.name("Category:Mine"))
       CategoryLinkJdbc.linkIgnore(from, files)
-      val contest = TestData.insertContest(None, "WLE", 2026, "Ukraine", categoryId = Some(from))
+      val contest = TestData.insertContest("WLE", 2026, "Ukraine", categoryId = Some(from))
       val own = ownCategory(contest.getId)
       DB.localTx(implicit s => CategoryLinkJdbc.copyIgnore(from, own, contest.getId)) must beTrue
       members(own) === files
@@ -98,9 +98,9 @@ class SharedCategoryGuardsSpec extends DbSpec {
       val blank = blankCategory(" ")
       val shared = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2020 in Malaysia")
       Seq(blank, shared).foreach(c => CategoryLinkJdbc.linkIgnore(c, files))
-      val a = TestData.insertContest(None, "WLE", 2017, "Ukraine", categoryId = Some(blank))
-      TestData.insertContest(None, "WLE", 2020, "Malaysia", categoryId = Some(shared))
-      val b = TestData.insertContest(None, "WLE", 2026, "Malaysia", categoryId = Some(shared))
+      val a = TestData.insertContest("WLE", 2017, "Ukraine", categoryId = Some(blank))
+      TestData.insertContest("WLE", 2020, "Malaysia", categoryId = Some(shared))
+      val b = TestData.insertContest("WLE", 2026, "Malaysia", categoryId = Some(shared))
       val (ownA, ownB) = (ownCategory(a.getId), ownCategory(b.getId))
       DB.localTx(implicit s => CategoryLinkJdbc.copyIgnore(blank, ownA, a.getId)) must beFalse
       DB.localTx(implicit s => CategoryLinkJdbc.copyIgnore(shared, ownB, b.getId)) must beFalse
@@ -127,9 +127,9 @@ class SharedCategoryGuardsSpec extends DbSpec {
     )) { case (how, title, give, copies) =>
       s"${if (copies) "copy" else "copy nothing"} when another contest has the category ${how}" in {
         val category = categoryOf(title)
-        val contest = TestData.insertContest(None, "WLE", 2026, "Malaysia", categoryId = Some(category))
+        val contest = TestData.insertContest("WLE", 2026, "Malaysia", categoryId = Some(category))
         val (name, year) = if (how.startsWith("by V24")) ("WLE", 2020) else ("WLM", 2019)
-        val other = TestData.insertContest(None, name, year, "Malaysia")
+        val other = TestData.insertContest(name, year, "Malaysia")
         give(other.getId)
         CategoryLinkJdbc.mayCopyFrom(category, contest.getId) === copies
       }

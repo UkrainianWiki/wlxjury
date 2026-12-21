@@ -37,7 +37,7 @@ class JurorConflictVotesSpec extends AppDbSpec {
   private def fixture(): Fixture = {
     SharedTestDb.truncateAll()
     val year = Year.now().getValue
-    val c = TestData.insertContest(None, "WLE", year, "Ukraine")
+    val c = TestData.insertContest("WLE", year, "Ukraine")
     val round =
       TestData.insertRound(Round(None, 1, Some("R"), contestId = c.getId, rates = Round.binaryRound, active = true))
     val other =

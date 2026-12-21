@@ -60,7 +60,7 @@ private[graphql] object GraphQLApiFixture extends TestDb {
     */
   def setUp(): Fixture = {
     def contest(year: Int) = {
-      val c = TestData.insertContest(None, s"contest${Unique.tag()}", year, TestDb.Country)
+      val c = TestData.insertContest(s"contest${Unique.tag()}", year, TestDb.Country)
       TestDb.setSource(c.getId, Some(s"Images from ${c.name}"))
       c.getId
     }

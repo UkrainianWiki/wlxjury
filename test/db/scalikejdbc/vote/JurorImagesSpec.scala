@@ -15,7 +15,7 @@ class JurorImagesSpec extends RollbackDbSpec {
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
   private def setUp(rates: Rates = Round.binaryRound)(implicit session: DBSession): (ContestJury, Round, User) = {
-    val contest = TestData.insertContest(None, "WLE", 2015, "Ukraine", None, None, None)
+    val contest = TestData.insertContest("WLE", 2015, "Ukraine", None, None, None)
     val round = TestData.insertRound(
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )

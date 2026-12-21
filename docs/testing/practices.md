@@ -326,7 +326,7 @@ look in `test/testkit/`: `SignIn` (a session as a sign-in issues it, `sessionFor
 `AuthzCast` signs its member in to), `AccountTestSupport.person` (an account with a role,
 a password, a verified email or not, a wiki account), `TestData`'s builders of a spec's data:
 `createContest`, `createUser`, `member`, `memberOf`, `createRoot`, `createRound`, `addJurors`,
-`createFiles` (640×480 unless a size is given), `addToContestCategory`, `addContestFiles` (a spec's own files,
+`newFiles` (640×480 unless a size is given), `addToContestCategory`, `addContestFiles` (a spec's own files,
 inserted and put into the contest's own category, made its files' one), `votes` with `saveVotes`, `addComment`; `AuthzCast`, an
 authorization spec's cast (a contest's jurors, organizer and admin, an inactive member, another
 contest's admin, root), whose differences (which kind of inactive membership, which contest is the
@@ -362,8 +362,8 @@ its rounds `viewers(c)` (each a `RoundPhaseFixtures.Who`, as a request has them)
 only those its pages refuse takes `outsiders(c)` (another contest's admin, and an admin there whose
 membership of `c` has the role "no"), and one that needs only a series admin `seriesAdmin(c)` (the
 first of `seriesAccounts(c)`). A round form spec
-whose contest, files and accounts are all the plainer contest takes them from `phaseContest`'s plain
-options (files from 1, fewer accounts, another contest's admin), as `RoundFormRefusalSpec` and
+whose contest, files and accounts are all the plainer contest takes them from `phaseContest`'s
+options (fewer files and accounts, another contest's admin), as `RoundFormRefusalSpec` and
 `CutPickerFormSpec` do; one that builds its own contest and files, and whose accounts are the
 authorization matrix, takes that cast from `AuthzCast`, as `CriteriaOffSpec` does. A set-up takes
 its accounts from one of the two, not both.
@@ -380,12 +380,17 @@ by the spec's examples. The shared builders do so: `TestDb.newContests(n)` / `ne
 `Fixtures.adminContest(contests = n)` (its admin, root and jurors at unique emails), `verifiedRoot`,
 `TestData.createUser`, `createRoot`, `newFiles`, `TestDb.contestUser` / `createUsers` (`email<i>-<n>`),
 and `RoundPhaseFixtures.phaseContest` (its emails, root, series and grants; its page ids are
-`1000 × contest id + n`, from the id the database assigned). The
-fixed-id paths stay until the plan's guard (the explicit-sessions plan's `db-assigned-ids`), with no
-spec caller left since its data and services package: `createContests(10, 20)`,
-`Fixtures.adminContestAt` (contest 10, `admin@example.com`), an `AuthzCast` without a tag and
-`phaseContest(plain = true)`; `createFiles(1L to 8L)` has one caller, `testkit.SharedWikimediaSpec`'s
-files 501–503, which its category fakes name; a new or changed fixture doesn't take them. A spec
+`1000 × contest id + n`, from the id the database assigned). The compiler refuses the fixed-id
+paths: the helpers that took a contest's id or a list of page ids are gone (`createContests(10, 20)`,
+`Fixtures.adminContestAt`, `createFiles(1L to 8L)`, `phaseContest(plain = true)`), `TestData.insertContest`
+takes no id, and an `AuthzCast` without a `tag` doesn't compile; `TestData.insertContests` refuses a
+contest with an id when it runs. What review still checks, since no type tells it: a literal email or
+other unique value written to the database (a fixture's own, not from `Unique`); a literal page id
+written to the database (`Image(501L, …)` inserted, `insertImagesFor(1L)`); an id chosen as "no such
+row", which stays below the database's first id, 1,000,000 (999, 999999); a direct DAO call with an
+id (`ContestJuryJdbc.create(Some(10), …)`); and the whole-table statements (`findAll()`, a count of
+every row, a cleanup inside an example), the testing plan's `cleanup-per-fork` and `serial-group`
+(§12 `fixed-ids`). A spec
 that asserts a migration's behaviour on known ids (`FlywayUpgradeSpec`'s databases of its own,
 `VoteGalleryIndexSpec`'s scratch database) keeps them, with the reason beside them. *Why:* examples running at once share one database: two
 inserts of contest 10 or of `admin@example.com` are a duplicate key, and in rolled-back examples a
@@ -1574,13 +1579,15 @@ Ids continue the dependencies doc's T1–T4.
   test ("keeps the Rounds page's filter through Matching files") clicks a link there, and retries the page's load and
   the click until it lands. Fix: give the round-creating specs a contest of their own (images of the two monuments,
   jurors, an admin), or point these at one no spec writes to.
-- **fixed-ids (1.9a):** the fixed-id paths (`createContests(10)`, `AuthzCast` without a tag,
-  `createFiles(1L to 8L)`, `adminContestAt`) are kept, without a spec caller since the data and
-  services package but `SharedWikimediaSpec`'s `createFiles`, until a guard refuses them; the
-  job scheduler's specs (`JobSchedulerSpec`, `JobFollowUpSpec`: job contest ids 1–3, fixed dedupe
-  keys) and `TimestampDefaultsMigrationSpec`'s scratch databases `v86_explicit` / `v86_implicit`
-  keep fixed values. Fix: the explicit-sessions plan's `db-assigned-ids` guard; the scheduler's
-  specs with `serial-group`.
+- **fixed-ids (1.9a):** the compiler refuses the fixed-id paths since the explicit-sessions plan's
+  `db-assigned-ids` guard (`createContests(10)`, `adminContestAt`, `createFiles(1L to 8L)` and
+  `phaseContest(plain = true)` removed, `insertContest` without an id, `AuthzCast`'s `tag` required);
+  review still checks literal emails and unique keys written to the database, "no such" ids below
+  1,000,000, direct DAO calls with an id and the whole-table statements (`cleanup-per-fork`,
+  `serial-group`). The job scheduler's specs (`JobSchedulerSpec`, `JobFollowUpSpec`: job contest
+  ids 1–3, fixed dedupe keys) and `TimestampDefaultsMigrationSpec`'s scratch databases
+  `v86_explicit` / `v86_implicit` keep fixed values. Fix: the scheduler's specs and the whole-table
+  statements with `cleanup-per-fork` and `serial-group`.
 - **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
   browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
   its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and

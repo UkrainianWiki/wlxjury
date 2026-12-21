@@ -152,7 +152,7 @@ class ReuseReportSpec extends DbSpec {
       val seriesName = Unique.name("WLE Nepal")
       val seriesId =
         ContestSeries.createSeriesTx(seriesName, Some("wle"), Some("Nepal"), None, root.getId).toOption.get
-      val y2021 = TestData.insertContest(None, "Wiki Loves Earth", 2021, "Nepal")
+      val y2021 = TestData.insertContest("Wiki Loves Earth", 2021, "Nepal")
       ContestSeries.setSeries(y2021.getId, Some(seriesId), root.getId, None) must beRight
       TestData.addMembership(n.juror.getId, y2021.getId, "organizer")
       val cluster = report(n.contest).clusters.find(_.roundIds.contains(n.r2021.head.getId)).get

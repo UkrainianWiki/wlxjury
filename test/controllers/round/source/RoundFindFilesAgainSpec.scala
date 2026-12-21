@@ -213,7 +213,7 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
           val id =
             ContestSeries.createSeriesTx(Unique.name(name), Some("wlm"), Some(name), None, root.getId).toOption.get
           id -> years.map { y =>
-            val c = TestData.insertContest(None, "Wiki Loves Monuments", y, name)
+            val c = TestData.insertContest("Wiki Loves Monuments", y, name)
             ContestSeries.setSeries(c.getId, Some(id), root.getId, None)
             TestDb.setSource(c.getId, Some(s"Images from ${c.name}"))
             val imgs = Unique.pageIds(3).zipWithIndex.map { case (id, i) =>

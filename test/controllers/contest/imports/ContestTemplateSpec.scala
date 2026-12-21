@@ -53,7 +53,7 @@ class ContestTemplateSpec extends AppDbSpec {
     "show an admin's own template as it is" in {
       testDbApp { implicit app =>
         val user = root()
-        TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine",
+        TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine",
           monumentIdTemplate = Some("Custom template"))
         val page = get("/contests", user)
         page must contain("Custom template")
@@ -64,14 +64,14 @@ class ContestTemplateSpec extends AppDbSpec {
 
     "offer Update monuments for a contest whose campaign has a template" in {
       testDbApp { implicit app =>
-        val wle = TestData.insertContest(None, "Wiki Loves Earth", 2025, "Ukraine")
+        val wle = TestData.insertContest("Wiki Loves Earth", 2025, "Ukraine")
         get(s"/contest/${wle.getId}/images", admin(wle)) must contain("update-monuments-btn")
       }
     }
 
     "not offer Update monuments for a contest of no known campaign" in {
       testDbApp { implicit app =>
-        val other = TestData.insertContest(None, "Wiki Loves Earth", 2025, "Ukraine Int")
+        val other = TestData.insertContest("Wiki Loves Earth", 2025, "Ukraine Int")
         get(s"/contest/${other.getId}/images", admin(other)) must not contain "update-monuments-btn"
       }
     }
@@ -79,9 +79,9 @@ class ContestTemplateSpec extends AppDbSpec {
     "offer round regions for the campaign's country, including country codes" in {
       testDbApp { implicit app =>
         val controller = app.injector.instanceOf[ContestController]
-        val coded = TestData.insertContest(None, "Wiki Loves Earth", 2025, "ua")
-        val campaign = TestData.insertContest(None, "Custom", 2025, "Custom", campaign = Some("wle-UA"))
-        val german = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine", campaign = Some("wlm-de"))
+        val coded = TestData.insertContest("Wiki Loves Earth", 2025, "ua")
+        val campaign = TestData.insertContest("Custom", 2025, "Custom", campaign = Some("wle-UA"))
+        val german = TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine", campaign = Some("wlm-de"))
         controller.regions(coded.getId) must not(beEmpty)
         controller.regions(campaign.getId) === controller.regions(coded.getId)
         controller.regions(german.getId) must beEmpty
@@ -91,7 +91,7 @@ class ContestTemplateSpec extends AppDbSpec {
     "be the campaign config's in an import's params" in {
       // the import job runs inline: over a fake Commons, never the live one (testing §5.3)
       testDbAppFaking(Fakes.offline) { implicit app =>
-        val wlm = TestData.insertContest(None, "Wiki Loves Monuments", 2025, "Ukraine")
+        val wlm = TestData.insertContest("Wiki Loves Monuments", 2025, "Ukraine")
         val result = route(app,
           FakeRequest(POST, s"/contest/${wlm.getId}/importimages")
             .withSession(Secured.UserName -> admin(wlm).email)

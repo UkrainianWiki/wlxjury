@@ -36,7 +36,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
   "load" should {
 
     "read a half-applied change, the job holding the round and a later round's half-applied change" in {
-      val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
+      val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Nepal")
       val c = contest.getId
       val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
       val first = TestData.insertRound(Round(None, 1, Some("First"), c, active = true, status = Some(Round.Status.Active),
@@ -75,7 +75,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
   "the rating's lock (RoundService.ratingChangeRefusal: until the first cast vote, the maintainer's decisions of 2026-12-01 and 2026-12-04)" should {
 
     "be the rule's reason per state, rows of rate 0 no votes, and on Jurors and voting for a round given out with none cast" in {
-      val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
+      val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Nepal")
       val c = contest.getId
       val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
       val juror = TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), contestId = Some(c)))
@@ -166,7 +166,7 @@ class RoundEditStateLoadDbSpec extends DbSpec {
     }
 
     "tell an admin who judges the open round the rule's reason, as once it is stopped (the maintainer, 2026-12-10; was the own-votes reason)" in {
-      val contest = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nepal")
+      val contest = TestData.insertContest("Wiki Loves Earth", 2026, "Nepal")
       val c = contest.getId
       val admin = TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), contestId = Some(c)))
       val Seq(given) = Unique.pageIds(1)

@@ -19,7 +19,7 @@ class VoteCastSpec extends DbSpec {
   private case class Fixture(contest: ContestJury, juror: User, criteria: Seq[Long], pageId: Long)
 
   private def fixture(): Fixture = {
-    val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
+    val contest = TestData.insertContest("WLM", 2026, "Ukraine")
     val juror =
       TestData.createAccount(
         User("Juror", Unique.email("juror", "example.org"), None, Set("jury"), contestId = contest.id))

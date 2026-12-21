@@ -103,8 +103,8 @@ implicit `S` in scope or the list given explicitly (the default unused), and nam
 order.
 
 **So no method takes a default in any parameter list after numeric or generic (`T*`) varargs,
-and no call passes named arguments out of order into numeric varargs.** The test helpers that had
-a default, `TestDb.createContests` and `insertImagesFor`, take an implicit
+and no call passes named arguments out of order into numeric varargs.** The test helper that had
+a default, `insertImagesFor` (and `TestDb.createContests`, removed since), takes an implicit
 `db.scalikejdbc.SessionOrAuto` instead (the caller's `DBSession`, else `AutoSession`, by implicit
 priority, no default). In review, `rg -U "\w\*\s*\)\s*\("` lists our varargs methods with a later
 list; a library method can have the shape too, and no search of our sources sees it, hence the

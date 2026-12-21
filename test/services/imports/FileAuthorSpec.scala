@@ -43,7 +43,7 @@ class FileAuthorSpec extends DbSpec {
   }
 
   /** A contest without a monument id template (Wiki Loves Earth). */
-  private def contest(): ContestJury = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Nowhere",
+  private def contest(): ContestJury = TestData.insertContest("Wiki Loves Earth", 2026, "Nowhere",
     images = Some(category))
 
   private def importFiles(c: ContestJury, commons: FakeCommonsSource): Unit =
@@ -133,7 +133,7 @@ class FileAuthorSpec extends DbSpec {
 
     "resolve the stale author of a file another contest stored, on this contest's first import" in {
       val f = new Files(2)
-      val other = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Elsewhere", images = Some(category))
+      val other = TestData.insertContest("Wiki Loves Earth", 2026, "Elsewhere", images = Some(category))
       // stored by the other contest's import before authors were resolved
       val shared = Seq(f.image(1).copy(author = Some("[[User:Example|Example]]")), f.image(2).copy(author = Some("Kept")))
       TestData.insertImages(shared)
