@@ -6,6 +6,7 @@ import services.ApiTokenService
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestPasswords
+import testkit.Unique
 
 import java.sql.SQLException
 import java.time.temporal.ChronoUnit
@@ -17,8 +18,11 @@ import java.time.temporal.ChronoUnit
   */
 class ApiTokenJdbcSpec extends DbSpec {
 
-  private def newUser(email: String): User =
+  /** An account of its own, named by its email `<name>-<n>@example.com` ([[Unique.email]]). */
+  private def newUser(name: String): User = {
+    val email = Unique.email(name)
     TestData.createAccount(User(email, email, password = Some(TestPasswords.secretHash)))
+  }
 
   private def setColumn(id: Long, column: String, value: SQLSyntax): Unit =
     SQL(s"UPDATE api_token SET $column = ${value.value} WHERE id = ?").bind(id).update.apply()
@@ -27,7 +31,7 @@ class ApiTokenJdbcSpec extends DbSpec {
 
   "a token" should {
     "be refused a second row with its hash" in {
-      val user = newUser("alice@example.com")
+      val user = newUser("alice")
       val token = TestData.createApiToken(user.getId, "cli", Some(90))
       sql"INSERT INTO api_token (user_id, name, token_hash, prefix) VALUES (${user.getId}, 'copy', ${ApiTokenService.hash(token)}, 'x')"
         .update.apply() must throwA[SQLException]
@@ -35,14 +39,14 @@ class ApiTokenJdbcSpec extends DbSpec {
     }
 
     "go with its user" in {
-      val user = newUser("alice@example.com")
+      val user = newUser("alice")
       TestData.createApiToken(user.getId, "cli", Some(90))
       sql"DELETE FROM users WHERE id = ${user.getId}".update.apply()
       ApiTokenJdbc.findByUser(user.getId) must beEmpty
     }
 
     "be stored as its SHA-256 only, with its prefix" in {
-      val user = newUser("alice@example.com")
+      val user = newUser("alice")
       val token = TestData.createApiToken(user.getId, "laptop", Some(90))
       token must beMatching("wlxj_[A-Za-z0-9_-]{43}")
 
@@ -59,7 +63,7 @@ class ApiTokenJdbcSpec extends DbSpec {
     }
 
     "expire after the days chosen, or never" in {
-      val user = newUser("alice@example.com")
+      val user = newUser("alice")
       val in30 = ApiTokenJdbc.find(tokenId(TestData.createApiToken(user.getId, "a", Some(30)))).get
       val never = ApiTokenJdbc.find(tokenId(TestData.createApiToken(user.getId, "b", None))).get
       in30.expiresAt.map(ChronoUnit.DAYS.between(in30.createdAt, _)) === Some(30L)
@@ -68,23 +72,23 @@ class ApiTokenJdbcSpec extends DbSpec {
     }
 
     "let its user in, in their latest contest, and record the use" in {
-      createContests(10, 20)
-      val user = newUser("alice@example.com")
-      TestData.addMembership(user.getId, 10, "jury")
-      TestData.addMembership(user.getId, 20, "admin")
+      val Seq(earlier, latest) = newContests(2).map(_.getId)
+      val user = newUser("alice")
+      TestData.addMembership(user.getId, earlier, "jury")
+      TestData.addMembership(user.getId, latest, "admin")
       val token = TestData.createApiToken(user.getId, "cli", Some(90))
       ApiTokenJdbc.find(tokenId(token)).get.lastUsedAt must beNone
 
       val (found, signedIn) = ApiTokenService.authenticate(token).get
       found.id === tokenId(token)
       signedIn.id === user.id
-      signedIn.contestId === Some(20L)
+      signedIn.contestId === Some(latest)
       signedIn.hasRole(User.ADMIN_ROLE) must beTrue
       ApiTokenJdbc.find(found.id).get.lastUsedAt must beSome
     }
 
     "record a use at most once a minute" in {
-      val user = newUser("alice@example.com")
+      val user = newUser("alice")
       val token = TestData.createApiToken(user.getId, "cli", Some(90))
       val id = tokenId(token)
       setColumn(id, "last_used_at", sqls"NOW(3) - INTERVAL 30 SECOND")
@@ -99,7 +103,7 @@ class ApiTokenJdbcSpec extends DbSpec {
     }
 
     "not let anyone in when revoked, expired, malformed, unknown or of a deleted user" in {
-      val user = newUser("alice@example.com")
+      val user = newUser("alice")
       val revoked = TestData.createApiToken(user.getId, "revoked", Some(90))
       ApiTokenJdbc.revoke(tokenId(revoked), user.getId) must beTrue
       val expired = TestData.createApiToken(user.getId, "expired", Some(30))
@@ -114,7 +118,7 @@ class ApiTokenJdbcSpec extends DbSpec {
       ApiTokenService.authenticate(unknown) must beNone
       malformed.flatMap(ApiTokenService.authenticate) must beEmpty
 
-      val deletedUser = newUser("bob@example.com")
+      val deletedUser = newUser("bob")
       val ofDeleted = TestData.createApiToken(deletedUser.getId, "cli", None)
       sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deletedUser.getId}".update.apply()
       ApiTokenService.authenticate(ofDeleted) must beNone
@@ -124,8 +128,8 @@ class ApiTokenJdbcSpec extends DbSpec {
     }
 
     "be revoked only by its own user" in {
-      val alice = newUser("alice@example.com")
-      val bob = newUser("bob@example.com")
+      val alice = newUser("alice")
+      val bob = newUser("bob")
       val token = TestData.createApiToken(alice.getId, "cli", Some(90))
       val id = tokenId(token)
       ApiTokenJdbc.revoke(id, bob.getId) must beFalse

@@ -4,6 +4,7 @@ package authors
 import org.intracer.wmua.Image
 import testkit.RollbackDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.time.Instant
 
@@ -12,18 +13,19 @@ class FirstUploadJdbcSpec extends RollbackDbSpec {
 
   "first upload metadata" should {
     "distinguish unchecked and checked-unknown, preserve the first recorded value and leave author alone" in new AutoRollbackDb {
-      TestData.insertImages(Seq(Image(1L, "File:One.jpg", None, None, 800, 600, author = Some("Credit")),
-        Image(2L, "File:Two.jpg", None, None, 800, 600)))
+      val Seq(p1, p2) = Unique.pageIds(2)
+      TestData.insertImages(Seq(Image(p1, "File:One.jpg", None, None, 800, 600, author = Some("Credit")),
+        Image(p2, "File:Two.jpg", None, None, 800, 600)))
       val first = Instant.parse("2020-05-01T12:00:00Z")
-      val before = FirstUploadJdbc.find(Seq(1L, 2L))
-      val written = FirstUploadJdbc.recordIfUnchecked(1L, Some(first), Some("Uploader"))
-      val unknown = FirstUploadJdbc.recordIfUnchecked(2L, None, None)
-      val repeated = FirstUploadJdbc.recordIfUnchecked(1L, Some(Instant.parse("2024-01-01T00:00:00Z")), Some("Other"))
-      val stored = FirstUploadJdbc.find(Seq(1L, 2L))
+      val before = FirstUploadJdbc.find(Seq(p1, p2))
+      val written = FirstUploadJdbc.recordIfUnchecked(p1, Some(first), Some("Uploader"))
+      val unknown = FirstUploadJdbc.recordIfUnchecked(p2, None, None)
+      val repeated = FirstUploadJdbc.recordIfUnchecked(p1, Some(Instant.parse("2024-01-01T00:00:00Z")), Some("Other"))
+      val stored = FirstUploadJdbc.find(Seq(p1, p2))
       (before must beEmpty) and (written must beTrue) and (unknown must beTrue) and (repeated must beFalse) and
-        (stored.get(1L) must beSome(FirstUploadJdbc.Checked(Some(first), Some("Uploader")))) and
-        (stored.get(2L) must beSome(FirstUploadJdbc.Checked(None, None))) and
-        (ImageJdbc.findByPageIds(Seq(1L))(session)(1L).author must beSome("Credit"))
+        (stored.get(p1) must beSome(FirstUploadJdbc.Checked(Some(first), Some("Uploader")))) and
+        (stored.get(p2) must beSome(FirstUploadJdbc.Checked(None, None))) and
+        (ImageJdbc.findByPageIds(Seq(p1))(session)(p1).author must beSome("Credit"))
     }
   }
 }

@@ -5,6 +5,7 @@ import play.api.inject.guice.GuiceApplicationBuilder
 import scalikejdbc._
 import services.PasswordHasher
 import testkit.TestData
+import testkit.Unique
 import testkit.{DbSpec, LogCapture}
 
 import java.nio.charset.StandardCharsets.UTF_8
@@ -30,7 +31,7 @@ class UserPasswordSpec extends DbSpec {
 
   "the rehash on sign-in" should {
     "replace only the hash it read: a password changed meanwhile is kept" in {
-      val user = TestData.createAccount(User("A", "a@example.com", password = Some(legacy("old"))))
+      val user = TestData.createAccount(User("A", Unique.email("a"), password = Some(legacy("old"))))
       val read = stored(user.getId).get
       PoolTxRunner.quiet.localTx(implicit q => User.setPasswordHash(user.getId, PasswordHasher.default.hash("new")))
       val changed = stored(user.getId)
@@ -46,7 +47,7 @@ class UserPasswordSpec extends DbSpec {
 
     "not fail the sign-in when the hash can't be stored, logging the account id only" in {
       val user =
-        TestData.createAccount(User("A", "a@example.com", password = Some(legacy("old")))).copy(
+        TestData.createAccount(User("A", Unique.email("a"), password = Some(legacy("old")))).copy(
           password = Some(legacy("old")))
       val newHash = PasswordHasher.default.hash("old")
       val (signedIn, lines) = logged {
@@ -67,7 +68,7 @@ class UserPasswordSpec extends DbSpec {
     val marker = "MARKER-" + "x" * 300
 
     "log neither the statement nor its failure, with the hash in it" in {
-      val user = TestData.createAccount(User("A", "a@example.com", password = Some("hash")))
+      val user = TestData.createAccount(User("A", Unique.email("a"), password = Some("hash")))
 
       // the check itself: with ScalikeJDBC's logs on (S5 turns the failure log off in the app's
       // config, as the test config does), an ordinary session logs the value, when the statement
@@ -96,7 +97,7 @@ class UserPasswordSpec extends DbSpec {
       replaceLines.filter(_.contains("MARKER-")) must beEmpty
 
       val (created, createLines) =
-        LogCapture.sql(Try(TestData.createAccount(User("B", "b@example.com", password = Some(marker)))))
+        LogCapture.sql(Try(TestData.createAccount(User("B", Unique.email("b"), password = Some(marker)))))
       created.isFailure must beTrue
       createLines.filter(_.contains("MARKER-")) must beEmpty
 
@@ -104,9 +105,10 @@ class UserPasswordSpec extends DbSpec {
     }
 
     "be refused by User.create, which takes no hash: createWithHash, in a quiet session, does" in {
-      User.create(User("C", "c@example.com", password = Some("hash"))) must
+      val email = Unique.email("c")
+      User.create(User("C", email, password = Some("hash"))) must
         throwAn[IllegalArgumentException]
-      User.findByEmail("c@example.com") must beEmpty
+      User.findByEmail(email) must beEmpty
     }
   }
 
@@ -116,9 +118,9 @@ class UserPasswordSpec extends DbSpec {
       val values = Seq(legacy("a"), legacy("b").toUpperCase, bcrypt, bcrypt.replace("$2b$", "$2B$"),
         "$2y$04$" + bcrypt.drop(7), "hash", "")
       values.zipWithIndex.foreach { case (p, i) =>
-        TestData.createAccount(User(s"U$i", s"u$i@example.com", password = Some(p)))
+        TestData.createAccount(User(s"U$i", Unique.email(s"u$i"), password = Some(p)))
       }
-      TestData.createAccount(User("None", "none@example.com"))
+      TestData.createAccount(User("None", Unique.email("none")))
 
       // the queries in the B4 results (98a8a79e:docs/plans/2026-11-01-open-followups.md)
       val neverMatch =

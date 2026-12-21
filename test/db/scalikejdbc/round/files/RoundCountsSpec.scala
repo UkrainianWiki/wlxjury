@@ -9,6 +9,7 @@ import services.counts.RoundCountsRecompute
 import services.distribution.RoundDistributionHandler
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.time.ZonedDateTime
 import scala.concurrent.duration.{Duration, DurationInt}
@@ -26,6 +27,12 @@ class RoundCountsSpec extends DbSpec {
     val imgs = ids.map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i")))
     TestData.insertImages(imgs)
     imgs
+  }
+
+  /** `n` new page ids, ascending, as file 1..n of an example. */
+  private def files(n: Int): Int => Long = {
+    val ids = Unique.pageIds(n)
+    i => ids(i - 1)
   }
 
   private def entries(roundId: Long): Seq[Long] =
@@ -61,7 +68,7 @@ class RoundCountsSpec extends DbSpec {
 
   "a new round" should {
     "be dirty until its first recount (V89's defaults)" in {
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
       val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
       (gen(r) === (1L -> 0L)) and (RoundCounts.roundsToRecount() === Seq(r)) and (RoundCounts.isClean(r) must beFalse)
     }
@@ -69,68 +76,73 @@ class RoundCountsSpec extends DbSpec {
 
   "a juror's vote" should {
     "mark its file, not the round, when its rate changes" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1, j2)) = round(Map(1L -> Seq(0, 0), 2L -> Seq(0, 0)))
+      implicit val contest: ContestJury = newContest()
+      val f = files(2)
+      val (r, Seq(j1, j2)) = round(Map(f(1) -> Seq(0, 0), f(2) -> Seq(0, 0)))
       recompute.untilClean()
       val before = gen(r)
-      (TestData.rateVote(1L, j1.getId, r, 1) === 1) and (entries(r) === Seq(1L)) and (gen(r) === before) and
+      (TestData.rateVote(f(1), j1.getId, r, 1) === 1) and (entries(r) === Seq(f(1))) and (gen(r) === before) and
         // the same rate again changes no count: no mark (the entry above cleared first)
         { recompute.untilClean(); entries(r) must beEmpty } and
-        (TestData.rateVote(1L, j1.getId, r, 1) === 1) and (entries(r) must beEmpty) and
+        (TestData.rateVote(f(1), j1.getId, r, 1) === 1) and (entries(r) must beEmpty) and
         // a second juror's vote on the file: one entry
-        (TestData.rateVote(2L, j1.getId, r, -1) === 1) and (TestData.rateVote(2L, j2.getId, r, 1) === 1) and
-        (entries(r) === Seq(2L)) and (gen(r) === before)
+        (TestData.rateVote(f(2), j1.getId, r, -1) === 1) and (TestData.rateVote(f(2), j2.getId, r, 1) === 1) and
+        (entries(r) === Seq(f(2))) and (gen(r) === before)
     }
 
     "mark nothing when it is refused (a juror stopped on the round, a file not assigned)" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1)) = round(Map(1L -> Seq(0)))
+      implicit val contest: ContestJury = newContest()
+      val f = files(1)
+      val (r, Seq(j1)) = round(Map(f(1) -> Seq(0)))
       recompute.untilClean()
       sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${j1.getId}, 'jury', 0)".update()
-      (TestData.rateVote(1L, j1.getId, r, 1) === 0) and (TestData.rateVote(9L, j1.getId, r, 1) === 0) and
+      // 404: a file not in the round (below the test database's ids)
+      (TestData.rateVote(f(1), j1.getId, r, 1) === 0) and (TestData.rateVote(404L, j1.getId, r, 1) === 0) and
         (entries(r) must beEmpty)
     }
 
     "of a criterion mark its file only once the vote's rate changes (all its criteria rated, U5)" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1)) = round(Map(1L -> Seq(0)), ratesOf = Round.ratesById(10), criteria = Seq(1L, 2L))
+      implicit val contest: ContestJury = newContest()
+      val f = files(1)
+      val (r, Seq(j1)) = round(Map(f(1) -> Seq(0)), ratesOf = Round.ratesById(10), criteria = Seq(1L, 2L))
       recompute.untilClean()
-      val vote = VoteJdbc.findBy(1L, j1.getId, r).get.getId
+      val vote = VoteJdbc.findBy(f(1), j1.getId, r).get.getId
       (CriteriaRate.updateRate(vote, 1L, 4) must beTrue) and (entries(r) must beEmpty) and
-        (CriteriaRate.updateRate(vote, 2L, 6) must beTrue) and (entries(r) === Seq(1L)) and {
+        (CriteriaRate.updateRate(vote, 2L, 6) must beTrue) and (entries(r) === Seq(f(1))) and {
           recompute.untilClean()
-          counts(r, 1L) === Counts(1, 1, 1, 0, 10)
+          counts(r, f(1)) === Counts(1, 1, 1, 0, 10)
         } and
         // back to partly rated: rate 0, unrated again
-        (CriteriaRate.updateRate(vote, 2L, 0) must beTrue) and (entries(r) === Seq(1L)) and {
+        (CriteriaRate.updateRate(vote, 2L, 0) must beTrue) and (entries(r) === Seq(f(1))) and {
           recompute.untilClean()
-          (counts(r, 1L) === Counts(1, 0, 0, 0, 0)) and (RoundImageInvariants.violations(r) must beEmpty)
+          (counts(r, f(1)) === Counts(1, 0, 0, 0, 0)) and (RoundImageInvariants.violations(r) must beEmpty)
         }
     }
   }
 
   "a bulk writer" should {
     "bump its round's generation in its own transaction, the round's created_at kept" in {
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
+      val f = files(2)
       val created = ZonedDateTime.now.minusDays(3).withNano(0)
       val jurors = newJurors(2)
       val r1 = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = created)).getId
       val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, createdAt = created)).getId
-      images(1L, 2L)
+      images(f(1), f(2))
       def createdAt(r: Long) = sql"SELECT created_at FROM round WHERE id = $r"
         .map(_.timestamp(1).toInstant).single().get
       val at = createdAt(r1)
-      TestData.insertVotes(Seq(1L, 2L).flatMap(p => jurors.map(j => Vote(p, j.getId, r1, 0))))
+      TestData.insertVotes(Seq(f(1), f(2)).flatMap(p => jurors.map(j => Vote(p, j.getId, r1, 0))))
       val afterInsert = gen(r1)._1
-      TestVoteWrites.removeImage(2L, r1)
+      TestVoteWrites.removeImage(f(2), r1)
       val afterRemove = gen(r1)._1
-      TestVoteWrites.setRound(1L, r1, r2)
+      TestVoteWrites.setRound(f(1), r1, r2)
       (afterInsert === 2L) and (afterRemove === 3L) and (gen(r1)._1 === 4L) and (gen(r2)._1 === 2L) and
         (createdAt(r1) === at) and (createdAt(r2) === at) and (entries(r1) must beEmpty)
     }
 
     "be refused the bump without its round lock" in {
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
       val r = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
       DB.localTx(implicit s => RoundCounts.markRounds(Seq(r))) must throwA[IllegalStateException]
     }
@@ -138,112 +150,123 @@ class RoundCountsSpec extends DbSpec {
 
   "the recompute" should {
     "give every row its votes' counts (invariant 5): binary, rated, half stars, criteria, files aside" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (binary, _) = round(Map(1L -> Seq(1, 1, -1), 2L -> Seq(-1, 0, 0), 3L -> Seq(0, 0, 0), 4L -> Seq(1, 0, 1),
-        5L -> Seq(-1, -1, -1)))
+      implicit val contest: ContestJury = newContest()
+      val f = files(32)
+      val (binary, _) =
+        round(Map(f(1) -> Seq(1, 1, -1), f(2) -> Seq(-1, 0, 0), f(3) -> Seq(0, 0, 0), f(4) -> Seq(1, 0, 1),
+          f(5) -> Seq(-1, -1, -1)))
       val (rated, _) =
-        round(Map(11L -> Seq(5, 3, 0), 12L -> Seq(1, 0, 0), 13L -> Seq(0, 0, 0)), ratesOf = Round.ratesById(5))
+        round(Map(f(11) -> Seq(5, 3, 0), f(12) -> Seq(1, 0, 0), f(13) -> Seq(0, 0, 0)), ratesOf = Round.ratesById(5))
       val (half, _) =
-        round(Map(21L -> Seq(7, 10, 0), 22L -> Seq(1, 1, 3)), ratesOf = Round.ratesById(10), halfStar = true)
+        round(Map(f(21) -> Seq(7, 10, 0), f(22) -> Seq(1, 1, 3)), ratesOf = Round.ratesById(10), halfStar = true)
       val (criteria, _) =
-        round(Map(31L -> Seq(9, 0), 32L -> Seq(0, 0)), ratesOf = Round.ratesById(10), criteria = Seq(1L, 2L))
+        round(Map(f(31) -> Seq(9, 0), f(32) -> Seq(0, 0)), ratesOf = Round.ratesById(10), criteria = Seq(1L, 2L))
       // a file deleted on Commons in the binary round: its votes aside, its row `deleted`
       DB.localTx { implicit s =>
-        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = 5".update()
+        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = ${f(5)}".update()
         RoundWrites.lock(Seq(binary))
-        ImageJdbc.archiveVotes(Seq(5L), Set(binary))
+        ImageJdbc.archiveVotes(Seq(f(5)), Set(binary))
       }
       val summary = recompute.untilClean()
       forall(Seq(binary, rated, half, criteria)) { r =>
         (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
           (RoundImageInvariants.violations(r) must beEmpty)
       } and (summary.roundsRecounted === 4) and (summary.windows must be_>(4)) and
-        (counts(binary, 1L) === Counts(3, 3, 2, 1, 1)) and (counts(binary, 2L) === Counts(3, 1, 0, 1, -1)) and
-        (counts(binary, 3L) === Counts(3, 0, 0, 0, 0)) and (counts(binary, 4L) === Counts(3, 2, 2, 0, 2)) and
-        (RoundImageJdbc.find(binary, 5L).map(_.status) === Some("deleted")) and (counts(binary, 5L) === Counts.Zero) and
-        (counts(rated, 11L) === Counts(3, 2, 2, 0, 8)) and (counts(rated, 13L) === Counts(3, 0, 0, 0, 0)) and
-        (counts(half, 21L) === Counts(3, 2, 2, 0, 17)) and (counts(half, 22L) === Counts(3, 3, 3, 0, 5)) and
-        (counts(criteria, 31L) === Counts(2, 1, 1, 0, 9)) and (RoundCounts.roundsToRecount() must beEmpty)
+        (counts(binary, f(1)) === Counts(3, 3, 2, 1, 1)) and (counts(binary, f(2)) === Counts(3, 1, 0, 1, -1)) and
+        (counts(binary, f(3)) === Counts(3, 0, 0, 0, 0)) and (counts(binary, f(4)) === Counts(3, 2, 2, 0, 2)) and
+        (RoundImageJdbc.find(binary, f(5)).map(_.status) === Some("deleted")) and (counts(binary,
+          f(5)) === Counts.Zero) and
+        (counts(rated, f(11)) === Counts(3, 2, 2, 0, 8)) and (counts(rated, f(13)) === Counts(3, 0, 0, 0, 0)) and
+        (counts(half, f(21)) === Counts(3, 2, 2, 0, 17)) and (counts(half, f(22)) === Counts(3, 3, 3, 0, 5)) and
+        (counts(criteria, f(31)) === Counts(2, 1, 1, 0, 9)) and (RoundCounts.roundsToRecount() must beEmpty)
     }
 
     "report a count changed by hand once the round is clean (invariant 5), and repair it at the next recount" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, _) = round(Map(1L -> Seq(1, 0), 2L -> Seq(0, 0)))
+      implicit val contest: ContestJury = newContest()
+      val f = files(2)
+      val (r, _) = round(Map(f(1) -> Seq(1, 0), f(2) -> Seq(0, 0)))
       recompute.untilClean()
-      sql"UPDATE round_image SET assigned = 9 WHERE round_id = $r AND page_id = 2".update()
+      sql"UPDATE round_image SET assigned = 9 WHERE round_id = $r AND page_id = ${f(2)}".update()
       val reported = RoundImageInvariants.violations(r)
       DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
       val whileDirty = RoundImageInvariants.violations(r)
       recompute.untilClean()
-      (reported === Seq(RoundImageInvariants.Violation(5, r, 2L))) and (whileDirty must beEmpty) and
-        (counts(r, 2L) === Counts(2, 0, 0, 0, 0)) and (RoundImageInvariants.violations(r) must beEmpty)
+      (reported === Seq(RoundImageInvariants.Violation(5, r, f(2)))) and (whileDirty must beEmpty) and
+        (counts(r, f(2)) === Counts(2, 0, 0, 0, 0)) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "leave the round dirty when a bulk write lands between two windows of its recount, and recount it again" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, _) = round(Map(1L -> Seq(1, 0), 2L -> Seq(0, 0), 3L -> Seq(0, 1), 4L -> Seq(0, 0)))
+      implicit val contest: ContestJury = newContest()
+      val f = files(4)
+      val (r, _) = round(Map(f(1) -> Seq(1, 0), f(2) -> Seq(0, 0), f(3) -> Seq(0, 1), f(4) -> Seq(0, 0)))
       val key = RoundDistributionHandler.dedupeKey(r)
       val first = WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, key, limit = 2))
       val RecountStep.Ran(w1, from) = first: @unchecked
       // a third juror's vote inserted on file 1, already counted, and on file 4, not yet
       val j3 = newJurors(1).head
-      TestData.insertVotes(Seq(Vote(1L, j3.getId, r, 1), Vote(4L, j3.getId, r, -1)))
+      TestData.insertVotes(Seq(Vote(f(1), j3.getId, r, 1), Vote(f(4), j3.getId, r, -1)))
       var step = WriteTx.write(implicit s => RoundCounts.roundWindow(r, Some(from), w1.next, key, limit = 2))
       while (step.isInstanceOf[RecountStep.Ran] && step.asInstanceOf[RecountStep.Ran].window.next.isDefined) {
         val RecountStep.Ran(w, g) = step: @unchecked
         step = WriteTx.write(implicit s => RoundCounts.roundWindow(r, Some(g), w.next, key, limit = 2))
       }
       val afterPass = gen(r)
-      val staleFile1 = counts(r, 1L)
-      val file4 = counts(r, 4L)
+      val staleFile1 = counts(r, f(1))
+      val file4 = counts(r, f(4))
       recompute.untilClean()
       // the insert of round() bumped the generation to 2; the third juror's to 3
-      (from === 2L) and (w1.next === Some(2L)) and (afterPass === (3L -> 2L)) and
+      (from === 2L) and (w1.next === Some(f(2))) and (afterPass === (3L -> 2L)) and
         (RoundCounts.isClean(r) must beTrue) and
         // file 1 was counted before the insert; file 4 after it
         (staleFile1 === Counts(2, 1, 1, 0, 1)) and (file4 === Counts(3, 1, 0, 1, -1)) and
-        (counts(r, 1L) === Counts(3, 2, 2, 0, 2)) and (RoundCounts.drift(r) must beEmpty)
+        (counts(r, f(1)) === Counts(3, 2, 2, 0, 2)) and (RoundCounts.drift(r) must beEmpty)
     }
 
     "not lose a vote cast between two windows of a recount: its file stays marked" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1, _)) = round(Map(1L -> Seq(0, 0), 2L -> Seq(0, 0), 3L -> Seq(0, 0)))
+      implicit val contest: ContestJury = newContest()
+      val f = files(3)
+      val (r, Seq(j1, _)) = round(Map(f(1) -> Seq(0, 0), f(2) -> Seq(0, 0), f(3) -> Seq(0, 0)))
       val key = RoundDistributionHandler.dedupeKey(r)
       val RecountStep.Ran(w1, from) =
         WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, key, limit = 2)): @unchecked
-      TestData.rateVote(1L, j1.getId, r, 1) === 1
+      TestData.rateVote(f(1), j1.getId, r, 1) === 1
       val RecountStep.Ran(w2, _) =
         WriteTx.write(implicit s => RoundCounts.roundWindow(r, Some(from), w1.next, key, limit = 2)): @unchecked
-      val afterPass = (counts(r, 1L), entries(r), RoundCounts.isClean(r))
+      val afterPass = (counts(r, f(1)), entries(r), RoundCounts.isClean(r))
       recompute.untilClean()
-      (w2.next must beNone) and (afterPass === ((Counts(2, 0, 0, 0, 0), Seq(1L), false))) and
-        (counts(r, 1L) === Counts(2, 1, 1, 0, 1)) and (entries(r) must beEmpty) and (RoundCounts.isClean(r) must beTrue)
+      (w2.next must beNone) and (afterPass === ((Counts(2, 0, 0, 0, 0), Seq(f(1)), false))) and
+        (counts(r, f(1)) === Counts(2, 1, 1, 0, 1)) and (entries(r) must beEmpty) and (RoundCounts.isClean(
+          r) must beTrue)
     }
 
     "wait for a round being distributed, keeping the files marked by votes for its end" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1)) = round(Map(1L -> Seq(0), 2L -> Seq(0)))
+      implicit val contest: ContestJury = newContest()
+      val f = files(2)
+      val (r, Seq(j1)) = round(Map(f(1) -> Seq(0), f(2) -> Seq(0)))
       sql"UPDATE round SET distributing = 1 WHERE id = $r".update()
-      TestData.rateVote(1L, j1.getId, r, 1)
+      TestData.rateVote(f(1), j1.getId, r, 1)
       val summary = recompute.untilClean()
-      val whileDistributing = (gen(r), counts(r, 1L), counts(r, 2L), entries(r))
+      val whileDistributing = (gen(r), counts(r, f(1)), counts(r, f(2)), entries(r))
       sql"UPDATE round SET distributing = 0 WHERE id = $r".update()
       recompute.untilClean()
-      (summary.skipped === 2) and (whileDistributing === ((2L -> 0L, Counts.Zero, Counts.Zero, Seq(1L)))) and
-        (counts(r, 2L) === Counts(1, 0, 0, 0, 0)) and (RoundCounts.isClean(r) must beTrue)
+      (summary.skipped === 2) and (whileDistributing === ((2L -> 0L, Counts.Zero, Counts.Zero, Seq(f(1))))) and
+        (counts(r, f(2)) === Counts(1, 0, 0, 0, 0)) and (RoundCounts.isClean(r) must beTrue)
     }
 
     "drop the entries of a round that no longer exists, and recount an empty round" in {
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
+      val f = files(2)
       val empty = TestData.insertRound(Round(None, 1, None, contest.getId)).getId
-      sql"INSERT INTO round_image_dirty (round_id, page_id) VALUES (999, 1), (999, 2)".update()
+      // round 999: no such round (below the test database's ids)
+      sql"INSERT INTO round_image_dirty (round_id, page_id) VALUES (999, ${f(1)}), (999, ${f(2)})".update()
       recompute.untilClean()
       (entries(999L) must beEmpty) and (RoundCounts.isClean(empty) must beTrue) and (gen(empty) === (1L -> 1L))
     }
 
     "take its budget: a tick stops between windows, the next goes on from there" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, _) = round((1L to 9L).map(_ -> Seq(1)).toMap)
+      implicit val contest: ContestJury = newContest()
+      val f = files(9)
+      val (r, _) = round((1 to 9).map(f(_) -> Seq(1)).toMap)
       val slow = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false, window = 2,
         budget = Duration.Zero))
       val firstTick = slow.runOnce()
@@ -259,10 +282,11 @@ class RoundCountsSpec extends DbSpec {
     }
 
     "refuse to run on a connection that isn't READ COMMITTED, writing nothing and keeping the marks" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1)) = round(Map(1L -> Seq(0)))
+      implicit val contest: ContestJury = newContest()
+      val f = files(1)
+      val (r, Seq(j1)) = round(Map(f(1) -> Seq(0)))
       recompute.untilClean()
-      TestData.rateVote(1L, j1.getId, r, 1)
+      TestData.rateVote(f(1), j1.getId, r, 1)
       DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
       // the pool at REPEATABLE READ, as a misconfigured production pool would be
       ConnectionPool.singleton(HikariTestPool(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,
@@ -270,11 +294,11 @@ class RoundCountsSpec extends DbSpec {
         isolation = Some("TRANSACTION_REPEATABLE_READ"), refuseNested = true))
       val refused = try recompute.untilClean()
       finally SharedTestDb.reregisterDefault()
-      val kept = (entries(r), gen(r), counts(r, 1L))
+      val kept = (entries(r), gen(r), counts(r, f(1)))
       val fixed = recompute.untilClean()
       (refused.refusedIsolation === Some("REPEATABLE-READ")) and (refused.windows === 0) and
-        (kept === ((Seq(1L), 3L -> 2L, Counts(1, 0, 0, 0, 0)))) and (fixed.refusedIsolation must beNone) and
-        (counts(r, 1L) === Counts(1, 1, 1, 0, 1)) and (RoundCounts.isClean(r) must beTrue)
+        (kept === ((Seq(f(1)), 3L -> 2L, Counts(1, 0, 0, 0, 0)))) and (fixed.refusedIsolation must beNone) and
+        (counts(r, f(1)) === Counts(1, 1, 1, 0, 1)) and (RoundCounts.isClean(r) must beTrue)
     }
   }
 }

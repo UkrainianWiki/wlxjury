@@ -11,6 +11,7 @@ import services.distribution.RoundDistributionHandler.PrevVotes
 import services.imports.DeletedFiles
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.util.Random
 
@@ -84,14 +85,16 @@ class RoundImageReadParitySpec extends DbSpec {
 
   /** 60 files in regions 07 (07-101, 07-102) and 14, every 9th without a monument id, every
     * 5th by Alice or Bob; rounds 1-4 (4 closed), 5 jurors, each round a random subset of the
-    * files to 1-3 jurors with random rates; then the app's bulk writers.
+    * files to 1-3 jurors with random rates; then the app's bulk writers. The rounds and the files' page ids
+    * ([[Unique.pageIds]], ascending: file `n`'s is `pages(n - 1)`).
     */
-  private def setUp(seed: Int): Seq[Long] = {
+  private def setUp(seed: Int): (Seq[Long], Seq[Long]) = {
+    val pages = Unique.pageIds(60)
     val contest = TestData.insertContest(None, "WLM", 2026, "Ukraine")
     val rounds = (1 to 4).map(n =>
       TestData.insertRound(Round(None, n, contestId = contest.getId, active = n != 4)).getId)
     val jurors = (1 to 5).map(n =>
-      TestData.createAccount(User(s"Juror $n", s"juror$n@example.com", None, Set("jury"), contestId = contest.id)))
+      TestData.createAccount(User(s"Juror $n", Unique.email(s"juror$n"), None, Set("jury"), contestId = contest.id)))
     val images = (1 to 60).map { n =>
       val monument = n match {
         case _ if n % 9 == 0 => None
@@ -99,7 +102,7 @@ class RoundImageReadParitySpec extends DbSpec {
         case _ if n % 3 == 1 => Some(f"07-101-$n%04d")
         case _               => Some(f"07-102-$n%04d")
       }
-      Image(n.toLong, s"File:Image$n.jpg", None, None, 640, 480, monument,
+      Image(pages(n - 1), s"File:Image$n.jpg", None, None, 640, 480, monument,
         author = if (n % 5 == 0) Some(authors(n % 2)) else None)
     }
     TestData.insertImages(images)
@@ -115,14 +118,16 @@ class RoundImageReadParitySpec extends DbSpec {
     }
     // votes no read lists: without a page id, and of a round that doesn't exist
     sql"INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (NULL, 1, 1, ${rounds.head}, '07-101-9999')".update()
-    sql"INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (1, 1, 1, 999, '07-101-0001')".update()
+    // (999: below the database's first id, 1,000,000)
+    sql"INSERT INTO vote (page_id, rate, jury_id, round_id, monument_id) VALUES (${pages.head}, 1, 1, 999, '07-101-0001')"
+      .update()
     // files deleted on Commons: aside in the open rounds; some restored
-    val deleted = (1 to 60).filter(_ => random.nextInt(6) == 0).map(_.toLong)
-    DB.localTx(implicit s => DeletedFiles.markDeleted(deleted))
-    DB.localTx(implicit s => DeletedFiles.restore(deleted.filter(_ % 2 == 0)))
+    val deleted = (1 to 60).filter(_ => random.nextInt(6) == 0)
+    DB.localTx(implicit s => DeletedFiles.markDeleted(deleted.map(n => pages(n - 1))))
+    DB.localTx(implicit s => DeletedFiles.restore(deleted.filter(_ % 2 == 0).map(n => pages(n - 1))))
     // a file moved, one removed, the unrated votes of round 3
-    TestVoteWrites.setRound(7L, rounds(0), rounds(1))
-    TestVoteWrites.removeImage(11L, rounds(1))
+    TestVoteWrites.setRound(pages(6), rounds(0), rounds(1))
+    TestVoteWrites.removeImage(pages(10), rounds(1))
     TestVoteWrites.removeUnrated(rounds(2))
     // the reference queries read the votes, where a file with no votes left is in no round; since
     // P3-1 its row stays (a file filled and not distributed yet), which RoundImageVotelessReadersSpec
@@ -131,7 +136,7 @@ class RoundImageReadParitySpec extends DbSpec {
              AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.round_id = ri.round_id AND v.page_id = ri.page_id)
              AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.round_id = ri.round_id AND d.page_id = ri.page_id)"""
       .update()
-    rounds
+    (rounds, pages)
   }
 
   "the reads backed by round_image" should {
@@ -139,9 +144,8 @@ class RoundImageReadParitySpec extends DbSpec {
     "give what the vote-based queries gave, over random data" in {
       forall(Seq(1, 2, 3)) { seed =>
         SharedTestDb.truncateAll()
-        val rounds = setUp(seed)
+        val (rounds, pages) = setUp(seed)
         val members = authors.zipWithIndex.map { case (a, i) => a -> CoiMembers.Member(i.toLong + 1, a, "board") }.toMap
-        val pages = (1L to 60L)
         (forall(rounds)(r => RoundImageInvariants.violations(r) must beEmpty)) and
           (ImageJdbc.imageCountByRounds(rounds) === Old.imageCountByRounds(rounds)) and
           forall(rounds) { r =>
