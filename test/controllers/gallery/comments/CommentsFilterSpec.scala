@@ -33,7 +33,7 @@ class CommentsFilterSpec extends AppDbSpec {
         val page =
           contentAsString(get(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?comments=1"))
         val doc = Jsoup.parse(page)
-        doc.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === Seq(1L, 3L, 5L)
+        doc.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === f.ps(1, 3, 5)
         // the menu on, its number the page's (its rendering: views.site.NavbarMenusViewSpec); "All files" drops the filter
         NavMenus.button(doc, "comments-menu") === Some("With comments 3")
         val on = NavMenus.current(doc, "comments-menu").get
@@ -41,7 +41,7 @@ class CommentsFilterSpec extends AppDbSpec {
         on.count === Some(3)
         NavMenus.comments(doc).find(_.name == "All files").flatMap(_.href).get must not(contain("comments="))
         doc.select("#gallery img").asScala.map(i => i.attr("data-pageId") -> i.attr("data-comments")) ===
-          Seq("1" -> "2", "3" -> "1", "5" -> "1")
+          Seq(f.p(1).toString -> "2", f.p(3).toString -> "1", f.p(5).toString -> "1")
         doc.selectFirst("#gallery img").attr("data-comments-label") === "2 comments"
         // the Votes choices keep the filter, counting what they open: the choice's files with
         // comments (decision 2 = A of the round filters proposal v4; all the juror's files before)
@@ -60,7 +60,7 @@ class CommentsFilterSpec extends AppDbSpec {
         val f = fixture()
         val doc = Jsoup.parse(contentAsString(
           get(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror1.getId}/page/1?filter=selected")))
-        doc.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === Seq(1L, 2L)
+        doc.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === f.ps(1, 2)
         NavMenus.button(doc, "comments-menu") === Some("Comments 1")
         NavMenus.current(doc, "comments-menu").map(_.name) === Some("All files")
         val on = NavMenus.comments(doc).find(_.name == "Only with comments").get
@@ -75,7 +75,7 @@ class CommentsFilterSpec extends AppDbSpec {
         val f = fixture()
         val result = get(app, f.juror1, s"/gallery/round/${f.round.getId}/user/${f.juror2.getId}/page/1?comments=1")
         status(result) === FORBIDDEN
-        contentAsString(result) must not(contain("File:Image7.jpg"))
+        contentAsString(result) must not(contain(s"File:Image${f.p(7)}.jpg"))
         status(get(app, f.juror1, s"/byrate/round/${f.round.getId}/user/0/page/1?comments=1")) === FORBIDDEN
       }
     }
@@ -85,10 +85,10 @@ class CommentsFilterSpec extends AppDbSpec {
         val f = fixture()
         def ids(path: String) = Jsoup.parse(contentAsString(get(app, f.organizer, path)))
         val juror2 = ids(s"/gallery/round/${f.round.getId}/user/${f.juror2.getId}/page/1?comments=1")
-        juror2.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === Seq(5L, 7L)
+        juror2.select("#gallery img").asScala.map(_.attr("data-pageId").toLong) === f.ps(5, 7)
         NavMenus.button(juror2, "comments-menu") === Some("With comments 2")
         val all = ids(s"/byrate/round/${f.round.getId}/user/0/page/1?comments=1")
-        all.select("li.gallerybox").asScala.map(_.id.toLong).sorted === Seq(1L, 3L, 5L, 7L)
+        all.select("li.gallerybox").asScala.map(_.id.toLong).sorted === f.ps(1, 3, 5, 7)
         // the by-rate tiles' comment chips, links to each file's large view at its comments in this
         // list, their words for screen readers saying so
         all.select("li.gallerybox a.wlx-chip-comments .visually-hidden").asScala.map(_.text).sorted ===
@@ -111,13 +111,13 @@ class CommentsFilterSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val doc = Jsoup.parse(contentAsString(
-          get(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/3?comments=1")))
+          get(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(3)}?comments=1")))
         val links = doc.select("a[href*=/large/]").asScala.map(_.attr("href"))
         links must not(beEmpty)
         forall(links)(_ must contain("comments=1"))
-        doc.select("a[href*=/pageid/1?]").size must be_>(0)
-        doc.select("a[href*=/pageid/5?]").size must be_>(0)
-        doc.select("a[href*=/pageid/2?], a[href*=/pageid/4?]").size === 0
+        doc.select(s"a[href*=/pageid/${f.p(1)}?]").size must be_>(0)
+        doc.select(s"a[href*=/pageid/${f.p(5)}?]").size must be_>(0)
+        doc.select(s"a[href*=/pageid/${f.p(2)}?], a[href*=/pageid/${f.p(4)}?]").size === 0
         doc.selectFirst("form#addComment").attr("action") must contain("comments=1")
         // the strip's file 5, with its comment chip: a link to its large view in this list at its
         // comments, beside the thumbnail's link (not in it)
@@ -126,7 +126,7 @@ class CommentsFilterSpec extends AppDbSpec {
         val stripChip =
           doc.selectFirst("#large-next .thumb_small > .wlx-tile-foot > .wlx-tile-chips > a.wlx-chip-comments")
         stripChip.attr("href") must beMatching(
-          s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/5\\?.*comments=1.*#comments")
+          s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(5)}\\?.*comments=1.*#comments")
         stripChip.parents().asScala.filter(_.tagName == "a") must beEmpty
         // file 3's one comment: from the earlier round, its stored time (a zone id) read
         val comment = doc.selectFirst(".large-comments .msg")
@@ -139,7 +139,7 @@ class CommentsFilterSpec extends AppDbSpec {
     "show a juror a comment from another round with its author, time and text, never that round's name or id" in {
       testDbApp { app =>
         val f = fixture()
-        val path = s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/3"
+        val path = s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(3)}"
         val html = contentAsString(get(app, f.juror1, path))
         val comment = Jsoup.parse(html).selectFirst(".large-comments .msg")
         comment.selectFirst(".wlx-comment-meta strong").text === "Org"
@@ -165,7 +165,7 @@ class CommentsFilterSpec extends AppDbSpec {
         val f = fixture()
         forall(Seq(f.juror1.getId, 0L)) { asUserId =>
           val doc = Jsoup.parse(contentAsString(
-            get(app, f.organizer, s"/large/round/${f.round.getId}/user/$asUserId/pageid/3")))
+            get(app, f.organizer, s"/large/round/${f.round.getId}/user/$asUserId/pageid/${f.p(3)}")))
           doc.selectFirst(".large-comments .wlx-comment-round").text must contain("Pre-screening")
         }
       }
@@ -175,7 +175,7 @@ class CommentsFilterSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val doc = Jsoup.parse(contentAsString(
-          get(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/1")))
+          get(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(1)}")))
         doc.select(".large-comments .msg").asScala.map(_.selectFirst(".wlx-comment-body").text) === Seq("first",
           "second")
         doc.select(".large-comments .wlx-comment-round").size === 0
@@ -197,20 +197,20 @@ class CommentsFilterSpec extends AppDbSpec {
           status(result) === SEE_OTHER
           redirectLocation(result).get
         }
-        val fromJuror2 = commentFrom(f.organizer, list(f, f.juror2.getId), 5)
-        fromJuror2 must startWith(s"/large/round/${f.round.getId}/user/${f.juror2.getId}/pageid/5?")
+        val fromJuror2 = commentFrom(f.organizer, list(f, f.juror2.getId), f.p(5))
+        fromJuror2 must startWith(s"/large/round/${f.round.getId}/user/${f.juror2.getId}/pageid/${f.p(5)}?")
         fromJuror2 must contain("comments=1")
         val fromAll = commentFrom(f.organizer,
           list(f, 0, VoteFilter.Rate(1), ListOrder.Binary(BinaryOrder.Default),
             GalleryView.ByRate),
-          7)
-        fromAll must startWith(s"/large/round/${f.round.getId}/user/0/pageid/7?")
+          f.p(7))
+        fromAll must startWith(s"/large/round/${f.round.getId}/user/0/pageid/${f.p(7)}?")
         forall(Seq("module=byrate", "filter=selected", "comments=1"))(p => fromAll must contain(p))
         // a juror naming another juror's list: their comment on their own file is added, and they go
         // back to their own list, never the other's
-        val juror = commentFrom(f.juror1, list(f, f.juror2.getId), 5)
-        juror must startWith(s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/5?")
-        CommentJdbc.findBySubjectAndContest(5, f.contest.getId).count(_.userId == f.juror1.getId) === 1
+        val juror = commentFrom(f.juror1, list(f, f.juror2.getId), f.p(5))
+        juror must startWith(s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(5)}?")
+        CommentJdbc.findBySubjectAndContest(f.p(5), f.contest.getId).count(_.userId == f.juror1.getId) === 1
       }
     }
 
@@ -220,13 +220,13 @@ class CommentsFilterSpec extends AppDbSpec {
         val l = list(f, f.juror1.getId)
         // the vote form, its field naming the page's rating, the round's (every vote names it)
         val result = route(app,
-          FakeRequest(POST, l.voteUrl(3, 1))
+          FakeRequest(POST, l.voteUrl(f.p(3), 1))
             .withSession(Secured.UserName -> f.juror1.email).withFormUrlEncodedBody(
               LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken)
           .get
         status(result) === SEE_OTHER
         val location = redirectLocation(result).get
-        location must contain("/pageid/5")
+        location must contain(s"/pageid/${f.p(5)}")
         location must contain("comments=1")
       }
     }
@@ -257,7 +257,7 @@ class CommentsFilterSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val (hrefs, shown, said, summary, msgs, anchors) =
-          linkOf(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/1")
+          linkOf(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(1)}")
         msgs === 2
         hrefs === Seq("#comments")
         anchors === 1
@@ -266,7 +266,7 @@ class CommentsFilterSpec extends AppDbSpec {
         summary.last === "badge"
         // file 3: one comment, from an earlier round, as its section shows
         val (_, shown3, said3, _, msgs3, _) =
-          linkOf(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/3")
+          linkOf(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(3)}")
         (msgs3, shown3, said3) === ((1, Seq("1"), Seq("1 comment: open the comments")))
       }
     }
@@ -275,7 +275,7 @@ class CommentsFilterSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val (hrefs, _, _, _, msgs, anchors) =
-          linkOf(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/4")
+          linkOf(app, f.juror1, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(4)}")
         msgs === 0
         anchors === 1 // the open round's comment box
         hrefs must beEmpty
@@ -286,11 +286,11 @@ class CommentsFilterSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture()
         val (hrefs, shown, said, summary, msgs, anchors) =
-          linkOf(app, f.organizer, s"/large/round/${f.round.getId}/user/0/pageid/1")
+          linkOf(app, f.organizer, s"/large/round/${f.round.getId}/user/0/pageid/${f.p(1)}")
         (hrefs, shown, said, msgs, anchors) === ((Seq("#comments"), Seq("2"), Seq("2 comments: open the comments"), 2, 1))
         summary === Seq("wlx-large-tally", "badge")
         val (hrefs1, shown1, _, _, msgs1, _) =
-          linkOf(app, f.organizer, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/3")
+          linkOf(app, f.organizer, s"/large/round/${f.round.getId}/user/${f.juror1.getId}/pageid/${f.p(3)}")
         (hrefs1, shown1, msgs1) === ((Seq("#comments"), Seq("1"), 1))
       }
     }

@@ -12,6 +12,7 @@ import scalikejdbc._
 import services.counts.RoundCountsRecompute
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.Future
@@ -27,7 +28,14 @@ class RoundCountsVoteSpec extends AppDbSpec {
 
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false))
 
-  private case class Fixture(contest: ContestJury, round: Round, jurors: Seq[User], pages: Seq[Long])
+  private case class Fixture(contest: ContestJury, round: Round, jurors: Seq[User], pages: Seq[Long]) {
+
+    /** The page id of file `n` (1-3), allocated per example. */
+    def p(n: Int): Long = pages(n - 1)
+
+    /** The page ids of files `ns`, in that order. */
+    def ps(ns: Int*): Seq[Long] = ns.map(p)
+  }
 
   private var lastUser = 0
 
@@ -41,10 +49,10 @@ class RoundCountsVoteSpec extends AppDbSpec {
     val jurors = (1 to 2).map { _ =>
       lastUser += 1
       TestData.createAccount(
-        User(s"Juror $lastUser", s"juror$lastUser@example.com", None, Set("jury"), contestId = contest.id))
+        User(s"Juror $lastUser", Unique.email(s"juror$lastUser"), None, Set("jury"), contestId = contest.id))
     }
     TestData.addRoundUsers(round, jurors.map(j => RoundUser(round.getId, j.getId, "jury", active = true)))
-    val images = (1L to 3L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
+    val images = Unique.pageIds(3).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
     TestData.insertImages(images)
     TestData.insertVotes(for (j <- jurors; image <- images) yield Vote(image, j, round, rate = 0))
     recompute.untilClean()
@@ -91,10 +99,11 @@ class RoundCountsVoteSpec extends AppDbSpec {
         val f = fixture(Round.binaryRound)
         val Seq(j1, j2) = f.jurors
         val statuses = Seq(
-          gallery(app, f, j1, 1L, 1), gallery(app, f, j1, 2L, -1), large(app, f, j2, 1L, 1), large(app, f, j2, 3L, -1)
+          gallery(app, f, j1, f.p(1), 1), gallery(app, f, j1, f.p(2), -1), large(app, f, j2, f.p(1), 1),
+          large(app, f, j2, f.p(3), -1)
         ).map(status(_))
         val marked = entries(f.round.getId)
-        (statuses.forall(s => s == OK || s == SEE_OTHER) must beTrue) and (marked === Seq(1L, 2L, 3L)) and
+        (statuses.forall(s => s == OK || s == SEE_OTHER) must beTrue) and (marked === f.ps(1, 2, 3)) and
           // shadow until P2b: the counts wait for the recompute
           (counts(f) === Seq.fill(3)(Counts(2, 0, 0, 0, 0))) and recounted(f) and
           (counts(f) === Seq(Counts(2, 2, 2, 0, 2), Counts(2, 1, 0, 1, -1), Counts(2, 1, 0, 1, -1)))
@@ -107,10 +116,10 @@ class RoundCountsVoteSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture(Round.ratesById(10), criteria = Seq(1L, 2L))
         val Seq(j1, j2) = f.jurors
-        status(large(app, f, j1, 1L, 6, criterion = Some(1L)))
+        status(large(app, f, j1, f.p(1), 6, criterion = Some(1L)))
         val partly = (entries(f.round.getId), { recompute.untilClean(); counts(f).head })
-        Seq(large(app, f, j1, 1L, 8, criterion = Some(2L)), large(app, f, j2, 1L, 3, criterion = Some(1L)),
-          large(app, f, j2, 1L, 4, criterion = Some(2L))).map(status(_))
+        Seq(large(app, f, j1, f.p(1), 8, criterion = Some(2L)), large(app, f, j2, f.p(1), 3, criterion = Some(1L)),
+          large(app, f, j2, f.p(1), 4, criterion = Some(2L))).map(status(_))
         (partly === ((Nil, Counts(2, 0, 0, 0, 0)))) and recounted(f) and (counts(f).head === Counts(2, 2, 2, 0, 21))
       }
     }
@@ -125,10 +134,10 @@ class RoundCountsVoteSpec extends AppDbSpec {
         val f = fixture(Round.ratesById(5), worstMark = true)
         val Seq(j1, j2) = f.jurors
         val statuses =
-          Seq(gallery(app, f, j1, 1L, -1), large(app, f, j2, 1L, 4), large(app, f, j1, 2L, -1)).map(status(_))
+          Seq(gallery(app, f, j1, f.p(1), -1), large(app, f, j2, f.p(1), 4), large(app, f, j1, f.p(2), -1)).map(status(_))
         val marked = entries(f.round.getId)
-        (statuses === Seq(OK, SEE_OTHER, SEE_OTHER)) and (marked === Seq(1L, 2L)) and
-          (Seq(rate(f, j1, 1L), rate(f, j2, 1L), rate(f, j1, 2L)) === Seq(-1, 4, -1)) and recounted(f) and
+        (statuses === Seq(OK, SEE_OTHER, SEE_OTHER)) and (marked === f.ps(1, 2)) and
+          (Seq(rate(f, j1, f.p(1)), rate(f, j2, f.p(1)), rate(f, j1, f.p(2))) === Seq(-1, 4, -1)) and recounted(f) and
           // (assigned, voted, approvals, rejections, rate_sum): the grades' sum is rate_sum + rejections
           (counts(f) === Seq(Counts(2, 2, 1, 1, 3), Counts(2, 1, 0, 1, -1), Counts(2, 0, 0, 0, 0)))
       }
@@ -138,11 +147,12 @@ class RoundCountsVoteSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture(Round.ratesById(5), worstMark = true)
         val Seq(j1, _) = f.jurors
-        status(gallery(app, f, j1, 1L, -1))
+        status(gallery(app, f, j1, f.p(1), -1))
         recounted(f)
-        status(large(app, f, j1, 1L, 0))
+        status(large(app, f, j1, f.p(1), 0))
         val marked = entries(f.round.getId)
-        (rate(f, j1, 1L) === 0) and (marked === Seq(1L)) and recounted(f) and (counts(f).head === Counts(2, 0, 0, 0, 0))
+        (rate(f, j1, f.p(1)) === 0) and (marked === f.ps(1)) and recounted(f) and (counts(f).head === Counts(2, 0, 0, 0,
+          0))
       }
     }
 
@@ -150,11 +160,11 @@ class RoundCountsVoteSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture(Round.ratesById(5))
         val Seq(j1, _) = f.jurors
-        status(gallery(app, f, j1, 1L, 3))
-        val tile = gallery(app, f, j1, 1L, -1)
-        val largeView = large(app, f, j1, 1L, -1)
+        status(gallery(app, f, j1, f.p(1), 3))
+        val tile = gallery(app, f, j1, f.p(1), -1)
+        val largeView = large(app, f, j1, f.p(1), -1)
         (status(tile) === BAD_REQUEST) and (contentAsJson(tile) \ "error").as[String] === "invalid_rate" and
-          (status(largeView) === BAD_REQUEST) and (rate(f, j1, 1L) === 3)
+          (status(largeView) === BAD_REQUEST) and (rate(f, j1, f.p(1)) === 3)
       }
     }
 
@@ -162,8 +172,8 @@ class RoundCountsVoteSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture(Round.ratesById(10), criteria = Seq(1L, 2L), worstMark = true)
         val Seq(j1, _) = f.jurors
-        (status(large(app, f, j1, 1L, -1, criterion = Some(1L))) === BAD_REQUEST) and
-          (status(gallery(app, f, j1, 1L, -1)) === BAD_REQUEST) and (rate(f, j1, 1L) === 0)
+        (status(large(app, f, j1, f.p(1), -1, criterion = Some(1L))) === BAD_REQUEST) and
+          (status(gallery(app, f, j1, f.p(1), -1)) === BAD_REQUEST) and (rate(f, j1, f.p(1)) === 0)
       }
     }
 
@@ -171,7 +181,7 @@ class RoundCountsVoteSpec extends AppDbSpec {
       testDbApp { app =>
         val f = fixture(Round.binaryRound)
         val Seq(j1, _) = f.jurors
-        (status(gallery(app, f, j1, 1L, -1)) === OK) and (rate(f, j1, 1L) === -1)
+        (status(gallery(app, f, j1, f.p(1), -1)) === OK) and (rate(f, j1, f.p(1)) === -1)
       }
     }
   }
@@ -194,8 +204,8 @@ class RoundCountsVoteSpec extends AppDbSpec {
           ready.await(30, TimeUnit.SECONDS) must beTrue
           // both at once: each waits out the gate beside the other
           val t0 = System.nanoTime()
-          val tile = gallery(app, f, j1, 1L, 1)
-          val view = large(app, f, j1, 2L, 1)
+          val tile = gallery(app, f, j1, f.p(1), 1)
+          val view = large(app, f, j1, f.p(2), 1)
           val (tileStatus, tileBody) = (status(tile), contentAsString(tile))
           val tileMs = (System.nanoTime() - t0) / 1000000L
           val (viewStatus, viewTo, viewFlash) =
@@ -205,11 +215,11 @@ class RoundCountsVoteSpec extends AppDbSpec {
           (tileStatus === CONFLICT) and (tileBody must contain("round_paused")) and
             (tileMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 3000L)) and
             // the same file's large view (page 2), saying the vote wasn't saved
-            (viewStatus === SEE_OTHER) and (viewTo.exists(_.contains("/pageid/2")) must beTrue) and
+            (viewStatus === SEE_OTHER) and (viewTo.exists(_.contains(s"/pageid/${f.p(2)}")) must beTrue) and
             (viewTo.exists(_.startsWith("/large/")) must beTrue) and (viewFlash === Some("1")) and
-            (rate(f, j1, 1L) === 0) and (rate(f, j1, 2L) === 0) and
+            (rate(f, j1, f.p(1)) === 0) and (rate(f, j1, f.p(2)) === 0) and
             // the holder gone, the vote goes in
-            (status(gallery(app, f, j1, 1L, 1)) === OK) and (rate(f, j1, 1L) === 1)
+            (status(gallery(app, f, j1, f.p(1), 1)) === OK) and (rate(f, j1, f.p(1)) === 1)
         } finally { go.countDown(); pool.shutdownNow(): Unit }
       }
     }

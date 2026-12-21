@@ -10,6 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.FakeRequest
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -54,7 +55,7 @@ class OwnVotesSpec extends AppDbSpec {
         Round(None, 1, Some("B round"), contestId = b.getId, rates = Round.ratesById(5), active = true))
     def user(name: String, role: String, contest: ContestJury) =
       TestData.createAccount(
-        User(name, s"${name.toLowerCase.replace(" ", "")}@example.com", None, Set(role), contestId = contest.id))
+        User(name, Unique.email(name.toLowerCase.replace(" ", "")), None, Set(role), contestId = contest.id))
     val juror1 = user("Juror 1", "jury", a)
     val juror2 = user("Juror 2", "jury", a)
     val member = user("Member", "jury", a)
@@ -62,8 +63,11 @@ class OwnVotesSpec extends AppDbSpec {
     val organizer = user("Org", "organizer", a)
     val admin = user("Admin", "admin", a)
     val root =
-      TestData.createAccount(User("Root", "root@example.com", roles = Set(User.ROOT_ROLE), password = Some("hash")))
-    val images = (0L until 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
+      TestData.createAccount(User("Root", Unique.email("root"), roles = Set(User.ROOT_ROLE), password = Some("hash")))
+    // page ids per example; the titles name files 0 and 1, which the "never shows" assertions read
+    val images = Unique.pageIds(2).zipWithIndex.map { case (id, n) =>
+      Image(id, s"File:Image$n.jpg", None, None, 640, 480, Some(s"12-345-$n"))
+    }
     TestData.insertImages(images)
     Seq(roundA -> Seq(juror1, juror2), orgViewRound -> Seq(juror1, juror2), roundB -> Seq(jurorB)).foreach {
       case (r, jurors) =>
@@ -226,6 +230,7 @@ class OwnVotesSpec extends AppDbSpec {
     "find no member of the contest who is not in the round, user of another contest, or missing user in it" in {
       testDbApp { app =>
         val f = fixture()
+        // 999999: no account (the database assigns ids from 1,000,000)
         forall(Seq(f.member.getId, f.jurorB.getId, 999999L)) { asUserId =>
           views(app, f.organizer, f.roundA, asUserId, f.images.head.pageId, NOT_FOUND)
           val json = get(app, f.organizer, largePath(f.roundA, asUserId, f.images.head.pageId), json = true)
@@ -237,7 +242,7 @@ class OwnVotesSpec extends AppDbSpec {
     "view the round as a juror assigned to it who has not voted yet, listed in the juror menu" in {
       testDbApp { app =>
         val f = fixture()
-        val newcomer = TestData.createAccount(User("Newcomer", "newcomer@example.com", None, Set("jury"),
+        val newcomer = TestData.createAccount(User("Newcomer", Unique.email("newcomer"), None, Set("jury"),
           contestId = Some(f.roundA.contestId)))
         TestData.addRoundUsers(f.roundA, Seq(RoundUser(f.roundA.getId, newcomer.getId, "jury", active = true)))
 

@@ -13,6 +13,7 @@ import play.api.test.FakeRequest
 import scalikejdbc._
 import testkit.AppDbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.util.regex.Pattern
 import scala.concurrent.Future
@@ -63,14 +64,14 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val f = fixture(Round.binaryRound, binaryRates)
         val all = Seq("In file order", "By my rating", "Newest votes first", "Oldest votes first")
         val oneRate = Seq("In file order", "Newest votes first", "Oldest votes first")
-        (tiles(page(gallery(f, "?sort=latest-vote"), f)) === List(1L, 5L, 8L, 3L, 4L, 7L, 2L, 6L)) and
-          (tiles(page(gallery(f, "?sort=oldest-vote"), f)) === List(4L, 7L, 3L, 8L, 1L, 5L, 2L, 6L)) and
+        (tiles(page(gallery(f, "?sort=latest-vote"), f)) === f.ps(1, 5, 8, 3, 4, 7, 2, 6)) and
+          (tiles(page(gallery(f, "?sort=oldest-vote"), f)) === f.ps(4, 7, 3, 8, 1, 5, 2, 6)) and
           (menu(page(gallery(f, "?sort=latest-vote"), f)) === ((all, "Newest votes first"))) and
           (menu(page(gallery(f, "?filter=selected&sort=oldest-vote"), f)) === ((oneRate, "Oldest votes first"))) and
           (menu(page(gallery(f, "?filter=rejected&sort=rate"), f)) === ((oneRate, "In file order"))) and
           (menu(page(gallery(f, "?filter=unrated&sort=latest-vote"), f)) === ((Nil, "In file order"))) and
           // the older values still work
-          (tiles(page(gallery(f, "?sort=rate"), f)).take(4) === List(1L, 3L, 4L, 8L)) and
+          (tiles(page(gallery(f, "?sort=rate"), f)).take(4) === f.ps(1, 3, 4, 8)) and
           (menu(page(gallery(f, "?sort=file"), f)) === ((all, "In file order")))
       }
     }
@@ -86,13 +87,14 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
       * an organiser of the contest.
       */
     def others(f: Fixture): (User, User) = {
-      val other = TestData.createAccount(User("Other", "other@example.com", None, Set("jury"), contestId = f.contest.id))
+      val other =
+        TestData.createAccount(User("Other", Unique.email("other"), None, Set("jury"), contestId = f.contest.id))
       TestData.addRoundUsers(f.round, Seq(RoundUser(f.round.getId, other.getId, "jury", active = true)))
       TestData.insertVotes((1 to 8).map(p =>
-        Vote(p.toLong, other.getId, f.round.getId, if (p % 2 == 0) 1 else -1,
+        Vote(f.p(p), other.getId, f.round.getId, if (p % 2 == 0) 1 else -1,
           votedAt = time(if (p == 2) 59 else if (p == 6) 58 else p))))
       val organizer =
-        TestData.createAccount(User("Organizer", "org@example.com", None, Set("organizer"), contestId = f.contest.id))
+        TestData.createAccount(User("Organizer", Unique.email("org"), None, Set("organizer"), contestId = f.contest.id))
       (other, organizer)
     }
 
@@ -113,13 +115,13 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         }
         val all = List("In file order", "By rating", "Newest votes first", "Oldest votes first")
         val oneRate = List("In file order", "Newest votes first", "Oldest votes first")
-        (tiles(html("?sort=latest-vote")) === List(1L, 5L, 8L, 3L, 4L, 7L, 2L, 6L)) and
-          (tiles(html("?sort=oldest-vote")) === List(4L, 7L, 3L, 8L, 1L, 5L, 2L, 6L)) and
+        (tiles(html("?sort=latest-vote")) === f.ps(1, 5, 8, 3, 4, 7, 2, 6)) and
+          (tiles(html("?sort=oldest-vote")) === f.ps(4, 7, 3, 8, 1, 5, 2, 6)) and
           (menu(html("?sort=latest-vote")) === ((all, "Newest votes first"))) and
           (menu(html("?sort=rate")) === ((all, "By rating"))) and
           (html("?sort=rate") must not(contain("By my rating"))) and
           (menu(html("?filter=selected&sort=oldest-vote")) === ((oneRate, "Oldest votes first"))) and
-          (tiles(html("?filter=selected&sort=oldest-vote")) === List(4L, 3L, 8L, 1L)) and
+          (tiles(html("?filter=selected&sort=oldest-vote")) === f.ps(4, 3, 8, 1)) and
           (menu(html("?filter=unrated&sort=latest-vote")) === ((Nil, "In file order"))) and
           // the menu's links stay in that juror's list
           (Jsoup.parse(html("?sort=file")).select("a.dropdown-item[href*=sort=latest-vote]").asScala.map(_.attr("href"))
@@ -146,10 +148,10 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
         val elsewhere = TestData.insertContest(None, "Wiki Loves Earth", 2026, "Ukraine")
         val stranger =
           TestData.createAccount(
-            User("Stranger", "stranger@example.com", None, Set("organizer"), contestId = elsewhere.id))
+            User("Stranger", Unique.email("stranger"), None, Set("organizer"), contestId = elsewhere.id))
         // a juror of the contest, not of the round
         val outsider =
-          TestData.createAccount(User("Outsider", "outsider@example.com", None, Set("jury"), contestId = f.contest.id))
+          TestData.createAccount(User("Outsider", Unique.email("outsider"), None, Set("jury"), contestId = f.contest.id))
         def both(viewer: User, asUser: Long) = {
           val path = s"/gallery/round/${f.round.getId}/user/$asUser/page/1"
           val plain = getAs(path, viewer)
@@ -226,11 +228,11 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
           status(result) === OK
           contentAsString(result)
         }
-        val own = large(f.juror, f.juror.getId, 1L)
-        val ownUntimed = large(f.juror, f.juror.getId, 4L, "?sort=rate")
-        val ownUnrated = large(f.juror, f.juror.getId, 2L)
-        val asOrganizer = large(organizer, f.juror.getId, 8L, "?sort=latest-vote")
-        val all = large(organizer, 0L, 1L, "")
+        val own = large(f.juror, f.juror.getId, f.p(1))
+        val ownUntimed = large(f.juror, f.juror.getId, f.p(4), "?sort=rate")
+        val ownUnrated = large(f.juror, f.juror.getId, f.p(2))
+        val asOrganizer = large(organizer, f.juror.getId, f.p(8), "?sort=latest-vote")
+        val all = large(organizer, 0L, f.p(1), "")
         (own must beMatching(
           s"""(?s).*Voted\\s*<time class="wlx-vote-time" datetime="${Pattern.quote(iso(5))}">.*""")) and
           (ownUntimed must contain(
@@ -259,10 +261,10 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
             (mark.className, mark.text, Option(b.selectFirst(".wlx-large-vote-time")).map(_.text))
           }
         def controls(doc: Document) = doc.select(".large-side [data-vote-url]").size
-        val yes = large(organizer, f.juror.getId, 8L)
-        val no = large(organizer, f.juror.getId, 5L)
-        val untimed = large(organizer, f.juror.getId, 4L)
-        val unrated = large(organizer, f.juror.getId, 2L)
+        val yes = large(organizer, f.juror.getId, f.p(8))
+        val no = large(organizer, f.juror.getId, f.p(5))
+        val untimed = large(organizer, f.juror.getId, f.p(4))
+        val unrated = large(organizer, f.juror.getId, f.p(2))
         (block(yes) === Some(("wlx-viewed-vote-mark wlx-vote-selected", "Selected", Some(s"· Voted ${iso(3)}")))) and
           (block(no) === Some(("wlx-viewed-vote-mark wlx-vote-rejected", "Rejected", Some(s"· Voted ${iso(5)}")))) and
           (block(untimed) === Some(
@@ -274,24 +276,25 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
           (no.select(".wlx-viewed-vote-mark > i.bi-x-lg[aria-hidden=true]").size === 1) and
           (unrated.select(".wlx-viewed-vote-mark > i").size === 0) and
           // the juror's own buttons on an unrated file: ✓ to select, ✗ to reject, titles as before
-          (large(f.juror, f.juror.getId, 2L).select(".large-side [data-vote-url]").asScala.map(b =>
+          (large(f.juror, f.juror.getId, f.p(2)).select(".large-side [data-vote-url]").asScala.map(b =>
             (b.selectFirst("i").className, b.attr("title"))).toList ===
             List(("bi bi-check-lg", "Select image <Space>"), ("bi bi-x-lg", "Reject image <Delete>"))) and
           // whose vote it is: the large view has no navbar juror menu
           (forall(Seq(yes, no, untimed, unrated))(doc =>
             doc.select(".large-side .wlx-viewed-juror").text === "Juror")) and
-          (large(f.juror, f.juror.getId, 8L).select(".wlx-viewed-juror").size === 0) and
-          (large(organizer, 0L, 8L).select(".wlx-viewed-juror").size === 0) and
+          (large(f.juror, f.juror.getId, f.p(8)).select(".wlx-viewed-juror").size === 0) and
+          (large(organizer, 0L, f.p(8)).select(".wlx-viewed-juror").size === 0) and
           // the juror's own view: their vote buttons and the time after them, as before
-          (block(large(f.juror, f.juror.getId, 8L)) must beNone) and
-          (controls(large(f.juror, f.juror.getId, 8L)) must be_>(0)) and
-          (large(f.juror, f.juror.getId, 8L).select(".large-side .wlx-large-vote-time").text === s"Voted ${iso(3)}") and
+          (block(large(f.juror, f.juror.getId, f.p(8))) must beNone) and
+          (controls(large(f.juror, f.juror.getId, f.p(8))) must be_>(0)) and
+          (large(f.juror, f.juror.getId, f.p(8)).select(
+            ".large-side .wlx-large-vote-time").text === s"Voted ${iso(3)}") and
           // all the jurors' votes together: no one juror's vote or time
-          (block(large(organizer, 0L, 8L)) must beNone) and
-          (large(organizer, 0L, 8L).select(".wlx-large-vote-time").size === 0) and
+          (block(large(organizer, 0L, f.p(8))) must beNone) and
+          (large(organizer, 0L, f.p(8)).select(".wlx-large-vote-time").size === 0) and
           // a one-juror view and the juror's own have no tally
-          (large(organizer, f.juror.getId, 8L).select(".wlx-large-tally").size === 0) and
-          (large(f.juror, f.juror.getId, 8L).select(".wlx-large-tally").size === 0)
+          (large(organizer, f.juror.getId, f.p(8)).select(".wlx-large-tally").size === 0) and
+          (large(f.juror, f.juror.getId, f.p(8)).select(".wlx-large-tally").size === 0)
       }
     }
 
@@ -311,14 +314,14 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
             .map(t => (t.select("[aria-hidden=true]").text, t.select(".visually-hidden").text))
         }
         // the juror's and the other's votes: 8 yes and yes, 5 no and no, 3 yes and no, 2 unrated and yes
-        (tally(organizer, 0L, 8L) === Some(("2 0", "2 approvals, 0 rejections"))) and
-          (tally(organizer, 0L, 5L) === Some(("0 2", "0 approvals, 2 rejections"))) and
-          (tally(organizer, 0L, 3L) === Some(("1 1", "1 approval, 1 rejection"))) and
-          (forall(Seq(8L, 5L, 3L, 2L))(p => tally(organizer, 0L, p).map(_._2) === tiles.get(p))) and
+        (tally(organizer, 0L, f.p(8)) === Some(("2 0", "2 approvals, 0 rejections"))) and
+          (tally(organizer, 0L, f.p(5)) === Some(("0 2", "0 approvals, 2 rejections"))) and
+          (tally(organizer, 0L, f.p(3)) === Some(("1 1", "1 approval, 1 rejection"))) and
+          (forall(f.ps(8, 5, 3, 2))(p => tally(organizer, 0L, p).map(_._2) === tiles.get(p))) and
           // never for a juror: their own view, and all the jurors' votes refused or without it
-          (tally(f.juror, f.juror.getId, 8L) must beNone) and
-          (tally(f.juror, 0L, 8L) must beNone) and
-          (tally(other, 0L, 8L) must beNone)
+          (tally(f.juror, f.juror.getId, f.p(8)) must beNone) and
+          (tally(f.juror, 0L, f.p(8)) must beNone) and
+          (tally(other, 0L, f.p(8)) must beNone)
       }
     }
 
@@ -331,8 +334,8 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
           status(result) === OK
           Jsoup.parse(contentAsString(result)).selectFirst(".large-side")
         }
-        val rated = large(8L)
-        val unrated = large(2L)
+        val rated = large(f.p(8))
+        val unrated = large(f.p(2))
         (rated.select(".wlx-viewed-juror").text === "Juror") and
           (rated.selectFirst("#rate-number").text === "5") and
           (rated.selectFirst("#rate-image").attr("data-readonly") === "true") and
@@ -342,7 +345,7 @@ class VoteTimeOrderSpec extends AppDbSpec with ThrownExpectations {
           (unrated.select(".wlx-large-vote-time").size === 0) and {
             // a juror without a name: no empty line for it
             sql"UPDATE users SET fullname = '' WHERE id = ${f.juror.getId}".update()
-            large(8L).select(".wlx-viewed-juror").size === 0
+            large(f.p(8)).select(".wlx-viewed-juror").size === 0
           }
       }
     }
