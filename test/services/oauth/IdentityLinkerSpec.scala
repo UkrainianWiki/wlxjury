@@ -1,10 +1,12 @@
 package services.oauth
 
 import db.scalikejdbc.{AccountTokenJdbc, User, UserContestJdbc, UserIdentity, UserIdentityJdbc}
+import org.intracer.wmua.ContestJury
 import scalikejdbc._
 import services.AccountTokenService
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.time.ZonedDateTime
 
@@ -31,12 +33,10 @@ class IdentityLinkerSpec extends DbSpec {
     u
   }
 
-  /** A live invitation of the account to `email` into contest 10 as a juror, sent by root. */
-  private def invite(u: User, email: String): Long = {
-    val root = User.findByEmail("root@example.com").headOption
-      .getOrElse(
-        TestData.createAccount(User("root", "root@example.com", isRoot = true, emailVerifiedAt = Some(ZonedDateTime.now))))
-    TestData.createLink(u.getId, AccountTokenJdbc.Invitation, email, Some(10L), Some("jury"), root.id)._1
+  /** A live invitation of the account to `email` into the contest as a juror, sent by a root of its own. */
+  private def invite(u: User, email: String, contest: ContestJury): Long = {
+    val root = TestData.createRoot()
+    TestData.createLink(u.getId, AccountTokenJdbc.Invitation, email, contest.id, Some("jury"), root.id)._1
   }
 
   private def wikiVerified(u: User): Boolean = User.findById(u.getId).exists(_.wikiAccountVerified)
@@ -53,264 +53,292 @@ class IdentityLinkerSpec extends DbSpec {
 
   "resolve" should {
     "link a verified Google email to its verified account, then find it by subject" in {
-      val alice = user("alice@example.com")
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com")
 
-      IdentityLinker.resolve(google("g-1", "Alice@Example.com")).map(_.getId) === Right(alice.getId)
-      UserIdentityJdbc.find("google", "g-1").map(_.userId) === Some(alice.getId)
+      IdentityLinker.resolve(google(s"g-1$t", s"Alice$t@Example.com")).map(_.getId) === Right(alice.getId)
+      UserIdentityJdbc.find("google", s"g-1$t").map(_.userId) === Some(alice.getId)
 
       // the email changed at Google: the subject still signs in to the account
-      IdentityLinker.resolve(google("g-1", "alice@new.example")).map(_.getId) === Right(alice.getId)
-      UserIdentityJdbc.find("google", "g-1").flatMap(_.email) === Some("alice@new.example")
+      IdentityLinker.resolve(google(s"g-1$t", s"alice$t@new.example")).map(_.getId) === Right(alice.getId)
+      UserIdentityJdbc.find("google", s"g-1$t").flatMap(_.email) === Some(s"alice$t@new.example")
     }
 
     "accept an invitee's live invitation by the provider-verified address (decision 1, B3)" in {
-      createContests(10L)
-      val bob = invitee("bob@example.com")
-      val invitation = invite(bob, "bob@example.com")
+      val t = Unique.tag()
+      val contest = newContest()
+      val bob = invitee(s"bob$t@example.com")
+      val invitation = invite(bob, s"bob$t@example.com", contest)
 
-      IdentityLinker.resolve(google("g-2", "bob@example.com")).map(_.getId) === Right(bob.getId)
+      IdentityLinker.resolve(google(s"g-2$t", s"bob$t@example.com")).map(_.getId) === Right(bob.getId)
       val reloaded = User.findById(bob.getId).get
       reloaded.emailVerified must beTrue
       reloaded.authVersion !== bob.authVersion
       AccountTokenJdbc.find(invitation).flatMap(_.usedAt) must beSome
-      UserContestJdbc.find(bob.getId, 10L).map(_.role) === Some("jury")
-      UserIdentityJdbc.find("google", "g-2").map(_.userId) === Some(bob.getId)
+      UserContestJdbc.find(bob.getId, contest.getId).map(_.role) === Some("jury")
+      UserIdentityJdbc.find("google", s"g-2$t").map(_.userId) === Some(bob.getId)
     }
 
     "not link an invitee without a live invitation: none, revoked, expired, or to another address" in {
-      createContests(10L)
-      val bob = invitee("bob@example.com")
-      IdentityLinker.resolve(google("g-2", "bob@example.com")) === Left(LinkError.Unverified)
+      val t = Unique.tag()
+      val contest = newContest()
+      val bob = invitee(s"bob$t@example.com")
+      IdentityLinker.resolve(google(s"g-2$t", s"bob$t@example.com")) === Left(LinkError.Unverified)
 
-      val revoked = invite(bob, "bob@example.com")
+      val revoked = invite(bob, s"bob$t@example.com", contest)
       AccountTokenJdbc.revokeUnused(bob.getId, AccountTokenJdbc.AllPurposes)
-      IdentityLinker.resolve(google("g-2", "bob@example.com")) === Left(LinkError.Unverified)
+      IdentityLinker.resolve(google(s"g-2$t", s"bob$t@example.com")) === Left(LinkError.Unverified)
 
-      val expired = invite(bob, "bob@example.com")
+      val expired = invite(bob, s"bob$t@example.com", contest)
       sql"UPDATE account_token SET expires_at = NOW(3) - INTERVAL 1 SECOND WHERE id = $expired".update.apply()
-      IdentityLinker.resolve(google("g-2", "bob@example.com")) === Left(LinkError.Unverified)
+      IdentityLinker.resolve(google(s"g-2$t", s"bob$t@example.com")) === Left(LinkError.Unverified)
 
       // an invitation sent to another address (before an email fix) is not this one's
-      val other = invite(bob, "old@example.com")
-      IdentityLinker.resolve(google("g-2", "bob@example.com")) === Left(LinkError.Unverified)
+      val other = invite(bob, s"old$t@example.com", contest)
+      IdentityLinker.resolve(google(s"g-2$t", s"bob$t@example.com")) === Left(LinkError.Unverified)
       AccountTokenJdbc.find(other).flatMap(_.usedAt) must beNone
-      UserContestJdbc.find(bob.getId, 10L) must beNone
+      UserContestJdbc.find(bob.getId, contest.getId) must beNone
       User.findById(bob.getId).get.emailVerified must beFalse
-      UserIdentityJdbc.find("google", "g-2") must beNone
+      UserIdentityJdbc.find("google", s"g-2$t") must beNone
       revoked !== expired
     }
 
     "not link an account with a password and an unverified email (S2's pre-claim)" in {
+      val t = Unique.tag()
       // whoever registered the address without owning it holds the password
-      unverified("alice@example.com")
+      unverified(s"alice$t@example.com")
 
-      IdentityLinker.resolve(google("g-1", "alice@example.com")) === Left(LinkError.Unverified)
-      UserIdentityJdbc.find("google", "g-1") must beNone
+      IdentityLinker.resolve(google(s"g-1$t", s"alice$t@example.com")) === Left(LinkError.Unverified)
+      UserIdentityJdbc.find("google", s"g-1$t") must beNone
     }
 
     "take Google's verified email as proof only for Gmail or a Workspace account (M4, the user's decision)" in {
-      createContests(10L)
-      val gmail = user("someone@gmail.com")
-      IdentityLinker.resolve(google("g-1", "Someone@GMail.com", hd = None)).map(_.getId) === Right(gmail.getId)
+      val t = Unique.tag()
+      val contest = newContest()
+      val gmail = user(s"someone$t@gmail.com")
+      IdentityLinker.resolve(google(s"g-1$t", s"Someone$t@GMail.com", hd = None)).map(_.getId) === Right(gmail.getId)
 
-      val work = user("ann@example.org")
-      IdentityLinker.resolve(google("g-2", "ann@example.org", hd = Some("example.org"))).map(_.getId) === Right(
+      val work = user(s"ann$t@example.org")
+      IdentityLinker.resolve(google(s"g-2$t", s"ann$t@example.org", hd = Some("example.org"))).map(_.getId) === Right(
         work.getId)
 
       // no hd, not Gmail: refused even with email_verified, and nothing linked or verified
-      val other = invitee("bob@example.net")
-      invite(other, "bob@example.net")
-      IdentityLinker.resolve(google("g-3", "bob@example.net", hd = None)) === Left(LinkError.EmailNotAuthoritative)
-      user("carol@example.net")
-      IdentityLinker.resolve(google("g-4", "carol@example.net", hd = None)) === Left(LinkError.EmailNotAuthoritative)
-      UserIdentityJdbc.find("google", "g-3") must beNone
-      UserIdentityJdbc.find("google", "g-4") must beNone
+      val other = invitee(s"bob$t@example.net")
+      invite(other, s"bob$t@example.net", contest)
+      IdentityLinker.resolve(google(s"g-3$t", s"bob$t@example.net", hd = None)) === Left(LinkError.EmailNotAuthoritative)
+      user(s"carol$t@example.net")
+      IdentityLinker.resolve(google(s"g-4$t", s"carol$t@example.net", hd = None)) === Left(
+        LinkError.EmailNotAuthoritative)
+      UserIdentityJdbc.find("google", s"g-3$t") must beNone
+      UserIdentityJdbc.find("google", s"g-4$t") must beNone
       User.findById(other.getId).get.emailVerified must beFalse
 
       // email_verified false: refused, even for Gmail
-      IdentityLinker.resolve(google("g-5", "someone@gmail.com", verified = false, hd = None)) === Left(
+      IdentityLinker.resolve(google(s"g-5$t", s"someone$t@gmail.com", verified = false, hd = None)) === Left(
         LinkError.NoAccount)
-      UserIdentityJdbc.find("google", "g-5") must beNone
+      UserIdentityJdbc.find("google", s"g-5$t") must beNone
     }
 
     "not link an unverified Google email" in {
-      user("alice@example.com")
+      val t = Unique.tag()
+      user(s"alice$t@example.com")
 
-      IdentityLinker.resolve(google("g-1", "alice@example.com", verified = false)) === Left(LinkError.NoAccount)
-      UserIdentityJdbc.find("google", "g-1") must beNone
+      IdentityLinker.resolve(google(s"g-1$t", s"alice$t@example.com", verified = false)) === Left(LinkError.NoAccount)
+      UserIdentityJdbc.find("google", s"g-1$t") must beNone
     }
 
     "never create an account for an uninvited email or wiki user" in {
-      user("alice@example.com")
+      val t = Unique.tag()
+      user(s"alice$t@example.com")
       val before = User.count()
 
-      IdentityLinker.resolve(google("g-1", "stranger@example.com")) === Left(LinkError.NoAccount)
-      IdentityLinker.resolve(wikimedia("9", "Stranger", Some("stranger@example.org"), confirmed = true)) ===
+      IdentityLinker.resolve(google(s"g-1$t", s"stranger$t@example.com")) === Left(LinkError.NoAccount)
+      IdentityLinker.resolve(wikimedia(s"9$t", s"Stranger$t", Some(s"stranger$t@example.org"), confirmed = true)) ===
         Left(LinkError.NoAccount)
       User.count() === before
-      User.findByEmail("stranger@example.com") must beEmpty
-      UserIdentityJdbc.find("google", "g-1") must beNone
-      UserIdentityJdbc.find("wikimedia", "9") must beNone
+      User.findByEmail(s"stranger$t@example.com") must beEmpty
+      UserIdentityJdbc.find("google", s"g-1$t") must beNone
+      UserIdentityJdbc.find("wikimedia", s"9$t") must beNone
     }
 
     "link a Wikimedia username to a placeholder's wiki account, however organizers typed it" in {
-      val a = invitee("", Some("Jane doe"))
-      val b = invitee("", Some("john_Smith"))
-      val c = invitee("", Some("User:Ann Lee"))
+      val t = Unique.tag()
+      val a = invitee("", Some(s"Jane doe$t"))
+      val b = invitee("", Some(s"john_Smith$t"))
+      val c = invitee("", Some(s"User:Ann Lee$t"))
 
-      IdentityLinker.resolve(wikimedia("1", "Jane doe")).map(_.getId) === Right(a.getId)
-      IdentityLinker.resolve(wikimedia("2", "John Smith")).map(_.getId) === Right(b.getId)
-      IdentityLinker.resolve(wikimedia("3", "Ann Lee")).map(_.getId) === Right(c.getId)
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Jane doe$t")).map(_.getId) === Right(a.getId)
+      IdentityLinker.resolve(wikimedia(s"2$t", s"John Smith$t")).map(_.getId) === Right(b.getId)
+      IdentityLinker.resolve(wikimedia(s"3$t", s"Ann Lee$t")).map(_.getId) === Right(c.getId)
     }
 
     "not link by an unverified wiki account of an account someone can sign in to (H1)" in {
+      val t = Unique.tag()
       // an admin's typo, or a name the account's holder set for themselves before S2
-      user("a@example.com", Some("Jane Doe"))
-      invitee("b@example.com", Some("John Smith"))
+      user(s"a$t@example.com", Some(s"Jane Doe$t"))
+      invitee(s"b$t@example.com", Some(s"John Smith$t"))
 
-      IdentityLinker.resolve(wikimedia("1", "Jane Doe")) === Left(LinkError.Unverified)
-      IdentityLinker.resolve(wikimedia("2", "John Smith")) === Left(LinkError.Unverified)
-      UserIdentityJdbc.find("wikimedia", "1") must beNone
-      UserIdentityJdbc.find("wikimedia", "2") must beNone
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Jane Doe$t")) === Left(LinkError.Unverified)
+      IdentityLinker.resolve(wikimedia(s"2$t", s"John Smith$t")) === Left(LinkError.Unverified)
+      UserIdentityJdbc.find("wikimedia", s"1$t") must beNone
+      UserIdentityJdbc.find("wikimedia", s"2$t") must beNone
     }
 
     "link a wiki-only placeholder (no password, no email) and verify its wiki account" in {
-      val board = invitee("", Some("Board Member"))
+      val t = Unique.tag()
+      val board = invitee("", Some(s"Board Member$t"))
 
-      IdentityLinker.resolve(wikimedia("5", "Board Member")).map(_.getId) === Right(board.getId)
+      IdentityLinker.resolve(wikimedia(s"5$t", s"Board Member$t")).map(_.getId) === Right(board.getId)
       wikiVerified(board) must beTrue
     }
 
     "verify the wiki account when its own Wikimedia account signs in by email" in {
-      val alice = user("alice@example.com", Some("Alice W"))
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com", Some(s"Alice W$t"))
 
-      IdentityLinker.resolve(wikimedia("1", "Alice W", Some("alice@example.com"), confirmed = true)).map(_.getId) ===
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Alice W$t", Some(s"alice$t@example.com"), confirmed = true)).map(
+        _.getId) ===
         Right(alice.getId)
       wikiVerified(alice) must beTrue
     }
 
     "link a Wikimedia account by its confirmed email if no wiki account matches" in {
-      val alice = user("alice@example.com")
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com")
 
-      IdentityLinker.resolve(wikimedia("1", "Alice W", Some("alice@example.com"), confirmed = false)) ===
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Alice W$t", Some(s"alice$t@example.com"), confirmed = false)) ===
         Left(LinkError.NoAccount)
-      IdentityLinker.resolve(wikimedia("1", "Alice W", Some("alice@example.com"), confirmed = true)).map(_.getId) ===
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Alice W$t", Some(s"alice$t@example.com"), confirmed = true)).map(
+        _.getId) ===
         Right(alice.getId)
       // the account's wiki account is not this username: it stays unset
       User.findById(alice.getId).flatMap(_.wikiAccount) must beNone
     }
 
     "not link by a wiki account a Wikimedia identity has or had: a rename's name taken (M1)" in {
-      val verified = verifyWiki(invitee("", Some("Jane Doe")))
-      val linked = invitee("", Some("John Smith"))
-      UserIdentityJdbc.create(UserIdentity("wikimedia", "old", linked.getId, username = Some("John Smith")))
+      val t = Unique.tag()
+      val verified = verifyWiki(invitee("", Some(s"Jane Doe$t")))
+      val linked = invitee("", Some(s"John Smith$t"))
+      UserIdentityJdbc.create(UserIdentity("wikimedia", s"old$t", linked.getId, username = Some(s"John Smith$t")))
 
-      IdentityLinker.resolve(wikimedia("1", "Jane Doe")) === Left(LinkError.OtherWikimediaIdentity)
-      IdentityLinker.resolve(wikimedia("2", "John Smith")) === Left(LinkError.OtherWikimediaIdentity)
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Jane Doe$t")) === Left(LinkError.OtherWikimediaIdentity)
+      IdentityLinker.resolve(wikimedia(s"2$t", s"John Smith$t")) === Left(LinkError.OtherWikimediaIdentity)
       UserIdentityJdbc.findByUser(verified.getId) must beEmpty
     }
 
     "unverify the wiki account when its Wikimedia account is renamed away from it (M1)" in {
-      val jane = verifyWiki(invitee("", Some("Jane Doe")))
-      UserIdentityJdbc.create(UserIdentity("wikimedia", "1", jane.getId, username = Some("Jane Doe")))
+      val t = Unique.tag()
+      val jane = verifyWiki(invitee("", Some(s"Jane Doe$t")))
+      UserIdentityJdbc.create(UserIdentity("wikimedia", s"1$t", jane.getId, username = Some(s"Jane Doe$t")))
 
-      IdentityLinker.resolve(wikimedia("1", "Jane Doe 2")).map(_.getId) === Right(jane.getId)
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Jane Doe 2$t")).map(_.getId) === Right(jane.getId)
       wikiVerified(jane) must beFalse
       // and someone who registers the free name gets nothing
-      IdentityLinker.resolve(wikimedia("2", "Jane Doe")) === Left(LinkError.OtherWikimediaIdentity)
+      IdentityLinker.resolve(wikimedia(s"2$t", s"Jane Doe$t")) === Left(LinkError.OtherWikimediaIdentity)
     }
 
     "match the rest of a wiki account exactly, as MediaWiki does" in {
-      invitee("", Some("FooBar"))
-      invitee("", Some("José Foo"))
+      val t = Unique.tag()
+      invitee("", Some(s"FooBar$t"))
+      invitee("", Some(s"José Foo$t"))
 
-      IdentityLinker.resolve(wikimedia("1", "Foobar")) === Left(LinkError.NoAccount)
-      IdentityLinker.resolve(wikimedia("2", "Jose Foo")) === Left(LinkError.NoAccount)
-      IdentityLinker.resolve(wikimedia("3", "fooBar")).isRight must beTrue
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Foobar$t")) === Left(LinkError.NoAccount)
+      IdentityLinker.resolve(wikimedia(s"2$t", s"Jose Foo$t")) === Left(LinkError.NoAccount)
+      IdentityLinker.resolve(wikimedia(s"3$t", s"fooBar$t")).isRight must beTrue
     }
 
     "refuse a wiki account and an email of two different accounts" in {
+      val t = Unique.tag()
       // a wiki account must not win over the signer's email
-      user("alice@example.com")
-      invitee("", Some("Alice W"))
+      user(s"alice$t@example.com")
+      invitee("", Some(s"Alice W$t"))
 
-      IdentityLinker.resolve(wikimedia("1", "Alice W", Some("alice@example.com"), confirmed = true)) ===
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Alice W$t", Some(s"alice$t@example.com"), confirmed = true)) ===
         Left(LinkError.Ambiguous)
-      UserIdentityJdbc.find("wikimedia", "1") must beNone
+      UserIdentityJdbc.find("wikimedia", s"1$t") must beNone
     }
 
     "give a wiki account two accounts have to the chooser, linking nothing yet" in {
-      val a = user("a@example.com", Some("Jane Doe"))
-      val b = user("b@example.com", Some("Jane_Doe"))
+      val t = Unique.tag()
+      val a = user(s"a$t@example.com", Some(s"Jane Doe$t"))
+      val b = user(s"b$t@example.com", Some(s"Jane_Doe$t"))
 
-      IdentityLinker.resolve(wikimedia("1", "Jane Doe")) must beLike {
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Jane Doe$t")) must beLike {
         case Left(LinkError.Choose(accounts)) => accounts.map(_.id).toSet === Set(a.id, b.id)
       }
-      UserIdentityJdbc.find("wikimedia", "1") must beNone
+      UserIdentityJdbc.find("wikimedia", s"1$t") must beNone
     }
 
     "not sign in to a deleted account" in {
-      val linked = user("linked@example.com")
-      UserIdentityJdbc.create(UserIdentity("google", "g-1", linked.getId))
+      val t = Unique.tag()
+      val linked = user(s"linked$t@example.com")
+      UserIdentityJdbc.create(UserIdentity("google", s"g-1$t", linked.getId))
       softDelete(linked)
-      softDelete(invitee("", Some("Gone")))
+      softDelete(invitee("", Some(s"Gone$t")))
 
-      IdentityLinker.resolve(google("g-1", "linked@example.com")) === Left(LinkError.NoAccount)
-      IdentityLinker.resolve(wikimedia("1", "Gone")) === Left(LinkError.NoAccount)
+      IdentityLinker.resolve(google(s"g-1$t", s"linked$t@example.com")) === Left(LinkError.NoAccount)
+      IdentityLinker.resolve(wikimedia(s"1$t", s"Gone$t")) === Left(LinkError.NoAccount)
     }
   }
 
   "link" should {
     "link an identity to the user, or keep it theirs" in {
-      val alice = user("alice@example.com")
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com")
 
-      IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com")) === Right(())
-      IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com")) === Right(())
-      UserIdentityJdbc.findByUser(alice.getId).map(_.subject) === Seq("g-1")
+      IdentityLinker.link(alice.getId, google(s"g-1$t", s"personal$t@gmail.com")) === Right(())
+      IdentityLinker.link(alice.getId, google(s"g-1$t", s"personal$t@gmail.com")) === Right(())
+      UserIdentityJdbc.findByUser(alice.getId).map(_.subject) === Seq(s"g-1$t")
     }
 
     "refuse an identity linked to another user" in {
-      val alice = user("alice@example.com")
-      val bob = user("bob@example.com")
-      IdentityLinker.link(alice.getId, google("g-1", "personal@gmail.com"))
+      val t = Unique.tag()
+      val alice = user(s"alice$t@example.com")
+      val bob = user(s"bob$t@example.com")
+      IdentityLinker.link(alice.getId, google(s"g-1$t", s"personal$t@gmail.com"))
 
-      IdentityLinker.link(bob.getId, google("g-1", "personal@gmail.com")) === Left(
+      IdentityLinker.link(bob.getId, google(s"g-1$t", s"personal$t@gmail.com")) === Left(
         LinkError.LinkedToOther)
-      UserIdentityJdbc.find("google", "g-1").map(_.userId) === Some(alice.getId)
+      UserIdentityJdbc.find("google", s"g-1$t").map(_.userId) === Some(alice.getId)
     }
 
     "refuse a user who is gone as no account" in {
-      IdentityLinker.link(Long.MaxValue, google("g-1", "personal@gmail.com")) === Left(
+      val t = Unique.tag()
+      IdentityLinker.link(Long.MaxValue, google(s"g-1$t", s"personal$t@gmail.com")) === Left(
         LinkError.NoAccount)
-      UserIdentityJdbc.find("google", "g-1") must beNone
+      UserIdentityJdbc.find("google", s"g-1$t") must beNone
     }
   }
 
   "linkChosen" should {
     "link the identity to the account chosen and verify its wiki account" in {
-      val jane = invitee("", Some("Jane Doe"))
+      val t = Unique.tag()
+      val jane = invitee("", Some(s"Jane Doe$t"))
 
-      IdentityLinker.linkChosen(jane, wikimedia("1", "Jane Doe")).map(_.id) === Right(jane.id)
-      UserIdentityJdbc.find("wikimedia", "1").map(_.userId) === jane.id
+      IdentityLinker.linkChosen(jane, wikimedia(s"1$t", s"Jane Doe$t")).map(_.id) === Right(jane.id)
+      UserIdentityJdbc.find("wikimedia", s"1$t").map(_.userId) === jane.id
       wikiVerified(jane) must beTrue
     }
 
     "never link root so: nothing linked, its wiki account not verified" in {
-      val root = TestData.createAccount(User("root", "root@example.com", isRoot = true, wikiAccount = Some("Root Wiki"),
-        emailVerifiedAt = Some(ZonedDateTime.now)))
+      val t = Unique.tag()
+      val root =
+        TestData.createAccount(User("root", s"root$t@example.com", isRoot = true, wikiAccount = Some(s"Root Wiki$t"),
+          emailVerifiedAt = Some(ZonedDateTime.now)))
 
-      IdentityLinker.linkChosen(root, wikimedia("2", "Root Wiki")) === Left(LinkError.NoAccount)
-      UserIdentityJdbc.find("wikimedia", "2") must beNone
+      IdentityLinker.linkChosen(root, wikimedia(s"2$t", s"Root Wiki$t")) === Left(LinkError.NoAccount)
+      UserIdentityJdbc.find("wikimedia", s"2$t") must beNone
       wikiVerified(root) must beFalse
     }
 
     "refuse an account made root after it was chosen, read again under its lock: nothing linked, nothing verified" in {
-      val jane = invitee("", Some("Jane Doe"))
+      val t = Unique.tag()
+      val jane = invitee("", Some(s"Jane Doe$t"))
       // the chooser's copy of the account (not root) is stale: the link reads the account's row under its lock
       sql"UPDATE users SET is_root = 1 WHERE id = ${jane.getId}".update.apply()
 
-      IdentityLinker.linkChosen(jane, wikimedia("3", "Jane Doe")) === Left(LinkError.NoAccount)
-      UserIdentityJdbc.find("wikimedia", "3") must beNone
+      IdentityLinker.linkChosen(jane, wikimedia(s"3$t", s"Jane Doe$t")) === Left(LinkError.NoAccount)
+      UserIdentityJdbc.find("wikimedia", s"3$t") must beNone
       wikiVerified(jane) must beFalse
     }
   }

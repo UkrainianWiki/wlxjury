@@ -11,7 +11,8 @@ import services.distribution.RoundDistributionHandler
 import services.jobs.{JobJdbc, JobScheduler, JobStatus}
 import testkit.DbSpec
 import testkit.TestData
-import testkit.TestData.{addToContestCategory, createFiles}
+import testkit.TestData.{addToContestCategory, newFiles}
+import testkit.Unique
 import views.RoundChangeText
 
 import scala.util.Try
@@ -26,9 +27,9 @@ class RoundChangesServiceSpec extends DbSpec {
 
   /** Files 1-4 small (0.8 Mpx), 5-8 large (6 Mpx), in the contest's category; three jurors, an admin. */
   private def setUp(): (ContestJury, Seq[User], User) = {
-    implicit val contest: ContestJury = createContests(10).head
+    implicit val contest: ContestJury = newContest()
     val imgs =
-      createFiles(1L to 4L, 1000, 800)(i => s"14-101-$i") ++ createFiles(5L to 8L, 3000, 2000)(i => s"14-101-$i")
+      newFiles(4, 1000, 800)(i => s"14-101-$i") ++ newFiles(4, 3000, 2000)(i => s"14-101-${i + 4}")
     addToContestCategory(contest.getId, imgs)
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId), createUsers("admin", 9).head)
   }
@@ -59,9 +60,11 @@ class RoundChangesServiceSpec extends DbSpec {
     "log its settings once, from none, by who created it; none without an account or for a resubmission" in {
       val (contest, _, admin) = setUp()
       val service = TestRoundServices.roundService()
-      val r = service.submit(newRound(contest, "R").copy(minMpx = Some(1)), Nil, Some("token-1"), Some(admin.getId),
+      // the form's submit token: a unique key, the example's own
+      val token = s"token-1${Unique.tag()}"
+      val r = service.submit(newRound(contest, "R").copy(minMpx = Some(1)), Nil, Some(token), Some(admin.getId),
         review = true).round
-      val again = service.submit(newRound(contest, "R").copy(minMpx = Some(1)), Nil, Some("token-1"), Some(admin.getId),
+      val again = service.submit(newRound(contest, "R").copy(minMpx = Some(1)), Nil, Some(token), Some(admin.getId),
         review = true)
       val anonymous = service.submit(newRound(contest, "Q"), Nil, None, None, review = true).round
       val logged = entries(r)

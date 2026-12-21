@@ -6,6 +6,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import play.api.libs.json.{JsNull, JsObject, JsString, JsValue}
 import testkit.DbSpec
 import testkit.TestData.addContestFiles
+import testkit.Unique
 
 /** A track label's change in the round's settings log (round lineage slice A §8.1, V115): an entry
   * of its own kind, `round_track_changed`, beside the save's other entry, on a new round and a
@@ -15,8 +16,10 @@ import testkit.TestData.addContestFiles
 class RoundTrackChangesSpec extends DbSpec {
 
   private def setUp(): (ContestJury, Seq[User], User) = {
-    implicit val contest: ContestJury = createContests(10).head
-    val imgs = (1L to 4L).map(i => Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")))
+    implicit val contest: ContestJury = newContest()
+    val imgs = Unique.pageIds(4).zip(1 to 4).map { case (id, i) =>
+      Image(id, s"File:Image$id.jpg", None, None, 3000, 2000, Some(s"14-101-$i"))
+    }
     addContestFiles(contest.getId, imgs)
     (contest, createUsers("jury", 1, 2).sortBy(_.getId), createUsers("admin", 9).head)
   }

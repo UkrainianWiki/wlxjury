@@ -16,6 +16,7 @@ import play.api.test.FakeRequest
 import play.api.test.Helpers._
 import scalikejdbc.AutoSession
 import testkit.TestData
+import testkit.Unique
 
 import java.io.File
 import java.nio.file.Files
@@ -111,8 +112,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
 
       val app = buildApp()
       try running(app) {
-          val contestId = 43L
-          val adminEmail = "e2e-admin@test.com"
+          val adminEmail = Unique.email("e2e-admin", "test.com")
 
           // Create admin user
           TestData.createAccountIn(User("E2E Admin", adminEmail,
@@ -120,7 +120,7 @@ class LocalImageCacheServiceDockerSpec extends Specification with CommonsImageFe
             AutoSession)
 
           // Create contest + link images so startDownload finds them
-          TestData.insertContest(Some(contestId), "WLE E2E", 2025, "Bolivia")
+          val contestId = TestData.insertContest(None, "WLE E2E", 2025, "Bolivia").getId
           TestDb.setSource(contestId,
             Some("Category:Images from Wiki Loves Earth 2025 in Bolivia"))
           TestData.addContestFiles(contestId, images)

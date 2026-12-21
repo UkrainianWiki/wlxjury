@@ -5,7 +5,7 @@ import db.scalikejdbc._
 import org.specs2.specification.AfterAll
 import scalikejdbc._
 import services.imports.{CommonsFileCheck, DeletedFiles, FakeCommonsSource, FakeFile}
-import testkit.{DbSpec, TestData}
+import testkit.{DbSpec, TestData, Unique}
 
 import java.nio.file.Files
 import javax.imageio.ImageIO
@@ -25,11 +25,12 @@ class LocalImageCacheFileCheckSpec
   "the thumbnail download job" should {
 
     "download a renamed file under its new name, a re-uploaded one for its new size, and count deleted files apart from the errors" in {
-      val old = commonsImage(1L, "Old_name")
-      val deleted = commonsImage(2L, "Gone")
-      val failing = commonsImage(3L, "Same")
-      val broken = commonsImage(4L, "Error_file")
-      val again = commonsImage(5L, "Reuploaded_file")
+      val Seq(p1, p2, p3, p4, p5) = Unique.pageIds(5)
+      val old = commonsImage(p1, "Old_name")
+      val deleted = commonsImage(p2, "Gone")
+      val failing = commonsImage(p3, "Same")
+      val broken = commonsImage(p4, "Error_file")
+      val again = commonsImage(p5, "Reuploaded_file")
       TestData.insertImages(Seq(old, deleted, failing, broken, again))
       val source = new FakeCommonsSource(Seq(renamed(old, "New_name"), failing, reuploaded(again)).map(FakeFile(_)))
       val check = new CommonsFileCheck(source, batchWindow = 20.millis)
@@ -40,15 +41,17 @@ class LocalImageCacheFileCheckSpec
 
       val progress = cache.progress(1L)
       (progress.done, progress.renamed, progress.deleted, progress.errors, progress.running) === (5, 1, 1, 2, false)
-      ImageJdbc.findById(1L).map(_.title) must beSome("File:New name.jpg")
-      ImageJdbc.findById(5L).map(_.width) must beSome(8000)
-      sql"SELECT page_id FROM images WHERE deleted_at IS NOT NULL".map(_.long(1)).list() === List(2L)
+      ImageJdbc.findById(old.pageId).map(_.title) must beSome("File:New name.jpg")
+      ImageJdbc.findById(again.pageId).map(_.width) must beSome(8000)
+      val written = Seq(old, deleted, failing, broken, again).map(_.pageId)
+      sql"SELECT page_id FROM images WHERE deleted_at IS NOT NULL AND page_id IN ($written)".map(_.long(1)).list() ===
+        List(deleted.pageId)
       // the four 404s, one at a time, and whether the absent one is missing; not the 500
       source.detailCalls.get === 5
     }
 
     "replace the cached sizes of a file uploaded again under its name, not keep the old version's" in {
-      val old = commonsImage(1L, "Reuploaded_cached")
+      val old = commonsImage(Unique.pageIds(1).head, "Reuploaded_cached")
       TestData.insertImages(Seq(old))
       val check = new CommonsFileCheck(new FakeCommonsSource(Seq(FakeFile(reuploaded(old)))), batchWindow = 20.millis)
       val cache = new LocalImageCacheService(thumbsConfig(), system, Some(check))
@@ -70,11 +73,12 @@ class LocalImageCacheFileCheckSpec
 
   "the contest's images" should {
     "leave out the files deleted on Commons, in the list and the count" in {
-      val contest = createContests(10).head
-      val images = Seq(commonsImage(1L, "Kept"), commonsImage(2L, "Gone"))
+      val contest = newContest()
+      val Seq(kept, gone) = Unique.pageIds(2)
+      val images = Seq(commonsImage(kept, "Kept"), commonsImage(gone, "Gone"))
       TestData.addContestFiles(contest.getId, images)
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
-      ImageJdbc.findByContestId(contest.getId).map(_.pageId) === List(1L)
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(gone)))
+      ImageJdbc.findByContestId(contest.getId).map(_.pageId) === List(kept)
       ImageJdbc.countByContest(contestDao.findById(contest.getId).get) === 1L
     }
   }

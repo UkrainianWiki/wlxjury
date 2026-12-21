@@ -8,6 +8,7 @@ import scalikejdbc._
 import services.AccountTokenService
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.time.{Instant, Year}
 
@@ -26,7 +27,7 @@ class SeriesAdminsSpec extends DbSpec {
   private def member(name: String, contest: ContestJury, role: String = "organizer", wiki: Option[String] = None)
       : User =
     TestData.createAccount(
-      User(name, s"$name${System.nanoTime()}@example.org", None, Set(role), Some("hash"), contest.id,
+      User(name, Unique.email(name, "example.org"), None, Set(role), Some("hash"), contest.id,
         wikiAccount = wiki))
 
   private def join(user: User, contest: ContestJury, role: String): Unit =
@@ -35,7 +36,7 @@ class SeriesAdminsSpec extends DbSpec {
   /** A series of WLM Nepal with contests of the years given, assigned by root. */
   private def seriesWith(actor: User, years: Int*): (Long, Seq[ContestJury]) = {
     val sid =
-      ContestSeries.createSeriesTx(s"Wiki Loves Monuments in Nepal ${System.nanoTime()}", Some("wlm"), Some("Nepal"),
+      ContestSeries.createSeriesTx(Unique.name("Wiki Loves Monuments in Nepal"), Some("wlm"), Some("Nepal"),
         None, actor.getId).toOption.get
     val contests = years.map { y =>
       val c = TestData.insertContest(None, "Wiki Loves Monuments", y, "Nepal")
@@ -308,8 +309,8 @@ class SeriesAdminsSpec extends DbSpec {
       val a = member("a", c26)
       SeriesAdmins.grant(r, sid, a.getId, None, None) must beRight
       ContestSeries.retireSeries(sid, r.getId, None) must beRight
-      AccountChangeJdbc.create(a.getId, r.getId, None, AccountChangeJdbc.Email, Some("old@example.org"),
-        Some("new@example.org"))
+      AccountChangeJdbc.create(a.getId, r.getId, None, AccountChangeJdbc.Email, Some(Unique.email("old", "example.org")),
+        Some(Unique.email("new", "example.org")))
       ContestSeries.unretireSeries(sid, r.getId, None) must beRight
       (SeriesAdmins.confirm(r, grantIdOf(a, sid)) === Left("series.admin.refused.account.changed")) and
         (SeriesAdminJdbc.liveBySeries(sid) must beEmpty)

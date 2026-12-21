@@ -6,6 +6,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData.addContestFiles
+import testkit.Unique
 
 import scala.collection.mutable.Buffer
 
@@ -20,9 +21,9 @@ class RoundNumberSpec extends DbSpec {
 
   private lazy val service = TestRoundServices.roundService()
 
-  private def contestWithFiles(id: Long): ContestJury = {
-    val contest = createContests(id).head
-    val images = (1 to 6).map(i => Image(id * 100 + i, s"File:Image$id-$i.jpg", None, None, 640, 480, None))
+  private def contestWithFiles(): ContestJury = {
+    val contest = newContest()
+    val images = Unique.pageIds(6).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None))
     addContestFiles(contest.getId, images)
     contest
   }
@@ -46,7 +47,7 @@ class RoundNumberSpec extends DbSpec {
   "a new round's number" should {
 
     "be 1, 2 and 3 for a contest's first three rounds, the first one with five jurors" in {
-      val contest = contestWithFiles(10)
+      val contest = contestWithFiles()
       val five = jurors(contest, 1, 2, 3, 4, 5)
       val first = create(contest, "First", five)
       RoundUser.byRoundId(first.getId).size === 5
@@ -56,7 +57,7 @@ class RoundNumberSpec extends DbSpec {
     }
 
     "count the rounds of its own contest only" in {
-      val (a, b) = (contestWithFiles(10), contestWithFiles(20))
+      val (a, b) = (contestWithFiles(), contestWithFiles())
       val ofA = jurors(a, 1, 2, 3)
       val ofB = jurors(b, 4, 5)
       create(a, "A1", ofA)
@@ -67,7 +68,7 @@ class RoundNumberSpec extends DbSpec {
     }
 
     "not be reused: a round with deleted_at set still counts" in {
-      val contest = contestWithFiles(10)
+      val contest = contestWithFiles()
       val two = jurors(contest, 1, 2)
       create(contest, "First", two)
       val second = create(contest, "Second", two)
@@ -79,7 +80,7 @@ class RoundNumberSpec extends DbSpec {
   "Round.countByContest" should {
 
     "count the contest's rounds in one statement that joins nothing" in {
-      val contest = contestWithFiles(10)
+      val contest = contestWithFiles()
       val four = jurors(contest, 1, 2, 3, 4)
       create(contest, "First", four)
       create(contest, "Second", four)
@@ -90,7 +91,7 @@ class RoundNumberSpec extends DbSpec {
     }
 
     "be 0 for a contest without rounds" in {
-      val contest = contestWithFiles(10)
+      val contest = contestWithFiles()
       Round.countByContest(contest.getId) === 0L
     }
   }

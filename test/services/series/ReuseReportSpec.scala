@@ -8,6 +8,7 @@ import services.imports.ImportState
 import services.series.ReuseReport.{Action, Eras, Kind, Verdict, YearCentre}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** The reuse dry-run report of one contest (contest series plan §4.1–§4.3, CY-0): its clusters
   * under `previous`, each cluster's identity from its own signals (S5r, S2; never the host's, R4),
@@ -20,8 +21,8 @@ class ReuseReportSpec extends DbSpec {
   private val settings = ReuseReport.Settings()
   private def wle(year: Int) = s"Category:Images from Wiki Loves Earth $year in "
   private def report(c: ContestJury, eras: Eras = Eras.empty) = ReuseReport.report(c, eras, settings)
-  private def account(
-      name: String) = TestData.createAccount(User(name, s"${name.replace(' ', '.')}${System.nanoTime()}@example.org"))
+  private def account(name: String) =
+    TestData.createAccount(User(name, Unique.email(name.replace(' ', '.'), "example.org")))
 
   /** Contest 466 in small (§4.7): WLE 2020 Nepal holding its own 2020 rounds, WLE Nepal 2021 (R1),
     * Wiki Loves Fashion 2022 in the Philippines (R2), WLE 2023 Philippines rounds with no files
@@ -33,34 +34,37 @@ class ReuseReportSpec extends DbSpec {
       bhutan: Round, disagreeing: Round, mixed: Round, juror: User, deleted: User, admin: User)
 
   private def nepal466(): Nepal466 = {
-    val all = (1L to 20L) ++ (101L to 120L) ++ (201L to 210L) ++ (301L to 310L) ++ (401L to 420L) ++ (501L to 525L)
+    val p = new Pages(525)
+    val all = p(1 to 20) ++ p(101 to 120) ++ p(201 to 210) ++ p(301 to 310) ++ p(401 to 420) ++ p(501 to 525)
     val c = contestWithFiles("Wiki Loves Earth", 2020, "Nepal", Some(wle(2020) + "Nepal"), all)
-    inCountries(wle(2020), "Nepal" -> (1L to 20L))
-    inCountries(wle(2021), "Nepal" -> (101L to 120L))
-    inCountries("Category:Images from Wiki Loves Fashion 2022 in ", "the Philippines" -> (201L to 210L))
-    inCountries(wle(2026), "Bhutan" -> (301L to 310L))
-    inCountries(wle(2023), "Nepal" -> (401L to 420L))
-    inCountries(wle(2024), "Nepal" -> (501L to 520L), "Rwanda" -> (521L to 525L))
+    inCountries(wle(2020), "Nepal" -> p(1 to 20))
+    inCountries(wle(2021), "Nepal" -> p(101 to 120))
+    inCountries("Category:Images from Wiki Loves Fashion 2022 in ", "the Philippines" -> p(201 to 210))
+    inCountries(wle(2026), "Bhutan" -> p(301 to 310))
+    inCountries(wle(2023), "Nepal" -> p(401 to 420))
+    inCountries(wle(2024), "Nepal" -> p(501 to 520), "Rwanda" -> p(521 to 525))
     val juror = account("Nepal Juror")
     val deleted = account("Gone Juror")
     val admin = account("Nepal Admin")
     TestData.addMembership(juror.getId, c.getId, User.JURY_ROLE)
     TestData.addMembership(admin.getId, c.getId, User.ADMIN_ROLE)
     sql"UPDATE users SET deleted_at = NOW() WHERE id = ${deleted.getId}".update.apply()
-    val p = Round.Status.Paused
-    val o1 = round(c, 1, "Round 1 WLE 2020", status = p, files = 1L to 20L, jurors = Seq(juror))
-    val o2 = round(c, 2, "Final 2020", status = p, previous = Seq(o1.getId), files = 1L to 5L, jurors = Seq(juror))
-    val y1 = round(c, 3, "First Round 2021", status = p, category = Some(wle(2021) + "Nepal"), files = 101L to 120L,
+    val paused = Round.Status.Paused
+    val o1 = round(c, 1, "Round 1 WLE 2020", status = paused, files = p(1 to 20), jurors = Seq(juror))
+    val o2 = round(c, 2, "Final 2020", status = paused, previous = Seq(o1.getId), files = p(1 to 5), jurors = Seq(juror))
+    val y1 = round(c, 3, "First Round 2021", status = paused, category = Some(wle(2021) + "Nepal"), files = p(101 to 120),
       jurors = Seq(juror))
     val y2 =
-      round(c, 4, "Second round 2021", status = p, previous = Seq(y1.getId), files = 101L to 104L, jurors = Seq(juror))
-    val fashion = round(c, 5, "Wiki Loves Fashion 2022 (1st round)", status = p, files = 201L to 210L)
+      round(c, 4, "Second round 2021", status = paused, previous = Seq(y1.getId), files = p(101 to 104),
+        jurors = Seq(juror))
+    val fashion = round(c, 5, "Wiki Loves Fashion 2022 (1st round)", status = paused, files = p(201 to 210))
     val philippines =
-      round(c, 6, "WLE Philippines First round", status = p, category = Some(wle(2023) + "the Philippines"))
+      round(c, 6, "WLE Philippines First round", status = paused, category = Some(wle(2023) + "the Philippines"))
     val disagreeing =
-      round(c, 7, "WLE NP Test", status = p, category = Some(wle(2023) + "Philippines"), files = 401L to 420L)
-    val mixed = round(c, 8, "WLE 2024 Filter", status = p, category = Some(wle(2024) + "Nepal"), files = 501L to 525L)
-    val bhutan = round(c, 9, "WLE Bhutan 2026", category = Some(wle(2026) + "Bhutan"), files = 301L to 310L,
+      round(c, 7, "WLE NP Test", status = paused, category = Some(wle(2023) + "Philippines"), files = p(401 to 420))
+    val mixed =
+      round(c, 8, "WLE 2024 Filter", status = paused, category = Some(wle(2024) + "Nepal"), files = p(501 to 525))
+    val bhutan = round(c, 9, "WLE Bhutan 2026", category = Some(wle(2026) + "Bhutan"), files = p(301 to 310),
       jurors = Seq(deleted))
     sql"UPDATE round SET status_changed_by = ${admin.getId} WHERE id = ${bhutan.getId}".update.apply()
     Nepal466(c, Seq(o1, o2), Seq(y1, y2), fashion, philippines, bhutan, disagreeing, mixed, juror, deleted, admin)
@@ -144,25 +148,27 @@ class ReuseReportSpec extends DbSpec {
       val n = nepal466()
       val root =
         TestData.createAccount(
-          User("Root", s"root${System.nanoTime()}@example.org", None, Set(User.ROOT_ROLE), isRoot = true))
+          User("Root", Unique.email("root", "example.org"), None, Set(User.ROOT_ROLE), isRoot = true))
+      val seriesName = Unique.name("WLE Nepal")
       val seriesId =
-        ContestSeries.createSeriesTx("WLE Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
+        ContestSeries.createSeriesTx(seriesName, Some("wle"), Some("Nepal"), None, root.getId).toOption.get
       val y2021 = TestData.insertContest(None, "Wiki Loves Earth", 2021, "Nepal")
       ContestSeries.setSeries(y2021.getId, Some(seriesId), root.getId, None) must beRight
       TestData.addMembership(n.juror.getId, y2021.getId, "organizer")
       val cluster = report(n.contest).clusters.find(_.roundIds.contains(n.r2021.head.getId)).get
       cluster.target.map(t => (t.seriesId, t.seriesName, t.contests)) must beSome(
-        (Some(seriesId), "WLE Nepal", Seq(y2021.getId)))
+        (Some(seriesId), seriesName, Seq(y2021.getId)))
       // O14: an Organizer there can't be given the Juror role
       cluster.jurors.map(_.skip) === Seq(Some("conflict"))
     }
 
     "take any country of its type and year as an international contest's own" in {
+      val p = new Pages(20)
       val c = contestWithFiles("Wiki Loves Earth", 2020, "International",
-        Some("Category:Images from Wiki Loves Earth 2020"), 1L to 20L)
-      inCountries(wle(2020), "Armenia" -> (1L to 10L), "Bhutan" -> (11L to 20L))
-      round(c, 1, "Armenia", category = Some(wle(2020) + "Armenia"), files = 1L to 10L)
-      round(c, 2, "All", files = 1L to 20L)
+        Some("Category:Images from Wiki Loves Earth 2020"), p(1 to 20))
+      inCountries(wle(2020), "Armenia" -> p(1 to 10), "Bhutan" -> p(11 to 20))
+      round(c, 1, "Armenia", category = Some(wle(2020) + "Armenia"), files = p(1 to 10))
+      round(c, 2, "All", files = p(1 to 20))
       val r = report(c)
       r.national must beFalse
       r.clusters.map(c => (c.kind, c.action)) === Seq((Kind.Own, Action.Stay), (Kind.Own, Action.Stay))
@@ -175,11 +181,12 @@ class ReuseReportSpec extends DbSpec {
     }
 
     "never send a contest of many countries' other year to one country's series: root's choice, as of many" in {
+      val p = new Pages(20)
       val c =
         contestWithFiles("Wiki Loves Earth", 2020, "International", Some("Category:Images from Wiki Loves Earth 2020"),
-          1L to 20L)
-      inCountries(wle(2021), "Armenia" -> (1L to 20L))
-      round(c, 1, "Armenia 2021", category = Some(wle(2021) + "Armenia"), files = 1L to 20L)
+          p(1 to 20))
+      inCountries(wle(2021), "Armenia" -> p(1 to 20))
+      round(c, 1, "Armenia 2021", category = Some(wle(2021) + "Armenia"), files = p(1 to 20))
       val cluster = report(c).clusters.head
       (cluster.kind, cluster.action) === ((Kind.OtherYear, Action.Choose))
       cluster.disagreements.map(d => (d.signal, d.part)) === Seq(("s5r", "international"))
@@ -191,9 +198,10 @@ class ReuseReportSpec extends DbSpec {
     }
 
     "read a country as Commons writes it as national: \"the Philippines\" (production's 281, 467)" in {
-      val c = contestWithFiles("Wiki Loves Earth", 2020, "the Philippines", None, 1L to 20L)
-      inCountries(wle(2021), "the Philippines" -> (1L to 20L))
-      round(c, 1, "2021", category = Some(wle(2021) + "the Philippines"), files = 1L to 20L)
+      val p = new Pages(20)
+      val c = contestWithFiles("Wiki Loves Earth", 2020, "the Philippines", None, p(1 to 20))
+      inCountries(wle(2021), "the Philippines" -> p(1 to 20))
+      round(c, 1, "2021", category = Some(wle(2021) + "the Philippines"), files = p(1 to 20))
       val r = report(c)
       r.national must beTrue
       r.clusters.map(c => (c.kind, c.action, c.identity.country)) === Seq(
@@ -202,23 +210,25 @@ class ReuseReportSpec extends DbSpec {
     }
 
     "count a type and year's files once over all its categories" in {
-      val c = contestWithFiles("Wiki Loves Earth", 2025, "Nepal", None, 1L to 20L)
+      val p = new Pages(20)
+      val c = contestWithFiles("Wiki Loves Earth", 2025, "Nepal", None, p(1 to 20))
       // a country's category and its part's, of WLE 2024, holding the same 8 files: 8 of 20, not 16
-      inCountries(wle(2024), "Nepal" -> (1L to 8L), "Nepal - Bagmati" -> (1L to 8L))
-      round(c, 1, "First", files = 1L to 20L)
+      inCountries(wle(2024), "Nepal" -> p(1 to 8), "Nepal - Bagmati" -> p(1 to 8))
+      round(c, 1, "First", files = p(1 to 20))
       report(c).clusters.map(c => (c.kind, c.identity.year)) === Seq((Kind.Unknown, Some(2025)))
       // with 4 more files in the part's: 12 of 20 name WLE 2024 in Nepal
-      inCountries(wle(2024), "Nepal - Bagmati" -> (9L to 12L))
+      inCountries(wle(2024), "Nepal - Bagmati" -> p(9 to 12))
       report(c).clusters.map(c => (c.kind, c.identity.year, c.identity.country)) ===
         Seq((Kind.OtherYear, Some(2024), Some("Nepal")))
     }
 
     "treat a contest of no known country as of many: another year's country round is root's choice" in {
-      val c = contestWithFiles("Wiki Loves Earth", 2020, "Africa", None, 1L to 40L)
-      inCountries(wle(2021), "Kenya" -> (1L to 20L))
-      inCountries("Category:Images from Wiki Loves Earth 2021", "" -> (21L to 40L))
-      round(c, 1, "Kenya 2021", category = Some(wle(2021) + "Kenya"), files = 1L to 20L)
-      round(c, 2, "All 2021", category = Some("Category:Images from Wiki Loves Earth 2021"), files = 21L to 40L)
+      val p = new Pages(120)
+      val c = contestWithFiles("Wiki Loves Earth", 2020, "Africa", None, p(1 to 40))
+      inCountries(wle(2021), "Kenya" -> p(1 to 20))
+      inCountries("Category:Images from Wiki Loves Earth 2021", "" -> p(21 to 40))
+      round(c, 1, "Kenya 2021", category = Some(wle(2021) + "Kenya"), files = p(1 to 20))
+      round(c, 2, "All 2021", category = Some("Category:Images from Wiki Loves Earth 2021"), files = p(21 to 40))
       val r = report(c)
       r.national must beFalse
       val kenya = r.clusters.head
@@ -229,20 +239,21 @@ class ReuseReportSpec extends DbSpec {
       (all.kind, all.action, all.identity.country) === ((Kind.OtherYear, Action.Move, Some("Africa")))
       all.target.map(t => (t.place, t.year)) must beSome((SeriesIdentity.Unusual("Africa"), 2021))
       // a contest whose country doesn't resolve ("Wales"): its own country's other year is its own
-      val w = contestWithFiles("Wiki Loves Earth", 2021, "Wales", None, 101L to 120L)
-      inCountries(wle(2022), "Wales" -> (101L to 120L))
-      round(w, 1, "2022", category = Some(wle(2022) + "Wales"), files = 101L to 120L)
+      val w = contestWithFiles("Wiki Loves Earth", 2021, "Wales", None, p(101 to 120))
+      inCountries(wle(2022), "Wales" -> p(101 to 120))
+      round(w, 1, "2022", category = Some(wle(2022) + "Wales"), files = p(101 to 120))
       report(w).clusters.map(c => (c.kind, c.action, c.identity.country)) === Seq(
         (Kind.OtherYear, Action.Move, Some("Wales")))
     }
 
     "read a country's parts as the country, and never take a country that doesn't resolve as another" in {
+      val p = new Pages(30)
       // production's WLE 2020 Brazil (454) and WLM 2016 Bulgaria (119), each read as R4 before this
-      val c = contestWithFiles("Wiki Loves Earth", 2020, "Brazil", None, 1L to 30L)
-      inCountries(wle(2020), "Brazil" -> (1L to 20L), "Brazil - São Paulo" -> (1L to 15L),
-        "Brazil - Best 115" -> (16L to 30L))
-      round(c, 1, "Best", files = 1L to 30L)
-      round(c, 2, "Last round", category = Some(wle(2020) + "Brazil last round"), files = 1L to 10L)
+      val c = contestWithFiles("Wiki Loves Earth", 2020, "Brazil", None, p(1 to 30))
+      inCountries(wle(2020), "Brazil" -> p(1 to 20), "Brazil - São Paulo" -> p(1 to 15),
+        "Brazil - Best 115" -> p(16 to 30))
+      round(c, 1, "Best", files = p(1 to 30))
+      round(c, 2, "Last round", category = Some(wle(2020) + "Brazil last round"), files = p(1 to 10))
       val r = report(c)
       r.clusters.map(c => (c.kind, c.action, c.identity.country)) ===
         Seq((Kind.Own, Action.Stay, Some("Brazil")), (Kind.Own, Action.Stay, Some("Brazil")))
@@ -250,12 +261,13 @@ class ReuseReportSpec extends DbSpec {
     }
 
     "pass a national contest of its own rounds, and leave a cluster no signal names as it is" in {
+      val p = new Pages(30)
       val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal",
         Some("Category:Images from Wiki Loves Monuments 2025 in Nepal"),
-        1L to 30L)
+        p(1 to 30))
       importJob(c, "Category:Images from Wiki Loves Monuments 2025 in Nepal", ImportState(seen = 30, inserted = 30))
-      val r1 = round(c, 1, "First", files = 1L to 30L)
-      round(c, 2, "Second", previous = Seq(r1.getId), files = 1L to 10L)
+      val r1 = round(c, 1, "First", files = p(1 to 30))
+      round(c, 2, "Second", previous = Seq(r1.getId), files = p(1 to 10))
       val r = report(c)
       r.clusters.map(c => (c.kind, c.action)) === Seq((Kind.Unknown, Action.Stay))
       r.verdict === Verdict.Clean
@@ -263,10 +275,11 @@ class ReuseReportSpec extends DbSpec {
     }
 
     "place a cluster no signal names by its file era, as root's choice, never a move" in {
-      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", None, (1L to 10L) ++ (1001L to 1010L))
-      round(c, 1, "This year", files = 1001L to 1010L)
-      round(c, 2, "Old files", files = 1L to 10L)
-      val eras = Eras(Seq(YearCentre(2016, Some(5), 1), YearCentre(2025, Some(1005), 2)))
+      val p = new Pages(1010)
+      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", None, p(1 to 10) ++ p(1001 to 1010))
+      round(c, 1, "This year", files = p(1001 to 1010))
+      round(c, 2, "Old files", files = p(1 to 10))
+      val eras = Eras(Seq(YearCentre(2016, Some(p(5)), 1), YearCentre(2025, Some(p(1005)), 2)))
       val r = report(c, eras)
       r.eras must beTrue
       r.clusters.map(c => (c.signals.s1Year, c.kind, c.action)) ===
@@ -287,9 +300,10 @@ class ReuseReportSpec extends DbSpec {
     }
 
     "read a cluster's files by keys only" in {
-      val c = contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, 1L to 30L)
-      inCountries(wle(2020), "Nepal" -> (1L to 30L))
-      val r = round(c, 1, "First", files = 1L to 30L)
+      val p = new Pages(30)
+      val c = contestWithFiles("Wiki Loves Earth", 2020, "Nepal", None, p(1 to 30))
+      inCountries(wle(2020), "Nepal" -> p(1 to 30))
+      val r = round(c, 1, "First", files = p(1 to 30))
       def plan(q: SQLSyntax) = sql"EXPLAIN $q".map(rs => (rs.string("table"), rs.stringOpt("key"))).list.apply()
       plan(ReuseReport.categoryCountsQuery(Seq(r.getId), c.categoryId)) ===
         Seq("ri" -> Some("PRIMARY"), "cm" -> Some("FK_category_member_page_id"))

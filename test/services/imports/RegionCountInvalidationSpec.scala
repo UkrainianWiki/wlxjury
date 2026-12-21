@@ -7,6 +7,7 @@ import scalikejdbc.DB
 import services.TestImportServices
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** The writes that change a category's region counts invalidate their cache
   * ([[RegionCountCache]]): an import adding files, "Update monuments" changing ids; and those
@@ -16,8 +17,9 @@ class RegionCountInvalidationSpec extends DbSpec {
 
   private val template = "MonumentId"
 
-  private def contest(id: Long): ContestJury =
-    TestData.insertContest(Some(id), "WLE", 2015, "Ukraine", images = Some(s"Category:Files $id"),
+  /** A contest of its own, its source a category of its own. */
+  private def contest(): ContestJury =
+    TestData.insertContest(None, "WLE", 2015, "Ukraine", images = Some(s"Category:Files${Unique.tag()}"),
       monumentIdTemplate = Some(template))
 
   /** A file whose text has its monument id. */
@@ -39,48 +41,52 @@ class RegionCountInvalidationSpec extends DbSpec {
   "the region count cache" should {
 
     "count an import's new files, reloading once" in {
-      val c = contest(1)
-      importFiles(c, file(11, "07-101-0011"), file(12, "07-101-0012"))
+      val c = contest()
+      val Seq(p11, p12, p13) = Unique.pageIds(3)
+      importFiles(c, file(p11, "07-101-0011"), file(p12, "07-101-0012"))
       counts(c) === Counts(Map("07" -> 2), 0)
       val before = loads
       counts(c)
       loads === before // a hit
 
-      importFiles(c, file(13, "14-101-0013"))
+      importFiles(c, file(p13, "14-101-0013"))
       counts(c) === Counts(Map("07" -> 2, "14" -> 1), 0)
       counts(c)
       loads === before + 1
     }
 
     "reflect Update monuments moving a file to another region" in {
-      val c = contest(1)
-      val files = Seq(file(11, "07-101-0011"), file(12, "07-101-0012"))
+      val c = contest()
+      val Seq(p11, p12) = Unique.pageIds(2)
+      val files = Seq(file(p11, "07-101-0011"), file(p12, "07-101-0012"))
       importFiles(c, files: _*)
       counts(c) === Counts(Map("07" -> 2), 0)
 
-      val moved = new FakeCommonsSource(Seq(file(11, "14-101-0011"), files(1)))
+      val moved = new FakeCommonsSource(Seq(file(p11, "14-101-0011"), files(1)))
       new TestImportServices(moved).imageService.updateMonuments(c, c.images.get)
       counts(c) === Counts(Map("07" -> 1, "14" -> 1), 0)
     }
 
     "keep the counts of a file deleted on Commons, and their cache" in {
-      val c = contest(1)
-      importFiles(c, file(11, "07-101-0011"), file(12, "07-101-0012"))
+      val c = contest()
+      val Seq(p11, p12) = Unique.pageIds(2)
+      importFiles(c, file(p11, "07-101-0011"), file(p12, "07-101-0012"))
       val before = counts(c)
       val loaded = loads
-      DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(11L)) }
+      DB.localTx { implicit s => DeletedFiles.markDeleted(Seq(p11)) }
       counts(c) === before
       loads === loaded
     }
 
     "keep another contest's counts when files are imported into one" in {
-      val (a, b) = (contest(1), contest(2))
-      importFiles(a, file(11, "07-101-0011"))
-      importFiles(b, file(21, "14-101-0021"))
+      val (a, b) = (contest(), contest())
+      val Seq(p11, p12, p21) = Unique.pageIds(3)
+      importFiles(a, file(p11, "07-101-0011"))
+      importFiles(b, file(p21, "14-101-0021"))
       counts(a)
       counts(b)
       val loaded = loads
-      importFiles(a, file(12, "07-101-0012"))
+      importFiles(a, file(p12, "07-101-0012"))
       counts(b) === Counts(Map("14" -> 1), 0)
       loads === loaded // b's from the cache
       counts(a) === Counts(Map("07" -> 2), 0)
@@ -88,8 +94,9 @@ class RegionCountInvalidationSpec extends DbSpec {
     }
 
     "count from the database again after a restart" in {
-      val c = contest(1)
-      importFiles(c, file(11, "07-101-0011"), file(12, "14-101-0012"))
+      val c = contest()
+      val Seq(p11, p12) = Unique.pageIds(2)
+      importFiles(c, file(p11, "07-101-0011"), file(p12, "14-101-0012"))
       val before = counts(c)
       RegionCountCache.clear()
       val loaded = loads

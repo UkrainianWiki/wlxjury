@@ -25,10 +25,11 @@ class ContestReuseSpec extends DbSpec {
   "the inline reuse check" should {
 
     "pass a contest whose sources and rounds are its own year and country" in {
-      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), 1L to 20L)
+      val p = new Pages(20)
+      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), p(1 to 20))
       importJob(c, NepalWlm25, ImportState(seen = 20, inserted = 20))
-      inCountries(Wlm25, "Nepal" -> (1L to 20L))
-      round(c, 1, "First", files = 1L to 20L)
+      inCountries(Wlm25, "Nepal" -> p(1 to 20))
+      round(c, 1, "First", files = p(1 to 20))
       signs(c) must beEmpty
     }
 
@@ -38,13 +39,14 @@ class ContestReuseSpec extends DbSpec {
     }
 
     "take any country of its type and year as an international contest's own" in {
+      val p = new Pages(20)
       val c = contestWithFiles("Wiki Loves Earth", 2020, "International",
-        Some("Category:Images from Wiki Loves Earth 2020"), 1L to 20L)
+        Some("Category:Images from Wiki Loves Earth 2020"), p(1 to 20))
       importJob(c, "Category:Images from Wiki Loves Earth 2020 in Armenia", ImportState(seen = 10, inserted = 10))
       importJob(c, "Category:Images from Wiki Loves Earth 2020 in Bhutan", ImportState(seen = 10, inserted = 10))
-      inCountries(WleCountries, "Armenia" -> (1L to 10L), "Bhutan" -> (11L to 20L))
-      round(c, 1, "Armenia", files = 1L to 10L)
-      round(c, 2, "Bhutan", files = 11L to 20L)
+      inCountries(WleCountries, "Armenia" -> p(1 to 10), "Bhutan" -> p(11 to 20))
+      round(c, 1, "Armenia", files = p(1 to 10))
+      round(c, 2, "Bhutan", files = p(11 to 20))
       signs(c) must beEmpty
       // another year is still another contest
       importJob(c, "Category:Images from Wiki Loves Earth 2021 in Armenia", ImportState())
@@ -53,12 +55,13 @@ class ContestReuseSpec extends DbSpec {
     }
 
     "flag a national contest whose rounds come from two other countries, though its own source is right" in {
-      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), 1L to 30L)
+      val p = new Pages(30)
+      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), p(1 to 30))
       importJob(c, NepalWlm25, ImportState(seen = 10, inserted = 10))
-      inCountries(Wlm25, "Nepal" -> (1L to 10L), "Armenia" -> (11L to 20L), "Bhutan" -> (21L to 30L))
-      round(c, 1, "Nepal", files = 1L to 10L)
-      val armenia = round(c, 2, "Armenia", files = 11L to 20L)
-      val bhutan = round(c, 3, "Bhutan", files = 21L to 30L)
+      inCountries(Wlm25, "Nepal" -> p(1 to 10), "Armenia" -> p(11 to 20), "Bhutan" -> p(21 to 30))
+      round(c, 1, "Nepal", files = p(1 to 10))
+      val armenia = round(c, 2, "Armenia", files = p(11 to 20))
+      val bhutan = round(c, 3, "Bhutan", files = p(21 to 30))
       val found = signs(c)
       found.collect { case ContestReuse.RoundFiles(r, named, n, of) => (r, named.country, n, of) }.toSet ===
         Set((armenia.getId, Some("Armenia"), 10L, 10L), (bhutan.getId, Some("Bhutan"), 10L, 10L))
@@ -71,9 +74,10 @@ class ContestReuseSpec extends DbSpec {
     }
 
     "flag a round whose files are another contest's, and a round filtered by another contest's category" in {
-      val other = contestWithFiles("Wiki Loves Monuments", 2024, "Armenia", None, 41L to 50L)
-      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), (1L to 10L) ++ (41L to 50L))
-      val r = round(c, 1, "Mixed", files = (1L to 10L) ++ (41L to 50L))
+      val p = new Pages(50)
+      val other = contestWithFiles("Wiki Loves Monuments", 2024, "Armenia", None, p(41 to 50))
+      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), p(1 to 10) ++ p(41 to 50))
+      val r = round(c, 1, "Mixed", files = p(1 to 10) ++ p(41 to 50))
       val filtered = round(c, 2, "Filtered", category = Some("Category:Images from Wiki Loves Monuments 2025 in Bhutan"))
       val found = signs(c)
       found.collect { case ContestReuse.RoundFiles(id, named, n, of) => (id, named.year, n, of) } === Seq(
@@ -83,16 +87,17 @@ class ContestReuseSpec extends DbSpec {
     }
 
     "take no identity from a blank-titled category, whatever contest has it" in {
-      val other = contestWithFiles("Wiki Loves Monuments", 2024, "Armenia", None, 41L to 50L)
-      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), (1L to 10L) ++ (41L to 50L))
+      val p = new Pages(50)
+      val other = contestWithFiles("Wiki Loves Monuments", 2024, "Armenia", None, p(41 to 50))
+      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), p(1 to 10) ++ p(41 to 50))
       // the other contest's category is the row every unnamed import once shared (production's 248)
       val blank = {
         val id = sql"INSERT INTO category (title) VALUES ('')".updateAndReturnGeneratedKey.apply()
-        CategoryLinkJdbc.linkIgnore(id, 41L to 50L)
+        CategoryLinkJdbc.linkIgnore(id, p(41 to 50))
         sql"UPDATE contest_jury SET category_id = $id WHERE id = ${other.getId}".update.apply()
         id
       }
-      round(c, 1, "Mixed", files = (1L to 10L) ++ (41L to 50L))
+      round(c, 1, "Mixed", files = p(1 to 10) ++ p(41 to 50))
       signs(c) must beEmpty
       // titled, the same category is the other contest's: a sign
       sql"UPDATE category SET title = 'Category:Other files' WHERE id = $blank".update.apply()
@@ -101,9 +106,10 @@ class ContestReuseSpec extends DbSpec {
     }
 
     "read the rounds' files by keys only, in the forced order" in {
-      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), 1L to 30L)
-      inCountries(Wlm25, "Armenia" -> (1L to 30L))
-      val r = round(c, 1, "First", files = 1L to 30L)
+      val p = new Pages(30)
+      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), p(1 to 30))
+      inCountries(Wlm25, "Armenia" -> p(1 to 30))
+      val r = round(c, 1, "First", files = p(1 to 30))
       val plan = sql"EXPLAIN ${ContestReuse.roundFilesQuery(Seq(r.getId))}"
         .map(rs => (rs.string("table"), rs.stringOpt("key"))).list.apply()
       plan.map(_._1) === Seq("r", "cj", "ri", "cm")
@@ -111,9 +117,10 @@ class ContestReuseSpec extends DbSpec {
     }
 
     "leave a few foreign files below the thresholds, and flag round ids far apart" in {
-      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), 1L to 300L)
-      inCountries(Wlm25, "Armenia" -> (1L to 4L))
-      round(c, 1, "First", files = 1L to 300L)
+      val p = new Pages(300)
+      val c = contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", Some(NepalWlm25), p(1 to 300))
+      inCountries(Wlm25, "Armenia" -> p(1 to 4))
+      round(c, 1, "First", files = p(1 to 300))
       round(c, 2, "Second", previous = Nil)
       signs(c) must beEmpty
       // the span alone never flags; beside another sign it is shown

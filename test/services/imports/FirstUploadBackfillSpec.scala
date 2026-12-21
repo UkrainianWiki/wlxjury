@@ -7,6 +7,7 @@ import services.TestRoundServices
 import services.jobs.{JobJdbc, JobStatus}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.time.Instant
 
@@ -16,50 +17,57 @@ class FirstUploadBackfillSpec extends DbSpec {
   private def answered(id: Long) =
     FakeFile(Image(id, s"File:$id.jpg", None, None, 640, 480),
       firstUpload = Some(CommonsSource.FirstUpload(Some(first), Some("Uploader"))))
-  private val root = User("root", "root@example.com", id = Some(1L))
+
+  /** A root account of its own, who starts the job. */
+  private def root: User = TestData.createRoot()
 
   "first upload backfill" should {
     "fail a step Commons didn't answer, resume it on Retry, and leave a file with no history unchecked" in {
-      TestData.insertImages((1L to 5L).map(id => Image(id, s"File:$id.jpg", None, None, 640, 480, author = Some("Credit"))))
-      DB.localTx(implicit s => FirstUploadJdbc.recordIfUnchecked(4L, Some(first), Some("Previous")))
+      // files 1 to 5, their page ids ascending
+      val ids @ Seq(p1, p2, p3, p4, p5) = Unique.pageIds(5)
+      TestData.insertImages(ids.map(id => Image(id, s"File:$id.jpg", None, None, 640, 480, author = Some("Credit"))))
+      DB.localTx(implicit s => FirstUploadJdbc.recordIfUnchecked(p4, Some(first), Some("Previous")))
       // 5: marked deleted on Commons, never asked
-      sql"UPDATE images SET deleted_at = CURRENT_TIMESTAMP(3) WHERE page_id = 5".update()
+      sql"UPDATE images SET deleted_at = CURRENT_TIMESTAMP(3) WHERE page_id = $p5".update()
       // 3: Commons answers no history for it (deleted there meanwhile, or a page it can't give)
       val commons =
-        new FakeCommonsSource(Seq(answered(1L), answered(2L), FakeFile(Image(3L, "File:3.jpg", None, None, 640, 480))))
+        new FakeCommonsSource(Seq(answered(p1), answered(p2), FakeFile(Image(p3, s"File:$p3.jpg", None, None, 640, 480))))
       commons.failFirstUploadBatches = Set(2) // the step of file 2
       val scheduler = TestRoundServices.inlineScheduler(new FirstUploadBackfillHandler(commons, 1))
-      val queued = DB.localTx(implicit s => scheduler.enqueue(FirstUploadBackfillHandler.newJob(root))).toOption.get
+      val by = root
+      val queued = DB.localTx(implicit s => scheduler.enqueue(FirstUploadBackfillHandler.newJob(by))).toOption.get
       scheduler.started(queued.id)
       val failed = JobJdbc.findById(queued.id).get
-      val partial = FirstUploadJdbc.find(Seq(1L, 2L, 3L))
+      val partial = FirstUploadJdbc.find(Seq(p1, p2, p3))
       val retried = scheduler.retry(queued.id).toOption.get
-      val stored = FirstUploadJdbc.find(Seq(1L, 2L, 3L, 5L))
+      val stored = FirstUploadJdbc.find(Seq(p1, p2, p3, p5))
       val state = FirstUploadBackfillHandler.stateOf(retried)
       scheduler.stop()
       (failed.status === JobStatus.Failed) and
         (failed.failure.map(_.key) must beSome(FirstUploadBackfillHandler.FailedKey)) and
         (failed.failure.flatMap(_.reference) must beSome("fakeref")) and
-        (partial.keySet === Set(1L)) and (retried.status === JobStatus.Done) and
-        (stored.keySet === Set(1L, 2L)) and (stored(2L).at must beSome(first)) and
+        (partial.keySet === Set(p1)) and (retried.status === JobStatus.Done) and
+        (stored.keySet === Set(p1, p2)) and (stored(p2).at must beSome(first)) and
         (state.firstUploadsUnanswered === 1L) and (state.firstUploadsRecorded === 2L) and
         (state.coverage must beSome(FirstUploadCoverage(known = 3L, unknown = 0L, unchecked = 1L))) and
-        (FirstUploadJdbc.find(Seq(4L)).get(4L).flatMap(_.uploader) must beSome("Previous")) and
-        (imageDao.findByPageIds(Seq(1L)).apply(1L).author must beSome("Credit")) and
+        (FirstUploadJdbc.find(Seq(p4)).get(p4).flatMap(_.uploader) must beSome("Previous")) and
+        (imageDao.findByPageIds(Seq(p1)).apply(p1).author must beSome("Credit")) and
         (commons.firstUploadBatches.get === 4)
     }
 
     "record a history without a time as checked, unknown" in {
-      TestData.insertImages(Seq(Image(1L, "File:1.jpg", None, None, 640, 480)))
-      val commons = new FakeCommonsSource(Seq(FakeFile(Image(1L, "File:1.jpg", None, None, 640, 480),
+      val image = Image(Unique.pageIds(1).head, "File:1.jpg", None, None, 640, 480)
+      TestData.insertImages(Seq(image))
+      val commons = new FakeCommonsSource(Seq(FakeFile(image,
         firstUpload = Some(CommonsSource.FirstUpload(None, None)))))
       val scheduler = TestRoundServices.inlineScheduler(new FirstUploadBackfillHandler(commons))
-      val queued = DB.localTx(implicit s => scheduler.enqueue(FirstUploadBackfillHandler.newJob(root))).toOption.get
+      val by = root
+      val queued = DB.localTx(implicit s => scheduler.enqueue(FirstUploadBackfillHandler.newJob(by))).toOption.get
       scheduler.started(queued.id)
       val done = JobJdbc.findById(queued.id).get
       scheduler.stop()
       (done.status === JobStatus.Done) and
-        (FirstUploadJdbc.find(Seq(1L)) === Map(1L -> FirstUploadJdbc.Checked(None, None))) and
+        (FirstUploadJdbc.find(Seq(image.pageId)) === Map(image.pageId -> FirstUploadJdbc.Checked(None, None))) and
         (FirstUploadBackfillHandler.stateOf(done).coverage must beSome(FirstUploadCoverage(0L, 1L, 0L)))
     }
   }
