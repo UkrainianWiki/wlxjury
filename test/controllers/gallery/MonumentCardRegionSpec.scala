@@ -14,6 +14,7 @@ import testkit.AppDbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
 import testkit.TestPasswords
+import testkit.Unique
 
 /** The region a file's monument card names ([[services.regions.RegionScheme.monumentRegion]]):
   * for a special nomination's own monument (production's `92-232-4801`, the Bulgarian heritage
@@ -24,19 +25,25 @@ import testkit.TestPasswords
   */
 class MonumentCardRegionSpec extends AppDbSpec {
 
-  private val contestId = 10L
   private val Nominated = "92-232-4801"
   private val Regional = "23-248-0004"
 
-  /** A WLM Ukraine 2026 contest with files 1 (the nomination's monument) and 2 (a regional one)
+  /** What [[setUp]] made: the contest, its round in review and open round, the juror and admin, and the page id of
+    * the nomination's monument's file.
+    */
+  private case class Fixture(contestId: Long, review: Round, open: Round, juror: User, admin: User, nominated: Long)
+
+  /** A WLM Ukraine 2026 contest with two files (the nomination's monument, then a regional one)
     * in its category, both monuments stored; its admin and juror; a round in review and an open
     * round with the juror's votes on both files.
     */
-  private def setUp(): (Round, Round, User) = {
-    val contest: ContestJury = TestData.insertContest(Some(contestId), "Wiki Loves Monuments", 2026, "Ukraine")
+  private def setUp(): Fixture = {
+    val contest: ContestJury = TestData.insertContest(None, "Wiki Loves Monuments", 2026, "Ukraine")
+    val contestId = contest.getId
     TestDb.setSource(contestId, Some("Images from Wiki Loves Monuments 2026 in Ukraine"))
-    val imgs = Seq(Image(1L, "File:Radolivka.jpg", None, None, 640, 480, Some(Nominated)),
-      Image(2L, "File:Church.jpg", None, None, 640, 480, Some(Regional)))
+    val Seq(p1, p2) = Unique.pageIds(2)
+    val imgs = Seq(Image(p1, "File:Radolivka.jpg", None, None, 640, 480, Some(Nominated)),
+      Image(p2, "File:Church.jpg", None, None, 640, 480, Some(Regional)))
     addContestFiles(contestId, imgs)
     TestData.insertMonuments(Seq(
       Monument(page = "Вікіпедія:Вікі любить пам'ятки/Болгарська спадщина/Запорізька область", id = Nominated,
@@ -46,21 +53,21 @@ class MonumentCardRegionSpec extends AppDbSpec {
     ))
     def member(email: String, role: String) =
       TestData.createAccount(User(email, email, None, Set(role), Some(TestPasswords.secretHash), contest.id))
-    val juror = member("juror@example.com", "jury")
-    member("admin@example.com", "admin")
+    val juror = member(Unique.email("juror"), "jury")
+    val admin = member(Unique.email("admin"), "admin")
     val review = TestRoundServices.roundService()
       .submit(Round(None, 0, Some("R"), contestId, distribution = 1, active = true), Seq(juror.getId), None,
         review = true)
       .round
     val open = TestData.insertRound(Round(None, 1, Some("Open"), contestId, active = true))
     TestData.addRoundUsers(open, Seq(RoundUser(open.getId, juror.getId, "jury", active = true)))
-    Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = open.getId))
-    (roundDao.findById(review.getId).get, open, juror)
+    Seq(p1, p2).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = open.getId))
+    Fixture(contestId, roundDao.findById(review.getId).get, open, juror, admin, p1)
   }
 
-  private def get(email: String, path: String)(implicit app: Application): String = {
+  private def get(f: Fixture, user: User, path: String)(implicit app: Application): String = {
     val request = FakeRequest(GET, path)
-      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken
+      .withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> f.contestId.toString).withCSRFToken
     val result = route(app, request).get
     if (status(result) != OK) sys.error(s"$path: ${status(result)}")
     contentAsString(result)
@@ -80,16 +87,16 @@ class MonumentCardRegionSpec extends AppDbSpec {
 
     "name a nomination's own monument by the nomination and its oblast on the review's file page" in {
       testDbApp { implicit app =>
-        val (review, _, _) = setUp()
-        regionLine(get("admin@example.com", s"/admin/rounds/${review.getId}/files/file/1")) ===
+        val f = setUp()
+        regionLine(get(f, f.admin, s"/admin/rounds/${f.review.getId}/files/file/${f.nominated}")) ===
           s"Болгарська спадщина, $oblast"
       }
     }
 
     "name it the same way in a round's large view" in {
       testDbApp { implicit app =>
-        val (_, open, juror) = setUp()
-        regionLine(get("juror@example.com", s"/large/round/${open.getId}/user/${juror.getId}/pageid/1")) ===
+        val f = setUp()
+        regionLine(get(f, f.juror, s"/large/round/${f.open.getId}/user/${f.juror.getId}/pageid/${f.nominated}")) ===
           s"Болгарська спадщина, $oblast"
       }
     }

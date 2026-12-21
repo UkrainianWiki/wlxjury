@@ -11,6 +11,7 @@ import services.imports.{CommonsFileCheck, FakeCommonsSource, FakeFile}
 import services.{FakeWikimedia, LocalImageCacheService}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger, AtomicLong}
@@ -27,7 +28,14 @@ class ImageProxyFileCheckSpec
 
   private def thumb(name: String) = s"a/ab/$name.jpg/333px-$name.jpg"
 
-  private val signedIn = FakeRequest().withSession(Secured.UserName -> "juror@example.org")
+  /** A session of the juror [[store]] made. */
+  private def signedIn(juror: User) = FakeRequest().withSession(Secured.UserName -> juror.email)
+
+  /** A session for the controllers whose user lookup is a stub: any user name. */
+  private val stubSession = FakeRequest().withSession(Secured.UserName -> Unique.email("juror", "example.org"))
+
+  /** A file of Commons, at a page id of its own. */
+  private def file(name: String): Image = commonsImage(Unique.pageIds(1).head, name)
 
   /** The controller, with an empty local cache and the files Commons has. */
   private def controller(commons: Seq[Image]): (ImageProxyController, FakeCommonsSource, CommonsFileCheck) = {
@@ -38,35 +46,38 @@ class ImageProxyFileCheckSpec
     (proxy, source, check)
   }
 
-  /** The image, voted on by one juror in one round. */
-  private def store(img: Image): Unit = {
-    implicit val contest: ContestJury = createContests(10).head
+  /** The image, voted on by one juror in one round; the juror. */
+  private def store(img: Image): User = {
+    implicit val contest: ContestJury = newContest()
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, createdAt = now, active = true)).getId
     val juror =
-      TestData.createAccount(User("Juror", "juror@example.org", None, Set("jury"), contestId = contest.id)).getId
+      TestData.createAccount(
+        User("Juror", Unique.email("juror", "example.org"), None, Set("jury"), contestId = contest.id))
     TestData.insertImages(Seq(img))
-    TestData.insertVote(img.pageId, rate = 1, juryId = juror, roundId = round, monumentId = img.monumentId)
+    TestData.insertVote(img.pageId, rate = 1, juryId = juror.getId, roundId = round, monumentId = img.monumentId)
+    juror
   }
 
-  private def count(sqlText: String): Int = SQL(sqlText).map(_.int(1)).single().getOrElse(0)
+  private def count(query: SQL[Nothing, NoExtractor]): Int = query.map(_.int(1)).single().getOrElse(0)
 
   "a thumbnail request" should {
     "be refused without signing in, without fetching or asking anything" in {
-      val gone = commonsImage(1L, "Gone")
+      val gone = file("Gone")
       store(gone)
       val (proxy, source, check) = controller(Nil)
 
       status(proxy.serve(thumb("Gone"))(FakeRequest())) === UNAUTHORIZED
       check.stop()
       source.detailCalls.get === 0
-      count("SELECT COUNT(*) FROM images WHERE deleted_at IS NOT NULL") === 0
+      count(sql"SELECT COUNT(*) FROM images WHERE page_id = ${gone.pageId} AND deleted_at IS NOT NULL") === 0
     }
 
     "be served to a session user name with spaces or capitals, as the pages are" in {
-      store(commonsImage(1L, "New_file"))
+      val juror = store(file("New_file"))
       val (proxy, _, check) = controller(Nil)
+      val spelled = " " + juror.email.capitalize.replace("@example.org", "@Example.org")
 
-      status(proxy.serve(thumb("New_file"))(FakeRequest().withSession(Secured.UserName -> " Juror@Example.org"))) === OK
+      status(proxy.serve(thumb("New_file"))(FakeRequest().withSession(Secured.UserName -> spelled))) === OK
       check.stop()
       ok
     }
@@ -82,7 +93,7 @@ class ImageProxyFileCheckSpec
 
       // the lookup still under way when all 20 have asked; let go whatever fails
       val results =
-        try (1 to 20).map(n => proxy.serve(s"x/xx/Missing$n.jpg/250px-Missing$n.jpg")(signedIn))
+        try (1 to 20).map(n => proxy.serve(s"x/xx/Missing$n.jpg/250px-Missing$n.jpg")(stubSession))
         finally asked.countDown()
       results.map(status(_)).distinct === Seq(SEE_OTHER)
       lookups.get === 1
@@ -95,45 +106,45 @@ class ImageProxyFileCheckSpec
         () => clock.get, _ => allowed.get)
       val missing = "x/xx/Missing.jpg/250px-Missing.jpg"
 
-      status(proxy.serve(missing)(signedIn)) === UNAUTHORIZED
+      status(proxy.serve(missing)(stubSession)) === UNAUTHORIZED
       allowed.set(true)
-      status(proxy.serve(missing)(signedIn)) === UNAUTHORIZED // within the refusal's few seconds
+      status(proxy.serve(missing)(stubSession)) === UNAUTHORIZED // within the refusal's few seconds
       clock.set(ImageProxyController.RefusedTtl.toMillis)
-      status(proxy.serve(missing)(signedIn)) === SEE_OTHER
+      status(proxy.serve(missing)(stubSession)) === SEE_OTHER
 
       allowed.set(false)
       clock.set(ImageProxyController.RefusedTtl.toMillis * 2)
-      status(proxy.serve(missing)(signedIn)) === SEE_OTHER // an access is kept the whole ViewerTtl
+      status(proxy.serve(missing)(stubSession)) === SEE_OTHER // an access is kept the whole ViewerTtl
     }
   }
 
   "a thumbnail Wikimedia doesn't have [J-18]" should {
 
     "be served under the file's new name when Commons renamed it, and stored so" in {
-      val old = commonsImage(1L, "Old_name")
-      store(old)
+      val old = file("Old_name")
+      val juror = store(old)
       val (proxy, _, check) = controller(Seq(renamed(old, "New_name")))
 
-      val result = proxy.serve(thumb("Old_name"))(signedIn)
+      val result = proxy.serve(thumb("Old_name"))(signedIn(juror))
       status(result) === OK
       contentType(result) must beSome("image/jpeg")
       header("Cache-Control", result) must beSome(startWith("private"))
-      ImageJdbc.findById(1L).map(_.title) must beSome("File:New name.jpg")
+      ImageJdbc.findById(old.pageId).map(_.title) must beSome("File:New name.jpg")
       check.stop()
 
       // a page rendered before the rename still links the old name, also after a restart
       val (restarted, source, again) = controller(Nil)
-      status(restarted.serve(thumb("Old_name"))(signedIn)) === OK
+      status(restarted.serve(thumb("Old_name"))(signedIn(juror))) === OK
       again.stop()
       source.detailCalls.get === 0
     }
 
     "redirect to the file's new name on Wikimedia when that can't be fetched either" in {
-      val old = commonsImage(1L, "Old_name")
-      store(old)
+      val old = file("Old_name")
+      val juror = store(old)
       val (proxy, _, check) = controller(Seq(renamed(old, "Error_new_name")))
 
-      val result = proxy.serve(thumb("Old_name"))(signedIn)
+      val result = proxy.serve(thumb("Old_name"))(signedIn(juror))
       status(result) === SEE_OTHER
       check.stop()
       // 333 wide is not one of Wikimedia's sizes, which it only serves
@@ -142,38 +153,38 @@ class ImageProxyFileCheckSpec
     }
 
     "redirect to a renamed file's large view size on Wikimedia, without fetching it" in {
-      val old = commonsImage(1L, "Old_name")
-      store(old)
+      val old = file("Old_name")
+      val juror = store(old)
       // New_ files are on this Wikimedia: the redirect is not for a failed fetch
       val (proxy, _, check) = controller(Seq(renamed(old, "New_name").copy(width = 4000, height = 3000)))
 
       // the stored 800-wide file's large view fallback (P5: the only wide size served)
-      val result = proxy.serve("a/ab/Old_name.jpg/960px-Old_name.jpg")(signedIn)
+      val result = proxy.serve("a/ab/Old_name.jpg/960px-Old_name.jpg")(signedIn(juror))
       status(result) === SEE_OTHER
       check.stop()
       redirectLocation(result) must beSome(endWith("/wikipedia/commons/thumb/c/cd/New_name.jpg/960px-New_name.jpg"))
     }
 
     "be no wider than the file now is when it was uploaded again smaller" in {
-      val old = commonsImage(1L, "Reuploaded_small")
-      store(old)
+      val old = file("Reuploaded_small")
+      val juror = store(old)
       val (proxy, _, check) = controller(Seq(old.copy(width = 200, height = 150, size = Some(1000))))
 
       // Wikimedia doesn't have its original here: redirected to it, not to a 333px thumbnail
-      val result = proxy.serve(thumb("Reuploaded_small"))(signedIn)
+      val result = proxy.serve(thumb("Reuploaded_small"))(signedIn(juror))
       status(result) === SEE_OTHER
       check.stop()
       redirectLocation(result) must beSome("https://upload.wikimedia.org/wikipedia/commons/a/ab/Reuploaded_small.jpg")
     }
 
     "redirect to a thumbnail of a renamed PDF that can't be fetched, not to the file itself" in {
-      val old = commonsImage(1L, "Old_name")
-      store(old)
+      val old = file("Old_name")
+      val juror = store(old)
       val pdf = old.copy(title = "File:Error new name.pdf",
         url = Some("https://upload.wikimedia.org/wikipedia/commons/c/cd/Error_new_name.pdf"), width = 300, height = 400)
       val (proxy, _, check) = controller(Seq(pdf))
 
-      val result = proxy.serve(thumb("Old_name"))(signedIn)
+      val result = proxy.serve(thumb("Old_name"))(signedIn(juror))
       status(result) === SEE_OTHER
       check.stop()
       redirectLocation(result) must beSome(
@@ -181,81 +192,81 @@ class ImageProxyFileCheckSpec
     }
 
     "refuse a session whose user is no longer in any contest" in {
-      val gone = commonsImage(1L, "Gone")
-      store(gone)
-      sql"DELETE FROM user_contest".update()
+      val gone = file("Gone")
+      val juror = store(gone)
+      sql"DELETE FROM user_contest WHERE user_id = ${juror.getId}".update()
       val (proxy, source, check) = controller(Nil)
 
-      status(proxy.serve(thumb("Gone"))(signedIn)) === UNAUTHORIZED
+      status(proxy.serve(thumb("Gone"))(signedIn(juror))) === UNAUTHORIZED
       check.stop()
       source.detailCalls.get === 0
     }
 
     "be served for the file's new size when it was uploaded again on Commons, and stored so" in {
-      val old = commonsImage(1L, "Reuploaded_file")
-      store(old)
+      val old = file("Reuploaded_file")
+      val juror = store(old)
       val (proxy, _, check) = controller(Seq(reuploaded(old)))
 
-      val result = proxy.serve(thumb("Reuploaded_file"))(signedIn)
+      val result = proxy.serve(thumb("Reuploaded_file"))(signedIn(juror))
       status(result) === OK
       contentType(result) must beSome("image/jpeg")
       check.stop()
-      ImageJdbc.findById(1L).map(i => (i.width, i.height)) must beSome((8000, 6000))
+      ImageJdbc.findById(old.pageId).map(i => (i.width, i.height)) must beSome((8000, 6000))
     }
 
     "be 404 when Commons deleted the file, which no longer shows in the galleries" in {
-      val gone = commonsImage(1L, "Gone")
-      store(gone)
+      val gone = file("Gone")
+      val juror = store(gone)
       val (proxy, _, check) = controller(Nil)
 
-      status(proxy.serve(thumb("Gone"))(signedIn)) === NOT_FOUND
+      status(proxy.serve(thumb("Gone"))(signedIn(juror))) === NOT_FOUND
       check.stop()
-      count("SELECT COUNT(*) FROM images WHERE page_id = 1 AND deleted_at IS NOT NULL") === 1
-      count("SELECT COUNT(*) FROM vote WHERE page_id = 1") === 0
-      count("SELECT COUNT(*) FROM vote_aside WHERE page_id = 1") === 1
+      count(sql"SELECT COUNT(*) FROM images WHERE page_id = ${gone.pageId} AND deleted_at IS NOT NULL") === 1
+      count(sql"SELECT COUNT(*) FROM vote WHERE page_id = ${gone.pageId}") === 0
+      count(sql"SELECT COUNT(*) FROM vote_aside WHERE page_id = ${gone.pageId}") === 1
     }
 
     "redirect to Wikimedia at its next size up when Commons has the file as stored" in {
-      val same = commonsImage(1L, "Same")
-      store(same)
+      val same = file("Same")
+      val juror = store(same)
       val (proxy, _, check) = controller(Seq(same))
 
-      val result = proxy.serve(thumb("Same"))(signedIn)
+      val result = proxy.serve(thumb("Same"))(signedIn(juror))
       status(result) === SEE_OTHER
       // 333 wide is not one of Wikimedia's sizes (T414805)
       redirectLocation(result) must beSome(endWith("/wikipedia/commons/thumb/a/ab/Same.jpg/500px-Same.jpg"))
       check.stop()
-      count("SELECT COUNT(*) FROM images WHERE page_id = 1 AND deleted_at IS NULL") === 1
-      count("SELECT COUNT(*) FROM vote WHERE page_id = 1") === 1
+      count(sql"SELECT COUNT(*) FROM images WHERE page_id = ${same.pageId} AND deleted_at IS NULL") === 1
+      count(sql"SELECT COUNT(*) FROM vote WHERE page_id = ${same.pageId}") === 1
     }
   }
 
   "a thumbnail Wikimedia fails to serve for another reason" should {
     "not ask Commons" in {
-      val img = commonsImage(1L, "Error_file")
-      store(img)
+      val img = file("Error_file")
+      val juror = store(img)
       val (proxy, source, check) = controller(Nil)
 
-      val result = proxy.serve(thumb("Error_file"))(signedIn)
+      val result = proxy.serve(thumb("Error_file"))(signedIn(juror))
       status(result) === SEE_OTHER
       redirectLocation(result) must beSome(endWith("/wikipedia/commons/thumb/a/ab/Error_file.jpg/500px-Error_file.jpg"))
       check.stop()
       source.detailCalls.get === 0
-      count("SELECT COUNT(*) FROM images WHERE deleted_at IS NOT NULL") === 0
+      count(sql"SELECT COUNT(*) FROM images WHERE page_id = ${img.pageId} AND deleted_at IS NOT NULL") === 0
     }
 
     "redirect a former name's thumbnail to Wikimedia at its next size up when the file can't be fetched" in {
-      val old = commonsImage(1L, "Old_name")
-      store(old)
+      val old = file("Old_name")
+      val juror = store(old)
       // stored under its new name, which this Wikimedia fails to serve
       val (proxy, _, check) = controller(Seq(renamed(old, "Error_new_name")))
-      status(proxy.serve(thumb("Old_name"))(signedIn)) === SEE_OTHER
+      status(proxy.serve(thumb("Old_name"))(signedIn(juror))) === SEE_OTHER
       check.stop()
-      ImageJdbc.findById(1L).map(_.title) must beSome("File:Error new name.jpg")
+      ImageJdbc.findById(old.pageId).map(_.title) must beSome("File:Error new name.jpg")
 
       // a page rendered before the rename: found under the former name, not asked about again
       val (restarted, source, again) = controller(Nil)
-      val result = restarted.serve(thumb("Old_name"))(signedIn)
+      val result = restarted.serve(thumb("Old_name"))(signedIn(juror))
       status(result) === SEE_OTHER
       again.stop()
       // to the file as now stored, under its new name
@@ -265,18 +276,19 @@ class ImageProxyFileCheckSpec
     }
 
     "redirect a former name's thumbnail to the file itself, not a wider size, when the next size up is that wide" in {
-      val old = commonsImage(1L, "Old_small").copy(width = 300, height = 225)
-      store(old)
+      val old = file("Old_small").copy(width = 300, height = 225)
+      val juror = store(old)
       val current = renamed(old, "Error_small")
       val (proxy, _, check) = controller(Seq(current))
       val widths = LocalImageCacheService.servedWidths(old)
-      status(proxy.serve(s"a/ab/Old_small.jpg/${widths.head}px-Old_small.jpg")(signedIn)) === SEE_OTHER
+      status(proxy.serve(s"a/ab/Old_small.jpg/${widths.head}px-Old_small.jpg")(signedIn(juror))) === SEE_OTHER
       check.stop()
 
       val (restarted, _, again) = controller(Nil)
       // 280 as a page might ask: not served, so redirected to a served width first
       val locations =
-        (widths :+ 280).map(px => redirectLocation(restarted.serve(s"a/ab/Old_small.jpg/${px}px-Old_small.jpg")(signedIn)))
+        (widths :+ 280).map(px =>
+          redirectLocation(restarted.serve(s"a/ab/Old_small.jpg/${px}px-Old_small.jpg")(signedIn(juror))))
       again.stop()
       forall(locations.flatten.filterNot(_.startsWith("/"))) { url =>
         FakeWikimedia.thumbnailWidth(url) match {
@@ -290,14 +302,14 @@ class ImageProxyFileCheckSpec
 
   "a thumbnail Wikimedia serves" should {
     "not ask Commons" in {
-      val img = commonsImage(1L, "New_file")
-      store(img)
+      val img = file("New_file")
+      val juror = store(img)
       val (proxy, source, check) = controller(Nil)
 
-      status(proxy.serve(thumb("New_file"))(signedIn)) === OK
+      status(proxy.serve(thumb("New_file"))(signedIn(juror))) === OK
       check.stop()
       source.detailCalls.get === 0
-      count("SELECT COUNT(*) FROM images WHERE deleted_at IS NOT NULL") === 0
+      count(sql"SELECT COUNT(*) FROM images WHERE page_id = ${img.pageId} AND deleted_at IS NOT NULL") === 0
     }
   }
 }

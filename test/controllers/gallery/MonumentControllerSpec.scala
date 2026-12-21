@@ -15,6 +15,7 @@ import services.imports.DeletedFiles
 import testkit.AppDbSpec
 import testkit.TestData
 import testkit.TestData._
+import testkit.Unique
 import views.ExternalLinksCheck
 
 /** The monument page (decisions D5-D8 of 2026-11-13): the public list data for every signed-in
@@ -29,7 +30,7 @@ class MonumentControllerSpec extends AppDbSpec {
   private val Author = "SecretAuthor"
 
   private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, juror2: User,
-      root: User, round: Long, otherRound: Long, foreignRound: Long)
+      root: User, round: Long, otherRound: Long, foreignRound: Long, firstFile: Long)
 
   /** The monument (a regional id, with a Commons category and a Wikidata item) and one of a
     * nomination's (an id of its own, neither). In the contest's category, the monument's files 1,
@@ -38,7 +39,7 @@ class MonumentControllerSpec extends AppDbSpec {
     * juror; a round of another contest.
     */
   private def fixture(): Fixture = {
-    implicit val contest: ContestJury = createContests(10).head
+    implicit val contest: ContestJury = newContest()
     val Seq(admin, organizer, juror) = Seq("admin", "organizer", "jury").map(role => createUser(role, role, contest.id))
     val juror2 = createUser("jury2", "jury", contest.id)
     val root = createUser("root", "root", None)
@@ -50,21 +51,22 @@ class MonumentControllerSpec extends AppDbSpec {
     ))
     def image(id: Long, monument: String) =
       Image(id, s"File:F$id.jpg", None, None, 800, 600, monumentId = Some(monument), author = Some(Author))
-    val images = Seq(image(1, Id), image(2, Id), image(3, "07-101-0002"), image(5, Id))
+    val Seq(p1, p2, p3, p5) = Unique.pageIds(4)
+    val images = Seq(image(p1, Id), image(p2, Id), image(p3, "07-101-0002"), image(p5, Id))
     TestData.insertImages(images)
     val round = TestData.insertRound(Round(None, 1, Some("Main"), contest.getId, createdAt = now, active = true))
     addJurors(round, juror, juror2)
-    Seq(1L -> juror, 3L -> juror, 5L -> juror2).foreach { case (p, j) =>
+    Seq(p1 -> juror, p3 -> juror, p5 -> juror2).foreach { case (p, j) =>
       TestData.insertVote(p, rate = 0, juryId = j.getId, roundId = round.getId)
     }
     val otherRound = TestData.insertRound(Round(None, 2, Some("Other"), contest.getId, createdAt = now, active = true))
     addJurors(otherRound, juror2)
-    TestData.insertVote(5L, rate = 0, juryId = juror2.getId, roundId = otherRound.getId)
-    val foreign = createContests(20).head
+    TestData.insertVote(p5, rate = 0, juryId = juror2.getId, roundId = otherRound.getId)
+    val foreign = newContest()
     val foreignRound = TestData.insertRound(Round(None, 1, None, foreign.getId, createdAt = now, active = true))
     addToContestCategory(contest.getId, images)
-    DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
-    Fixture(contest, admin, organizer, juror, juror2, root, round.getId, otherRound.getId, foreignRound.getId)
+    DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p2)))
+    Fixture(contest, admin, organizer, juror, juror2, root, round.getId, otherRound.getId, foreignRound.getId, p1)
   }
 
   private def get(path: String, user: User)(implicit app: Application): (Int, String) = {
@@ -216,6 +218,7 @@ class MonumentControllerSpec extends AppDbSpec {
         // juror, so no files row at all
         files(page(f.juror, contestQuery(f, Some(f.otherRound)))) === None
         files(page(f.organizer, contestQuery(f, Some(f.foreignRound)))) === Some("In the contest: 3 →")
+        // 999999: below the ids the database assigns (from 1,000,000), so no round has it
         files(page(f.organizer, contestQuery(f, Some(999999L)))) === Some("In the contest: 3 →")
         // a round being created is hidden from its jurors
         sql"UPDATE round SET distributing = 1 WHERE id = ${f.round}".update()
@@ -228,7 +231,7 @@ class MonumentControllerSpec extends AppDbSpec {
         val f = fixture()
         val stranger =
           TestData.createAccount(
-            User("stranger", "stranger@example.com", None, Set("jury"), contestId = createContests(30).head.id))
+            User("stranger", Unique.email("stranger"), None, Set("jury"), contestId = newContest().id))
         files(page(stranger, contestQuery(f, Some(f.round)))) === None
         files(page(stranger, s"?round=${f.round}")) === None
         files(page(f.organizer, "?contest=999999")) === None
@@ -243,11 +246,11 @@ class MonumentControllerSpec extends AppDbSpec {
         val f = fixture()
         val former =
           TestData.createAccount(
-            User("former", "former@example.com", None, Set("jury"), contestId = createContests(30).head.id))
+            User("former", Unique.email("former"), None, Set("jury"), contestId = newContest().id))
         TestData.addMembership(former.getId, f.contest.getId, User.NO_ROLE)
         val board =
           TestData.createAccount(
-            User("board", "board@example.com", None, Set("jury"), contestId = createContests(40).head.id))
+            User("board", Unique.email("board"), None, Set("jury"), contestId = newContest().id))
         TestData.addMembership(board.getId, f.contest.getId, User.BOARD_ROLE)
         Seq(former, board).map(u => files(page(u, contestQuery(f, Some(f.round))))) === Seq(None, None)
       }
@@ -256,21 +259,21 @@ class MonumentControllerSpec extends AppDbSpec {
     "count in another of a juror's contests than the session's, the round line only, without switching to it" in {
       testDbApp { implicit app =>
         val f = fixture()
+        val bothContest = newContest()
         val both =
-          TestData.createAccount(
-            User("both", "both@example.com", None, Set("jury"), contestId = createContests(30).head.id))
+          TestData.createAccount(User("both", Unique.email("both"), None, Set("jury"), contestId = bothContest.id))
         TestData.addMembership(both.getId, f.contest.getId, "jury")
         TestData.addRoundUsers(Round.findById(f.round).get, Seq(RoundUser(f.round, both.getId, "jury", active = true)))
-        TestData.insertVote(1L, rate = 0, juryId = both.getId, roundId = f.round)
+        TestData.insertVote(f.firstFile, rate = 0, juryId = both.getId, roundId = f.round)
         val result = route(app,
           FakeRequest(GET, s"/monuments/id/$Id${contestQuery(f, Some(f.round))}")
-            .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> "30"))
+            .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> bothContest.getId.toString))
           .get
         status(result) === OK
         files(contentAsString(result)) === Some("In round “Main”: 1 (yours) →")
         roundLink(contentAsString(result)) must
           beSome(s"/gallery/round/${f.round}/user/${both.getId}/page/1?monument=07-101-0001&sort=file")
-        session(result).get(Secured.CurrentContestId) must not(beSome(f.contest.getId.toString)) // still 30
+        session(result).get(Secured.CurrentContestId) must not(beSome(f.contest.getId.toString)) // still bothContest
       }
     }
 
