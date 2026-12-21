@@ -592,7 +592,8 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
           Some(RoundDistributionHandler.SubjectType), Some(r), Some(RoundDistributionHandler.dedupeKey(r))),
         owner = None)
       val busy = runCrafted(base.copy(dedupeKey = Some(s"crafted:$r")))
-      sql"DELETE FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND status = 'queued'".update()
+      sql"""DELETE FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND status = 'queued'
+            AND subject_type = ${RoundDistributionHandler.SubjectType} AND subject_id = $r""".update()
       sql"UPDATE round SET distributing = 1 WHERE id = $r".update()
       val setup = runCrafted(base)
       (Seq(unknown, busy, setup).map(_.failure.map(_.key)) === Seq(Some(RoundConflictsHandler.ActionKey),

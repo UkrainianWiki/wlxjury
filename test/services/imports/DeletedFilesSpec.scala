@@ -14,10 +14,10 @@ class DeletedFilesSpec extends DbSpec {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"07-101-000$id"))
 
-  /** Images 1 and 2, each voted on by two jurors in two active rounds. Returns the round ids, the jurors' ids and the
-    * page ids of images 1, 2 and 3 (an example's own, [[Unique.pageIds]]; image 3 not inserted).
+  /** Images 1 and 2, each voted on by two jurors in two active rounds. Returns the round ids, the jurors' ids, the
+    * page ids of images 1, 2 and 3 (an example's own, [[Unique.pageIds]]; image 3 not inserted) and the contest.
     */
-  private def setUp(): (Seq[Long], Seq[Long], Seq[Long]) = {
+  private def setUp(): (Seq[Long], Seq[Long], Seq[Long], ContestJury) = {
     implicit val contest: ContestJury = newContest()
     val rounds = (1 to 2).map(n =>
       TestData.insertRound(Round(None, n, None, contest.getId, createdAt = now, active = true)).getId)
@@ -27,7 +27,7 @@ class DeletedFilesSpec extends DbSpec {
     TestData.insertImages(images)
     for (img <- images; r <- rounds; j <- jurors)
       TestData.insertVote(img.pageId, rate = 1, juryId = j, roundId = r, monumentId = img.monumentId)
-    (rounds, jurors, pages)
+    (rounds, jurors, pages, contest)
   }
 
   private def setRound(roundId: Long, set: SQLSyntax): Unit =
@@ -46,7 +46,7 @@ class DeletedFilesSpec extends DbSpec {
   "markDeleted" should {
 
     "move aside the votes in the open rounds only" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), _) = setUp()
       setRound(r2, sqls"active = 0") // finished, or not started yet
 
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1))) === Seq(r1)
@@ -59,7 +59,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "count a round being created, or frozen while active, as open" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), _) = setUp()
       setRound(r1, sqls"active = 0, distributing = 1")
       setRound(r2, sqls"active = 0, freeze_count = 1, active_before_freeze = 1")
 
@@ -69,7 +69,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "keep the current votes of a file deleted again, not those moved aside before" in {
-      val (Seq(r1, r2), jurors, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), jurors, Seq(p1, p2, p3), _) = setUp()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       DB.localTx(implicit s => DeletedFiles.restore(Seq(p1)))
       jurors.foreach(j => TestData.rateVote(p1, j, r2, 5))
@@ -82,7 +82,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "keep the monument id of the votes moved aside in step with the image" in {
-      val (_, _, Seq(p1, _, _)) = setUp()
+      val (_, _, Seq(p1, _, _), _) = setUp()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       ImageJdbc.updateMonumentId(p1, "07-101-0099")
 
@@ -95,7 +95,7 @@ class DeletedFilesSpec extends DbSpec {
   "a round that opens" should {
 
     "move aside the votes of the files deleted while it was closed" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), _) = setUp()
       setRound(r2, sqls"active = 0")
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
 
@@ -109,7 +109,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "count as opening when it is frozen, to be active when unfrozen" in {
-      val (Seq(_, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(_, r2), _, Seq(p1, p2, p3), _) = setUp()
       setRound(r2, sqls"active = 0, freeze_count = 1, active_before_freeze = 0")
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       rows("vote", p1, r2) === Seq(1, 1)
@@ -122,10 +122,10 @@ class DeletedFilesSpec extends DbSpec {
   "votes moved into an open round" should {
 
     "be moved aside there when a deleted file's are set to it from a finished round" in {
-      val (Seq(_, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(_, r2), _, Seq(p1, p2, p3), created) = setUp()
       setRound(r2, sqls"active = 0")
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
-      implicit val contest: ContestJury = ContestJuryJdbc.findAll().head
+      implicit val contest: ContestJury = created
       val r3 = TestData.insertRound(Round(None, 3, None, contest.getId, createdAt = now, active = true)).getId
 
       TestVoteWrites.setRound(p1, r2, r3)
@@ -134,7 +134,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "stay in a round that isn't open" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), _) = setUp()
       setRound(r2, sqls"active = 0")
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       setRound(r1, sqls"active = 0")
@@ -147,7 +147,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "keep a juror's vote in the target round over the moved one, also those moved aside" in {
-      val (Seq(r1, r2), Seq(j1, _), Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), Seq(j1, _), Seq(p1, p2, p3), _) = setUp()
       TestData.rateVote(p1, j1, r2, 5)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1))) // both rounds open: all aside
 
@@ -157,7 +157,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "be moved aside by settle when moved after markDeleted read the rounds" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), _) = setUp()
       setRound(r2, sqls"active = 0")
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       // Moved into the open r1 by a transaction that committed before markDeleted did
@@ -175,7 +175,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "not be moved aside by settle when the file was restored meanwhile" in {
-      val (Seq(r1, _), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, _), _, Seq(p1, p2, p3), _) = setUp()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       DB.localTx(implicit s => DeletedFiles.restore(Seq(p1)))
 
@@ -187,7 +187,7 @@ class DeletedFilesSpec extends DbSpec {
   "restore" should {
 
     "clear the mark and move the votes back in every round, also those no longer open" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), _) = setUp()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       Round.setActiveGuarded(r2, active = false)
 
@@ -200,8 +200,8 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "bring back the votes in the round an image was moved to" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
-      implicit val contest: ContestJury = ContestJuryJdbc.findAll().head
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), created) = setUp()
+      implicit val contest: ContestJury = created
       val r3 = TestData.insertRound(Round(None, 3, None, contest.getId, createdAt = now, active = true)).getId
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       TestVoteWrites.setRound(p1, r1, r3)
@@ -213,7 +213,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "not bring back the votes an admin removed meanwhile" in {
-      val (Seq(r1, r2), Seq(j1, _), Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), Seq(j1, _), Seq(p1, p2, p3), _) = setUp()
       sql"UPDATE vote SET rate = 0 WHERE page_id = $p1 AND round_id = $r2 AND jury_id = $j1".update()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       TestVoteWrites.removeImage(p1, r1)
@@ -226,8 +226,8 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "bring the votes of a file moved to another round back into that round" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
-      implicit val contest: ContestJury = ContestJuryJdbc.findAll().head
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), created) = setUp()
+      implicit val contest: ContestJury = created
       val j3 = createUsers("jury", 3).head.getId
       TestData.insertVote(p1, rate = 3, juryId = j3, roundId = r2)
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
@@ -241,7 +241,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "drop the votes of a round deleted meanwhile" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), _) = setUp()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       sql"DELETE FROM round WHERE id = $r2".update()
 
@@ -252,7 +252,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "let the juror's vote win over the rows distributed meanwhile, and keep nothing aside" in {
-      val (Seq(r1, _), Seq(j1, j2), Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, _), Seq(j1, j2), Seq(p1, p2, p3), _) = setUp()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1)))
       // Distributed again meanwhile: j1 hasn't voted yet, j2 has
       TestData.insertVote(p1, rate = 0, juryId = j1, roundId = r1)
@@ -266,7 +266,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "change nothing for files never deleted" in {
-      val (Seq(r1, _), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, _), _, Seq(p1, p2, p3), _) = setUp()
       DB.localTx(implicit s => DeletedFiles.restore(Seq(p1, p2))) must beEmpty
       rows("vote", p1, r1) === Seq(1, 1)
     }
@@ -286,7 +286,7 @@ class DeletedFilesSpec extends DbSpec {
     def status(roundId: Long, pageId: Long) = RoundImageJdbc.find(roundId, pageId).map(_.status)
 
     "be marked deleted in the open rounds when deleted on Commons, and in again on a restore" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), _) = setUp()
       voteless(Seq(r1, r2), p3)
       setRound(r1, sqls"active = 0, distributing = 1") // a round in review is open (openCond)
       setRound(r2, sqls"active = 0") // finished, or not started yet
@@ -299,7 +299,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "be marked deleted by settle, and when its round opens" in {
-      val (Seq(r1, r2), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, r2), _, Seq(p1, p2, p3), _) = setUp()
       voteless(Seq(r1, r2), p3)
       setRound(r2, sqls"active = 0")
       ImageJdbc.setDeleted(Seq(p3))
@@ -311,7 +311,7 @@ class DeletedFilesSpec extends DbSpec {
     }
 
     "keep a voted file's votes aside and a disqualified row as it is" in {
-      val (Seq(r1, _), _, Seq(p1, p2, p3)) = setUp()
+      val (Seq(r1, _), _, Seq(p1, p2, p3), _) = setUp()
       voteless(Seq(r1), p3)
       sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r1 AND page_id = $p3".update()
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(p1, p3)))

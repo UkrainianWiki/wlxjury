@@ -132,7 +132,7 @@ class GraphQLApiReadSpec extends ReadOnlyFixtureSpec[GraphQLApiFixture.Fixture] 
         val page = json(f.gql(app, "{ contests(offset: 1, limit: 1) { totalCount offset limit items { id } } }",
           as = Some(f.rootEmail))) \ "data" \ "contests"
         (page \ "totalCount").as[Int] === 3
-        ids((page \ "items").get) === Seq(f.second)
+        ids((page \ "items").get) === Seq(f.retired) // the middle year, not the middle id
         val clamped = json(f.gql(app, "{ contests(limit: 100000) { limit items { id } } }", as = Some(f.rootEmail)))
         (clamped \ "data" \ "contests" \ "limit").as[Int] === 200
       }

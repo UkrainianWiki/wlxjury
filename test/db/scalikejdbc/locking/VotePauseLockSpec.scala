@@ -79,9 +79,12 @@ class VotePauseLockSpec extends DbSpec {
   private def deadlocks(): Long =
     sql"SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'".map(_.long(2)).single().getOrElse(0L)
 
-  /** A criterion of the round, for its votes' criteria rates. */
+  /** A criterion of its own (a unique name: the catalogue's names are unique), the round's, for its votes' criteria
+    * rates.
+    */
   private def criterionOf(round: Long): Long = {
-    val criterion = CriterionJdbc.add("Pause spec quality", None).map(_.id).getOrElse(CriterionJdbc.all().head.id)
+    val name = Unique.name("Pause spec quality")
+    val criterion = CriterionJdbc.add(name, None).map(_.id).getOrElse(sys.error(s"criterion $name not added"))
     sql"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($round, 1, $criterion)".update.apply()(
       AutoSession)
     criterion
@@ -128,9 +131,7 @@ class VotePauseLockSpec extends DbSpec {
 
     "refuse a criterion's rate the same way while the freeze is held" in withPool() { implicit ec =>
       val (round, juror, pages) = fixture()
-      val criterion = CriterionJdbc.add("Pause spec quality", None).map(_.id).getOrElse(CriterionJdbc.all().head.id)
-      sql"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($round, 1, $criterion)".update.apply()(
-        AutoSession)
+      val criterion = criterionOf(round)
       val vote = VoteJdbc.findBy(pages.head, juror, round).get.getId
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
@@ -148,9 +149,7 @@ class VotePauseLockSpec extends DbSpec {
     "rate only a vote of the round it gates: another round's vote is not found" in {
       val (round, juror, pages) = fixture()
       val other = TestData.insertRound(Round(None, 2, None, newContest().getId, active = true)).getId
-      val criterion = CriterionJdbc.add("Pause spec quality", None).map(_.id).getOrElse(CriterionJdbc.all().head.id)
-      sql"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($round, 1, $criterion)".update.apply()(
-        AutoSession)
+      val criterion = criterionOf(round)
       val vote = VoteJdbc.findBy(pages.head, juror, round).get.getId
       CriteriaRate.rateCriterionIfOpen(other, vote, criterion, 4, PageRates) === Right(None)
     }

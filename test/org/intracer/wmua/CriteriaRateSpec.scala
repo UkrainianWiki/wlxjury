@@ -9,6 +9,7 @@ import testkit.{AnotherRequest, DbSpec}
 
 import java.sql.SQLException
 import java.sql.SQLTransactionRollbackException
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
 import scala.concurrent.{Await, ExecutionContext, Future}
@@ -24,7 +25,7 @@ class CriteriaRateSpec extends DbSpec {
 
   // votes aside keep the ids they had in selection: theirs here are apart from vote's, below the database's first
   // generated id (1,000,000), so no vote of any example has one
-  private var nextAsideId = 1000L
+  private val asideIds = new AtomicLong(1000L)
 
   /** A criteria round, of `criteria` (V83's 1, 2 by default). */
   private def round(contest: ContestJury, number: Int = 1, criteria: Seq[Long] = Seq(1L, 2L),
@@ -44,10 +45,10 @@ class CriteriaRateSpec extends DbSpec {
         sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($pageId, ${juror.getId}, ${round.getId}, $sum)"
           .updateAndReturnGeneratedKey.apply()
       else {
-        nextAsideId += 1
+        val asideId = asideIds.incrementAndGet()
         sql"""INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate)
-              VALUES ($nextAsideId, $pageId, ${juror.getId}, ${round.getId}, $sum)""".update()
-        nextAsideId
+              VALUES ($asideId, $pageId, ${juror.getId}, ${round.getId}, $sum)""".update()
+        asideId
       }
     }
     // the file's row in the round (round_image, V84), as the app's writers keep it
@@ -145,7 +146,7 @@ class CriteriaRateSpec extends DbSpec {
       val id = vote(file(1), juror, round, Seq(3, 4))
 
       CriteriaRate.updateRate(id, 3, 5) must beFalse
-      CriteriaRate.updateRate(id + 1000, 1, 5) must beFalse
+      CriteriaRate.updateRate(999999L, 1, 5) must beFalse // no vote has it: below the database's first id
       ratesOf(id) === Map(1L -> 3, 2L -> 4)
       rateOf(id) === Some(7)
       sql"SELECT COUNT(*) FROM criteria_rate".map(_.long(1)).single() === Some(2L)

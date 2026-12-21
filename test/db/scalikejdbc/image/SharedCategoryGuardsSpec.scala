@@ -84,7 +84,7 @@ class SharedCategoryGuardsSpec extends DbSpec {
     "copy from a titled category of one contest" in {
       val files = Unique.pageIds(3)
       insertImagesFor(files: _*)
-      val from = TestData.findOrInsertCategory("Category:Mine")
+      val from = TestData.findOrInsertCategory(Unique.name("Category:Mine"))
       CategoryLinkJdbc.linkIgnore(from, files)
       val contest = TestData.insertContest(None, "WLE", 2026, "Ukraine", categoryId = Some(from))
       val own = ownCategory(contest.getId)

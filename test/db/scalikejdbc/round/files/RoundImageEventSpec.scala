@@ -44,7 +44,7 @@ class RoundImageEventSpec extends DbSpec {
       val (round, _, p1, p2) = setUp()
       def insert(action: String, prior: String, now: String) =
         sql"""INSERT INTO round_image_event (round_id, page_id, action, code, prior_status, new_status)
-              VALUES ($round, 1, $action, 'coi', $prior, $now)""".update()
+              VALUES ($round, $p1, $action, 'coi', $prior, $now)""".update()
       (insert("removed", "in", "dq") must throwA[SQLException]) and
         // BINARY: the CHECKs are case-sensitive, under the table's case-insensitive collation
         (insert("Disqualify", "in", "dq") must throwA[SQLException]) and

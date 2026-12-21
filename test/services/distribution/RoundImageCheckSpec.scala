@@ -34,9 +34,6 @@ class RoundImageCheckSpec extends DbSpec {
 
   private def details(job: Job) = handler.details(job)
 
-  /** Who queued the job: its created_by only (the controller checks the roles). */
-  private def root: User = TestData.createRoot()
-
   /** What [[setUp]] made: the contest, its two rounds, its two jurors' ids and the page ids of files 1 to 14, ascending
     * (13 and 14 inserted by [[drift]] only).
     */
@@ -84,6 +81,7 @@ class RoundImageCheckSpec extends DbSpec {
   "the round_image_check job" should {
 
     "repair every round's drift, keep rows of no votes (P3-1), report a 'deleted' row of a file not marked deleted, archive rates of no vote" in {
+      val root = TestData.createRoot() // who queues the job: its created_by only (the controller checks roles)
       val f = setUp()
       import f.{page, r1, r2}
       drift(f)
@@ -113,6 +111,7 @@ class RoundImageCheckSpec extends DbSpec {
     }
 
     "find nothing to do on a clean database, and nothing twice" in {
+      val root = TestData.createRoot() // who queues the job: its created_by only (the controller checks roles)
       drift(setUp())
       run(RoundImageCheckHandler.allJob(root))
       val second = details(run(RoundImageCheckHandler.allJob(root)))
@@ -121,6 +120,7 @@ class RoundImageCheckSpec extends DbSpec {
     }
 
     "check only its own round" in {
+      val root = TestData.createRoot() // who queues the job: its created_by only (the controller checks roles)
       val f = setUp()
       import f.{r1, r2}
       drift(f)
@@ -136,11 +136,13 @@ class RoundImageCheckSpec extends DbSpec {
     // bounded number of them (db practices §5.5): 600 rates of 600 votes that are in neither table, the windows as
     // in production
     "archive at most OrphanBatch rates of no vote a step, and all of them in the end" in {
-      setUp()
+      val root = TestData.createRoot() // who queues the job: its created_by only (the controller checks roles)
+      val f = setUp()
       // votes 900001 to 900600: none, below the ids the database assigns
       exec(sqls"INSERT INTO criteria_rate (vote_id, criterion_id, rate) SELECT 900000 + seq, 6, 3 FROM seq_1_to_600")
       // a vote's own rate in the same window: left
-      exec(sqls"INSERT INTO criteria_rate (vote_id, criterion_id, rate) SELECT id, 6, 3 FROM vote ORDER BY id LIMIT 1")
+      exec(sqls"""INSERT INTO criteria_rate (vote_id, criterion_id, rate)
+                  SELECT id, 6, 3 FROM vote WHERE round_id = ${f.r1} ORDER BY id LIMIT 1""")
       val steps = Buffer.empty[(Long, Long)] // rates archived, milliseconds
       val bounded = new RoundImageCheckHandler(RoundImageCheckHandler.WindowRows, RoundImageCheckHandler.OrphanWindow) {
         override def step(job: Job, ctx: StepContext): StepResult = {
@@ -173,6 +175,7 @@ class RoundImageCheckSpec extends DbSpec {
     }
 
     "leave out a round whose distribution is queued or running" in {
+      val root = TestData.createRoot() // who queues the job: its created_by only (the controller checks roles)
       val f = setUp()
       import f.{r1, r2}
       drift(f)

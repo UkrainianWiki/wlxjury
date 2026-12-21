@@ -165,13 +165,15 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
     "give a gallery page in its order, without a filesort on 10.8+" in {
-      // juror 1 and 2, round 1: vote has no foreign key to them; the query reads juror 1's
+      // two jurors and a round of the example's own numbers (vote has no foreign key to them); the query reads the
+      // first juror's
+      val Seq(juror, other, round) = Seq.fill(3)(Unique.next())
       val pageIds = Unique.pageIds(40)
       insertImagesFor(pageIds: _*)
       pageIds.zip(1 to 40).foreach { case (pageId, n) =>
         val monumentId = f"${n % 3}%02d-101-$n%04d"
         sql"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id)
-                VALUES (1, 1, $pageId, ${n % 5}, $monumentId), (2, 1, $pageId, 0, $monumentId)"""
+                VALUES ($juror, $round, $pageId, ${n % 5}, $monumentId), ($other, $round, $pageId, 0, $monumentId)"""
           .update.apply()
       }
       val gallery = SharedTestDb.voteGalleryIndex
@@ -179,7 +181,7 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
         // ImageDbNew's deferred join's inner query, a juror's gallery page. FORCE INDEX: on a few
         // rows the optimizer may scan the table instead; the check is what the index can give.
         val page = s"SELECT s.id, s.rate, s.monument_id, s.page_id FROM vote s FORCE INDEX ($gallery) " +
-          "WHERE s.jury_id = 1 AND s.round_id = 1 AND s.page_id IS NOT NULL " +
+          s"WHERE s.jury_id = $juror AND s.round_id = $round AND s.page_id IS NOT NULL " +
           "ORDER BY s.rate DESC, s.monument_id ASC, s.page_id ASC LIMIT 15 OFFSET 5"
         val extra = SQL(s"EXPLAIN $page").map(_.stringOpt("Extra").getOrElse("")).list.apply().mkString
         val rows = SQL(page).map(rs => (rs.int(2), rs.string(3), rs.long(4))).list.apply()
@@ -323,20 +325,21 @@ class VoteGalleryIndexSpec extends DbSpec with AfterAll {
     }
 
     "give a vote-time order's page from the index alone" in {
-      // juror 1, round 1: vote has no foreign key to them
+      // a juror and a round of the example's own numbers: vote has no foreign key to them
+      val Seq(juror, round) = Seq.fill(2)(Unique.next())
       val pageIds = Unique.pageIds(40)
       insertImagesFor(pageIds: _*)
       pageIds.zip(1 to 40).foreach { case (pageId, n) =>
         val monumentId = f"${n % 3}%02d-101-$n%04d"
         val votedAt = if (n % 4 == 0) "NULL" else s"'2026-11-${10 + n % 3} 12:00:${n % 60}.000'"
         SQL(s"""INSERT INTO vote (jury_id, round_id, page_id, rate, monument_id, voted_at)
-                  VALUES (1, 1, $pageId, ${n % 3}, '$monumentId', $votedAt)""").update.apply()
+                  VALUES ($juror, $round, $pageId, ${n % 3}, '$monumentId', $votedAt)""").update.apply()
       }
       val gallery = SharedTestDb.voteGalleryIndex
       val extra = {
         // the deferred join's inner query in sort=latest-vote (RoundList.ListOrder.LatestVote)
         val page = s"SELECT s.id, s.page_id FROM vote s FORCE INDEX ($gallery) " +
-          "WHERE s.jury_id = 1 AND s.round_id = 1 AND s.page_id IS NOT NULL " +
+          s"WHERE s.jury_id = $juror AND s.round_id = $round AND s.page_id IS NOT NULL " +
           "ORDER BY (s.rate = 0), COALESCE(UNIX_TIMESTAMP(s.voted_at), 0) DESC, s.monument_id, s.page_id LIMIT 15"
         SQL(s"EXPLAIN $page").map(_.stringOpt("Extra").getOrElse("")).list.apply().mkString
       }

@@ -26,7 +26,8 @@ private[graphql] object GraphQLApiFixture extends TestDb {
   private implicit val s: DBSession = AutoSession
 
   /** The contests, accounts and rounds [[setUp]] made, with the requests signed in to the first contest. The
-    * contests are of the years 2010, 2020 and 2030 (the latest year listed first); the emails are the example's
+    * contests are of the years 2030, 2010 and 2020, an order against their ids (the latest year listed
+    * first, so a list by id would not pass); the emails are the example's
     * own ([[Unique.email]]).
     *
     * @param first the contest the session is in: its admin, organizer, juror and inactive member
@@ -63,7 +64,7 @@ private[graphql] object GraphQLApiFixture extends TestDb {
       TestDb.setSource(c.getId, Some(s"Images from ${c.name}"))
       c.getId
     }
-    val Seq(first, second, retired) = Seq(2010, 2020, 2030).map(contest)
+    val Seq(first, second, retired) = Seq(2030, 2010, 2020).map(contest)
     DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $retired".update.apply())
     def account(name: String, root: Boolean = false) = {
       val email = Unique.email(name)

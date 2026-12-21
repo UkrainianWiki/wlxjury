@@ -396,7 +396,7 @@ class RoundMembershipHandlerSpec extends DbSpec {
           // after the pause's commit, the round frozen: a vote on file 8 (it stays) is refused, paused
           @volatile var afterPause: Option[Either[Round.VoteGate, Int]] = None
           fx.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
-            afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1, PageRates))
+            afterPause = Some(VoteJdbc.rateIfOpen(files(8), jurors(1).getId, r, 1, PageRates))
           // a vote on file 7 (it stays), past its gate (the round share-locked) when the apply is confirmed
           val ready = new CountDownLatch(1)
           val go = new CountDownLatch(1)

@@ -197,7 +197,6 @@ private[graphql] object GraphQLRoundsFixture extends TestDb with MustThrownMatch
       |    pageInfo { endCursor hasNextPage } nodes { pageId } } }""".stripMargin
 
   /** A page of the round's list asked in `session` ([[imagesQuery]] unless `query` says otherwise). */
-  /** A page of the round's list asked in `session` ([[imagesQuery]] unless `query` says otherwise). */
   def imagesIn(app: Application, session: Seq[(String, String)], round: Long, user: Option[Long] = None,
       filter: Option[String] = None, order: Option[String] = None, first: Option[Int] = None,
       after: Option[String] = None, query: String = imagesQuery): Future[Result] = {
