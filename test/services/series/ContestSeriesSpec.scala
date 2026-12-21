@@ -10,6 +10,7 @@ import services.imports.ImportState
 import services.{AccountSearch, AddFromContest, ContestService}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.util.Try
 
@@ -27,6 +28,9 @@ class ContestSeriesSpec extends DbSpec {
 
   private def reload(c: ContestJury): ContestJury = ContestJuryJdbc.findById(c.getId).get
 
+  /** A live series of the name given: the examples pass one of their own ([[Unique.name]]), as `live_name` is a
+    * unique key.
+    */
   private def series(name: String, kind: Option[String] = Some("wlm"), country: Option[String] = Some("Nepal"))(implicit
       actor: User): Long =
     ContestSeries.createSeriesTx(name, kind, country, None, actor.getId).toOption.get
@@ -35,7 +39,7 @@ class ContestSeriesSpec extends DbSpec {
 
     "keep one live contest per series and year, derive the previous year, and log each assignment" in {
       implicit val actor: User = root
-      val sid = series("Wiki Loves Monuments in Nepal")
+      val sid = series(Unique.name("Wiki Loves Monuments in Nepal"))
       val c24 = contest("Wiki Loves Monuments", 2024, "Nepal")
       val c25 = contest("Wiki Loves Monuments", 2025, "Nepal")
       val c26 = contest("Wiki Loves Monuments", 2026, "Nepal")
@@ -54,7 +58,7 @@ class ContestSeriesSpec extends DbSpec {
 
     "skip a retired contest for the previous year and the key; refuse un-retiring into a taken year" in {
       implicit val actor: User = root
-      val sid = series("Wiki Loves Monuments in Nepal")
+      val sid = series(Unique.name("Wiki Loves Monuments in Nepal"))
       val c24 = contest("Wiki Loves Monuments", 2024, "Nepal")
       val c25 = contest("Wiki Loves Monuments", 2025, "Nepal")
       val c26 = contest("Wiki Loves Monuments", 2026, "Nepal")
@@ -72,8 +76,8 @@ class ContestSeriesSpec extends DbSpec {
 
     "refuse a contest of another type or country, a retired series, and an unchanged series; move and unassign" in {
       implicit val actor: User = root
-      val nepal = series("Wiki Loves Monuments in Nepal")
-      val other = series("WLM Nepal (second)", Some("wlm"), Some("Nepal"))
+      val nepal = series(Unique.name("Wiki Loves Monuments in Nepal"))
+      val other = series(Unique.name("WLM Nepal (second)"), Some("wlm"), Some("Nepal"))
       val wle = contest("Wiki Loves Earth", 2025, "Nepal")
       val armenia = contest("Wiki Loves Monuments", 2025, "Armenia")
       val c = contest("Wiki Loves Monuments", 2025, "Nepal")
@@ -90,13 +94,13 @@ class ContestSeriesSpec extends DbSpec {
       ContestChangeJdbc.findByContest(c.getId, 10).map(_.kind) ===
         Seq(ContestChangeJdbc.SeriesUnassigned, ContestChangeJdbc.SeriesChanged, ContestChangeJdbc.SeriesAssigned)
       // a series of no type or country takes any contest root assigns to it
-      val special = series("Ukraine, Animals", None, None)
+      val special = series(Unique.name("Ukraine, Animals"), None, None)
       ContestSeries.setSeries(wle.getId, Some(special), actor.getId, None) === Right(())
     }
 
     "let root assign a contest whose type or country isn't recognised, logged so" in {
       implicit val actor: User = root
-      val nepal = series("Wiki Loves Monuments in Nepal")
+      val nepal = series(Unique.name("Wiki Loves Monuments in Nepal"))
       val unread = Seq(contest("WLM", 2021, "Nepal"), contest("Wiki Loves Monuments", 2022, "Непал"),
         contest("Photo contest", 2023, "Nepal"))
       unread.map(c => ContestSeries.setSeries(c.getId, Some(nepal), actor.getId, None)) === Seq(Right(()), Right(()),
@@ -108,19 +112,21 @@ class ContestSeriesSpec extends DbSpec {
 
     "keep one live series per name in the database too" in {
       implicit val actor: User = root
-      series("Wiki Loves Monuments in Nepal")
+      val name = Unique.name("Wiki Loves Monuments in Nepal")
+      series(name)
       DB.localTx(implicit s =>
-        Try(SeriesJdbc.create("WIKI LOVES MONUMENTS IN NEPAL", None, None, None, actor.getId)))
+        Try(SeriesJdbc.create(name.toUpperCase, None, None, None, actor.getId)))
         .isFailure must beTrue
     }
 
     "refuse a duplicate live name; retire, un-retire and rename a series, logged" in {
       implicit val actor: User = root
-      val sid = series("Wiki Loves Monuments in Nepal")
-      ContestSeries.createSeriesTx("wiki loves monuments in nepal", Some("wlm"), None, None, actor.getId) === Left(
+      val name = Unique.name("Wiki Loves Monuments in Nepal")
+      val sid = series(name)
+      ContestSeries.createSeriesTx(name.toLowerCase, Some("wlm"), None, None, actor.getId) === Left(
         "series.name.taken")
       ContestSeries.createSeriesTx("   ", None, None, None, actor.getId) === Left("series.name.invalid")
-      ContestSeries.rename(sid, "WLM in Nepal", actor.getId) === Right(())
+      ContestSeries.rename(sid, Unique.name("WLM in Nepal"), actor.getId) === Right(())
       ContestSeries.retireSeries(sid, actor.getId, None) === Right(())
       ContestSeries.retireSeries(sid, actor.getId, None) === Left("series.already.retired")
       SeriesJdbc.findById(sid).exists(_.retired) must beTrue
@@ -132,7 +138,7 @@ class ContestSeriesSpec extends DbSpec {
 
     "refuse retiring a contest while a round is open, paused (frozen while open), being created, or held by a job" in {
       implicit val actor: User = root
-      val c = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", None, Seq(1L))
+      val c = HealthFixtures.contestWithFiles("Wiki Loves Monuments", 2025, "Nepal", None, Unique.pageIds(1))
       val open = HealthFixtures.round(c, 1, "Open")
       ContestSeries.retireContest(c.getId, actor.getId, None) === Left("contest.retire.live.round")
       sql"UPDATE round SET active = 0, freeze_count = 1, active_before_freeze = 1 WHERE id = ${open.getId}".update()
@@ -161,7 +167,8 @@ class ContestSeriesSpec extends DbSpec {
       implicit val actor: User = root
       val live = contest("Wiki Loves Monuments", 2026, "Nepal")
       val old = contest("Wiki Loves Monuments", 2020, "Nepal")
-      val admin = TestData.createAccount(User("A", "a@example.org", None, Set("admin"), contestId = old.id))
+      val admin =
+        TestData.createAccount(User("A", Unique.email("a", "example.org"), None, Set("admin"), contestId = old.id))
       TestData.addMembership(admin.getId, live.getId, "jury")
       ContestSeries.retireContest(old.getId, actor.getId, None) === Right(())
       val inOld = Secured.inCurrentContest(admin, Some(old.getId.toString))
@@ -179,7 +186,8 @@ class ContestSeriesSpec extends DbSpec {
       val live = contest("Wiki Loves Monuments", 2026, "Nepal")
       val old = contest("Wiki Loves Monuments", 2020, "Nepal")
       val other = contest("Wiki Loves Earth", 2026, "Nepal")
-      val admin = TestData.createAccount(User("A", "a2@example.org", None, Set("admin"), contestId = live.id))
+      val admin =
+        TestData.createAccount(User("A", Unique.email("a2", "example.org"), None, Set("admin"), contestId = live.id))
       TestData.addMembership(admin.getId, old.getId, "admin")
       ContestSeries.retireContest(old.getId, actor.getId, None) === Right(())
       val session = Secured.inCurrentContest(admin.copy(contestId = None), Some(live.getId.toString))
@@ -195,20 +203,21 @@ class ContestSeriesSpec extends DbSpec {
   "the bulk assignment" should {
     "assign the choices as one batch, new series first, and undo it but for contests changed since" in {
       implicit val actor: User = root
-      val existing = series("Wiki Loves Earth in Nepal", Some("wle"), Some("Nepal"))
+      val existing = series(Unique.name("Wiki Loves Earth in Nepal"), Some("wle"), Some("Nepal"))
+      val armeniaName = Unique.name("Wiki Loves Monuments in Armenia")
       val e25 = contest("Wiki Loves Earth", 2025, "Nepal")
       val m24 = contest("Wiki Loves Monuments", 2024, "Armenia")
       val m25 = contest("Wiki Loves Monuments", 2025, "Armenia")
       val batch = ContestSeries.confirm(
         Seq(
           ContestSeries.Choice(Some(existing), "ignored", Some("wle"), Some("Nepal"), None, Seq(e25.getId)),
-          ContestSeries.Choice(None, "Wiki Loves Monuments in Armenia", Some("wlm"), Some("Armenia"), Some("wlm-am"),
+          ContestSeries.Choice(None, armeniaName, Some("wlm"), Some("Armenia"), Some("wlm-am"),
             Seq(m24.getId, m25.getId))
         ),
         actor.getId)
       batch must beRight
       val id = batch.toOption.get
-      val armenia = SeriesJdbc.findAll().find(_.name == "Wiki Loves Monuments in Armenia").get
+      val armenia = SeriesJdbc.findAll().find(_.name == armeniaName).get
       armenia.campaign must beSome("wlm-am")
       reload(m25).seriesId must beSome(armenia.id)
       reload(e25).seriesId must beSome(existing)
@@ -227,7 +236,7 @@ class ContestSeriesSpec extends DbSpec {
 
     "refuse the whole batch if one contest can't be assigned" in {
       implicit val actor: User = root
-      val sid = series("Wiki Loves Monuments in Nepal")
+      val sid = series(Unique.name("Wiki Loves Monuments in Nepal"))
       val held = contest("Wiki Loves Monuments", 2025, "Nepal")
       ContestSeries.setSeries(held.getId, Some(sid), actor.getId, None)
       val a = contest("Wiki Loves Monuments", 2024, "Nepal")
@@ -235,7 +244,7 @@ class ContestSeriesSpec extends DbSpec {
       val before = SeriesJdbc.findAll().size
       ContestSeries.confirm(
         Seq(
-          ContestSeries.Choice(None, "A new one", Some("wlm"), Some("Armenia"), None,
+          ContestSeries.Choice(None, Unique.name("A new one"), Some("wlm"), Some("Armenia"), None,
             Seq(contest("Wiki Loves Monuments", 2025, "Armenia").getId)),
           ContestSeries.Choice(Some(sid), "", None, None, None,
             Seq(a.getId, b.getId))
@@ -249,7 +258,7 @@ class ContestSeriesSpec extends DbSpec {
   "an identity edit" should {
     "be refused when it no longer fits the series, and logged otherwise" in {
       implicit val actor: User = root
-      val sid = series("Wiki Loves Monuments in Nepal")
+      val sid = series(Unique.name("Wiki Loves Monuments in Nepal"))
       val c = contest("Wiki Loves Monuments", 2025, "Nepal")
       ContestSeries.setSeries(c.getId, Some(sid), actor.getId, None)
       val service = new ContestService(null, tx = PoolTxRunner)

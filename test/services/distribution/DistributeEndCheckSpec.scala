@@ -9,7 +9,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
-import testkit.TestData.{addToContestCategory, createFiles}
+import testkit.TestData.{addToContestCategory, newFiles}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.util.Try
@@ -58,13 +58,15 @@ class DistributeEndCheckSpec extends DbSpec {
     }
   }
 
-  /** Images 1..6 in the contest's category, three jurors, a round with two jurors per file, given out. Another
-    * contest's round is created first, so that the round's id is not its number (the messages name the number).
+  /** Six files of their own in the contest's category, three jurors, a round with two jurors per file, given out:
+    * the files' page ids ascending, `p(1)` to `p(6)`. Another contest's round is created first, so that the round's
+    * id is not its number (the messages name the number).
     */
-  private def distributed(): (Between, JobScheduler, RoundService, Long) = {
-    implicit val contest: ContestJury = createContests(10, 11).head
-    TestData.insertRound(Round(None, 1, Some("Another contest's"), 11L))
-    val imgs = createFiles(1L to 6L, 1000, 800)(i => s"14-101-$i")
+  private def distributed(): (Between, JobScheduler, RoundService, Long, Int => Long) = {
+    val Seq(own, other) = newContests(2)
+    implicit val contest: ContestJury = own
+    TestData.insertRound(Round(None, 1, Some("Another contest's"), other.getId))
+    val imgs = newFiles(6, 1000, 800)(i => s"14-101-$i")
     addToContestCategory(contest.getId, imgs)
     val jurors = createUsers("jury", 1, 2, 3).sortBy(_.getId)
     val h = new Between
@@ -73,7 +75,7 @@ class DistributeEndCheckSpec extends DbSpec {
     val r = service.createNewRound(Round(None, 0, Some("R"), contest.getId, distribution = 2, active = true),
       jurors.map(_.getId)).getId
     h.endChecks.set(0) // the creation's own
-    (h, scheduler, service, r)
+    (h, scheduler, service, r, i => imgs(i - 1).pageId)
   }
 
   private def job(roundId: Long): Job =
@@ -86,12 +88,12 @@ class DistributeEndCheckSpec extends DbSpec {
   private def numberOf(roundId: Long): Long = Round.findById(roundId).get.number
 
   /** A distribute of the round failed at its end check, files 1 and 2 removed before its two checks; file 2 is left. */
-  private def failedEndCheck(): (Between, JobScheduler, Long, Job) = {
-    val (h, scheduler, service, r) = distributed()
-    h.beforeEndCheck = List(() => TestVoteWrites.removeImage(1L, r), () => TestVoteWrites.removeImage(2L, r))
+  private def failedEndCheck(): (Between, JobScheduler, Long, Job, Int => Long) = {
+    val (h, scheduler, service, r, p) = distributed()
+    h.beforeEndCheck = List(() => TestVoteWrites.removeImage(p(1), r), () => TestVoteWrites.removeImage(p(2), r))
     Try(service.distributeNewImages(r))
     h.endChecks.set(0)
-    (h, scheduler, r, job(r))
+    (h, scheduler, r, job(r), p)
   }
 
   private def retry(scheduler: JobScheduler, jobId: Long): Job = {
@@ -111,35 +113,35 @@ class DistributeEndCheckSpec extends DbSpec {
   }
 
   /** Each of the round's six files with its two jurors, none twice. */
-  private def givenOnce(roundId: Long) = {
+  private def givenOnce(roundId: Long, p: Int => Long) = {
     val votes = VoteJdbc.byRound(roundId)
-    (votes.groupBy(_.pageId).map { case (p, vs) => p -> vs.size } === (1L to 6L).map(_ -> 2).toMap) and
+    (votes.groupBy(_.pageId).map { case (page, vs) => page -> vs.size } === (1 to 6).map(p(_) -> 2).toMap) and
       (votes.map(v => v.pageId -> v.juryId).distinct.size === votes.size)
   }
 
   "a distribute's end check" should {
 
     "go over the round once more when a writer left a file without votes before it, and pass" in {
-      val (h, _, service, r) = distributed()
-      h.beforeEndCheck = List(() => TestVoteWrites.removeImage(1L, r))
+      val (h, _, service, r, p) = distributed()
+      h.beforeEndCheck = List(() => TestVoteWrites.removeImage(p(1), r))
       service.distributeNewImages(r)
       val done = job(r)
       (done.status === JobStatus.Done) and (RoundDistributionHandler.distributeMode(done) must beTrue) and
         (RoundDistributionHandler.stateOf(done).rescanned must beTrue) and (h.endChecks.get === 2) and
-        givenOnce(r) and (RoundImageJdbc.undistributedCount(r) === 0L) and
+        givenOnce(r, p) and (RoundImageJdbc.undistributedCount(r) === 0L) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "fail its count check when a writer leaves another file without votes after that pass, between two steps; " +
       "its Retry gives the file out" in {
-        val (h, scheduler, service, r) = distributed()
+        val (h, scheduler, service, r, p) = distributed()
         // each takes the round's lock, deletes a file's votes and keeps its row `in`, and commits before the step
         // that checks takes the round's lock
-        h.beforeEndCheck = List(() => TestVoteWrites.removeImage(1L, r), () => TestVoteWrites.removeImage(2L, r))
+        h.beforeEndCheck = List(() => TestVoteWrites.removeImage(p(1), r), () => TestVoteWrites.removeImage(p(2), r))
         val failure = service.distributeNewImages(r) must throwA[RoundService.RoundDistributionFailed]
         val failed = job(r)
         val checks = h.endChecks.get
-        val left = (votesOf(r, 1L), votesOf(r, 2L), RoundImageJdbc.undistributedCount(r), RoundImageJdbc.countIn(r))
+        val left = (votesOf(r, p(1)), votesOf(r, p(2)), RoundImageJdbc.undistributedCount(r), RoundImageJdbc.countIn(r))
         val open = Round.findById(r).map(_.openToJurors)
         // nothing is lost: the file kept its row, and the Retry the message asks for gives it out
         val retried = scheduler.retry(failed.id)
@@ -151,7 +153,7 @@ class DistributeEndCheckSpec extends DbSpec {
           (numberOf(r) must not(beEqualTo(r))) and
           (failed.failure must beSome(JobError(JobError.DistributeLeftKey, Seq(numberOf(r).toString, "1")))) and
           (checks === 2) and (left === ((2, 0, 1L, 6L))) and (open must beSome(true)) and
-          (JobJdbc.findById(failed.id).map(_.status) === Some(JobStatus.Done)) and givenOnce(r) and
+          (JobJdbc.findById(failed.id).map(_.status) === Some(JobStatus.Done)) and givenOnce(r, p) and
           (RoundImageJdbc.undistributedCount(r) === 0L) and (RoundImageInvariants.violations(r) must beEmpty)
       }
   }
@@ -159,23 +161,23 @@ class DistributeEndCheckSpec extends DbSpec {
   "the Retry of a distribute that failed its end check" should {
 
     "get two passes, as a first run: a file left without votes before its first end check is given out by its second" in {
-      val (h, scheduler, r, failed) = failedEndCheck()
-      h.beforeEndCheck = List(() => TestVoteWrites.removeImage(3L, r))
+      val (h, scheduler, r, failed, p) = failedEndCheck()
+      h.beforeEndCheck = List(() => TestVoteWrites.removeImage(p(3), r))
       val retried = retry(scheduler, failed.id)
       (failed.status === JobStatus.Failed) and (retried.status === JobStatus.Done) and (h.endChecks.get === 2) and
-        (RoundDistributionHandler.stateOf(retried).rescanned must beTrue) and givenOnce(r) and
+        (RoundDistributionHandler.stateOf(retried).rescanned must beTrue) and givenOnce(r, p) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "fail again when a file is left after its second pass too, and pass on the next Retry" in {
-      val (h, scheduler, r, failed) = failedEndCheck()
-      h.beforeEndCheck = List(() => TestVoteWrites.removeImage(3L, r), () => TestVoteWrites.removeImage(4L, r))
+      val (h, scheduler, r, failed, p) = failedEndCheck()
+      h.beforeEndCheck = List(() => TestVoteWrites.removeImage(p(3), r), () => TestVoteWrites.removeImage(p(4), r))
       val retried = retry(scheduler, failed.id)
       val checks = h.endChecks.get
       val again = retry(scheduler, failed.id)
       (retried.status === JobStatus.Failed) and (checks === 2) and
         (retried.failure must beSome(JobError(JobError.DistributeLeftKey, Seq(numberOf(r).toString, "1")))) and
-        (again.status === JobStatus.Done) and givenOnce(r) and (RoundImageInvariants.violations(r) must beEmpty)
+        (again.status === JobStatus.Done) and givenOnce(r, p) and (RoundImageInvariants.violations(r) must beEmpty)
     }
   }
 
@@ -183,25 +185,25 @@ class DistributeEndCheckSpec extends DbSpec {
 
     "fail its own check when a writer leaves a file waiting for a juror behind its cursor in its first pass and " +
       "again in its second; its Retry gives the file its juror" in {
-        val (h, scheduler, service, r) = distributed()
-        makeWaiting(r, 3L)
+        val (h, scheduler, service, r, p) = distributed()
+        makeWaiting(r, p(3))
         // the top-up's steps: 1 gives file 3 its juror; before 2 (no window left) file 1 waits: once more over the
         // round; 3 gives file 1 its juror; before 4 (no window left after file 1) file 1 waits again
-        h.beforeTopUp = Map(2 -> (() => makeWaiting(r, 1L)), 4 -> (() => makeWaiting(r, 1L)))
+        h.beforeTopUp = Map(2 -> (() => makeWaiting(r, p(1))), 4 -> (() => makeWaiting(r, p(1))))
         service.distributeNewFiles(r, newFiles = false, topUpWaiting = true)
         val failed = job(r)
         val steps = h.topUps.get
-        val left = (votesOf(r, 1L), votesOf(r, 3L), RoundReassign.waitingCount(Round.findById(r).get))
+        val left = (votesOf(r, p(1)), votesOf(r, p(3)), RoundReassign.waitingCount(Round.findById(r).get))
         // its Retry gets two passes too: file 1 gets its juror (step 1), waits again before step 2 (no window left
         // after it), and the second pass gives it its juror
         h.topUps.set(0)
-        h.beforeTopUp = Map(2 -> (() => makeWaiting(r, 1L)))
+        h.beforeTopUp = Map(2 -> (() => makeWaiting(r, p(1))))
         val retried = retry(scheduler, failed.id)
         (failed.status === JobStatus.Failed) and (RoundDistributionHandler.topUpWaiting(failed) must beTrue) and
           (RoundDistributionHandler.stateOf(failed).phase === RoundDistributionHandler.Phase.TopUp) and
           (failed.failure must beSome(JobError(JobError.DistributeWaitingKey, Seq(numberOf(r).toString, "1")))) and
           (steps === 4) and (left === ((1, 2, Some(1L)))) and
-          (retried.status === JobStatus.Done) and (h.topUps.get === 4) and givenOnce(r) and
+          (retried.status === JobStatus.Done) and (h.topUps.get === 4) and givenOnce(r, p) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
   }

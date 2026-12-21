@@ -14,6 +14,7 @@ import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import testkit.Unique
 
 import java.time.{Instant, LocalDate, ZoneId}
 import java.util.concurrent.atomic.AtomicInteger
@@ -32,13 +33,13 @@ class SourcePreviewListSpec extends DbSpec {
   private val InMay = Instant.parse("2026-05-10T12:00:00Z")
 
   /** Files 1-4 small (0.8 Mpx), 5 and up large (6 Mpx); file 12 by the contest's board member. */
-  private def image(i: Long): Image =
-    Image(i, s"File:Image$i.jpg", None, None, if (i <= 4 || i == 101) 1000 else 3000,
+  private def image(i: Long)(implicit pages: ExamplePages): Image =
+    Image(pages(i), pages.title(i), None, None, if (i <= 4 || i == 101) 1000 else 3000,
       if (i <= 4 || i == 101) 800 else 2000,
       Some(s"14-101-$i"), author = Option.when(i == 12)("Board member"))
 
   /** Commons has the contest's files 1-12, 100 (large) and 101 (small), neither stored. */
-  private class Commons(maxIds: Int = 500)
+  private class Commons(maxIds: Int = 500)(implicit pages: ExamplePages)
       extends FakeCommonsSource(
         ((1L to 12L) ++ Seq(100L, 101L)).map(i =>
           FakeFile(image(i),
@@ -58,20 +59,25 @@ class SourcePreviewListSpec extends DbSpec {
     }
   }
 
-  private val commons = new Commons
-  private val distribution = TestRoundServices.handler(chunkRows = 3, commons = commons)
-  private val preview = new RoundSourcePreviewHandler(distribution)
-  private val scheduler: JobScheduler = TestRoundServices.inlineScheduler(distribution, preview)
-  private val previews = new SourcePreviewService(scheduler)
-  private def service = TestRoundServices.roundService(distribution)
+  /** An example's files ([[ExamplePages]]), on Commons too, and the services that read them there. */
+  private final class World {
+    implicit val pages: ExamplePages = new ExamplePages
+    val commons = new Commons
+    val distribution: RoundDistributionHandler = TestRoundServices.handler(chunkRows = 3, commons = commons)
+    val preview = new RoundSourcePreviewHandler(distribution)
+    val scheduler: JobScheduler = TestRoundServices.inlineScheduler(distribution, preview)
+    val previews = new SourcePreviewService(scheduler)
+    def service: RoundService = TestRoundServices.roundService(distribution)
+  }
 
   /** Images 1..12 in the contest's category, three jurors, a board member (a conflict of interest). */
-  private def setUp(): (ContestJury, Seq[User]) = {
-    commons.down = false
-    implicit val contest: ContestJury = createContests(10).head
+  private def setUp()(implicit w: World): (ContestJury, Seq[User]) = {
+    import w.pages
+    w.commons.down = false
+    implicit val contest: ContestJury = newContest()
     val imgs = (1L to 12L).map(image)
     addContestFiles(contest.getId, imgs)
-    TestData.createAccount(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+    TestData.createAccount(User("Board", Unique.email("board"), None, Set(User.BOARD_ROLE), Some("h"), contest.id,
       wikiAccount = Some("Board_member")))
     (contest, createUsers("jury", 1, 2, 3).sortBy(_.getId))
   }
@@ -81,7 +87,7 @@ class SourcePreviewListSpec extends DbSpec {
   private def rows(roundId: Long): Seq[(Long, String, String)] =
     RoundImageJdbc.byRound(roundId).map(r => (r.pageId, r.status, r.addedHow))
   private def sql1(statement: SQL[Nothing, NoExtractor]): Unit = statement.update(): Unit
-  private def titles(ids: Long*): String = ids.map(i => image(i).title).mkString("\n")
+  private def titles(ids: Long*)(implicit pages: ExamplePages): String = ids.map(i => image(i).title).mkString("\n")
 
   private def proposed(stored: Round, edit: Round => Round): Round = {
     val canonical = RoundService.withFilters(stored, edit(stored)).withFixedCategories.withCanonicalCategoryRule
@@ -93,8 +99,8 @@ class SourcePreviewListSpec extends DbSpec {
     case other                             => throw new IllegalStateException(s"not started: $other")
   }
 
-  private def listPreview(r: Long, list: String, edit: Round => Round = identity): Job =
-    started(previews.start(proposed(round(r), edit), "list", Some(1L), Some(list)))
+  private def listPreview(r: Long, list: String, edit: Round => Round = identity)(implicit w: World): Job =
+    started(w.previews.start(proposed(round(r), edit), "list", Some(1L), Some(list)))
 
   private def versions(r: Long): Seq[(Long, Option[Long])] =
     sql"SELECT id, preview_job_id FROM round_source WHERE round_id = $r ORDER BY id".map(rs =>
@@ -116,13 +122,14 @@ class SourcePreviewListSpec extends DbSpec {
     * (status), 9's image marked deleted, conflicts of interest left out (12 the board member's); round `x` holds
     * file 10, which the edit leaves out.
     */
-  private def decorate(r: Long, x: Long): Unit = {
-    sql1(sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = 1")
-    sql1(sql"UPDATE round_image SET added_how = 'manual' WHERE round_id = $r AND page_id = 5")
+  private def decorate(r: Long, x: Long)(implicit pages: ExamplePages): Unit = {
+    sql1(sql"UPDATE round_image SET added_how = 'list' WHERE round_id = $r AND page_id = ${pages(1)}")
+    sql1(sql"UPDATE round_image SET added_how = 'manual' WHERE round_id = $r AND page_id = ${pages(5)}")
     sql1(
-      sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = 6")
-    sql1(sql"UPDATE round_image SET added_how = 'legacy', added_by_job_id = NULL WHERE round_id = $r AND page_id = 7")
-    sql1(sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 8")
+      sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $r AND page_id = ${pages(6)}")
+    sql1(
+      sql"UPDATE round_image SET added_how = 'legacy', added_by_job_id = NULL WHERE round_id = $r AND page_id = ${pages(7)}")
+    sql1(sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = ${pages(8)}")
     DB.localTx(implicit s => Round.writeExcludeCoi(r, excludeCoi = true))
   }
 
@@ -130,16 +137,18 @@ class SourcePreviewListSpec extends DbSpec {
 
     "add and remove what the re-apply does, with each stated difference, inserting shared rows only for new " +
       "eligible files and changing nothing of the round" in {
+        implicit val w: World = new World
+        import w._
         val (contest, jurors) = setUp()
         val a = service.createNewRound(newRound(contest, "A"), jurors.map(_.getId)).getId
         val b = service.submit(newRound(contest, "B"), jurors.map(_.getId), None, review = true).round.getId
         val x = TestData.insertRound(Round(None, 99, Some("X"), contest.getId, active = false)).getId
         DB.localTx { implicit s =>
           RoundWrites.lock(Seq(x))
-          RoundImageJdbc.addFilled(x, Seq(10L), RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Manual, None))
+          RoundImageJdbc.addFilled(x, pages(Seq(10L)), RoundImageJdbc.Origin(RoundImageJdbc.AddedHow.Manual, None))
         }
         Seq(a, b).foreach(decorate(_, x))
-        sql1(sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 9")
+        sql1(sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = ${pages(9)}")
         // 3 and 4 small, 101 small and on Commons only, 100 large and on Commons only, a missing line
         val list = titles(3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 100, 101) + "\nFile:Missing.jpg"
         val edit: Round => Round = _.copy(minMpx = Some(1), excludeRounds = Seq(x))
@@ -148,7 +157,7 @@ class SourcePreviewListSpec extends DbSpec {
         val job = listPreview(a, list, edit)
         val st = SourcePreview.stateOf(job)
         val source = RoundSourceSnapshot.proposedOf(job.id)
-        val sharedRows = (ImageJdbc.findById(100L).isDefined, ImageJdbc.findById(101L).isDefined)
+        val sharedRows = (ImageJdbc.findById(pages(100)).isDefined, ImageJdbc.findById(pages(101)).isDefined)
         val after = (rows(a), VoteJdbc.byRound(a).map(v => (v.pageId, v.juryId, v.rate)).sorted, round(a),
           DistributionSource.currentSource(a))
         // the oracle
@@ -165,10 +174,11 @@ class SourcePreviewListSpec extends DbSpec {
         (job.status === JobStatus.Done) and (reapplied must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
           (added aka "added by the re-apply" must_== st.diff.ids(Category.Added).toSet) and
           (pruned aka "pruned by the re-apply" must_== expected) and
-          (st.diff.ids(Category.Added) === Seq(100L)) and
-          (st.diff.ids(Category.Unvoted) must containAllOf(Seq(2L, 3L, 4L, 10L))) and
-          (st.diff.ids(Category.Exceptions) === Seq(1L, 5L)) and (st.diff.ids(Category.Dq) === Seq(6L)) and
-          (st.diff.ids(Category.Deleted) === Seq(8L, 9L)) and
+          (st.diff.ids(Category.Added) === pages(Seq(100L))) and
+          (st.diff.ids(Category.Unvoted) must containAllOf(pages(Seq(2L, 3L, 4L, 10L)))) and
+          (st.diff.ids(Category.Exceptions) === pages(Seq(1L, 5L))) and (st.diff.ids(Category.Dq) === pages(
+            Seq(6L))) and
+          (st.diff.ids(Category.Deleted) === pages(Seq(8L, 9L))) and
           // the proposed version: looked up, its fingerprint's, never the round's source
           (source must beSome) and (source.map(pending) must beSome(0)) and
           (st.fingerprint.flatMap(_.proposedSource) === source) and (after === untouched) and
@@ -180,6 +190,8 @@ class SourcePreviewListSpec extends DbSpec {
 
     "never be the round's source: Distribute new files fills from the old list, the summaries, the form's list and " +
       "the latest fill ignore it; a source changed since marks it out of date" in {
+        implicit val w: World = new World
+        import w._
         val (contest, jurors) = setUp()
         val r = service.submit(newRound(contest, "L"), jurors.map(_.getId), createdBy = Some(1L), review = false,
           explicitSource = Some("list"), sourceList = Some(titles(5, 6))).round.getId
@@ -201,15 +213,17 @@ class SourcePreviewListSpec extends DbSpec {
         }
         (round(r).distributing must beFalse) and (v1 must beSome) and (job.status === JobStatus.Done) and
           (proposedId must beSome) and (proposedId.get must beGreaterThan(v1.get)) and
-          (st.diff.ids(Category.Added) === Seq(7L, 100L)) and (st.fingerprint.map(_.baseSource) === Some(v1)) and
+          (st.diff.ids(Category.Added) === pages(Seq(7L, 100L))) and (st.fingerprint.map(_.baseSource) === Some(v1)) and
           (fresh must beEmpty) and
           (readers === ((v1, v1, Some(titles(5, 6)), fill, Some("list")))) and
-          (distributed === 0) and (rows(r).map(_._1).toSet === Set(5L, 6L)) and
+          (distributed === 0) and (rows(r).map(_._1).toSet === pages.set(Set(5L, 6L))) and
           (newFill.map(j => (j.params \ "sourceId").asOpt[Long]) === Seq(v1)) and
           (SourcePreview.staleness(job, round(r)) must contain(SourcePreview.Stale.Source))
       }
 
     "be kept beside three applied versions, at most one per round: a new preview deletes the earlier one" in {
+      implicit val w: World = new World
+      import w._
       val (contest, jurors) = setUp()
       val r = service.submit(newRound(contest, "L"), jurors.map(_.getId), createdBy = Some(1L), review = false,
         explicitSource = Some("list"), sourceList = Some(titles(5, 6))).round.getId
@@ -238,16 +252,18 @@ class SourcePreviewListSpec extends DbSpec {
   "a list preview's conflicts of interest" should {
 
     "be found by the author Commons gave the version, not a stored author that differs" in {
+      implicit val w: World = new World
+      import w._
       val (contest, jurors) = setUp()
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       DB.localTx(implicit s => Round.writeExcludeCoi(r, excludeCoi = true))
       // the shared row's author, from before (the lookup changes no stored file's author)
-      sql1(sql"UPDATE images SET author = 'Someone else' WHERE page_id = 12")
+      sql1(sql"UPDATE images SET author = 'Someone else' WHERE page_id = ${pages(12)}")
       val job = listPreview(r, titles(5, 12))
       val st = SourcePreview.stateOf(job)
-      (job.status === JobStatus.Done) and (st.diff.ids(Category.Coi) === Seq(12L)) and
-        (st.diff.ids(Category.Unvoted) must not(contain(12L))) and
-        (ImageJdbc.findById(12L).flatMap(_.author) === Some("Someone else"))
+      (job.status === JobStatus.Done) and (st.diff.ids(Category.Coi) === pages(Seq(12L))) and
+        (st.diff.ids(Category.Unvoted) must not(contain(pages(12)))) and
+        (ImageJdbc.findById(pages(12)).flatMap(_.author) === Some("Someone else"))
     }
   }
 
@@ -255,11 +271,14 @@ class SourcePreviewListSpec extends DbSpec {
 
     "count a listed file whose first upload Commons didn't answer as not checked yet, if the round lacks it, and " +
       "store no shared row for it" in {
+        implicit val w: World = new World
+        import w._
         val (contest, jurors) = setUp()
         val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
-        sql1(sql"UPDATE images SET first_upload_ms = ${InMay.toEpochMilli}, first_upload_checked = TRUE")
+        sql1(
+          sql"UPDATE images SET first_upload_ms = ${InMay.toEpochMilli}, first_upload_checked = TRUE WHERE page_id IN (${pages(1L to 12L)})")
         // file 5, in the round, not checked either: not one an apply could add
-        sql1(sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id = 5")
+        sql1(sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id = ${pages(5)}")
         val may = UploadWindow.of(UploadWindow.Custom,
           LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), ZoneId.of("Europe/Kyiv"))
         DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
@@ -272,17 +291,20 @@ class SourcePreviewListSpec extends DbSpec {
           sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $id ORDER BY page_id"
             .map(rs => rs.long(1) -> rs.string(2)).list())
         (job.status === JobStatus.Done) and (round(r).uploadWindow must beSome(may)) and
-          (dispositions === Seq(5L -> "unknown", 100L -> "eligible", 101L -> "unknown")) and
-          (st.diff.ids(Category.Added) === Seq(100L)) and (st.unchecked === 1L) and (all.unchecked === st.unchecked) and
+          (dispositions === Seq(pages(5) -> "unknown", pages(100) -> "eligible", pages(101) -> "unknown")) and
+          (st.diff.ids(Category.Added) === pages(
+            Seq(100L))) and (st.unchecked === 1L) and (all.unchecked === st.unchecked) and
           (all.diff.digests === st.diff.digests) and
           // a shared row only for the eligible file (a fill's lookup would also store 101's, for its uploads phase)
-          (ImageJdbc.findById(100L) must beSome) and (ImageJdbc.findById(101L) must beNone)
+          (ImageJdbc.findById(pages(100)) must beSome) and (ImageJdbc.findById(pages(101)) must beNone)
       }
   }
 
   "a list preview whose proposed version is deleted while it runs" should {
 
     "fail with the version gone, never classifying the round against an empty list" in {
+      implicit val w: World = new World
+      import w._
       val (contest, jurors) = setUp()
       // a line per lookup: the version is deleted (as a rollback's DELETE would) before the second
       val oneByOne = new Commons(maxIds = 1)
@@ -292,7 +314,8 @@ class SourcePreviewListSpec extends DbSpec {
       val r =
         TestRoundServices.roundService(handler).createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       val before = rows(r)
-      oneByOne.beforeLookup = n => if (n == 2) sql1(sql"DELETE FROM round_source WHERE preview_job_id IS NOT NULL")
+      oneByOne.beforeLookup = n =>
+        if (n == 2) sql1(sql"DELETE FROM round_source WHERE round_id = $r AND preview_job_id IS NOT NULL")
       val job = started(ownPreviews.start(proposed(round(r), identity), "list", Some(1L), Some(titles(5, 100))))
       val st = SourcePreview.stateOf(job)
       (job.status === JobStatus.Failed) and (job.failure.map(_.key) === Some(SourcePreview.ListGoneKey)) and
@@ -305,6 +328,8 @@ class SourcePreviewListSpec extends DbSpec {
 
     "keep the version on failure for Retry, which looks it up again; delete it on Cancel; refuse a Retry once a " +
       "newer preview exists or the version is gone" in {
+        implicit val w: World = new World
+        import w._
         val (contest, jurors) = setUp()
         val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
         commons.down = true
@@ -345,6 +370,8 @@ class SourcePreviewListSpec extends DbSpec {
       }
 
     "look a Retry's lines up again as on saving: a line repeating an earlier one's title stays a duplicate of no file" in {
+      implicit val w: World = new World
+      import w._
       val (contest, jurors) = setUp()
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       commons.down = true
@@ -357,7 +384,7 @@ class SourcePreviewListSpec extends DbSpec {
           .map(rs => (rs.int(1), rs.string(2), rs.longOpt(3))).list())
       // the lookup would name file 5 on line 2 too: the reset kept its outcome on saving
       (retried.map(_.status) must beRight(JobStatus.Done)) and
-        (lines === Seq((1, "found", Some(5L)), (2, "duplicate", None), (3, "found", Some(100L))))
+        (lines === Seq((1, "found", Some(pages(5))), (2, "duplicate", None), (3, "found", Some(pages(100)))))
     }
   }
 }

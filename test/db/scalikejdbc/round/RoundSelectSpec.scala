@@ -36,23 +36,23 @@ class RoundSelectSpec extends DbSpec {
   private def diskTables(implicit s: DBSession): Long =
     sql"SHOW SESSION STATUS LIKE 'Created_tmp_disk_tables'".map(_.long(2)).single().getOrElse(0L)
 
-  /** Three rounds of contest 10 with their TEXT columns set, each with three jurors in round_user, and a round
-    * of contest 20.
+  /** Three rounds of a contest with their TEXT columns set, each with three jurors in round_user, and a round
+    * of another contest: the three rounds, the jurors and the contest's id.
     */
-  private def rounds(): (Seq[Round], Seq[User]) = {
-    implicit val contest: ContestJury = createContests(10).head
-    createContests(20)
+  private def rounds(): (Seq[Round], Seq[User], Long) = {
+    val Seq(first, second) = newContests(2)
+    implicit val contest: ContestJury = first
     // as stored: created_at in whole seconds, the directions trimmed (Round.detailText)
     val createdAt = ZonedDateTime.now.withNano(0)
     val rounds = (1 to 3).map(i =>
-      TestData.insertRound(Round(None, i, Some(s"Round $i"), 10, createdAt = createdAt,
+      TestData.insertRound(Round(None, i, Some(s"Round $i"), contest.getId, createdAt = createdAt,
         regions = Some("80,07"), monuments = Some("80-361-0001"),
         directions = Some(Seq.fill(20)("Look closely.").mkString(" ")),
         coordinatorNote = Some("Note"))))
-    TestData.insertRound(Round(None, 1, Some("Other"), 20))
+    TestData.insertRound(Round(None, 1, Some("Other"), second.getId))
     val jurors = createUsers(1 to 3)(contest, AutoSession, implicitly)
     rounds.foreach(r => TestData.addRoundUsers(r, jurors.flatMap(u => RoundUser(r, u))))
-    (rounds, jurors)
+    (rounds, jurors, contest.getId)
   }
 
   "the Round finders" should {
@@ -62,17 +62,17 @@ class RoundSelectSpec extends DbSpec {
     }
 
     "read the round table alone, with the same rows whatever the round's jurors" in {
-      val (created, jurors) = rounds()
+      val (created, jurors, contestId) = rounds()
       val ids = created.map(_.getId)
       val (found, ran) = statements {
         Seq(
           Round.findById(ids.head).toSeq,
-          Round.findAll().filter(_.contestId == 10),
-          Round.findByContest(10),
-          Round.findByContestIn(10)(AutoSession),
-          Round.findByIds(10, ids),
+          Round.findAll().filter(_.contestId == contestId),
+          Round.findByContest(contestId),
+          Round.findByContestIn(contestId)(AutoSession),
+          Round.findByIds(contestId, ids),
           Round.findByIdsInAnyContest(ids),
-          Round.findAllBy(sqls.eq(Round.r.contestId, 10L))
+          Round.findAllBy(sqls.eq(Round.r.contestId, contestId))
         )
       }
       val onRound = ran.filter(_.toLowerCase.contains(" from round r"))
@@ -85,12 +85,12 @@ class RoundSelectSpec extends DbSpec {
     }
 
     "make no on-disk temporary table, reading round alone (not a check for a join: the first two are)" in {
-      val (created, _) = rounds()
+      val (created, _, contestId) = rounds()
       val before = diskTables
       Round.findById(created.head.getId)
       Round.findAll()
-      Round.findByContestIn(10)
-      Round.findAllBy(sqls.eq(Round.r.contestId, 10L))
+      Round.findByContestIn(contestId)
+      Round.findAllBy(sqls.eq(Round.r.contestId, contestId))
       diskTables - before === 0L
     }
   }

@@ -10,7 +10,8 @@ import services.jobs._
 import services.{RoundService, TestRoundServices}
 import testkit.DbSpec
 import testkit.TestData
-import testkit.TestData.{addToContestCategory, createFiles}
+import testkit.TestData.{addToContestCategory, newFiles}
+import testkit.Unique
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -40,31 +41,34 @@ class HandlerLocksSpec extends DbSpec {
     finally pool.shutdownNow(): Unit
   }
 
-  /** Contest 10 with `n` files (pages 1 to `n`) and a round of `jurors` jurors, each file given to `perFile` of them
-    * (0: to every juror), open; the round, its jurors, one more juror of the contest outside it, the contest's admin.
+  /** A contest with `n` files of its own and a round of `jurors` jurors, each file given to `perFile` of them (0: to
+    * every juror), open; the round, its jurors, one more juror of the contest outside it, the contest's admin, and the
+    * files' page ids, ascending.
     */
-  private def own(n: Int, perFile: Int, jurors: Int): (Round, Seq[User], User, User) = {
-    implicit val contest: ContestJury = createContests(10).head
-    val images = createFiles(1L to n)(i => s"12-345-$i")
+  private def own(n: Int, perFile: Int, jurors: Int): (Round, Seq[User], User, User, Seq[Long]) = {
+    implicit val contest: ContestJury = newContest()
+    val images = newFiles(n)(i => s"12-345-$i")
     addToContestCategory(contest.getId, images)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     val outside = createUsers("jury", 100).head
     val admin = createUsers("admin", 200).head
     val round = roundService.createNewRound(
       Round(None, 0, Some("R"), contest.getId, distribution = perFile, active = true), js.map(_.getId))
-    (Round.findById(round.getId).get, js, outside, admin)
+    (Round.findById(round.getId).get, js, outside, admin, images.map(_.pageId))
   }
 
-  /** What is another round's: a round of another contest (11) with three files of its own (pages 9001 to 9003), two
-    * criteria and one juror, whose first vote has a rate of the first criterion; and one more file (9004) in no round.
+  /** What is another round's: a round of another contest with three files of its own, two criteria and one juror, whose
+    * first vote has a rate of the first criterion (`file`: the first file); and one more file (`freeFile`) in no round.
     */
   private final case class Other(round: Long, juror: Long, votes: Seq[Long], rate: Long, file: Long, freeFile: Long)
 
   private def other(): Other = {
-    implicit val contest: ContestJury = createContests(11).head
-    val images = (9001L to 9003L).map(i =>
-      Image(i, s"File:Other$i.jpg", None, None, 640, 480, monumentId = Some(s"46-101-$i")))
-    TestData.insertImages(images :+ Image(9004L, "File:Other9004.jpg", None, None, 640, 480, None))
+    implicit val contest: ContestJury = newContest()
+    val Seq(first, second, third, free) = Unique.pageIds(4)
+    val images = Seq(first, second, third).zip(9001 to 9003).map { case (id, i) =>
+      Image(id, s"File:Other$id.jpg", None, None, 640, 480, monumentId = Some(s"46-101-$i"))
+    }
+    TestData.insertImages(images :+ Image(free, s"File:Other$free.jpg", None, None, 640, 480, None))
     addToContestCategory(contest.getId, images)
     val juror = createUsers("jury", 50).head
     val round = roundService.createNewRound(
@@ -74,7 +78,7 @@ class HandlerLocksSpec extends DbSpec {
     val votes = sql"SELECT id FROM vote WHERE round_id = ${round.getId} ORDER BY page_id".map(_.long(1)).list()
     require(votes.size == 3 && CriteriaRate.updateRate(votes.head, 1L, 7), "the other round's votes and its first rate")
     val rate = sql"SELECT id FROM criteria_rate WHERE vote_id = ${votes.head}".map(_.long(1)).single().get
-    Other(round.getId, juror.getId, votes, rate, 9001L, 9004L)
+    Other(round.getId, juror.getId, votes, rate, first, free)
   }
 
   /** What `LockWaits.lockWait` answered, and for a wait, what waits for which lock, read while it still waits
@@ -167,7 +171,7 @@ class HandlerLocksSpec extends DbSpec {
   "a reassign's move of 1,100 files, held open with its rows locked" should {
 
     "not block a juror's criteria vote in another round" in withPool { implicit ec =>
-      val (round, js, _, admin) = own(1100, perFile = 0, jurors = 2)
+      val (round, js, _, admin, _) = own(1100, perFile = 0, jurors = 2)
       val o = other()
       val h = new Held
       val (waited, job, voted) = beside(h.ready, h.go)(reassign(service(h), round, js.head, js.tail, admin))(
@@ -179,7 +183,7 @@ class HandlerLocksSpec extends DbSpec {
 
     "not block a writer of another file's row of images (a requalify in another round, an import)" in withPool {
       implicit ec =>
-        val (round, js, _, admin) = own(1100, perFile = 0, jurors = 2)
+        val (round, js, _, admin, _) = own(1100, perFile = 0, jurors = 2)
         val o = other()
         val h = new Held
         val (waited, job, locked) =
@@ -193,7 +197,7 @@ class HandlerLocksSpec extends DbSpec {
 
     "not wait for a vote of another round that another writer holds (a juror's vote there, a conflicts window)" in
       withPool { implicit ec =>
-        val (round, js, _, admin) = own(20, perFile = 0, jurors = 2)
+        val (round, js, _, admin, _) = own(20, perFile = 0, jurors = 2)
         val o = other()
         val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
           reassign(service(plain), round, js.head, js.tail, admin)
@@ -204,7 +208,7 @@ class HandlerLocksSpec extends DbSpec {
       }
 
     "not wait for a criteria rate of another round's vote that another writer holds" in withPool { implicit ec =>
-      val (round, js, _, admin) = own(20, perFile = 0, jurors = 2)
+      val (round, js, _, admin, _) = own(20, perFile = 0, jurors = 2)
       val o = other()
       val (waited, job) = whileHeld(sqls"criteria_rate WHERE id = ${o.rate}")(
         reassign(service(plain), round, js.head, js.tail, admin)
@@ -219,15 +223,15 @@ class HandlerLocksSpec extends DbSpec {
   "a reassign of a juror's 1,100 files that are nearly the whole table" should {
 
     /** A round of 1,100 files, each with one juror; the second juror's files given to the first, who then has them all. */
-    def allWithOne(): (Round, Seq[User], User) = {
-      val (round, js, _, admin) = own(1100, perFile = 1, jurors = 2)
+    def allWithOne(): (Round, Seq[User], User, Seq[Long]) = {
+      val (round, js, _, admin, pages) = own(1100, perFile = 1, jurors = 2)
       reassign(service(plain), round, js(1), Seq(js.head), admin)
       require(rows(round.getId, js.head.getId) == 1100, "the first juror has every file")
-      (Round.findById(round.getId).get, js, admin)
+      (Round.findById(round.getId).get, js, admin, pages)
     }
 
     "not wait for a vote of another round that another writer holds" in withPool { implicit ec =>
-      val (round, js, admin) = allWithOne()
+      val (round, js, admin, _) = allWithOne()
       val o = other()
       val (waited, job) = whileHeld(sqls"vote WHERE id = ${o.votes.last}")(
         reassign(service(plain), round, js.head, Seq(js(1)), admin)
@@ -239,12 +243,12 @@ class HandlerLocksSpec extends DbSpec {
 
     "not wait, for its rows set aside, for a row aside of another round that another writer holds" in withPool {
       implicit ec =>
-        val (round, js, admin) = allWithOne()
+        val (round, js, admin, pages) = allWithOne()
         val o = other()
         // every file's vote aside in the round, and a file's votes aside in the other round
         DB.localTx { implicit s =>
           RoundWrites.lock(Seq(round.getId, o.round))
-          ImageJdbc.moveVotesAsideInRound(round.getId, 1L to 1100L)
+          ImageJdbc.moveVotesAsideInRound(round.getId, pages)
           ImageJdbc.moveVotesAsideInRound(o.round, Seq(o.file))
         }
         val held =
@@ -263,7 +267,7 @@ class HandlerLocksSpec extends DbSpec {
   "a change of the jurors per file from 2 to 1, its trim of 1,000 files" should {
 
     "not wait for a vote of another round that another writer holds" in withPool { implicit ec =>
-      val (round, js, _, admin) = own(1000, perFile = 2, jurors = 2)
+      val (round, js, _, admin, _) = own(1000, perFile = 2, jurors = 2)
       val o = other()
       val s = service(plain)
       val preview = RoundQuorum.preview(round, Some(1))(this.s)
@@ -278,7 +282,7 @@ class HandlerLocksSpec extends DbSpec {
   "an added juror's window of 300 files of a round of 1,300, held open with their images read" should {
 
     "not block the marking of another file as deleted on Commons" in withPool { implicit ec =>
-      val (round, js, outside, admin) = own(1300, perFile = 0, jurors = 1)
+      val (round, js, outside, admin, _) = own(1300, perFile = 0, jurors = 1)
       val o = other()
       val h = new Held(chunkRows = 300)
       val s = service(h)
@@ -311,10 +315,10 @@ class HandlerLocksSpec extends DbSpec {
       * table, and the check of every round, run inline by `run`, its orphans step held by the handler.
       */
     def fixture(): (Other, Long, HeldCheck, () => Job) = {
-      val (round, _, _, _) = own(12, perFile = 0, jurors = 2)
+      val (round, _, _, _, pages) = own(12, perFile = 0, jurors = 2)
       val o = other()
       DB.localTx { implicit s =>
-        RoundWrites.lock(Seq(round.getId)); ImageJdbc.moveVotesAsideInRound(round.getId, Seq(1L))
+        RoundWrites.lock(Seq(round.getId)); ImageJdbc.moveVotesAsideInRound(round.getId, Seq(pages.head))
       }
       val aside =
         sql"SELECT id FROM vote_aside WHERE round_id = ${round.getId} ORDER BY id LIMIT 1".map(_.long(1)).single().get
@@ -327,7 +331,7 @@ class HandlerLocksSpec extends DbSpec {
       def run(): Job = {
         val job = DB.localTx(implicit s =>
           scheduler.enqueue(
-            RoundImageCheckHandler.allJob(User("root", "root@example.com", id = Some(1L))))).toOption.get
+            RoundImageCheckHandler.allJob(TestData.createRoot()))).toOption.get
         scheduler.started(job.id)
         JobJdbc.findById(job.id).get
       }

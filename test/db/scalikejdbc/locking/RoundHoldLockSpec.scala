@@ -36,7 +36,7 @@ class RoundHoldLockSpec extends DbSpec {
     "wait for the job's freeze, then be saved for the job's end" in withPool { implicit ec =>
       Seq(true, false).map { open =>
         SharedTestDb.truncateAll()
-        implicit val contest: ContestJury = createContests(10).head
+        implicit val contest: ContestJury = newContest()
         val r = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = open,
           status = Some(if (open) Round.Status.Active else Round.Status.Paused)))
           .getId

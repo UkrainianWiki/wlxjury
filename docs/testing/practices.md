@@ -381,12 +381,13 @@ by the spec's examples. The shared builders do so: `TestDb.newContests(n)` / `ne
 `TestData.createUser`, `createRoot`, `newFiles`, `TestDb.contestUser` / `createUsers` (`email<i>-<n>`),
 and `RoundPhaseFixtures.phaseContest` (its emails, root, series and grants; its page ids are
 `1000 × contest id + n`, from the id the database assigned). The
-fixed-id paths stay for the specs not moved yet (the explicit-sessions plan's `db-assigned-ids`):
-`createContests(10, 20)`, `Fixtures.adminContestAt` (contest 10, `admin@example.com`; no caller left
-since the accounts and site package, kept until the guard),
-`createFiles(1L to 8L)`, an `AuthzCast` without a tag and `phaseContest(plain = true)` (no caller left since
-the rounds package, kept until the guard); a new or
-changed fixture doesn't take them. *Why:* examples running at once share one database: two
+fixed-id paths stay until the plan's guard (the explicit-sessions plan's `db-assigned-ids`), with no
+spec caller left since its data and services package: `createContests(10, 20)`,
+`Fixtures.adminContestAt` (contest 10, `admin@example.com`), an `AuthzCast` without a tag and
+`phaseContest(plain = true)`; `createFiles(1L to 8L)` has one caller, `testkit.SharedWikimediaSpec`'s
+files 501–503, which its category fakes name; a new or changed fixture doesn't take them. A spec
+that asserts a migration's behaviour on known ids (`FlywayUpgradeSpec`'s databases of its own,
+`VoteGalleryIndexSpec`'s scratch database) keeps them, with the reason beside them. *Why:* examples running at once share one database: two
 inserts of contest 10 or of `admin@example.com` are a duplicate key, and in rolled-back examples a
 deadlock between InnoDB's locks on the key (the test-cost plan's parallel spike, 2026-12-20). `Unique`
 is a counter per JVM: each test JVM has its own database (§8.5), whose rows a cleanup once per fork
@@ -1573,11 +1574,13 @@ Ids continue the dependencies doc's T1–T4.
   test ("keeps the Rounds page's filter through Matching files") clicks a link there, and retries the page's load and
   the click until it lands. Fix: give the round-creating specs a contest of their own (images of the two monuments,
   jurors, an admin), or point these at one no spec writes to.
-- **fixed-ids (1.9a):** specs and package fixtures that pick contest and round ids, emails and
-  page ids themselves (`createContests(10)`, `AuthzCast` without a tag,
-  `createFiles(1L to 8L)`, literal `Image(61, …)`, `Round(Some(1), …)`,
-  `"admin@example.com"`; `VoteGalleryIndexSpec`'s scratch database `v85_rerun`). Fix: the
-  explicit-sessions plan's `db-assigned-ids` package PRs, which end with a guard.
+- **fixed-ids (1.9a):** the fixed-id paths (`createContests(10)`, `AuthzCast` without a tag,
+  `createFiles(1L to 8L)`, `adminContestAt`) are kept, without a spec caller since the data and
+  services package but `SharedWikimediaSpec`'s `createFiles`, until a guard refuses them; the
+  job scheduler's specs (`JobSchedulerSpec`, `JobFollowUpSpec`: job contest ids 1–3, fixed dedupe
+  keys) and `TimestampDefaultsMigrationSpec`'s scratch databases `v86_explicit` / `v86_implicit`
+  keep fixed values. Fix: the explicit-sessions plan's `db-assigned-ids` guard; the scheduler's
+  specs with `serial-group`.
 - **css-text (4.1a):** specs that assert a rule of a stylesheet as text, which a spec without a
   browser can't compute: `RoundFrameSpec`'s current tab without `font-weight` (`.wlx-setup-current`),
   its current step in forced colours (`border-block-end` under `@media (forced-colors: active)`) and

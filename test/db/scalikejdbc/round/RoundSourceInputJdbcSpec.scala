@@ -14,7 +14,7 @@ class RoundSourceInputJdbcSpec extends RollbackDbSpec {
 
   /** Two versions of one round, each with the lines `lines` (number, outcome on saving), returned in that order. */
   private def twoVersions(lines: Seq[(Int, String)])(implicit session: DBSession): (Long, Long) = {
-    val contest = createContests(10).head
+    val contest = newContest()
     val round = TestData.insertRound(Round(None, 1, Some("R"), contest.getId, active = true))
     def version(): Long = {
       val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)

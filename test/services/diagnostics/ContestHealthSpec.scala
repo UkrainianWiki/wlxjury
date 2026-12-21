@@ -8,6 +8,7 @@ import services.imports.ImportState
 import services.jobs.{JobError, JobStatus}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** The contest health report (support diagnostics plan, D-1a): each check of the Nepal case, its
   * results and hints, against committed rows (the report reads with `autoSession`).
@@ -60,12 +61,13 @@ class ContestHealthSpec extends DbSpec {
     }
 
     "pass H1, H2, H4, H5, H7 and H8 on a contest whose imports match it" in {
+      val p = new Pages(10)
       val contest = contestWithFiles("Wiki Loves Earth", 2026, "", Some("Category:Images from Wiki Loves Earth 2026"),
-        1L to 10L)
-      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> (1L to 6L), "Bhutan" -> (7L to 10L))
+        p(1 to 10))
+      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> p(1 to 6), "Bhutan" -> p(7 to 10))
       importJob(contest, "Category:Images from Wiki Loves Earth 2026", ImportState(seen = 10, inserted = 10))
-      round(contest, 1, "First", files = 1L to 10L,
-        jurors = Seq(TestData.createAccount(User("J", "j@example.org", None,
+      round(contest, 1, "First", files = p(1 to 10),
+        jurors = Seq(TestData.createAccount(User("J", Unique.email("j", "example.org"), None,
           Set("jury"), contestId = contest.id))))
       val report = ContestHealth.report(contest, root)
       Seq("H1", "H2", "H4", "H5", "H7", "H8", "H9", "H10", "H12").map(c => c -> report.check(c).map(_.outcome)) ===
@@ -75,7 +77,7 @@ class ContestHealthSpec extends DbSpec {
 
     "not count a national contest's files by country, and compare its country with a source's" in {
       val contest = contestWithFiles("Wiki Loves Monuments", 2026, "Ukraine",
-        Some("Category:Images from Wiki Loves Monuments 2026 in Nepal"), 1L to 3L)
+        Some("Category:Images from Wiki Loves Monuments 2026 in Nepal"), Unique.pageIds(3))
       val report = ContestHealth.report(contest, root)
       report.countries must beNone
       keys(report, "H2") === Seq((Outcome.Info, "health.h2.national", Nil))
@@ -96,14 +98,15 @@ class ContestHealthSpec extends DbSpec {
     "catch a round of every file made before the later imports (H8: no source round, no filter)" in {
       val n = nepal()
       // made from the 20 old files, before the Nepal imports
-      round(n.contest, 3, "Before the imports", files = 1L to 20L)
+      round(n.contest, 3, "Before the imports", files = n.pages(1 to 20))
       keys(ContestHealth.report(n.contest, n.admin), "H8") ===
         Seq((Outcome.Warn, "health.h8.warn", Seq(1L)), (Outcome.Warn, "health.h8.warn", Seq(3L)))
     }
 
     "count no file deleted on Commons by country (H2), as the contest's files leave them out" in {
       val n = nepal()
-      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (1, 2, 101)".update()
+      val deleted = Seq(n.pages(1), n.pages(2), n.pages(101))
+      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN ($deleted)".update()
       val report = ContestHealth.report(n.contest, n.admin)
       report.files === 29L
       report.countries.map(_.byCountry) must beSome(Seq("Armenia" -> 6, "Bhutan" -> 6, "Sri Lanka" -> 6))
@@ -112,7 +115,7 @@ class ContestHealthSpec extends DbSpec {
 
     "fail H4 on a failed import, and show no other contest's jobs" in {
       val n = nepal()
-      val other = contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(500L))
+      val other = contestWithFiles("Wiki Loves Earth", 2026, "", None, Unique.pageIds(1))
       val otherJob = importJob(other, "Category:Secret other contest", ImportState(), status = JobStatus.Failed,
         error = Some(JobError.crashed("ref-other").encode))
       val failed = importJob(n.contest, NepalCategory, ImportState(), status = JobStatus.Failed,
@@ -124,8 +127,9 @@ class ContestHealthSpec extends DbSpec {
     }
 
     "note a failed or empty import that a later one of the same source made good (H4)" in {
-      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, 1L to 10L)
-      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> (1L to 10L))
+      val files = Unique.pageIds(10)
+      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, files)
+      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> files)
       val source = "Category:Images from Wiki Loves Earth 2026"
       val failed = importJob(contest, source, ImportState(), status = JobStatus.Failed,
         error = Some(JobError.crashed("ref-2").encode))
@@ -137,8 +141,9 @@ class ContestHealthSpec extends DbSpec {
     }
 
     "note a winners page's few icons left out, and warn when many files were (H4)" in {
-      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, 1L to 10L)
-      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> (1L to 10L))
+      val files = Unique.pageIds(10)
+      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, files)
+      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> files)
       val icons = importJob(contest, "Commons:Wiki Loves Earth 2026/Winners",
         ImportState(seen = 200, inserted = 194, notInCountries = 6, byCountry = Some(true)))
       val many = importJob(contest, "Commons:Wiki Loves Earth 2026/Other",
@@ -152,7 +157,7 @@ class ContestHealthSpec extends DbSpec {
   "an old contest" should {
 
     "show nothing wrong: countries not recorded, no import jobs, its past rounds paused years ago" in {
-      val contest = oldContest()
+      val contest = oldContest(new Pages(230))
       val report = ContestHealth.report(contest, root)
       report.checks.filter(_.outcome.rank >= Outcome.Warn.rank).map(_.code) must beEmpty
       keys(report, "H2") === Seq((Outcome.Info, "health.h2.unrecorded", Nil))
@@ -164,7 +169,8 @@ class ContestHealthSpec extends DbSpec {
     }
 
     "fire H1 when it is reused for WLM 2026 in Nepal, as contest 466 was, and H8 by H1 alone" in {
-      val contest = oldContest()
+      val p = new Pages(230)
+      val contest = oldContest(p)
       importJob(contest, NepalCategory, ImportState(seen = 12, inserted = 12))
       val report = ContestHealth.report(contest, root)
       keys(report, "H1") === Seq((Outcome.Warn, "health.h1.warn", Seq(1L)))
@@ -172,22 +178,24 @@ class ContestHealthSpec extends DbSpec {
       keys(report, "H2") === Seq((Outcome.Info, "health.h2.unrecorded", Nil))
       report.check("H8").map(_.outcome) must beSome(Outcome.Pass: Outcome)
       // the real path: a new round of every file, no source round, no filter, running
-      round(contest, 4, "Nepal jurying", files = 201L to 230L)
+      round(contest, 4, "Nepal jurying", files = p(201 to 230))
       val after = ContestHealth.report(contest, root)
       keys(after, "H8") === Seq((Outcome.Warn, "health.h8.warn", Seq(4L)))
       keys(after, "H2") === Seq((Outcome.Info, "health.h2.unrecorded", Nil))
     }
 
     "not count an older contest's files as in no country after one recent import recorded a few (H2, H8)" in {
-      val contest = oldContest()
+      val p = new Pages(235)
+      val contest = oldContest(p)
       // a winners page imported lately: its 5 files have their countries; the 30 older ones have none
-      HealthFixtures.addFiles(contest, 231L to 235L)
-      inCountries("Category:Images from Wiki Loves Earth 2019 in ", "Nepal" -> (231L to 235L))
+      HealthFixtures.addFiles(contest, p(231 to 235))
+      inCountries("Category:Images from Wiki Loves Earth 2019 in ", "Nepal" -> p(231 to 235))
       importJob(contest, "Commons:Wiki Loves Earth 2019/Winners",
         ImportState(seen = 8, inserted = 5, notInCountries = 3, byCountry = Some(true)))
       // with a juror: an open round nobody can vote in is H12's warning
-      round(contest, 4, "Every file", files = 201L to 235L,
-        jurors = Seq(TestData.createAccount(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))))
+      round(contest, 4, "Every file", files = p(201 to 235),
+        jurors = Seq(TestData.createAccount(
+          User("J", Unique.email("j", "example.org"), None, Set("jury"), contestId = contest.id))))
       val report = ContestHealth.report(contest, root)
       report.countries.map(c => (c.none, c.noneRecorded)) must beSome((30L, 0L))
       keys(report, "H2") === Seq((Outcome.Info, "health.h2.partly", Seq(30L)))
@@ -199,16 +207,18 @@ class ContestHealthSpec extends DbSpec {
   "the round checks" should {
 
     "warn on a slow distribution, fail a failed one and a round frozen with no job (H9, H10)" in {
-      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, 1L to 5L)
-      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> (1L to 5L))
-      val juror = TestData.createAccount(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))
-      round(contest, 1, "Open", files = 1L to 5L, jurors = Seq(juror))
+      val files = Unique.pageIds(5)
+      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, files)
+      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> files)
+      val juror =
+        TestData.createAccount(User("J", Unique.email("j", "example.org"), None, Set("jury"), contestId = contest.id))
+      round(contest, 1, "Open", files = files, jurors = Seq(juror))
       val slow = round(contest, 2, "Slow", status = Round.Status.Draft, distributing = true)
       val slowJob = distributionJob(slow, JobStatus.Running, 2, 1, minutesAgo = 45)
       val failed = round(contest, 3, "Failed", status = Round.Status.Draft, distributing = true)
       val failedJob = distributionJob(failed, JobStatus.Failed, 5, 4,
         error = Some(JobError(JobError.CountMismatchKey, Seq(failed.getId.toString, "3", "4")).encode))
-      round(contest, 4, "Frozen", status = Round.Status.Paused, files = Seq(1L), freezeCount = 1)
+      round(contest, 4, "Frozen", status = Round.Status.Paused, files = files.take(1), freezeCount = 1)
 
       val report = ContestHealth.report(contest, root)
       // the minutes from the database's clock to the JVM's: 45, give or take the container's drift
@@ -226,17 +236,19 @@ class ContestHealthSpec extends DbSpec {
     }
 
     "show a distribute's failed end check as the job's own error, not as a count check" in {
-      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, 1L to 5L)
-      val juror = TestData.createAccount(User("J", "j@example.org", None, Set("jury"), contestId = contest.id))
-      val left = round(contest, 1, "Left", files = 1L to 5L, jurors = Seq(juror))
+      val files = Unique.pageIds(5)
+      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, files)
+      val juror =
+        TestData.createAccount(User("J", Unique.email("j", "example.org"), None, Set("jury"), contestId = contest.id))
+      val left = round(contest, 1, "Left", files = files, jurors = Seq(juror))
       distributionJob(left, JobStatus.Failed, 5, 5,
         error = Some(JobError(JobError.DistributeLeftKey, Seq(left.getId.toString, "2")).encode))
-      val waiting = round(contest, 2, "Waiting", files = 1L to 5L, jurors = Seq(juror))
+      val waiting = round(contest, 2, "Waiting", files = files, jurors = Seq(juror))
       distributionJob(waiting, JobStatus.Failed, 5, 5,
         error = Some(JobError(JobError.DistributeWaitingKey, Seq(waiting.getId.toString, "1")).encode))
 
       // cancelled after its end check failed: it keeps the error, and is no failed job to retry
-      val cancelled = round(contest, 3, "Cancelled", files = 1L to 5L, jurors = Seq(juror))
+      val cancelled = round(contest, 3, "Cancelled", files = files, jurors = Seq(juror))
       distributionJob(cancelled, JobStatus.Cancelled, 5, 5,
         error = Some(JobError(JobError.DistributeLeftKey, Seq(cancelled.number.toString, "2")).encode))
 
@@ -252,60 +264,66 @@ class ContestHealthSpec extends DbSpec {
     }
 
     "warn on a round its filters left almost empty, not on a next round by votes nor a nomination (H7)" in {
-      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, 1L to 300L)
-      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> (1L to 300L))
-      val all = round(contest, 1, "All", files = 1L to 300L)
-      round(contest, 2, "By region", files = Seq(1L), tweak = _.copy(regions = Some("14")))
-      round(contest, 3, "Top", previous = Seq(all.getId), prevSelectedBy = Some(3), files = Seq(2L))
+      val p = new Pages(300)
+      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, p(1 to 300))
+      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> p(1 to 300))
+      val all = round(contest, 1, "All", files = p(1 to 300))
+      round(contest, 2, "By region", files = Seq(p(1)), tweak = _.copy(regions = Some("14")))
+      round(contest, 3, "Top", previous = Seq(all.getId), prevSelectedBy = Some(3), files = Seq(p(2)))
       // nominations: small on purpose, with a region filter too
-      round(contest, 4, "Category nomination", category = Some("Category:Rare"), files = Seq(3L),
+      round(contest, 4, "Category nomination", category = Some("Category:Rare"), files = Seq(p(3)),
         tweak = _.copy(regions = Some("14")))
-      round(contest, 5, "Category rule", files = Seq(4L), tweak = _.copy(categoryClause = Some("x"), regions = Some("14")))
-      round(contest, 6, "Special nomination", files = Seq(5L),
+      round(contest, 5, "Category rule", files = Seq(p(4)),
+        tweak = _.copy(categoryClause = Some("x"), regions = Some("14")))
+      round(contest, 6, "Special nomination", files = Seq(p(5)),
         tweak = _.copy(specialNomination = Some("Trees"), regions = Some("14")))
-      round(contest, 7, "Monuments", files = Seq(6L),
+      round(contest, 7, "Monuments", files = Seq(p(6)),
         tweak = _.copy(monuments = Some("14-101-0001"), regions = Some("14")))
       keys(ContestHealth.report(contest, root), "H7") === Seq((Outcome.Warn, "health.h7.tiny", Seq(2L, 1L, 300L)))
     }
 
     "count a round's source without the rounds it leaves out, and warn only up to a few files (H7)" in {
-      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, 1L to 300L)
-      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> (1L to 300L))
-      val big = round(contest, 1, "Big", files = 1L to 280L)
+      val p = new Pages(300)
+      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, p(1 to 300))
+      inCountries("Category:Images from Wiki Loves Earth 2026 in ", "Nepal" -> p(1 to 300))
+      val big = round(contest, 1, "Big", files = p(1 to 280))
       // 300 files less round 1's 280: 20 it could get, 2 of them kept (not under 1%)
-      round(contest, 2, "Leaves out round 1", files = Seq(281L, 282L),
+      round(contest, 2, "Leaves out round 1", files = p(281 to 282),
         tweak = _.copy(excludeRounds = Seq(big.getId), regions = Some("14")))
       keys(ContestHealth.report(contest, root), "H7") === Seq((Outcome.Pass, "health.h7.pass", Nil))
       // a half kept by its filter: tiny for a share of 0.9, but 20 files are more than the floor of 10
       val settings = ContestHealth.Settings(tinyRoundShare = 0.9)
-      round(contest, 3, "By size", files = 1L to 20L, tweak = _.copy(minImageSize = Some(5000)))
+      round(contest, 3, "By size", files = p(1 to 20), tweak = _.copy(minImageSize = Some(5000)))
       keys(ContestHealth.report(contest, root, settings), "H7").map(_._3.head) must not(contain(3L))
-      round(contest, 4, "By size, few", files = 1L to 5L, tweak = _.copy(minImageSize = Some(9000)))
+      round(contest, 4, "By size, few", files = p(1 to 5), tweak = _.copy(minImageSize = Some(9000)))
       keys(ContestHealth.report(contest, root, settings), "H7") === Seq(
         (Outcome.Warn, "health.h7.tiny", Seq(2L, 2L, 20L)),
         (Outcome.Warn, "health.h7.tiny", Seq(4L, 5L, 300L)))
     }
 
     "say jurors see no round only for a contest with recent activity (H12)" in {
-      val quiet = contestWithFiles("Wiki Loves Earth", 2019, "", None, Seq(1L))
+      val quiet = contestWithFiles("Wiki Loves Earth", 2019, "", None, Unique.pageIds(1))
       round(quiet, 1, "Old", status = Round.Status.Finalized, daysAgo = 400)
       keys(ContestHealth.report(quiet, root), "H12") === Seq((Outcome.Info, "health.h12.quiet", Seq(14L)))
 
-      val busy = contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(2L))
+      val busyFiles = Unique.pageIds(1)
+      val busy = contestWithFiles("Wiki Loves Earth", 2026, "", None, busyFiles)
       importJob(busy, "Category:Images from Wiki Loves Earth 2026", ImportState(seen = 1, inserted = 1))
       keys(ContestHealth.report(busy, root), "H12") === Seq((Outcome.Info, "health.h12.noactive", Nil))
-      round(busy, 1, "Open, nobody", files = Seq(2L))
+      round(busy, 1, "Open, nobody", files = busyFiles)
       keys(ContestHealth.report(busy, root), "H12") === Seq((Outcome.Warn, "health.h12.jurorspaused", Seq(1L)))
     }
 
     "warn of each open round no juror can vote in, in a contest with recent activity (H12)" in {
-      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(1L, 2L))
-      def juror(
-          n: Int) = TestData.createAccount(User(s"J$n", s"j$n@example.org", None, Set("jury"), contestId = contest.id))
+      val p = new Pages(4)
+      val contest = contestWithFiles("Wiki Loves Earth", 2026, "", None, p(1 to 2))
+      def juror(n: Int) =
+        TestData.createAccount(
+          User(s"J$n", Unique.email(s"j$n", "example.org"), None, Set("jury"), contestId = contest.id))
       val (j1, j2, j3) = (juror(1), juror(2), juror(3))
-      val voting = round(contest, 1, "Voting", files = Seq(1L), jurors = Seq(j1))
-      val paused = round(contest, 2, "All paused", files = Seq(2L), jurors = Seq(j2, j3))
-      val stopped = round(contest, 3, "Stopped", status = Round.Status.Paused, files = Seq(2L))
+      val voting = round(contest, 1, "Voting", files = Seq(p(1)), jurors = Seq(j1))
+      val paused = round(contest, 2, "All paused", files = Seq(p(2)), jurors = Seq(j2, j3))
+      val stopped = round(contest, 3, "Stopped", status = Round.Status.Paused, files = Seq(p(2)))
       keys(ContestHealth.report(contest, root), "H12") === Seq((Outcome.Pass, "health.h12.pass", Nil))
 
       // its jurors' voting paused
@@ -319,11 +337,12 @@ class ContestHealthSpec extends DbSpec {
       // active round_user rows of jurors who can't vote: a deleted account, one removed from the
       // contest, one now its organizer; and a round frozen while open (a job reads it)
       val (gone, removed, organizer) = (juror(4), juror(5), juror(6))
-      val noVoter = round(contest, 4, "No voter", files = Seq(1L), jurors = Seq(gone, removed, organizer))
-      val frozen = round(contest, 5, "Frozen open", status = Round.Status.Paused, files = Seq(1L), freezeCount = 1)
+      val noVoter = round(contest, 4, "No voter", files = Seq(p(1)), jurors = Seq(gone, removed, organizer))
+      val frozen = round(contest, 5, "Frozen open", status = Round.Status.Paused, files = Seq(p(1)), freezeCount = 1)
       sql"UPDATE users SET deleted_at = NOW() WHERE id = ${gone.getId}".update()
-      sql"DELETE FROM user_contest WHERE user_id = ${removed.getId}".update()
-      sql"UPDATE user_contest SET role = 'organizer' WHERE user_id = ${organizer.getId}".update()
+      sql"DELETE FROM user_contest WHERE user_id = ${removed.getId} AND contest_id = ${contest.getId}".update()
+      sql"UPDATE user_contest SET role = 'organizer' WHERE user_id = ${organizer.getId} AND contest_id = ${contest.getId}"
+        .update()
       sql"UPDATE round SET active_before_freeze = 1 WHERE id = ${frozen.getId}".update()
       keys(ContestHealth.report(contest, root), "H12") === Seq(
         (Outcome.Warn, "health.h12.jurorspaused", Seq(2L)),
@@ -333,16 +352,17 @@ class ContestHealthSpec extends DbSpec {
 
       // a contest whose only open round is frozen while open, with a juror who can vote: it passes,
       // not "no round is open"
-      val frozenOnly = contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(4L))
-      val frozenJuror = TestData.createAccount(User("F", "f@example.org", None, Set("jury"), contestId = frozenOnly.id))
-      val frozenOpen = round(frozenOnly, 1, "Frozen open", status = Round.Status.Paused, files = Seq(4L),
+      val frozenOnly = contestWithFiles("Wiki Loves Earth", 2026, "", None, Seq(p(4)))
+      val frozenJuror = TestData.createAccount(
+        User("F", Unique.email("f", "example.org"), None, Set("jury"), contestId = frozenOnly.id))
+      val frozenOpen = round(frozenOnly, 1, "Frozen open", status = Round.Status.Paused, files = Seq(p(4)),
         jurors = Seq(frozenJuror), freezeCount = 1)
       sql"UPDATE round SET active_before_freeze = 1 WHERE id = ${frozenOpen.getId}".update()
       keys(ContestHealth.report(frozenOnly, root), "H12") === Seq((Outcome.Pass, "health.h12.pass", Nil))
 
       // an old contest's open round nobody can vote in: not checked, as the other checks
-      val old = contestWithFiles("Wiki Loves Earth", 2019, "", None, Seq(3L))
-      round(old, 1, "Left open", files = Seq(3L), daysAgo = 400)
+      val old = contestWithFiles("Wiki Loves Earth", 2019, "", None, Seq(p(3)))
+      round(old, 1, "Left open", files = Seq(p(3)), daysAgo = 400)
       keys(ContestHealth.report(old, root), "H12") === Seq((Outcome.Info, "health.h12.quiet", Seq(14L)))
     }
   }
@@ -353,8 +373,10 @@ class ContestHealthSpec extends DbSpec {
       val n = nepal()
       val named =
         TestData.createAccount(
-          User("Ann ann@example.org", "ann@example.org", None, Set("organizer"), contestId = n.contest.id))
-      val outsider = TestData.createAccount(User("Outside Person", "out@example.org", None, Set.empty))
+          User("Ann ann@example.org", Unique.email("ann", "example.org"), None, Set("organizer"),
+            contestId = n.contest.id))
+      val outsider =
+        TestData.createAccount(User("Outside Person", Unique.email("out", "example.org"), None, Set.empty))
       importJob(n.contest, NepalCategory, ImportState(), createdBy = named.id)
       importJob(n.contest, NepalCategory, ImportState(), createdBy = outsider.id)
       val asAdmin = ContestHealth.report(n.contest, n.admin).imports.flatMap(_.creator)

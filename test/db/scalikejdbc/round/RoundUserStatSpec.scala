@@ -5,6 +5,7 @@ import org.intracer.wmua.ContestJury
 import scalikejdbc.DBSession
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** Tests for Round.roundUserStat and Round.selectedImageCount.
   *
@@ -18,18 +19,23 @@ class RoundUserStatSpec extends DbSpec {
 
   // Helpers that commit data immediately so autoSession queries can see it
 
-  private def withCleanDb[A](body: DBSession => A): A = {
-    insertImagesFor(1L to 99L: _*) // the images of the tests' vote rows (page ids < 100)
-    body(s)
+  /** The example's `count` files, inserted with page ids of their own ([[Unique.pageIds]], ascending): a vote row needs
+    * its image (vote_page_id_fk).
+    */
+  private def withFiles[A](count: Int)(body: Seq[Long] => A): A = {
+    val pageIds = Unique.pageIds(count)
+    insertImagesFor(pageIds: _*)
+    body(pageIds)
   }
 
   private def mkRound(contestId: Long): Round =
     Round(id = None, number = 1, name = Some("Round 1"), contestId = contestId,
       active = true, createdAt = TestDb.now)
 
-  private def mkContest(id: Long)(implicit s: DBSession): ContestJury = {
-    val c = TestData.insertContest(Some(id), s"contest$id", (2000 + id).toInt, s"country$id")
-    TestDb.setSource(id, Some(s"source$id"))
+  /** A contest with the id the database assigns, its source set. */
+  private def mkContest()(implicit s: DBSession): ContestJury = {
+    val c = TestData.insertContest(None, "contest", 2026, "country")
+    TestDb.setSource(c.getId, Some(s"source${c.getId}"))
     c
   }
 
@@ -38,23 +44,23 @@ class RoundUserStatSpec extends DbSpec {
   "roundUserStat" should {
 
     "return empty for a round with no selections" in {
-      withCleanDb { implicit s =>
-        val contest = mkContest(10)
+      withFiles(0) { _ =>
+        val contest = mkContest()
         val round = TestData.insertRound(mkRound(contest.getId))
         Round.roundUserStat(round.getId) must_== Seq.empty
       }
     }
 
     "return one row per (juror, rate)" in {
-      withCleanDb { implicit s =>
-        implicit val contest: ContestJury = mkContest(20)
+      withFiles(3) { case Seq(p1, p2, p3) =>
+        implicit val contest: ContestJury = mkContest()
         val round = TestData.insertRound(mkRound(contest.getId))
         val juror = createUsers("jury", 1).head
 
         // juror votes select(1) twice and reject(-1) once
-        TestData.insertVote(pageId = 10L, rate = 1, juryId = juror.getId, roundId = round.getId)
-        TestData.insertVote(pageId = 11L, rate = 1, juryId = juror.getId, roundId = round.getId)
-        TestData.insertVote(pageId = 12L, rate = -1, juryId = juror.getId, roundId = round.getId)
+        TestData.insertVote(pageId = p1, rate = 1, juryId = juror.getId, roundId = round.getId)
+        TestData.insertVote(pageId = p2, rate = 1, juryId = juror.getId, roundId = round.getId)
+        TestData.insertVote(pageId = p3, rate = -1, juryId = juror.getId, roundId = round.getId)
 
         val stat = Round.roundUserStat(round.getId).sortBy(r => (r.juror, r.rate))
         stat must_== Seq(
@@ -65,16 +71,16 @@ class RoundUserStatSpec extends DbSpec {
     }
 
     "return rows for all jurors in the round" in {
-      withCleanDb { implicit s =>
-        implicit val contest: ContestJury = mkContest(30)
+      withFiles(3) { case Seq(p1, p2, p3) =>
+        implicit val contest: ContestJury = mkContest()
         val round = TestData.insertRound(mkRound(contest.getId))
         val jurors = createUsers("jury", 1, 2)
         val juror1 = jurors(0)
         val juror2 = jurors(1)
 
-        TestData.insertVote(pageId = 20L, rate = 1, juryId = juror1.getId, roundId = round.getId)
-        TestData.insertVote(pageId = 21L, rate = 1, juryId = juror2.getId, roundId = round.getId)
-        TestData.insertVote(pageId = 22L, rate = 1, juryId = juror2.getId, roundId = round.getId)
+        TestData.insertVote(pageId = p1, rate = 1, juryId = juror1.getId, roundId = round.getId)
+        TestData.insertVote(pageId = p2, rate = 1, juryId = juror2.getId, roundId = round.getId)
+        TestData.insertVote(pageId = p3, rate = 1, juryId = juror2.getId, roundId = round.getId)
 
         val stat = Round.roundUserStat(round.getId).sortBy(r => (r.juror, r.rate))
         stat must_== Seq(
@@ -85,15 +91,15 @@ class RoundUserStatSpec extends DbSpec {
     }
 
     "not include selections from other rounds" in {
-      withCleanDb { implicit s =>
-        implicit val contest: ContestJury = mkContest(40)
+      withFiles(3) { case Seq(p1, p2, p3) =>
+        implicit val contest: ContestJury = mkContest()
         val round1 = TestData.insertRound(mkRound(contest.getId))
         val round2 = TestData.insertRound(mkRound(contest.getId).copy(number = 2))
         val juror = createUsers("jury", 1).head
 
-        TestData.insertVote(pageId = 30L, rate = 1, juryId = juror.getId, roundId = round1.getId)
-        TestData.insertVote(pageId = 31L, rate = 1, juryId = juror.getId, roundId = round2.getId)
-        TestData.insertVote(pageId = 32L, rate = 1, juryId = juror.getId, roundId = round2.getId)
+        TestData.insertVote(pageId = p1, rate = 1, juryId = juror.getId, roundId = round1.getId)
+        TestData.insertVote(pageId = p2, rate = 1, juryId = juror.getId, roundId = round2.getId)
+        TestData.insertVote(pageId = p3, rate = 1, juryId = juror.getId, roundId = round2.getId)
 
         val stat = Round.roundUserStat(round1.getId)
         stat must_== Seq(Round.RoundStatRow(juror.getId, 1, 1))
@@ -106,27 +112,27 @@ class RoundUserStatSpec extends DbSpec {
   "selectedImageCount" should {
 
     "be 0 for a round with no selections" in {
-      withCleanDb { implicit s =>
-        val contest = mkContest(80)
+      withFiles(0) { _ =>
+        val contest = mkContest()
         val round = TestData.insertRound(mkRound(contest.getId))
         Round.selectedImageCount(round.getId) must_== 0
       }
     }
 
     "count distinct images selected by at least one juror, in this round only" in {
-      withCleanDb { implicit s =>
-        implicit val contest: ContestJury = mkContest(90)
+      withFiles(5) { case Seq(p1, p2, p3, p4, p5) =>
+        implicit val contest: ContestJury = mkContest()
         val round = TestData.insertRound(mkRound(contest.getId))
         val other = TestData.insertRound(mkRound(contest.getId).copy(number = 2))
         val jurors = createUsers("jury", 1, 2)
 
-        TestData.insertVote(pageId = 60L, rate = 1, juryId = jurors(0).getId, roundId = round.getId)
-        TestData.insertVote(pageId = 60L, rate = 1, juryId = jurors(1).getId, roundId = round.getId)
-        TestData.insertVote(pageId = 61L, rate = 1, juryId = jurors(0).getId, roundId = round.getId)
-        TestData.insertVote(pageId = 61L, rate = -1, juryId = jurors(1).getId, roundId = round.getId)
-        TestData.insertVote(pageId = 62L, rate = -1, juryId = jurors(0).getId, roundId = round.getId)
-        TestData.insertVote(pageId = 63L, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
-        TestData.insertVote(pageId = 64L, rate = 1, juryId = jurors(0).getId, roundId = other.getId)
+        TestData.insertVote(pageId = p1, rate = 1, juryId = jurors(0).getId, roundId = round.getId)
+        TestData.insertVote(pageId = p1, rate = 1, juryId = jurors(1).getId, roundId = round.getId)
+        TestData.insertVote(pageId = p2, rate = 1, juryId = jurors(0).getId, roundId = round.getId)
+        TestData.insertVote(pageId = p2, rate = -1, juryId = jurors(1).getId, roundId = round.getId)
+        TestData.insertVote(pageId = p3, rate = -1, juryId = jurors(0).getId, roundId = round.getId)
+        TestData.insertVote(pageId = p4, rate = 0, juryId = jurors(1).getId, roundId = round.getId)
+        TestData.insertVote(pageId = p5, rate = 1, juryId = jurors(0).getId, roundId = other.getId)
 
         Round.selectedImageCount(round.getId) must_== 2
       }

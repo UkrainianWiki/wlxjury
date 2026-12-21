@@ -6,6 +6,7 @@ import org.intracer.wmua.{Criterion, Image}
 import scalikejdbc._
 import testkit.RollbackDbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** The criteria catalogue ([[CriterionJdbc]]) and a round's criteria ([[RoundCriterion]]),
   * each example in a transaction rolled back after it.
@@ -15,6 +16,10 @@ class CriterionJdbcSpec extends RollbackDbSpec {
   sequential
 
   private val rated = Round(None, 1, contestId = 1, rates = Round.ratesById(10))
+
+  /** The round inserted in a contest of its own ([[TestDb.newContest]]). */
+  private def insertRated(round: Round)(implicit session: DBSession): Round =
+    TestData.insertRound(round.copy(contestId = newContest().getId))
 
   private def rates(voteId: Long)(implicit session: DBSession): Map[Long, Int] =
     sql"SELECT criterion_id, rate FROM criteria_rate WHERE vote_id = $voteId"
@@ -33,14 +38,15 @@ class CriterionJdbcSpec extends RollbackDbSpec {
     }
 
     "add a criterion under a key of its own, refusing a name it has, in any case" in new AutoRollbackDb {
-      val added = CriterionJdbc.addIn("Composition", Some(42L))
+      val name = Unique.name("Composition") // fallback_name is unique
+      val added = CriterionJdbc.addIn(name, Some(42L))
       added must beRight.like { case c =>
         (c.messageKey === Criterion.customKey(c.id)) and (c.id must be_>(9L)) and
           (CriterionJdbc.findById(c.id) must beSome(c))
       }
-      sql"SELECT created_by FROM criterion WHERE fallback_name = 'Composition'".map(_.longOpt(1)).single() ===
+      sql"SELECT created_by FROM criterion WHERE fallback_name = $name".map(_.longOpt(1)).single() ===
         Some(Some(42L))
-      CriterionJdbc.addIn("composition", None) must beLeft(CriterionJdbc.AddRefusal.Exists: CriterionJdbc.AddRefusal)
+      CriterionJdbc.addIn(name.toLowerCase, None) must beLeft(CriterionJdbc.AddRefusal.Exists: CriterionJdbc.AddRefusal)
       CriterionJdbc.addIn("Технічна ЯКІСТЬ", None) must beLeft(CriterionJdbc.AddRefusal.Exists: CriterionJdbc.AddRefusal)
       CriterionJdbc.all().size === 10
     }
@@ -57,8 +63,8 @@ class CriterionJdbcSpec extends RollbackDbSpec {
   "a round's criteria" should {
 
     "be written with the round, in their order, with has_criteria; none for a round without" in new AutoRollbackDb {
-      val round = TestData.insertRound(rated.copy(criterionIds = Seq(9L, 6L, 7L)))
-      val plain = TestData.insertRound(rated)
+      val round = insertRated(rated.copy(criterionIds = Seq(9L, 6L, 7L)))
+      val plain = insertRated(rated)
       RoundCriterion.idsOf(round.getId) === Seq(9L, 6L, 7L)
       RoundCriterion.ofRound(round.getId).map(_.messageKey) ===
         Seq("criterion.extra.points", "criterion.technical.quality", "criterion.wikipedia.usefulness")
@@ -72,10 +78,11 @@ class CriterionJdbcSpec extends RollbackDbSpec {
     }
 
     "change freely before the round's first vote, to none too, changing nothing when the same" in new AutoRollbackDb {
-      TestData.insertImages(Seq(Image(1, "File:1.jpg")))
-      val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L)))
+      val file = Unique.pageIds(1).head
+      TestData.insertImages(Seq(Image(file, "File:1.jpg")))
+      val round = insertRated(rated.copy(criterionIds = Seq(6L, 7L)))
       // an unrated vote, as a distribution writes: no vote yet
-      TestData.insertVotes(Seq(Vote(1, 5, round.getId, 0)))
+      TestData.insertVotes(Seq(Vote(file, 5, round.getId, 0)))
 
       RoundCriterion.updateIn(round.getId, Seq(6L, 7L)) must beRight(false)
       RoundCriterion.updateIn(round.getId, Seq(8L, 6L, 7L)) must beRight(true)
@@ -85,17 +92,20 @@ class CriterionJdbcSpec extends RollbackDbSpec {
       roundDao.findById(round.getId).map(_.hasCriteria) must beSome(false)
       RoundCriterion.updateIn(round.getId, Seq(1L, 2L)) must beRight(true)
       roundDao.findById(round.getId).map(_.hasCriteria) must beSome(true)
+      // no such round: an id below the database's first, 1,000,000
       RoundCriterion.updateIn(12345L, Seq(1L, 2L)) must beLeft(RoundCriterion.Refusal.NotFound: RoundCriterion.Refusal)
     }
 
     "refuse any change once the round has a vote, a replacement in its place too, its rates kept" in new AutoRollbackDb {
-      TestData.insertImages(Seq(Image(1, "File:1.jpg"), Image(2, "File:2.jpg")))
-      val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
-      val other = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
-      TestData.insertVotes(Seq(Vote(1, 5, round.getId, 0), Vote(1, 5, other.getId, 0)))
+      val Seq(p1, p2) = Unique.pageIds(2)
+      TestData.insertImages(Seq(Image(p1, "File:1.jpg"), Image(p2, "File:2.jpg")))
+      val round = insertRated(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
+      val other = insertRated(rated.copy(criterionIds = Seq(6L, 7L, 8L)))
+      TestData.insertVotes(Seq(Vote(p1, 5, round.getId, 0), Vote(p1, 5, other.getId, 0)))
       val others = voteOf(other.getId)
-      // the round's only vote moved aside, with a criterion rate
-      sql"""INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate) VALUES (9999, 2, 5, ${round.getId}, 0)""".update()
+      // the round's only vote moved aside, with a criterion rate; its id 9999 is below the database's first, 1,000,000:
+      // no vote the database numbers has it
+      sql"""INSERT INTO vote_aside (id, page_id, jury_id, round_id, rate) VALUES (9999, $p2, 5, ${round.getId}, 0)""".update()
       sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (9999, 7, 3)".update()
       RoundCriterion.hasVote(round.getId, criteriaRates = false) must beFalse
       RoundCriterion.hasVote(round.getId, criteriaRates = true) must beTrue
@@ -118,7 +128,7 @@ class CriterionJdbcSpec extends RollbackDbSpec {
     }
 
     "refuse any change while the round is running (active, or frozen while active), without a vote" in new AutoRollbackDb {
-      val round = TestData.insertRound(rated.copy(criterionIds = Seq(6L, 7L), active = true))
+      val round = insertRated(rated.copy(criterionIds = Seq(6L, 7L), active = true))
       RoundCriterion.started(round.getId, criteriaRates = true) must beTrue
       RoundCriterion.updateIn(round.getId, Seq(6L, 8L)) must beLeft(
         RoundCriterion.Refusal.Started: RoundCriterion.Refusal)

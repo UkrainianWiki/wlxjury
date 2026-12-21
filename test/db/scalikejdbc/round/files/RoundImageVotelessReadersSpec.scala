@@ -12,6 +12,7 @@ import services.distribution.DistributionSource
 import services.distribution.RoundDistributionHandler.PrevVotes
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** The readers of `round_image` as a round's file list, with a file `in` the round and no votes
   * (P3-1, invariant 8 ended: a file filled and not distributed yet), each as the round-editing
@@ -25,67 +26,72 @@ class RoundImageVotelessReadersSpec extends DbSpec {
   private def exec(statement: SQLSyntax): Unit = sql"$statement".update(): Unit
 
   /** Files 1-3 by "Author1".."Author3"; files 1 and 2 voted by two jurors (1 rated yes), file 3
-    * `in` with no votes, as a fill leaves it.
+    * `in` with no votes, as a fill leaves it: the round and the page ids of files 1 to 4 ([[Unique.pageIds]],
+    * ascending), file 4 not inserted.
     */
-  private def setUp(): Round = {
-    implicit val contest: ContestJury = createContests(10).head
+  private def setUp(): (Round, Seq[Long]) = {
+    implicit val contest: ContestJury = newContest()
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true))
     val r = round.getId
     val jurors = createUsers("jury", 1, 2).map(_.getId)
-    TestData.insertImages((1L to 3L).map(i =>
-      Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"), author = Some(s"Author$i"))))
-    TestData.insertVotes(for (p <- Seq(1L, 2L); j <- jurors) yield Vote(p, j, r, if (p == 1L) 1 else 0))
+    val files = Unique.pageIds(4)
+    val Seq(p1, p2, p3, _) = files
+    TestData.insertImages(Seq(p1, p2, p3).zip(1 to 3).map { case (id, i) =>
+      Image(id, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i"), author = Some(s"Author$i"))
+    })
+    TestData.insertVotes(for (p <- Seq(p1, p2); j <- jurors) yield Vote(p, j, r, if (p == p1) 1 else 0))
     exec(sqls"""INSERT INTO round_image (round_id, page_id, status, added_how, monument_id)
-                SELECT $r, page_id, 'in', 'fill', monument_id FROM images WHERE page_id = 3""")
+                SELECT $r, page_id, 'in', 'fill', monument_id FROM images WHERE page_id = $p3""")
     new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false)).untilClean()
-    round
+    (round, files)
   }
 
   "a file in a round with no votes" should {
 
     "be left out of the counts path's lists, the vote source and the CSV's votes" in {
-      val round = setUp()
+      val (round, Seq(p1, p2, p3, _)) = setUp()
       val r = round.getId
       val list = RoundList(round, 0, view = GalleryView.FileList)
       val counted = RoundImageQuery.of(list.query, binary = true, list.rankKey.columns.map(_._1)).get
-      (counted.pageIds() === Seq(1L, 2L).filter(counted.pageIds().contains)) and
-        (counted.pageIds() must not(contain(3L))) and (counted.count() === 2) and
-        (SelectionQuery(roundId = Some(r)).list().map(_.pageId).distinct must not(contain(3L))) and
-        (VoteJdbc.byRound(r).map(_.pageId).distinct.sorted === Seq(1L, 2L))
+      (counted.pageIds() === Seq(p1, p2).filter(counted.pageIds().contains)) and
+        (counted.pageIds() must not(contain(p3))) and (counted.count() === 2) and
+        (SelectionQuery(roundId = Some(r)).list().map(_.pageId).distinct must not(contain(p3))) and
+        (VoteJdbc.byRound(r).map(_.pageId).distinct.sorted === Seq(p1, p2))
     }
 
     "be counted and listed among the round's files, per author and for conflicts of interest" in {
-      val round = setUp()
+      val (round, Seq(p1, p2, p3, _)) = setUp()
       val r = round.getId
       val authors = AuthorStats.ofRound(round).map(row => row.author -> row.files).toMap
       (RoundImageJdbc.countIn(r) === 3L) and (RoundImageJdbc.countsIn(Seq(r)) === Map(r -> 3)) and
         (ImageJdbc.imageCountByRounds(Seq(r)) === Map(r -> 3)) and
-        (ImageJdbc.byRound(r).map(_.pageId) === List(1L, 2L, 3L)) and
+        (ImageJdbc.byRound(r).map(_.pageId) === List(p1, p2, p3)) and
         (authors.get(Some("Author3")) === Some(1)) and
-        (CoiMembers.roundFiles(r, Map("Author3" -> CoiMembers.Member(1L, "Author3", "jury"))).map(_._1) === Seq(3L))
+        (CoiMembers.roundFiles(r, Map("Author3" -> CoiMembers.Member(1L, "Author3", "jury"))).map(_._1) === Seq(p3))
     }
 
     "not pass to a next round, unfiltered or by a rate filter, and never be filled again" in {
-      val round = setUp()
+      val (round, files) = setUp()
       val r = round.getId
       val filled = (DistributionSource.previousCount(Seq(r), PrevVotes(), Nil),
         DistributionSource.previousCount(Seq(r), PrevVotes(rated = true), Nil))
-      TestData.insertImages(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("07-101-0004"))))
-      exec(sqls"INSERT INTO category (id, title) VALUES (77, 'Images of the contest')")
-      exec(sqls"INSERT INTO category_members (category_id, page_id) VALUES (77, 1), (77, 2), (77, 3), (77, 4)")
+      TestData.insertImages(Seq(Image(files(3), "File:Image4.jpg", None, None, 640, 480, Some("07-101-0004"))))
+      val category = sql"INSERT INTO category (title) VALUES (${Unique.name("Images of the contest")})"
+        .updateAndReturnGeneratedKey()
+      files.foreach(p => exec(sqls"INSERT INTO category_members (category_id, page_id) VALUES ($category, $p)"))
       // given to no juror there: not one of its files for a next round (the candidates read votes)
       (filled === ((2L, 1L))) and
         (DistributionSource.previousWindow(Seq(r), PrevVotes(), 0L, 10, Nil).size === 2) and
         // a fill of the round adds only file 4; a round leaving this one out leaves out file 3 too
-        (DistributionSource.categoryCandidates(77L, 0L, 10L, r, Nil).map(_.pageId) ===
-          Seq(4L)) and
-        (DistributionSource.categoryCount(77L, Seq(r)) === 1L)
+        (DistributionSource.categoryCandidates(category, 0L, files(3), r, Nil).map(_.pageId) ===
+          Seq(files(3))) and
+        (DistributionSource.categoryCount(category, Seq(r)) === 1L)
     }
 
     "get zero counts from the recompute, keeping invariant 5" in {
-      val round = setUp()
+      val (round, Seq(_, _, p3, _)) = setUp()
       val r = round.getId
-      (RoundCounts.of(r, 3L) === Some(RoundCounts.Counts.Zero)) and (RoundCounts.isClean(r) must beTrue) and
+      (RoundCounts.of(r, p3) === Some(RoundCounts.Counts.Zero)) and (RoundCounts.isClean(r) must beTrue) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
   }

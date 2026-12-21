@@ -7,10 +7,11 @@ import org.intracer.wmua.{Vote, _}
 import scalikejdbc.DBSession
 import testkit.RollbackDbSpec
 import testkit.TestData
+import testkit.Unique
 
 class JurorImagesSpec extends RollbackDbSpec {
 
-  private def contestImage(id: Long, contestId: Long) =
+  private def contestImage(id: Long) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
   private def setUp(rates: Rates = Round.binaryRound)(implicit session: DBSession): (ContestJury, Round, User) = {
@@ -19,18 +20,17 @@ class JurorImagesSpec extends RollbackDbSpec {
       Round(None, 1, contestId = contest.getId, rates = rates, active = true)
     )
     val user = TestData.createAccountIn(
-      User("fullname", "email", None, Set("jury"), contestId = contest.id)
+      User("fullname", Unique.email("juror"), None, Set("jury"), contestId = contest.id)
     )
     (contest, round, user)
   }
 
+  /** `number` files of the example's own, their page ids ascending ([[Unique.pageIds]]). */
   private def createImages(
       number: Int,
-      contestId: Long,
-      startId: Int = 0
+      contestId: Long
   )(implicit session: DBSession): Seq[Image] = {
-    val images =
-      (startId until number + startId).map(id => contestImage(id, contestId))
+    val images = Unique.pageIds(number).map(contestImage)
     TestData.insertImages(images)
     images
   }
@@ -71,7 +71,7 @@ class JurorImagesSpec extends RollbackDbSpec {
 
       val id = images.head.pageId
       query().imageRank(id) === 1
-      query().imageRank(id + 1) === 0
+      query().imageRank(404L) === 0 // a file not in the round
     }
 
     "2 images" in new AutoRollbackDb {
@@ -86,7 +86,7 @@ class JurorImagesSpec extends RollbackDbSpec {
 
       query().imageRank(images.head.pageId) === 1
       query().imageRank(images.last.pageId) === 2
-      query().imageRank(images.last.pageId + 1) === 0
+      query().imageRank(404L) === 0 // a file not in the round
     }
   }
 

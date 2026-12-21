@@ -9,6 +9,7 @@ import services.distribution.RoundDistributionHandler
 import services.jobs._
 import testkit.DbSpec
 import testkit.TestData.addContestFiles
+import testkit.Unique
 import views.RoundChangeText
 
 /** The end of a distribution to the round's jurors in the round's settings log (RoundChanges): a distribution whose
@@ -20,11 +21,15 @@ import views.RoundChangeText
   */
 class RoundJobChangesSpec extends DbSpec {
 
-  private def image(i: Long) = Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"14-101-$i"))
+  /** File `i`, of a page id of its own ([[Unique.pageIds]]). */
+  private def image(i: Long) = {
+    val id = Unique.pageIds(1).head
+    Image(id, s"File:Image$id.jpg", None, None, 1000, 800, Some(s"14-101-$i"))
+  }
 
   /** Files 1-8 in the contest's category; three jurors, two admins. */
   private def setUp(): (ContestJury, Seq[User], User, User) = {
-    implicit val contest: ContestJury = createContests(10).head
+    implicit val contest: ContestJury = newContest()
     val imgs = (1L to 8L).map(image)
     addContestFiles(contest.getId, imgs)
     val admins = createUsers("admin", 9, 10).sortBy(_.getId)

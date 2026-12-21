@@ -15,6 +15,7 @@ import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import testkit.Unique
 
 import java.util.UUID
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
@@ -111,18 +112,21 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
 
   // ── fixture ────────────────────────────────────────────────────────────────
 
-  /** `n` images in the contest's category, ids 1..n: two regions, sizes, a few videos. */
-  private def images(n: Int): Seq[Image] = (1 to n).map { i =>
-    val video = i % 7 == 0
-    Image(i.toLong, if (video) s"File:Video$i.webm" else s"File:Image$i.jpg", None, None,
-      width = if (i % 3 == 0) 4000 else 1000, height = if (i % 3 == 0) 3000 else 800,
-      monumentId = Some(if (i % 2 == 0) s"12-345-$i" else s"14-101-$i"),
-      size = Some(if (i % 5 == 0) 3 * 1024 * 1024 else 500 * 1024),
-      mediaType = Some(if (video) "VIDEO" else "BITMAP"))
+  /** Images `from`..`n` of their own, their page ids ascending in i ([[Unique.pageIds]]): two regions, sizes, a few
+    * videos.
+    */
+  private def images(n: Int, from: Int = 1): Seq[Image] = Unique.pageIds(n - from + 1).zip(from to n).map {
+    case (id, i) =>
+      val video = i % 7 == 0
+      Image(id, if (video) s"File:Video$i.webm" else s"File:Image$i.jpg", None, None,
+        width = if (i % 3 == 0) 4000 else 1000, height = if (i % 3 == 0) 3000 else 800,
+        monumentId = Some(if (i % 2 == 0) s"12-345-$i" else s"14-101-$i"),
+        size = Some(if (i % 5 == 0) 3 * 1024 * 1024 else 500 * 1024),
+        mediaType = Some(if (video) "VIDEO" else "BITMAP"))
   }
 
   private def setUp(n: Int, jurors: Int): (ContestJury, Seq[Image], Seq[User]) = {
-    implicit val contest: ContestJury = createContests(10).head
+    implicit val contest: ContestJury = newContest()
     val imgs = images(n)
     addContestFiles(contest.getId, imgs)
     (contest, imgs, createUsers("jury", (1 to jurors): _*).sortBy(_.getId))
@@ -183,7 +187,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     sql"DELETE FROM round_image WHERE round_id = $roundId AND page_id = $pageId".update()
   }
 
-  /** A round created with files 1-20, then files 101-106 added to the contest's category, for
+  /** A round created with 20 files, then 6 more (`more`, page ids above theirs) added to the contest's category, for
     * "Distribute new files" (3 files a chunk).
     */
   private def newFilesRound() = {
@@ -192,9 +196,16 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     val service = inlineService(h)
     val roundId = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId)).getId
     jobOf(roundId).status === JobStatus.Done
-    val more = (101 to 106).map(i => Image(i.toLong, s"File:More$i.jpg", None, None, 800, 600, Some(s"12-345-$i")))
+    val more = moreFiles(6)
     addContestFiles(contest.getId, more)
-    (contest, imgs, jurors, h, service, roundId)
+    (contest, imgs, jurors, h, service, roundId, more)
+  }
+
+  /** `n` files of their own, `File:More<i>.jpg` of monument `12-345-<100 + i>` (unless `monuments` is false), their page
+    * ids above those of the files made before.
+    */
+  private def moreFiles(n: Int, monuments: Boolean = true): Seq[Image] = Unique.pageIds(n).zip(101 to 100 + n).map {
+    case (id, i) => Image(id, s"File:More$i.jpg", None, None, 800, 600, Option.when(monuments)(s"12-345-$i"))
   }
 
   /** A checked list source of the round, its files eligible. */
@@ -304,13 +315,13 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       listSource(round, contest, jurors.head, imgs.take(3))
       val h = new TestHandler(chunkRows = 2)
       h.beforePrepare = Some { job =>
-        sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update()
+        sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = ${imgs.head.pageId}".update()
         job
       }
       inlineService(h).distributeNewFiles(round.getId)
       val fill = jobsOf(round.getId).head
       (jobsOf(round.getId).map(_.status) === Seq(JobStatus.Done, JobStatus.Done)) and
-        (VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(2L, 3L)) and
+        (VoteJdbc.byRound(round.getId).map(_.pageId).toSet === imgs.drop(1).map(_.pageId).toSet) and
         (RoundDistributionHandler.stateOf(fill).pruned.leftOutTitles === Seq(imgs.head.title))
     }
 
@@ -318,13 +329,14 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val (contest, imgs, jurors) = setUp(3, 2)
       val other = TestData.insertRound(newRound(contest, "Other"))
       sql"""INSERT INTO round_image (round_id, page_id, status, added_how)
-          VALUES (${other.getId}, 2, 'in', 'manual')""".update()
+          VALUES (${other.getId}, ${imgs(1).pageId}, 'in', 'manual')""".update()
       val round = TestData.insertRound(newRound(contest, "List").copy(excludeRounds = Seq(other.getId)))
       TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
       listSource(round, contest, jurors.head, imgs.take(3))
       inlineService(new TestHandler(chunkRows = 2)).distributeNewFiles(round.getId)
       val fill = jobsOf(round.getId).head
-      (fill.status === JobStatus.Done) and (VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 3L)) and
+      (fill.status === JobStatus.Done) and (VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(imgs(0).pageId,
+        imgs(2).pageId)) and
         (RoundDistributionHandler.stateOf(fill).pruned.leftOutTitles === Seq(imgs(1).title))
     }
 
@@ -336,13 +348,13 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // a category filter's files, as Commons has them
       val inCategory = new DistributeImages(ImageJdbc) {
         override def categoryFileIds(category: Option[String]): Iterable[Long] =
-          category.fold(Seq.empty[Long])(_ => Seq(1L, 2L))
+          category.fold(Seq.empty[Long])(_ => imgs.take(2).map(_.pageId))
       }
       val service =
         TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 4, distributeImages = inCategory))
       service.distributeNewFiles(round.getId)
       (jobsOf(round.getId).map(_.status) === Seq(JobStatus.Done, JobStatus.Done)) and
-        (VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 2L))
+        (VoteJdbc.byRound(round.getId).map(_.pageId).toSet === imgs.take(2).map(_.pageId).toSet)
     }
 
     "retry a list round's distribute after a listed file was deleted, without re-checking the list [B1]" in {
@@ -357,11 +369,11 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       new RoundService(Round, scheduler, h, PoolTxRunner).distributeNewFiles(round.getId)
       val failed = jobOf(round.getId)
       val beforeRetry = (failed.status, RoundDistributionHandler.distributeMode(failed))
-      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update()
+      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = ${imgs.head.pageId}".update()
       val retried = scheduler.retry(failed.id)
       (beforeRetry === (JobStatus.Failed -> true)) and (retried must beRight) and
         (jobOf(round.getId).status === JobStatus.Done) and
-        (VoteJdbc.byRound(round.getId).map(_.pageId).sorted === Seq(2L, 3L, 4L)) and
+        (VoteJdbc.byRound(round.getId).map(_.pageId).sorted === imgs.slice(1, 4).map(_.pageId)) and
         ((failed.params \ "sourceId").asOpt[Long] must beNone)
     }
 
@@ -377,7 +389,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
         explicitSource = Some("all")).round
       val inCategory = new DistributeImages(ImageJdbc) {
         override def categoryFileIds(category: Option[String]): Iterable[Long] =
-          category.fold(Seq.empty[Long])(_ => Seq(2L, 3L, 4L))
+          category.fold(Seq.empty[Long])(_ => imgs.slice(1, 4).map(_.pageId))
       }
       val byCategory = TestRoundServices.roundService(TestRoundServices.handler(distributeImages = inCategory))
         .submit(newRound(contest, "Category").copy(category = Some("Category:In")), ids, createdBy = by,
@@ -393,7 +405,8 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       def mode(r: Round) = DistributionSource.currentSource(r.getId).map(_._2)
       (pageIds(legacy.getId) === large) and (mode(legacy) must beNone) and
         (pageIds(all.getId) === imgs.map(_.pageId).toSet) and (mode(all) must beSome("all")) and
-        (pageIds(byCategory.getId) === Set(2L, 3L, 4L)) and (mode(byCategory) must beSome("category")) and
+        (pageIds(byCategory.getId) === imgs.slice(1, 4).map(_.pageId).toSet) and (mode(byCategory) must beSome(
+          "category")) and
         (pageIds(next.getId) === yes) and (mode(next) must beSome("previous"))
     }
 
@@ -421,19 +434,19 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // In its own transaction, as CommonsFileCheck does, while chunk 2 or 3 runs: either way
       // the result is the same
       h.atChunk = Some(2 -> (() =>
-        deletion.completeWith(Future(DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L))))(
+        deletion.completeWith(Future(DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(imgs.head.pageId))))(
           ExecutionContext.global))))
       val created = inlineService(h).createNewRound(newRound(contest, "R1"), jurors.map(_.getId))
       Await.result(deletion.future, 60.seconds)
 
       jobOf(created.getId).status === JobStatus.Done
       created.active must beTrue
-      pageIds(created.getId) === imgs.map(_.pageId).toSet - 1L
+      pageIds(created.getId) === imgs.map(_.pageId).toSet - imgs.head.pageId
       // deleted while the fill ran: marked deleted with no votes (P3-1), never given to a juror
-      sql"SELECT COUNT(*) FROM vote_aside WHERE page_id = 1".map(_.int(1)).single() ===
+      sql"SELECT COUNT(*) FROM vote_aside WHERE page_id = ${imgs.head.pageId}".map(_.int(1)).single() ===
         Some(0)
-      RoundImageJdbc.find(created.getId, 1L).map(_.status) === Some("deleted")
-      VoteJdbc.byRound(created.getId).map(_.pageId).toSet === imgs.map(_.pageId).toSet - 1L
+      RoundImageJdbc.find(created.getId, imgs.head.pageId).map(_.status) === Some("deleted")
+      VoteJdbc.byRound(created.getId).map(_.pageId).toSet === imgs.map(_.pageId).toSet - imgs.head.pageId
       RoundImageCounts.get(Seq(created.getId))(ImageJdbc.imageCountByRounds)(created.getId) === 19
     }
 
@@ -443,17 +456,17 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // After chunk 1 read its candidates, before it inserts them: the file has no votes yet
       h.atChunk = Some(1 -> (() =>
         Await.result(
-          Future(DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L))))(
+          Future(DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(imgs.head.pageId))))(
             ExecutionContext.global),
           60.seconds)))
       val created = inlineService(h).createNewRound(newRound(contest, "R1"), jurors.map(_.getId))
 
       jobOf(created.getId).status === JobStatus.Done
-      pageIds(created.getId) === imgs.map(_.pageId).toSet - 1L
+      pageIds(created.getId) === imgs.map(_.pageId).toSet - imgs.head.pageId
       // added with no votes as it was marked deleted: marked deleted at the fill's end, never given out
-      sql"SELECT COUNT(*) FROM vote_aside WHERE page_id = 1".map(_.int(1)).single() ===
+      sql"SELECT COUNT(*) FROM vote_aside WHERE page_id = ${imgs.head.pageId}".map(_.int(1)).single() ===
         Some(0)
-      RoundImageJdbc.find(created.getId, 1L).map(_.status) === Some("deleted")
+      RoundImageJdbc.find(created.getId, imgs.head.pageId).map(_.status) === Some("deleted")
       RoundImageCounts.get(Seq(created.getId))(ImageJdbc.imageCountByRounds)(created.getId) === 19
     }
 
@@ -462,39 +475,40 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val service = inlineService(new TestHandler(chunkRows = 4))
       val roundId = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId)).getId
       Round.setActiveGuarded(roundId, active = false)
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L)))
-      val extra = images(22).drop(20)
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(imgs.head.pageId)))
+      val extra = images(22, from = 21)
       addContestFiles(contest.getId, extra)
 
       service.distributeNewImages(roundId) === 2
       pageIds(roundId) === (imgs ++ extra).map(_.pageId).toSet
 
       Round.setActiveGuarded(roundId, active = true)
-      pageIds(roundId) === (imgs ++ extra).map(_.pageId).toSet - 1L
+      pageIds(roundId) === (imgs ++ extra).map(_.pageId).toSet - imgs.head.pageId
     }
 
     "give a file restored on Commons while it ran its votes back, not new jurors" in {
       val (contest, imgs, jurors) = setUp(20, 3)
       val roundId =
         inlineService(new TestHandler(chunkRows = 4)).createNewRound(newRound(contest, "R1"), jurors.map(_.getId)).getId
-      val voted = VoteJdbc.byRound(roundId).find(_.pageId == 20L).get
-      TestData.rateVote(20L, voted.juryId, roundId, 1)
-      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(20L)))
-      val extra = images(26).drop(20)
+      val last = imgs.last.pageId
+      val voted = VoteJdbc.byRound(roundId).find(_.pageId == last).get
+      TestData.rateVote(last, voted.juryId, roundId, 1)
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(last)))
+      val extra = images(26, from = 21)
       addContestFiles(contest.getId, extra)
 
       val h = new TestHandler(chunkRows = 3) // image 20 is in chunk 7
       val restore = Promise[Seq[Long]]()
       // In its own transaction, as an import does, while the chunks run
       h.atChunk = Some(1 -> (() =>
-        restore.completeWith(Future(DB.localTx(implicit s => DeletedFiles.restore(Seq(20L))))(
+        restore.completeWith(Future(DB.localTx(implicit s => DeletedFiles.restore(Seq(last))))(
           ExecutionContext.global))))
       inlineService(h).distributeNewImages(roundId) === 6
       Await.result(restore.future, 60.seconds)
 
       jobOf(roundId).status === JobStatus.Done
       pageIds(roundId) === (imgs ++ extra).map(_.pageId).toSet
-      VoteJdbc.byRound(roundId).filter(_.pageId == 20L).map(s => (s.juryId, s.rate)) === Seq((voted.juryId, 1))
+      VoteJdbc.byRound(roundId).filter(_.pageId == last).map(s => (s.juryId, s.rate)) === Seq((voted.juryId, 1))
       sql"SELECT COUNT(*) FROM vote_aside".map(_.int(1)).single() === Some(0)
       RoundImageCounts.get(Seq(roundId))(ImageJdbc.imageCountByRounds)(roundId) === 26
     }
@@ -505,14 +519,14 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // Committed with chunk 2: an image chunk 1 added goes missing
       // (its votes and its round_image row, V84, as VoteJdbc.removeImage takes them)
       h.atChunk = Some(2 -> (() => {
-        sql"DELETE FROM vote WHERE page_id = 1".update()
-        sql"DELETE FROM round_image WHERE page_id = 1".update()
+        sql"DELETE FROM vote WHERE page_id = ${imgs.head.pageId}".update()
+        sql"DELETE FROM round_image WHERE page_id = ${imgs.head.pageId}".update()
       }))
       h.failBeforeChunk = Some(3)
       val service = inlineService(h)
       val roundId = service.submit(newRound(contest, "R1"), jurors.map(_.getId), None, review = false).round.getId
       jobOf(roundId).status === JobStatus.Failed
-      pageIds(roundId) === (2L to 6L).toSet
+      pageIds(roundId) === imgs.slice(1, 6).map(_.pageId).toSet
 
       service.distributeNewImages(roundId) must throwA[RoundService.RoundDistributionFailed]
       // the check's own words: the round's number, its files and the files expected (no longer the fill's "N of M" with
@@ -530,7 +544,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val deletion = Promise[Seq[Long]]()
       // Waits for chunk 2 to commit, then runs before chunk 3, which fails
       h.atChunk = Some(2 -> (() =>
-        deletion.completeWith(Future(DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(1L))))(
+        deletion.completeWith(Future(DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(imgs.head.pageId))))(
           ExecutionContext.global))))
       h.failBeforeChunk = Some(3)
       val service = inlineService(h)
@@ -540,13 +554,13 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val roundId = submitted.round.getId
 
       jobOf(roundId).status === JobStatus.Failed
-      pageIds(roundId) === imgs.map(_.pageId).take(6).toSet - 1L // moved aside at once: a round being created is open
+      pageIds(roundId) === imgs.map(_.pageId).take(6).toSet - imgs.head.pageId // moved aside at once: a round being created is open
       val deletedWhileFailed = pageIds(roundId).min
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(deletedWhileFailed))) must contain(roundId)
 
       service.distributeNewImages(roundId) // resumes the failed job
       jobOf(roundId).status === JobStatus.Done
-      pageIds(roundId) === imgs.map(_.pageId).toSet - 1L - deletedWhileFailed
+      pageIds(roundId) === imgs.map(_.pageId).toSet - imgs.head.pageId - deletedWhileFailed
       roundDao.findById(roundId).get.active must beTrue
     }
 
@@ -556,64 +570,65 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val service = inlineService(h)
       val roundId = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId)).getId
       jobOf(roundId).status === JobStatus.Done
-      val more = (101 to 106).map(i => Image(i.toLong, s"File:More$i.jpg", None, None, 800, 600, Some(s"12-345-$i")))
+      val more = moreFiles(6)
       addContestFiles(contest.getId, more)
 
-      // "Distribute new files" crashes at the chunk of file 104, after adding some of the new ones
-      h.failBeforePage = Some(104L)
+      // "Distribute new files" crashes at the chunk of the fourth new file, after adding some of the new ones
+      h.failBeforePage = Some(more(3).pageId)
       Try(service.distributeNewImages(roundId))
       val failed = jobOf(roundId)
       failed.status === JobStatus.Failed
       failed.failure.map(_.key) must beSome(_root_.services.jobs.JobError.CrashedKey)
       val addedBefore = pageIds(roundId) -- imgs.map(_.pageId)
       addedBefore must not(beEmpty)
-      addedBefore must not(contain(104L))
+      addedBefore must not(contain(more(3).pageId))
 
       // while it is failed, a file the creation added leaves the round: its count goes down by one
-      sql"DELETE FROM vote WHERE round_id = $roundId AND page_id = 1".update()
-      sql"DELETE FROM round_image WHERE round_id = $roundId AND page_id = 1".update()
+      sql"DELETE FROM vote WHERE round_id = $roundId AND page_id = ${imgs.head.pageId}".update()
+      sql"DELETE FROM round_image WHERE round_id = $roundId AND page_id = ${imgs.head.pageId}".update()
 
       service.distributeNewImages(roundId) // resumes the failed job: its count check must pass
       val done = JobJdbc.findById(failed.id).get // the fill; the distribute it queued ran after it
       done.id === failed.id
       done.status === JobStatus.Done
       done.error must beNone
-      pageIds(roundId) === imgs.map(_.pageId).toSet - 1L ++ more.map(_.pageId)
+      pageIds(roundId) === imgs.map(_.pageId).toSet - imgs.head.pageId ++ more.map(_.pageId)
       RoundImageInvariants.violations(roundId) must beEmpty
     }
 
     "rebaseline at the resumed job's first step: a change while it waited after the Retry passes too" in {
-      val (contest, imgs, jurors, h, service, roundId) = newFilesRound()
-      h.failBeforePage = Some(104L)
+      val (_, imgs, _, h, service, roundId, more) = newFilesRound()
+      h.failBeforePage = Some(more(3).pageId)
       Try(service.distributeNewImages(roundId))
       jobOf(roundId).status === JobStatus.Failed
       // committed after the Retry's transaction, before its first step (as while it waits in the queue)
-      h.afterRetry = Some(() => removeFromRound(roundId, 1L))
+      h.afterRetry = Some(() => removeFromRound(roundId, imgs.head.pageId))
       service.distributeNewImages(roundId)
       jobOf(roundId).status === JobStatus.Done
-      pageIds(roundId) === imgs.map(_.pageId).toSet - 1L ++ (101L to 106L)
+      pageIds(roundId) === imgs.map(_.pageId).toSet - imgs.head.pageId ++ more.map(_.pageId)
     }
 
     "fail its count check when one of its own files went missing and another's was added, though the total is right" in {
-      val (contest, imgs, jurors, h, service, roundId) = newFilesRound()
-      TestData.insertImages(Seq(Image(200L, "File:Other200.jpg", None, None, 800, 600, Some("12-345-200"))))
-      // while it runs: file 101, which it added, leaves the round, and another path adds file 200
-      h.atPage = Some(104L -> { implicit s =>
-        sql"DELETE FROM vote WHERE round_id = $roundId AND page_id = 101".update()
-        sql"DELETE FROM round_image WHERE round_id = $roundId AND page_id = 101".update()
+      val (_, imgs, _, h, service, roundId, more) = newFilesRound()
+      val other = Unique.pageIds(1).head
+      TestData.insertImages(Seq(Image(other, "File:Other200.jpg", None, None, 800, 600, Some("12-345-200"))))
+      // while it runs: the first new file, which it added, leaves the round, and another path adds the other file
+      h.atPage = Some(more(3).pageId -> { implicit s =>
+        sql"DELETE FROM vote WHERE round_id = $roundId AND page_id = ${more.head.pageId}".update()
+        sql"DELETE FROM round_image WHERE round_id = $roundId AND page_id = ${more.head.pageId}".update()
         sql"""INSERT INTO round_image (round_id, page_id, status, added_how, added_at)
-              VALUES ($roundId, 200, 'in', 'repair', NOW(3))""".update()
+              VALUES ($roundId, $other, 'in', 'repair', NOW(3))""".update()
       })
       service.distributeNewImages(roundId) must throwA[RoundService.RoundDistributionFailed]
       val failed = jobOf(roundId)
       // the total: 20 + 6 - 1 + 1 = 26, as expected; its own rows: 5 of 6, which the check says (not "26 of 27 files")
       failed.failure must beSome(
         JobError(JobError.CountOwnKey, Seq(Round.findById(roundId).get.number.toString, "5", "6")))
-      // the retry after a failed count check rescans: file 101 is added again
+      // the retry after a failed count check rescans: the first new file is added again
       service.distributeNewImages(roundId)
       jobOf(roundId).status === JobStatus.Done
-      // file 200, added by the other path with no votes, is given out by the distribute too
-      pageIds(roundId) === imgs.map(_.pageId).toSet ++ (101L to 106L) + 200L
+      // the other file, added by the other path with no votes, is given out by the distribute too
+      pageIds(roundId) === imgs.map(_.pageId).toSet ++ more.map(_.pageId) + other
       VoteJdbc.byRound(roundId).map(_.pageId).toSet === pageIds(roundId)
     }
 
@@ -621,28 +636,28 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // Its own rows go down by one and the others' up by one: the exact check of its own rows
       // fails, though nothing is missing. The Retry rescans with fresh accounting: the file has
       // a row (the other job's), so it is skipped, and the check passes. No file lost or doubled.
-      val (contest, imgs, jurors, h, service, roundId) = newFilesRound()
-      h.atPage = Some(104L -> { implicit s =>
+      val (_, imgs, _, h, service, roundId, more) = newFilesRound()
+      h.atPage = Some(more(3).pageId -> { implicit s =>
         sql"""UPDATE round_image SET added_how = 'repair', added_by_job_id = NULL
-              WHERE round_id = $roundId AND page_id = 101""".update()
+              WHERE round_id = $roundId AND page_id = ${more.head.pageId}""".update()
       })
       service.distributeNewImages(roundId) must throwA[RoundService.RoundDistributionFailed]
       jobOf(roundId).failure.map(_.key) must beSome(JobError.CountOwnKey)
       service.distributeNewImages(roundId)
       jobOf(roundId).status === JobStatus.Done
-      pageIds(roundId) === imgs.map(_.pageId).toSet ++ (101L to 106L)
+      pageIds(roundId) === imgs.map(_.pageId).toSet ++ more.map(_.pageId)
       VoteJdbc.byRound(roundId).map(_.pageId).size === 26 // one vote each: none doubled
       RoundImageInvariants.violations(roundId) must beEmpty
     }
 
     "queue the distribute of a source edit's follow-up on its Retry after a failed count check, though the rerun " +
       "adds no file (the files its first run added wait for jurors; review of #275)" in {
-        val (_, imgs, _, h, _, roundId) = newFilesRound()
+        val (_, imgs, _, h, _, roundId, more) = newFilesRound()
         val scheduler = TestRoundServices.inlineScheduler(h)
-        // its count check fails as in the case above: file 101, which it added, no longer counted as its own
-        h.atPage = Some(104L -> { implicit s =>
+        // its count check fails as in the case above: the first new file, which it added, no longer counted as its own
+        h.atPage = Some(more(3).pageId -> { implicit s =>
           sql"""UPDATE round_image SET added_how = 'repair', added_by_job_id = NULL
-              WHERE round_id = $roundId AND page_id = 101""".update()
+              WHERE round_id = $roundId AND page_id = ${more.head.pageId}""".update()
         })
         val fill = DB.localTx { implicit s =>
           val (next, _) = h.sourceEditFollowUp(Round.findById(roundId).get, None)
@@ -653,7 +668,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
         val retried = scheduler.retry(fill.id)
         val after = jobsOf(roundId).filter(_.id >= fill.id)
         (failed.failure.map(_.key) must beSome(JobError.CountOwnKey)) and
-          ((pageIds(roundId) -- imgs.map(_.pageId)) === (101L to 106L).toSet) and (retried must beRight) and
+          ((pageIds(roundId) -- imgs.map(_.pageId)) === more.map(_.pageId).toSet) and (retried must beRight) and
           (RoundDistributionHandler.sourceEditFollowUpOf(failed) must beTrue) and
           (RoundDistributionHandler.imagesAdded(JobJdbc.findById(fill.id).get) === 0L) and
           // the fill, done, and the distribute it queued, done: every file of the round has its vote
@@ -697,8 +712,8 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     }
 
     "give back the claim of an ordinary (recorded) failure; an implicit resume takes one, without a reset" in {
-      val (_, _, _, h, service, roundId) = newFilesRound()
-      h.failBeforePage = Some(104L)
+      val (_, _, _, h, service, roundId, more) = newFilesRound()
+      h.failBeforePage = Some(more(3).pageId)
       Try(service.distributeNewImages(roundId))
       val failed = jobOf(roundId)
       failed.status === JobStatus.Failed
@@ -710,7 +725,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     }
 
     "fail at a chunk, keep the committed chunks, and resume from the cursor without duplicates" in {
-      val (contest, _, jurors) = setUp(20, 3)
+      val (contest, imgs, jurors) = setUp(20, 3)
       val h = new TestHandler(chunkRows = 3) // 3 images per chunk
       h.failBeforeChunk = Some(3)
       val service = inlineService(h)
@@ -720,7 +735,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val roundId = submitted.round.getId
       pageIds(roundId).size === 6 // a fill: the files' rows, no votes yet
       VoteJdbc.byRound(roundId) must beEmpty
-      stateOf(roundId).cursor === 6L
+      stateOf(roundId).cursor === imgs(5).pageId // the sixth file's
       stateOf(roundId).position === 0L
       val failed = jobOf(roundId)
       (failed.failure.map(_.key) must beSome(_root_.services.jobs.JobError.CrashedKey)) and
@@ -749,14 +764,14 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     }
 
     "keep a juror deactivated before a retry out of the rest of the distribution" in {
-      val (contest, _, jurors) = setUp(12, 3)
+      val (contest, imgs, jurors) = setUp(12, 3)
       val h = new TestHandler(chunkRows = 3)
       h.failBeforeChunk = Some(2)
       val service = inlineService(h)
       val roundId = service.submit(newRound(contest, "R1"), jurors.map(_.getId), None, review = false).round.getId
       TestData.setRoundUserActive(roundId, jurors.last.getId, active = false)
       service.distributeNewImages(roundId)
-      VoteJdbc.byRound(roundId).filter(_.pageId > 3).map(_.juryId).toSet === jurors.init.map(_.getId).toSet
+      VoteJdbc.byRound(roundId).filter(_.pageId > imgs(2).pageId).map(_.juryId).toSet === jurors.init.map(_.getId).toSet
     }
   }
 
@@ -1101,7 +1116,8 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
     }
 
     "pick from a criteria round by its files' criteria sums, a partly rated vote unrated (U5, U7)" in {
-      val (contest, _, jurors) = setUp(6, 2)
+      val (contest, imgs, jurors) = setUp(6, 2)
+      def p(i: Int): Long = imgs(i - 1).pageId
       val Seq(j1, j2) = jurors
       val prev = TestData.insertRound(Round(None, 1, Some("Criteria"), contest.getId, rates = Round.ratesById(10),
         active = true, criterionIds = Seq(1L, 2L)))
@@ -1113,11 +1129,11 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       }
       // per juror, the sums: file 1 18 and 16 (17), file 2 12 and 12 (12), file 3 12 and a
       // partly rated vote, 0 (6; 11 if that vote counted its 10), file 4 4 and 4; 5 and 6 unrated
-      rate(1, j1, 9, 9); rate(1, j2, 8, 8)
-      rate(2, j1, 6, 6); rate(2, j2, 6, 6)
-      rate(3, j1, 6, 6); rate(3, j2, 10)
-      rate(4, j1, 2, 2); rate(4, j2, 2, 2)
-      VoteJdbc.findBy(3, j2.getId, prev.getId).map(_.rate) must beSome(0)
+      rate(p(1), j1, 9, 9); rate(p(1), j2, 8, 8)
+      rate(p(2), j1, 6, 6); rate(p(2), j2, 6, 6)
+      rate(p(3), j1, 6, 6); rate(p(3), j2, 10)
+      rate(p(4), j1, 2, 2); rate(p(4), j2, 2, 2)
+      VoteJdbc.findBy(p(3), j2.getId, prev.getId).map(_.rate) must beSome(0)
 
       def created(template: Round): Set[Long] = {
         TestData.setRoundActive(prev.getId, active = true)
@@ -1133,23 +1149,24 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // over the assigned jurors (the rule of the grouped views before V90): the partly rated
       // vote counts 0. "min average rate" 11 is a sum: per criterion (8.5 at most) no file would pass
       withRule(AverageRule.Assigned)
-      created(from("Min").copy(prevMinAvgRate = Some(BigDecimal(11)))) === Set(1L, 2L)
-      created(from("Min 6").copy(prevMinAvgRate = Some(BigDecimal(6)))) === Set(1L, 2L, 3L)
-      created(from("Top").copy(topImages = Some(2))) === Set(1L, 2L)
-      created(from("Top 3").copy(topImages = Some(3))) === Set(1L, 2L, 3L)
+      created(from("Min").copy(prevMinAvgRate = Some(BigDecimal(11)))) === Set(p(1), p(2))
+      created(from("Min 6").copy(prevMinAvgRate = Some(BigDecimal(6)))) === Set(p(1), p(2), p(3))
+      created(from("Top").copy(topImages = Some(2))) === Set(p(1), p(2))
+      created(from("Top 3").copy(topImages = Some(3))) === Set(p(1), p(2), p(3))
       // over the jurors who rated it (the default): file 3 is 12 over its one fully rated vote,
       // tied with file 2, whose sum (24) ranks it first
       withRule(AverageRule.Rated)
-      created(from("Min rated").copy(prevMinAvgRate = Some(BigDecimal(11)))) === Set(1L, 2L, 3L)
-      created(from("Top rated").copy(topImages = Some(2))) === Set(1L, 2L)
+      created(from("Min rated").copy(prevMinAvgRate = Some(BigDecimal(11)))) === Set(p(1), p(2), p(3))
+      created(from("Top rated").copy(topImages = Some(2))) === Set(p(1), p(2))
       // by the sum: 34, 24, 12, 8; the minimum is a minimum score
       withRule(AverageRule.Sum)
-      created(from("Min sum").copy(prevMinAvgRate = Some(BigDecimal(20)))) === Set(1L, 2L)
-      created(from("Top sum").copy(topImages = Some(3))) === Set(1L, 2L, 3L)
+      created(from("Min sum").copy(prevMinAvgRate = Some(BigDecimal(20)))) === Set(p(1), p(2))
+      created(from("Top sum").copy(topImages = Some(3))) === Set(p(1), p(2), p(3))
     }
 
     "rank by the rule recorded when the job was queued, and a job from before V90 by the assigned jurors" in {
-      val (contest, _, jurors) = setUp(2, 3)
+      val (contest, imgs, jurors) = setUp(2, 3)
+      val Seq(first, second) = imgs.map(_.pageId)
       val prev =
         TestData.insertRound(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = true))
       TestData.addRoundUsers(prev, jurors.map(u => RoundUser(prev.getId, u.getId, "jury", active = true)))
@@ -1157,7 +1174,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       // file 1: 10 by one juror, two unrated (10 over the rated, 3.33 over the assigned); file 2:
       // 6 by all three (6 either way): its top-1 is file 1 by `rated`, file 2 by `assigned`
       VoteJdbc.byRound(prev.getId).foreach { v =>
-        val rate = if (v.pageId == 2L) 6 else if (v.juryId == jurors.head.getId) 10 else 0
+        val rate = if (v.pageId == second) 6 else if (v.juryId == jurors.head.getId) 10 else 0
         TestData.rateVote(v.pageId, v.juryId, prev.getId, rate)
       }
       def withRule(rule: AverageRule): Unit =
@@ -1182,10 +1199,10 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val legacy = new TestHandler(chunkRows = 3)
       legacy.beforePrepare = Some(stripRule)
       val (byLegacy, _) = top1("Legacy", legacy)
-      (recordedRule must beSome("rated")) and (byRecorded === Set(1L)) and
+      (recordedRule must beSome("rated")) and (byRecorded === Set(first)) and
         (RoundDistributionHandler.averageRuleOf(stripRule(jobOf(roundDao.findByContest(contest.getId)
           .find(_.name.contains("Legacy")).get.getId))) must beNone) and
-        (byLegacy === Set(2L))
+        (byLegacy === Set(second))
     }
 
     "keep \"rejected by at least N\" from a rated round whose worst mark was turned off after some were given, on \"Distribute new files\" too" in {
@@ -1202,8 +1219,9 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val first = pageIds(created.getId)
       val recorded = (jobOf(created.getId).params \ "settings" \ "prevRejectedBy").asOpt[Int]
       // two new files of the previous round, one with a ✗ (a bulk insert: a juror's vote of then)
-      val added = Seq(Image(9001, "File:New9001.jpg", None, None, 1000, 800, Some("12-345-9001")),
-        Image(9002, "File:New9002.jpg", None, None, 1000, 800, Some("12-345-9002")))
+      val Seq(new1, new2) = Unique.pageIds(2)
+      val added = Seq(Image(new1, "File:New9001.jpg", None, None, 1000, 800, Some("12-345-9001")),
+        Image(new2, "File:New9002.jpg", None, None, 1000, 800, Some("12-345-9002")))
       TestData.insertImages(added)
       TestData.insertVotes(Seq(Vote(added(0), jurors(0), worst, -1), Vote(added(0), jurors(1), worst, 5),
         Vote(added(1), jurors(0), worst, 4)))
@@ -1212,7 +1230,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       (withWorst must not(beEmpty)) and (first.intersect(withWorst) must beEmpty) and (first must not(beEmpty)) and
         (recorded must beSome(1)) and
         ((jobOf(created.getId).params \ "settings" \ "prevRejectedBy").asOpt[Int] must beSome(1)) and
-        (more === 1) and (pageIds(created.getId) -- first === Set(9002L))
+        (more === 1) and (pageIds(created.getId) -- first === Set(new2))
     }
 
     "apply \"rejected by at least N\" from several rated previous rounds, only one of them with the worst mark" in {
@@ -1288,7 +1306,7 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val (contest, imgs, jurors) = setUp(20, 2)
       val service = inlineService(TestRoundServices.handler())
       val created = service.createNewRound(newRound(contest, "R"), jurors.map(_.getId))
-      val more = (101 to 105).map(i => Image(i.toLong, s"File:More$i.jpg", None, None, 800, 600, None))
+      val more = moreFiles(5, monuments = false)
       addContestFiles(contest.getId, more)
       service.newFilesCount(created.getId) === 5L
       service.distributeNewImages(created.getId) === 5
@@ -1306,17 +1324,18 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val service = inlineService(new TestHandler(chunkRows = 4))
       val created = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId))
       val job = jobsOf(created.getId).head // its fill (the distribute after it adds no row)
-      val more = (101 to 103).map(i => Image(i.toLong, s"File:More$i.jpg", None, None, 800, 600, Some(s"12-345-$i")))
+      val more = moreFiles(3)
       addContestFiles(contest.getId, more)
       service.distributeNewImages(created.getId) === 3
       val second = jobsOf(created.getId).filter(j => RoundDistributionHandler.fillOnly(j)).last
       val all = rows(created.getId)
       (all.map(_.pageId) === (imgs ++ more).map(_.pageId)) and
         (all.map(_.status).distinct === Seq(RoundImageJdbc.Status.In)) and
-        (all.filter(_.pageId < 100).map(r => (r.addedHow, r.addedByJobId)).distinct === Seq(("fill", Some(job.id)))) and
-        (all.filter(_.pageId > 100).map(r => (r.addedHow, r.addedByJobId)).distinct === Seq(
+        (all.filter(r => imgs.exists(_.pageId == r.pageId)).map(r => (r.addedHow, r.addedByJobId)).distinct ===
+          Seq(("fill", Some(job.id)))) and
+        (all.filter(r => more.exists(_.pageId == r.pageId)).map(r => (r.addedHow, r.addedByJobId)).distinct === Seq(
           ("new_files", Some(second.id)))) and
-        (all.find(_.pageId == 101).flatMap(_.region) === Some("12")) and
+        (all.find(_.pageId == more.head.pageId).flatMap(_.region) === Some("12")) and
         (RoundImageInvariants.violations(created.getId) must beEmpty)
     }
 
@@ -1324,9 +1343,10 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val (contest, imgs, jurors) = setUp(6, 2)
       val service = inlineService(TestRoundServices.handler())
       val created = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId))
-      TestData.insertImages(Seq(Image(200L, "File:Listed.jpg", None, None, 800, 600, None)))
-      service.distributeNewFiles(created.getId, titles = Seq("File:Listed.jpg"), newFiles = false)
-      (rows(created.getId).find(_.pageId == 200L).map(_.addedHow) === Some("list")) and
+      val listed = Image(Unique.pageIds(1).head, s"File:Listed${Unique.tag()}.jpg", None, None, 800, 600, None)
+      TestData.insertImages(Seq(listed))
+      service.distributeNewFiles(created.getId, titles = Seq(listed.title), newFiles = false)
+      (rows(created.getId).find(_.pageId == listed.pageId).map(_.addedHow) === Some("list")) and
         (rows(created.getId).size === imgs.size + 1) and
         (RoundImageInvariants.violations(created.getId) must beEmpty)
     }
@@ -1351,8 +1371,8 @@ class RoundDistributionJobSpec extends DbSpec with AfterEach {
       val (contest, imgs, jurors) = setUp(6, 2)
       val service = inlineService(TestRoundServices.handler())
       val created = service.createNewRound(newRound(contest, "R1"), jurors.map(_.getId))
-      // file 1's votes gone by hand, its row left: the anti-join reads round_image too
-      sql"DELETE FROM vote WHERE round_id = ${created.getId} AND page_id = 1".update()
+      // the first file's votes gone by hand, its row left: the anti-join reads round_image too
+      sql"DELETE FROM vote WHERE round_id = ${created.getId} AND page_id = ${imgs.head.pageId}".update()
       (service.newFilesCount(created.getId) === 0L) and (service.distributeNewImages(created.getId) === 0) and
         (RoundImageJdbc.countAll(created.getId) === 6L) and
         // its distribute gives the vote-less file out again (review finding 4)

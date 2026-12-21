@@ -6,6 +6,7 @@ import org.intracer.wmua.{ContestJury, Image, Vote}
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -24,19 +25,23 @@ class RoundImageLockSpec extends DbSpec {
     finally pool.shutdownNow(): Unit
   }
 
+  /** Files of the page ids given, the n-th of monument `07-101-000<n>`, from 1. */
   private def images(ids: Long*): Seq[Image] = {
-    val imgs = ids.map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i")))
+    val imgs = ids.zipWithIndex.map { case (id, i) =>
+      Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"07-101-000${i + 1}"))
+    }
     TestData.insertImages(imgs)
     imgs
   }
 
   "a distribution chunk's vote insert" should {
     "wait for a change of the round's criteria holding the round, and both commit" in withPool { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
       val jurors = createUsers("jury", 1, 2)
       val round = TestData.insertRound(Round(None, 1, Some("Criteria"), contest.getId, rates = Round.ratesById(10),
         criterionIds = Seq(1L, 2L), active = false))
-      val votes = images(1L, 2L, 3L).flatMap(i => jurors.map(j => Vote(i.pageId, j.getId, round.getId, 0)))
+      val pageIds = Unique.pageIds(3)
+      val votes = images(pageIds: _*).flatMap(i => jurors.map(j => Vote(i.pageId, j.getId, round.getId, 0)))
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // RoundCriterion.update: the round for update, then (here once the chunk waits) its votes
@@ -53,7 +58,7 @@ class RoundImageLockSpec extends DbSpec {
         (Await.result(change, 30.seconds) must beRight(true)) and
           (Await.result(chunk, 30.seconds) === (())) and
           (RoundCriterion.idsOf(round.getId) === Seq(2L, 1L)) and
-          (RoundImageJdbc.byRound(round.getId).map(_.pageId) === Seq(1L, 2L, 3L)) and
+          (RoundImageJdbc.byRound(round.getId).map(_.pageId) === pageIds) and
           (RoundImageInvariants.violations(round.getId) must beEmpty)
       }
     }
@@ -61,30 +66,31 @@ class RoundImageLockSpec extends DbSpec {
 
   "moving a file to another round" should {
     "wait for a monument id change holding the file's round (round-first), and both commit" in withPool { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
       val jurors = createUsers("jury", 1, 2)
       val r1 = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
       val r2 = TestData.insertRound(Round(None, 2, None, contest.getId, active = true)).getId
-      images(1L)
-      jurors.foreach(j => TestData.insertVote(1L, rate = 0, juryId = j.getId, roundId = r1))
+      val file = Unique.pageIds(1).head
+      images(file)
+      jurors.foreach(j => TestData.insertVote(file, rate = 0, juryId = j.getId, roundId = r1))
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // updateMonumentIdIn: the image's row, then (here once the move waits) its votes
       val change = Future(DB.localTx { implicit s =>
-        RoundWrites.lockForFiles(Seq(1L)) // the round-first rule (RoundWrites): the file's rounds, then its image
-        sql"UPDATE images SET monument_id = '46-101-0001' WHERE page_id = 1".update()
+        RoundWrites.lockForFiles(Seq(file)) // the round-first rule (RoundWrites): the file's rounds, then its image
+        sql"UPDATE images SET monument_id = '46-101-0001' WHERE page_id = $file".update()
         held.countDown()
         go.await(30, TimeUnit.SECONDS)
-        ImageJdbc.updateMonumentIdIn(1L, "46-101-0001")
+        ImageJdbc.updateMonumentIdIn(file, "46-101-0001")
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
-      val move = Future(TestVoteWrites.setRound(1L, r1, r2))
+      val move = Future(TestVoteWrites.setRound(file, r1, r2))
       (LockWaits.rowLockWaits("round", r1, Seq("X"), move) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(change, 30.seconds) === (())) and (Await.result(move, 30.seconds) === (())) and
           // its row kept in r1, with no votes (P3-1)
-          (RoundImageJdbc.find(r1, 1L).map(_.status) === Some("in")) and
-          (RoundImageJdbc.find(r2, 1L).flatMap(_.monumentId) === Some("46-101-0001")) and
+          (RoundImageJdbc.find(r1, file).map(_.status) === Some("in")) and
+          (RoundImageJdbc.find(r2, file).flatMap(_.monumentId) === Some("46-101-0001")) and
           (RoundImageInvariants.violations(r1) must beEmpty) and (RoundImageInvariants.violations(r2) must beEmpty)
       }
     }

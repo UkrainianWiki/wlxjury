@@ -10,6 +10,7 @@ import services.TestRoundServices
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
+import testkit.Unique
 
 /** The cached per-round image counts follow every write that changes a round's
   * images, without the cache being cleared by hand. The writes and the counts use
@@ -26,10 +27,10 @@ class RoundImageCountsDbSpec extends DbSpec {
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
 
   private def setUp(images: Int, jurors: Int = 2): (ContestJury, Round, Seq[Image], Seq[User]) = {
-    implicit val contest: ContestJury = createContests(10).head
+    implicit val contest: ContestJury = newContest()
     val round = TestData.insertRound(
       Round(None, 1, Some("R1"), contest.getId, distribution = 0, active = true, createdAt = now))
-    val imgs = (1 to images).map(i => image(i.toLong))
+    val imgs = Unique.pageIds(images).map(image)
     TestData.insertImages(imgs)
     (contest, round, imgs, createUsers("jury", (1 to jurors): _*))
   }

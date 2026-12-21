@@ -16,6 +16,7 @@ import testkit.DbSpec
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import testkit.Unique
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.{AtomicLong, AtomicReference}
@@ -75,8 +76,9 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     }
   }
 
-  /** A contest whose files 1 to `others` are by nobody in it and 1001 on (`conflicts` of them) by its board member; a
-    * yes/no round of every file to two jurors, created, rated by the first juror, with criteria rates, and stopped.
+  /** A contest whose files 1 to `others` are by nobody in it and 1001 on (`conflicts` of them) by its board member,
+    * numbered so, their page ids the example's own ([[ExamplePages]]); a yes/no round of every file to two jurors,
+    * created, rated by the first juror, with criteria rates, and stopped.
     */
   private final class Fixture(conflicts: Int, others: Int = 4, window: Int = 500) {
     val distribution: RoundDistributionHandler = TestRoundServices.handler()
@@ -85,18 +87,22 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     schedulers += scheduler
     val rounds = new RoundService(Round, scheduler, distribution, PoolTxRunner)
 
-    implicit val contest: ContestJury = createContests(10).head
-    val conflictIds: Seq[Long] = (1L to conflicts.toLong).map(1000L + _)
-    val otherIds: Seq[Long] = (1L to others.toLong)
+    implicit val contest: ContestJury = newContest()
+    val files = new ExamplePages
+    val conflictIds: Seq[Long] = (1L to conflicts.toLong).map(i => files(1000L + i))
+    val otherIds: Seq[Long] = (1L to others.toLong).map(files(_))
+
+    /** A file by the board member. */
+    def isConflict(pageId: Long): Boolean = conflictIds.contains(pageId)
     private val images = (otherIds ++ conflictIds).map(i =>
-      Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-$i"),
-        author = Option.when(i > 1000)("Board member")))
+      Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-${files.index(i)}"),
+        author = Option.when(isConflict(i))("Board member")))
     addContestFiles(contest.getId, images)
     val jurors: Seq[User] = Seq(
-      TestData.createAccount(User("Juror", "juror@example.com", None, Set("jury"), Some("h"), contest.id)),
-      TestData.createAccount(User("Juror 2", "juror2@example.com", None, Set("jury"), Some("h"), contest.id)))
+      TestData.createAccount(User("Juror", Unique.email("juror"), None, Set("jury"), Some("h"), contest.id)),
+      TestData.createAccount(User("Juror 2", Unique.email("juror2"), None, Set("jury"), Some("h"), contest.id)))
     val admin: User =
-      TestData.createAccount(User("Admin", "admin@example.com", None, Set("admin"), Some("h"), contest.id))
+      TestData.createAccount(User("Admin", Unique.email("admin"), None, Set("admin"), Some("h"), contest.id))
     val board: User = TestData.createAccount(User("Board", "", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
       wikiAccount = Some("Board member")))
     val r: Long = rounds.createNewRound(Round(None, 1, Some("R"), contest.getId, distribution = 0, active = true),
@@ -178,8 +184,8 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         // held by the job in every window: frozen, inactive; stopped after
         (f.handler.during.toSeq === Seq.fill(3)((false, 1))) and (roundState(r) === Stopped) and
         (withStatus(r, "dq") === f.conflictIds.toSet) and (withStatus(r, "in") === f.otherIds.toSet) and
-        (votes(sqls"vote_aside", r) === before.filter(_._2 > 1000)) and
-        (votes(sqls"vote", r) === before.filter(_._2 < 1000)) and (criteriaRates(r) === rates) and
+        (votes(sqls"vote_aside", r) === before.filter(v => f.isConflict(v._2))) and
+        (votes(sqls"vote", r) === before.filterNot(v => f.isConflict(v._2))) and (criteriaRates(r) === rates) and
         // one event per file, by the admin who asked
         (events(r).map(_._2).sorted === f.conflictIds) and (events(r).map(_._1).toSet === Set("disqualify")) and
         (RoundImageJdbc.disqualified(r).map(_.by).toSet === Set(f.admin.id)) and
@@ -199,7 +205,8 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         (log.map(_.takeWhile(_ != ' ')) === Seq("coi_matched", "coi_matched", "coi_matched", "coi_job_done")) and
         (log.last must startWith(s"coi_job_done roundId=$r jobId=${job.id} action=disqualify")) and
         // who each file matched, a line per window: page id, account id, role code
-        (log.head must startWith(s"coi_matched roundId=$r jobId=${job.id} files=1001:${f.board.getId}:board,1002:")) and
+        (log.head must startWith(
+          s"coi_matched roundId=$r jobId=${job.id} files=${f.conflictIds(0)}:${f.board.getId}:board,${f.conflictIds(1)}:")) and
         (log.filter(_.startsWith("coi_matched")).map(_.split(",").length) === Seq(500, 500, 200)) and
         (log.filterNot(_.startsWith("coi_matched")).forall(IdsAndCounts.matches) must beTrue) and
         (RoundImageInvariants.violations(r) must beEmpty)
@@ -260,8 +267,9 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         (afterCrash === ((JobStatus.Failed, Some(JobError.CrashedKey), firstWindow.last, 500L, firstWindow.toSet, 500,
           Stopped, Nil))) and
         // after the Retry: every vote aside with its id, the one cast while released with its new rate; no criteria rate lost
-        (votes(sqls"vote", r) === votesBefore.filter(_._2 < 1000)) and
-        (votes(sqls"vote_aside", r) === (votesBefore.filter(_._2 > 1000) - votedRow + votedRow.copy(_4 = 1))) and
+        (votes(sqls"vote", r) === votesBefore.filterNot(v => f.isConflict(v._2))) and
+        (votes(sqls"vote_aside", r) === (votesBefore.filter(v => f.isConflict(v._2)) - votedRow + votedRow.copy(
+          _4 = 1))) and
         (criteriaRates(r) === ratesBefore) and
         (failLog.map(_.takeWhile(_ != ' ')) === Seq("coi_matched", "coi_job_failed")) and
         (failLog.filterNot(_.startsWith("coi_matched")).forall(IdsAndCounts.matches) must beTrue) and
@@ -375,8 +383,10 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val r = f.r
       // one window of five: files 1 and 2 (no conflict) and 1001-1003; inside it, 1001 put back and 1 marked dq
       f.handler.tamperAtWindow(1) = (round, _, session) => {
-        sql"UPDATE round_image SET status = 'in' WHERE round_id = $round AND page_id = 1001".update()(session)
-        sql"UPDATE round_image SET status = 'dq' WHERE round_id = $round AND page_id = 1".update()(session): Unit
+        sql"UPDATE round_image SET status = 'in' WHERE round_id = $round AND page_id = ${f.conflictIds.head}".update()(
+          session)
+        sql"UPDATE round_image SET status = 'dq' WHERE round_id = $round AND page_id = ${f.otherIds.head}".update()(
+          session): Unit
       }
       val job = f.run(Action.Disqualify, f.otherIds.take(2) ++ f.conflictIds)
       (job.status === JobStatus.Failed) and (job.failure.map(_.key) must beSome(RoundConflictsHandler.VerifyKey)) and
@@ -500,7 +510,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       f.run(Action.Disqualify, f.conflictIds).status === JobStatus.Done
       // a vote row written around the app for a dq file, of a third juror
       val third =
-        TestData.createAccount(User("Juror 3", "juror3@example.com", None, Set("jury"), Some("h"), f.contest.id))
+        TestData.createAccount(User("Juror 3", Unique.email("juror3"), None, Set("jury"), Some("h"), f.contest.id))
       sql"""INSERT INTO vote (page_id, jury_id, round_id, rate)
         VALUES (${f.conflictIds.head}, ${third.getId}, $r, 0)""".update()
       val job = f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch))
@@ -582,7 +592,8 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
           Some(RoundDistributionHandler.SubjectType), Some(r), Some(RoundDistributionHandler.dedupeKey(r))),
         owner = None)
       val busy = runCrafted(base.copy(dedupeKey = Some(s"crafted:$r")))
-      sql"DELETE FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND status = 'queued'".update()
+      sql"""DELETE FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND status = 'queued'
+            AND subject_type = ${RoundDistributionHandler.SubjectType} AND subject_id = $r""".update()
       sql"UPDATE round SET distributing = 1 WHERE id = $r".update()
       val setup = runCrafted(base)
       (Seq(unknown, busy, setup).map(_.failure.map(_.key)) === Seq(Some(RoundConflictsHandler.ActionKey),
@@ -670,7 +681,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         // the vote refused while paused wrote nothing
         (otherAfter === before.filter(_._2 == other)) and
         (withStatus(r, "dq") === f.conflictIds.toSet) and
-        (votes(sqls"vote_aside", r) === before.filter(_._2 > 1000)) and
+        (votes(sqls"vote_aside", r) === before.filter(v => f.isConflict(v._2))) and
         (onDisqualified must beRight(0)) and (onOther must beRight(1)) and
         (changes(r).map(_._1).filter(_.startsWith("coi")) === Seq(RoundChanges.Path.CoiDisqualify,
           RoundChanges.Path.CoiDisqualifyEnd)) and
@@ -737,7 +748,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
         // held again by the Retry's windows, open after
         (f.handler.during.toSeq.distinct === Seq((false, 1))) and (roundState(r) === Open) and
         (withStatus(r, "dq") === f.conflictIds.toSet) and
-        (votes(sqls"vote_aside", r) === (before.filter(_._2 > 1000) - votedRow + votedRow.copy(_4 = 1))) and
+        (votes(sqls"vote_aside", r) === (before.filter(v => f.isConflict(v._2)) - votedRow + votedRow.copy(_4 = 1))) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
@@ -781,7 +792,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     "refuse a job whose round is of another contest than its own, nothing written" in {
       val f = new Fixture(conflicts = 6, window = 2)
       val r = f.r
-      val other = createContests(20).head
+      val other = newContest()
       val queued = DB.localTx(implicit s =>
         f.scheduler.enqueue(RoundConflictsHandler.newJob(f.round, Action.Disqualify,
           f.conflictIds, None, RoundConflictsHandler.Source.Tab, f.admin.getId).copy(contestId = other.id)))
@@ -902,17 +913,19 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     /** Files 5001 and 5002 new in the contest's files, not in the round; 5002 also the older job's pasted title. */
     def newFiles(f: Fixture): Unit =
       addContestFiles(f.contest.getId,
-        Seq(5001L, 5002L).map(i => Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-$i"))))
+        Seq(5001L, 5002L).map(f.files(_)).map(i =>
+          Image(i, s"File:Image$i.jpg", Some(s"url$i"), None, 640, 480, Some(s"12-345-${f.files.index(i)}"))))
 
     /** Neither new file given out: no vote of the round on 5001 or 5002. */
-    def noNewFileGiven(r: Long) = Seq(5001L, 5002L).flatMap(perPage(r).get) must beEmpty
+    def noNewFileGiven(f: Fixture, r: Long) = Seq(5001L, 5002L).map(f.files(_)).flatMap(perPage(r).get) must beEmpty
 
     /** A job as an older build stored it when the round form's tick was saved with "Distribute new files" and a pasted
       * list (`params.then`, the combined save removed on 2026-12-09, D1 of
       * docs/plans/2026-12-06-round-tabs-frame-and-file-rules.md).
       */
-    def withThen(job: NewJob): NewJob = job.copy(params = job.params ++ Json.obj("then" -> Json.obj("newFiles" -> true,
-      "titles" -> Seq("File:Image5002.jpg"), "topUpWaiting" -> false, "extrasToContest" -> false)))
+    def withThen(f: Fixture, job: NewJob): NewJob = job.copy(params = job.params ++ Json.obj("then" -> Json.obj(
+      "newFiles" -> true, "titles" -> Seq(s"File:Image${f.files(5002)}.jpg"), "topUpWaiting" -> false,
+      "extrasToContest" -> false)))
 
     def followUps(r: Long, after: Long): Seq[Job] =
       sql"""SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r AND id > $after
@@ -935,8 +948,9 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val r = f.r
       newFiles(f)
       val queued = DB.localTx(implicit s =>
-        f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
-          Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId))))
+        f.scheduler.enqueue(withThen(f,
+          RoundConflictsHandler.newJob(f.round,
+            Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId))))
         .toOption.get
       // as the older build queued it: no state yet
       sql"UPDATE job SET state = '{}' WHERE id = ${queued.id}".update()
@@ -944,7 +958,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val job = JobJdbc.findById(queued.id).get
       val end = ends(r).last
       (job.status === JobStatus.Done) and (followUps(r, job.id) must beEmpty) and
-        noNewFileGiven(r) and
+        noNewFileGiven(f, r) and
         (changes(r).count(_._1 == RoundChanges.Path.NewFiles) === 0) and
         ((end \ "ended" \ "outcome").as[String] === "finished") and saysNotGiven(end, f.round.number) and
         (withStatus(r, "dq") === f.conflictIds.toSet) and (roundState(r) === Stopped) and
@@ -957,8 +971,9 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       newFiles(f)
       f.handler.crashAtPhase = Some(RoundConflictsHandler.Phase.Verify)
       val queued = DB.localTx(implicit s =>
-        f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
-          Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId))))
+        f.scheduler.enqueue(withThen(f,
+          RoundConflictsHandler.newJob(f.round,
+            Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId))))
         .toOption.get
       f.scheduler.started(queued.id)
       // the state as the older build's first verify step left it (failed after it: the base's own shape)
@@ -970,16 +985,17 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val done = JobJdbc.findById(failed.id).get
       // queued by an older build with the ask and cancelled before its first step: nothing to say, no end entry
       val other = DB.localTx(implicit s =>
-        f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
-          Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch),
-          RoundConflictsHandler.Source.Tab,
-          f.admin.getId))))
+        f.scheduler.enqueue(withThen(f,
+          RoundConflictsHandler.newJob(f.round,
+            Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch),
+            RoundConflictsHandler.Source.Tab,
+            f.admin.getId))))
         .toOption.get
       val cancelled = f.scheduler.cancel(other.id, by = Some(f.admin.getId)).get
       (failed.status === JobStatus.Failed) and (read.map(_.phase) must beSome(RoundConflictsHandler.Phase.Verify)) and
         ((failedEnd \ "ended" \ "outcome").as[String] === "failed") and saysNotGiven(failedEnd, f.round.number) and
         (retried must beRight) and (done.status === JobStatus.Done) and (followUps(r, done.id) must beEmpty) and
-        noNewFileGiven(r) and (RoundConflictsHandler.readState(done).map(_.done) must beSome(4L)) and
+        noNewFileGiven(f, r) and (RoundConflictsHandler.readState(done).map(_.done) must beSome(4L)) and
         saysNotGiven(ends(r).last, f.round.number) and
         (cancelled.status === JobStatus.Cancelled) and (f.handler.cancelledNote(cancelled) must beNone) and
         (changes(r).count(_._1 == RoundChanges.Path.CoiRequalifyEnd) === 0) and
@@ -993,8 +1009,9 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val jobId = new AtomicLong()
       f.handler.afterWindows(1) = () => f.scheduler.cancel(jobId.get, by = Some(f.admin.getId)): Unit
       val queued = DB.localTx(implicit s =>
-        f.scheduler.enqueue(withThen(RoundConflictsHandler.newJob(f.round,
-          Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId))))
+        f.scheduler.enqueue(withThen(f,
+          RoundConflictsHandler.newJob(f.round,
+            Action.Disqualify, f.conflictIds, None, RoundConflictsHandler.Source.Form, f.admin.getId))))
         .toOption.get
       jobId.set(queued.id)
       f.scheduler.started(queued.id)
@@ -1003,7 +1020,7 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       // a plain job (this build's) on the rest: no word of new files
       val plain = f.run(Action.Disqualify, f.conflictIds)
       (job.status === JobStatus.Cancelled) and ((cancelledEnd \ "ended" \ "outcome").as[String] === "cancelled") and
-        saysNotGiven(cancelledEnd, f.round.number) and (followUps(r, job.id) must beEmpty) and noNewFileGiven(r) and
+        saysNotGiven(cancelledEnd, f.round.number) and (followUps(r, job.id) must beEmpty) and noNewFileGiven(f, r) and
         (plain.status === JobStatus.Done) and ((ends(r).last \ "ended" \ "newFiles").toOption must beNone) and
         (roundState(r) === Stopped) and (RoundImageInvariants.violations(r) must beEmpty)
     }
@@ -1035,23 +1052,27 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
     "fix the files of each selection under the round's lock: every conflict, a person's, the pages ticked that are conflicts" in {
       val f = new Fixture(conflicts = 4, window = 2)
       // file 1003 and 1004 by another member of the contest (a juror's account)
-      val other = TestData.createAccount(User("Staff", "staff@example.com", None, Set("staff"), Some("h"), f.contest.id,
-        wikiAccount = Some("Staffer")))
-      sql"UPDATE images SET author = 'Staffer' WHERE page_id IN (1003, 1004)".update()
+      val other =
+        TestData.createAccount(User("Staff", Unique.email("staff"), None, Set("staff"), Some("h"), f.contest.id,
+          wikiAccount = Some("Staffer")))
+      sql"UPDATE images SET author = 'Staffer' WHERE page_id IN (${f.conflictIds.drop(2)})".update()
       def pages(e: Either[JobError, Job]) = e.map(RoundConflictsHandler.pagesParam(_).ids)
       val all = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
-      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update()
+      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
       val board = queue(f, Action.Disqualify, RoundConflictsService.Selection.People(Seq(f.board.getId)))
-      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update()
+      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
       val staff = queue(f, Action.Disqualify, RoundConflictsService.Selection.People(Seq(other.getId, 999999L)))
-      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update()
-      val ticked = queue(f, Action.Disqualify, RoundConflictsService.Selection.Pages(Seq(1L, 1002L, 1004L, 99999L)))
-      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update()
+      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
+      val ticked = queue(f, Action.Disqualify,
+        RoundConflictsService.Selection.Pages(
+          Seq(f.otherIds.head, f.conflictIds(1), f.conflictIds(3), 99999L)))
+      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
       val nobody = queue(f, Action.Disqualify, RoundConflictsService.Selection.People(Seq(f.jurors.head.getId)))
       val peopleRequalify = queue(f, Action.Requalify, RoundConflictsService.Selection.People(Seq(f.board.getId)),
         Some(RoundConflicts.RequalifyReason.MistakenMatch))
-      (pages(all) must beRight(Seq(1001L, 1002L, 1003L, 1004L))) and (pages(board) must beRight(Seq(1001L, 1002L))) and
-        (pages(staff) must beRight(Seq(1003L, 1004L))) and (pages(ticked) must beRight(Seq(1002L, 1004L))) and
+      val Seq(c1, c2, c3, c4) = f.conflictIds
+      (pages(all) must beRight(Seq(c1, c2, c3, c4))) and (pages(board) must beRight(Seq(c1, c2))) and
+        (pages(staff) must beRight(Seq(c3, c4))) and (pages(ticked) must beRight(Seq(c2, c4))) and
         (nobody.left.map(_.key) must beLeft("coi.disqualify.people.stale")) and
         (peopleRequalify.left.map(_.key) must beLeft("error.invalid")) and
         // queued only, nothing written yet
@@ -1063,20 +1084,21 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       // all four disqualified as conflicts (the job, run inline), then 1003 and 1004 by an account of no one now, and
       // file 1 disqualified for another reason, by no one's account either
       f.run(Action.Disqualify, f.conflictIds)
-      sql"UPDATE images SET author = 'Former member' WHERE page_id IN (1, 1003, 1004)".update()
+      sql"UPDATE images SET author = 'Former member' WHERE page_id IN (${f.otherIds.head +: f.conflictIds.drop(2)})"
+        .update()
       sql"""UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 1', dq_at = NOW(3)
-            WHERE round_id = ${f.r} AND page_id = 1""".update() // read only: never requalified here
+            WHERE round_id = ${f.r} AND page_id = ${f.otherIds.head}""".update() // read only: never requalified here
       def pages(e: Either[JobError, Job]) = e.map(RoundConflictsHandler.pagesParam(_).ids)
       val asDisqualify = queue(f, Action.Disqualify, RoundConflictsService.Selection.Ended)
       val ended = queue(f, Action.Requalify, RoundConflictsService.Selection.Ended,
         Some(RoundConflicts.RequalifyReason.ConflictEnded))
       val counted = RoundConflicts.endedCount(f.r, CoiMembers.forContest(f.contest.getId))
-      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update()
-      sql"UPDATE images SET author = 'Board member' WHERE page_id IN (1003, 1004)".update()
+      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
+      sql"UPDATE images SET author = 'Board member' WHERE page_id IN (${f.conflictIds.drop(2)})".update()
       val none = queue(f, Action.Requalify, RoundConflictsService.Selection.Ended,
         Some(RoundConflicts.RequalifyReason.ConflictEnded))
       (asDisqualify.left.map(_.key) must beLeft("error.invalid")) and
-        (pages(ended) must beRight(Seq(1003L, 1004L))) and (counted === 2) and
+        (pages(ended) must beRight(f.conflictIds.drop(2))) and (counted === 2) and
         (none.left.map(e => (e.key, e.args)) must beLeft(("coi.requalify.ended.stale", Seq("1"))))
     }
 
@@ -1085,16 +1107,16 @@ class RoundConflictsHandlerSpec extends DbSpec with AfterEach {
       val first = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
       val second = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
       val noReason = queue(f, Action.Requalify, RoundConflictsService.Selection.All)
-      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update()
+      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
       require(Round.setActiveGuarded(f.r, active = true))
       // an open round: queued (part 3)
       val open = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
-      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update()
+      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
       // its juror, an admin too: queued on the open round as for any admin (the maintainer, 2026-12-10)
       val judging = DB.localTx(implicit s =>
         new RoundConflictsService(f.scheduler).queueIn(f.jurors.head, f.round,
           Action.Disqualify, RoundConflictsService.Selection.All, None, RoundConflictsHandler.Source.Tab))
-      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update()
+      sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind} AND subject_id = ${f.r}".update()
       require(Round.setActiveGuarded(f.r, active = false))
       val judgingStopped = DB.localTx(implicit s =>
         new RoundConflictsService(f.scheduler).queueIn(f.jurors.head, f.round,

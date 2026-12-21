@@ -12,6 +12,7 @@ import services.ApiTokenService
 import testkit.LogCapture
 import testkit.TestData
 import testkit.TestPasswords
+import testkit.Unique
 
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future}
@@ -24,36 +25,65 @@ private[graphql] object GraphQLApiFixture extends TestDb {
   // the fixture's reads, as the specs' bases' session (testkit.DbSpec)
   private implicit val s: DBSession = AutoSession
 
-  val rootEmail = "root@example.com"
-  val adminEmail = "admin@example.com" // admin of 10, juror of 20
-  val organizerEmail = "organizer@example.com" // organizer of 10
-  val jurorEmail = "juror@example.com" // juror of 10
-  val outsiderEmail = "outsider@example.com" // juror of 20 only
-  val inactiveEmail = "inactive@example.com" // "no" role in 10
-  val retiredEmail = "retired@example.com" // admin of 30, a retired contest
-
-  case class Rounds(open10: Long, distributing10: Long, others10: Long, mine20: Long, others20: Long)
-
-  /** Contests 10, 20 and 30 (retired); the accounts above; rounds: in 10 one the juror judges, one
-    * being distributed that the juror is assigned to, one of another juror; in 20 one the admin
-    * judges and one of nobody.
+  /** The contests, accounts and rounds [[setUp]] made, with the requests signed in to the first contest. The
+    * contests are of the years 2030, 2010 and 2020, an order against their ids (the latest year listed
+    * first, so a list by id would not pass); the emails are the example's
+    * own ([[Unique.email]]).
+    *
+    * @param first the contest the session is in: its admin, organizer, juror and inactive member
+    * @param second the contest where the first's admin is a juror, the outsider's only one
+    * @param retired a retired contest, of its own admin
     */
-  def setUp(): Rounds = {
-    createContests(10, 20, 30)
-    DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 30".update.apply())
-    def account(email: String, root: Boolean = false) =
+  case class Fixture(first: Long, second: Long, retired: Long, rootEmail: String, adminEmail: String,
+      organizerEmail: String, jurorEmail: String, outsiderEmail: String, inactiveEmail: String, retiredEmail: String,
+      rounds: Rounds) {
+
+    def signedIn(email: String, contest: Long = first): Seq[(String, String)] =
+      Seq(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString)
+
+    def gql(app: Application, query: String, as: Option[String] = None, headers: Seq[(String, String)] = Nil,
+        variables: JsObject = Json.obj()): Future[Result] =
+      postJson(app, Json.obj("query" -> query, "variables" -> variables), headers, as.toSeq.flatMap(signedIn(_)))
+
+    def ask(app: Application, email: String, id: String): Future[Result] =
+      gql(app, contestRoundsQuery, as = Some(email), variables = Json.obj("id" -> id))
+  }
+
+  /** In the first contest: one the juror judges, one being distributed that the juror is assigned to, one of
+    * another juror; in the second: one the admin judges and one of nobody.
+    */
+  case class Rounds(open: Long, distributing: Long, others: Long, mineSecond: Long, othersSecond: Long)
+
+  /** The three contests (the third retired), with the ids the database assigns; the accounts: root, the first's
+    * admin (a juror of the second), its organizer, juror and inactive ("no" role) member, the outsider (a juror of
+    * the second only) and the retired contest's admin; the rounds ([[Rounds]]).
+    */
+  def setUp(): Fixture = {
+    def contest(year: Int) = {
+      val c = TestData.insertContest(None, s"contest${Unique.tag()}", year, TestDb.Country)
+      TestDb.setSource(c.getId, Some(s"Images from ${c.name}"))
+      c.getId
+    }
+    val Seq(first, second, retired) = Seq(2030, 2010, 2020).map(contest)
+    DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = $retired".update.apply())
+    def account(name: String, root: Boolean = false) = {
+      val email = Unique.email(name)
       TestData.createAccount(User(email, email, password = Some(TestPasswords.secretHash), isRoot = root))
-    account(rootEmail, root = true)
-    val admin = account(adminEmail)
-    TestData.addMembership(admin.getId, 10, User.ADMIN_ROLE)
-    TestData.addMembership(admin.getId, 20, User.JURY_ROLE)
-    TestData.addMembership(account(organizerEmail).getId, 10, "organizer")
-    val juror = account(jurorEmail)
-    TestData.addMembership(juror.getId, 10, User.JURY_ROLE)
-    val outsider = account(outsiderEmail)
-    TestData.addMembership(outsider.getId, 20, User.JURY_ROLE)
-    TestData.addMembership(account(inactiveEmail).getId, 10, User.NO_ROLE)
-    TestData.addMembership(account(retiredEmail).getId, 30, User.ADMIN_ROLE)
+    }
+    val root = account("root", root = true)
+    val admin = account("admin")
+    TestData.addMembership(admin.getId, first, User.ADMIN_ROLE)
+    TestData.addMembership(admin.getId, second, User.JURY_ROLE)
+    val organizer = account("organizer")
+    TestData.addMembership(organizer.getId, first, "organizer")
+    val juror = account("juror")
+    TestData.addMembership(juror.getId, first, User.JURY_ROLE)
+    val outsider = account("outsider")
+    TestData.addMembership(outsider.getId, second, User.JURY_ROLE)
+    val inactive = account("inactive")
+    TestData.addMembership(inactive.getId, first, User.NO_ROLE)
+    val retiredAdmin = account("retired")
+    TestData.addMembership(retiredAdmin.getId, retired, User.ADMIN_ROLE)
 
     def round(contest: Long, number: Long, jurors: Seq[User], distributing: Boolean = false) = {
       val r =
@@ -64,13 +94,15 @@ private[graphql] object GraphQLApiFixture extends TestDb {
         sql"UPDATE round SET distributing = 1 WHERE id = ${r.getId}".update.apply())
       r.getId
     }
-    Rounds(
-      open10 = round(10, 1, Seq(juror)),
-      distributing10 = round(10, 2, Seq(juror), distributing = true),
-      others10 = round(10, 3, Nil),
-      mine20 = round(20, 1, Seq(admin)),
-      others20 = round(20, 2, Seq(outsider))
+    val rounds = Rounds(
+      open = round(first, 1, Seq(juror)),
+      distributing = round(first, 2, Seq(juror), distributing = true),
+      others = round(first, 3, Nil),
+      mineSecond = round(second, 1, Seq(admin)),
+      othersSecond = round(second, 2, Seq(outsider))
     )
+    Fixture(first, second, retired, root.email, admin.email, organizer.email, juror.email, outsider.email,
+      inactive.email, retiredAdmin.email, rounds)
   }
 
   def userId(email: String): Long = User.findByEmail(email).head.getId
@@ -80,9 +112,6 @@ private[graphql] object GraphQLApiFixture extends TestDb {
 
   def bearer(token: String): (String, String) = AUTHORIZATION -> s"Bearer $token"
 
-  def signedIn(email: String, contest: Long = 10): Seq[(String, String)] =
-    Seq(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString)
-
   /** A POST of `body` (JSON) to `/api/graphql`, with the headers, session and cookies. */
   def postJson(app: Application, body: JsValue, headers: Seq[(String, String)] = Nil,
       session: Seq[(String, String)] = Nil, cookies: Seq[Cookie] = Nil): Future[Result] =
@@ -90,10 +119,6 @@ private[graphql] object GraphQLApiFixture extends TestDb {
       FakeRequest(POST, "/api/graphql").withHeaders(headers: _*).withSession(session: _*)
         .withCookies(cookies: _*).withJsonBody(body))
       .get
-
-  def gql(app: Application, query: String, as: Option[String] = None, headers: Seq[(String, String)] = Nil,
-      variables: JsObject = Json.obj()): Future[Result] =
-    postJson(app, Json.obj("query" -> query, "variables" -> variables), headers, as.toSeq.flatMap(signedIn(_)))
 
   def json(result: Future[Result]): JsValue = contentAsJson(result)
 
@@ -127,7 +152,4 @@ private[graphql] object GraphQLApiFixture extends TestDb {
   /** A contest's rounds, asked by `contest(id)`. */
   val contestRoundsQuery =
     "query C($id: ID!) { contest(id: $id) { id name rounds { id number title status kind inReview } } }"
-
-  def ask(app: Application, email: String, id: String): Future[Result] =
-    gql(app, contestRoundsQuery, as = Some(email), variables = Json.obj("id" -> id))
 }

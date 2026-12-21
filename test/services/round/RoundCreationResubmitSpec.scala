@@ -10,6 +10,7 @@ import services.jobs.JobStatus
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addContestFiles
+import testkit.Unique
 
 import java.util.UUID
 import scala.collection.mutable
@@ -48,8 +49,8 @@ class RoundCreationResubmitSpec extends DbSpec {
   private def failedStatus(s: RoundService.Submitted) = s.job.map(_.status) === Some(JobStatus.Failed)
 
   private def setUp(): (ContestJury, Seq[Long]) = {
-    implicit val contest: ContestJury = createContests(10).head
-    val images = (1 to 20).map(i => Image(i.toLong, s"File:Image$i.jpg", None, None, 640, 480, None))
+    implicit val contest: ContestJury = newContest()
+    val images = Unique.pageIds(20).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, None))
     addContestFiles(contest.getId, images)
     (contest, createUsers("jury", 1, 2, 3).map(_.getId))
   }
@@ -168,7 +169,7 @@ class RoundCreationResubmitSpec extends DbSpec {
       val (contest, jurors) = setUp()
       val form = token()
       service.submit(newRound(contest, "Round 1"), jurors, form, review = false)
-      implicit val other: ContestJury = createContests(11).head
+      implicit val other: ContestJury = newContest()
       val otherJurors = createUsers("jury", 4).map(_.getId)
       service.submit(newRound(other, "Round 1"), otherJurors, form, review = false) must throwA[IllegalArgumentException]
       rounds(other) must beEmpty
@@ -183,7 +184,7 @@ class RoundCreationResubmitSpec extends DbSpec {
 
     "not take another contest's round as a previous round" in {
       val (contest, jurors) = setUp()
-      val other = createContests(11).head
+      val other = newContest()
       val foreign = TestData.insertRound(Round(None, 1, Some("Foreign"), other.getId, active = true))
       service.createNewRound(
         newRound(contest, "Round 2").copy(previous = Some(foreign.getId.toString)),

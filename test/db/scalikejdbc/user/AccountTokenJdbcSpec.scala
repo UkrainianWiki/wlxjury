@@ -4,6 +4,7 @@ package user
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import scala.util.Try
 
@@ -15,7 +16,7 @@ class AccountTokenJdbcSpec extends DbSpec {
 
   private def insertToken(userId: Long, purpose: String, role: Option[String], hash: String): Unit =
     sql"""INSERT INTO account_token (user_id, purpose, token_hash, email, role, expires_at)
-            VALUES ($userId, $purpose, $hash, 'x@example.com', $role, NOW(3) + INTERVAL 1 DAY)""".update.apply()
+            VALUES ($userId, $purpose, $hash, ${Unique.email("x")}, $role, NOW(3) + INTERVAL 1 DAY)""".update.apply()
 
   private def count(): Option[Int] =
     sql"SELECT COUNT(*) FROM account_token".map(_.int(1)).single()
@@ -23,7 +24,7 @@ class AccountTokenJdbcSpec extends DbSpec {
   "the account_token table" should {
 
     "refuse unknown purposes and roles that are not contest roles" in {
-      val user = TestData.createAccount(User("User", "user@example.com"))
+      val user = TestData.createAccount(User("User", Unique.email("user")))
       val refused = Seq(("root_reset", None), ("invitation", Some("root")), ("invitation", Some("Jury")),
         ("Invitation", None), ("invitation", Some("jury,root")))
         .zipWithIndex
@@ -34,7 +35,7 @@ class AccountTokenJdbcSpec extends DbSpec {
     }
 
     "delete a deleted account's links with it" in {
-      val user = TestData.createAccount(User("User", "user@example.com"))
+      val user = TestData.createAccount(User("User", Unique.email("user")))
       insertToken(user.getId, "invitation", None, "c" * 64)
       sql"DELETE FROM users WHERE id = ${user.getId}".update.apply()
       count() === Some(0)

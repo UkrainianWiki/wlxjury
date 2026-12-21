@@ -7,6 +7,7 @@ import services.TestRoundServices
 import services.jobs.{Job, JobJdbc, JobScheduler, JobStatus}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -16,12 +17,13 @@ import java.util.concurrent.atomic.AtomicInteger
   */
 class AuthorNormalizeSpec extends DbSpec {
 
-  private def root: User = User("root", "root@example.com", id = Some(1L))
+  /** A root account of its own, who starts the job. */
+  private def root: User = TestData.createRoot()
 
   private def image(id: Long, author: Option[String]) =
     Image(id, s"File:Image $id.jpg", None, None, 640, 480, author = author)
 
-  /** Stored authors, as older imports and today's left them, by page id. */
+  /** Stored authors, as older imports and today's left them, by the file's number (its page id: [[Files]]). */
   private val stored: Seq[(Long, Option[String])] = Seq(
     1L -> Some("[[User:AbC|x]]"), // these two are equal in utf8mb4_general_ci
     2L -> Some("[[User:ABC|x]]"),
@@ -60,15 +62,34 @@ class AuthorNormalizeSpec extends DbSpec {
     16L -> Some("[HTTPS://example.com Site]")
   )
 
+  /** The example's files of [[stored]]: their page ids ([[Unique.pageIds]]), ascending in their numbers' order. */
+  private final class Files {
+    private val ids = Unique.pageIds(stored.size)
+    private val numbers = ids.zip(stored.map(_._1)).toMap
+
+    /** The page id of the file of number `n`. */
+    def apply(n: Long): Long = ids(n.toInt - 1)
+
+    /** The files' stored authors, by their numbers. */
+    def authors: Map[Long, Option[String]] =
+      sql"SELECT page_id, author FROM images WHERE page_id IN ($ids)".map(rs => numbers(rs.long(1)) -> rs.stringOpt(2))
+        .list().toMap
+
+    /** How many of the files have an author with markup. */
+    def withMarkup: Long =
+      sql"SELECT COUNT(*) FROM images WHERE page_id IN ($ids) AND ${StoredAuthors.markupSql(sqls"author")}"
+        .map(_.long(1)).single().get
+  }
+
   /** Commons: the credit templates' pages, and the files still there with their uploaders
     * (8 is deleted: not there).
     */
-  private class Commons extends FakeCommonsSource(
+  private class Commons(f: Files) extends FakeCommonsSource(
         Seq(
-          FakeFile(image(7L, None), uploaders = Seq("Retoucher", "Original Uploader")),
-          FakeFile(image(10L, None), uploaders = Seq("MuseumUploadBot")),
-          FakeFile(image(13L, None), text = Some("{{Information|description=d|author=[[User:Real_Name|Real]]}}")),
-          FakeFile(image(15L, None), text = Some("{{Information|description=d}}"),
+          FakeFile(image(f(7L), None), uploaders = Seq("Retoucher", "Original Uploader")),
+          FakeFile(image(f(10L), None), uploaders = Seq("MuseumUploadBot")),
+          FakeFile(image(f(13L), None), text = Some("{{Information|description=d|author=[[User:Real_Name|Real]]}}")),
+          FakeFile(image(f(15L), None), text = Some("{{Information|description=d}}"),
             uploaders = Seq("Uploader15"))
         ),
         templates = Map(
@@ -107,34 +128,32 @@ class AuthorNormalizeSpec extends DbSpec {
   private def scheduler(handler: AuthorNormalizeHandler): JobScheduler = TestRoundServices.inlineScheduler(handler)
 
   private def run(jobs: JobScheduler): Job = {
-    val queued = DB.localTx(implicit s => jobs.enqueue(AuthorNormalizeHandler.newJob(root))).toOption.get
+    val by = root
+    val queued = DB.localTx(implicit s => jobs.enqueue(AuthorNormalizeHandler.newJob(by))).toOption.get
     jobs.started(queued.id)
     JobJdbc.findById(queued.id).get
   }
 
-  private def setUp(): Unit = {
-    TestData.insertImages(stored.map { case (id, author) => image(id, author) })
-    sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN (8, 14)".update(): Unit
+  private def setUp(): Files = {
+    val f = new Files
+    TestData.insertImages(stored.map { case (n, author) => image(f(n), author) })
+    val deleted = Seq(f(8L), f(14L))
+    sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id IN ($deleted)".update()
+    f
   }
-
-  private def authors: Map[Long, Option[String]] =
-    sql"SELECT page_id, author FROM images".map(rs => rs.long(1) -> rs.stringOpt(2)).list().toMap
-
-  private def withMarkup: Long =
-    sql"SELECT COUNT(*) FROM images WHERE ${StoredAuthors.markupSql(sqls"author")}".map(_.long(1)).single().get
 
   "the author_normalize job" should {
 
     "store each author as an import does, by page id, window by window" in {
-      setUp()
-      val commons = new Commons
+      val f = setUp()
+      val commons = new Commons(f)
       val handler = new Handler(commons)
       val job = run(scheduler(handler))
       val st = AuthorNormalizeHandler.stateOf(job)
       (job.status === JobStatus.Done) and
-        (authors === expected) and
+        (f.authors === expected) and
         // the question-mark account Commons names nobody for is left as it was
-        (withMarkup === 1L) and
+        (f.withMarkup === 1L) and
         (handler.fetches.get must beGreaterThan(3)) and
         (st.total === Some(12L)) and (st.read === 12L) and (st.changed === 11L) and
         (st.fromUploader === 2L) and (st.unresolved === 3L) and (st.restored === 2L) and
@@ -144,64 +163,65 @@ class AuthorNormalizeSpec extends DbSpec {
     }
 
     "change nothing when run again, nor ask Commons" in {
-      setUp()
-      val commons = new Commons
+      val f = setUp()
+      val commons = new Commons(f)
       run(scheduler(new Handler(commons)))
       val calls = commons.authorCalls.get
       val again = run(scheduler(new Handler(commons)))
       val st = AuthorNormalizeHandler.stateOf(again)
       // only the account Commons can't restore is read again, and left again
-      (again.status === JobStatus.Done) and (authors === expected) and
+      (again.status === JobStatus.Done) and (f.authors === expected) and
         (st.total === Some(1L)) and (st.read === 1L) and (st.changed === 0L) and (st.notRestored === 1L) and
         (st.skipped === 0L) and (st.unchanged === 0L) and
         (commons.authorCalls.get === calls)
     }
 
     "leave an author an import wrote between the fetch and the write" in {
-      setUp()
-      val handler = new Handler(new Commons,
+      val f = setUp()
+      val handler = new Handler(new Commons(f),
         beforeWrite = n =>
           if (n == 1)
-            sql"UPDATE images SET author = 'Reimported' WHERE page_id = 1".update(): Unit)
+            sql"UPDATE images SET author = 'Reimported' WHERE page_id = ${f(1L)}".update(): Unit)
       val st = AuthorNormalizeHandler.stateOf(run(scheduler(handler)))
-      (authors === expected.updated(1L,
+      (f.authors === expected.updated(1L,
         Some("Reimported"))) and (st.skipped === 1L) and (st.changed === 10L) and (st.unchanged === 0L)
     }
 
     "resume where it failed on Retry, and finish" in {
-      setUp()
-      val commons = new Commons
+      val f = setUp()
+      val commons = new Commons(f)
       // the window with file 5 asks for the credit template's user
       commons.failTemplateCall = 1
       val s = scheduler(new Handler(commons))
       val failed = run(s)
-      val partly = authors
+      val partly = f.authors
       val retried = s.retry(failed.id).toOption.get
       (failed.status === JobStatus.Failed) and
         (partly(1L) === Some("AbC")) and (partly(5L) === Some("{{SergiyBobokPhotos}}")) and
-        (retried.status === JobStatus.Done) and (authors === expected) and
+        (retried.status === JobStatus.Done) and (f.authors === expected) and
         (AuthorNormalizeHandler.stateOf(retried).changed === 11L)
     }
 
     "stop when cancelled, keeping what its steps wrote; a new run finishes" in {
-      setUp()
-      val commons = new Commons
+      val f = setUp()
+      val commons = new Commons(f)
       lazy val sch: JobScheduler = scheduler(new Handler(commons,
         beforeWrite = n =>
           if (n == 2) JobJdbc.activeByDedupeKey(AuthorNormalizeHandler.DedupeKey).foreach(j => sch.cancel(j.id))))
       val cancelled = JobJdbc.findById(run(sch).id).get
-      val partly = authors
+      val partly = f.authors
       val next = run(scheduler(new Handler(commons)))
       (cancelled.status === JobStatus.Cancelled) and
         (partly(1L) === Some("AbC")) and (partly(2L) === Some("ABC")) and
         (partly(11L) === Some("[[User:Liliia2022|Liliia2022]]")) and
-        (next.status === JobStatus.Done) and (authors === expected)
+        (next.status === JobStatus.Done) and (f.authors === expected)
     }
 
     "run one at a time" in {
-      val jobs = scheduler(new Handler(new Commons))
-      val first = DB.localTx(implicit s => jobs.enqueue(AuthorNormalizeHandler.newJob(root)))
-      val second = DB.localTx(implicit s => jobs.enqueue(AuthorNormalizeHandler.newJob(root)))
+      val jobs = scheduler(new Handler(new Commons(new Files)))
+      val by = root
+      val first = DB.localTx(implicit s => jobs.enqueue(AuthorNormalizeHandler.newJob(by)))
+      val second = DB.localTx(implicit s => jobs.enqueue(AuthorNormalizeHandler.newJob(by)))
       (first must beRight) and (second.left.toOption.map(_.id) === first.toOption.map(_.id))
     }
   }

@@ -14,8 +14,8 @@ import testkit.TestData.addContestFiles
 /** Saved filters must choose the same files on creation, count and redistribution. */
 class RoundRedistributionFiltersSpec extends DbSpec {
 
-  private def images(ids: Range.Inclusive): Seq[Image] = ids.map { id =>
-    Image(id.toLong, s"File:Image$id.jpg", None, None,
+  private def images(ids: Range.Inclusive)(implicit p: ExamplePages): Seq[Image] = ids.map { id =>
+    Image(p(id.toLong), p.title(id.toLong), None, None,
       width = if (id % 3 == 0) 4000 else 1000,
       height = if (id % 3 == 0) 3000 else 800,
       monumentId = Some(if (id % 2 == 0) s"12-345-$id" else s"14-101-$id"),
@@ -23,22 +23,29 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       mediaType = Some(if (id % 7 == 0) "VIDEO" else "BITMAP"))
   }
 
-  private def addImages(contest: ContestJury, ids: Range.Inclusive): Unit = {
+  private def addImages(contest: ContestJury, ids: Range.Inclusive)(implicit p: ExamplePages): Unit = {
     val added = images(ids)
     addContestFiles(contest.getId, added)
   }
 
-  private def pageIds(roundId: Long): Set[Long] = VoteJdbc.byRound(roundId).map(_.pageId).toSet
+  /** The round's files, by the spec's numbers ([[ExamplePages]]). */
+  private def pageIds(roundId: Long)(implicit p: ExamplePages): Set[Long] =
+    VoteJdbc.byRound(roundId).map(v => p.index(v.pageId)).toSet
+
+  /** The files `imagesByRound` chooses, by the spec's numbers. */
+  private def numbers(images: Iterable[Image])(implicit p: ExamplePages): Set[Long] =
+    images.map(i => p.index(i.pageId)).toSet
 
   "redistribution with saved round filters" should {
     "apply each image filter and their combination to newly imported files, preserving votes" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       addImages(contest, 1 to 10)
       val categories = new DistributeImages(ImageJdbc) {
         override def categoryFileIds(category: Option[String]): Iterable[Long] = category match {
-          case Some("Category:Included") => Seq(2L, 3L, 12L, 13L)
-          case Some("Category:Excluded") => Seq(3L, 4L, 13L, 14L)
+          case Some("Category:Included") => p(Seq(2L, 3L, 12L, 13L))
+          case Some("Category:Excluded") => p(Seq(3L, 4L, 13L, 14L))
           case _                         => Nil
         }
       }
@@ -75,14 +82,15 @@ class RoundRedistributionFiltersSpec extends DbSpec {
         service.distributeNewImages(round.getId) === newCount
         val actual = VoteJdbc.byRound(round.getId)
         (pageIds(round.getId) === expected) and
-          (actual.filter(_.pageId <= 10).toSet === original.toSet) and
+          (actual.filter(v => p.index(v.pageId) <= 10).toSet === original.toSet) and
           (service.newFilesCount(round.getId) === 0L) and
           (service.distributeNewImages(round.getId) === 0)
       }.reduce(_ and _)
     }
 
     "apply saved selection and rating thresholds when previous rounds gain files" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       addImages(contest, 1 to 10)
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
@@ -90,8 +98,8 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       val binary = service.createNewRound(source, jurors.map(_.getId))
       val rated = service.createNewRound(source.copy(rates = Round.ratesById(5)), jurors.map(_.getId))
       def vote(round: Round): Unit = VoteJdbc.byRound(round.getId).foreach { row =>
-        val rate = if (round.isBinary) { if (row.pageId % 3 == 0) 1 else 0 }
-        else (row.pageId % 5 + 1).toInt
+        val rate = if (round.isBinary) { if (p.index(row.pageId) % 3 == 0) 1 else 0 }
+        else (p.index(row.pageId) % 5 + 1).toInt
         TestData.rateVote(row.pageId, row.juryId, round.getId, rate)
       }
       vote(binary)
@@ -121,7 +129,8 @@ class RoundRedistributionFiltersSpec extends DbSpec {
     }
 
     "pick a yes/no round's top-N by the round's binary order, with and without \"selected by\"" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2, 3, 4, 5)
       addImages(contest, 1 to 3)
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
@@ -130,7 +139,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       // A (1): 3 approvals, 2 rejections; B (2): 2 approvals, 3 unrated; C (3): 1 approval
       val votes = Map(1L -> Seq(1, 1, 1, -1, -1), 2L -> Seq(1, 1, 0, 0, 0), 3L -> Seq(1, 0, 0, 0, 0))
       for ((pageId, rates) <- votes; (juror, rate) <- jurors.zip(rates))
-        TestData.rateVote(pageId, juror.getId, binary.getId, rate)
+        TestData.rateVote(p(pageId), juror.getId, binary.getId, rate)
 
       val top1 = source.copy(previous = Some(binary.getId.toString), topImages = Some(1))
       def order(o: BinaryOrder) = Some(o)
@@ -151,7 +160,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
         // a new round's submission stores the default order unless another is chosen
         val submitted = settings.withExplicitTopOrder(prevBinary = true)
         val reference =
-          inMemory.imagesByRound(TestData.insertRound(submitted.copy(number = 99)), Seq(binary)).map(_.pageId).toSet
+          numbers(inMemory.imagesByRound(TestData.insertRound(submitted.copy(number = 99)), Seq(binary)))
         TestData.setRoundActive(binary.getId, active = true)
         val round = service.createNewRound(settings, jurors.map(_.getId))
         TestData.setRoundActive(binary.getId, active = true)
@@ -166,14 +175,15 @@ class RoundRedistributionFiltersSpec extends DbSpec {
     }
 
     "store and record no binary order for a top-N from a rated previous round" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       addImages(contest, 1 to 3)
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
       val source = Round(None, 0, Some("Source"), contest.getId, active = true, rates = Round.ratesById(5))
       val rated = service.createNewRound(source, jurors.map(_.getId))
       for ((pageId, rate) <- Seq(1L -> 2, 2L -> 5, 3L -> 3); juror <- jurors)
-        TestData.rateVote(pageId, juror.getId, rated.getId, rate)
+        TestData.rateVote(p(pageId), juror.getId, rated.getId, rate)
       TestData.setRoundActive(rated.getId, active = true)
       val top = source.copy(previous = Some(rated.getId.toString), topImages = Some(1),
         topBinaryOrder = Some(BinaryOrder.Difference))
@@ -185,7 +195,8 @@ class RoundRedistributionFiltersSpec extends DbSpec {
     }
 
     "pick the top-N of a round from before V72 (no order stored) by the legacy rate-sum rule" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2, 3, 4, 5)
       addImages(contest, 1 to 3)
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
@@ -194,7 +205,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       // A (1): 3 approvals, 2 rejections (sum 1); B (2): 2 approvals (sum 2); C (3): 1 approval (sum 1)
       val votes = Map(1L -> Seq(1, 1, 1, -1, -1), 2L -> Seq(1, 1, 0, 0, 0), 3L -> Seq(1, 0, 0, 0, 0))
       for ((pageId, rates) <- votes; (juror, rate) <- jurors.zip(rates))
-        TestData.rateVote(pageId, juror.getId, binary.getId, rate)
+        TestData.rateVote(p(pageId), juror.getId, binary.getId, rate)
 
       // as rounds stored before V72 are: a top-N and no order, filled by "Distribute new files"
       val old = source.copy(previous = Some(binary.getId.toString), topImages = Some(1), number = 2)
@@ -207,7 +218,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       cases.zipWithIndex.map { case ((settings, expected), i) =>
         val round = TestData.insertRound(settings)
         TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
-        val reference = inMemory.imagesByRound(round, Seq(binary)).map(_.pageId).toSet
+        val reference = numbers(inMemory.imagesByRound(round, Seq(binary)))
         service.distributeNewImages(round.getId)
         val job = service.distributionJob(round.getId).get
         ((i, pageIds(round.getId), reference) === ((i, expected, expected))) and
@@ -219,7 +230,8 @@ class RoundRedistributionFiltersSpec extends DbSpec {
 
     "read \"selected by at least 0\" as no filter: all files of a yes/no previous round" in {
       // the old form's way of saying no filter (V73 sets it to NULL), never "unrated votes only"
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       addImages(contest, 1 to 10)
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
@@ -227,7 +239,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       val binary = service.createNewRound(source, jurors.map(_.getId))
       // approved (3, 6, 9), rejected (1, 4, 7, 10) and unrated (2, 5, 8) files
       def vote(): Unit = VoteJdbc.byRound(binary.getId).foreach { row =>
-        val rate = (row.pageId % 3).toInt match { case 0 => 1; case 1 => -1; case _ => 0 }
+        val rate = (p.index(row.pageId) % 3).toInt match { case 0 => 1; case 1 => -1; case _ => 0 }
         TestData.rateVote(row.pageId, row.juryId, binary.getId, rate)
       }
       vote()
@@ -239,7 +251,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       service.distributeNewImages(binary.getId)
       vote()
       val inMemory = new DistributeImages(ImageJdbc)
-      val reference = rounds.map(r => inMemory.imagesByRound(r, Seq(binary)).map(_.pageId).toSet)
+      val reference = rounds.map(r => numbers(inMemory.imagesByRound(r, Seq(binary))))
       val counts = rounds.map(r => service.newFilesCount(r.getId))
       val added = rounds.map(r => service.distributeNewImages(r.getId))
       (created === Seq((1L to 10L).toSet, (1L to 10L).toSet, Set(3L, 6L, 9L))) and
@@ -251,7 +263,8 @@ class RoundRedistributionFiltersSpec extends DbSpec {
     }
 
     "exclude the files rejected by at least N jurors, with \"selected by\" and a top-N, on every path" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2, 3, 4, 5)
       addImages(contest, 1 to 10)
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
@@ -262,7 +275,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
         4 -> Seq(0, 0, 0, 0, 0), 5 -> Seq(1, 1, -1, -1, 0), 6 -> Seq(1, 1, 1, 1, -1), 7 -> Seq(-1, 0, 0, 0, 0),
         8 -> Seq(1, 0, 0, 0, 0), 9 -> Seq(-1, -1, -1, 0, 0), 0 -> Seq(1, 1, 0, 0, 0))
       def vote(): Unit =
-        for (row <- VoteJdbc.byRound(binary.getId); (juror, rate) <- jurors.zip(votes((row.pageId % 10).toInt))
+        for (row <- VoteJdbc.byRound(binary.getId); (juror, rate) <- jurors.zip(votes((p.index(row.pageId) % 10).toInt))
           if juror.getId == row.juryId)
           TestData.rateVote(row.pageId, row.juryId, binary.getId, rate)
       vote()
@@ -282,7 +295,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       val created = cases.zipWithIndex.map { case ((settings, expected), i) =>
         val round = TestData.insertRound(settings)
         TestData.addRoundUsers(round, jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
-        val reference = inMemory.imagesByRound(round, Seq(binary)).map(_.pageId).toSet
+        val reference = numbers(inMemory.imagesByRound(round, Seq(binary)))
         val count = service.newFilesCount(round.getId)
         service.distributeNewImages(round.getId)
         (round, (i, pageIds(round.getId), reference, count) === ((i, expected, expected, expected.size.toLong)))
@@ -294,7 +307,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       vote()
       val newFiles = cases.zip(created).filter(_._1._1.topImages.isEmpty).map { case ((_, expected), (round, _)) =>
         val added = expected.map(_ + 10)
-        val reference = inMemory.imagesByRound(round, Seq(binary)).map(_.pageId).toSet
+        val reference = numbers(inMemory.imagesByRound(round, Seq(binary)))
         val count = service.newFilesCount(round.getId)
         val distributed = service.distributeNewImages(round.getId)
         (round.getId, reference, count, distributed, pageIds(round.getId)) ===
@@ -305,7 +318,8 @@ class RoundRedistributionFiltersSpec extends DbSpec {
     }
 
     "apply rejected-by from a rated previous round to its worst marks (its option off), ignore it with no previous round, on every path" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       addImages(contest, 1 to 10)
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
@@ -314,7 +328,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       // rows with a negative rate: a ✗ (the round's option off now, Round.rejects), which
       // rejected-by counts as a yes/no round's "no"
       def vote(): Unit = VoteJdbc.byRound(rated.getId).foreach { row =>
-        TestData.rateVote(row.pageId, row.juryId, rated.getId, if (row.pageId % 2 == 0) -1 else 3)
+        TestData.rateVote(row.pageId, row.juryId, rated.getId, if (p.index(row.pageId) % 2 == 0) -1 else 3)
       }
       vote()
       val fromRated = source.copy(previous = Some(rated.getId.toString), distribution = 1)
@@ -329,8 +343,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       vote()
       val inMemory = new DistributeImages(ImageJdbc)
       val reference = pairs.map(_.map(r =>
-        inMemory.imagesByRound(r, RoundDistributionHandler.previousRounds(r))
-          .map(_.pageId).toSet))
+        numbers(inMemory.imagesByRound(r, RoundDistributionHandler.previousRounds(r)))))
       val counts = pairs.map(_.map(r => service.newFilesCount(r.getId)))
       val added = pairs.map(_.map(r => service.distributeNewImages(r.getId)))
       // from the rated round with rejected-by 1: its files without a ✗ (the odd ones); else all
@@ -345,7 +358,8 @@ class RoundRedistributionFiltersSpec extends DbSpec {
     }
 
     "evaluate the rejections of each of two yes/no previous rounds on its own, on every path" in {
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       addImages(contest, 1 to 10)
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
@@ -358,7 +372,7 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       // rejected by 1 only those rejected in both rounds
       def vote(): Unit = Seq(first -> 2, second -> 3).foreach { case (round, divisor) =>
         VoteJdbc.byRound(round.getId).foreach { row =>
-          val rate = if (row.juryId == jurors.head.getId && row.pageId % divisor == 0) -1 else 1
+          val rate = if (row.juryId == jurors.head.getId && p.index(row.pageId) % divisor == 0) -1 else 1
           TestData.rateVote(row.pageId, row.juryId, round.getId, rate)
         }
       }
@@ -371,14 +385,14 @@ class RoundRedistributionFiltersSpec extends DbSpec {
       val inMemory = new DistributeImages(ImageJdbc)
       val created = cases.map { case (settings, expected) =>
         val round = service.createNewRound(settings, jurors.map(_.getId))
-        (round, expected, pageIds(round.getId), inMemory.imagesByRound(round, Seq(first, second)).map(_.pageId).toSet)
+        (round, expected, pageIds(round.getId), numbers(inMemory.imagesByRound(round, Seq(first, second))))
       }
       addImages(contest, 11 to 20)
       Seq(first, second).foreach(r => service.distributeNewImages(r.getId))
       vote()
       created.map { case (round, expected, before, beforeReference) =>
         val added = expected.filter(_ > 10)
-        val reference = inMemory.imagesByRound(round, Seq(first, second)).map(_.pageId).toSet
+        val reference = numbers(inMemory.imagesByRound(round, Seq(first, second)))
         val count = service.newFilesCount(round.getId)
         val distributed = service.distributeNewImages(round.getId)
         (before === expected.filter(_ <= 10)) and (beforeReference === Set.empty[Long]) and
@@ -389,18 +403,19 @@ class RoundRedistributionFiltersSpec extends DbSpec {
 
     "ignore \"selected by at least 0\" in a round with no previous round" in {
       // V73 sets such a 0 to NULL: it must distribute as no filter does, on every path
-      implicit val contest: ContestJury = createContests(1).head
+      implicit val contest: ContestJury = newContest()
+      implicit val p: ExamplePages = new ExamplePages
       val jurors = createUsers("jury", 1, 2)
       addImages(contest, 1 to 10)
       val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 3))
       val source = Round(None, 0, Some("No previous"), contest.getId, distribution = 1, active = true)
       val rounds =
         Seq(None, Some(0)).map(by => service.createNewRound(source.copy(prevSelectedBy = by), jurors.map(_.getId)))
-      def rows(round: Round) = VoteJdbc.byRound(round.getId).map(s => (s.pageId, s.juryId)).toSet
+      def rows(round: Round) = VoteJdbc.byRound(round.getId).map(s => (p.index(s.pageId), s.juryId)).toSet
       val created = rounds.map(rows)
       addImages(contest, 11 to 20)
       val inMemory = new DistributeImages(ImageJdbc)
-      val reference = rounds.map(r => inMemory.imagesByRound(r, Nil).map(_.pageId).toSet)
+      val reference = rounds.map(r => numbers(inMemory.imagesByRound(r, Nil)))
       val counts = rounds.map(r => service.newFilesCount(r.getId))
       val added = rounds.map(r => service.distributeNewImages(r.getId))
       (roundDao.findById(rounds(1).getId).get.prevSelectedBy must beSome(0)) and

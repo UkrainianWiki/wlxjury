@@ -7,6 +7,7 @@ import services.TestRoundServices
 import testkit.DbSpec
 import testkit.TestData
 import testkit.TestData.addToContestCategory
+import testkit.Unique
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -47,11 +48,12 @@ class WritePathLockSpec extends DbSpec {
   "a juror's vote (W1, h4; as the gallery casts it, VoteJdbc.rateIfOpen)" should {
 
     "wait for a writer holding its row by primary key, and see the vote gone" in withPool { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
+      val file = Unique.pageIds(1).head
       val Seq(juror) = createUsers("jury", 1)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
-      TestData.insertImages(Seq(image(1)))
-      val vote = TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = round)
+      TestData.insertImages(Seq(image(file)))
+      val vote = TestData.insertVote(file, rate = 0, juryId = juror.getId, roundId = round)
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // a delete of the vote as the bulk writers do it: the clustered row first (by a range
@@ -61,20 +63,21 @@ class WritePathLockSpec extends DbSpec {
         implicit s => sql"DELETE FROM vote WHERE id = ${vote.getId}".update()
       }
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, PageRates))
+      val voting = Future(VoteJdbc.rateIfOpen(file, juror.getId, round, 1, PageRates))
       (LockWaits.rowLockWaits("vote", vote.getId, Seq("X"), voting) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(deleter, 30.seconds) === 1) and (Await.result(voting, 30.seconds) === Right(0)) and
-          (VoteJdbc.findBy(1L, juror.getId, round) must beNone)
+          (VoteJdbc.findBy(file, juror.getId, round) must beNone)
       }
     }
 
     "rate the row that replaced its vote while it waited (a restore's moved-back vote)" in withPool { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
+      val file = Unique.pageIds(1).head
       val Seq(juror) = createUsers("jury", 1)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
-      TestData.insertImages(Seq(image(1)))
-      val vote = TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = round)
+      TestData.insertImages(Seq(image(file)))
+      val vote = TestData.insertVote(file, rate = 0, juryId = juror.getId, roundId = round)
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // as ImageJdbc.moveVotesBack replaces an unrated new vote by the rated one moved back:
@@ -84,25 +87,26 @@ class WritePathLockSpec extends DbSpec {
         ready) {
         implicit s =>
           sql"DELETE FROM vote WHERE id = ${vote.getId}".update()
-          sql"""INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, ${juror.getId}, $round, 3)"""
+          sql"""INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES ($file, ${juror.getId}, $round, 3)"""
             .updateAndReturnGeneratedKey()
       }
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, PageRates))
+      val voting = Future(VoteJdbc.rateIfOpen(file, juror.getId, round, 1, PageRates))
       (LockWaits.rowLockWaits("vote", vote.getId, Seq("X"), voting) === "LOCK WAIT") and {
         go.countDown()
         val restored = Await.result(restorer, 30.seconds)
         (restored !== vote.getId) and (Await.result(voting, 30.seconds) === Right(1)) and
-          (VoteJdbc.findBy(1L, juror.getId, round).map(v => v.getId -> v.rate) === Some(restored -> 1))
+          (VoteJdbc.findBy(file, juror.getId, round).map(v => v.getId -> v.rate) === Some(restored -> 1))
       }
     }
 
     "wait for the juror's stop on the round, and be refused" in withPool { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
+      val file = Unique.pageIds(1).head
       val Seq(juror) = createUsers("jury", 1)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
-      TestData.insertImages(Seq(image(1)))
-      TestData.insertVote(1L, rate = 0, juryId = juror.getId, roundId = round)
+      TestData.insertImages(Seq(image(file)))
+      TestData.insertVote(file, rate = 0, juryId = juror.getId, roundId = round)
       sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($round, ${juror.getId}, 'jury', TRUE)"
         .update.apply()(AutoSession)
       val ready = new CountDownLatch(1)
@@ -110,32 +114,33 @@ class WritePathLockSpec extends DbSpec {
       val stop = held({ implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $round".update(); () },
         go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, PageRates))
+      val voting = Future(VoteJdbc.rateIfOpen(file, juror.getId, round, 1, PageRates))
       (LockWaits.lockWait(voting) === "LOCK WAIT") and {
         go.countDown()
         Await.result(stop, 30.seconds)
         (Await.result(voting, 30.seconds) === Right(0)) and
-          (VoteJdbc.findBy(1L, juror.getId, round).map(_.rate) === Some(0))
+          (VoteJdbc.findBy(file, juror.getId, round).map(_.rate) === Some(0))
       }
     }
   }
 
   "a round's activation (h5)" should {
     "wait for a restore of a deleted file, and leave its votes in the round" in withPool { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
+      val file = Unique.pageIds(1).head
       val jurors = createUsers("jury", 1, 2)
       val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = false)).getId
-      TestData.insertImages(Seq(image(1)))
-      jurors.foreach(j => TestData.insertVote(1L, rate = 0, juryId = j.getId, roundId = round))
+      TestData.insertImages(Seq(image(file)))
+      jurors.foreach(j => TestData.insertVote(file, rate = 0, juryId = j.getId, roundId = round))
       // deleted on Commons while the round was closed: its votes stay until the round opens
-      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update.apply()(AutoSession)
+      sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = $file".update.apply()(AutoSession)
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // DeletedFiles.restore's lock and clear, held (deleted_at is indexed: its index's entries held too)
       val restorer = new LockWaits.Connection
       val restore = held(
         { implicit s =>
-          restorer.record(); ImageJdbc.lockFiles(Seq(1L)); ImageJdbc.clearDeleted(Seq(1L))
+          restorer.record(); ImageJdbc.lockFiles(Seq(file)); ImageJdbc.clearDeleted(Seq(file))
         },
         go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
@@ -145,7 +150,7 @@ class WritePathLockSpec extends DbSpec {
         Await.result(restore, 30.seconds)
         (Await.result(opening, 30.seconds) must beTrue) and
           (VoteJdbc.byRound(round).size === 2) and
-          (RoundImageJdbc.find(round, 1L).map(_.status) === Some(RoundImageJdbc.Status.In)) and
+          (RoundImageJdbc.find(round, file).map(_.status) === Some(RoundImageJdbc.Status.In)) and
           (RoundImageInvariants.violations(round) must beEmpty)
       }
     }
@@ -153,15 +158,16 @@ class WritePathLockSpec extends DbSpec {
 
   "a distribution chunk (h6)" should {
     "wait for a monument id change of its file, and copy the new id" in withPool { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
       val jurors = createUsers("jury", 1, 2)
-      val images = (1L to 3L).map(i => image(i))
+      val Seq(p1, p2, p3) = Unique.pageIds(3)
+      val images = Seq(p1, p2, p3).map(i => image(i))
       TestData.insertImages(images)
-      addToContestCategory(contest.getId, images.filter(_.pageId != 2L))
+      addToContestCategory(contest.getId, images.filter(_.pageId != p2))
       val service = TestRoundServices.roundService()
       val round = service.createNewRound(Round(None, 1, Some("R"), contest.getId, distribution = 0, active = true),
         jurors.map(_.getId)).getId
-      addToContestCategory(contest.getId, images.filter(_.pageId == 2L)) // "Distribute new files" adds it
+      addToContestCategory(contest.getId, images.filter(_.pageId == p2)) // "Distribute new files" adds it
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // ImageJdbc.updateMonumentIdIn on file 2 (in no round now), held after the image's update
@@ -169,17 +175,17 @@ class WritePathLockSpec extends DbSpec {
       val change = held(
         { implicit s =>
           changer.record()
-          RoundWrites.lockForFiles(Seq(2L))
-          sql"UPDATE images SET monument_id = '46-101-0002' WHERE page_id = 2".update(); ()
+          RoundWrites.lockForFiles(Seq(p2))
+          sql"UPDATE images SET monument_id = '46-101-0002' WHERE page_id = $p2".update(); ()
         },
-        go, ready)(implicit s => ImageJdbc.updateMonumentIdIn(2L, "46-101-0002"))
+        go, ready)(implicit s => ImageJdbc.updateMonumentIdIn(p2, "46-101-0002"))
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val distribute = Future(service.distributeNewImages(round))
       (LockWaits.waitsFor(changer, "images", "S", distribute) === "LOCK WAIT") and {
         go.countDown()
         Await.result(change, 30.seconds)
         (Await.result(distribute, 60.seconds) === 1) and
-          (VoteJdbc.byRound(round).filter(_.pageId == 2L).map(_.monumentId).distinct === Seq(Some("46-101-0002"))) and
+          (VoteJdbc.byRound(round).filter(_.pageId == p2).map(_.monumentId).distinct === Seq(Some("46-101-0002"))) and
           (RoundImageInvariants.violations(round) must beEmpty)
       }
     }

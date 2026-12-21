@@ -6,6 +6,7 @@ import scalikejdbc._
 import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import scala.concurrent.duration._
@@ -45,16 +46,19 @@ class VotePauseLockSpec extends DbSpec {
 
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", Some(s"url$id"), None, 640, 480, Some("07-101-0001"))
 
-  /** An open round of `files` files, each with an unrated vote of the juror, the juror active in it. */
-  private def fixture(files: Int = 1): (Long, Long) = {
-    implicit val contest: ContestJury = createContests(10).head
+  /** An open round of `files` files, each with an unrated vote of the juror, the juror active in it: the round, the
+    * juror and the files' page ids ([[Unique.pageIds]], ascending).
+    */
+  private def fixture(files: Int = 1): (Long, Long, Seq[Long]) = {
+    implicit val contest: ContestJury = newContest()
     val Seq(juror) = createUsers("jury", 1)
     val round = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
-    TestData.insertImages((1L to files.toLong).map(image))
-    (1L to files.toLong).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = round))
+    val pages = Unique.pageIds(files)
+    TestData.insertImages(pages.map(image))
+    pages.foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = round))
     sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($round, ${juror.getId}, 'jury', TRUE)"
       .update.apply()(AutoSession)
-    (round, juror.getId)
+    (round, juror.getId, pages)
   }
 
   /** A job's "stop" as R4's and R5's take it: the round locked for update, its pausing job active (the round's
@@ -68,16 +72,19 @@ class VotePauseLockSpec extends DbSpec {
     Round.freeze(Seq(round))
   }
 
-  private def rateOf(round: Long, juror: Long, page: Long = 1L): Option[Int] =
+  private def rateOf(round: Long, juror: Long, page: Long): Option[Int] =
     VoteJdbc.findBy(page, juror, round).map(_.rate)
 
   /** Server deadlocks so far (the status counter, global): the 40-vote example's delta must be 0. */
   private def deadlocks(): Long =
     sql"SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'".map(_.long(2)).single().getOrElse(0L)
 
-  /** A criterion of the round, for its votes' criteria rates. */
+  /** A criterion of its own (a unique name: the catalogue's names are unique), the round's, for its votes' criteria
+    * rates.
+    */
   private def criterionOf(round: Long): Long = {
-    val criterion = CriterionJdbc.add("Pause spec quality", None).map(_.id).getOrElse(CriterionJdbc.all().head.id)
+    val name = Unique.name("Pause spec quality")
+    val criterion = CriterionJdbc.add(name, None).map(_.id).getOrElse(sys.error(s"criterion $name not added"))
     sql"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($round, 1, $criterion)".update.apply()(
       AutoSession)
     criterion
@@ -87,46 +94,45 @@ class VotePauseLockSpec extends DbSpec {
 
     "refuse a vote started while the freeze is held: it waits for the commit, then finds the round paused" in
       withPool() { implicit ec =>
-        val (round, juror) = fixture()
+        val (round, juror, pages) = fixture()
         val ready = new CountDownLatch(1)
         val go = new CountDownLatch(1)
         val stop = held(freeze(round)(_), go, ready)(_ => ())
         ready.await(30, TimeUnit.SECONDS) must beTrue
-        val voting = Future(VoteJdbc.rateIfOpen(1L, juror, round, 1, PageRates))
+        val voting = Future(VoteJdbc.rateIfOpen(pages.head, juror, round, 1, PageRates))
         (lockWait(voting) === "LOCK WAIT") and {
           go.countDown()
           Await.result(stop, 30.seconds)
-          (Await.result(voting, 30.seconds) === Left(Round.VoteGate.Paused)) and (rateOf(round, juror) === Some(0))
+          (Await.result(voting, 30.seconds) === Left(Round.VoteGate.Paused)) and (rateOf(round, juror,
+            pages.head) === Some(0))
         }
       }
 
     "hold the freeze back while a vote is in progress: the vote commits first, then the round is frozen" in
       withPool() { implicit ec =>
-        val (round, juror) = fixture()
+        val (round, juror, pages) = fixture()
         val ready = new CountDownLatch(1)
         val go = new CountDownLatch(1)
         // a vote's transaction past its gate, before its write
         val voting = held(s => Round.voteGate(round, PageRates)(s) must_=== Round.VoteGate.Open, go, ready) {
           implicit s =>
-            TestData.rateVote(1L, juror, round, 1)
+            TestData.rateVote(pages.head, juror, round, 1)
         }
         ready.await(30, TimeUnit.SECONDS) must beTrue
         val freezing = Future(DB.localTx { implicit s => freeze(round); Round.isPaused(round) })
         (lockWait(freezing) === "LOCK WAIT") and {
           go.countDown()
           (Await.result(voting, 30.seconds) === 1) and (Await.result(freezing, 30.seconds) must beTrue) and
-            (rateOf(round, juror) === Some(1)) and
-            (VoteJdbc.rateIfOpen(1L, juror, round, 0, PageRates) === Left(Round.VoteGate.Paused)) and
-            (rateOf(round, juror) === Some(1))
+            (rateOf(round, juror, pages.head) === Some(1)) and
+            (VoteJdbc.rateIfOpen(pages.head, juror, round, 0, PageRates) === Left(Round.VoteGate.Paused)) and
+            (rateOf(round, juror, pages.head) === Some(1))
         }
       }
 
     "refuse a criterion's rate the same way while the freeze is held" in withPool() { implicit ec =>
-      val (round, juror) = fixture()
-      val criterion = CriterionJdbc.add("Pause spec quality", None).map(_.id).getOrElse(CriterionJdbc.all().head.id)
-      sql"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($round, 1, $criterion)".update.apply()(
-        AutoSession)
-      val vote = VoteJdbc.findBy(1L, juror, round).get.getId
+      val (round, juror, pages) = fixture()
+      val criterion = criterionOf(round)
+      val vote = VoteJdbc.findBy(pages.head, juror, round).get.getId
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       val stop = held(freeze(round)(_), go, ready)(_ => ())
@@ -141,19 +147,17 @@ class VotePauseLockSpec extends DbSpec {
     }
 
     "rate only a vote of the round it gates: another round's vote is not found" in {
-      val (round, juror) = fixture()
-      val other = TestData.insertRound(Round(None, 2, None, createContests(11).head.getId, active = true)).getId
-      val criterion = CriterionJdbc.add("Pause spec quality", None).map(_.id).getOrElse(CriterionJdbc.all().head.id)
-      sql"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($round, 1, $criterion)".update.apply()(
-        AutoSession)
-      val vote = VoteJdbc.findBy(1L, juror, round).get.getId
+      val (round, juror, pages) = fixture()
+      val other = TestData.insertRound(Round(None, 2, None, newContest().getId, active = true)).getId
+      val criterion = criterionOf(round)
+      val vote = VoteJdbc.findBy(pages.head, juror, round).get.getId
       CriteriaRate.rateCriterionIfOpen(other, vote, criterion, 4, PageRates) === Right(None)
     }
 
     "finish many votes beside a job's steps on the round without a deadlock, each written or refused whole" in
       withPool(12) { implicit ec =>
         val files = 40
-        val (round, juror) = fixture(files)
+        val (round, juror, pages) = fixture(files)
         // a job: freeze, a step that locks the round then every vote row (as a trim window), then release
         val job = Future {
           DB.localTx { implicit s => freeze(round) }
@@ -168,10 +172,10 @@ class VotePauseLockSpec extends DbSpec {
           }
         }
         val deadlocksBefore = deadlocks()
-        val votes = (1L to files.toLong).map(p => p -> Future(VoteJdbc.rateIfOpen(p, juror, round, 1, PageRates)))
+        val votes = pages.map(p => p -> Future(VoteJdbc.rateIfOpen(p, juror, round, 1, PageRates)))
         val results = votes.map { case (p, f) => p -> Await.result(f, 60.seconds) }
         Await.result(job, 60.seconds)
-        val stored = (1L to files.toLong).map(p => p -> rateOf(round, juror, p)).toMap
+        val stored = pages.map(p => p -> rateOf(round, juror, p)).toMap
         // each vote either written (rate 1) or refused (rate 0): none lost, none half done
         (deadlocks() - deadlocksBefore === 0L) and (results.collect {
           case (p, Right(n)) if n != 1 => p
@@ -183,8 +187,8 @@ class VotePauseLockSpec extends DbSpec {
 
     "keep the gate and the write in one transaction: a vote waiting on its row still holds the freeze back" in
       withPool(3) { implicit ec =>
-        val (round, juror) = fixture()
-        val vote = VoteJdbc.findBy(1L, juror, round).get.getId
+        val (round, juror, pages) = fixture()
+        val vote = VoteJdbc.findBy(pages.head, juror, round).get.getId
         val ready = new CountDownLatch(1)
         val go = new CountDownLatch(1)
         // T0 holds the vote row
@@ -192,7 +196,7 @@ class VotePauseLockSpec extends DbSpec {
           go, ready)(_ => ())
         ready.await(30, TimeUnit.SECONDS) must beTrue
         // the vote passes its gate (the round shared) and waits on the row
-        val voting = Future(VoteJdbc.rateIfOpen(1L, juror, round, 1, PageRates))
+        val voting = Future(VoteJdbc.rateIfOpen(pages.head, juror, round, 1, PageRates))
         val voteWaits = LockWaits.lockWaits(1, voting)
         // the freeze waits for the vote's shared lock on the round: two transactions waiting
         val freezing = Future(DB.localTx { implicit s => freeze(round); Round.isPaused(round) })
@@ -201,13 +205,13 @@ class VotePauseLockSpec extends DbSpec {
         Await.result(t0, 30.seconds)
         (voteWaits === "LOCK WAIT") and (freezeWaits === "LOCK WAIT") and
           (Await.result(voting, 30.seconds) === Right(1)) and (Await.result(freezing, 30.seconds) must beTrue) and
-          (rateOf(round, juror) === Some(1))
+          (rateOf(round, juror, pages.head) === Some(1))
       }
 
     "keep the gate and the criterion's rate in one transaction the same way" in withPool(3) { implicit ec =>
-      val (round, juror) = fixture()
+      val (round, juror, pages) = fixture()
       val criterion = criterionOf(round)
-      val vote = VoteJdbc.findBy(1L, juror, round).get.getId
+      val vote = VoteJdbc.findBy(pages.head, juror, round).get.getId
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       val t0 = held({ implicit s => sql"SELECT id FROM vote WHERE id = $vote FOR UPDATE".map(_.long(1)).single(); () },
@@ -228,22 +232,22 @@ class VotePauseLockSpec extends DbSpec {
   "a juror's vote and a long holder of the round" should {
 
     "answer busy within the gate's bound, writing nothing, never an error" in withPool() { implicit ec =>
-      val (round, juror) = fixture()
+      val (round, juror, pages) = fixture()
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // a structural writer holding the round for update longer than the gate waits (an import's step, say)
       val holder = held(s => RoundWrites.lock(Seq(round))(s), go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val t0 = System.nanoTime()
-      val answer = VoteJdbc.rateIfOpen(1L, juror, round, 1, PageRates)
+      val answer = VoteJdbc.rateIfOpen(pages.head, juror, round, 1, PageRates)
       val tookMs = (System.nanoTime() - t0) / 1000000L
       go.countDown()
       Await.result(holder, 30.seconds)
       (answer === Left(Round.VoteGate.Busy)) and (tookMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 2000L)) and
         (tookMs must beGreaterThanOrEqualTo(Round.VoteGateWaitSeconds * 1000L - 500L)) and
-        (rateOf(round, juror) === Some(0)) and
+        (rateOf(round, juror, pages.head) === Some(0)) and
         // once the holder is gone, the vote goes in
-        (VoteJdbc.rateIfOpen(1L, juror, round, 1, PageRates) === Right(1))
+        (VoteJdbc.rateIfOpen(pages.head, juror, round, 1, PageRates) === Right(1))
     }
   }
 }

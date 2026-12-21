@@ -7,6 +7,7 @@ import org.scalawiki.wlx.dto.Monument
 import scalikejdbc._
 import testkit.RollbackDbSpec
 import testkit.TestData
+import testkit.Unique
 
 class RegionStatSpec extends RollbackDbSpec {
 
@@ -22,15 +23,15 @@ class RegionStatSpec extends RollbackDbSpec {
   private def insertMonuments(monuments: Seq[Monument])(implicit session: DBSession): Unit =
     TestData.insertMonuments(monuments)
 
-  /** The votes, in their rounds: a vote adds its file to its round (round_image, V84) only if
-    * the round exists, and the whole round's regions are read from those rows.
+  /** A round of a contest of its own: a vote adds its file to its round (round_image, V84) only if the round exists,
+    * and the whole round's regions are read from those rows.
     */
-  private def insertSelections(selections: Seq[Vote])(implicit session: DBSession): Unit = {
-    selections.map(_.roundId).distinct.foreach { id =>
-      sql"INSERT IGNORE INTO round (id, number, contest_id, rates) VALUES ($id, 1, 1, 1)".update()
-    }
+  private def newRound()(implicit session: DBSession): Long =
+    TestData.insertRound(Round(None, 1, None, newContest().getId)).getId
+
+  /** The votes, in their rounds ([[newRound]]). */
+  private def insertSelections(selections: Seq[Vote])(implicit session: DBSession): Unit =
     TestData.insertVotes(selections)
-  }
 
   private def selection(pageId: Long, userId: Long, roundId: Long, monumentId: Option[String]): Vote =
     Vote(pageId = pageId, juryId = userId, roundId = roundId, rate = 1, monumentId = monumentId)
@@ -38,17 +39,19 @@ class RegionStatSpec extends RollbackDbSpec {
   "byRegionStat" should {
 
     "return empty when no selections exist for the round" in new AutoRollbackDb {
+      // no such round: an id below the database's first, 1,000,000
       val regions = SelectionQuery(roundId = Some(999L)).byRegionStat()
       regions must_== Map.empty
     }
 
     "return one region code for images all from the same region" in new AutoRollbackDb {
-      val roundId = 10L
+      val Seq(p1, p2, p3) = Unique.pageIds(3)
+      val roundId = newRound()
       val userId = 1L
       val imgs = Seq(
-        image(101L, "07-123-0001"),
-        image(102L, "07-456-0002"),
-        image(103L, "07-789-0003")
+        image(p1, "07-123-0001"),
+        image(p2, "07-456-0002"),
+        image(p3, "07-789-0003")
       )
       insertMonuments(imgs.map(i => monument(i.monumentId.get)))
       insertImages(imgs)
@@ -59,11 +62,12 @@ class RegionStatSpec extends RollbackDbSpec {
     }
 
     "return two distinct region codes for images from different regions" in new AutoRollbackDb {
-      val roundId = 20L
+      val Seq(p1, p2) = Unique.pageIds(2)
+      val roundId = newRound()
       val userId = 2L
       val imgs = Seq(
-        image(201L, "07-123-0001"),
-        image(202L, "14-456-0002")
+        image(p1, "07-123-0001"),
+        image(p2, "14-456-0002")
       )
       insertMonuments(imgs.map(i => monument(i.monumentId.get)))
       insertImages(imgs)
@@ -74,27 +78,29 @@ class RegionStatSpec extends RollbackDbSpec {
     }
 
     "return the regions when the monument list was never loaded" in new AutoRollbackDb {
-      val roundId = 25L
+      val Seq(p1, p2, p3) = Unique.pageIds(3)
+      val roundId = newRound()
       val userId = 2L
       val imgs = Seq(
-        image(251L, "07-123-0001"),
-        image(252L, "14-456-0002")
+        image(p1, "07-123-0001"),
+        image(p2, "14-456-0002")
       )
       // and an image without a monument id (a vote row needs its image)
-      insertImages(imgs :+ image(253L, "").copy(monumentId = None))
+      insertImages(imgs :+ image(p3, "").copy(monumentId = None))
       insertSelections(imgs.map(i => selection(i.pageId, userId, roundId, i.monumentId)) :+
-        selection(253L, userId, roundId, None))
+        selection(p3, userId, roundId, None))
 
       val result = SelectionQuery(roundId = Some(roundId)).byRegionStat()
       result.keys.toSeq.sorted must_== Seq("07", "14")
     }
 
     "filter by userId — juror sees only their own regions" in new AutoRollbackDb {
-      val roundId = 30L
+      val Seq(p1, p2) = Unique.pageIds(2)
+      val roundId = newRound()
       val userId3 = 3L
       val userId4 = 4L
-      val imgRegion07 = image(301L, "07-111-0001")
-      val imgRegion14 = image(302L, "14-222-0002")
+      val imgRegion07 = image(p1, "07-111-0001")
+      val imgRegion14 = image(p2, "14-222-0002")
       insertMonuments(Seq(imgRegion07, imgRegion14).map(i => monument(i.monumentId.get)))
       insertImages(Seq(imgRegion07, imgRegion14))
       insertSelections(Seq(
@@ -110,11 +116,12 @@ class RegionStatSpec extends RollbackDbSpec {
     }
 
     "not include regions from a different round" in new AutoRollbackDb {
-      val round1 = 40L
-      val round2 = 41L
+      val Seq(p1, p2) = Unique.pageIds(2)
+      val round1 = newRound()
+      val round2 = newRound()
       val userId = 5L
-      val imgRound1 = image(401L, "07-100-0001")
-      val imgRound2 = image(402L, "14-200-0002")
+      val imgRound1 = image(p1, "07-100-0001")
+      val imgRound2 = image(p2, "14-200-0002")
       insertMonuments(Seq(imgRound1, imgRound2).map(i => monument(i.monumentId.get)))
       insertImages(Seq(imgRound1, imgRound2))
       insertSelections(Seq(

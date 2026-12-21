@@ -5,6 +5,7 @@ import org.specs2.specification.core.Fragment
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** The guards against contests sharing one list of files (a category): a blank title names no
   * category; setting a contest's source never looks a category up by its title (only an import
@@ -81,20 +82,22 @@ class SharedCategoryGuardsSpec extends DbSpec {
   "CategoryLinkJdbc.copyIgnore" should {
 
     "copy from a titled category of one contest" in {
-      insertImagesFor(1L, 2L, 3L)
-      val from = TestData.findOrInsertCategory("Category:Mine")
-      CategoryLinkJdbc.linkIgnore(from, Seq(1L, 2L, 3L))
+      val files = Unique.pageIds(3)
+      insertImagesFor(files: _*)
+      val from = TestData.findOrInsertCategory(Unique.name("Category:Mine"))
+      CategoryLinkJdbc.linkIgnore(from, files)
       val contest = TestData.insertContest(None, "WLE", 2026, "Ukraine", categoryId = Some(from))
       val own = ownCategory(contest.getId)
       DB.localTx(implicit s => CategoryLinkJdbc.copyIgnore(from, own, contest.getId)) must beTrue
-      members(own) === Seq(1L, 2L, 3L)
+      members(own) === files
     }
 
     "copy nothing from a blank-titled category, nor from one of several contests" in {
-      insertImagesFor(1L, 2L, 3L)
+      val files = Unique.pageIds(3)
+      insertImagesFor(files: _*)
       val blank = blankCategory(" ")
       val shared = TestData.findOrInsertCategory("Category:Images from Wiki Loves Earth 2020 in Malaysia")
-      Seq(blank, shared).foreach(c => CategoryLinkJdbc.linkIgnore(c, Seq(1L, 2L, 3L)))
+      Seq(blank, shared).foreach(c => CategoryLinkJdbc.linkIgnore(c, files))
       val a = TestData.insertContest(None, "WLE", 2017, "Ukraine", categoryId = Some(blank))
       TestData.insertContest(None, "WLE", 2020, "Malaysia", categoryId = Some(shared))
       val b = TestData.insertContest(None, "WLE", 2026, "Malaysia", categoryId = Some(shared))

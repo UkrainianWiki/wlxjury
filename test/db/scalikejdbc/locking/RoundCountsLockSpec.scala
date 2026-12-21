@@ -8,6 +8,7 @@ import services.counts.RoundCountsRecompute
 import services.distribution.RoundDistributionHandler
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.sql.DriverManager
 import java.util.concurrent.atomic.AtomicLong
@@ -38,8 +39,11 @@ class RoundCountsLockSpec extends DbSpec {
     finally pool.shutdownNow(): Unit
   }
 
+  /** Files of the page ids given, the n-th of monument `07-101-000<n>`, from 1. */
   private def images(ids: Long*): Seq[Image] = {
-    val imgs = ids.map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"07-101-000$i")))
+    val imgs = ids.zipWithIndex.map { case (id, i) =>
+      Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"07-101-000${i + 1}"))
+    }
     TestData.insertImages(imgs)
     imgs
   }
@@ -48,28 +52,31 @@ class RoundCountsLockSpec extends DbSpec {
     sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"
       .map(_.long(1)).list()
 
-  /** A binary round of files 1 and 2, each with an unrated vote of each juror, its counts clean. */
-  private def setUp(jurorCount: Int)(implicit contest: ContestJury): (Long, Seq[User]) = {
+  /** A binary round of files 1 and 2, each with an unrated vote of each juror, its counts clean: the round, the
+    * jurors and the files' page ids ([[Unique.pageIds]], ascending).
+    */
+  private def setUp(jurorCount: Int)(implicit contest: ContestJury): (Long, Seq[User], Seq[Long]) = {
     val jurors = createUsers("jury", (1 to jurorCount): _*)
     val r = TestData.insertRound(Round(None, 1, None, contest.getId, active = true)).getId
-    images(1L, 2L)
-    TestData.insertVotes(Seq(1L, 2L).flatMap(p => jurors.map(j => Vote(p, j.getId, r, 0))))
+    val files = Unique.pageIds(2)
+    images(files: _*)
+    TestData.insertVotes(files.flatMap(p => jurors.map(j => Vote(p, j.getId, r, 0))))
     recompute.untilClean()
-    (r, jurors)
+    (r, jurors, files)
   }
 
   "a recompute window" should {
     "wait for a vote that has marked its file, and read it once it commits" in withPool() { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1, j2)) = setUp(2)
-      TestData.rateVote(1L, j2.getId, r, -1) // the file's entry, committed
+      implicit val contest: ContestJury = newContest()
+      val (r, Seq(j1, j2), f) = setUp(2)
+      TestData.rateVote(f(0), j2.getId, r, -1) // the file's entry, committed
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // juror 1's vote as the gallery's (VoteJdbc.rateIfOpen: the round shared first, the airtight pause), its file's
       // entry (there already) locked exclusively by the upsert, not committed
       val vote = Future(DB.localTx { implicit s =>
         Round.voteGate(r, PageRates) must_=== Round.VoteGate.Open
-        val n = TestData.rateVote(1L, j1.getId, r, 1)
+        val n = TestData.rateVote(f(0), j1.getId, r, 1)
         held.countDown()
         go.await(30, TimeUnit.SECONDS)
         n
@@ -79,22 +86,22 @@ class RoundCountsLockSpec extends DbSpec {
       (LockWaits.lockWait(window) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(vote, 30.seconds) === 1) and (Await.result(window, 30.seconds).cleared === 1) and
-          (RoundCounts.of(r, 1L) === Some(Counts(2, 2, 1, 1, 0))) and (entries(r) must beEmpty) and
+          (RoundCounts.of(r, f(0)) === Some(Counts(2, 2, 1, 1, 0))) and (entries(r) must beEmpty) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
     }
 
     "of a full recount find the round busy while a vote is in progress (shared by its gate), then read it" in
       withPool() { implicit ec =>
-        implicit val contest: ContestJury = createContests(10).head
-        val (r, Seq(j1)) = setUp(1)
+        implicit val contest: ContestJury = newContest()
+        val (r, Seq(j1), f) = setUp(1)
         DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
         val held = new CountDownLatch(1)
         val go = new CountDownLatch(1)
         // a vote as the gallery's: the round shared first (the airtight pause), then the vote, not committed
         val vote = Future(DB.localTx { implicit s =>
           Round.voteGate(r, PageRates) must_=== Round.VoteGate.Open
-          val n = TestData.rateVote(2L, j1.getId, r, 1)
+          val n = TestData.rateVote(f(1), j1.getId, r, 1)
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
           n
@@ -109,16 +116,16 @@ class RoundCountsLockSpec extends DbSpec {
           WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, RoundDistributionHandler.dedupeKey(r)))
         (busy === RecountStep.Busy) and (voted === 1) and
           (later must beLike { case RecountStep.Ran(w, _) => w.cleared === 1 }) and
-          (RoundCounts.of(r, 2L) === Some(Counts(1, 1, 1, 0, 1))) and (RoundCounts.isClean(r) must beTrue) and
+          (RoundCounts.of(r, f(1)) === Some(Counts(1, 1, 1, 0, 1))) and (RoundCounts.isClean(r) must beTrue) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
   }
 
   "a juror's vote" should {
     "wait for a window holding its file's entry, and leave its mark for the next pass" in withPool() { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1, j2)) = setUp(2)
-      TestData.rateVote(1L, j2.getId, r, 1)
+      implicit val contest: ContestJury = newContest()
+      val (r, Seq(j1, j2), f) = setUp(2)
+      TestData.rateVote(f(0), j2.getId, r, 1)
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // a window that has locked the entry, counted juror 2's vote and deleted the entry, not committed
@@ -130,15 +137,16 @@ class RoundCountsLockSpec extends DbSpec {
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
       // the gallery's vote (rateIfOpen): the round shared with the window, the vote's own row, then the entry
-      val vote = Future(VoteJdbc.rateIfOpen(1L, j1.getId, r, -1, PageRates))
+      val vote = Future(VoteJdbc.rateIfOpen(f(0), j1.getId, r, -1, PageRates))
       (LockWaits.lockWait(vote) === "LOCK WAIT") and {
         go.countDown()
         val w = Await.result(window, 30.seconds)
         (Await.result(vote, 30.seconds) === Right(1)) and (w.cleared === 1) and
           // the window read the votes before juror 1's: its file is marked again
-          (RoundCounts.of(r, 1L) === Some(Counts(2, 1, 1, 0, 1))) and (entries(r) === Seq(1L)) and {
+          (RoundCounts.of(r, f(0)) === Some(Counts(2, 1, 1, 0, 1))) and (entries(r) === Seq(f(0))) and {
             recompute.untilClean()
-            (RoundCounts.of(r, 1L) === Some(Counts(2, 2, 1, 1, 0))) and (RoundImageInvariants.violations(r) must beEmpty)
+            (RoundCounts.of(r, f(0)) === Some(Counts(2, 2, 1, 1, 0))) and (RoundImageInvariants.violations(
+              r) must beEmpty)
           }
       }
     }
@@ -160,26 +168,27 @@ class RoundCountsLockSpec extends DbSpec {
 
   "the recompute, meeting a round another transaction holds," should {
     "skip it at once, keeping its marks, and count them once it is free" in withPool() { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1)) = setUp(1)
-      TestData.rateVote(1L, j1.getId, r, 1) // the file's entry, committed
+      implicit val contest: ContestJury = newContest()
+      val (r, Seq(j1), f) = setUp(1)
+      TestData.rateVote(f(0), j1.getId, r, 1) // the file's entry, committed
       val (holder, release) = holdRound(r)
       val started = System.nanoTime()
       val busy = recompute.untilClean()
       val tookMs = (System.nanoTime() - started) / 1000000
-      val kept = (entries(r), RoundCounts.of(r, 1L))
+      val kept = (entries(r), RoundCounts.of(r, f(0)))
       release.countDown()
       Await.result(holder, 30.seconds)
       val free = recompute.untilClean()
       (tookMs must beLessThan(5000L)) and (busy.busy === 1) and (busy.windows === 0) and
-        (kept === ((Seq(1L), Some(Counts(1, 0, 0, 0, 0))))) and
-        (free.busy === 0) and (entries(r) must beEmpty) and (RoundCounts.of(r, 1L) === Some(Counts(1, 1, 1, 0, 1))) and
+        (kept === ((Seq(f(0)), Some(Counts(1, 0, 0, 0, 0))))) and
+        (free.busy === 0) and (entries(r) must beEmpty) and (RoundCounts.of(r, f(0)) === Some(
+          Counts(1, 1, 1, 0, 1))) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
     "skip its full recount, which goes on once the round is free" in withPool() { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(_)) = setUp(1)
+      implicit val contest: ContestJury = newContest()
+      val (r, Seq(_), f) = setUp(1)
       DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
       val (holder, release) = holdRound(r)
       val started = System.nanoTime()
@@ -197,15 +206,16 @@ class RoundCountsLockSpec extends DbSpec {
   "a full recount left part-way by a busy round" should {
     "end at the generation it started from: a bulk write since leaves the round not clean, with stale counts, until " +
       "the next pass recounts it from its first window" in withPool(3) { implicit ec =>
-        implicit val contest: ContestJury = createContests(10).head
-        val (r, Seq(_)) = setUp(1) // files 1 and 2: a recount of two windows (the two rows, then none)
+        implicit val contest: ContestJury = newContest()
+        val (r, Seq(_), f) = setUp(1) // files 1 and 2: a recount of two windows (the two rows, then none)
         DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
         val genAtStart = RoundCounts.state(r).map(_.gen)
         // file 1's row held: the recount's first window takes the round, then waits for the row
         val rowHeld = new CountDownLatch(1)
         val releaseRow = new CountDownLatch(1)
         val rowHolder = Future(DB.localTx { implicit s =>
-          sql"SELECT page_id FROM round_image WHERE round_id = $r AND page_id = 1 FOR UPDATE".map(_.long(1)).single()
+          sql"SELECT page_id FROM round_image WHERE round_id = $r AND page_id = ${f(0)} FOR UPDATE".map(
+            _.long(1)).single()
           rowHeld.countDown()
           releaseRow.await(60, TimeUnit.SECONDS)
           ()
@@ -219,7 +229,7 @@ class RoundCountsLockSpec extends DbSpec {
         val tickEnded = new CountDownLatch(1)
         val writer = Future(DB.localTx { implicit s =>
           RoundWrites.lock(Seq(r))
-          val removed = VoteJdbc.deleteVotes(sqls"v.round_id = $r AND v.page_id = 1", byRoundAndFile = true)
+          val removed = VoteJdbc.deleteVotes(sqls"v.round_id = $r AND v.page_id = ${f(0)}", byRoundAndFile = true)
           tickEnded.await(60, TimeUnit.SECONDS)
           removed
         })
@@ -239,7 +249,7 @@ class RoundCountsLockSpec extends DbSpec {
           (partWay.windows === 1) and (partWay.busy === 1) and (partWay.roundsRecounted === 0) and
           (ended.roundsRecounted === 1) and
           // not clean, so the lists read the votes (no clean generation) and invariant 5 doesn't apply yet
-          (afterEnd === ((genAtStart.map(g => g -> (g + 1)), false, None, Seq((1L, 1, 0))))) and
+          (afterEnd === ((genAtStart.map(g => g -> (g + 1)), false, None, Seq((f(0), 1, 0))))) and
           (again.roundsRecounted === 1) and (RoundCounts.isClean(r) must beTrue) and
           (RoundCounts.drift(r) must beEmpty) and
           (RoundImageInvariants.violations(r) must beEmpty)
@@ -248,9 +258,9 @@ class RoundCountsLockSpec extends DbSpec {
 
   "a file window" should {
     "skip a round being created, keeping its marks, and count them once it is live" in {
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1)) = setUp(1)
-      TestData.rateVote(1L, j1.getId, r, 1)
+      implicit val contest: ContestJury = newContest()
+      val (r, Seq(j1), f) = setUp(1)
+      TestData.rateVote(f(0), j1.getId, r, 1)
       def window() = WriteTx.write(implicit s => RoundCounts.fileWindow(r, 10))
       sql"UPDATE round SET distributing = 1 WHERE id = $r".update()
       val creating = window()
@@ -258,16 +268,16 @@ class RoundCountsLockSpec extends DbSpec {
       val live = window()
       (creating.skipped === Some(RoundCounts.InDistribution)) and
         (live.skipped must beNone) and (live.cleared === 1) and
-        (RoundCounts.of(r, 1L) === Some(Counts(1, 1, 1, 0, 1)))
+        (RoundCounts.of(r, f(0)) === Some(Counts(1, 1, 1, 0, 1)))
     }
   }
 
   "the recompute, while a dump holds LOCK TABLES round READ," should {
     "never wait on it: the file window shares the round and counts the marks (it writes round_image only)" in
       withPool() { implicit ec =>
-        implicit val contest: ContestJury = createContests(10).head
-        val (r, Seq(j1)) = setUp(1)
-        TestData.rateVote(1L, j1.getId, r, 1)
+        implicit val contest: ContestJury = newContest()
+        val (r, Seq(j1), f) = setUp(1)
+        TestData.rateVote(f(0), j1.getId, r, 1)
         val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
         val dump = DriverManager.getConnection(url, "root", SharedTestDb.password)
         try {
@@ -283,7 +293,7 @@ class RoundCountsLockSpec extends DbSpec {
           // since the airtight pause the file window takes the round LOCK IN SHARE MODE NOWAIT, which a table READ
           // lock allows: it counts the marks at once instead of finding the round busy
           (tookMs must beLessThan(5000L)) and (held.busy === 0) and (kept must beEmpty) and
-            (free.busy === 0) and (entries(r) must beEmpty) and (RoundCounts.of(r, 1L) === Some(Counts(1, 1, 1, 0, 1)))
+            (free.busy === 0) and (entries(r) must beEmpty) and (RoundCounts.of(r, f(0)) === Some(Counts(1, 1, 1, 0, 1)))
         } finally { Try(dump.createStatement().execute("UNLOCK TABLES")); dump.close() }
       }
   }
@@ -294,18 +304,18 @@ class RoundCountsLockSpec extends DbSpec {
 
   "20 jurors voting on one file while the recompute runs" should {
     "lose no vote: the counts equal the votes afterwards, with no failure but retried deadlocks" in {
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
       // 24 connections, enough for 20 voters, the recompute and the checks at once
       ConnectionPool.singleton(HikariTestPool(SharedTestDb.jdbcUrl, SharedTestDb.username, SharedTestDb.password,
         name = "counts-concurrency", minimumIdle = 2, maximumPoolSize = 24, refuseNested = true))
       try withPool(22) { implicit ec =>
-          val (binary, jurors) = setUp(20)
+          val (binary, jurors, f) = setUp(20)
           val criteriaRound = TestData.insertRound(Round(None, 2, None, contest.getId, rates = Round.ratesById(10),
             criterionIds = Seq(1L, 2L), active = true))
             .getId
-          TestData.insertVotes(jurors.map(j => Vote(1L, j.getId, criteriaRound, 0)))
+          TestData.insertVotes(jurors.map(j => Vote(f(0), j.getId, criteriaRound, 0)))
           recompute.untilClean()
-          val criteriaVotes = jurors.map(j => VoteJdbc.findBy(1L, j.getId, criteriaRound).get.getId)
+          val criteriaVotes = jurors.map(j => VoteJdbc.findBy(f(0), j.getId, criteriaRound).get.getId)
           val before = deadlocks()
           val failures = new ConcurrentLinkedQueue[String]()
           val votesCast = new AtomicInteger()
@@ -331,7 +341,7 @@ class RoundCountsLockSpec extends DbSpec {
                   val t0 = System.nanoTime()
                   val written =
                     if (rnd.nextBoolean())
-                      VoteJdbc.rateIfOpen(1L, j.getId, binary, rnd.nextInt(3) - 1, PageRates).isRight
+                      VoteJdbc.rateIfOpen(f(0), j.getId, binary, rnd.nextInt(3) - 1, PageRates).isRight
                     else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2),
                       rnd.nextInt(11), Round.ratesById(10).id).isRight
                   val ms = (System.nanoTime() - t0) / 1000000L
@@ -358,8 +368,8 @@ class RoundCountsLockSpec extends DbSpec {
               (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
                 (RoundImageInvariants.violations(r) must beEmpty)
             } and
-            (RoundCounts.of(binary, 1L).map(_.assigned) === Some(20)) and
-            (RoundCounts.of(criteriaRound, 1L).map(_.assigned) === Some(20))
+            (RoundCounts.of(binary, f(0)).map(_.assigned) === Some(20)) and
+            (RoundCounts.of(criteriaRound, f(0)).map(_.assigned) === Some(20))
         }
       finally SharedTestDb.reregisterDefault()
     }

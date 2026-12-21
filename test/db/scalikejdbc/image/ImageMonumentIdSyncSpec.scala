@@ -5,6 +5,7 @@ import db.scalikejdbc.rewrite.ImageDbNew.SelectionQuery
 import org.intracer.wmua.{ContestJury, Image}
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 /** vote.monument_id is a copy of images.monument_id that the galleries sort and
   * filter regions on: changing an image's monument id must change it too. The updates
@@ -15,16 +16,17 @@ class ImageMonumentIdSyncSpec extends DbSpec {
   private def image(id: Long, monumentId: String) =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(monumentId))
 
-  /** Two images, each rated by two jurors in two rounds. Returns (juror ids, round ids). */
-  private def setUp(): (Seq[Long], Seq[Long]) = {
-    implicit val contest: ContestJury = createContests(10).head
+  /** Two images, each rated by two jurors in two rounds. Returns (juror ids, round ids, the images' page ids). */
+  private def setUp(): (Seq[Long], Seq[Long], Seq[Long]) = {
+    implicit val contest: ContestJury = newContest()
     val rounds = (1 to 2).map(n => TestData.insertRound(Round(None, n, None, contest.getId, createdAt = now)).getId)
     val jurors = createUsers("jury", 1, 2).map(_.getId)
-    val images = Seq(image(1L, "07-101-0001"), image(2L, "07-101-0002"))
+    val Seq(p1, p2) = Unique.pageIds(2)
+    val images = Seq(image(p1, "07-101-0001"), image(p2, "07-101-0002"))
     TestData.insertImages(images)
     for (img <- images; r <- rounds; j <- jurors)
       TestData.insertVote(img.pageId, rate = 0, juryId = j, roundId = r, monumentId = img.monumentId)
-    (jurors, rounds)
+    (jurors, rounds, images.map(_.pageId))
   }
 
   private def selectionMonumentIds(pageId: Long): Seq[Option[String]] =
@@ -36,34 +38,34 @@ class ImageMonumentIdSyncSpec extends DbSpec {
 
   "ImageJdbc.updateMonumentId" should {
     "update the image's vote rows in every round, and only its own" in {
-      val (jurors, rounds) = setUp()
-      ImageJdbc.updateMonumentId(1L, "14-101-0001")
+      val (jurors, rounds, Seq(p1, p2)) = setUp()
+      ImageJdbc.updateMonumentId(p1, "14-101-0001")
 
-      ImageJdbc.findById(1L).flatMap(_.monumentId) === Some("14-101-0001")
-      selectionMonumentIds(1L) === Seq.fill(4)(Some("14-101-0001"))
-      selectionMonumentIds(2L) === Seq.fill(4)(Some("07-101-0002"))
+      ImageJdbc.findById(p1).flatMap(_.monumentId) === Some("14-101-0001")
+      selectionMonumentIds(p1) === Seq.fill(4)(Some("14-101-0001"))
+      selectionMonumentIds(p2) === Seq.fill(4)(Some("07-101-0002"))
 
       // the region gallery and its count follow the new monument id
-      regionGallery(jurors.head, rounds.head, "14") === Seq(1L)
-      regionGallery(jurors.head, rounds.head, "07") === Seq(2L)
+      regionGallery(jurors.head, rounds.head, "14") === Seq(p1)
+      regionGallery(jurors.head, rounds.head, "07") === Seq(p2)
       SelectionQuery(userId = Some(jurors.head), roundId = Some(rounds.head), regions = Set("14")).count() === 1
     }
   }
 
   "ImageJdbc.update" should {
     "update the vote rows when the monument id changes" in {
-      setUp()
-      val changed = ImageJdbc.findById(2L).get.copy(monumentId = Some("26-101-0002"), width = 800)
+      val (_, _, Seq(p1, p2)) = setUp()
+      val changed = ImageJdbc.findById(p2).get.copy(monumentId = Some("26-101-0002"), width = 800)
       ImageJdbc.update(changed)
-      ImageJdbc.findById(2L).map(i => (i.monumentId, i.width)) === Some((Some("26-101-0002"), 800))
-      selectionMonumentIds(2L) === Seq.fill(4)(Some("26-101-0002"))
-      selectionMonumentIds(1L) === Seq.fill(4)(Some("07-101-0001"))
+      ImageJdbc.findById(p2).map(i => (i.monumentId, i.width)) === Some((Some("26-101-0002"), 800))
+      selectionMonumentIds(p2) === Seq.fill(4)(Some("26-101-0002"))
+      selectionMonumentIds(p1) === Seq.fill(4)(Some("07-101-0001"))
     }
 
     "clear the vote rows' copy when the image loses its monument id" in {
-      setUp()
-      ImageJdbc.update(ImageJdbc.findById(1L).get.copy(monumentId = None))
-      selectionMonumentIds(1L) === Seq.fill(4)(None)
+      val (_, _, Seq(p1, _)) = setUp()
+      ImageJdbc.update(ImageJdbc.findById(p1).get.copy(monumentId = None))
+      selectionMonumentIds(p1) === Seq.fill(4)(None)
     }
   }
 }

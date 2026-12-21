@@ -5,6 +5,7 @@ import org.intracer.wmua.{ContestJury, Image}
 import scalikejdbc._
 import testkit.DbSpec
 import testkit.TestData
+import testkit.Unique
 
 import java.sql.SQLException
 
@@ -17,18 +18,20 @@ class VoteTableSpec extends DbSpec {
   "the vote table" should {
 
     "delete an image's vote rows with the image" in {
-      implicit val contest: ContestJury = createContests(10).head
+      implicit val contest: ContestJury = newContest()
       val juror = createUsers("jury", 1).head
-      TestData.insertImages(Seq(1L, 2L).map(id => Image(id, s"File:$id.jpg", None, None, 1, 1, None)))
-      Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = 1L))
-      Seq(1L, 2L).foreach(p => TestData.insertVote(p, rate = 1, juryId = juror.getId, roundId = 2L))
+      val Seq(p1, p2) = Unique.pageIds(2)
+      TestData.insertImages(Seq(p1, p2).map(id => Image(id, s"File:$id.jpg", None, None, 1, 1, None)))
+      Seq(p1, p2).foreach(p => TestData.insertVote(p, rate = 0, juryId = juror.getId, roundId = 1L))
+      Seq(p1, p2).foreach(p => TestData.insertVote(p, rate = 1, juryId = juror.getId, roundId = 2L))
 
-      sql"DELETE FROM images WHERE page_id = 1".execute.apply()
+      sql"DELETE FROM images WHERE page_id = $p1".execute.apply()
 
-      selectionDao.findAll().map(_.pageId).toSet === Set(2L)
+      selectionDao.findAll().map(_.pageId).toSet === Set(p2)
     }
 
     "refuse a vote row for an image that doesn't exist" in {
+      // no such file: a page id below those Unique gives, which no example inserts
       (TestData.insertVote(404L, rate = 0, juryId = 1L, roundId = 1L) must throwA[SQLException]) and
         (selectionDao.findAll() must beEmpty)
     }

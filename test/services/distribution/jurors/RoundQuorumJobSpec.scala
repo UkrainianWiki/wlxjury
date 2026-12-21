@@ -14,7 +14,8 @@ import services.{RoundService, TestRoundServices}
 import testkit.AnotherRequest
 import testkit.DbSpec
 import testkit.TestData
-import testkit.TestData.{addToContestCategory, createFiles}
+import testkit.TestData.{addToContestCategory, newFiles}
+import testkit.Unique
 
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{CountDownLatch, Executors}
@@ -78,12 +79,12 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
   private val roundService: RoundService = TestRoundServices.roundService()
 
   /** A contest of `n` files, `jurors` jurors (wiki accounts "Juror i") in a round created and distributed with each
-    * file to `perFile` jurors (0: every juror), open; its admin.
+    * file to `perFile` jurors (0: every juror), open; its admin, and file i's page id (from 1, ascending in i).
     */
   private def setUp(n: Int, perFile: Int, jurors: Int, rates: Rates = Round.binaryRound, criteria: Seq[Long] = Nil,
-      averageRule: AverageRule = AverageRule.Default): (Round, Seq[User], User) = {
-    implicit val contest: ContestJury = createContests(10).head
-    val imgs = createFiles(1L to n)(i => s"12-345-$i")
+      averageRule: AverageRule = AverageRule.Default): (Round, Seq[User], User, Int => Long) = {
+    implicit val contest: ContestJury = newContest()
+    val imgs = newFiles(n)(i => s"12-345-$i")
     addToContestCategory(contest.getId, imgs)
     val js = createUsers("jury", 1 to jurors).sortBy(_.getId)
     js.zipWithIndex.foreach { case (j, i) =>
@@ -95,7 +96,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         criterionIds = criteria,
         averageRule = averageRule),
       js.map(_.getId))
-    (Round.findById(round.getId).get, js.map(j => User.findById(j.getId).get), admin)
+    (Round.findById(round.getId).get, js.map(j => User.findById(j.getId).get), admin, i => imgs(i - 1).pageId)
   }
 
   private def rows(r: Long, page: Long): Seq[(Long, Int)] =
@@ -169,10 +170,10 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
   "a change to fewer jurors per file (2 → 1)" should {
 
     "keep rated and partly rated rows, remove open ones, a stopped juror's first; files aside untouched" in {
-      val (round, js, admin) = setUp(5, 2, jurors = 2, rates = Round.ratesById(10), criteria = Seq(1L, 2L))
+      val (round, js, admin, file) = setUp(5, 2, jurors = 2, rates = Round.ratesById(10), criteria = Seq(1L, 2L))
       val r = round.getId
       val Seq(a, b) = js
-      val Seq(f1, f2, f3, f4, f5) = (1L to 5L).toSeq
+      val Seq(f1, f2, f3, f4, f5) = (1 to 5).map(file)
       def rateCriteria(page: Long, juror: User, rates: Seq[(Long, Int)]) =
         rates.foreach { case (c, rate) =>
           CriteriaRate.updateRate(VoteJdbc.findBy(page, juror.getId, r).get.getId, c, rate)
@@ -205,17 +206,18 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "keep a row rated just before the step locked it" in {
-      val (round, js, admin) = setUp(3, 2, jurors = 2)
+      val (round, js, admin, file) = setUp(3, 2, jurors = 2)
       val r = round.getId
       val Seq(a, b) = js
       val h = new Hooks(chunkRows = 10)
       // committed on its own connection between the window's read and the rows' lock
       h.onLock = Some(_ =>
-        DB.localTx { implicit s => TestData.rateVote(1L, a.getId, r, 1); TestData.rateVote(1L, b.getId, r, -1) })
+        DB.localTx { implicit s => TestData.rateVote(file(1), a.getId, r, 1); TestData.rateVote(file(1), b.getId, r, -1) })
       implicit val (service, _) = inline(h)
       val job = queued(change(service, round, 1, admin))
-      (job.status === JobStatus.Done) and (rows(r, 1L) === Seq(a.getId -> 1, b.getId -> -1)) and
-        (perPage(r) === Map(1L -> 2, 2L -> 1, 3L -> 1)) and (RoundRebalanceHandler.quorumStateOf(job).above === 1L) and
+      (job.status === JobStatus.Done) and (rows(r, file(1)) === Seq(a.getId -> 1, b.getId -> -1)) and
+        (perPage(r) === Map(file(1) -> 2, file(2) -> 1, file(3) -> 1)) and (RoundRebalanceHandler.quorumStateOf(
+          job).above === 1L) and
         (h.pausedSeen must beSome(true)) and clean(r)
     }
   }
@@ -225,7 +227,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
   "a change to more jurors per file (1 → 3)" should {
 
     "give each file exactly N rows, a stopped juror's open row counting, never to the file's author" in {
-      val (round, js, admin) = setUp(8, 1, jurors = 4)
+      val (round, js, admin, _) = setUp(8, 1, jurors = 4)
       val r = round.getId
       val Seq(a, b, c, _) = js
       TestData.setRoundUserActive(r, a.getId, active = false)
@@ -248,7 +250,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "never give a file to any juror account of its author: one person with two accounts" in {
-      val (round, js, admin) = setUp(8, 1, jurors = 4)
+      val (round, js, admin, _) = setUp(8, 1, jurors = 4)
       val r = round.getId
       val Seq(a, _, c, d) = js
       // c and d: one person's two juror accounts
@@ -266,7 +268,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "count a juror holding an acted-on file only aside, never the aside rows of a file the change leaves out" in {
-      val (round, js, admin) = setUp(6, 1, jurors = 2)
+      val (round, js, admin, _) = setUp(6, 1, jurors = 2)
       val r = round.getId
       val Seq(a, b) = js
       val Seq(p1, p2) = jurorPages(r, a.getId).take(2)
@@ -294,7 +296,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "refuse more jurors per file than eligible jurors (an inactive membership doesn't count), nothing written" in {
-      val (round, js, admin) = setUp(6, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(6, 1, jurors = 3)
       val r = round.getId
       sql"UPDATE user_contest SET role = 'no' WHERE user_id = ${js(2).getId}".update()
       implicit val (service, _) = inline(new Hooks(chunkRows = 3))
@@ -307,15 +309,15 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "go from every juror to N and back (0 ↔ 2)" in {
-      val (round, js, admin) = setUp(4, 0, jurors = 3)
+      val (round, js, admin, file) = setUp(4, 0, jurors = 3)
       val r = round.getId
-      TestData.rateVote(1L, js.head.getId, r, 1)
+      TestData.rateVote(file(1), js.head.getId, r, 1)
       implicit val (service, _) = inline(new Hooks(chunkRows = 2))
       val down = queued(change(service, round, 2, admin))
       val afterDown = perPage(r)
       val up = queued(change(service, round, 0, admin))
       (down.status === JobStatus.Done) and (afterDown.values.toSet === Set(2)) and
-        (rows(r, 1L).map(_._1) must contain(js.head.getId)) and
+        (rows(r, file(1)).map(_._1) must contain(js.head.getId)) and
         (up.status === JobStatus.Done) and (perPage(r).values.toSet === Set(3)) and pairsUnique(r) and
         (distribution(r) === 0) and clean(r)
     }
@@ -328,7 +330,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
   "a juror's vote beside a quorum change" should {
 
     "hold the change back while a vote is in progress, which it then counts; refuse a vote while it holds the round" in {
-      val (round, js, admin) = setUp(4, 2, jurors = 2)
+      val (round, js, admin, file) = setUp(4, 2, jurors = 2)
       val r = round.getId
       val Seq(a, b) = js
       val pool = Executors.newFixedThreadPool(3)
@@ -337,7 +339,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         val h = new Hooks(chunkRows = 2)
         // in a trim step, the round held for update and frozen: b's vote on file 3 waits, then finds it paused
         @volatile var duringTrim: Option[Future[Either[Round.VoteGate, Int]]] = None
-        h.onLock = Some(_ => duringTrim = Some(Future(VoteJdbc.rateIfOpen(3L, b.getId, r, 1, PageRates))))
+        h.onLock = Some(_ => duringTrim = Some(Future(VoteJdbc.rateIfOpen(file(3), b.getId, r, 1, PageRates))))
         val (service, _) = inline(h)
         // a's vote on file 1, past its gate (the round share-locked) when the change is confirmed
         val ready = new CountDownLatch(1)
@@ -346,7 +348,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
           Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
           ready.countDown()
           go.await(30, SECONDS)
-          TestData.rateVote(1L, a.getId, r, 1)(tx)
+          TestData.rateVote(file(1), a.getId, r, 1)(tx)
         })
         ready.await(30, SECONDS) must beTrue
         val changing = Future(queued(change(service, round, 1, admin)))
@@ -357,7 +359,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
           val refused = duringTrim.map(Await.result(_, 30.seconds))
           (voted === 1) and (job.status === JobStatus.Done) and (refused must beSome(Left(Round.VoteGate.Paused))) and
             // a's vote, cast before the change, kept: b's open row of file 1 went
-            (rows(r, 1L) === Seq(a.getId -> 1)) and (perPage(r).values.toSet === Set(1)) and clean(r)
+            (rows(r, file(1)) === Seq(a.getId -> 1)) and (perPage(r).values.toSet === Set(1)) and clean(r)
         }
       } finally pool.shutdownNow(): Unit
     }
@@ -369,7 +371,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       // the votes land between the POST and the job's first step, before it locks the round
       def run(rateBoth: Boolean) = {
         SharedTestDb.truncateAll()
-        val (round, js, admin) = setUp(3, 2, jurors = 2)
+        val (round, js, admin, file) = setUp(3, 2, jurors = 2)
         val r = round.getId
         val h = new Hooks(chunkRows = 10) {
           @volatile var first: Option[() => Unit] = None
@@ -379,8 +381,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
           }
         }
         h.first = Some(() => {
-          TestData.rateVote(2L, js.head.getId, r, 1)
-          if (rateBoth) TestData.rateVote(2L, js(1).getId, r, -1)
+          TestData.rateVote(file(2), js.head.getId, r, 1)
+          if (rateBoth) TestData.rateVote(file(2), js(1).getId, r, -1)
         })
         implicit val (service, _) = inline(h)
         val job = queued(change(service, round, 1, admin))
@@ -396,20 +398,20 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "pass when the vote changes none of the figures confirmed, show the page again when it does" in {
-      val (round, js, admin) = setUp(3, 2, jurors = 2)
+      val (round, js, admin, file) = setUp(3, 2, jurors = 2)
       val r = round.getId
       val Seq(a, b) = js
       implicit val (service, _) = inline(new Hooks(chunkRows = 10))
       val before = shown(round, 1)
       // one juror rates file 1: its other row still goes, the same tasks removed
-      TestData.rateVote(1L, a.getId, r, 1)
+      TestData.rateVote(file(1), a.getId, r, 1)
       val passed = service.quorum(Round.findById(r).get, 2, 1, admin, before._1, before._2)
       SharedTestDb.truncateAll()
-      val (round2, js2, admin2) = setUp(3, 2, jurors = 2)
+      val (round2, js2, admin2, file2) = setUp(3, 2, jurors = 2)
       val r2 = round2.getId
       val shown2 = shown(round2, 1)
       // both rate file 2: nothing removed from it, now above N
-      TestData.rateVote(2L, js2.head.getId, r2, 1); TestData.rateVote(2L, js2(1).getId, r2, -1)
+      TestData.rateVote(file2(2), js2.head.getId, r2, 1); TestData.rateVote(file2(2), js2(1).getId, r2, -1)
       val refreshed = service.quorum(Round.findById(r2).get, 2, 1, admin2, shown2._1, shown2._2)
       (passed must beAnInstanceOf[RoundRebalanceService.Queued]) and (b.getId must be_>(0L)) and
         (refreshed === RoundRebalanceService.JuryChanged) and (distribution(r2) === 2) and
@@ -434,14 +436,15 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         }.toMap
 
     "equal the rank keys' changes per rule: Rated and Sum unchanged, Assigned rising on trims, falling on fills" in {
-      val (round, js, admin) = setUp(9, 3, jurors = 3, rates = Round.ratesById(5), averageRule = AverageRule.Assigned)
+      val (round, js, admin, file) =
+        setUp(9, 3, jurors = 3, rates = Round.ratesById(5), averageRule = AverageRule.Assigned)
       val r = round.getId
       val Seq(a, b, _) = js
       // stars on some files, a ✗ only (rate -1, no grade) on others, nothing on the rest
-      Seq(1L, 2L, 3L).foreach(p => TestData.rateVote(p, a.getId, r, 4))
-      TestData.rateVote(4L, a.getId, r, 3); TestData.rateVote(4L, b.getId, r, 5)
+      Seq(1, 2, 3).map(file).foreach(p => TestData.rateVote(p, a.getId, r, 4))
+      TestData.rateVote(file(4), a.getId, r, 3); TestData.rateVote(file(4), b.getId, r, 5)
       sql"UPDATE round SET worst_mark = TRUE WHERE id = $r".update()
-      TestData.rateVote(5L, a.getId, r, -1)
+      TestData.rateVote(file(5), a.getId, r, -1)
       def changed(before: Map[Long, Option[Long]], after: Map[Long, Option[Long]], up: Boolean) =
         before.count { case (p, k) =>
           (k, after(p)) match {
@@ -471,21 +474,21 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "equal them in a yes/no round: no average, the files above N counted as uneven" in {
-      val (round, js, admin) = setUp(6, 3, jurors = 3)
+      val (round, js, admin, file) = setUp(6, 3, jurors = 3)
       val r = round.getId
       val Seq(a, b, _) = js
-      TestData.rateVote(1L, a.getId, r, 1); TestData.rateVote(1L, b.getId, r, -1)
-      TestData.rateVote(2L, a.getId, r, 1)
+      TestData.rateVote(file(1), a.getId, r, 1); TestData.rateVote(file(1), b.getId, r, -1)
+      TestData.rateVote(file(2), a.getId, r, 1)
       val rated = keys(r, AverageRule.Rated)
       val down = plan(round, 1)
       implicit val (service, _) = inline(new Hooks(chunkRows = 2))
       queued(change(service, round, 1, admin))
       (keys(r, AverageRule.Rated) === rated) and (down.aboveFiles === 1L) and (down.uneven === 1L) and
-        (perPage(r)(1L) === 2) and (perPage(r).removed(1L).values.toSet === Set(1)) and clean(r)
+        (perPage(r)(file(1)) === 2) and (perPage(r).removed(file(1)).values.toSet === Set(1)) and clean(r)
     }
 
     "equal them in a criteria round with a partly rated vote: kept, no grade, the Assigned keys as predicted" in {
-      val (round, js, admin) = setUp(4, 2, jurors = 2, rates = Round.ratesById(10), criteria = Seq(1L, 2L),
+      val (round, js, admin, file) = setUp(4, 2, jurors = 2, rates = Round.ratesById(10), criteria = Seq(1L, 2L),
         averageRule = AverageRule.Assigned)
       val r = round.getId
       val Seq(a, b) = js
@@ -493,8 +496,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         rates.foreach { case (c, rate) =>
           CriteriaRate.updateRate(VoteJdbc.findBy(page, juror.getId, r).get.getId, c, rate)
         }
-      rateCriteria(1L, a, Seq(1L -> 7)) // partly rated: kept, b's open row goes
-      rateCriteria(2L, b, Seq(1L -> 6, 2L -> 8)) // rated: a's open row goes, the average rises
+      rateCriteria(file(1), a, Seq(1L -> 7)) // partly rated: kept, b's open row goes
+      rateCriteria(file(2), b, Seq(1L -> 6, 2L -> 8)) // rated: a's open row goes, the average rises
       val assigned = keys(r, AverageRule.Assigned)
       val rated = keys(r, AverageRule.Rated)
       val down = plan(round, 1)
@@ -503,7 +506,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       val after = keys(r, AverageRule.Assigned)
       val rose = assigned.count { case (p, k) => (k, after(p)) match { case (Some(x), Some(y)) => y > x; case _ => false } }
       (down.partlyKept === 1L) and (down.trimmedScored === rose.toLong) and (rose === 1) and
-        (keys(r, AverageRule.Rated) === rated) and (rows(r, 1L).map(_._1) === Seq(a.getId)) and clean(r)
+        (keys(r, AverageRule.Rated) === rated) and (rows(r, file(1)).map(_._1) === Seq(a.getId)) and clean(r)
     }
   }
 
@@ -512,7 +515,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
   "the quorum job's pause, Cancel, Retry and Abandon" should {
 
     "leave a stopped round stopped, also after a failure and its Retry" in {
-      val (round, _, admin) = setUp(8, 2, jurors = 3)
+      val (round, _, admin, _) = setUp(8, 2, jurors = 3)
       val r = round.getId
       sql"UPDATE round SET active = FALSE, status = ${Round.Status.Paused} WHERE id = $r".update()
       val h = new Hooks(chunkRows = 2)
@@ -529,7 +532,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     "save a Start or Stop made while it holds the round for its end, going on to its end, the round ending as last set [F11]" in {
       Seq(true, false).map { startedMeanwhile =>
         SharedTestDb.truncateAll()
-        val (round, _, admin) = setUp(8, 2, jurors = 3)
+        val (round, _, admin, _) = setUp(8, 2, jurors = 3)
         val r = round.getId
         if (startedMeanwhile) sql"UPDATE round SET active = FALSE, status = ${Round.Status.Paused} WHERE id = $r".update()
         val h = new Hooks(chunkRows = 2)
@@ -548,7 +551,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "change nothing when cancelled while queued" in {
-      val (round, _, admin) = setUp(4, 2, jurors = 2)
+      val (round, _, admin, _) = setUp(4, 2, jurors = 2)
       val r = round.getId
       val idle = new JobScheduler(Seq(new Hooks(10)), JobScheduler.Settings())
       schedulers += idle
@@ -567,7 +570,8 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
         def run(failAt: Option[Int])
             : (Map[Long, Seq[Long]], Option[Either[String, Unit]], (Boolean, Int), Int, Option[Boolean]) = {
           SharedTestDb.truncateAll()
-          val (round, js, admin) = setUp(8, 2, jurors = 3)
+          val (round, js, admin, file) = setUp(8, 2, jurors = 3)
+          val place = (1 to 8).map(i => file(i) -> i.toLong).toMap
           val r = round.getId
           val h = new Hooks(chunkRows = 2)
           h.failAt = failAt
@@ -582,9 +586,10 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
           @volatile var pausedInRetry: Option[Boolean] = None
           h.onLock = Some(_ => pausedInRetry = Some(DB.readOnly(s => Round.isPaused(r)(s))))
           if (failAt.isDefined) scheduler.retry(job.id)
-          // each file's holders by the jurors' places in js: the two runs' accounts have different ids
+          // each file's holders by the file's place and the jurors' places in js: the two runs' files and accounts
+          // have different ids
           val holders = sql"SELECT page_id, jury_id FROM vote WHERE round_id = $r ORDER BY page_id, jury_id"
-            .map(rs => rs.long(1) -> js.indexWhere(_.getId == rs.long(2)).toLong).list().groupMap(_._1)(_._2)
+            .map(rs => place(rs.long(1)) -> js.indexWhere(_.getId == rs.long(2)).toLong).list().groupMap(_._1)(_._2)
           JobJdbc.findById(job.id).get.status must_=== JobStatus.Done
           (holders, cancel, afterFail, distributionAfterFail, pausedInRetry)
         }
@@ -595,7 +600,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       }
 
     "refuse other changes while half applied; refuse Retry once the round is finished; root abandons it" in {
-      val (round, js, admin) = setUp(8, 2, jurors = 3)
+      val (round, js, admin, _) = setUp(8, 2, jurors = 3)
       val r = round.getId
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
@@ -624,7 +629,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
       }
       DB.localTx { implicit s => Round.setStatus(r, Round.Status.Finalized) }
       val retry = scheduler.retry(job.id)
-      val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
+      val root = TestData.createAccountIn(User("Root", Unique.email("root"), isRoot = true))
       val edits = new RoundMembershipService(scheduler)
       val asAdmin = edits.abandon(admin, job.id, "Finished")
       val abandoned = edits.abandon(root, job.id, "Finished meanwhile")
@@ -647,7 +652,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "stay half applied when a newer job of its kind exists (a Retry that committed after a newer add finished)" in {
-      val (round, _, admin) = setUp(8, 2, jurors = 3)
+      val (round, _, admin, _) = setUp(8, 2, jurors = 3)
       val r = round.getId
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
@@ -668,7 +673,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "finish a Retry after a juror cleared a rating while the failure had the round released" in {
-      val (round, js, admin) = setUp(8, 2, jurors = 3)
+      val (round, js, admin, _) = setUp(8, 2, jurors = 3)
       val r = round.getId
       val a = js.head
       val p = jurorPages(r, a.getId).last
@@ -689,7 +694,7 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "report the files short of N as they are when it ends: one deleted on Commons since its fill no longer counts" in {
-      val (round, js, admin) = setUp(8, 1, jurors = 3)
+      val (round, js, admin, _) = setUp(8, 1, jurors = 3)
       val r = round.getId
       val Seq(a, _, _) = js
       // a file c can't take: its author (conflicts of interest kept in the round)
@@ -708,12 +713,12 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
     }
 
     "refuse root's Abandon after one crash (a Retry may finish it); allow it once a Retry crashed too" in {
-      val (round, _, admin) = setUp(8, 2, jurors = 3)
+      val (round, _, admin, _) = setUp(8, 2, jurors = 3)
       val h = new Hooks(chunkRows = 2)
       h.failAt = Some(2)
       val (service, scheduler) = inline(h)
       val job = queued(change(service, round, 1, admin))
-      val root = TestData.createAccountIn(User("Root", "root@example.com", isRoot = true))
+      val root = TestData.createAccountIn(User("Root", Unique.email("root"), isRoot = true))
       val edits = new RoundMembershipService(scheduler)
       val once = edits.abandon(root, job.id, "Stuck")
       // the Retry's first trim crashes again
@@ -736,31 +741,31 @@ class RoundQuorumJobSpec extends DbSpec with AfterEach {
   "the distribution's top-up of waiting files" should {
 
     "never give a file to its author, and finish when only its author could take it" in {
-      val (round, js, _) = setUp(4, 2, jurors = 2)
+      val (round, js, _, file) = setUp(4, 2, jurors = 2)
       val r = round.getId
       val Seq(a, _) = js
       // file 1 waiting for a juror: a's row removed (the round's lock taken, its pair synced)
       DB.localTx { implicit s =>
         RoundWrites.lock(Seq(r))
-        sql"DELETE FROM vote WHERE round_id = $r AND page_id = 1 AND jury_id = ${a.getId}".update()
-        RoundImageJdbc.syncPairs(Seq(r -> 1L))
+        sql"DELETE FROM vote WHERE round_id = $r AND page_id = ${file(1)} AND jury_id = ${a.getId}".update()
+        RoundImageJdbc.syncPairs(Seq(r -> file(1)))
       }
-      sql"UPDATE images SET author = 'Juror 1' WHERE page_id = 1".update()
+      sql"UPDATE images SET author = 'Juror 1' WHERE page_id = ${file(1)}".update()
       val start = roundService.distributeNewFiles(r, topUpWaiting = true)
       val fill =
         sql"SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r ORDER BY id DESC LIMIT 1"
           .map(_.long(1)).single().flatMap(JobJdbc.findById(_))
       (start must beAnInstanceOf[RoundService.Started]) and (fill.map(_.status) must beSome(JobStatus.Done)) and
-        (rows(r, 1L).map(_._1) must not(contain(a.getId))) and (perPage(r)(1L) === 1)
+        (rows(r, file(1)).map(_._1) must not(contain(a.getId))) and (perPage(r)(file(1)) === 1)
     }
 
     "count a file takeable behind a page of files only their authors could take" in {
-      val (round, js, _) = setUp(4, 1, jurors = 2)
+      val (round, js, _, file) = setUp(4, 1, jurors = 2)
       val r = round.getId
       // with 2 jurors per file every file waits for its other juror; file 1's other juror is its author
-      val holder = rows(r, 1L).head._1
+      val holder = rows(r, file(1)).head._1
       val other = js.indexWhere(_.getId != holder) + 1
-      sql"UPDATE images SET author = ${s"Juror $other"} WHERE page_id = 1".update()
+      sql"UPDATE images SET author = ${s"Juror $other"} WHERE page_id = ${file(1)}".update()
       val count = Seq(1, 2, 10000).map(page => RoundTopUp.takeable(r, 2, js, page))
       count === Seq(3L, 3L, 3L)
     }
