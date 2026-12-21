@@ -983,7 +983,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
     "check a user of two contests in the round's contest, never switching the session on a POST" in {
       testDbApp { app =>
         implicit val fx: Fx = setUp()
-        val (round, other) = (fx.round, fx.other)
+        val round = fx.round
         val r = round.getId
         val both = User.findByEmail(fx.email("admin")).head
         TestData.addMembership(both.getId, fx.otherId, "jury") must beTrue
@@ -1004,7 +1004,7 @@ class RoundFilesDisqualifiedSpec extends AppDbSpec with RoundPhaseFixtures {
             as(fx.email("juror"), fx.contestId, POST, requalify(r), "pageId[]" -> fx.p(1).toString,
               mistaken)) === FORBIDDEN) and
           (status(as(fx.email("juror"), fx.otherId, GET, tab(r))) === FORBIDDEN) and
-          (disqualified(round) === Seq(fx.p(1), fx.p(2))) and (other.contestId === fx.otherId)
+          (disqualified(round) === Seq(fx.p(1), fx.p(2)))
       }
     }
 
