@@ -211,7 +211,7 @@ class RoundFindFilesAgainSpec extends AppDbSpec {
         // series S (2019, last year, this year) and T (this year), each contest with 3 files in its category
         def series(name: String, years: Int*): (Long, Seq[Long]) = {
           val id =
-            ContestSeries.createSeriesTx(name, Some("wlm"), Some(name), None, root.getId).toOption.get
+            ContestSeries.createSeriesTx(Unique.name(name), Some("wlm"), Some(name), None, root.getId).toOption.get
           id -> years.map { y =>
             val c = TestData.insertContest(None, "Wiki Loves Monuments", y, name)
             ContestSeries.setSeries(c.getId, Some(id), root.getId, None)

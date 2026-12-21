@@ -55,7 +55,8 @@ class RoundSourceReasonsSpec extends AppDbSpec {
             TestData.createAccount(User(rootEmail, rootEmail, None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true))
           // a series admin of the contest's series, with no membership of it: an admin there by a derived role
           val seriesId =
-            ContestSeries.createSeriesTx("WLE in Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
+            ContestSeries.createSeriesTx(Unique.name("WLE in Nepal"), Some("wle"), Some("Nepal"), None,
+              root.getId).toOption.get
           ContestSeries.setSeries(contest.getId, Some(seriesId), root.getId, None) must beRight
           val seriesEmail = Unique.email("series")
           val seriesAdmin =

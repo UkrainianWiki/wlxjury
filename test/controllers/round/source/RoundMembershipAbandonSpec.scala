@@ -49,7 +49,7 @@ class RoundMembershipAbandonSpec extends AppDbSpec {
     */
   private def setUp(): Fixture = {
     val root = TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
-    val seriesId = ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+    val seriesId = ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
       .toOption.get
     val contest = TestData.insertContest(None, "Wiki Loves Monuments", thisYear, "Nepal")
     val c = contest.getId

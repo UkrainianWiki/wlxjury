@@ -1221,7 +1221,7 @@ class RoundSourceApplySpec extends AppDbSpec {
         val root =
           TestData.createAccount(User("Root", Unique.email("root"), None, Set(User.ROOT_ROLE), isRoot = true))
         val seriesId =
-          ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+          ContestSeries.createSeriesTx(Unique.name("Nepal"), Some("wlm"), Some("Nepal"), None, root.getId)
             .toOption.get
         val thisYear = Year.now().getValue
         val Seq(old, now) = Seq(2019, thisYear).map { y =>
